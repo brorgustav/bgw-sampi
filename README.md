@@ -1,185 +1,233 @@
 # SamplePi
 
-## Play without a microphone
+Record a sound through a USB microphone, release the record control, and play it back at its original pitch. SamplePi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
-Double-click SamplePi-Demo.command or run `./SamplePi-Demo.command`.
-This generates a temporary read-only instrument, independent of your saved bank.
-Use Space to repeat and Escape to stop. Try Z with A and 1, then tap 3
-on each beat and 2 on beats two and four.
+Use one sound from a terminal or play **16 pads** with a MIDI controller. Each pad holds up to 30 seconds by default. You can layer sounds and synchronize loops.
 
-| Keys | Sounds in order |
+[Listen to the demo](./SamplePi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
+
+## Install on Raspberry Pi
+
+You need a Pi running Raspberry Pi OS, internet access, a USB microphone and headphones or speakers. The first test works without MIDI. For the standalone tutorial, connect a USB MIDI controller with a sustain pedal.
+
+> **CrowPi2 status** — The built-in button matrix is not supported yet. Audio routing and latency still need testing on the device.
+
+### 1. Start the Pi
+
+Already running Raspberry Pi OS? Skip to step 2.
+
+For a fresh install, use [Raspberry Pi Imager](https://www.raspberrypi.com/software/) to write **Raspberry Pi OS Lite** to a spare microSD card. Use the 64-bit version on Pi 4 or 5. Writing the card erases it.
+
+Set the hostname to `samplepi`, create a username and password, configure Wi-Fi and enable SSH. Boot the Pi with the card inserted.
+
+Open a terminal on the Pi, or connect from your computer. Replace `yourname` with the username you created.
+
+```bash
+ssh yourname@samplepi.local
+```
+
+**Run the remaining installation commands on the Pi as your regular user.**
+
+### 2. Download SamplePi
+
+On this GitHub page, click **Code → HTTPS** and copy the repository URL. Run the following block, then paste the URL when prompted.
+
+```bash
+sudo apt update
+sudo apt install -y git
+read -rp "Paste the GitHub HTTPS URL: " repo && git clone "$repo" ~/bgw-samplepi
+```
+
+If you already have the project in `~/bgw-samplepi`, skip this step.
+
+### 3. Run the installer
+
+Connect the microphone and audio output first. Start with low volume.
+
+```bash
+cd ~/bgw-samplepi
+bash setup-pi.sh
+```
+
+The installer downloads dependencies, creates a Python environment, runs tests and lists audio devices. Desktop tests may be skipped on Raspberry Pi OS Lite. Keep the device list handy.
+
+### 4. Record your first sound
+
+```bash
+.venv/bin/python sampler.py
+```
+
+1. Type `r` and press **Enter**.
+2. Say a few words.
+3. Type `s` and press **Enter** to finish recording.
+4. Type `p` and press **Enter** to hear it. Repeat to retrigger.
+5. Type `q` and press **Enter** to quit.
+
+No sound? Follow [Troubleshooting](#troubleshooting) before continuing. This test holds one recording and discards it when you quit.
+
+### 5. Play the 16 pads with MIDI
+
+Connect your MIDI controller. Try the built-in sounds first. This command leaves the microphone closed.
+
+```bash
+.venv/bin/python sampler.py --demo --headless --midi auto
+```
+
+Play MIDI notes **36–51**. Press **Ctrl+C** to exit. Now start the live sampler.
+
+```bash
+.venv/bin/python sampler.py --bank --sync --headless --midi auto
+```
+
+1. Hold the sustain pedal, then hold MIDI note 36.
+2. Make a sound and release the note and pedal.
+3. Tap note 36 to play it. Repeat with note 37 to add a second sound.
+4. Tap note 52 to loop the first sound. Tap it again to stop.
+5. Press **Ctrl+C** before enabling startup.
+
+> **Recordings made in headless mode disappear when SamplePi exits or the Pi restarts.** To start with saved sounds, see [Save a bank](#save-a-bank).
+
+### 6. Start automatically at boot (optional)
+
+This step assumes the live MIDI command above worked. It enables a user service and allows it to run without logging in. The default configuration uses automatic MIDI selection and synchronized loops.
+
+```bash
+cd ~/bgw-samplepi
+bash enable-startup.sh
+```
+
+The sampler starts immediately. Test recording and playback again. Leave your controller connected and reboot when ready to verify standalone operation.
+
+```bash
+sudo reboot
+```
+
+To stop the sampler and disable automatic startup, run the following after logging back in.
+
+```bash
+systemctl --user disable --now samplepi.service
+```
+
+If you enabled lingering only for SamplePi, you can also run `loginctl disable-linger "$USER"`.
+
+## Controls
+
+| Action | MIDI in bank mode | Desktop |
+|---|---|---|
+| Play a sound | Notes 36–51 | Tap a pad or its key |
+| Replace a recording | Hold CC64 and a note | Hold Shift and a pad |
+| Finish recording | Release pedal or note | Release Shift or pad |
+| Toggle a loop | Notes 52–67 | Right-click a pad or press L |
+| Change sync while loops are stopped | CC80, 64–127 on, 0–63 off | T |
+| Replay selected pad | Tap its note | Space |
+| Stop all sounds | Toggle active loops off individually | Esc |
+
+### Synchronized loops
+
+With `--sync`, the first loop sets the cycle. Other loops wait for the next boundary. A shorter recording rests until the cycle repeats. A longer one uses as many whole cycles as needed. Playback keeps the original pitch and speed.
+
+Tap a pad to play immediately over the loops. Stopping the first loop leaves the others in time. Stop every loop to reset the clock. Omit `--sync` for independent loops.
+
+### Recording tips
+
+Bank mode keeps up to 50 ms of microphone input before you press record. It trims quiet edges and applies short fades. Use `--raw` to skip these recording edits when timing a phrase by hand. Wear headphones to keep playing pads out of new recordings.
+
+For two separate physical buttons, `--gpio REC PLAY` takes two verified free BCM pin numbers in record/play order. Use normally open buttons connected to ground. These controls operate pad 1 only. Check the board wiring first.
+
+## Try it on a Mac
+
+Open Terminal in the downloaded project folder. Install Python 3.14 first if needed.
+
+```bash
+python3.14 -m venv .venv
+.venv/bin/python -m pip install pygame-ce numpy sounddevice mido python-rtmidi
+bash SamplePi-Demo.command --sync
+```
+
+Right-click **Z** to loop a chord, then right-click **A** to queue the bass. Tap **1** and **2** to play drums. Close the demo when finished.
+
+| Keys | Demo sounds |
 |---|---|
 | 1 2 3 4 | Kick, snare, closed hat, open hat |
 | Q W E R | Low tom, clap, rim, bell |
 | A S D F | Bass C, Eb, F, G |
-| Z X C V | Cm7, Ebmaj7, Fm7, Gm7 |
+| Z X C V | Chords Cm7, Ebmaj7, Fm7, Gm7 |
 
-On the Pi, use `.venv/bin/python sampler.py --demo --headless --midi auto`
-with a controller connected. MIDI notes 36–51 trigger the pads.
-Run `.venv/bin/python demo.py` to regenerate SamplePi-preview.wav offline.
+Start the recording interface and allow microphone access when prompted.
 
-## Mac 16-pad sampler
+```bash
+bash SamplePi.command
+```
 
-Double-click SamplePi.command or run `./SamplePi.command`. Allow microphone access
-for the launching app. Recreate the environment if necessary with
-`python3.14 -m venv .venv` then `.venv/bin/python -m pip install numpy sounddevice pygame-ce mido python-rtmidi`.
-Run tests with `.venv/bin/python -m unittest -v`.
+Hold **Shift+1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** restores the previous recording on that pad. Starting another recording replaces the undo history.
 
-    1 2 3 4
-    Q W E R
-    A S D F
-    Z X C V
+## Save a bank
 
-Hold Shift and hold a key or click and hold a pad to replace its recording.
-Release either to finish. Tap to play, Space to retrigger the selected pad,
-Esc to stop all. Each pad holds up to 30 seconds in RAM and plays one voice.
-Different pads overlap. Loud mixes can clip. Use headphones to avoid recording
-the other pads through the microphone. Closing the window discards unsaved changes.
+On the Mac, press **Cmd+S** and wait for **Saved**. The app restores `~/SamplePi/bank.zip` at startup. This ZIP contains 16 WAV files. Use `bash SamplePi.command --project ~/SamplePi/set2.zip` for another bank.
 
-### Save and restore
+To copy a saved bank from the Mac, substitute your Pi username.
 
-After recording, press **Command+S** (Ctrl+S on Linux) and wait for Saved.
-This replaces the desktop bank at `~/SamplePi/bank.zip`. Startup restores
-it automatically. The archive contains 16 individual WAVs in pad order.
-Use `./SamplePi.command --project ~/SamplePi/set2.zip` for another bank.
-A missing desktop project starts empty. A damaged one stops startup.
+```bash
+scp ~/SamplePi/bank.zip yourname@samplepi.local:~/bank.zip
+```
 
-For Pi playback copy the ZIP to the Pi and add `--project /absolute/path/bank.zip`
-to the headless service options. Match the recording rate and allow enough
-seconds per pad. The headless player restores the bank at startup and keeps
-any further recordings in RAM only.
+On the Pi, add `--project /home/yourname/bank.zip` to the service options below. Use the actual absolute path and match the original recording rate. Headless playback leaves the ZIP unchanged.
 
-Run `./SamplePi.command --midi auto` to add MIDI. Notes 36–51 correspond to
-pads 1–16 in row order. Hold CC64 and a note to record, release either to
-finish. For Pi standalone use `--bank --headless --midi auto` in the service
-options below. GPIO and terminal controls still address pad 1 only.
-The bank requires NumPy. The Pi setup installs it. Copy source files only,
-excluding the Mac .venv folder. The CrowPi2 matrix is not wired up yet.
+## Troubleshooting
 
-## Original single-pad mode (without --bank or --gui)
+### No sound or wrong microphone
 
-Single-take sampler for Raspberry Pi OS. The microphone stays open while running.
-Only REC stores audio. No live monitoring, file writes or automatic playback.
-A new recording immediately discards the previous take. Exiting loses the take.
+Run the device report on the Pi.
 
-## First run on the Pi
+```bash
+cd ~/bgw-samplepi
+bash diagnose.sh
+```
 
-Copy the project to ~/bgw-samplepi. Run as your normal user.
+Use the **Python audio device list** at the end. Its numbers can differ from ALSA card numbers. Replace 2 and 4 below with your input and output numbers. Stop the service before testing manually.
 
-    cd ~/bgw-samplepi
-    sh setup-pi.sh
-    .venv/bin/python sampler.py
+```bash
+.venv/bin/python sampler.py --input 2 --output 4 --rate 48000 --block 256
+```
 
-Setup installs dependencies, tests the engine and lists devices. To repeat just
-the report, run `sh diagnose.sh`. Start with low speaker volume. Enter r plus
-Return, say a word, then s plus Return. Use p plus Return repeatedly to restart
-the sample, s to stop and q to quit. Playback during recording is ignored.
-Recording ends automatically after 30 seconds.
+Both devices need a common sample rate. Try `--rate 44100` if needed. Use `--in-channels 2` for stereo capture (left channel only) or `--out-channels 1` for mono output.
 
-If defaults fail, use PortAudio indices from the Python list, which can differ
-from ALSA card numbers. For example, substitute your indices here.
+### Change startup settings
 
-    .venv/bin/python sampler.py --input 2 --output 4 --rate 48000 --block 256
+If you needed custom device options, test them with the live MIDI command first. Create or edit the settings file **before** running the startup script. The script preserves existing settings.
 
-Unique device name fragments also work and may survive reboot better.
-Both devices must support the same rate. Try 44100 or an ALSA plug device if
-needed. For stereo capture use --in-channels 2 (left channel only). Mono plays
-on both speakers by default. Use --out-channels 1 for mono hardware.
+```bash
+cd ~/bgw-samplepi
+nano samplepi.env
+```
 
-## Standalone controls
+Example file with explicit device numbers, using the same sample numbers as above.
 
-Connect a MIDI controller before launch. Try the following in a terminal first.
+```ini
+OPTIONS="--bank --sync --midi auto --input 2 --output 4"
+```
 
-    .venv/bin/python sampler.py --midi auto
+Save with **Ctrl+O**, **Enter**, then **Ctrl+X**. For an already installed service, restart it and check the log.
 
-Any nonzero Note On restarts the take at original pitch. Note Off is ignored.
-Hold sustain (CC64 ≥64) to record and release to finish. A controller without
-CC64 needs another recording control. Use an exact quoted port name in place of
-auto if multiple controllers are connected. Restart after reconnecting MIDI.
+```bash
+systemctl --user restart samplepi.service
+journalctl --user -u samplepi.service -n 40 --no-pager
+```
 
-Alternatively use --gpio REC PLAY with two verified free BCM numbers for
-individual normally open buttons connected to ground with internal pull-ups.
-This does not scan the CrowPi2 matrix. Leave GPIO disabled until wiring is
-confirmed. Add --headless to run without terminal input.
+### MIDI or startup problems
 
-## Optional startup on Raspberry Pi OS with systemd
+- Connect the controller before starting. Restart the service after reconnecting it.
+- Run `.venv/bin/python sampler.py --list` to see MIDI ports. Try `--midi "Exact port name"` in the terminal if automatic selection chooses the wrong one.
+- If the service fails, check the log above. It retries every five seconds. Verify the project is in `~/bgw-samplepi` and the user can access audio and MIDI devices without a desktop session.
 
-Test the chosen options manually first. The following example assumes MIDI
-and working default audio devices. Edit samplepi.env for your setup.
+### Crackles or delayed playback
 
-    cd ~/bgw-samplepi
-    echo 'OPTIONS="--midi auto"' > samplepi.env
-    mkdir -p ~/.config/systemd/user
-    cp samplepi.service ~/.config/systemd/user/
-    systemctl --user daemon-reload
-    systemctl --user enable --now samplepi.service
-    journalctl --user -u samplepi.service -n 40
+Try `--block 512` for dropouts. For lower latency try `--block 128` and watch the audio warnings. At 48 kHz, 256 frames span 5.33 ms. Actual playback latency also depends on the device and driver.
 
-For boot without login, enable lingering with `loginctl enable-linger "$USER"`.
-Check device permissions before relying on unattended startup. The service
-retries every five seconds after failure. After option changes run
-`systemctl --user restart samplepi`. Disable with
-`systemctl --user disable --now samplepi`. Disable lingering only if you
-enabled it solely for this service.
+### Run the tests
 
-## Performance checks
-
-Run `python3 -m unittest test_sampler` without any audio dependencies. On the Pi,
-test short taps and repeated play triggers. Watch the audio warning counters.
-At 48 kHz, 256 frames span 5.33 ms. Try 128 then 64 if stable, or 512 for
-dropouts. This is the block duration, not total latency. Capture boundaries
-are block-granular and buffered microphone audio can cut off the end of a word.
-Leave a short pause before releasing REC. Measure actual response by recording
-a button click and speaker onset together with an external recorder.
-
-### Recording edits in 16-pad mode
-
-The microphone keeps up to 50 ms of recent input in RAM while idle.
-This audio counts toward the recording limit and may include a sound just
-before the button press. The sampler trims the edges around peaks reaching
-about −42 dBFS, leaving up to 3 ms before and 20 ms after. Quiet takes
-with no qualifying peak retain their full duration. Up to 1 ms of fade
-at either end reduces clicks. Retriggering can still interrupt a waveform.
-
-- Cmd/Ctrl+U restores the latest take before trimming and fades, including pre-roll.
-- Cmd/Ctrl+Z restores the pad as it was before the latest recording, even after U.
-- Only the most recent recording has recovery data. Starting another take
-  replaces that history. Saving stores the current edits, not the recovery data.
-- Launch with `./SamplePi.command --raw` to skip pre-roll, trimming and fades.
-
-## Per-pad loops in both 16-pad modes
-
-Right-click a pad to start or stop its loop. Press L to do the same for
-the last selected pad. If the pad is already sounding, it finishes the
-current pass before wrapping. A normal pad tap restarts from the beginning
-and keeps looping enabled. Escape or losing window focus stops everything.
-
-MIDI notes 52–67 toggle loops for pads 1–16. Note Off does not stop a loop.
-Recording over a pad or restoring its audio stops that pad's loop.
-Other pads keep playing. Use headphones to avoid recording speaker bleed.
-
-By default loops repeat at their individual lengths without crossfading.
-For timing a phrase by hand, use `./SamplePi.command --raw` to preserve the
-record interval. Loop switches are temporary and do not change saved audio.
-In the demo try right-clicking Z and tapping A, 1 and 2 over the chord.
-
-## Synchronized looping
-
-Try `./SamplePi-Demo.command --sync`. Right-click Z to start a two-second
-chord cycle, then right-click A. The bass waits for the next cycle, plays
-for one second and rests for one second. Tap 1 and 2 for immediate drum hits.
-
-- Press T while all loops are stopped to switch modes. MIDI CC80 selects
-  sync at values 64–127 and independent looping at 0–63. On the Pi add
-  `--sync` to the 16-pad service options. This flag implies bank mode.
-- The first loop starts from frame zero and sets the cycle. L, right-click
-  or MIDI notes 52–67 queue additional loops. Amber WAIT means queued.
-  Toggle again to cancel or stop. The bar above the waveform tracks the cycle.
-- Each loop plays at original speed and rests until the next whole cycle.
-  A take just over one cycle therefore repeats every two cycles. Playback
-  applies short edge fades without changing the saved take.
-- Pad taps, Space and MIDI notes 36–51 trigger immediate one-shots over the
-  synced layer. They can add volume. Recording still starts and stops manually.
-- Removing the first loop keeps the clock running for remaining loops.
-  Stop the final loop or press Escape to reset the clock. Sync stays enabled
-  until toggled off or the app exits. Banks do not store timing settings.
+```bash
+cd ~/bgw-samplepi
+.venv/bin/python -m unittest -v
+.venv/bin/python sampler.py --help
+```
