@@ -1,0 +1,176 @@
+from concurrent.futures import ThreadPoolExecutor
+import storage
+import pygame as pg
+import numpy as np
+
+KEYS = '1234qwerasdfzxcv'
+MINT, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
+PADS = [pg.Rect(28+i%4*164, 220+i//4*88, 154, 78) for i in range(16)]
+
+
+def run(bank, rate, active, glitches, project=None):
+    pg.display.init()
+    pg.font.init()
+    screen = pg.display.set_mode((702, 644))
+    pg.display.set_caption('SamplePi   /   Live sampler')
+    fonts = {n:pg.font.Font(None, n) for n in (20, 25, 34)}
+    clock = pg.time.Clock()
+    held = set()
+    worker = ThreadPoolExecutor(max_workers=1)
+    pending = None
+    saved = bank.version
+    notice = ''
+    until = 0
+
+    def label(value, x, y, color=WHITE, size=20):
+        screen.blit(fonts[size].render(str(value), True, color), (x,y))
+
+    def press(i, key):
+        if bank.readonly:
+            bank.play(i)
+        elif pg.key.get_mods() & pg.KMOD_SHIFT or held.intersection((pg.K_LSHIFT, pg.K_RSHIFT)):
+            bank.record(i, key)
+        else:
+            bank.play(i)
+
+    try:
+        while active():
+            if pending and pending.done():
+                try:
+                    saved = pending.result()
+                    notice = 'Saved'
+                except Exception as exc:
+                    print('Save failed:', exc, flush=True)
+                    notice = 'Save failed. See terminal'
+                pending = None
+                until = pg.time.get_ticks() + 3000
+            for e in pg.event.get():
+                if e.type == pg.QUIT:
+                    return
+                if e.type == pg.WINDOWFOCUSLOST:
+                    held.clear()
+                    bank.stop()
+                if e.type == pg.KEYDOWN and e.key not in held:
+                    held.add(e.key)
+                    command = getattr(e, 'mod', 0) & (pg.KMOD_GUI | pg.KMOD_CTRL)
+                    if command and e.key in (pg.K_z, pg.K_u):
+                        raw = e.key == pg.K_u
+                        notice = 'Nothing to restore'
+                        if bank.restore(raw):
+                            notice = 'Raw take restored' if raw else 'Recording undone'
+                        until = pg.time.get_ticks() + 2000
+                    elif e.key == pg.K_s and command:
+                        if project and not pending:
+                            if bank.recording:
+                                notice = 'Finish recording first'
+                                until = pg.time.get_ticks() + 2500
+                            else:
+                                pending = worker.submit(storage.save, bank, rate, project)
+                    elif e.key == pg.K_t and not command:
+                        if not bank.set_sync(not bank.sync):
+                            notice = 'Stop loops to change sync'
+                            until = pg.time.get_ticks() + 1800
+                    elif e.key == pg.K_l and not command:
+                        if not bank.toggle_loop():
+                            notice = 'Select a recorded pad'
+                            until = pg.time.get_ticks() + 1800
+                    elif e.key == pg.K_ESCAPE:
+                        bank.stop()
+                    elif e.key == pg.K_SPACE:
+                        bank.play(bank.selected)
+                    elif e.key in map(ord, KEYS):
+                        press(KEYS.index(chr(e.key)), e.key)
+                if e.type == pg.KEYUP:
+                    held.discard(e.key)
+                    if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
+                        if isinstance(bank.owner, int) or bank.owner == 'mouse':
+                            bank.release(bank.owner)
+                    else:
+                        bank.release(e.key)
+                if e.type == pg.MOUSEBUTTONDOWN and e.button in (1, 3):
+                    for i, rect in enumerate(PADS):
+                        if rect.collidepoint(e.pos):
+                            if e.button == 3:
+                                bank.toggle_loop(i)
+                            else:
+                                press(i, 'mouse')
+                if e.type == pg.MOUSEBUTTONUP and e.button == 1:
+                    bank.release('mouse')
+
+            screen.fill('#11161c')
+            label('SamplePi', 28, 24, WHITE, 34)
+            state = 'Unsaved' if saved != bank.version else 'Ready'
+            if pg.time.get_ticks() < until:
+                state = notice
+            label('Saving...' if pending else state, 188, 31, MUTED)
+            label('DEMO   /   MIC OFF' if bank.readonly else 'INPUT', 426, 31, MUTED)
+            if not bank.readonly:
+                pg.draw.rect(screen, '#303943', (484,33,190,8))
+            pg.draw.rect(screen, RED if bank.peak > 32000 else MINT,
+                         (484,33,int(190*bank.peak/32768),8))
+            with bank.lock:
+                target = bank.target
+                selected = bank.selected if target is None else target
+                lengths, positions = bank.lengths[:], bank.positions[:]
+                loops = bank.looping[:]
+                sync, cycle, frame = bank.sync, bank.cycle, bank.clock
+                queued = [False]*16
+                for i, start in enumerate(bank.starts):
+                    if start is not None:
+                        queued[i] = frame < start
+                        if not queued[i]:
+                            positions[i] = min(lengths[i], (frame-start) % bank.period(lengths[i]))
+            n = lengths[selected]
+            color = RED if target is not None else MINT
+            pg.draw.rect(screen, '#1c242c', (28,70,646,130), border_radius=10)
+            status = 'REC' if target is not None else 'PLAY' if positions[selected]<n else 'READY' if n else 'EMPTY'
+            if loops[selected]:
+                status = 'QUEUED' if queued[selected] else 'LOOP'
+            label('T   SYNC ON' if sync else 'T   SYNC OFF', 220,84,MINT if sync else MUTED)
+            if cycle:
+                pg.draw.rect(screen, '#43505a', (330,89,230,6))
+                pg.draw.rect(screen, MINT, (330,89,230*(frame%cycle)//cycle,6))
+            label(f'PAD {selected+1:02}    /    {status}', 44,84,color)
+            label(f'{n/rate:.2f} s', 590,84)
+            pg.draw.line(screen, '#43505a', (44,149),(658,149))
+            if n:
+                # Bound display work even for a full 30-second recording.
+                samples = bank.audio[selected,:n:max(1,n//12000)]
+                width = min(307, len(samples))
+                bars = samples[:len(samples)//width*width].reshape(width,-1)
+                peaks = np.abs(bars.astype(np.int32)).max(axis=1)
+                for j, peak in enumerate(peaks):
+                    x = 44 + j*614//width
+                    h = min(38, int(peak)*76//32768)
+                    pg.draw.line(screen,color,(x,149-h),(x,149+h))
+                if positions[selected]<n:
+                    x = 44+614*positions[selected]//n
+                    pg.draw.line(screen,WHITE,(x,110),(x,188),2)
+            for i, rect in enumerate(PADS):
+                playing = positions[i]<lengths[i]
+                bg = RED if i == target else MINT if playing else '#253e3b' if lengths[i] else '#232b34'
+                if queued[i]:
+                    bg = '#f6c26c'
+                ink = '#11161c' if playing or queued[i] or i == target else WHITE
+                pg.draw.rect(screen,bg,rect,border_radius=9)
+                if selected == i:
+                    pg.draw.rect(screen,color,rect,2,border_radius=9)
+                x,y = rect.topleft
+                label(KEYS[i].upper(),x+13,y+11,ink,34)
+                if loops[i]:
+                    label('WAIT' if queued[i] else 'LOOP',x+60,y+13,ink)
+                    pg.draw.rect(screen,ink,(x+12,y+68,0 if queued[i] else int(130*positions[i]/lengths[i]),3))
+                label(f'{i+1:02}',x+120,y+13,ink)
+                label(bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty',x+13,y+49,ink)
+            if bank.readonly:
+                label('PAD   Play    /    L or right-click   Loop    /    SPACE   Replay    /    ESC   Stop all', 28, 583)
+                label('Demo kit    /    MIDI 36–51    /    Recording and saving disabled',28,611,MUTED)
+            else:
+                label('SHIFT + PAD   Record   /   PAD   Play   /   L   Loop   /   SPACE   Replay   /   ESC   Stop',28,583)
+                label(f'Cmd/Ctrl + S   Save    /    Z   Undo    /    U   Raw take    /    Audio warnings  {sum(glitches)}',28,611,MUTED)
+            pg.display.flip()
+            clock.tick(90)
+        raise RuntimeError('Audio stream stopped')
+    finally:
+        worker.shutdown(wait=True)
+        pg.display.quit()

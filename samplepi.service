@@ -1,0 +1,14 @@
+[Unit]
+Description=SamplePi live sampler
+After=sound.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/bgw-samplepi
+EnvironmentFile=%h/bgw-samplepi/samplepi.env
+ExecStart=%h/bgw-samplepi/.venv/bin/python -u sampler.py --headless $OPTIONS
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
