@@ -30,15 +30,30 @@ ssh yourname@samplepi.local
 
 ### 2. Download SamplePi
 
-On this GitHub page, click **Code → HTTPS** and copy the repository URL. Run the following block, then paste the URL when prompted.
+If you already have the project in `~/bgw-samplepi`, skip to step 3.
+
+For private access, create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) with access to **brorgustav/bgw-samplepi** and **Contents → Read-only**. Use a short expiration. Paste the token at the password prompt. It won't appear on screen.
 
 ```bash
 sudo apt update
-sudo apt install -y git
-read -rp "Paste the GitHub HTTPS URL: " repo && git clone "$repo" ~/bgw-samplepi
+sudo apt install -y wget
 ```
 
-If you already have the project in `~/bgw-samplepi`, skip this step.
+Download the latest main branch into a new folder. This stops if the folder already exists.
+
+```bash
+mkdir ~/bgw-samplepi &&
+wget --user=brorgustav --ask-password --auth-no-challenge \
+  -O ~/bgw-samplepi/main.tar.gz \
+  https://api.github.com/repos/brorgustav/bgw-samplepi/tarball/main &&
+tar -xzf ~/bgw-samplepi/main.tar.gz --strip-components=1 -C ~/bgw-samplepi
+```
+
+This downloads a snapshot. If you already have GitHub SSH access on the Pi and want to use `git pull` later, use this **instead** of the download above.
+
+```bash
+git clone git@github.com:brorgustav/bgw-samplepi.git ~/bgw-samplepi
+```
 
 ### 3. Run the installer
 
