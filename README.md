@@ -30,30 +30,16 @@ ssh yourname@samplepi.local
 
 ### 2. Download SamplePi
 
-If you already have the project in `~/bgw-samplepi`, skip to step 3.
-
-For private access, create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) with access to **brorgustav/bgw-samplepi** and **Contents → Read-only**. Use a short expiration. Paste the token at the password prompt. It won't appear on screen.
+For a fresh install, clone the repository so you can update it with Git.
+Once the repository is public, these commands need no GitHub account or token.
 
 ```bash
 sudo apt update
-sudo apt install -y wget
+sudo apt install -y git
+git clone https://github.com/brorgustav/bgw-samplepi.git ~/bgw-samplepi
 ```
 
-Download the latest main branch into a new folder. This stops if the folder already exists.
-
-```bash
-mkdir ~/bgw-samplepi &&
-wget --user=brorgustav --ask-password --auth-no-challenge \
-  -O ~/bgw-samplepi/main.tar.gz \
-  https://api.github.com/repos/brorgustav/bgw-samplepi/tarball/main &&
-tar -xzf ~/bgw-samplepi/main.tar.gz --strip-components=1 -C ~/bgw-samplepi
-```
-
-This downloads a snapshot. If you already have GitHub SSH access on the Pi and want to use `git pull` later, use this **instead** of the download above.
-
-```bash
-git clone git@github.com:brorgustav/bgw-samplepi.git ~/bgw-samplepi
-```
+Already installed? See [Update SamplePi](#update-samplepi) before replacing any files.
 
 ### 3. Run the installer
 
@@ -215,6 +201,58 @@ scp ~/SamplePi/bank.zip yourname@samplepi.local:~/bank.zip
 
 On the Pi, add `--project /home/yourname/bank.zip` to the service options below. Use the actual absolute path and match the original recording rate. Headless playback leaves the ZIP unchanged.
 
+## Update SamplePi
+
+Finish any recording first. Restarting the sampler discards unsaved takes.
+
+### Existing Git installation
+
+Check for local edits and confirm the remote points to this project.
+
+```bash
+cd ~/bgw-samplepi
+git status --short
+git remote -v
+```
+
+If the status command prints files, use the backup procedure below.
+If the working tree is clean and the remote is correct, run:
+
+```bash
+cd ~/bgw-samplepi && git pull --ff-only origin main && bash setup-pi.sh
+```
+
+### Switch from SFTP or a ZIP download
+
+Use this once if you copied files manually or have local changes you want to keep.
+First install Git as shown in step 2. Stop any running sampler before switching.
+These commands download a clean copy before moving the old folder to a timestamped backup.
+
+```bash
+cd "$HOME" &&
+backup="$HOME/bgw-samplepi-backup-$(date +%Y%m%d-%H%M%S)" &&
+git clone https://github.com/brorgustav/bgw-samplepi.git bgw-samplepi-new &&
+mv -T bgw-samplepi "$backup" &&
+mv -T bgw-samplepi-new bgw-samplepi &&
+cd bgw-samplepi &&
+bash setup-pi.sh
+```
+
+After setup succeeds, restore your service settings if present.
+
+```bash
+if [ -f "$backup/samplepi.env" ]; then
+    cp "$backup/samplepi.env" "$HOME/bgw-samplepi/"
+fi
+```
+
+Copy any custom banks stored inside the old folder from the backup.
+Leave the old Python environment in the backup. Future updates can use Git.
+
+If you use automatic startup, run `bash enable-startup.sh` from the updated
+project folder to refresh the service and restart it. Otherwise, launch
+SamplePi again as usual.
+
 ## Troubleshooting
 
 ### No sound or wrong microphone
@@ -273,3 +311,7 @@ cd ~/bgw-samplepi
 .venv/bin/python -m unittest -v
 .venv/bin/python sampler.py --help
 ```
+
+## License
+
+Copyright © 2026 bgw (@brorgustav). SamplePi is available under the [MIT License](./LICENSE).
