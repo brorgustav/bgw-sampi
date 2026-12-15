@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+    --help) echo 'Usage: sampi-update [--check]'; exit 0 ;;
+    --check|'') ;;
+    *) echo 'Usage: sampi-update [--check]' >&2; exit 2 ;;
+esac
+cd "$(dirname "$(readlink -f "$0")")"
+if [[ ! -e .git ]]; then
+    echo 'No Git checkout. Follow the README section on switching from SFTP.' >&2
+    exit 1
+fi
+branch=$(git branch --show-current)
+if [[ $branch != main ]]; then
+    echo 'Update requires the main branch.' >&2
+    exit 1
+fi
+changes=$(git status --porcelain --untracked-files=normal)
+if [[ -n $changes ]]; then
+    echo 'Local changes found. Back them up or commit them before updating.' >&2
+    printf '%s\n' "$changes" >&2
+    exit 1
+fi
+git fetch origin refs/heads/main
+old=$(git rev-parse HEAD)
+new=$(git rev-parse FETCH_HEAD)
+if [[ $old == "$new" ]]; then
+    echo 'SamplePi is up to date.'
+    exit 0
+fi
+if ! git merge-base --is-ancestor "$old" "$new"; then
+    echo 'Local history differs from origin/main. No changes applied.' >&2
+    exit 1
+fi
+git log --oneline "$old..$new"
+if [[ ${1:-} == --check ]]; then exit 0; fi
+active=false
+if systemctl --user is-active --quiet samplepi.service; then
+    active=true
+    echo 'Restarting SamplePi after setup will discard unsaved recordings.'
+    read -rp 'Continue? [y/N] ' reply
+    [[ $reply == y || $reply == Y ]] || exit 1
+fi
+backup="samplepi-backup-$(date +%Y%m%d-%H%M%S)"
+git branch "$backup" "$old"
+echo "Previous source saved on local branch $backup"
+git merge --ff-only --no-overwrite-ignore "$new"
+if ! bash setup-pi.sh; then
+    echo 'Source updated but installation failed. Fix the error and rerun bash setup-pi.sh. No service restarted.' >&2
+    exit 1
+fi
+if $active; then
+    systemctl --user restart samplepi.service
+    sleep 3
+    systemctl --user is-active samplepi.service
+fi
+echo "SamplePi updated to ${new:0:10}"

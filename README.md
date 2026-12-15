@@ -59,7 +59,7 @@ do not trigger a backup.
 
 ### 4. Test the speakers and microphone
 
-The installer adds two commands in `~/.local/bin`. If this is your first install,
+The installer adds three commands in `~/.local/bin`. If this is your first install,
 run `export PATH="$HOME/.local/bin:$PATH"` in the current terminal. Raspberry Pi OS
 normally adds this folder on the next login. Leave the project folder in place.
 
@@ -207,16 +207,22 @@ Finish any recording first. Restarting the sampler discards unsaved takes.
 
 ### Existing Git installation
 
-Check for local edits and confirm the remote points to this project.
+From any terminal on the Pi, preview new commits or install them.
 
 ```bash
-cd ~/bgw-samplepi
-git status --short
-git remote -v
+sampi-update --check
+sampi-update
 ```
 
-If the status command prints files, use the backup procedure below.
-If the working tree is clean and the remote is correct, run:
+The updater fetches `origin/main` and stops on local changes or divergent
+history. Before a fast-forward it saves the previous source on a local Git
+branch. This backup excludes recordings, settings and the Python environment.
+It runs the installer and tests, then restarts the service only if it was
+already active. It asks before an update that would restart the service.
+If setup fails after the source changes, fix the error and rerun
+`bash setup-pi.sh` from the project directory.
+
+For an older clean Git checkout without the command, install it once with:
 
 ```bash
 cd ~/bgw-samplepi && git pull --ff-only origin main && bash setup-pi.sh

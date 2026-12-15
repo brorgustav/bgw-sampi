@@ -3,3 +3,30 @@ __pycache__/
 samplepi.env
 .DS_Store
 .venv-backup-*
+
+# Local configuration and secrets
+.env
+.env.*
+*.env
+!.env.example
+!*.env.example
+.ssh/
+.netrc
+.git-credentials
+id_rsa
+id_ed25519
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# Private recordings, banks and local exports
+recordings/
+banks/
+*.wav
+!/SamplePi-preview.wav
+*.zip
+/samplepi-pi.tar.gz
+*.log
