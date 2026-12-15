@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+root=$(dirname "$(readlink -f "$0")")
+exec "$root/.venv/bin/python" "$root/terminal_demo.py" "${0##*/}" "$@"

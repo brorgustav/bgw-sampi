@@ -66,7 +66,34 @@ bash setup-pi.sh
 
 The installer downloads dependencies, creates a Python environment, runs tests and lists audio devices. Desktop tests may be skipped on Raspberry Pi OS Lite. Keep the device list handy.
 
-### 4. Record your first sound
+If the installer cannot use an existing Python environment, it moves it to
+`.venv-backup-<timestamp>` and tries once with a fresh `.venv`. You can rerun
+`bash setup-pi.sh` without moving folders yourself. Package download errors
+do not trigger a backup.
+
+### 4. Test the speakers and microphone
+
+The installer adds two commands in `~/.local/bin`. If this is your first install,
+run `export PATH="$HOME/.local/bin:$PATH"` in the current terminal. Raspberry Pi OS
+normally adds this folder on the next login. Leave the project folder in place.
+
+Start at low volume. Run these commands separately from any directory.
+
+```bash
+sampi-demo                 # Play the demo track once without opening the mic
+sampi-demo-full            # Record for 5 seconds and play it back once
+sampi-demo-full 10         # Record for 10 seconds instead
+```
+
+Speak when you see **Speak now!** The recording stays in RAM and is discarded
+after playback. Use 1–60 whole seconds. Press Ctrl+C to cancel. Both commands
+support `--output`, and the recording test also accepts `--input` and `--rate`.
+For example, try `sampi-demo-full 5 --input 0 --output 1` if those are your
+PortAudio device numbers. Stop the startup service before testing if it owns
+the devices. To add the commands to an existing installation after updating,
+run `sh install-commands.sh` from the project directory.
+
+#### Optional manual recording test
 
 ```bash
 .venv/bin/python sampler.py

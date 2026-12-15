@@ -2,3 +2,4 @@
 __pycache__/
 samplepi.env
 .DS_Store
+.venv-backup-*
