@@ -38,7 +38,14 @@ class Controls:
         prior, self.mode = self.mode, ''
         self.until = 0
         i = self.selected
-        if key in ('m','a'):
+        if key in ('e', 'y', 'g'):
+            if bank.recording or bank.pedal:
+                self.say('Release pedal and finish recording')
+            elif bank.readonly and key != 'y':
+                self.say('Read-only bank')
+            else:
+                return {'e': 'sample', 'y': 'effects', 'g': 'banks'}[key]
+        elif key in ('m','a'):
             if bank.recording:
                 self.say('Finish recording before configuration')
             else:
@@ -89,7 +96,12 @@ class Controls:
             if not bank.toggle_loop(self.selected):
                 self.say('Choose a recorded slot')
         elif key in ('p', ' '):
-            bank.play(self.selected)
+            # SSH terminals have no portable key-up event. Tap again to release.
+            gate = ('terminal', self.selected)
+            if bank.gates[self.selected] == gate:
+                bank.release_gate(gate)
+            else:
+                bank.trigger(self.selected, key=gate)
         elif key == 's':
             with bank.lock:
                 if bank.target == self.selected:
@@ -163,6 +175,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             '[ ] slot volume  , . mic gain   +/- master volume',
             'N auto normalize   F normalize selected   C pitch MIDI',
             'B tap tempo   T sync   L loop   Esc stop all   Q quit',
+            'E sample editor | Y master effects | G bank menu',
             'A audio devices (next launch) | M MIDI mappings / learn',
             f'Gain {controls.bank.input_gain}%   Normalize {controls.bank.normalize}',
             f'MIDI mappings: {controls.bank.mapping}')):
@@ -181,14 +194,15 @@ def draw(win, controls, rate, glitches, midi, saving):
     b = controls.bank
     mapping = b.mapping
     pitch = f'Pitch {b.chromatic+1}' if b.chromatic is not None else 'Pads'
-    line(3,0,f'H help | Slot {b.levels[selected]}% | {pitch} | {b.tempo or "Free"} BPM')
+    line(3,0,f'H help | E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     for i, (state, size) in enumerate(pads):
         y, x = 4+2*(i//4), cell*(i%4)
         attr = curses.A_REVERSE if state in ('REC','PLAY','LOOP','WAIT') else 0
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
         line(y, x, f'{mark} {state:5} {mapping["play"]+i:2}', attr | (curses.A_BOLD if i == selected else 0))
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
-        line(y+1, x, '   '+desc, curses.A_DIM)
+        desc = b.pads[i].name or desc
+        line(y+1, x, '   '+desc[:cell-4], curses.A_DIM)
     info = f'Slot {selected+1:02}  |  MIDI {mapping["play"]+selected} play / {mapping["loop"]+selected} loop'
     if any(state == 'REC' for state, _ in pads):
         info += '  |  Recording'
@@ -202,7 +216,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(13, 0, 'Arrows select | P/Space play | S stop | L loop | T sync')
     if not controls.bank.readonly:
         line(14, 0, 'R record/finish | K save | U undo | I raw')
-    line(15, 0, '+/- volume | Esc stop all | Q quit')
+    current = getattr(b.project, 'stem', '')
+    line(15, 0, '+/- volume | Esc stop all | Q quit   ' + current)
     win.refresh()
 
 
@@ -312,6 +327,7 @@ def _configure(win, action, bank, controls, editor=None):
 
 def run(bank, rate, active, glitches, project, gain, midi):
     controls = Controls(bank, gain)
+    bank.project = project
 
     def session(win):
         try:
@@ -341,13 +357,30 @@ def run(bank, rate, active, glitches, project, gain, midi):
                 action = controls.press(code if code in ARROWS else chr(code))
                 if action in ('midi','audio'):
                     configure(win, action, bank, controls)
+                elif action in ('sample', 'effects', 'banks'):
+                    import sampler_menu
+                    from midi_settings import Editor
+                    if pending:
+                        controls.say('Waiting for save')
+                        continue
+                    try:
+                        if action == 'effects':
+                            sampler_menu.edit_menu(win, controls, master=True)
+                        else:
+                            with Editor(bank):
+                                if action == 'sample':
+                                    sampler_menu.edit_menu(win, controls)
+                                else:
+                                    sampler_menu.banks(win, controls, rate)
+                    except sampler_menu.ERRORS as error:
+                        controls.say(str(error))
                 elif action == 'quit':
                     if pending:
                         controls.say('Waiting for save')
                     else:
                         return
                 elif action == 'save' and not pending:
-                    pending = worker.submit(storage.save, bank, rate, project)
+                    pending = worker.submit(storage.save, bank, rate, bank.project)
             raise RuntimeError('Audio stream stopped')
 
     curses.wrapper(session)

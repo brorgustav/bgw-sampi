@@ -218,6 +218,53 @@ The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
 Use `sampi --chromatic 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
 
+#### Edit a sample with E
+
+Select a slot with the arrows and press **E**. Use **↑/↓** to select a row,
+**Enter** to change it, **Ctrl+U** to clear a text field and **Esc** to go
+back. **P** previews the sound and **S** stops the pad. Exit the menu and
+press **K** to save. MIDI triggers pause while editing a sample or switching
+banks. Existing loops can keep playing.
+
+- **Name** accepts up to 32 characters. Copy and move take the sound,
+  name, level and playback settings to an empty slot.
+- **Trim** keeps audio from the start frame up to the end frame, excluding
+  the end. Enter a frame number or a time with an s suffix such as `0.25s`.
+  **U** on the grid undoes the last audio edit, including a move.
+- **Import WAV** reads integer PCM (8/16/24/32-bit mono or stereo), mixes
+  stereo to mono and resamples to the bank rate. The file must fit the
+  recording limit. Confirm replacement with `yes` for occupied slots.
+- **Export WAV** writes the edited mono sample as 16-bit PCM before level,
+  pan, envelopes and effects. Enter a new path such as `~/kick.wav`.
+- **Mode** cycles through one-shot, gate and loop. One-shot plays to the end.
+  Gate releases on MIDI note-off or desktop key/mouse release. In the terminal,
+  tap **P** again to release. Loop toggles with each trigger.
+- **MIDI velocity** scales the sound with key strength. **Attack** and
+  **Release** set fades in milliseconds. **Pan** ranges from −100 (left)
+  to +100 (right) on stereo output.
+
+#### Switch banks with G
+
+Press **K** and wait for the save to finish. Press **G** to open a bank
+or create an empty one next to the current ZIP. This switches all 16 pads
+and effects together. Autosave follows the bank you opened. On the next
+launch use `sampi --project ~/Sampi/Second.zip` to reopen a named bank.
+Plain `sampi` starts with `~/Sampi/bank.zip`.
+
+#### Shape the master sound with Y
+
+Press **Y** to adjust the stereo mix while playing MIDI. The signal passes
+through high-pass and low-pass filters, feedback delay, reverb, compression
+and a peak limiter. Set filter frequencies in Hz, delay time in milliseconds
+and amounts in percent. A limiter ceiling of 90 caps the signal at 90% of
+full scale. Zero disables each filter, send or dynamics control. Changing a
+setting resets the effect tails. Choose **Bypass all effects** for dry sound.
+
+New banks start with effects and velocity scaling off, centered pan and
+one-shot playback. Existing 16-WAV banks still load. **K** saves the
+current pad settings and effects with the audio. Older versions can read
+the WAVs but lose the new settings if they resave the bank.
+
 ### 5. Play the 16 pads with MIDI
 
 Connect your MIDI controller. Try the built-in sounds first. This command leaves the microphone closed.

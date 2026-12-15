@@ -1,0 +1,139 @@
+"""Small stereo master bus. All controls bypass by default."""
+from dataclasses import dataclass
+import math
+import numpy as np
+
+
+@dataclass(frozen=True)
+class FX:
+    reverb: int = 0
+    delay: int = 0
+    delay_ms: int = 300
+    feedback: int = 35
+    lowpass: int = 0
+    highpass: int = 0
+    compressor: int = 0
+    limiter: int = 0
+
+    def __post_init__(self):
+        for name, value in vars(self).items():
+            low, high = {'delay_ms': (10, 2000), 'feedback': (0, 90),
+                         'lowpass': (0, 20000), 'highpass': (0, 20000)}.get(name, (0, 100))
+            if type(value) is not int or not low <= value <= high:
+                raise ValueError(f'{name} must be {low} to {high}')
+
+
+class Delay:
+    def __init__(self, length):
+        self.buffer = np.zeros((max(1, length), 2), dtype=np.float32)
+        self.index = 0
+
+    def process(self, signal, feedback):
+        wet = np.empty_like(signal)
+        offset = 0
+        while offset < len(signal):
+            count = min(len(signal)-offset, len(self.buffer)-self.index)
+            output = wet[offset:offset+count]
+            ring = self.buffer[self.index:self.index+count]
+            output[:] = ring
+            ring[:] = signal[offset:offset+count] + feedback * output
+            self.index = (self.index + count) % len(self.buffer)
+            offset += count
+        return wet
+
+
+class OnePole:
+    def __init__(self, hz, rate):
+        p = math.exp(-2 * math.pi * min(hz/rate, .49))
+        self.decay = p ** np.arange(1, 257)
+        self.kernel = (1-p) * p ** np.arange(256)
+        self.state = np.zeros(2)
+
+    def low(self, signal):
+        out = np.empty_like(signal)
+        for start in range(0, len(signal), 256):
+            chunk = signal[start:start+256]
+            n = len(chunk)
+            for c in range(2):
+                response = np.convolve(chunk[:, c], self.kernel[:n])[:n]
+                out[start:start+n, c] = response + self.state[c] * self.decay[:n]
+            self.state[:] = out[start+n-1]
+        return out
+
+
+class Bus:
+    def __init__(self, fx, rate):
+        self.fx = fx
+        if fx.lowpass:
+            self.lp = OnePole(fx.lowpass, rate)
+        if fx.highpass:
+            self.hp = OnePole(fx.highpass, rate)
+        if fx.delay:
+            self.echo = Delay(round(rate * fx.delay_ms / 1000))
+        if fx.reverb:
+            self.diffusers = [Delay(round(rate * t)) for t in (.0047, .0017)]
+            self.room = [Delay(round(rate * t)) for t in (.0297, .0371, .0411, .0437)]
+        self.gain = 1.
+        self.rate = rate
+
+    def process(self, signal):
+        fx = self.fx
+        if fx.highpass:
+            signal -= self.hp.low(signal)
+        if fx.lowpass:
+            signal[:] = self.lp.low(signal)
+        if fx.delay:
+            signal += self.echo.process(signal, fx.feedback / 100) * (fx.delay / 100)
+        if fx.reverb:
+            wet = np.zeros_like(signal)
+            for i, line in enumerate(self.room):
+                reflected = line.process(signal, .74 - .03*i)
+                wet += reflected if i % 2 == 0 else reflected[:, ::-1]
+            # All-pass diffusion breaks up the individual comb reflections.
+            for diffuser in self.diffusers:
+                wet = .75 * diffuser.process(wet, .5) - .5 * wet
+            signal += wet * (fx.reverb / 400)
+        if fx.compressor:
+            peak = max(1., float(np.max(np.abs(signal))))
+            threshold = 32767 * 10 ** (-fx.compressor * .24 / 20)
+            target = min(1., (threshold / peak) ** .75)
+            # Linked stereo, fast attack and 100 ms recovery.
+            self.gain = min(target, 1 - (1-self.gain)*math.exp(-len(signal)/(.1*self.rate)))
+            signal *= self.gain
+        if fx.limiter:
+            ceiling = 32767 * fx.limiter / 100
+            peak = float(np.max(np.abs(signal)))
+            if peak > ceiling:
+                signal *= ceiling / peak
+
+
+class Envelope:
+    def __init__(self, velocity=127):
+        self.age = 0
+        self.velocity = velocity
+        self.release_at = None
+
+    def apply(self, data, frames, pad, rate, remaining=None):
+        if pad.velocity and self.velocity != 127:
+            data *= self.velocity / 127
+        attack = round(pad.attack * rate / 1000)
+        release = round(pad.release * rate / 1000)
+        if attack and self.age < attack:
+            data *= np.minimum(1., (frames + self.age) / attack)
+        if release and remaining is not None and remaining <= release + len(data):
+            data *= np.clip((remaining - frames) / release, 0., 1.)
+        if self.release_at is not None:
+            data *= np.clip((self.release_at + release - self.age - frames) / max(1, release), 0., 1.)
+        self.age += len(data)
+        return self.release_at is not None and self.age >= self.release_at + release
+
+
+def pan(bus, data, pad, level, stereo):
+    if level == 100 and not pad.pan:
+        bus[:, 0] += data
+        bus[:, 1] += data
+        return
+    gain = level / 100
+    pan = pad.pan / 100 if stereo else 0
+    bus[:, 0] += data * (gain * min(1, 1-pan))
+    bus[:, 1] += data * (gain * min(1, 1+pan))

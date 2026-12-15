@@ -1,5 +1,9 @@
 """Portable bank format: 16 mono PCM WAV files, including empty pads."""
 import io
+import json
+from dataclasses import asdict
+from samples import Pad
+from effects import FX, Bus
 import threading
 import sys
 import os
@@ -28,6 +32,7 @@ def _save(bank, rate, path):
         version = bank.version
         lengths = bank.lengths.copy()
         levels = bytes(bank.levels)
+        pads, fx = bank.pads.copy(), bank.bus.fx
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
         temp = Path(tmp.name)
@@ -43,6 +48,9 @@ def _save(bank, rate, path):
                     wav.setparams((1, 2, rate, size, 'NONE', ''))
                     wav.writeframes(raw)
                 archive.writestr(name(i), buffer.getvalue())
+            # Older builds still see their 16 WAV files and original level comment.
+            metadata = dict(pads=[asdict(pad) for pad in pads], fx=asdict(fx))
+            archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version:
                 raise ValueError('Bank changed during save. Try again')
@@ -61,9 +69,11 @@ def load(bank, rate, path):
         return _load(bank, rate, path)
 
 
-def _load(bank, rate, path):
+def _load(bank, rate, path, switching=False):
     with bank.lock:
         version = bank.version
+        if switching and version != bank.saved_version:
+            raise ValueError('Save your bank with K before switching')
         if bank.recording:
             raise ValueError('Finish recording before loading')
     audio = np.zeros_like(bank.audio)
@@ -76,6 +86,17 @@ def _load(bank, rate, path):
                 raise ValueError('Invalid pad levels')
         if sorted(archive.namelist()) != [name(i) for i in range(16)]:
             raise ValueError('Expected 16 pad files')
+        metadata = archive.getinfo(name(0)).comment
+        pads, fx = [Pad() for _ in range(16)], FX()
+        if metadata.startswith(b'Sampi-v2:'):
+            try:
+                obj = json.loads(metadata[len(b'Sampi-v2:'):])
+                pads = [Pad(**item) for item in obj['pads']]
+                fx = FX(**obj['fx'])
+                if len(pads) != 16:
+                    raise ValueError('Expected 16 pad settings')
+            except (TypeError, KeyError, ValueError, RecursionError) as exc:
+                raise ValueError('Invalid sample or effect settings') from exc
         for i in range(16):
             entry = archive.getinfo(name(i))
             if entry.file_size > audio.shape[1]*2 + 44:
@@ -95,6 +116,13 @@ def _load(bank, rate, path):
         bank.previous = bank.raw = None
         bank.available = 0
         bank.audio = audio
+        bank.sample_rate = rate
+        bank.pads, bank.bus = pads, Bus(fx, rate)
+        bank.selected = 0
+        bank.save_error = ''
+        if switching:
+            bank.project = Path(path)
+            bank.chromatic = None
         bank.levels = levels
         bank.lengths = lengths
         bank.positions = lengths.copy()
@@ -113,7 +141,9 @@ class Autosave:
         b = self.bank
         if not b.recording and b.saved_version != b.version:
             try:
-                save(b, self.rate, self.path)
+                with b.storage_lock:
+                    if b.saved_version != b.version:
+                        _save(b, self.rate, Path(b.project or self.path))
                 b.save_error = ''
             except (OSError, ValueError, zipfile.BadZipFile) as exc:
                 if isinstance(exc, ValueError) and (b.recording or 'changed' in str(exc)):
@@ -139,3 +169,21 @@ class Autosave:
         self.flush()
         if self.bank.save_error and not exc[0]:
             raise OSError(self.bank.save_error)
+
+def switch(bank, rate, path, create=False):
+    """Switch only from a clean bank. The autosaver shares this lock."""
+    path = Path(path)
+    with bank.storage_lock:
+        if bank.readonly:
+            raise ValueError('Read-only bank')
+        if create:
+            from bank import Bank
+            with bank.lock:
+                if bank.recording or bank.version != bank.saved_version:
+                    raise ValueError('Finish recording and save with K first')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+                empty = Path(temp) / 'empty.zip'
+                save(Bank(1, 1), rate, empty)
+                os.link(empty, path)
+        _load(bank, rate, path, switching=True)

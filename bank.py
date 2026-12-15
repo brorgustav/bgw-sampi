@@ -2,6 +2,8 @@ import threading
 import time
 import numpy as np
 from midi_settings import DEFAULTS
+from effects import Bus, Envelope, FX, pan
+from samples import Pad, put, snapshot
 
 
 KEYS = '1234qwerasdfzxcv'
@@ -10,7 +12,7 @@ KEYS = '1234qwerasdfzxcv'
 class Bank:
     def __init__(self, capacity, block, rate=0):
         self.audio = np.zeros((16, capacity), dtype=np.int16)
-        self.mix = np.zeros(block, dtype=np.int32)
+        self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
         self.sync = False
         self.cycle = self.clock = 0
@@ -38,7 +40,7 @@ class Bank:
         self.lock = threading.RLock()
         self.storage_lock = threading.Lock()
         self.levels = [100]*16
-        self.voice_mix = np.empty_like(self.mix)
+        self.voice_mix = np.zeros(block, dtype=np.float32)
         self.input_gain = 100
         self.autosave = False
         self.normalize = False
@@ -49,6 +51,47 @@ class Bank:
         self.sample_rate = rate or 48000
         self.mapping = DEFAULTS.copy()
         self.midi_editor = None
+        self.project = None
+        self.pads = [Pad() for _ in KEYS]
+        self.envelopes = [Envelope() for _ in KEYS]
+        self.gates = [None]*16
+        self.bus = Bus(FX(), self.sample_rate)
+
+    def set_effects(self, fx):
+        bus = Bus(fx, self.sample_rate)
+        with self.lock:
+            self.bus = bus
+            if not self.readonly:
+                self.version += 1
+
+    def trigger(self, i, velocity=127, key=None):
+        with self.lock:
+            if self.pads[i].mode == 'loop':
+                self.toggle_loop(i, velocity)
+            elif not self.pads[i].velocity and self.pads[i].mode == 'one-shot':
+                self.play(i)
+            else:
+                self.play(i, velocity, key)
+
+    def release_gate(self, key):
+        with self.lock:
+            self._release_gate(key)
+
+    def _release_gate(self, key):
+        for i, owner in enumerate(self.gates):
+            if owner == key:
+                self.gates[i] = None
+                if self.pads[i].release:
+                    self.envelopes[i].release_at = self.envelopes[i].age
+                else:
+                    self.positions[i] = self.lengths[i]
+        if key in self.voices:
+            i, _, _, env = self.voices[key]
+            if self.pads[i].mode == 'gate':
+                if self.pads[i].release:
+                    env.release_at = env.age
+                else:
+                    del self.voices[key]
 
     def tap(self, now=None):
         with self.lock:
@@ -65,6 +108,7 @@ class Bank:
             return True
 
     def forget_voices(self, i):
+        self.gates[i] = None
         for key in list(self.voices):
             if self.voices[key][0] == i:
                 del self.voices[key]
@@ -74,14 +118,14 @@ class Bank:
             if self.recording or self.readonly or not self.lengths[i]:
                 return False
             data = self.audio[i, :self.lengths[i]]
-            self.previous = (i, data.copy())
+            self.previous = [snapshot(self, i)]
             self.raw = None
             self._remove_loop(i)
             self.forget_voices(i)
             if action == 'delete':
-                self.lengths[i] = 0
+                put(self, i, [], Pad(), 100)
             elif action == 'reverse':
-                data[:] = self.previous[1][::-1]
+                data[:] = self.previous[0][1][::-1]
             elif action == 'normalize':
                 self.normalize_take(data)
             else:
@@ -154,6 +198,12 @@ class Bank:
             item = self.raw if raw else self.previous
             if self.recording or item is None:
                 return False
+            if isinstance(item, list):
+                for entry in item:
+                    put(self, *entry)
+                self.previous = self.raw = None
+                self.version += 1
+                return True
             i, data = item
             self.selected = i
             self._remove_loop(i)
@@ -166,11 +216,13 @@ class Bank:
                 self.previous = None
             return True
 
-    def play(self, pad=0):
+    def play(self, pad=0, velocity=127, key=None):
         with self.lock:
             if pad != self.target:
                 self.selected = pad
                 self.positions[pad] = 0
+                self.envelopes[pad] = Envelope(velocity)
+                self.gates[pad] = key if self.pads[pad].mode == 'gate' else None
 
     def set_sync(self, enabled):
         with self.lock:
@@ -188,7 +240,7 @@ class Bank:
     def period(self, size):
         return ((size + self.cycle - 1) // self.cycle) * self.cycle
 
-    def toggle_loop(self, pad=None):
+    def toggle_loop(self, pad=None, velocity=127):
         """Latch a playing pad in place or start an idle pad from frame zero."""
         with self.lock:
             i = self.selected if pad is None else pad
@@ -199,6 +251,8 @@ class Bank:
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
                 return True
+            self.gates[i] = None
+            self.envelopes[i] = Envelope(velocity)
             self.looping[i] = True
             if self.sync:
                 if not self.cycle:
@@ -221,6 +275,8 @@ class Bank:
             self.owner = self.target = None
             self.pedals.clear()
             self.voices.clear()
+            self.gates[:] = [None]*16
+            self.bus = Bus(self.bus.fx, self.sample_rate)
 
     @property
     def pedal(self):
@@ -228,12 +284,20 @@ class Bank:
 
     def disconnect(self, source):
         with self.lock:
+            for key in self.gates.copy() + list(self.voices):
+                if key is not None and key[0] == source:
+                    self.release_gate(key)
             self.pedals.discard(source)
             if isinstance(self.owner, tuple) and self.owner[0] == source:
                 self.release(self.owner)
 
     def midi(self, msg, source='MIDI'):
         with self.lock:
+            if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
+                key = (source, getattr(msg, 'channel', 0), msg.note)
+                self.release_gate(key)
+                self.release(key)
+                return
             if self.midi_editor is not None:
                 self.midi_editor.receive(msg)
                 return
@@ -243,24 +307,31 @@ class Bank:
                 if msg.value >= 64:
                     self.pedals.add(source)
                 else:
-                    self.disconnect(source)
+                    self.pedals.discard(source)
+                    if isinstance(self.owner, tuple) and self.owner[0] == source:
+                        self.release(self.owner)
             elif msg.type == 'note_on' and self.chromatic is not None and msg.velocity and source not in self.pedals:
                 i = self.chromatic
                 if self.lengths[i] and self.target != i:
-                    key = (source, msg.channel, msg.note)
+                    key = (source, getattr(msg, 'channel', 0), msg.note)
+                    if self.pads[i].mode == 'loop' and key in self.voices:
+                        del self.voices[key]
+                        return
                     if len(self.voices) >= 16 and key not in self.voices:
                         self.voices.pop(next(iter(self.voices)))
-                    self.voices[key] = (i, 0., 2**((msg.note-self.mapping['root'])/12))
+                    self.voices[key] = (i, 0., 2**((msg.note-self.mapping['root'])/12), Envelope(msg.velocity))
             elif msg.type == 'note_on' and self.mapping['loop'] <= msg.note < self.mapping["loop"] + len(KEYS) and msg.velocity:
-                self.toggle_loop(msg.note - self.mapping["loop"])
+                i = msg.note - self.mapping['loop']
+                if self.pads[i].velocity:
+                    self.toggle_loop(i, msg.velocity)
+                else:
+                    self.toggle_loop(i)
             elif msg.type in ('note_on', 'note_off') and self.mapping["play"] <= msg.note < self.mapping["play"] + len(KEYS):
-                key = (source, msg.channel, msg.note)
-                if msg.type == 'note_off' or not msg.velocity:
-                    self.release(key)
-                elif source in self.pedals:
+                key = (source, getattr(msg, 'channel', 0), msg.note)
+                if source in self.pedals:
                     self.record(msg.note - self.mapping["play"], key)
                 else:
-                    self.play(msg.note - self.mapping["play"])
+                    self.trigger(msg.note - self.mapping["play"], msg.velocity, key)
 
     def capture(self, block, channels):
         data = np.frombuffer(block, dtype=np.int16)[::channels]
@@ -330,10 +401,8 @@ class Bank:
                 size = self.lengths[i]
                 if pos == size and not self.looping[i]:
                     continue
-                mix = total
-                if self.levels[i] != 100:
-                    mix = self.voice_mix[:len(out)]
-                    mix.fill(0)
+                mix = self.voice_mix[:len(out)]
+                mix.fill(0)
                 if self.starts[i] is not None:
                     self._mix_synced(i, size, mix)
                 if self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
@@ -347,24 +416,36 @@ class Bank:
                     n = min(len(out), size-pos)
                     mix[:n] += self.audio[i, pos:pos+n]
                     self.positions[i] += n
-                if mix is not total:
-                    mix *= self.levels[i]
-                    total += mix // 100
-            for key, (i, pos, step) in list(self.voices.items()):
+                pad = self.pads[i]
+                remaining = None if self.looping[i] else size-pos
+                skip = 0 if self.starts[i] is None else min(len(out), max(0, self.starts[i]-self.clock))
+                if self.envelopes[i].apply(mix[skip:], self.frames[:len(out)-skip], pad,
+                                           self.sample_rate, remaining):
+                    self.positions[i] = size
+                if self.positions[i] == size:
+                    self.gates[i] = None
+                pan(total, mix, pad, self.levels[i], channels == 2)
+            for key, (i, pos, step, env) in list(self.voices.items()):
                 size = self.lengths[i]
+                pad = self.pads[i]
+                loop = pad.mode == 'loop'
                 points = pos + step*self.frames[:len(out)]
-                points = points[points < size]
+                points = points % size if loop else points[points < size]
                 index = points.astype(np.intp)
                 left = self.audio[i, index].astype(np.float32)
-                right = self.audio[i, np.minimum(index+1, size-1)]
+                right = self.audio[i, (index+1) % size if loop else np.minimum(index+1, size-1)]
                 wave = left + (right-left)*(points-index)
-                total[:len(points)] += (wave*(self.levels[i]/100)).astype(np.int32)
+                remaining = None if loop else (size-pos)/step
+                done = env.apply(wave, self.frames[:len(points)], pad, self.sample_rate, remaining)
+                pan(total[:len(points)], wave, pad, self.levels[i], channels == 2)
                 pos += step*len(out)
-                if pos >= size:
+                if done or (not loop and pos >= size):
                     del self.voices[key]
                 else:
-                    self.voices[key] = (i, pos, step)
+                    self.voices[key] = (i, pos % size, step, env)
             if self.cycle:
                 self.clock += len(out)
+            bus = self.bus
+        bus.process(total)
         np.clip(total, -32768, 32767, out=total)
-        out[:] = total[:, None]
+        out[:] = total[:, :channels]

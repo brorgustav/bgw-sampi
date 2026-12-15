@@ -27,11 +27,11 @@ def run(bank, rate, active, glitches, project=None):
 
     def press(i, key):
         if bank.readonly:
-            bank.play(i)
+            bank.trigger(i, key=('desktop', key))
         elif pg.key.get_mods() & pg.KMOD_SHIFT or held.intersection((pg.K_LSHIFT, pg.K_RSHIFT)):
             bank.record(i, key)
         else:
-            bank.play(i)
+            bank.trigger(i, key=('desktop', key))
 
     try:
         while active():
@@ -62,7 +62,7 @@ def run(bank, rate, active, glitches, project=None):
                             notice = 'Raw take restored' if raw else 'Recording undone'
                         until = pg.time.get_ticks() + 2000
                     elif e.key == pg.K_s and command:
-                        if project and not pending:
+                        if project and not pending and not bank.readonly:
                             if bank.recording:
                                 notice = 'Finish recording first'
                                 until = pg.time.get_ticks() + 2500
@@ -79,11 +79,12 @@ def run(bank, rate, active, glitches, project=None):
                     elif e.key == pg.K_ESCAPE:
                         bank.stop()
                     elif e.key == pg.K_SPACE:
-                        bank.play(bank.selected)
+                        bank.trigger(bank.selected, key=('desktop', e.key))
                     elif e.key in map(ord, KEYS):
                         press(KEYS.index(chr(e.key)), e.key)
                 if e.type == pg.KEYUP:
                     held.discard(e.key)
+                    bank.release_gate(('desktop', e.key))
                     if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
                         if isinstance(bank.owner, int) or bank.owner == 'mouse':
                             bank.release(bank.owner)
@@ -97,6 +98,7 @@ def run(bank, rate, active, glitches, project=None):
                             else:
                                 press(i, 'mouse')
                 if e.type == pg.MOUSEBUTTONUP and e.button == 1:
+                    bank.release_gate(('desktop', 'mouse'))
                     bank.release('mouse')
 
             screen.fill('#11161c')
@@ -163,7 +165,7 @@ def run(bank, rate, active, glitches, project=None):
                     label('WAIT' if queued[i] else 'LOOP',x+60,y+13,ink)
                     pg.draw.rect(screen,ink,(x+12,y+68,0 if queued[i] else int(130*positions[i]/lengths[i]),3))
                 label(f'{i+1:02}',x+120,y+13,ink)
-                label(bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty',x+13,y+49,ink)
+                label(bank.pads[i].name[:13] or (bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty'),x+13,y+49,ink)
             if bank.readonly:
                 label('PAD   Play    /    L or right-click   Loop    /    SPACE   Replay    /    ESC   Stop all', 28, 583)
                 label(f"Play only    /    MIDI {bank.mapping['play']}–{bank.mapping['play']+15}    /    Recording and saving disabled",28,611,MUTED)

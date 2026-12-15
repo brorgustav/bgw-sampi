@@ -29,41 +29,41 @@ Original feature numbers. Selection indicates priority, not verification.
 - 96 · Audio latency measurement
 - 97 · Automatic buffer optimization
 
-## Implemented on development (2)
+## Implemented on development (15)
 
 - 51 · MIDI learn
 - 63 · USB MIDI hot-plugging
-
-## Backlog (102)
-
-- 04 · Clear entire bank
 - 05 · Rename samples
 - 06 · Copy and move samples between slots
 - 07 · Multiple sample banks
 - 09 · WAV import and export
+- 15 · Manual start and end editing
+- 18 · One-shot, gate and loop modes
+- 20 · Attack and release envelopes
+- 27 · Stereo panning per sample
+- 28 · Velocity-sensitive playback
+- 31 · Reverb
+- 32 · Delay and echo
+- 33 · Low-pass and high-pass filters
+- 36 · Compressor and limiter
+
+## Backlog (89)
+
+- 04 · Clear entire bank
 - 11 · Adjustable silence trimming
 - 12 · Adjustable pre-record buffer
 - 13 · Sound-activated recording
 - 14 · Multiple undo levels
-- 15 · Manual start and end editing
-- 18 · One-shot, gate and loop modes
 - 19 · Choke groups
-- 20 · Attack and release envelopes
 - 21 · Recording overdubs
 - 22 · Metronome
 - 24 · BPM adjustment
 - 25 · Quantized recording
 - 26 · Time stretching without pitch change
-- 27 · Stereo panning per sample
-- 28 · Velocity-sensitive playback
 - 29 · Adjustable polyphony
 - 30 · Sample slicing
-- 31 · Reverb
-- 32 · Delay and echo
-- 33 · Low-pass and high-pass filters
 - 34 · Distortion and saturation
 - 35 · Bitcrusher and lo-fi effects
-- 36 · Compressor and limiter
 - 37 · Equalizer
 - 38 · Per-sample effects
 - 39 · Master effects
