@@ -44,6 +44,7 @@ class Controls:
     def __init__(self, bank, gain, calculator_mode=False, keymap=None):
         self.virtual = None
         self.live_row = 0
+        self.slot_page = False
         self.monitor = False
         self.monitor_notice = ''
         self.calculator = calculator_mode
@@ -96,14 +97,24 @@ class Controls:
             if key in ('v', 'V', 'q', 'Q', chr(27)):
                 self.mode = ''
                 return
+            if key == chr(9):
+                self.slot_page = not self.slot_page
+                self.live_row = 0
+                return
+            if self.slot_page and key in ('z', 'Z'):
+                with self.bank.lock:
+                    self.bank.mute.clear()
+                    self.bank.solo.clear()
+                return
             if key in ARROWS:
+                fields = live.SLOTS if self.slot_page else live.SESSION
                 dy, dx = ARROWS[key]
-                self.live_row = (self.live_row + dy) % len(live.CONTROLS)
+                self.live_row = (self.live_row + dy) % len(fields)
                 with self.bank.lock:
                     self.bank.live_notice = ''
                     if dx:
-                        name = list(live.CONTROLS)[self.live_row]
-                        value = live.CONTROLS[name].step(getattr(self.bank, name), dx)
+                        name = list(fields)[self.live_row]
+                        value = fields[name].step(live.read(self.bank, name), dx)
                         self.bank.live_notice = live.apply(self.bank, name, value)
                 return
             if key in ('r', 'R', 's', 'S', 'p', 'P', ' '):
@@ -290,10 +301,12 @@ def draw(win, controls, rate, glitches, midi, saving):
         glitches.sample_load(now)
     if controls.mode == 'live':
         b = controls.bank
-        line(0, 0, 'Live settings | Session only | V or Esc returns', curses.A_BOLD)
+        fields = live.SLOTS if controls.slot_page else live.SESSION
+        title = 'Slot mixer | Tab recording' if controls.slot_page else 'Live settings | Tab slot mixer'
+        line(0, 0, title + ' | V or Esc returns', curses.A_BOLD)
         with b.lock:
-            rows = [(spec.label, b.mapping[k], spec.format(getattr(b, k)))
-                    for k, spec in live.CONTROLS.items()]
+            rows = [(spec.label, b.mapping[k], spec.format(live.read(b, k)))
+                    for k, spec in fields.items()]
             state = 'ARM' if b.armed else 'REC' if b.recording else 'Ready'
             slot = b.target if b.recording else selected
             warning = b.live_notice
@@ -302,10 +315,15 @@ def draw(win, controls, rate, glitches, midi, saving):
                  curses.A_REVERSE if i == controls.live_row else 0)
         line(10, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
         line(11, 0, 'Up/down select | Left/right adjust | M on main to learn')
-        line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
-             'Trim and pre-roll apply when the next take starts.')
-        line(13, 0, 'Trigger Off starts an armed recording immediately.')
-        line(1, 0, 'RGB: ' + b.rgb_status + (' | Enable in sampi-config' if b.rgb_status == 'off' else ''))
+        if controls.slot_page:
+            line(1, 0, f'Slot {selected+1:02} | {b.pads[selected].name or "Unnamed"}')
+            line(12, 0, 'Z clears all mutes and solos | Mute wins over solo')
+            line(13, 0, 'Temporary changes' if b.readonly else 'K on main saves slot settings except mute and solo')
+        else:
+            line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
+                 'Trim and pre-roll apply when the next take starts.')
+            line(13, 0, 'Trigger Off starts an armed recording immediately.')
+            line(1, 0, 'RGB: ' + b.rgb_status + (' | Enable in sampi-config' if b.rgb_status == 'off' else ''))
         line(14, 0, controls.notice if controls.until > now else warning, curses.A_BOLD)
         win.refresh()
         return
@@ -380,7 +398,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(y, x, f'{mark} {state:5} {mapping["play"]+i:2}', attr | (curses.A_BOLD if i == selected else 0))
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         desc = b.pads[i].name or desc
-        line(y+1, x, '   '+desc[:cell-4], curses.A_DIM)
+        flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
+        line(y+1, x, f' {flag} '+desc[:cell-4], curses.A_BOLD if flag.strip() else curses.A_DIM)
     info = f'Slot {selected+1:02}  |  MIDI {mapping["play"]+selected} play / {mapping["loop"]+selected} loop'
     if b.armed:
         info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'

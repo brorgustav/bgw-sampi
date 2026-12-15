@@ -1,0 +1,86 @@
+import curses
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+from bank import Bank
+import rgb_matrix
+import storage
+from terminal_ui import Controls
+
+
+class SlotMixer(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(64, 16, 1000)
+        self.b.audio[0] = np.arange(64) + 100
+        self.b.audio[1] = 1000
+        self.b.positions[:2] = self.b.lengths[:2] = [64,64]
+
+    def cc(self, key, value):
+        self.b.midi(SimpleNamespace(type='control_change', control=key, value=value))
+
+    def render(self):
+        data = np.empty((4,2), dtype=np.int16)
+        self.b.render(data, 2)
+        return data
+
+    def test_solo_mute_loop_timing(self):
+        self.b.toggle_loop(0)
+        self.b.toggle_loop(1)
+        self.cc(16, 0)
+        self.cc(31, 127)
+        self.assertEqual(self.render()[0].tolist(), [100,100])
+        self.cc(30, 64)
+        self.assertFalse(self.render().any())
+        self.cc(16, 8)
+        self.cc(31, 127)
+        self.assertEqual(self.render()[0,0], 1000)
+        self.cc(16, 0)
+        self.cc(30, 63)
+        self.assertEqual(self.render()[0,0], 1112)
+        self.assertEqual(self.b.version, 0)
+
+    def test_chromatic_and_rgb(self):
+        self.b.chromatic = 0
+        self.cc(30, 127)
+        self.b.midi(SimpleNamespace(type='note_on', note=60, channel=0, velocity=127))
+        self.assertFalse(self.render().any())
+        self.assertEqual(rgb_matrix.draw(self.b, 0)[0][9], 0xff5000)
+        self.cc(30, 0)
+        self.assertEqual(self.render()[0,0], 104)
+
+    def test_headless_selection_and_storage(self):
+        self.cc(16, 8)
+        self.b.play(0)
+        for key in (10,11,19,20,29,30,31):
+            self.cc(key, 127)
+        self.assertEqual(self.b.pads[0].pan, 0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'pads.zip'
+            storage.save(self.b, 1000, path)
+            storage.load(self.b, 1000, path)
+        self.assertEqual(self.b.levels[1], 150)
+        p = self.b.pads[1]
+        self.assertEqual((p.pan,p.attack,p.release,p.velocity), (100,5000,5000,True))
+        self.assertFalse(self.b.solo or self.b.mute)
+        self.assertEqual(self.b.control_slot, 0)
+
+    def test_ui_and_cc(self):
+        c = Controls(self.b, SimpleNamespace(level=50))
+        c.press('v')
+        c.press('\t')
+        c.press(curses.KEY_RIGHT)
+        self.assertEqual(c.selected, 1)
+        self.cc(16, 127)
+        self.assertEqual(c.selected, 15)
+        c.press(curses.KEY_DOWN)
+        c.press(curses.KEY_RIGHT)
+        self.assertEqual(self.b.levels[15], 101)
+        self.cc(30, 127)
+        self.cc(31, 127)
+        c.press('z')
+        self.assertFalse(self.b.mute or self.b.solo)
+        self.cc(10, 64)
+        self.assertEqual(self.b.pads[15].pan, 0)

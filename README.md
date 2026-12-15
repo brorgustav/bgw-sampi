@@ -643,6 +643,31 @@ Tap a pad to play immediately over the loops. Stopping the first loop leaves the
 
 ### Recording tips
 
+### Mix individual slots live
+
+Press **V**, then **Tab** to switch between the recording controls and the
+slot mixer. Use ↑/↓ to pick a row and ←/→ to adjust it. **P** previews the
+slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
+
+| Slot control | Default MIDI CC | Values |
+|---|---:|---|
+| Select slot | 16 | 0–7 selects slot 1, 8–15 slot 2, up to 120–127 for slot 16 |
+| Level | 11 | 0–150% |
+| Pan | 10 | Left to right, 64 centered |
+| Attack / release | 19 / 20 | 0–5000 ms |
+| Velocity response | 29 | 0–63 off, 64–127 on |
+| Mute / solo | 30 / 31 | 0–63 off, 64–127 on |
+
+In the TUI, these controls follow the highlighted slot. Headless MIDI follows
+the bank selection until CC 16 selects a slot. Playing other notes then keeps
+that mixer selection. Use **M** and **L** on the main screen to remap CCs.
+
+Muted slots keep their timing. Solo several slots to hear them together.
+Mute takes priority. The grid marks muted slots **M**, soloed slots **S** and
+other silenced slots **-**. The RGB grid uses an orange or white corner for
+mute or solo. Mutes and solos clear when loading a bank. **K** on the main
+screen saves level, pan, envelopes and velocity in a writable bank.
+
 ### Live recording and tempo controls
 
 Press **V** on the main screen. Select a row with ↑/↓ and adjust it with ←/→.

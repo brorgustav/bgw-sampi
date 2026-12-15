@@ -32,7 +32,8 @@ def packet(pixels, order, brightness):
 
 def draw(bank, now):
     with bank.lock:
-        selected = getattr(bank, 'terminal_slot', bank.selected)
+        selected = bank.control_slot
+        muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness
         target, armed = bank.target, bank.armed
         lengths, pos = bank.lengths[:], bank.positions[:]
@@ -71,6 +72,14 @@ def draw(bank, now):
             start = (i//4)*16 + 2*(i%4)
             for offset in (0, 1, 8, 9):
                 pixels[start+offset] = color
+            if i != target:
+                if i in muted:
+                    pixels[start+9] = 0xff5000
+                elif i in solo:
+                    pixels[start+9] = 0xffffff
+                elif solo:
+                    for offset in (0, 1, 8, 9):
+                        pixels[start+offset] = (color >> 2) & 0x3f3f3f
             if i == selected:
                 pixels[start] = pulse * 0x010101
     return pixels, brightness

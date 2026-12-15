@@ -29,7 +29,7 @@ Original feature numbers. Selection indicates priority, not verification.
 - 96 · Audio latency measurement
 - 97 · Automatic buffer optimization
 
-## Implemented on development (21)
+## Implemented on development (22)
 
 - 84 · CrowPi2 RGB matrix
 - 51 · MIDI learn
@@ -53,8 +53,9 @@ Original feature numbers. Selection indicates priority, not verification.
 - 12 · Adjustable pre-record buffer
 - 13 · Sound-activated recording
 - 24 · BPM adjustment
+- 49 · Mute and solo individual pads
 
-## Backlog (83)
+## Backlog (82)
 
 - 04 · Clear entire bank
 - 14 · Multiple undo levels
@@ -79,7 +80,6 @@ Original feature numbers. Selection indicates priority, not verification.
 - 46 · Export performance as WAV
 - 47 · Adjustable loop start and end
 - 48 · Loop crossfading
-- 49 · Mute and solo individual pads
 - 50 · Count-in
 - 53 · External MIDI clock sync
 - 54 · MIDI clock output

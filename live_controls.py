@@ -1,5 +1,5 @@
 """Shared session controls for the terminal and MIDI callbacks."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from rgb_matrix import MODES
@@ -14,6 +14,10 @@ class Control:
     unit: str = ''
 
     def decode(self, value):
+        if self.low == 1 and self.high == 16:
+            return 1 + value // 8
+        if self.low == -100:
+            return round((value-64)*100/(64 if value < 64 else 63))
         if self.low > 0 and value == 0:
             return 0
         if self.high == 0:
@@ -22,6 +26,10 @@ class Control:
         return self.low + round((value-offset)*(self.high-self.low)/(127-offset))
 
     def step(self, current, direction):
+        if self.low == 1 and self.high == 16:
+            return max(1, min(16, current + direction))
+        if self.high == 5000:
+            return max(0, min(5000, current + direction * 10))
         if self.high == 0 and not current:
             return self.low if direction > 0 else -1
         if self.low > 0 and not current:
@@ -34,14 +42,14 @@ class Control:
     def format(self, value):
         if self.label == 'RGB mode':
             return MODES[value]
-        if not value and self.low:
+        if not value and (self.high == 0 or self.low > 0):
             return 'Free' if self.low > 0 else 'Off'
         if self.high == 1:
             return 'On' if value else 'Off'
         return f'{value}{self.unit}'
 
 
-CONTROLS = {
+SESSION = {
     'input_gain': Control('Input gain', 12, 0, 400, '%'),
     'trim_db': Control('Trim', 13, -90, 0, ' dBFS'),
     'preroll_ms': Control('Pre-roll', 14, 0, 250, ' ms'),
@@ -53,12 +61,64 @@ CONTROLS = {
 }
 
 
+SLOTS = {
+    'slot': Control('Slot', 16, 1, 16),
+    'level': Control('Slot level', 11, 0, 150, '%'),
+    'pan': Control('Pan', 10, -100, 100),
+    'attack': Control('Attack', 19, 0, 5000, ' ms'),
+    'release': Control('Release', 20, 0, 5000, ' ms'),
+    'velocity': Control('Velocity', 29, 0, 1),
+    'mute': Control('Mute', 30, 0, 1),
+    'solo': Control('Solo', 31, 0, 1),
+}
+CONTROLS = {**SESSION, **SLOTS}
+
+
+def read(bank, key):
+    if key not in SLOTS:
+        return getattr(bank, key)
+    i = bank.control_slot
+    if key == 'slot':
+        return i+1
+    if key == 'level':
+        return bank.levels[i]
+    if key in ('mute', 'solo'):
+        return i in getattr(bank, key)
+    return getattr(bank.pads[i], key)
+
+
+def apply_slot(bank, key, value):
+    i = bank.control_slot
+    if key == 'slot':
+        bank.mixer_slot = value-1
+        if hasattr(bank, 'terminal_slot'):
+            bank.terminal_slot = value-1
+    elif key in ('mute', 'solo'):
+        slots = getattr(bank, key)
+        if value:
+            slots.add(i)
+        else:
+            slots.discard(i)
+    elif read(bank, key) != value:
+        if key == 'level':
+            bank.change_level(i, value-bank.levels[i])
+        else:
+            if key == 'velocity':
+                value = bool(value)
+            bank.pads[i] = replace(bank.pads[i], **{key: value})
+            if not bank.readonly:
+                bank.version += 1
+    return ''
+
+
 def amplitude(db):
     return round(32768 * 10 ** (db / 20)) if db else 0
 
 
 def apply(bank, key, value):
     """Caller holds bank.lock. Return a short reason when a change is blocked."""
+    if key in SLOTS:
+        return apply_slot(bank, key, value)
     if key == 'tempo':
         if any(bank.looping):
             return 'Stop loops before changing tempo'

@@ -46,6 +46,9 @@ class Bank:
         self.peak = 0
         self.lock = threading.RLock()
         self.storage_lock = threading.Lock()
+        self.mixer_slot = None
+        self.mute = set()
+        self.solo = set()
         self.levels = [100]*16
         self.voice_mix = np.zeros(block, dtype=np.float32)
         self.rgb_mode = 0
@@ -429,6 +432,14 @@ class Bank:
             np.multiply(samples, gain, out=samples, casting='unsafe')
         dest += samples
 
+    @property
+    def control_slot(self):
+        fallback = self.selected if self.mixer_slot is None else self.mixer_slot
+        return getattr(self, 'terminal_slot', fallback)
+
+    def audible(self, i):
+        return i not in self.mute and (not self.solo or i in self.solo)
+
     def render(self, block, channels, silence=None):
         out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
         total = self.mix[:len(out)]
@@ -461,7 +472,8 @@ class Bank:
                     self.positions[i] = size
                 if self.positions[i] == size:
                     self.gates[i] = None
-                pan(total, mix, pad, self.levels[i], channels == 2)
+                if self.audible(i):
+                    pan(total, mix, pad, self.levels[i], channels == 2)
             for key, (i, pos, step, env) in list(self.voices.items()):
                 size = self.lengths[i]
                 pad = self.pads[i]
@@ -474,7 +486,8 @@ class Bank:
                 wave = left + (right-left)*(points-index)
                 remaining = None if loop else (size-pos)/step
                 done = env.apply(wave, self.frames[:len(points)], pad, self.sample_rate, remaining)
-                pan(total[:len(points)], wave, pad, self.levels[i], channels == 2)
+                if self.audible(i):
+                    pan(total[:len(points)], wave, pad, self.levels[i], channels == 2)
                 pos += step*len(out)
                 if done or (not loop and pos >= size):
                     del self.voices[key]
