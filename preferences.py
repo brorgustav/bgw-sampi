@@ -6,6 +6,7 @@ import re
 
 import audio_settings as settings
 import midi_settings
+import calculator
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,12 @@ SECTIONS = {
         'midi_' + k: number(midi_settings.LABELS[k], v, 0, 112 if k in ('play','loop') else 127)
         for k, v in midi_settings.DEFAULTS.items()
     },
+    'Calculator controls': {
+        'calculator': Field('Calculator mode', False),
+        'keypad_device': Field('Pi keypad (SSH)', ''),
+        **{calculator.field(k): Field('Key ' + calculator.LABELS.get(k, k), action, calculator.ACTIONS)
+           for k, action in calculator.DEFAULTS.items()},
+    },
     'Pi hardware': {
         'lcd': Field('CrowPi2 LCD', False),
         'gpio': Field('BCM record,play pins', ''),
@@ -112,6 +119,8 @@ def validate(values):
             raise ValueError('Enable MIDI and enter a BLE name for reconnect')
         if not re.fullmatch(r'(?:[\da-fA-F]{2}:){5}[\da-fA-F]{2}', values['reconnect']):
             raise ValueError('Use a Bluetooth address like AA:BB:CC:DD:EE:FF')
+    if values['keypad_device'] and not calculator.valid_device(values['keypad_device']):
+        raise ValueError('Choose a Linux keypad device')
     if values['gpio']:
         if not re.fullmatch(r'\d{1,2},\s*\d{1,2}', values['gpio']):
             raise ValueError('Enter two free BCM pins separated by a comma')
@@ -147,6 +156,13 @@ def apply(args):
               'normalize', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
+    if args.calculator is None:
+        args.calculator = v['calculator'] or bool(args.numpad)
+    if args.numpad is None:
+        args.numpad = v['keypad_device']
+    if args.numpad and not calculator.valid_device(args.numpad):
+        raise ValueError('Use /dev/input/by-id/...-event-kbd or /dev/input/eventN')
+    args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:
         args.gpio = list(map(int, v['gpio'].split(',')))
     if args.latency or args.optimize or skip:

@@ -5,14 +5,45 @@ import time
 
 from audio_settings import adjust
 import storage
+import calculator
 
 
 ARROWS = {curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0),
           curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1)}
 
 
+FUNCTIONS = {curses.KEY_F1 + i: i for i in range(12)}
+PAD_CODES = {curses.KEY_ENTER: 'Enter', curses.KEY_A1: '7', curses.KEY_A3: '9',
+             curses.KEY_B2: '5', curses.KEY_C1: '1', curses.KEY_C3: '3'}
+# Some terminals send application-keypad SS3 sequences instead of digits.
+SS3 = dict(zip("pqrstuvwxy", "0123456789"))
+SS3.update({'j': '*', 'k': '+', 'm': '-', 'n': '.', 'l': '.', 'o': '/', 'M': 'Enter'})
+
+
+def terminal_key(win, enabled):
+    code = win.getch()
+    if code in ARROWS or code in FUNCTIONS:
+        return code
+    if enabled and code in PAD_CODES:
+        return PAD_CODES[code]
+    if enabled and code == 27:
+        prefix = win.getch()
+        if prefix == ord('O'):
+            suffix = win.getch()
+            if 0 <= suffix < 128 and chr(suffix) in SS3:
+                return SS3[chr(suffix)]
+            if suffix >= 0:
+                curses.ungetch(suffix)
+        if prefix >= 0:
+            curses.ungetch(prefix)
+    return chr(code) if 0 <= code < 128 else None
+
+
 class Controls:
-    def __init__(self, bank, gain):
+    def __init__(self, bank, gain, calculator_mode=False, keymap=None):
+        self.calculator = calculator_mode
+        self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
+        self.pad_status = ''
         self.bank = bank
         self.selected = 0
         self.gain = gain
@@ -25,7 +56,44 @@ class Controls:
         self.notice = text
         self.until = time.monotonic() + 2
 
+    def select(self, index):
+        self.selected = index
+        self.mode = ''
+        self.until = 0
+
+    def pad(self, key):
+        action = self.keymap[key]
+        i = self.selected
+        if action == 'Switch page':
+            self.select(i ^ 8)
+        elif action in ('Next slot', 'Previous slot'):
+            self.select((i + (1 if action == 'Next slot' else -1)) % 16)
+        elif action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
+            index = int(action.split()[-1]) - 1
+            if action.startswith('Page pad '):
+                index += 8 * (i // 8)
+            self.select(index)
+            if not action.startswith('Select slot '):
+                return self.command('p')
+        elif action in calculator.COMMANDS:
+            return self.command(calculator.COMMANDS[action])
+
     def press(self, key):
+        if key in FUNCTIONS:
+            self.select(FUNCTIONS[key])
+            return
+        if key in ('j', 'J'):
+            self.calculator = not self.calculator
+            self.mode = ''
+            self.say('Calculator ' + ('on' if self.calculator else 'off'))
+            return
+        if self.calculator:
+            mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
+            if mapped in self.keymap:
+                return self.pad(mapped)
+        return self.command(key)
+
+    def command(self, key):
         bank = self.bank
         if key in ARROWS:
             self.mode = ''
@@ -167,9 +235,21 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
     dirty = 'SAVING' if saving else 'UNSAVED' if version != controls.saved else ''
+    if controls.mode == 'help' and controls.calculator:
+        line(0, 0, 'Calculator controls | H return | J disable', curses.A_BOLD)
+        line(1, 0, 'F1-F12 select a slot without playing')
+        pairs = list(controls.keymap.items())
+        for y in range(8):
+            for col in range(2):
+                k, action = pairs[y + col*8]
+                line(3+y, col*29, f'{k:>5} {action}')
+        line(12, 0, 'Page pads follow the selected group of eight.')
+        line(13, 0, 'Change assignments in sampi-config > Calculator controls')
+        win.refresh()
+        return
     if controls.mode == 'help':
         for y, text in enumerate((
-            'Sampi / H to return',
+            'Sampi / H to return | F1-F12 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
@@ -213,11 +293,16 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.mode == 'quit':
         info = 'Unsaved audio - Q again discards it, K saves'
     line(12, 0, info, curses.A_BOLD)
-    line(13, 0, 'Arrows select | P/Space play | S stop | L loop | T sync')
+    if controls.calculator:
+        page = '1-8' if selected < 8 else '9-16'
+        line(13, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
+    else:
+        line(13, 0, 'Arrows/F1-F12 select | P play S stop L loop T sync J calc')
     if not controls.bank.readonly:
         line(14, 0, 'R record/finish | K save | U undo | I raw')
     current = getattr(b.project, 'stem', '')
-    line(15, 0, '+/- volume | Esc stop all | Q quit   ' + current)
+    footer = 'Esc stop all | Q quit   ' + current
+    line(15, 0, footer if controls.calculator else '+/- volume | ' + footer)
     win.refresh()
 
 
@@ -325,8 +410,10 @@ def _configure(win, action, bank, controls, editor=None):
                 warning = str(exc)
 
 
-def run(bank, rate, active, glitches, project, gain, midi):
-    controls = Controls(bank, gain)
+def run(bank, rate, active, glitches, project, gain, midi, *,
+        calculator_mode=False, keymap=None, device=''):
+    controls = Controls(bank, gain, calculator_mode, keymap)
+    local = calculator.LocalPad(device) if device else None
     bank.project = project
 
     def session(win):
@@ -337,7 +424,7 @@ def run(bank, rate, active, glitches, project, gain, midi):
         if hasattr(curses, 'set_escdelay'):
             curses.set_escdelay(25)
         win.keypad(True)
-        win.timeout(50)
+        win.timeout(10 if local else 25)
         pending = None
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
@@ -351,10 +438,19 @@ def run(bank, rate, active, glitches, project, gain, midi):
                         controls.say(f'Save failed: {error}')
                     pending = None
                 draw(win, controls, rate, glitches, midi, pending is not None)
-                code = win.getch()
-                if code not in ARROWS and not 0 <= code < 128:
+                key = None
+                if local and controls.calculator:
+                    key = local.poll()
+                    controls.pad_status = local.status
+                    if isinstance(key, int):
+                        key = curses.KEY_F1 + key - 1
+                if key is None:
+                    key = terminal_key(win, controls.calculator)
+                if key is None:
                     continue
-                action = controls.press(code if code in ARROWS else chr(code))
+                action = controls.press(key)
+                if local and (not controls.calculator or action in ('audio','midi','sample','effects','banks')):
+                    local.close()
                 if action in ('midi','audio'):
                     configure(win, action, bank, controls)
                 elif action in ('sample', 'effects', 'banks'):
@@ -383,4 +479,8 @@ def run(bank, rate, active, glitches, project, gain, midi):
                     pending = worker.submit(storage.save, bank, rate, bank.project)
             raise RuntimeError('Audio stream stopped')
 
-    curses.wrapper(session)
+    try:
+        curses.wrapper(session)
+    finally:
+        if local:
+            local.close()

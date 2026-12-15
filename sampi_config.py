@@ -8,6 +8,7 @@ import sys
 
 import audio_settings
 import hardware
+import calculator
 import preferences as prefs
 from sampler_menu import screen, prompt, ENTER, CANCEL
 
@@ -28,6 +29,8 @@ TOOLS = {
     'Disable startup and stop sampler': ('systemctl', '--user', 'disable', '--now', 'sampi.service'),
 }
 HINTS = {
+    'calculator': 'J toggles this mode in the sampler grid.',
+    'keypad_device': 'Leave blank for terminal keys. Choose a Pi keypad for SSH.',
     'audio': 'Saved devices below override automatic routing.',
     'input': 'Enter selects hardware. D clears the override.',
     'output': 'Enter selects hardware. D clears the override.',
@@ -59,6 +62,8 @@ def choose(win, title, labels, index=0, message=''):
 
 
 def device_names(key):
+    if key == 'keypad_device':
+        return calculator.devices()
     if key == 'port':
         import mido
         return [v for v in mido.get_input_names() if not v.startswith('Midi Through')]
@@ -104,13 +109,21 @@ def edit(win, section, values):
         try:
             if type(old) is bool:
                 new = not old
+            elif key.startswith('keypad_') and field.choices and code in ENTER:
+                index = choose(win, field.title + ' / action', field.choices, field.choices.index(old))
+                if index is None:
+                    continue
+                new = field.choices[index]
             elif field.choices:
                 choices = field.choices
                 offset = 1 if code != curses.KEY_LEFT else -1
                 new = choices[(choices.index(old) + offset) % len(choices)]
-            elif key in ('input', 'output', 'port'):
+            elif key in ('input', 'output', 'port', 'keypad_device'):
                 options = [''] + list(dict.fromkeys(device_names(key)))
-                selected = choose(win, field.title, list(map(display, options)),
+                labels = list(map(display, options))
+                if key == 'keypad_device':
+                    labels = ['Terminal keyboard'] + [Path(path).name for path in options[1:]]
+                selected = choose(win, field.title, labels,
                                   options.index(old) if old in options else 0)
                 if selected is None:
                     continue

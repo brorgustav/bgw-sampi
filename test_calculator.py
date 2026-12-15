@@ -1,0 +1,130 @@
+import curses
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch, MagicMock
+
+import audio_settings
+from bank import Bank
+import calculator
+import preferences
+import sampi_config
+import terminal_ui as ui
+
+
+class Calculator(unittest.TestCase):
+    def setUp(self):
+        self.bank = Bank(16, 8)
+        self.bank.lengths[:] = [8]*16
+        self.bank.positions[:] = [8]*16
+        self.controls = ui.Controls(self.bank, SimpleNamespace(level=50))
+
+    def test_function_selection(self):
+        for i in range(12):
+            self.controls.press('d')
+            self.controls.press(curses.KEY_F1+i)
+            self.assertEqual(self.controls.selected, i)
+            self.assertEqual(self.controls.mode, '')
+        self.assertEqual(self.bank.positions, self.bank.lengths)
+        self.controls.press('r')
+        self.controls.press(curses.KEY_F1)
+        self.assertEqual(self.bank.target, 11)
+        self.controls.press('r')
+        self.assertFalse(self.bank.recording)
+
+    def test_pages(self):
+        press = self.controls.press
+        press('4')
+        self.assertEqual(self.controls.selected, 0)
+        press('j')
+        for page in (0, 1):
+            for n in range(8):
+                press(str(n+1))
+                self.assertEqual(self.controls.selected, 8*page+n)
+                self.assertEqual(self.bank.positions[8*page+n], 0)
+            press('9')
+        press('0')
+        self.assertEqual(self.bank.positions, self.bank.lengths)
+        press(curses.KEY_F12)
+        press('1')
+        self.assertEqual(self.controls.selected, 8)
+        press('/')
+        self.assertTrue(self.bank.looping[8])
+        press('*')
+        self.assertEqual(self.bank.target, 8)
+        press('*')
+        self.assertFalse(self.bank.recording)
+        self.assertEqual(press('.'), 'save')
+        self.assertEqual(press(','), 'save')
+        press('j')
+        press('.')
+        self.assertEqual(self.bank.input_gain, 110)
+
+    def test_custom_map(self):
+        press = self.controls.press
+        press('J')
+        self.controls.keymap.update({'0': 'Select slot 16', '1': 'Play slot 3',
+                                     'Enter': 'Next slot', '/': 'Disabled',
+                                     '2': 'Gain up', '.': 'Record / finish'})
+        press('0')
+        self.assertEqual(self.controls.selected, 15)
+        self.assertEqual(self.bank.positions[15], 8)
+        press(chr(10))
+        self.assertEqual(self.controls.selected, 0)
+        press('1')
+        self.assertEqual(self.bank.positions[2], 0)
+        press('/')
+        self.assertFalse(any(self.bank.looping))
+        press('2')
+        self.assertEqual(self.bank.input_gain, 110)
+        self.assertFalse(self.bank.recording)
+
+    def test_terminal_codes(self):
+        for sequence, expected in [([curses.KEY_F12], curses.KEY_F12),
+                                   ([curses.KEY_ENTER], 'Enter'),
+                                   ([27, ord('O'), ord('q')], '1'),
+                                   ([27, ord('O'), ord('k')], '+'),
+                                   ([27, -1], chr(27)), ([-1], None)]:
+            window = MagicMock()
+            window.getch.side_effect = sequence
+            self.assertEqual(ui.terminal_key(window, True), expected)
+
+    def test_saved_menu(self):
+        win = MagicMock()
+        win.getmaxyx.return_value = (16, 60)
+        with tempfile.TemporaryDirectory() as d, patch.object(audio_settings, 'ROOT', Path(d)):
+            values = preferences.read_all()
+            steps = calculator.ACTIONS.index('Play slot 15') - calculator.ACTIONS.index('Page pad 1')
+            win.getch.side_effect = [10, curses.KEY_DOWN, curses.KEY_DOWN, 10,
+                                     *([curses.KEY_DOWN] * steps), 10, ord('s')]
+            self.assertEqual(sampi_config.edit(win, 'Calculator controls', values), 'save')
+            preferences.save(values, preferences.defaults())
+            saved = preferences.read_all()
+            self.assertTrue(saved['calculator'])
+            self.assertEqual(saved['keypad_1'], 'Play slot 15')
+            with self.assertRaises(ValueError):
+                preferences.validate(dict(saved, keypad_1='bad action'))
+            with self.assertRaises(ValueError):
+                preferences.validate(dict(saved, keypad_device='/etc/passwd'))
+
+    def test_pi_pad_hotplug(self):
+        evdev = MagicMock()
+        codes = list(calculator.KEYS.values()) + [f'KEY_F{n}' for n in range(1,13)]
+        evdev.ecodes = SimpleNamespace(**{key: i for i,key in enumerate(codes)})
+        pad = calculator.LocalPad('/dev/input/by-id/usb-Pad-event-kbd')
+        def event(code, value=1):
+            return SimpleNamespace(type=1, value=value, code=code)
+        device = evdev.InputDevice.return_value
+        device.read.side_effect = [
+            [event(999), event(3, 0), event(3, 2), event(3), event(evdev.ecodes.KEY_F12)],
+            OSError('unplugged'), [event(4)]]
+        with patch.dict('sys.modules', evdev=evdev):
+            self.assertEqual(pad.poll(), '3')
+            self.assertEqual(pad.poll(), 12)
+            self.assertIsNone(pad.poll())
+            device.close.assert_called_once()
+            pad.retry = 0
+            self.assertEqual(pad.poll(), '4')
+            pad.close()
+            self.assertFalse(pad.pending)

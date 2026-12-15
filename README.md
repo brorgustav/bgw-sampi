@@ -103,6 +103,7 @@ with edits pending. **S** saves all pending edits. **Q** exits from the main men
 | Recording and playback | Gain, duration, normalization, raw takes, sync, chromatic slot, bank path, autosave and playback only |
 | Controllers and Bluetooth | MIDI input mode, named port, USB and BLE filters, reconnect address |
 | MIDI assignments | Play and loop ranges, pedal and sync CCs, chromatic root |
+| Calculator controls | Enable numpad mode, choose a Pi keypad for SSH and map each key |
 | Pi hardware | CrowPi2 LCD and GPIO record/play buttons |
 | Tools and startup | Launch the sampler, list devices, pair Bluetooth, run latency and buffer checks, inspect updates or manage the user service |
 
@@ -192,6 +193,73 @@ Keyboard and MIDI share one bank, loop clock and recording input. The screen sho
 the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a MIDI recording with the pedal or note release, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
+
+### Function keys and calculator mode
+
+In the sampler grid, **F1–F12** select slots 1–12 without playing them.
+Use the arrows for all 16 slots. If your laptop or terminal intercepts
+an F-key, try holding **Fn** or change the terminal shortcut.
+
+Try the numpad with built-in sounds before recording.
+
+```bash
+sampi --demo --calculator
+```
+
+Turn on Num Lock. Press **J** to toggle calculator mode for this session
+and **H** to see your current assignments. With calculator mode off, normal
+shortcuts still work. Use `sampi --no-calculator` to override a saved default.
+
+| Default key | Action |
+|---|---|
+| 1–8 | Select and trigger a pad on the current page |
+| 9 | Switch between slots 1–8 and 9–16 |
+| 0 | Stop all sounds and finish any recording |
+| Enter | Trigger the selected pad |
+| Multiply (*) | Start or finish recording in the selected slot |
+| Divide (/) | Toggle looping for the selected slot |
+| Decimal | Save the bank |
+| Plus / minus | Raise or lower master volume |
+
+The page follows the selected slot. For example, **F12** followed by **1**
+plays slot 9. On an empty slot a trigger simply selects it for recording.
+Recording replaces the selected take. Test your layout in demo mode first.
+
+#### Map your own keypad
+
+1. Run `sampi-config` and open **Calculator controls**.
+2. Turn **Calculator mode** on. Highlight a key and press **Enter**.
+3. Pick an action. **Page pad** follows the current group of eight.
+   **Play slot** always triggers a specific slot. **Select slot** moves
+   the selection silently. All 16 slots are available. Choose **Disabled**
+   to ignore a key or press **D** on the key row to restore its default.
+4. Press **S** to save, exit settings and launch `sampi`. Press **H** to
+   check the layout. MIDI assignments and F1–F12 are independent.
+
+Example: map **1** to **Select slot 1**, **Enter** to **Play selected**,
+**0** to **Record / finish** and **Decimal** to **Stop all**. Keep an
+accessible stop key. Esc always stops playback on the grid.
+
+#### Where to plug in the keypad
+
+- **Keyboard attached to the computer running the terminal:** leave
+  **Pi keypad (SSH)** blank. This works over SSH. Terminals often send
+  the same characters for number-row and numpad keys. Both use the map,
+  including Return and either decimal separator. Tap keys to avoid repeat.
+- **Keypad attached directly to the Pi while using SSH:** in **Calculator
+  controls**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
+  needs read access to that input device. The installer includes
+  `python3-evdev`. For one session, list devices with
+  `ls /dev/input/by-id/*-event-kbd` and pass the chosen path to
+  `sampi --numpad /dev/input/by-id/…-event-kbd`. This enables calculator
+  mode and retries the selected path after unplugging. Only keypad and
+  function key presses are mapped. Other keys and repeats are ignored.
+  The device remains available to other applications. Use a dedicated pad.
+  Leave this option blank if the same keypad already types in your terminal
+  to avoid double triggers.
+
+These controls operate in the interactive grid, outside text prompts and
+menus. They do not require a MIDI interface or affect the headless service.
 
 ### USB MIDI host on Raspberry Pi
 
