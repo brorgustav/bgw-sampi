@@ -10,7 +10,7 @@ KEYS = '1234qwerasdfzxcv'
 
 
 class Bank:
-    def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42):
+    def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
         self.audio = np.zeros((16, capacity), dtype=np.int16)
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
@@ -27,6 +27,9 @@ class Bank:
         self.readonly = False
         self.names = None
         self.rate = rate
+        self.trigger_db = trigger_db
+        self.trigger_level = round(32768 * 10 ** (trigger_db / 20)) if trigger_db else 0
+        self.armed = False
         self.threshold = round(32768 * 10 ** (trim_db / 20)) if trim_db else 0
         self.history = np.zeros(min(capacity // 4, rate * preroll_ms // 1000), dtype=np.int16)
         self.available = 0
@@ -156,22 +159,33 @@ class Bank:
         with self.lock:
             if self.readonly or self.recording:
                 return
-            self.version += 1
-            self.forget_voices(pad)
-            self._remove_loop(pad)
-            self.previous = (pad, self.audio[pad, :self.lengths[pad]].copy())
-            self.raw = None
-            self.first = self.last = None
             self.selected = self.target = pad
             self.owner = owner
-            self.positions[pad] = self.lengths[pad] = 0
-            if self.available:
-                self._append(self.history[-self.available:])
-                self.available = 0
+            self.armed = bool(self.trigger_level)
+            if not self.armed:
+                self._begin_take()
+
+    def _begin_take(self):
+        self.armed = False
+        pad = self.target
+        self.version += 1
+        self.forget_voices(pad)
+        self._remove_loop(pad)
+        self.previous = (pad, self.audio[pad, :self.lengths[pad]].copy())
+        self.raw = None
+        self.first = self.last = None
+        self.positions[pad] = self.lengths[pad] = 0
+        if self.available:
+            self._append(self.history[-self.available:])
+            self.available = 0
 
     def release(self, owner='manual'):
         with self.lock:
             if self.recording and owner == self.owner:
+                if self.armed:
+                    self.armed = False
+                    self.target = self.owner = None
+                    return
                 i = self.target
                 n = self.lengths[i]
                 self.target = self.owner = None
@@ -340,14 +354,24 @@ class Bank:
             data = np.clip(data.astype(np.float32)*(self.input_gain/100), -32768, 32767).astype(np.int16)
         self.peak = max(int(data.max()), -int(data.min()))
         with self.lock:
-            if self.recording:
+            if self.armed and self.peak >= self.trigger_level:
+                hits = (data >= self.trigger_level) | (data <= -self.trigger_level)
+                first = int(hits.argmax())
+                self._remember(data[:first])
+                self._begin_take()
+                self._append(data[first:])
+            elif self.recording and not self.armed:
                 self._append(data)
-            elif len(self.history):
-                n = min(len(data), len(self.history))
-                if n < len(self.history):
-                    self.history[:-n] = self.history[n:]
-                self.history[-n:] = data[-n:]
-                self.available = min(len(self.history), self.available + n)
+            else:
+                self._remember(data)
+
+    def _remember(self, data):
+        n = min(len(data), len(self.history))
+        if n:
+            if n < len(self.history):
+                self.history[:-n] = self.history[n:]
+            self.history[-n:] = data[-n:]
+            self.available = min(len(self.history), self.available + n)
 
     def _append(self, data):
         i = self.target

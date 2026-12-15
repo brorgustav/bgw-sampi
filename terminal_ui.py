@@ -229,7 +229,7 @@ class Controls:
             for i, size in enumerate(b.lengths):
                 state = 'READY' if size else 'EMPTY'
                 if i == b.target:
-                    state = 'REC'
+                    state = 'ARM' if b.armed else 'REC'
                 elif b.looping[i]:
                     state = 'WAIT' if b.starts[i] is not None and b.starts[i] > b.clock else 'LOOP'
                 elif b.positions[i] < size or any(v[0] == i for v in b.voices.values()):
@@ -265,6 +265,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         target = controls.bank.target
         if target is not None:
             footer = f'REC slot {target+1} | Finish with original control'
+            if controls.bank.armed:
+                footer = f'ARM slot {target+1} | Waiting for {controls.bank.trigger_db} dBFS'
         elif not controls.monitor_notice and controls.until > now:
             footer = controls.notice
         line(height-1, 0, footer, curses.A_BOLD)
@@ -321,13 +323,15 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(3,0,f'H help | E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     for i, (state, size) in enumerate(pads):
         y, x = 4+2*(i//4), cell*(i%4)
-        attr = curses.A_REVERSE if state in ('REC','PLAY','LOOP','WAIT') else 0
+        attr = curses.A_REVERSE if state in ('ARM','REC','PLAY','LOOP','WAIT') else 0
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
         line(y, x, f'{mark} {state:5} {mapping["play"]+i:2}', attr | (curses.A_BOLD if i == selected else 0))
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         desc = b.pads[i].name or desc
         line(y+1, x, '   '+desc[:cell-4], curses.A_DIM)
     info = f'Slot {selected+1:02}  |  MIDI {mapping["play"]+selected} play / {mapping["loop"]+selected} loop'
+    if b.armed:
+        info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
     if any(state == 'REC' for state, _ in pads):
         info += '  |  Recording'
     if controls.until > time.monotonic():

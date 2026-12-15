@@ -34,6 +34,13 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_sound_trigger(self):
+        self.save(trigger_db=-30)
+        b = self.launch('--no-midi')[0]
+        b.record()
+        self.assertTrue(b.armed)
+        self.assertEqual(self.launch('--no-midi', '--trigger-db', '0')[0].trigger_level, 0)
+
     def test_record_settings(self):
         self.save(preroll_ms=150, trim_db=-60, rate=48000)
         bank = self.launch('--no-midi')[0]

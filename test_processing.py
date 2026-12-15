@@ -55,6 +55,41 @@ class Processing(unittest.TestCase):
             self.assertEqual(b.audio[0, 100], -100)
             self.assertEqual(b.audio[0, 200], -32768)
 
+    def test_cancel_arm_preserves_sample_and_undo(self):
+        b = Bank(1000, 64, 1000, trigger_db=-20)
+        b.audio[2, 0] = 123
+        b.lengths[2] = 1
+        b.previous = (1, np.array([45], dtype=np.int16))
+        b.record(2, 'terminal')
+        b.capture(np.full(64, 3000, dtype=np.int16), 1)
+        b.release('other')
+        self.assertTrue(b.armed)
+        b.release('terminal')
+        self.assertFalse(b.recording)
+        self.assertEqual(b.version, 0)
+        self.assertEqual(b.audio[2, 0], 123)
+        self.assertTrue(b.restore())
+
+    def test_trigger_inside_block_with_history_and_undo(self):
+        b = Bank(1000, 64, 1000, trigger_db=-20, preroll_ms=4, trim_db=0)
+        b.record(3)
+        b.capture(np.arange(6, dtype=np.int16), 1)
+        b.capture(np.array([6, 7, -32768, 9], dtype=np.int16), 1)
+        self.assertFalse(b.armed)
+        b.release()
+        self.assertEqual(b.lengths[3], 6)
+        self.assertEqual(b.audio[3,:6].tolist(), [4, 5, 6, 7, -32768, 9])
+        self.assertTrue(b.restore())
+        self.assertEqual(b.lengths[3], 0)
+
+    def test_raw_trigger_after_gain_and_limit(self):
+        b = Bank(2, 8, trigger_db=-20)
+        b.input_gain = 200
+        b.record()
+        b.capture(np.array([20, 2000, 3000, 0], dtype=np.int16), 1)
+        self.assertEqual(b.audio[0].tolist(), [4000, 6000])
+        self.assertFalse(b.recording)
+
     def test_limit(self):
         b = self.b
         b.record()

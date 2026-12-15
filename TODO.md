@@ -29,7 +29,7 @@ Original feature numbers. Selection indicates priority, not verification.
 - 96 · Audio latency measurement
 - 97 · Automatic buffer optimization
 
-## Implemented on development (18)
+## Implemented on development (19)
 
 - 51 · MIDI learn
 - 63 · USB MIDI hot-plugging
@@ -50,11 +50,11 @@ Original feature numbers. Selection indicates priority, not verification.
 
 - 11 · Adjustable silence trimming
 - 12 · Adjustable pre-record buffer
+- 13 · Sound-activated recording
 
-## Backlog (86)
+## Backlog (85)
 
 - 04 · Clear entire bank
-- 13 · Sound-activated recording
 - 14 · Multiple undo levels
 - 19 · Choke groups
 - 21 · Recording overdubs
