@@ -110,8 +110,8 @@ with edits pending. **S** saves all pending edits. **Q** exits from the main men
 Use **Tools and startup → Open sampler** for settings stored with a bank.
 Press **E** for individual pads, **Y** for effects, **G** for banks or
 **M** for MIDI Learn. Press **K** to save bank edits. Close other sampler
-instances before opening audio tools. The LCD and BLE receiver still require
-their optional setup packages. Enabling startup uses the existing service
+instances before opening audio tools. Standard Pi setup includes the LCD drivers.
+The BLE receiver requires its optional setup packages. Enabling startup uses the existing service
 installer and enables lingering for your account.
 
 Settings live in `~/.config/sampi/`. Volume updates live. Relaunch the sampler
@@ -463,8 +463,14 @@ override profile detection. USB MIDI needs no change to the audio profile.
   stable result with the lowest reported latency. Override with `--block 256`.
 * `sampi --latency` plays a short noise pulse. Start with low speaker volume
   and place the microphone nearby. This estimates acoustic round-trip latency.
-* For the CrowPi2 display, enable I²C, run `bash setup-pi.sh --lcd crowpi2`
-  and start `sampi --lcd`. The driver expects a 16×2 display at 0x21 on bus 1.
+* For the CrowPi2 display, enable I²C on the Pi. Open `sampi-config`, turn on
+  **Pi hardware → CrowPi2 LCD** and press **S** to save. Launch `sampi`
+  normally. The setting also applies to `sampi --demo` and the startup service
+  on their next launch. Save any recordings before restarting a running service
+  with `systemctl --user restart sampi.service`. Remove any explicit `--no-lcd`
+  from `sampi.env` if you want the service to follow the saved setting.
+  Use `sampi --no-lcd` to skip the display for one session. The driver expects
+  a 16×2 display at 0x21 on bus 1.
 
 ### Optional Bluetooth MIDI on Raspberry Pi OS (experimental)
 

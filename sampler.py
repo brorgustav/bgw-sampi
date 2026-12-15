@@ -283,7 +283,12 @@ def main():
             import storage
             stack.enter_context(storage.Autosave(sampler, args.rate, args.project))
         if args.lcd:
-            stack.enter_context(hardware.LCD(sampler, gain))
+            try:
+                stack.enter_context(hardware.LCD(sampler, gain))
+            except ImportError as exc:
+                parser.error(f'LCD driver missing ({exc}). Run bash setup-pi.sh or use --no-lcd.')
+            except OSError as exc:
+                parser.error(f'CrowPi2 LCD on I2C bus 1 at 0x21: {exc}. Check I2C or use --no-lcd.')
         gain.start()
         stack.callback(gain.done.set)
         output = stack.enter_context(sd.RawOutputStream(device=args.output,

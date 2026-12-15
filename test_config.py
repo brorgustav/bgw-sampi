@@ -93,10 +93,40 @@ class Config(unittest.TestCase):
     def test_demos_do_not_use_recording_defaults(self):
         self.save(project=str(self.root / 'test.zip'), autosave=True, lcd=True,
                   gpio='17,27', route='ble', ble='Keys')
-        bank, _, _, _, path, _, inputs = self.launch('--demo')
+        with patch('hardware.LCD') as lcd:
+            bank, _, _, _, path, _, inputs = self.launch('--demo')
+            lcd.assert_called_once()
         self.assertTrue(bank.readonly)
         self.assertIsNone(path)
         self.assertEqual(inputs.ble, 'keys')
+
+    def test_saved_lcd_and_override(self):
+        self.save(lcd=True)
+        with patch('hardware.LCD') as lcd:
+            self.launch('--no-midi')
+            lcd.assert_called_once()
+            lcd.reset_mock()
+            self.launch('--no-lcd', '--no-midi')
+            lcd.assert_not_called()
+            self.launch('--no-midi')
+            lcd.assert_called_once()
+        self.save(lcd=False)
+        with patch('hardware.LCD') as lcd:
+            self.launch('--no-midi')
+            lcd.assert_not_called()
+
+    def test_startup_uses_saved_lcd(self):
+        self.save(lcd=True)
+        sd = MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value.latency = .01
+        sd.RawInputStream.return_value.__enter__.return_value.latency = .01
+        with patch.dict('sys.modules', sounddevice=sd, mido=MagicMock()), \
+             patch('sys.argv', ['sampler.py', '--headless', '--bank', '--sync', '--midi', 'auto']), \
+             patch('hardware.LCD') as lcd, patch('ble_midi.Inputs'), \
+             patch('time.sleep', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                sampler.main()
+            lcd.assert_called_once()
 
     def test_bypass_malformed_defaults(self):
         audio_settings.save('defaults.json', '{')

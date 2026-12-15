@@ -183,7 +183,7 @@ class LCD:
             b = self.bank
             with b.lock:
                 i = b.target if b.recording else b.selected
-            state = 'REC' if b.recording else 'LOOP' if b.looping[i] else 'PLAY' if b.positions[i]<b.lengths[i] else 'STOP'
+            state = 'ARM' if b.armed else 'REC' if b.recording else 'LOOP' if b.looping[i] else 'PLAY' if b.positions[i]<b.lengths[i] else 'STOP'
             lines = (f'Sampi {i+1:02} {state}', f'{b.lengths[i]/b.sample_rate:.1f}s Vol {self.gain.level}%')
             if lines != previous:
                 for row,line in enumerate(lines):

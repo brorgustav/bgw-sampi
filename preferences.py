@@ -154,7 +154,7 @@ def apply(args):
     v = defaults() if skip else load()
     validate(v)
     if args.demo or args.latency or args.optimize:
-        for k in ('play_only', 'autosave', 'gpio', 'lcd'):
+        for k in ('play_only', 'autosave', 'gpio'):
             v[k] = FIELDS[k].default
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
               'normalize', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):

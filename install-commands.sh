@@ -9,7 +9,7 @@ for cmd in sampi sampi-config sampi-ble sampi-demo sampi-demo-full sampi-volume 
     if [ "$cmd" = sampi-update ]; then target="$PWD/sampi-update"; fi
     dest="$bin/$cmd"
     if [ -e "$dest" ] || [ -L "$dest" ]; then
-        if [ "$(readlink "$dest" || true)" != "$target" ]; then
+        if [ ! -L "$dest" ] || [ ! "$dest" -ef "$target" ]; then
             echo "Cannot replace unrelated command $dest" >&2
             exit 1
         fi

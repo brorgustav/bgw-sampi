@@ -46,7 +46,7 @@ HINTS = {
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
-    'lcd': 'Requires I2C and setup-pi.sh --lcd crowpi2.',
+    'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',
     'play_only': 'Requires a saved bank. Microphone stays closed.',
     'autosave': 'Saves completed edits automatically. Off by default.',
