@@ -55,6 +55,39 @@ test -e "$HOME/active"
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    def test_force_restore(self):
+        self.git('switch', 'development', origin=True)
+        self.commit('remote')
+        (self.pi / 'version').write_text('staged')
+        self.git('add', 'version')
+        (self.pi / 'version').write_text('edit')
+        (self.pi / 'notes').write_text('private')
+        (self.pi / 'sampi.env').write_text('keep')
+        self.assertIn('back up', self.update('dev', '--force', '--check'))
+        self.assertFalse(self.git('stash', 'list'))
+        self.assertEqual((self.pi / 'version').read_text(), 'edit')
+        result = self.update('--force', 'dev')
+        self.assertIn(self.git('rev-parse', 'refs/stash'), result)
+        self.assertEqual((self.pi / 'version').read_text(), 'remote')
+        self.assertFalse((self.pi / 'notes').exists())
+        self.assertEqual((self.pi / 'sampi.env').read_text(), 'keep')
+        self.git('switch', 'main')
+        self.git('stash', 'apply', '--index')
+        self.assertEqual(self.git('show', ':version'), 'staged')
+        self.assertEqual((self.pi / 'version').read_text(), 'edit')
+        self.assertEqual((self.pi / 'notes').read_text(), 'private')
+
+    def test_force_same_revision_and_cancel(self):
+        (self.pi / 'version').write_text('edit')
+        (self.root / 'active').touch()
+        self.update('--force', reply='n\n', success=False)
+        self.assertFalse(self.git('stash', 'list'))
+        self.assertEqual((self.pi / 'version').read_text(), 'edit')
+        self.update('--force', reply='y\n')
+        self.assertEqual((self.pi / 'version').read_text(), 'base')
+        self.assertIn('backup main', self.git('stash', 'list'))
+        self.assertEqual((self.root / 'installed').read_text().strip(), 'main')
+
     def test_roundtrip(self):
         old = self.git('rev-parse', 'HEAD')
         self.git('switch', 'development', origin=True)

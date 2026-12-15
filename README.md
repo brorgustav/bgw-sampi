@@ -671,6 +671,7 @@ with **K** and quit the grid before installing an update.
 | `sampi-update` | Update the current branch |
 | `sampi-update dev --check` | Preview switching to development |
 | `sampi-update dev` | Install the latest development branch |
+| `sampi-update dev --force` | Back up uncommitted changes and update development |
 | `sampi-update stable` | Return to the latest main branch |
 
 Use `--check` with either branch to fetch and preview changes without
@@ -678,7 +679,22 @@ switching branches, running setup or restarting the service. The full
 branch names `development` and `main` also work. Stable follows the latest
 `main`. It does not restore a historical backup.
 
-The updater stops on uncommitted changes or if the destination branch has
+By default, uncommitted changes stop the update. Add `--force` to stash tracked
+edits and untracked files locally, then install clean code. Ignored files stay
+in place. Preview with `sampi-update dev --force --check`. The update prints
+a recovery command. Use `git stash list` to find backups later. Apply one on
+the original branch with `git stash apply --index 'stash@{0}'` after checking
+that the newest entry is the right backup. Applying may cause conflicts.
+
+If your installed updater lacks `--force`, run this once from the Pi terminal.
+
+```bash
+cd "$(dirname "$(readlink -f "$(command -v sampi-update)")")" &&
+git -c user.name=Sampi -c user.email=sampi@localhost stash push -u -m "Before Sampi upgrade" &&
+sampi-update dev
+```
+
+Even with `--force`, the updater stops if the destination branch has
 local commits missing from its remote. Before changing the checkout it saves
 the previous commit on a local backup branch. This covers source code only.
 Recordings, settings and the Python environment are separate.
