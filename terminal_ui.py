@@ -163,7 +163,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             '[ ] slot volume  , . mic gain   +/- master volume',
             'N auto normalize   F normalize selected   C pitch MIDI',
             'B tap tempo   T sync   L loop   Esc stop all   Q quit',
-            'A audio devices (next launch) | M MIDI mappings',
+            'A audio devices (next launch) | M MIDI mappings / learn',
             f'Gain {controls.bank.input_gain}%   Normalize {controls.bank.normalize}',
             f'MIDI mappings: {controls.bank.mapping}')):
             line(y,0,text)
@@ -207,6 +207,17 @@ def draw(win, controls, rate, glitches, midi, saving):
 
 
 def configure(win, action, bank, controls):
+    if action == 'audio':
+        return _configure(win, action, bank, controls)
+    from midi_settings import Editor
+    try:
+        with Editor(bank) as editor:
+            return _configure(win, action, bank, controls, editor)
+    except ValueError as exc:
+        controls.say(str(exc))
+
+
+def _configure(win, action, bank, controls, editor=None):
     import midi_settings
     import audio_settings as settings
     if action == 'audio':
@@ -225,12 +236,29 @@ def configure(win, action, bank, controls):
         values = bank.mapping.copy()
     row, warning = 0, ''
     while True:
+        if editor:
+            learned = editor.take()
+            if learned:
+                field, number = learned
+                if number in options[field]:
+                    values[field] = number
+                    warning = f'Learned {number}. Enter saves, Esc cancels.'
+                else:
+                    warning = 'Choose a first note from 0 to 112 for 16 slots.'
         height,width = win.getmaxyx()
         win.erase()
         lines = [f'Sampi / {action.upper()}','Up/down field | Left/right value | Enter apply | Esc cancel']
         for k in fields:
             value = values[k] if values[k] != '' else 'default'
-            lines.append(f'{k:8} {value}')
+            if editor:
+                if k in ('play', 'loop'):
+                    value = f'{value}–{value + 15}'
+                marker = '  < listening' if editor.field == k else ''
+                lines.append(f'{midi_settings.LABELS[k]:17} {value}{marker}')
+            else:
+                lines.append(f'{k:8} {value}')
+        if editor:
+            lines.append('L learn | D defaults | MIDI triggers paused in this menu')
         lines.append(warning)
         for i,line in enumerate(lines[:height-1]):
             if width > 1:
@@ -240,6 +268,22 @@ def configure(win, action, bank, controls):
         key = fields[row]
         if code in (27,ord('q')):
             return
+        if editor:
+            if code in (ord('l'), ord('L')):
+                editor.arm(key)
+                warning = ('Move a controller or press a pedal' if key in ('pedal', 'sync')
+                           else 'Play a MIDI note')
+                continue
+            if code in (ord('d'), ord('D')):
+                editor.arm(None)
+                values = midi_settings.DEFAULTS.copy()
+                warning = 'Defaults selected. Enter saves, Esc cancels.'
+                continue
+            if code in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_LEFT, curses.KEY_RIGHT):
+                editor.arm(None)
+                warning = ''
+            if code in (10, 13, curses.KEY_ENTER) and (editor.field or editor.pending):
+                continue
         if code in (curses.KEY_UP,curses.KEY_DOWN):
             row = (row+(1 if code==curses.KEY_DOWN else -1)) % len(fields)
         if code in (curses.KEY_LEFT,curses.KEY_RIGHT):
@@ -258,7 +302,8 @@ def configure(win, action, bank, controls):
                         if bank.recording or bank.pedal:
                             raise ValueError('Release pedals and finish recording')
                     settings.save('midi.json',json.dumps(values))
-                    bank.mapping = values
+                    with bank.lock:
+                        bank.mapping = values
                     controls.say('MIDI mapping saved')
                 return
             except (ValueError,OSError) as exc:

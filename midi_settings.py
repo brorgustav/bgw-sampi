@@ -34,3 +34,54 @@ def configure(mido):
             mapping[key] = int(value)
     settings.save('midi.json',json.dumps(validate(mapping)))
     print('Saved MIDI settings.')
+
+
+LABELS = {
+    'play': 'First play note', 'loop': 'First loop note',
+    'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Chromatic root',
+}
+
+
+class Editor:
+    """Capture input while the mapping menu owns MIDI. Never write from callbacks."""
+
+    def __init__(self, bank):
+        self.bank = bank
+        self.field = None
+        self.pending = None
+
+    def __enter__(self):
+        with self.bank.lock:
+            if self.bank.recording or self.bank.pedal or self.bank.midi_editor is not None:
+                raise ValueError('Release pedals and finish recording')
+            self.bank.midi_editor = self
+        return self
+
+    def __exit__(self, *exc):
+        with self.bank.lock:
+            self.bank.midi_editor = None
+
+    def arm(self, field):
+        with self.bank.lock:
+            self.field = field
+            self.pending = None
+
+    def receive(self, msg):
+        # Bank.midi holds the lock. Capture only the first matching event.
+        if self.field is None:
+            return
+        if self.field in ('pedal', 'sync'):
+            if msg.type != 'control_change' or msg.control >= 120:
+                return
+            value = msg.control
+        elif msg.type == 'note_on' and msg.velocity:
+            value = msg.note
+        else:
+            return
+        self.pending = (self.field, value)
+        self.field = None
+
+    def take(self):
+        with self.bank.lock:
+            result, self.pending = self.pending, None
+            return result

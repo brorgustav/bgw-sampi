@@ -171,6 +171,20 @@ with R. Esc stops either. Use the headless examples below to run without the gri
 Press **M** to review or change saved mappings. Use the arrows and Enter.
 Existing custom mappings override these defaults.
 
+#### Teach Sampi a MIDI key or pedal
+
+1. Finish recording and release your pedal. Press **M** in the grid.
+2. Select **First play note**, press **L**, then play the key for slot 1.
+   The next 15 notes trigger slots 2–16. Choose a starting note of 112 or lower.
+3. Repeat for **First loop note** if needed. The two ranges must be separate.
+   To learn a pedal, select **Record CC**, press **L**, then press the pedal.
+4. Press **Enter** to save for all controllers, or **Esc** to cancel.
+   To restore notes 48–63 and loops 64–79, press **D** then **Enter**.
+
+While this menu is open, MIDI events cannot trigger samples or start
+recording. Existing loops continue. The first matching note or controller
+from any active MIDI input sets the selected field.
+
 Run `sampi --list --usb-midi` to compare all MIDI ports with detected USB
 inputs. Use `sampi --usb-midi KeyLab` to filter by a name fragment. To add
 a Bluetooth keyboard, run `sampi --usb-midi --ble nanoKEY`. If USB scanning

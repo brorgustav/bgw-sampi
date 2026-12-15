@@ -48,6 +48,7 @@ class Bank:
         self.tempo = 0
         self.sample_rate = rate or 48000
         self.mapping = DEFAULTS.copy()
+        self.midi_editor = None
 
     def tap(self, now=None):
         with self.lock:
@@ -233,6 +234,9 @@ class Bank:
 
     def midi(self, msg, source='MIDI'):
         with self.lock:
+            if self.midi_editor is not None:
+                self.midi_editor.receive(msg)
+                return
             if msg.type == 'control_change' and msg.control == self.mapping['sync']:
                 self.set_sync(msg.value >= 64)
             elif msg.type == 'control_change' and msg.control == self.mapping['pedal']:

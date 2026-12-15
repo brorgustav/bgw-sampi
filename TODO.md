@@ -29,7 +29,12 @@ Original feature numbers. Selection indicates priority, not verification.
 - 96 · Audio latency measurement
 - 97 · Automatic buffer optimization
 
-## Backlog (104)
+## Implemented on development (2)
+
+- 51 · MIDI learn
+- 63 · USB MIDI hot-plugging
+
+## Backlog (102)
 
 - 04 · Clear entire bank
 - 05 · Rename samples
@@ -73,14 +78,12 @@ Original feature numbers. Selection indicates priority, not verification.
 - 48 · Loop crossfading
 - 49 · Mute and solo individual pads
 - 50 · Count-in
-- 51 · MIDI learn
 - 53 · External MIDI clock sync
 - 54 · MIDI clock output
 - 59 · Configurable MIDI channels
 - 60 · MIDI program changes for switching banks
 - 61 · Sustain pedal configuration
 - 62 · MIDI activity monitor
-- 63 · USB MIDI hot-plugging
 - 64 · Bluetooth adapter selection
 - 66 · Redesigned color TUI
 - 67 · Waveform preview
