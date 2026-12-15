@@ -1,7 +1,11 @@
 import json
 import audio_settings as settings
 
-DEFAULTS = dict(play=48, loop=64, pedal=64, sync=80, root=60)
+from live_controls import CONTROLS
+
+BASE = dict(play=48, loop=64, pedal=64, sync=80, root=60)
+DEFAULTS = {**BASE, **{k: spec.cc for k, spec in CONTROLS.items()}}
+CC_KEYS = ('pedal', 'sync', *CONTROLS)
 
 
 def validate(mapping):
@@ -11,13 +15,20 @@ def validate(mapping):
         limit = 112 if key in ('play','loop') else 127
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f'{key} must be 0 to {limit}')
-    if abs(mapping['play']-mapping['loop'])<16 or mapping['pedal']==mapping['sync']:
+    if abs(mapping['play']-mapping['loop'])<16 or len({mapping[k] for k in CC_KEYS}) != len(CC_KEYS):
         raise ValueError('Note ranges or CC assignments overlap')
     return mapping
 
 
 def load():
-    return validate(json.loads(settings.read('midi.json',json.dumps(DEFAULTS))))
+    mapping = json.loads(settings.read('midi.json', json.dumps(DEFAULTS)))
+    if isinstance(mapping, dict) and mapping.keys() == BASE.keys():
+        # Keep custom pedals and reserve the other controls' defaults.
+        used = [mapping['pedal'], mapping['sync']]
+        spare = (n for n in range(102, 120) if n not in used)
+        for key, spec in CONTROLS.items():
+            mapping[key] = next(spare) if spec.cc in used else spec.cc
+    return validate(mapping)
 
 
 def configure(mido):
@@ -28,7 +39,7 @@ def configure(mido):
     except ValueError:
         print('Invalid saved mapping. Starting with defaults.')
         mapping = DEFAULTS.copy()
-    for key,label in zip(DEFAULTS,('First play note','First loop note','Record CC','Sync CC','Chromatic root')):
+    for key,label in LABELS.items():
         value = input(f'{label} [{mapping[key]}]: ').strip()
         if value:
             mapping[key] = int(value)
@@ -39,6 +50,7 @@ def configure(mido):
 LABELS = {
     'play': 'First play note', 'loop': 'First loop note',
     'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Chromatic root',
+    **{k: spec.label + ' CC' for k, spec in CONTROLS.items()},
 }
 
 
@@ -70,7 +82,7 @@ class Editor:
         # Bank.midi holds the lock. Capture only the first matching event.
         if self.field is None:
             return
-        if self.field in ('pedal', 'sync'):
+        if self.field in CC_KEYS:
             if msg.type != 'control_change' or msg.control >= 120:
                 return
             value = msg.control

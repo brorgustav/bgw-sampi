@@ -80,6 +80,12 @@ class MidiLearn(unittest.TestCase):
         self.assertTrue(any('overlap' in line for line in lines))
         self.assertEqual(self.bank.mapping, midi_settings.DEFAULTS)
 
+    def test_learn_live_gain(self):
+        self.menu(*([curses.KEY_DOWN]*5), ord('L'), note(36), cc(38), 10)
+        self.assertEqual(midi_settings.load()['input_gain'], 38)
+        self.bank.midi(cc(38, 127), 'BLE')
+        self.assertEqual(self.bank.input_gain, 400)
+
     def test_held_pedal_blocks_menu(self):
         self.bank.midi(cc(64))
         self.menu()

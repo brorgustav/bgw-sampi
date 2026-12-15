@@ -2,6 +2,7 @@ import threading
 import time
 import numpy as np
 from midi_settings import DEFAULTS
+import live_controls as live
 from effects import Bus, Envelope, FX, pan
 from samples import Pad, put, snapshot
 
@@ -27,10 +28,12 @@ class Bank:
         self.readonly = False
         self.names = None
         self.rate = rate
+        self.trim_db, self.preroll_ms = trim_db, preroll_ms
+        self.live_notice = ''
         self.trigger_db = trigger_db
-        self.trigger_level = round(32768 * 10 ** (trigger_db / 20)) if trigger_db else 0
+        self.trigger_level = live.amplitude(trigger_db)
         self.armed = False
-        self.threshold = round(32768 * 10 ** (trim_db / 20)) if trim_db else 0
+        self.threshold = live.amplitude(trim_db)
         self.history = np.zeros(min(capacity // 4, rate * preroll_ms // 1000), dtype=np.int16)
         self.available = 0
         self.previous = self.raw = None
@@ -173,6 +176,7 @@ class Bank:
         self._remove_loop(pad)
         self.previous = (pad, self.audio[pad, :self.lengths[pad]].copy())
         self.raw = None
+        self.take_threshold = self.threshold
         self.first = self.last = None
         self.positions[pad] = self.lengths[pad] = 0
         if self.available:
@@ -325,6 +329,11 @@ class Bank:
                     self.pedals.discard(source)
                     if isinstance(self.owner, tuple) and self.owner[0] == source:
                         self.release(self.owner)
+            elif msg.type == 'control_change':
+                for key, spec in live.CONTROLS.items():
+                    if msg.control == self.mapping[key]:
+                        self.live_notice = live.apply(self, key, spec.decode(msg.value))
+                        break
             elif msg.type == 'note_on' and self.chromatic is not None and msg.velocity and source not in self.pedals:
                 i = self.chromatic
                 if self.lengths[i] and self.target != i:
@@ -379,9 +388,9 @@ class Bank:
         end = min(start + len(data), self.audio.shape[1])
         chunk = data[:end-start]
         self.audio[i, start:end] = chunk
-        if self.rate and self.threshold:
+        if self.rate and self.take_threshold:
             # Track edges per block so release never scans the full sample.
-            hits = np.flatnonzero((chunk >= self.threshold) | (chunk <= -self.threshold))
+            hits = np.flatnonzero((chunk >= self.take_threshold) | (chunk <= -self.take_threshold))
             if hits.size:
                 if self.first is None:
                     self.first = start + int(hits[0])

@@ -592,6 +592,33 @@ Tap a pad to play immediately over the loops. Stopping the first loop leaves the
 
 ### Recording tips
 
+### Live recording and tempo controls
+
+Press **V** on the main screen. Select a row with ↑/↓ and adjust it with ←/→.
+**R**, **P** and **S** still record, play and stop. **V** or **Esc** returns.
+MIDI controllers stay active and the values update on screen. Inside the
+warning monitor V still exports a report.
+
+| Parameter | Default CC | MIDI values |
+|---|---:|---|
+| Input gain | 12 | 0–127 maps to 0–400% |
+| Silence trim | 13 | 0 off, 1–127 maps to −90 through −1 dBFS |
+| Pre-roll | 14 | 0–127 maps to 0–250 ms |
+| Sound trigger | 15 | 0 off, 1–127 maps to −90 through −1 dBFS |
+| Normalize new takes | 24 | 0–63 off, 64–127 on |
+| Tempo | 26 | 0 free, 1–127 maps to 30–300 BPM |
+
+Stop loops before changing tempo. Setting a BPM enables sync. Free tempo lets
+the first loop set the cycle length. Input gain affects incoming audio immediately.
+Trim and pre-roll apply at the start of a take and are bypassed in raw mode.
+Adjusting the trigger while armed changes the waiting threshold. Switching it
+off starts the take immediately. Normalization is checked when recording ends.
+
+Live values last for this session. Use `sampi-config` for recording defaults.
+To save a CC assignment, return to the main screen, press **M**, select a CC,
+press **L**, move your knob and press **Enter**. Existing custom pedal and sync
+numbers are preserved. Check the V screen for the actual CCs after upgrading.
+
 ### Capture the start of a sound
 
 In `sampi-config` open **Recording and playback**. Save with **S** and restart Sampi. These settings apply to microphone and virtual input recordings in bank mode.

@@ -6,6 +6,7 @@ import time
 from audio_settings import adjust
 import storage
 import calculator
+import live_controls as live
 
 
 ARROWS = {curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0),
@@ -42,6 +43,7 @@ def terminal_key(win, enabled):
 class Controls:
     def __init__(self, bank, gain, calculator_mode=False, keymap=None):
         self.virtual = None
+        self.live_row = 0
         self.monitor = False
         self.monitor_notice = ''
         self.calculator = calculator_mode
@@ -82,6 +84,24 @@ class Controls:
             return self.command(calculator.COMMANDS[action])
 
     def press(self, key):
+        if self.mode == 'live':
+            if key in ('v', 'V', 'q', 'Q', chr(27)):
+                self.mode = ''
+                return
+            if key in ARROWS:
+                dy, dx = ARROWS[key]
+                self.live_row = (self.live_row + dy) % len(live.CONTROLS)
+                with self.bank.lock:
+                    self.bank.live_notice = ''
+                    if dx:
+                        name = list(live.CONTROLS)[self.live_row]
+                        value = live.CONTROLS[name].step(getattr(self.bank, name), dx)
+                        self.bank.live_notice = live.apply(self.bank, name, value)
+                return
+            if key in ('r', 'R', 's', 'S', 'p', 'P', ' '):
+                self.command(key)
+                self.mode = 'live'
+            return
         if key in ('w', 'W'):
             self.monitor = not self.monitor
             self.monitor_notice = ''
@@ -126,7 +146,10 @@ class Controls:
         prior, self.mode = self.mode, ''
         self.until = 0
         i = self.selected
-        if key == 'o':
+        if key == 'v':
+            self.mode = 'live'
+            bank.live_notice = ''
+        elif key == 'o':
             if self.virtual:
                 return 'routes'
             self.say('Start with sampi --virtual-input to route apps')
@@ -257,6 +280,26 @@ def draw(win, controls, rate, glitches, midi, saving):
     now = time.monotonic()
     if hasattr(glitches, 'sample_load'):
         glitches.sample_load(now)
+    if controls.mode == 'live':
+        b = controls.bank
+        line(0, 0, 'Live settings | Session only | V or Esc returns', curses.A_BOLD)
+        with b.lock:
+            rows = [(spec.label, b.mapping[k], spec.format(getattr(b, k)))
+                    for k, spec in live.CONTROLS.items()]
+            state = 'ARM' if b.armed else 'REC' if b.recording else 'Ready'
+            slot = b.target if b.recording else selected
+            warning = b.live_notice
+        for i, (label, cc, value) in enumerate(rows):
+            line(i+2, 0, f'{label:15} {value:14} CC {cc}',
+                 curses.A_REVERSE if i == controls.live_row else 0)
+        line(9, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
+        line(10, 0, 'Up/down select | Left/right adjust | M on main to learn')
+        line(11, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
+             'Trim and pre-roll apply when the next take starts.')
+        line(12, 0, 'Trigger Off starts an armed recording immediately.')
+        line(14, 0, controls.notice if controls.until > now else warning, curses.A_BOLD)
+        win.refresh()
+        return
     if controls.monitor:
         line(0, 0, 'Sampi / Audio warnings    W return   Z reset   V report', curses.A_BOLD)
         for row, text in enumerate(glitches.lines(now)[:height-2], 1):
@@ -293,7 +336,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         for y, text in enumerate((
             'Sampi / H to return | F1-F12 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
-            'O route applications with --virtual-input',
+            'V live settings | O route apps with --virtual-input',
             'W audio warnings | Z reset and V report in monitor',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
@@ -347,7 +390,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     else:
         line(13, 0, 'Arrows/F1-F12 select | P play S stop L loop T sync J calc')
     if not controls.bank.readonly:
-        line(14, 0, 'R record/finish | K save | U undo | I raw')
+        line(14, 0, 'R record/finish | K save | U undo | I raw | V live settings')
     current = getattr(b.project, 'stem', '')
     footer = 'Esc stop all | Q quit   ' + current
     line(15, 0, footer if controls.calculator else '+/- volume | ' + footer)
@@ -419,7 +462,7 @@ def _configure(win, action, bank, controls, editor=None):
         if editor:
             if code in (ord('l'), ord('L')):
                 editor.arm(key)
-                warning = ('Move a controller or press a pedal' if key in ('pedal', 'sync')
+                warning = ('Move a controller or press a pedal' if key in midi_settings.CC_KEYS
                            else 'Play a MIDI note')
                 continue
             if code in (ord('d'), ord('D')):
