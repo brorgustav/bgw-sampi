@@ -42,6 +42,19 @@ class Processing(unittest.TestCase):
         b.release()
         self.assertEqual(b.lengths[0], 400)
 
+    def test_trim_threshold_and_history(self):
+        for db, expected in ((0, 500), (-42, 231), (-60, 331)):
+            b = Bank(10000, 256, 10000, preroll_ms=20, trim_db=db)
+            self.assertEqual(len(b.history), 200)
+            b.capture(np.array([0]*200 + [-100] + [0]*99, dtype=np.int16), 1)
+            b.record()
+            b.capture(np.array([-32768] + [0]*299, dtype=np.int16), 1)
+            b.release()
+            self.assertEqual(b.lengths[0], expected)
+            self.assertTrue(b.restore(raw=True))
+            self.assertEqual(b.audio[0, 100], -100)
+            self.assertEqual(b.audio[0, 200], -32768)
+
     def test_limit(self):
         b = self.b
         b.record()

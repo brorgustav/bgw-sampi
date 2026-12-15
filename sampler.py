@@ -106,6 +106,8 @@ def main():
     parser.add_argument('--gui', action='store_true', help='16-pad desktop interface')
     parser.add_argument('--bank', action='store_true', help='16-pad MIDI mode')
     parser.add_argument('--project', help='Sampi bank ZIP to restore at startup')
+    parser.add_argument('--preroll-ms', type=int, help='keep 0-250 ms before recording')
+    parser.add_argument('--trim-db', type=int, help='edge threshold in dBFS (-90 to -1, 0 disables)')
     parser.add_argument('--raw', action=argparse.BooleanOptionalAction, help='disable bank pre-roll, trim and fades')
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action=argparse.BooleanOptionalAction, help='sync bank loops to the first loop')
@@ -127,6 +129,8 @@ def main():
             parser.error(str(exc))
     if args.chromatic is not None and not 1 <= args.chromatic <= 16:
         parser.error('Choose slot 1 to 16')
+    if not 0 <= args.preroll_ms <= 250 or not -90 <= args.trim_db <= 0:
+        parser.error('Choose pre-roll 0 to 250 ms and trim -90 to 0 dBFS')
     if not 0 <= args.gain <= 400:
         parser.error('Gain must be 0 to 400')
     if args.reconnect and not args.ble:
@@ -159,7 +163,7 @@ def main():
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -198,7 +202,8 @@ def main():
         sampler = kit(args.rate, args.block)
     elif args.bank:
         from bank import Bank
-        sampler = Bank(args.rate * args.seconds, args.block, 0 if args.raw else args.rate)
+        sampler = Bank(args.rate * args.seconds, args.block, 0 if args.raw else args.rate,
+                       preroll_ms=args.preroll_ms, trim_db=args.trim_db)
         if args.project:
             import storage
             if args.project.exists():

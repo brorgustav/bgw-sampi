@@ -34,6 +34,17 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_record_settings(self):
+        self.save(preroll_ms=150, trim_db=-60, rate=48000)
+        bank = self.launch('--no-midi')[0]
+        self.assertEqual((len(bank.history), bank.threshold), (7200, 33))
+        bank = self.launch('--no-midi', '--preroll-ms', '0', '--trim-db', '0')[0]
+        self.assertEqual((len(bank.history), bank.threshold), (0, 0))
+        self.assertEqual(len(self.launch('--no-midi', '--raw')[0].history), 0)
+        for changes in (dict(preroll_ms=251), dict(trim_db=-91)):
+            with self.assertRaises(ValueError):
+                self.save(**changes)
+
     def test_existing_settings(self):
         audio_settings.save('volume', 25)
         audio_settings.save('input', 'Mic')

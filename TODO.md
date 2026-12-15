@@ -29,7 +29,7 @@ Original feature numbers. Selection indicates priority, not verification.
 - 96 · Audio latency measurement
 - 97 · Automatic buffer optimization
 
-## Implemented on development (16)
+## Implemented on development (18)
 
 - 51 · MIDI learn
 - 63 · USB MIDI hot-plugging
@@ -48,11 +48,12 @@ Original feature numbers. Selection indicates priority, not verification.
 - 36 · Compressor and limiter
 - 108 · Interactive sampi-config
 
-## Backlog (88)
-
-- 04 · Clear entire bank
 - 11 · Adjustable silence trimming
 - 12 · Adjustable pre-record buffer
+
+## Backlog (86)
+
+- 04 · Clear entire bank
 - 13 · Sound-activated recording
 - 14 · Multiple undo levels
 - 19 · Choke groups

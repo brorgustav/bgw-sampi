@@ -47,6 +47,8 @@ SECTIONS = {
         'gain': number('Mic gain %', 100, 0, 400),
         'seconds': number('Seconds per pad', 30, 1, 300),
         'normalize': Field('Normalize takes', False),
+        'preroll_ms': number('Pre-roll ms', 50, 0, 250),
+        'trim_db': number('Trim dBFS (0 off)', -42, -90, 0),
         'raw': Field('Raw recording', False),
         'sync': Field('Sync loops', False),
         'chromatic': number('Pitch slot (0 off)', 0, 0, 16),
@@ -154,7 +156,7 @@ def apply(args):
         for k in ('play_only', 'autosave', 'gpio', 'lcd'):
             v[k] = FIELDS[k].default
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
-              'normalize', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
+              'normalize', 'preroll_ms', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
     if args.virtual_input is None:

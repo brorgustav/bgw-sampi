@@ -36,6 +36,8 @@ HINTS = {
     'input': 'Enter selects hardware. D clears the override.',
     'output': 'Enter selects hardware. D clears the override.',
     'rate': 'Existing banks require their original rate.',
+    'preroll_ms': 'Keep 0–250 ms before record. Raw recording bypasses this.',
+    'trim_db': 'Higher values cut louder edges. 0 disables trimming. Raw bypasses this.',
     'raw': 'Skip automatic trim, pre-roll and fades.',
     'route': 'Default follows launch mode. BLE alone selects Bluetooth only.',
     'port': 'Choose named mode to use this input.',

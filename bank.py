@@ -10,7 +10,7 @@ KEYS = '1234qwerasdfzxcv'
 
 
 class Bank:
-    def __init__(self, capacity, block, rate=0):
+    def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42):
         self.audio = np.zeros((16, capacity), dtype=np.int16)
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
@@ -27,7 +27,8 @@ class Bank:
         self.readonly = False
         self.names = None
         self.rate = rate
-        self.history = np.zeros(min(capacity // 4, rate // 20), dtype=np.int16)
+        self.threshold = round(32768 * 10 ** (trim_db / 20)) if trim_db else 0
+        self.history = np.zeros(min(capacity // 4, rate * preroll_ms // 1000), dtype=np.int16)
         self.available = 0
         self.previous = self.raw = None
         self.fade = np.linspace(0, 1, rate // 1000, dtype=np.float32)
@@ -354,9 +355,9 @@ class Bank:
         end = min(start + len(data), self.audio.shape[1])
         chunk = data[:end-start]
         self.audio[i, start:end] = chunk
-        if self.rate:
+        if self.rate and self.threshold:
             # Track edges per block so release never scans the full sample.
-            hits = np.flatnonzero((chunk >= 260) | (chunk <= -260))
+            hits = np.flatnonzero((chunk >= self.threshold) | (chunk <= -self.threshold))
             if hits.size:
                 if self.first is None:
                     self.first = start + int(hits[0])

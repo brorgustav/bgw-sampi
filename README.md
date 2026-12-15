@@ -586,7 +586,16 @@ Tap a pad to play immediately over the loops. Stopping the first loop leaves the
 
 ### Recording tips
 
-Bank mode keeps up to 50 ms of microphone input before you press record. It trims quiet edges and applies short fades. Use `--raw` to skip these recording edits when timing a phrase by hand. Wear headphones to keep playing pads out of new recordings.
+### Capture the start of a sound
+
+In `sampi-config` open **Recording and playback**. Save with **S** and restart Sampi. These settings apply to microphone and virtual input recordings in bank mode.
+
+- **Pre-roll ms** keeps up to 250 ms from before you press record. The default is 50 ms. Set it to 0 to start exactly at the button press.
+- **Trim dBFS** removes quiet edges around sounds above the threshold. Start at the default of -42. Try -60 for quiet attacks or -30 for a noisy room. Set 0 to keep all the pre-roll and trailing silence. If nothing reaches the threshold, Sampi keeps the full take.
+
+For a single session with 150 ms of pre-roll and no trimming, run `sampi --preroll-ms 150 --trim-db 0`. Short fades still apply.
+
+Use `--raw` to skip these recording edits when timing a phrase by hand. Wear headphones to keep playing pads out of new recordings.
 
 For two separate physical buttons, `--gpio REC PLAY` takes two verified free BCM pin numbers in record/play order. Use normally open buttons connected to ground. These controls operate pad 1 only. Check the board wiring first.
 
