@@ -68,7 +68,7 @@ def main():
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--input', type=device)
     parser.add_argument('--output', type=device)
-    parser.add_argument('--rate', type=int, default=48000)
+    parser.add_argument('--rate', type=int, default=None)
     import audio_settings as settings
     import hardware
     import midi_settings
@@ -77,21 +77,21 @@ def main():
     parser.add_argument('--midi-config', action='store_true', help='configure MIDI note ranges and CCs')
     parser.add_argument('--optimize', action='store_true', help='test silent streams and remember the fastest stable block')
     parser.add_argument('--latency', action='store_true', help='play a quiet pulse and measure the acoustic return')
-    parser.add_argument('--lcd', action='store_true', help='CrowPi2 16x2 LCD')
-    parser.add_argument('--normalize', action='store_true')
-    parser.add_argument('--autosave', action='store_true')
-    parser.add_argument('--gain', type=int, default=100, help='software input gain 0-400 percent')
+    parser.add_argument('--lcd', action=argparse.BooleanOptionalAction, help='CrowPi2 16x2 LCD')
+    parser.add_argument('--normalize', action=argparse.BooleanOptionalAction)
+    parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
+    parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
     parser.add_argument('--chromatic', type=int, help='pitch a slot (1-16) across MIDI keys')
     parser.add_argument('--reconnect', help='Bluetooth address to reconnect with --ble')
-    parser.add_argument('--seconds', type=int, default=30)
-    parser.add_argument('--in-channels', type=int, choices=[1, 2], default=1)
-    parser.add_argument('--out-channels', type=int, choices=[1, 2], default=2)
+    parser.add_argument('--seconds', type=int, default=None)
+    parser.add_argument('--in-channels', type=int, choices=[1, 2], default=None)
+    parser.add_argument('--out-channels', type=int, choices=[1, 2], default=None)
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
     parser.add_argument('--ble', help='follow a unique Bluetooth MIDI port name fragment')
     midi_option = parser.add_mutually_exclusive_group()
     midi_option.add_argument('--usb-midi', nargs='?', const='', metavar='NAME',
                              help='Linux USB host inputs, optionally filtered by name')
-    parser.add_argument('--play-only', action='store_true',
+    parser.add_argument('--play-only', action=argparse.BooleanOptionalAction,
                         help='load a saved bank read-only without opening a microphone')
     midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI')
     midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
@@ -101,10 +101,16 @@ def main():
     parser.add_argument('--gui', action='store_true', help='16-pad desktop interface')
     parser.add_argument('--bank', action='store_true', help='16-pad MIDI mode')
     parser.add_argument('--project', help='Sampi bank ZIP to restore at startup')
-    parser.add_argument('--raw', action='store_true', help='disable bank pre-roll, trim and fades')
+    parser.add_argument('--raw', action=argparse.BooleanOptionalAction, help='disable bank pre-roll, trim and fades')
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
-    parser.add_argument('--sync', action='store_true', help='sync bank loops to the first loop')
+    parser.add_argument('--sync', action=argparse.BooleanOptionalAction, help='sync bank loops to the first loop')
+    parser.add_argument('--no-defaults', action='store_true', help='ignore saved launch defaults')
     args = parser.parse_args()
+    import preferences
+    try:
+        preferences.apply(args)
+    except ValueError as exc:
+        parser.error(f'{exc}. Use sampi-config to repair saved defaults.')
     if args.midi_config:
         import mido
         try:

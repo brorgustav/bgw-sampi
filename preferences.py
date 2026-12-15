@@ -1,0 +1,169 @@
+"""Saved launch defaults. Keep the existing audio and MIDI files authoritative."""
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
+
+import audio_settings as settings
+import midi_settings
+
+
+@dataclass(frozen=True)
+class Field:
+    title: str
+    default: object
+    choices: tuple = ()
+    limits: tuple = ()
+
+    def check(self, value):
+        if type(value) is not type(self.default):
+            raise ValueError(f'Invalid {self.title}')
+        if self.choices and value not in self.choices:
+            raise ValueError(f'Invalid {self.title}')
+        if self.limits and not self.limits[0] <= value <= self.limits[1]:
+            raise ValueError(f'{self.title} must be {self.limits[0]} to {self.limits[1]}')
+        if isinstance(value, str) and value and not value.isprintable():
+            raise ValueError('Use printable text')
+
+
+def number(label, default, low, high):
+    return Field(label, default, limits=(low, high))
+
+
+SECTIONS = {
+    'Sound and devices': {
+        'audio': Field('Audio profile', 'auto', settings.PROFILES),
+        'input': Field('Microphone', ''),
+        'output': Field('Speakers / DAC', ''),
+        'volume': number('Master volume %', 100, 0, 100),
+        'rate': number('Sample rate Hz', 48000, 8000, 192000),
+        'block': number('Buffer frames', 256, 16, 8192),
+        'in_channels': Field('Input channels', 1, (1, 2)),
+        'out_channels': Field('Output channels', 2, (1, 2)),
+    },
+    'Recording and playback': {
+        'gain': number('Mic gain %', 100, 0, 400),
+        'seconds': number('Seconds per pad', 30, 1, 300),
+        'normalize': Field('Normalize takes', False),
+        'raw': Field('Raw recording', False),
+        'sync': Field('Sync loops', False),
+        'chromatic': number('Pitch slot (0 off)', 0, 0, 16),
+        'project': Field('Bank ZIP path', ''),
+        'autosave': Field('Autosave', False),
+        'play_only': Field('Playback only', False),
+    },
+    'Controllers and Bluetooth': {
+        'route': Field('MIDI input', 'default', ('default', 'all', 'auto', 'usb', 'named', 'ble', 'off')),
+        'port': Field('Exact MIDI name', ''),
+        'usb_filter': Field('USB name filter', ''),
+        'ble': Field('BLE name filter', ''),
+        'reconnect': Field('BLE reconnect address', ''),
+    },
+    'MIDI assignments': {
+        'midi_' + k: number(midi_settings.LABELS[k], v, 0, 112 if k in ('play','loop') else 127)
+        for k, v in midi_settings.DEFAULTS.items()
+    },
+    'Pi hardware': {
+        'lcd': Field('CrowPi2 LCD', False),
+        'gpio': Field('BCM record,play pins', ''),
+    },
+}
+FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
+LEGACY = ('audio', 'input', 'output', 'volume', 'block')
+OPTIONS = set(FIELDS) - set(LEGACY) - set(SECTIONS['MIDI assignments'])
+
+
+def defaults():
+    return {key: field.default for key, field in FIELDS.items()}
+
+
+def load():
+    values = defaults()
+    saved = json.loads(settings.read('defaults.json', '{}'))
+    if not isinstance(saved, dict):
+        raise ValueError('Invalid defaults file')
+    for key in OPTIONS.intersection(saved):
+        values[key] = saved[key]
+    return values
+
+
+def read_all():
+    values = load()
+    for k in LEGACY:
+        values[k] = type(values[k])(settings.read(k, str(values[k])))
+    values.update({'midi_' + k: v for k, v in midi_settings.load().items()})
+    return values
+
+
+def validate(values):
+    for k, field in FIELDS.items():
+        field.check(values[k])
+    midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
+    if values['play_only'] and values['autosave']:
+        raise ValueError('Turn off autosave for playback only')
+    if values['project'] and Path(values['project']).suffix.lower() != '.zip':
+        raise ValueError('Choose a .zip bank path')
+    if values['route'] == 'named' and not values['port']:
+        raise ValueError('Choose an exact MIDI name')
+    if values['route'] == 'ble' and not values['ble']:
+        raise ValueError('Enter the BLE name filter')
+    if values['reconnect']:
+        if not values['ble'] or values['route'] == 'off':
+            raise ValueError('Enable MIDI and enter a BLE name for reconnect')
+        if not re.fullmatch(r'(?:[\da-fA-F]{2}:){5}[\da-fA-F]{2}', values['reconnect']):
+            raise ValueError('Use a Bluetooth address like AA:BB:CC:DD:EE:FF')
+    if values['gpio']:
+        if not re.fullmatch(r'\d{1,2},\s*\d{1,2}', values['gpio']):
+            raise ValueError('Enter two free BCM pins separated by a comma')
+        pins = list(map(int, values['gpio'].split(',')))
+        if max(pins) > 27 or pins[0] == pins[1]:
+            raise ValueError('Choose two different BCM pins from 0 to 27')
+
+
+def save(values, original):
+    validate(values)
+    for k in LEGACY:
+        if values[k] != original.get(k):
+            settings.save(k, values[k])
+    mapping = {k: values['midi_' + k] for k in midi_settings.DEFAULTS}
+    if any(v != original.get('midi_' + k) for k, v in mapping.items()):
+        settings.save('midi.json', json.dumps(mapping))
+    if any(values[k] != original.get(k) for k in OPTIONS):
+        saved = {k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default}
+        if 'project' in saved:
+            saved['project'] = str(Path(saved['project']).expanduser().absolute())
+        settings.save('defaults.json', json.dumps(saved, sort_keys=True))
+
+
+def apply(args):
+    """Fill omitted CLI arguments. Explicit controller flags replace the whole saved route."""
+    skip = args.no_defaults or args.list or args.devices or args.midi_config or args.line
+    v = defaults() if skip else load()
+    validate(v)
+    if args.demo or args.latency or args.optimize:
+        for k in ('play_only', 'autosave', 'gpio', 'lcd'):
+            v[k] = FIELDS[k].default
+    for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
+              'normalize', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
+        if getattr(args, k) is None:
+            setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
+    if args.gpio is None and v['gpio']:
+        args.gpio = list(map(int, v['gpio'].split(',')))
+    if args.latency or args.optimize or skip:
+        return
+    if not args.demo and not args.project and v['project']:
+        args.project = v['project']
+    if args.midi is None and args.usb_midi is None and not (args.ble or args.no_midi):
+        route = v['route']
+        if route == 'off':
+            args.no_midi = True
+        else:
+            args.ble = v['ble'] or None
+            if route in ('auto', 'all'):
+                args.midi = route
+            elif route == 'usb':
+                args.usb_midi = v['usb_filter']
+            elif route == 'named':
+                args.midi = v['port']
+            if not args.reconnect:
+                args.reconnect = v['reconnect'] or None

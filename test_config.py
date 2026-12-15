@@ -1,0 +1,103 @@
+import curses
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+import audio_settings
+import midi_settings
+import preferences
+import sampi_config
+import sampler
+
+
+class Config(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        mock = patch.object(audio_settings, 'ROOT', self.root)
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def save(self, **changes):
+        old = preferences.read_all()
+        preferences.save(dict(old, **changes), old)
+
+    def launch(self, *flags):
+        sd, ui, midi = MagicMock(), MagicMock(), MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value.latency = .01
+        sd.RawInputStream.return_value.__enter__.return_value.latency = .01
+        with patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui, mido=midi), \
+             patch('sys.argv', ['sampler.py', '--tui', *flags]), \
+             patch('pathlib.Path.home', return_value=self.root):
+            sampler.main()
+        return ui.run.call_args.args
+
+    def test_existing_settings(self):
+        audio_settings.save('volume', 25)
+        audio_settings.save('input', 'Mic')
+        self.save(midi_play=32, volume=55, block=512, sync=True, route='usb')
+        self.assertEqual(audio_settings.volume(), 55)
+        self.assertEqual(midi_settings.load()['play'], 32)
+        audio_settings.save('block', 128)
+        values = preferences.read_all()
+        self.assertEqual(values['block'], 128)
+        self.assertEqual(values['input'], 'Mic')
+        self.assertTrue(values['sync'])
+        self.assertEqual(values['midi_sync'], 80)
+
+    def test_reject_before_write(self):
+        for changes in (dict(sync=1), dict(volume=101), dict(midi_play=63),
+                        dict(play_only=True, autosave=True), dict(gpio='13,13'),
+                        dict(route='named'), dict(reconnect='bad'), dict(project='bank.wav')):
+            with self.assertRaises(ValueError):
+                self.save(**changes)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_launch_and_cli(self):
+        project = str(self.root / 'saved.zip')
+        self.save(gain=140, seconds=2, rate=44100, sync=True, normalize=True,
+                  project=project, route='usb', usb_filter='Keys', chromatic=3)
+        bank, rate, _, _, path, _, inputs = self.launch()
+        self.assertEqual(rate, 44100)
+        self.assertEqual(bank.audio.shape[1], 88200)
+        self.assertEqual(bank.input_gain, 140)
+        self.assertTrue(bank.sync and bank.normalize)
+        self.assertEqual(bank.chromatic, 2)
+        self.assertEqual(inputs.usb_filter, 'Keys')
+        self.assertEqual(str(path), project)
+        bank, rate, _, _, _, _, inputs = self.launch('--no-sync', '--gain', '0', '--no-midi')
+        self.assertFalse(bank.sync)
+        self.assertEqual(bank.input_gain, 0)
+        self.assertIsNone(inputs)
+
+    def test_demos_do_not_use_recording_defaults(self):
+        self.save(project=str(self.root / 'test.zip'), autosave=True, lcd=True,
+                  gpio='17,27', route='ble', ble='Keys')
+        bank, _, _, _, path, _, inputs = self.launch('--demo')
+        self.assertTrue(bank.readonly)
+        self.assertIsNone(path)
+        self.assertEqual(inputs.ble, 'keys')
+
+    def test_bypass_malformed_defaults(self):
+        audio_settings.save('defaults.json', '{')
+        self.assertEqual(self.launch('--no-defaults')[0].input_gain, 100)
+
+    def test_save_and_cancel_menu(self):
+        win = MagicMock()
+        win.getmaxyx.return_value = (24, 80)
+        def run(*keys):
+            win.getch.side_effect = keys
+            with patch('curses.curs_set'):
+                sampi_config.menu(win)
+        run(curses.KEY_DOWN, 10, 10, 21, ord('8'), ord('5'), 10, ord('s'), 27)
+        self.assertEqual(preferences.read_all()['gain'], 85)
+        run(curses.KEY_DOWN, 10, ord('d'), 27, 27, *map(ord, 'yes'), 10)
+        self.assertEqual(preferences.read_all()['gain'], 85)
+
+    def test_unchanged_files_preserved(self):
+        original = preferences.read_all()
+        audio_settings.save('volume', 19)
+        preferences.save(dict(original, normalize=True), original)
+        self.assertEqual(audio_settings.volume(), 19)

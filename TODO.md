@@ -29,7 +29,7 @@ Original feature numbers. Selection indicates priority, not verification.
 - 96 · Audio latency measurement
 - 97 · Automatic buffer optimization
 
-## Implemented on development (15)
+## Implemented on development (16)
 
 - 51 · MIDI learn
 - 63 · USB MIDI hot-plugging
@@ -46,8 +46,9 @@ Original feature numbers. Selection indicates priority, not verification.
 - 32 · Delay and echo
 - 33 · Low-pass and high-pass filters
 - 36 · Compressor and limiter
+- 108 · Interactive sampi-config
 
-## Backlog (89)
+## Backlog (88)
 
 - 04 · Clear entire bank
 - 11 · Adjustable silence trimming
@@ -117,7 +118,6 @@ Original feature numbers. Selection indicates priority, not verification.
 - 105 · Memory-efficient storage
 - 106 · Faster startup
 - 107 · Hardware diagnostics
-- 108 · Interactive sampi-config
 - 109 · One-line installation
 - 110 · Flashable Sampi OS
 - 111 · Hardware-specific installation

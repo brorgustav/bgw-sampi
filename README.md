@@ -84,9 +84,53 @@ Zero mutes playback. The initial 100% passes audio through unchanged.
 Volume applies to the demos and sampler, including running instances, without
 changing recorded audio. Both settings live under `~/.config/sampi/`.
 
+### Configure Sampi
+
+Run this as the same user who runs the sampler, without sudo.
+
+```bash
+sampi-config
+```
+
+Use **↑/↓** to select a row and **Enter** to open or edit it.
+**←/→** cycles choices. In a text field, **Ctrl+U** clears the current value.
+**D** restores the selected field's default. **Esc** returns to the main menu
+with edits pending. **S** saves all pending edits. **Q** exits from the main menu.
+
+| Section | Settings |
+|---|---|
+| Sound and devices | Profile, mic, output, volume, sample rate, buffer size and channels |
+| Recording and playback | Gain, duration, normalization, raw takes, sync, chromatic slot, bank path, autosave and playback only |
+| Controllers and Bluetooth | MIDI input mode, named port, USB and BLE filters, reconnect address |
+| MIDI assignments | Play and loop ranges, pedal and sync CCs, chromatic root |
+| Pi hardware | CrowPi2 LCD and GPIO record/play buttons |
+| Tools and startup | Launch the sampler, list devices, pair Bluetooth, run latency and buffer checks, inspect updates or manage the user service |
+
+Use **Tools and startup → Open sampler** for settings stored with a bank.
+Press **E** for individual pads, **Y** for effects, **G** for banks or
+**M** for MIDI Learn. Press **K** to save bank edits. Close other sampler
+instances before opening audio tools. The LCD and BLE receiver still require
+their optional setup packages. Enabling startup uses the existing service
+installer and enables lingering for your account.
+
+Settings live in `~/.config/sampi/`. Volume updates live. Relaunch the sampler
+for other changes. Explicit launch flags, including those in `sampi.env`,
+take precedence. For example, `sampi --no-sync` temporarily disables saved
+loop sync. An explicit MIDI selection replaces the saved controller route.
+The startup script keeps existing service options, so remove conflicting
+flags in `sampi.env` if you want the menu defaults to apply there.
+
+- `sampi-config --show` prints settings including device names, paths and
+  any saved reconnect address. Redact those details before sharing output.
+- `sampi --no-defaults` skips the new launch defaults for one session.
+  Existing audio device, buffer, volume and MIDI assignment files still apply.
+- **Reset settings to defaults** requires typing `reset` and pressing **S**.
+  It leaves sample banks, Bluetooth pairings and startup service files intact.
+
+
 ### 4. Test the speakers and microphone
 
-The installer adds seven commands in `~/.local/bin`. If this is your first install,
+The installer adds eight commands in `~/.local/bin`. If this is your first install,
 run `export PATH="$HOME/.local/bin:$PATH"` in the current terminal. Raspberry Pi OS
 normally adds this folder on the next login. Leave the project folder in place.
 
