@@ -76,6 +76,8 @@ def main():
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
     parser.add_argument('--midi', help='exact MIDI input name, or auto for first external port')
     parser.add_argument('--headless', action='store_true')
+    parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
+    parser.add_argument('--line', action='store_true', help='use the original line prompt')
     parser.add_argument('--gui', action='store_true', help='16-pad desktop interface')
     parser.add_argument('--bank', action='store_true', help='16-pad MIDI mode')
     parser.add_argument('--project', help='SamplePi bank ZIP to restore at startup')
@@ -83,18 +85,19 @@ def main():
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action='store_true', help='sync bank loops to the first loop')
     args = parser.parse_args()
+    args.tui = args.tui and not (args.headless or args.gui or args.line)
     if args.demo:
         if args.project or args.input is not None:
             parser.error('Demo uses generated sounds only')
-        args.gui = not args.headless
+        args.gui = not (args.headless or args.tui)
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif args.gui and not args.demo:
+    elif (args.gui or args.tui) and not args.demo:
         args.project = Path.home() / 'SamplePi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or args.gui or args.demo or args.sync
+    args.bank = args.bank or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     args.output = output_device(sd, args.output)
@@ -125,7 +128,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif not args.gui:
+            elif not (args.gui or args.tui):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -190,6 +193,10 @@ def main():
             print('MIDI', name)
         print('Ready. Reported input/output latency (ms)',
               round(mic.latency * 1000, 1) if mic is not None else 'off', round(output.latency * 1000, 1), flush=True)
+        if args.tui:
+            from terminal_ui import run
+            return run(sampler, args.rate, active, glitches, args.project, gain,
+                       name if args.midi else None)
         if args.gui:
             from desktop import run
             return run(sampler, args.rate, active, glitches, args.project)

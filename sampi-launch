@@ -2,7 +2,7 @@
 set -eu
 root=$(dirname "$(readlink -f "$0")")
 case "${0##*/}" in
-    sampi) exec "$root/.venv/bin/python" "$root/sampler.py" "$@" ;;
+    sampi) exec "$root/.venv/bin/python" "$root/sampler.py" --tui "$@" ;;
     sampi-volume|sampi-audio) exec "$root/.venv/bin/python" "$root/audio_settings.py" "${0##*/}" "$@" ;;
 esac
 exec "$root/.venv/bin/python" "$root/terminal_demo.py" "${0##*/}" "$@"

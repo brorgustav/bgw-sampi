@@ -1,0 +1,86 @@
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch, MagicMock
+
+import numpy as np
+from bank import Bank, KEYS
+from terminal_ui import Controls
+import sampler
+
+
+class TerminalPads(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(16, 8)
+        self.ui = Controls(self.b, SimpleNamespace(level=50))
+
+    def keys(self, keys):
+        for key in keys:
+            self.ui.press(key)
+
+    def note(self, number, velocity=100):
+        self.b.midi(SimpleNamespace(type='note_on', channel=0, note=number, velocity=velocity))
+
+    def cc(self, control, value):
+        self.b.midi(SimpleNamespace(type='control_change', control=control, value=value))
+
+    def test_all_pads(self):
+        for i, key in enumerate(KEYS):
+            self.keys('B'+key)
+            self.assertEqual(self.b.target, i)
+            self.b.capture(np.array([i+1]*5, dtype=np.int16), 1)
+            self.keys('b')
+            self.note(36+i)
+            self.assertEqual(self.ui.snapshot()[0][i][0], 'PLAY')
+        out = np.empty(3, dtype=np.int16)
+        self.b.render(out, 1)
+        self.assertEqual(out.tolist(), [136]*3)
+        self.keys('lR')
+        self.assertTrue(self.b.looping[7])
+        self.note(59)
+        self.assertFalse(self.b.looping[7])
+
+    def test_cross_control(self):
+        self.cc(64,127)
+        self.note(51)
+        self.keys('b')
+        self.assertEqual(self.b.owner, (0,51))
+        self.b.capture(bytes(10),1)
+        self.note(51,0)
+        self.keys('v')
+        self.assertEqual(self.b.positions[15], 0)
+        self.keys('b1')
+        self.cc(64,0)
+        self.assertEqual(self.b.owner,'terminal')
+        self.b.capture(bytes(10),1)
+        self.keys('b')
+        self.cc(80,127)
+        self.keys('lv')
+        self.b.render(bytearray(2),1)
+        self.note(52)
+        self.assertEqual(self.ui.snapshot()[0][0][0], 'WAIT')
+        self.keys('t')
+        self.assertTrue(self.b.sync)
+        self.keys('\x1bt')
+        self.assertFalse(self.b.sync)
+        self.assertFalse(any(self.b.looping))
+
+    def test_quit_and_demo(self):
+        self.keys('bq')
+        self.b.capture(bytes(8),1)
+        self.keys('b')
+        self.assertIsNone(self.ui.press('0'))
+        self.assertEqual(self.ui.press('0'), 'quit')
+        self.assertEqual(self.ui.press('k'), 'save')
+        self.b.readonly = True
+        self.keys('bq')
+        self.assertFalse(self.b.recording)
+        self.assertIsNone(self.ui.press('k'))
+
+    def test_demo_dispatch(self):
+        sd, ui = MagicMock(), MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value.latency = .005
+        with patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui), patch(
+                'sys.argv', ['sampler.py', '--tui', '--demo', '--sync']):
+            sampler.main()
+        sd.RawInputStream.assert_not_called()
+        self.assertTrue(ui.run.call_args.args[0].sync)

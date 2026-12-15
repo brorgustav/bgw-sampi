@@ -2,6 +2,11 @@ import threading
 import numpy as np
 
 
+KEYS = '1234qwerasdfzxcv'
+NOTE_BASE = 36
+LOOP_BASE = 52
+
+
 class Bank:
     def __init__(self, capacity, block, rate=0):
         self.audio = np.zeros((16, capacity), dtype=np.int16)
@@ -153,16 +158,16 @@ class Bank:
                 self.pedal = msg.value >= 64
                 if not self.pedal and isinstance(self.owner, tuple):
                     self.release(self.owner)
-            elif msg.type == 'note_on' and 52 <= msg.note <= 67 and msg.velocity:
-                self.toggle_loop(msg.note - 52)
-            elif msg.type in ('note_on', 'note_off') and 36 <= msg.note <= 51:
+            elif msg.type == 'note_on' and LOOP_BASE <= msg.note < LOOP_BASE + len(KEYS) and msg.velocity:
+                self.toggle_loop(msg.note - LOOP_BASE)
+            elif msg.type in ('note_on', 'note_off') and NOTE_BASE <= msg.note < NOTE_BASE + len(KEYS):
                 key = (msg.channel, msg.note)
                 if msg.type == 'note_off' or not msg.velocity:
                     self.release(key)
                 elif self.pedal:
-                    self.record(msg.note - 36, key)
+                    self.record(msg.note - NOTE_BASE, key)
                 else:
-                    self.play(msg.note - 36)
+                    self.play(msg.note - NOTE_BASE)
 
     def capture(self, block, channels):
         data = np.frombuffer(block, dtype=np.int16)[::channels]

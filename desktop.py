@@ -3,7 +3,7 @@ import storage
 import pygame as pg
 import numpy as np
 
-KEYS = '1234qwerasdfzxcv'
+from bank import KEYS
 MINT, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
 PADS = [pg.Rect(28+i%4*164, 220+i//4*88, 154, 78) for i in range(16)]
 

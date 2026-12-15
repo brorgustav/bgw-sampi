@@ -2,7 +2,7 @@
 
 Record a sound through a USB microphone, release the record control, and play it back at its original pitch. SamplePi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
-Use one sound from a terminal or play **16 pads** with a MIDI controller. Each pad holds up to 30 seconds by default. You can layer sounds and synchronize loops.
+Play **16 pads** from a terminal, a MIDI controller or both. Each pad holds up to 30 seconds by default. You can layer sounds and synchronize loops.
 
 [Listen to the demo](./SamplePi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
 
@@ -78,7 +78,7 @@ existing ALSA_CONFIG_PATH override intact.
 ### Playback volume
 
 From the shell run `sampi-volume 30` to set playback to 30%, or `sampi-volume`
-to check it. Inside the interactive sampler press Enter after each command.
+to check it. In the terminal grid use + and - immediately. In the legacy line prompt press Enter after each command.
 Use `v 30` to set 30%, `v` to check, or `+` and `-` for five-point steps.
 Zero mutes playback. The initial 100% passes audio through unchanged.
 Volume applies to the demos and sampler, including running instances, without
@@ -114,13 +114,37 @@ Run `sampi` from any directory. Use `sampi --help` for options.
 sampi
 ```
 
-1. Type `r` and press **Enter**.
-2. Say a few words.
-3. Type `s` and press **Enter** to finish recording.
-4. Type `p` and press **Enter** to hear it. Repeat to retrigger.
-5. Type `q` and press **Enter** to quit.
+The 16-pad grid responds immediately without Enter. Use a terminal at
+least 60 columns wide and 16 lines tall. Try `sampi --demo` for a read-only
+kit without a microphone. The keys follow the same order as MIDI notes 36–51.
 
-No sound? Follow [Troubleshooting](#troubleshooting) before continuing. This test holds one recording and discards it when you quit.
+```text
+1 2 3 4
+Q W E R
+A S D F
+Z X C V
+```
+
+1. Tap **B**, then **1** to record on pad 1. Speak and tap **B** again to finish.
+2. Tap **1** to play. Repeat with **B**, **2**, then **B** for a second sound.
+3. Tap **1** and **2** to layer both sounds. Space replays the selected pad.
+4. Tap **L**, then **1** to toggle its loop. Use **Esc** to stop everything.
+5. Press **T** while loops are stopped to toggle synchronization.
+6. Press **K** to save to `~/SamplePi/bank.zip` or the file given by
+   `--project`. Wait for Saved. The same file loads on the next launch.
+7. Press **0** to exit. If prompted, press **0** again to discard unsaved takes.
+
+**U** undoes the last recording. **I** restores its untrimmed audio.
+B and L are prefixes. Tap the prefix again to cancel before selecting a pad.
+Recording replaces the selected pad and stops that pad's loop.
+During recording other pads are still playable. Press **+** or **-** for volume.
+For the old single-pad prompt use `sampi --line` with r, s, p and q followed by Enter.
+
+To use both controllers together, launch **`sampi --midi auto`**. Keyboard
+and MIDI share one bank, loop clock and recording input. The screen shows
+the selected pad's MIDI notes, pedal state, queued loops and recording status.
+Finish a MIDI recording with the pedal or note release, and a terminal recording
+with B. Esc stops either. Use the headless examples below to run without the grid.
 
 ### 5. Play the 16 pads with MIDI
 
