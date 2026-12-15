@@ -111,7 +111,7 @@ Use **Tools and startup → Open sampler** for settings stored with a bank.
 Press **E** for individual pads, **Y** for effects, **G** for banks or
 **M** for MIDI Learn. Press **K** to save bank edits. Close other sampler
 instances before opening audio tools. Standard Pi setup includes the LCD drivers.
-The BLE receiver requires its optional setup packages. Enabling startup uses the existing service
+The BLE receiver requires its optional setup packages. Headless startup uses the existing service
 installer and enables lingering for your account.
 
 Settings live in `~/.config/sampi/`. Volume updates live. Relaunch the sampler
@@ -551,24 +551,24 @@ For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in sampi.env.
 
 ### 6. Start automatically at boot (optional)
 
-This step assumes the live MIDI command above worked. It enables a user service and allows it to run without logging in. The default configuration uses automatic MIDI selection and synchronized loops.
+Open `sampi-config` → **Tools and startup → Startup mode**. Save recordings
+and quit any running terminal sampler first. Confirm the choice with `yes`.
+The same choices are available from `~/bgw-sampi`.
 
-```bash
-cd ~/bgw-sampi
-bash enable-startup.sh
-```
+| Choice | Command | What happens |
+|---|---|---|
+| Terminal UI | `bash enable-startup.sh tui` | Stops and disables headless Sampi. Opens the interactive sampler on the next local tty1 login. Q returns to the shell. |
+| Headless MIDI host | `bash enable-startup.sh headless` | Starts the user service now and at boot. Preserves `sampi.env`. No login required. |
+| Normal console | `bash enable-startup.sh console` | Stops and disables the service and turns off TUI startup. Launch manually with `sampi`. |
 
-The sampler starts immediately. Test recording and playback again. Leave your controller connected and reboot when ready to verify standalone operation.
+Check the configured mode with `bash enable-startup.sh status`. Running the
+script without arguments retains the original headless behavior.
 
-```bash
-sudo reboot
-```
-
-To stop the sampler and disable automatic startup, run the following after logging back in.
-
-```bash
-systemctl --user disable --now sampi.service
-```
+TUI mode adds a guarded launch block to your Bash login profile. SSH and other
+terminals open normally. For unattended TUI startup the Pi must already boot
+to the console with automatic login. Otherwise Sampi opens after you sign in
+on tty1. The script leaves OS login and desktop settings unchanged. Switching
+modes leaves the login block inactive unless TUI mode is selected.
 
 If you enabled lingering only for Sampi, you can also run `loginctl disable-linger "$USER"`.
 
@@ -774,7 +774,7 @@ fi
 Copy any custom banks stored inside the old folder from the backup.
 Leave the old Python environment in the backup. Future updates can use Git.
 
-If you use automatic startup, run `bash enable-startup.sh` from the updated
+If you use headless startup, run `bash enable-startup.sh headless` from the updated
 project folder to refresh the service and restart it. Otherwise, launch
 Sampi again as usual.
 

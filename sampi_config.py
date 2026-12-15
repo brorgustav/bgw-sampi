@@ -24,9 +24,7 @@ TOOLS = {
     'Measure latency (plays a short pulse)': ('sampler.py', '--latency'),
     'Optimize buffer (saves best result)': ('sampler.py', '--optimize'),
     'Check for Sampi updates': ('bash', 'sampi-update', '--check'),
-    'Show startup service status': ('systemctl', '--user', '--no-pager', 'status', 'sampi.service'),
-    'Enable startup and restart sampler': ('bash', 'enable-startup.sh'),
-    'Disable startup and stop sampler': ('systemctl', '--user', 'disable', '--now', 'sampi.service'),
+    'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
     'calculator': 'J toggles this mode in the sampler grid.',
@@ -150,7 +148,19 @@ def tools_menu(win):
         return
     label = names[selected]
     args = TOOLS[label]
-    if label.startswith(('Enable', 'Disable')):
+    if label == 'Startup mode':
+        modes = ['tui', 'headless', 'console']
+        labels = ['Terminal UI on local tty1 login', 'Headless MIDI host at boot',
+                  'Normal console (no Sampi)']
+        current = subprocess.run((*args, 'status'), cwd=ROOT, capture_output=True,
+                                 text=True).stdout.strip()
+        index = modes.index(current) if current in modes else 2
+        selection = choose(win, 'Startup mode | current: ' + current, labels, index,
+                           'TUI needs console autologin for unattended boot')
+        if selection is None:
+            return
+        args = (*args, modes[selection])
+
         if prompt(win, 'Unsaved recordings may be lost. Type yes to continue') != 'yes':
             return
     if args[0].endswith('.py'):
