@@ -5,6 +5,7 @@ import sys
 import wave
 
 from sampler import device
+from audio_settings import playback_bytes, prepare_audio, output_device
 
 
 def run(cmd, argv, sd):
@@ -19,6 +20,7 @@ def run(cmd, argv, sd):
         parser.add_argument('--input', type=device, help='PortAudio input index or name')
         parser.add_argument('--rate', type=int, choices=(44100, 48000), default=48000)
     args = parser.parse_args(argv)
+    args.output = output_device(sd, args.output)
     if full and not 1 <= args.seconds <= 60:
         parser.error('Choose a duration between 1 and 60 seconds')
     if not full:
@@ -28,7 +30,7 @@ def run(cmd, argv, sd):
                                     channels=wav.getnchannels(), dtype='int16') as out:
                 print('Playing SamplePi demo...', flush=True)
                 while data := wav.readframes(4096):
-                    out.write(data)
+                    out.write(playback_bytes(data))
         return
 
     import numpy as np
@@ -49,10 +51,11 @@ def run(cmd, argv, sd):
     with sd.RawOutputStream(device=args.output, samplerate=args.rate,
                             channels=2, dtype='int16') as out:
         for start in range(0, len(take), 4096):
-            out.write(take[start:start+4096].repeat(2).tobytes())
+            out.write(playback_bytes(take[start:start+4096].repeat(2).tobytes()))
 
 
 if __name__ == '__main__':
+    prepare_audio()
     import sounddevice as sd
     try:
         run(sys.argv[1], sys.argv[2:], sd)

@@ -1,8 +1,12 @@
 """RAM sampler, separate capture and playback devices."""
 import argparse
 import contextlib
+from pathlib import Path
 import threading
 import time
+
+
+from audio_settings import OutputLevel, adjust, output_device, prepare_audio, scale
 
 
 class Sampler:
@@ -83,7 +87,6 @@ def main():
         if args.project or args.input is not None:
             parser.error('Demo uses generated sounds only')
         args.gui = not args.headless
-    from pathlib import Path
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
@@ -92,7 +95,9 @@ def main():
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
     args.bank = args.bank or args.gui or args.demo or args.sync
+    prepare_audio()
     import sounddevice as sd
+    args.output = output_device(sd, args.output)
     if args.list:
         print(sd.query_devices())
         try:
@@ -131,6 +136,7 @@ def main():
         sampler.set_sync(args.sync)
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')
     glitches = [0, 0]
+    gain = OutputLevel()
 
     def capture(data, frames, timing, status):
         if status:
@@ -141,6 +147,7 @@ def main():
         if status:
             glitches[1] += 1
         sampler.render(data, args.out_channels, silence)
+        scale(data, gain.level)
 
     def midi(message):
         if message.type == 'note_on' and message.velocity:
@@ -154,6 +161,8 @@ def main():
 
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
+        gain.start()
+        stack.callback(gain.done.set)
         output = stack.enter_context(sd.RawOutputStream(device=args.output,
             channels=args.out_channels, callback=render, **options))
         mic = None
@@ -186,6 +195,7 @@ def main():
             return run(sampler, args.rate, active, glitches, args.project)
         if not args.headless:
             print('Enter a command and press Return. r record, s finish/stop, p play, q quit')
+            print(f'Volume {gain.level}%  |  + / - adjust, v shows volume, v 30 sets 30%')
             import sys
             import select
         previous = None
@@ -206,6 +216,14 @@ def main():
                 line = sys.stdin.readline()
                 if not line or line.strip() == 'q':
                     return
+                cmd = line.strip()
+                if cmd in ('+', '-', 'v') or cmd.startswith('v '):
+                    try:
+                        gain.level = adjust(cmd)
+                        print(f'Volume {gain.level}%')
+                    except ValueError:
+                        print('Use v followed by 0 to 100')
+                    continue
                 action = {'r': sampler.record, 's': sampler.stop, 'p': sampler.play}.get(line.strip())
                 if action:
                     action()

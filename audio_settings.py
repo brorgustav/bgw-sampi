@@ -1,0 +1,127 @@
+"""Per-user audio settings shared by the terminal, desktop and service."""
+import argparse
+import os
+from pathlib import Path
+import tempfile
+import threading
+
+ROOT = Path.home() / '.config' / 'samplepi'
+PROFILES = ('auto', 'system', 'hdmi')
+
+
+def read(key, default):
+    try:
+        return (ROOT / key).read_text().strip()
+    except FileNotFoundError:
+        return default
+
+
+def save(key, value):
+    ROOT.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=ROOT, mode='w', delete=False) as f:
+        f.write(str(value) + '\n')
+    os.replace(f.name, ROOT / key)
+
+
+def prepare_audio():
+    profile = read('audio', 'auto')
+    if profile != 'system' and Path('/proc/asound/vc4hdmi').exists():
+        os.environ.setdefault('ALSA_CONFIG_PATH', str(Path(__file__).resolve().with_name('samplepi-alsa.conf')))
+
+
+def output_device(sd, requested):
+    profile = read('audio', 'auto')
+    if profile == 'system':
+        return requested
+    if profile == 'auto' and 'ALSA_CONFIG_PATH' not in os.environ:
+        return requested
+    devices = sd.query_devices()
+    route = next((i for i, d in enumerate(devices)
+                  if d['name'] == 'sampihdmi' and d['max_output_channels']), None)
+    if profile == 'hdmi' and requested is None:
+        if route is None:
+            raise SystemExit('Pi HDMI unavailable. Run sampi-audio auto or specify --output.')
+        return route
+    if route is None:
+        return requested
+    index = sd.default.device[1] if requested is None else requested
+    if isinstance(index, int) and 0 <= index < len(devices):
+        if devices[index]['name'].startswith('vc4-hdmi:'):
+            return route
+    elif isinstance(index, str) and index.lower().startswith('vc4-hdmi:'):
+        return route
+    return requested
+
+
+def volume():
+    level = int(read('volume', '100'))
+    if not 0 <= level <= 100:
+        raise ValueError('Volume must be 0 to 100')
+    return level
+
+
+def adjust(line):
+    if line in ('+', '-'):
+        level = max(0, min(100, volume() + (5 if line == '+' else -5)))
+    elif line == 'v':
+        return volume()
+    else:
+        level = int(line.split(maxsplit=1)[1])
+    if not 0 <= level <= 100:
+        raise ValueError
+    save('volume', level)
+    return level
+
+
+def scale(block, level):
+    if level != 100:
+        import numpy as np
+        samples = np.frombuffer(block, dtype=np.int16)
+        np.multiply(samples, level / 100, out=samples, casting='unsafe')
+
+
+def playback_bytes(data):
+    level = volume()
+    if level == 100:
+        return data
+    block = bytearray(data)
+    scale(block, level)
+    return bytes(block)
+
+
+class OutputLevel:
+    def __init__(self):
+        import numpy  # Load before starting the audio callback.
+        self.level = volume()
+        self.done = threading.Event()
+
+    def watch(self):
+        while not self.done.wait(.25):
+            try:
+                self.level = volume()
+            except (OSError, ValueError):
+                continue
+
+    def start(self):
+        threading.Thread(target=self.watch, daemon=True).start()
+
+
+if __name__ == '__main__':
+    import sys
+    cmd = sys.argv[1]
+    audio = cmd == 'sampi-audio'
+    parser = argparse.ArgumentParser(prog=cmd)
+    if audio:
+        parser.add_argument('profile', choices=PROFILES, nargs='?')
+        args = parser.parse_args(sys.argv[2:])
+        if args.profile:
+            save('audio', args.profile)
+        print('Audio profile:', read('audio', 'auto'), '(applies on launch)')
+    else:
+        parser.add_argument('level', type=int, nargs='?', metavar='0-100')
+        args = parser.parse_args(sys.argv[2:])
+        if args.level is not None:
+            if not 0 <= args.level <= 100:
+                parser.error('Choose a volume from 0 to 100')
+            save('volume', args.level)
+        print(f'SamplePi volume: {volume()}%')

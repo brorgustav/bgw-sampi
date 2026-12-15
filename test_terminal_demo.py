@@ -5,7 +5,8 @@ from terminal_demo import run
 
 
 class TerminalDemo(unittest.TestCase):
-    def test_roundtrip(self):
+    @unittest.mock.patch('audio_settings.volume', return_value=100)
+    def test_roundtrip(self, _volume):
         for args, duration in [([],5), (['2'],2)]:
             sd = MagicMock()
             mic = sd.RawInputStream.return_value.__enter__.return_value

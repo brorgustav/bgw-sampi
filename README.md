@@ -57,9 +57,36 @@ If the installer cannot use an existing Python environment, it moves it to
 `bash setup-pi.sh` without moving folders yourself. Package download errors
 do not trigger a backup.
 
+### Optional audio profiles
+
+A fresh installation uses **auto**. Reinstalling without an option preserves
+your choice. To choose during installation, run one of these commands.
+
+| Install command | Playback |
+|---|---|
+| `bash setup-pi.sh --audio auto` | Use system defaults and convert raw Pi vc4-hdmi output when detected |
+| `bash setup-pi.sh --audio system` | Leave audio routing to PortAudio and your system configuration |
+| `bash setup-pi.sh --audio hdmi` | Prefer the Pi vc4hdmi conversion route used on the CrowPi2 |
+
+After installation use `sampi-audio` to check the profile or `sampi-audio auto`,
+`sampi-audio system` or `sampi-audio hdmi` to switch. Relaunch the app after
+switching. Run `bash diagnose.sh` again since device numbers can change.
+Use `--output` to select a USB interface or another listed device explicitly.
+The HDMI profile requires the ALSA card ID `vc4hdmi`. SamplePi leaves an
+existing ALSA_CONFIG_PATH override intact.
+
+### Playback volume
+
+From the shell run `sampi-volume 30` to set playback to 30%, or `sampi-volume`
+to check it. Inside the interactive sampler press Enter after each command.
+Use `v 30` to set 30%, `v` to check, or `+` and `-` for five-point steps.
+Zero mutes playback. The initial 100% passes audio through unchanged.
+Volume applies to the demos and sampler, including running instances, without
+changing recorded audio. Both settings live under `~/.config/samplepi/`.
+
 ### 4. Test the speakers and microphone
 
-The installer adds three commands in `~/.local/bin`. If this is your first install,
+The installer adds six commands in `~/.local/bin`. If this is your first install,
 run `export PATH="$HOME/.local/bin:$PATH"` in the current terminal. Raspberry Pi OS
 normally adds this folder on the next login. Leave the project folder in place.
 
@@ -79,10 +106,12 @@ PortAudio device numbers. Stop the startup service before testing if it owns
 the devices. To add the commands to an existing installation after updating,
 run `sh install-commands.sh` from the project directory.
 
-#### Optional manual recording test
+#### Start the terminal sampler
+
+Run `sampi` from any directory. Use `sampi --help` for options.
 
 ```bash
-.venv/bin/python sampler.py
+sampi
 ```
 
 1. Type `r` and press **Enter**.
