@@ -81,7 +81,7 @@ def main():
     parser.add_argument('--line', action='store_true', help='use the original line prompt')
     parser.add_argument('--gui', action='store_true', help='16-pad desktop interface')
     parser.add_argument('--bank', action='store_true', help='16-pad MIDI mode')
-    parser.add_argument('--project', help='SamplePi bank ZIP to restore at startup')
+    parser.add_argument('--project', help='Sampi bank ZIP to restore at startup')
     parser.add_argument('--raw', action='store_true', help='disable bank pre-roll, trim and fades')
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action='store_true', help='sync bank loops to the first loop')
@@ -99,7 +99,7 @@ def main():
         args.bank = True
         args.project = Path(args.project).expanduser()
     elif (args.gui or args.tui) and not args.demo:
-        args.project = Path.home() / 'SamplePi' / 'bank.zip'
+        args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
     args.bank = args.bank or args.gui or args.tui or args.demo or args.sync

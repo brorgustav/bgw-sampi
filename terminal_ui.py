@@ -121,7 +121,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     cell = min(19, (width-1)//4)
     title = 'DEMO' if controls.bank.readonly else 'LIVE'
     dirty = 'SAVING' if saving else 'UNSAVED' if version != controls.saved else ''
-    line(0, 0, f'SamplePi  {title}    Vol {controls.gain.level:3}%    Sync {"ON" if sync else "OFF"}    {dirty}', curses.A_BOLD)
+    line(0, 0, f'Sampi  {title}    Vol {controls.gain.level:3}%    Sync {"ON" if sync else "OFF"}    {dirty}', curses.A_BOLD)
     line(1, 0, f'MIDI {"[CC64] " if pedal else ""}{midi or "off"}')
     if cycle:
         fill = 24 * (clock % cycle) // cycle

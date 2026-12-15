@@ -1,4 +1,4 @@
-"""One-shot speaker and microphone checks for SamplePi."""
+"""One-shot speaker and microphone checks for Sampi."""
 import argparse
 from pathlib import Path
 import sys
@@ -12,7 +12,7 @@ def run(cmd, argv, sd):
     full = cmd == 'sampi-demo-full'
     parser = argparse.ArgumentParser(prog=cmd, description=(
         'Record mono audio in memory, then play it once.' if full else
-        'Play the SamplePi demo track once. No microphone or MIDI required.'))
+        'Play the Sampi demo track once. No microphone or MIDI required.'))
     parser.add_argument('--output', type=device, help='PortAudio output index or name')
     if full:
         parser.add_argument('seconds', type=int, nargs='?', default=5,
@@ -24,11 +24,11 @@ def run(cmd, argv, sd):
     if full and not 1 <= args.seconds <= 60:
         parser.error('Choose a duration between 1 and 60 seconds')
     if not full:
-        path = Path(__file__).with_name('SamplePi-preview.wav')
+        path = Path(__file__).with_name('Sampi-preview.wav')
         with wave.open(str(path), 'rb') as wav:
             with sd.RawOutputStream(device=args.output, samplerate=wav.getframerate(),
                                     channels=wav.getnchannels(), dtype='int16') as out:
-                print('Playing SamplePi demo...', flush=True)
+                print('Playing Sampi demo...', flush=True)
                 while data := wav.readframes(4096):
                     out.write(playback_bytes(data))
         return
@@ -62,4 +62,4 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         sys.exit(130)
     except (sd.PortAudioError, OSError, ValueError, wave.Error) as error:
-        sys.exit(f'{error}\nCheck audio devices with bash diagnose.sh in the SamplePi folder.')
+        sys.exit(f'{error}\nCheck audio devices with bash diagnose.sh in the Sampi folder.')

@@ -12,7 +12,7 @@ def run(bank, rate, active, glitches, project=None):
     pg.display.init()
     pg.font.init()
     screen = pg.display.set_mode((702, 644))
-    pg.display.set_caption('SamplePi   /   Live sampler')
+    pg.display.set_caption('Sampi   /   Live sampler')
     fonts = {n:pg.font.Font(None, n) for n in (20, 25, 34)}
     clock = pg.time.Clock()
     held = set()
@@ -98,7 +98,7 @@ def run(bank, rate, active, glitches, project=None):
                     bank.release('mouse')
 
             screen.fill('#11161c')
-            label('SamplePi', 28, 24, WHITE, 34)
+            label('Sampi', 28, 24, WHITE, 34)
             state = 'Unsaved' if saved != bank.version else 'Ready'
             if pg.time.get_ticks() < until:
                 state = notice

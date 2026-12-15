@@ -81,4 +81,4 @@ def preview(path, rate=48000):
 
 
 if __name__ == '__main__':
-    preview('SamplePi-preview.wav')
+    preview('Sampi-preview.wav')

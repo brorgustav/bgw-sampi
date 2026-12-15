@@ -61,7 +61,7 @@ def load(bank, rate, path):
                     raise ValueError(f'Bank requires --rate {wav.getframerate()}')
                 n = wav.getnframes()
                 if (wav.getnchannels(), wav.getsampwidth()) != (1, 2) or entry.file_size != 44+2*n:
-                    raise ValueError('Expected mono 16-bit SamplePi WAV')
+                    raise ValueError('Expected mono 16-bit Sampi WAV')
                 audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
                 lengths.append(n)
     with bank.lock:

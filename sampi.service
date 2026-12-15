@@ -1,0 +1,14 @@
+[Unit]
+Description=Sampi live sampler
+After=sound.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/bgw-sampi
+EnvironmentFile=%h/bgw-sampi/sampi.env
+ExecStart=%h/bgw-sampi/.venv/bin/python -u sampler.py --headless $OPTIONS
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,6 +1,6 @@
 .venv/
 __pycache__/
-samplepi.env
+sampi.env
 .DS_Store
 .venv-backup-*
 
@@ -26,7 +26,7 @@ secrets.json
 recordings/
 banks/
 *.wav
-!/SamplePi-preview.wav
+!/Sampi-preview.wav
 *.zip
-/samplepi-pi.tar.gz
+/*-pi.tar.gz
 *.log

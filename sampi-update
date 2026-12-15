@@ -26,7 +26,7 @@ git fetch origin refs/heads/main
 old=$(git rev-parse HEAD)
 new=$(git rev-parse FETCH_HEAD)
 if [[ $old == "$new" ]]; then
-    echo 'SamplePi is up to date.'
+    echo 'Sampi is up to date.'
     exit 0
 fi
 if ! git merge-base --is-ancestor "$old" "$new"; then
@@ -36,13 +36,13 @@ fi
 git log --oneline "$old..$new"
 if [[ ${1:-} == --check ]]; then exit 0; fi
 active=false
-if systemctl --user is-active --quiet samplepi.service; then
+if systemctl --user is-active --quiet sampi.service; then
     active=true
-    echo 'Restarting SamplePi after setup will discard unsaved recordings.'
+    echo 'Restarting Sampi after setup will discard unsaved recordings.'
     read -rp 'Continue? [y/N] ' reply
     [[ $reply == y || $reply == Y ]] || exit 1
 fi
-backup="samplepi-backup-$(date +%Y%m%d-%H%M%S)"
+backup="sampi-backup-$(date +%Y%m%d-%H%M%S)"
 git branch "$backup" "$old"
 echo "Previous source saved on local branch $backup"
 git merge --ff-only --no-overwrite-ignore "$new"
@@ -51,8 +51,8 @@ if ! bash setup-pi.sh; then
     exit 1
 fi
 if $active; then
-    systemctl --user restart samplepi.service
+    systemctl --user restart sampi.service
     sleep 3
-    systemctl --user is-active samplepi.service
+    systemctl --user is-active sampi.service
 fi
-echo "SamplePi updated to ${new:0:10}"
+echo "Sampi updated to ${new:0:10}"

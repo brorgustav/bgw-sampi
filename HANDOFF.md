@@ -1,4 +1,4 @@
-# SamplePi handoff
+# Sampi handoff
 
 The goal is standalone hold-to-record and immediate retriggering at original pitch on a CrowPi2. MIDI is optional. Pitch shifting and preset loading are out of scope. After reviewing HansEhv/SamplerBox at 115152c, we built an independent Python/PortAudio prototype to avoid rebuilding presets. See README.md for controls and deployment.
 

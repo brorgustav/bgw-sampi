@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import threading
 
-ROOT = Path.home() / '.config' / 'samplepi'
+ROOT = Path.home() / '.config' / 'sampi'
 PROFILES = ('auto', 'system', 'hdmi')
 
 
@@ -26,7 +26,7 @@ def save(key, value):
 def prepare_audio():
     profile = read('audio', 'auto')
     if profile != 'system' and Path('/proc/asound/vc4hdmi').exists():
-        os.environ.setdefault('ALSA_CONFIG_PATH', str(Path(__file__).resolve().with_name('samplepi-alsa.conf')))
+        os.environ.setdefault('ALSA_CONFIG_PATH', str(Path(__file__).resolve().with_name('sampi-alsa.conf')))
 
 
 def output_device(sd, requested):
@@ -124,4 +124,4 @@ if __name__ == '__main__':
             if not 0 <= args.level <= 100:
                 parser.error('Choose a volume from 0 to 100')
             save('volume', args.level)
-        print(f'SamplePi volume: {volume()}%')
+        print(f'Sampi volume: {volume()}%')

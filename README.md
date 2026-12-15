@@ -1,10 +1,10 @@
-# SamplePi
+# Sampi
 
-Record a sound through a USB microphone, release the record control, and play it back at its original pitch. SamplePi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
+Record a sound through a USB microphone, release the record control, and play it back at its original pitch. Sampi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
 Play **16 pads** from a terminal, a MIDI controller or both. Each pad holds up to 30 seconds by default. You can layer sounds and synchronize loops.
 
-[Listen to the demo](./SamplePi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
+[Listen to the demo](./Sampi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
 
 ## Install on Raspberry Pi
 
@@ -18,17 +18,17 @@ Already running Raspberry Pi OS? Skip to step 2.
 
 For a fresh install, use [Raspberry Pi Imager](https://www.raspberrypi.com/software/) to write **Raspberry Pi OS Lite** to a spare microSD card. Use the 64-bit version on Pi 4 or 5. Writing the card erases it.
 
-Set the hostname to `samplepi`, create a username and password, configure Wi-Fi and enable SSH. Boot the Pi with the card inserted.
+Set the hostname to `sampi`, create a username and password, configure Wi-Fi and enable SSH. Boot the Pi with the card inserted.
 
 Open a terminal on the Pi, or connect from your computer. Replace `yourname` with the username you created.
 
 ```bash
-ssh yourname@samplepi.local
+ssh yourname@sampi.local
 ```
 
 **Run the remaining installation commands on the Pi as your regular user.**
 
-### 2. Download SamplePi
+### 2. Download Sampi
 
 For a fresh install, clone the repository so you can update it with Git.
 Once the repository is public, these commands need no GitHub account or token.
@@ -36,17 +36,17 @@ Once the repository is public, these commands need no GitHub account or token.
 ```bash
 sudo apt update
 sudo apt install -y git
-git clone https://github.com/brorgustav/bgw-samplepi.git ~/bgw-samplepi
+git clone https://github.com/brorgustav/bgw-sampi.git ~/bgw-sampi
 ```
 
-Already installed? See [Update SamplePi](#update-samplepi) before replacing any files.
+Already installed? See [Update Sampi](#update-sampi) before replacing any files.
 
 ### 3. Run the installer
 
 Connect the microphone and audio output first. Start with low volume.
 
 ```bash
-cd ~/bgw-samplepi
+cd ~/bgw-sampi
 bash setup-pi.sh
 ```
 
@@ -72,7 +72,7 @@ After installation use `sampi-audio` to check the profile or `sampi-audio auto`,
 `sampi-audio system` or `sampi-audio hdmi` to switch. Relaunch the app after
 switching. Run `bash diagnose.sh` again since device numbers can change.
 Use `--output` to select a USB interface or another listed device explicitly.
-The HDMI profile requires the ALSA card ID `vc4hdmi`. SamplePi leaves an
+The HDMI profile requires the ALSA card ID `vc4hdmi`. Sampi leaves an
 existing ALSA_CONFIG_PATH override intact.
 
 ### Playback volume
@@ -82,7 +82,7 @@ to check it. In the terminal grid use + and - immediately. In the legacy line pr
 Use `v 30` to set 30%, `v` to check, or `+` and `-` for five-point steps.
 Zero mutes playback. The initial 100% passes audio through unchanged.
 Volume applies to the demos and sampler, including running instances, without
-changing recorded audio. Both settings live under `~/.config/samplepi/`.
+changing recorded audio. Both settings live under `~/.config/sampi/`.
 
 ### 4. Test the speakers and microphone
 
@@ -123,7 +123,7 @@ your cursor. No Enter required.
 2. Tap **P** or **Space** to play. Move right and record another take.
 3. Press **L** to loop the selected sound. Move left and play over it.
 4. **S** stops the selected slot. **Esc** stops all. **T** toggles sync while idle.
-5. Press **K** to save to `~/SamplePi/bank.zip` or the file given by
+5. Press **K** to save to `~/Sampi/bank.zip` or the file given by
    `--project`. Wait for Saved. The same file loads on the next launch.
 6. Press **Q** to exit. If prompted, press **Q** again to discard unsaved takes.
 
@@ -158,16 +158,16 @@ Play MIDI notes **36–51**. Press **Ctrl+C** to exit. Now start the live sample
 4. Tap note 52 to loop the first sound. Tap it again to stop.
 5. Press **Ctrl+C** before enabling startup.
 
-> **Recordings made in headless mode disappear when SamplePi exits or the Pi restarts.** To start with saved sounds, see [Save a bank](#save-a-bank).
+> **Recordings made in headless mode disappear when Sampi exits or the Pi restarts.** To start with saved sounds, see [Save a bank](#save-a-bank).
 
 ### Optional Bluetooth MIDI on Raspberry Pi OS (experimental)
 
-SamplePi receives notes from a BLE controller through a native BlueZ ALSA
+Sampi receives notes from a BLE controller through a native BlueZ ALSA
 MIDI port. Use the same steps for onboard Bluetooth or a USB adapter selected
 as the system default. No controller addresses are built into the installer.
 
 ```bash
-cd ~/bgw-samplepi
+cd ~/bgw-sampi
 bash setup-pi.sh --ble native
 sampi-ble status
 sampi-ble scan
@@ -198,19 +198,19 @@ sampi --ble nanoKEY --midi auto
 
 The second command also listens to the first other MIDI input. Use an exact
 port name instead of `auto` to choose it. Both inputs share the grid, with
-separate pedal states. If a port disappears, SamplePi finishes its recording
+separate pedal states. If a port disappears, Sampi finishes its recording
 and checks every two seconds for its return. Bluetooth pairing and radio
 reconnection remain separate. Use `sampi-ble connect ADDRESS` if needed or
 `sampi-ble disconnect ADDRESS` to disconnect. If a connected device has no
 MIDI port, check `aconnect -i` and verify native BlueZ MIDI support.
-For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in samplepi.env.
+For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in sampi.env.
 
 ### 6. Start automatically at boot (optional)
 
 This step assumes the live MIDI command above worked. It enables a user service and allows it to run without logging in. The default configuration uses automatic MIDI selection and synchronized loops.
 
 ```bash
-cd ~/bgw-samplepi
+cd ~/bgw-sampi
 bash enable-startup.sh
 ```
 
@@ -223,10 +223,10 @@ sudo reboot
 To stop the sampler and disable automatic startup, run the following after logging back in.
 
 ```bash
-systemctl --user disable --now samplepi.service
+systemctl --user disable --now sampi.service
 ```
 
-If you enabled lingering only for SamplePi, you can also run `loginctl disable-linger "$USER"`.
+If you enabled lingering only for Sampi, you can also run `loginctl disable-linger "$USER"`.
 
 ## Controls
 
@@ -259,7 +259,7 @@ Open Terminal in the downloaded project folder. Install Python 3.14 first if nee
 ```bash
 python3.14 -m venv .venv
 .venv/bin/python -m pip install pygame-ce numpy sounddevice mido python-rtmidi
-bash SamplePi-Demo.command --sync
+bash Sampi-Demo.command --sync
 ```
 
 Right-click **Z** to loop a chord, then right-click **A** to queue the bass. Tap **1** and **2** to play drums. Close the demo when finished.
@@ -274,24 +274,41 @@ Right-click **Z** to loop a chord, then right-click **A** to queue the bass. Tap
 Start the recording interface and allow microphone access when prompted.
 
 ```bash
-bash SamplePi.command
+bash Sampi.command
 ```
 
 Hold **Shift+1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** restores the previous recording on that pad. Starting another recording replaces the undo history.
 
 ## Save a bank
 
-On the Mac, press **Cmd+S** and wait for **Saved**. The app restores `~/SamplePi/bank.zip` at startup. This ZIP contains 16 WAV files. Use `bash SamplePi.command --project ~/SamplePi/set2.zip` for another bank.
+On the Mac, press **Cmd+S** and wait for **Saved**. The app restores `~/Sampi/bank.zip` at startup. This ZIP contains 16 WAV files. Use `bash Sampi.command --project ~/Sampi/set2.zip` for another bank.
 
 To copy a saved bank from the Mac, substitute your Pi username.
 
 ```bash
-scp ~/SamplePi/bank.zip yourname@samplepi.local:~/bank.zip
+scp ~/Sampi/bank.zip yourname@sampi.local:~/bank.zip
 ```
 
 On the Pi, add `--project /home/yourname/bank.zip` to the service options below. Use the actual absolute path and match the original recording rate. Headless playback leaves the ZIP unchanged.
 
-## Update SamplePi
+## Moving an existing installation to bgw-sampi
+
+If your original checkout has a different name, stop the old user service
+before enabling the new one. Finish recording and save first. Keep your
+original directory as a backup. Follow steps 2 and 3 to clone into
+`~/bgw-sampi` and install a fresh Python environment.
+
+- Copy your previous service options file to `~/bgw-sampi/sampi.env` and
+  check any absolute project paths. Use `bash enable-startup.sh` to install
+  the new user service.
+- Copy your saved bank to `~/Sampi/bank.zip` or open it directly with
+  `sampi --project /path/to/bank.zip`. Copy your old audio profile and volume
+  files into `~/.config/sampi/` before playing audio.
+- If you already use the new folder name, point the existing checkout at
+  the renamed repository with
+  `git remote set-url origin https://github.com/brorgustav/bgw-sampi.git`.
+
+## Update Sampi
 
 Finish any recording first. Restarting the sampler discards unsaved takes.
 
@@ -315,7 +332,7 @@ If setup fails after the source changes, fix the error and rerun
 For an older clean Git checkout without the command, install it once with:
 
 ```bash
-cd ~/bgw-samplepi && git pull --ff-only origin main && bash setup-pi.sh
+cd ~/bgw-sampi && git pull --ff-only origin main && bash setup-pi.sh
 ```
 
 ### Switch from SFTP or a ZIP download
@@ -326,19 +343,19 @@ These commands download a clean copy before moving the old folder to a timestamp
 
 ```bash
 cd "$HOME" &&
-backup="$HOME/bgw-samplepi-backup-$(date +%Y%m%d-%H%M%S)" &&
-git clone https://github.com/brorgustav/bgw-samplepi.git bgw-samplepi-new &&
-mv -T bgw-samplepi "$backup" &&
-mv -T bgw-samplepi-new bgw-samplepi &&
-cd bgw-samplepi &&
+backup="$HOME/bgw-sampi-backup-$(date +%Y%m%d-%H%M%S)" &&
+git clone https://github.com/brorgustav/bgw-sampi.git bgw-sampi-new &&
+mv -T bgw-sampi "$backup" &&
+mv -T bgw-sampi-new bgw-sampi &&
+cd bgw-sampi &&
 bash setup-pi.sh
 ```
 
 After setup succeeds, restore your service settings if present.
 
 ```bash
-if [ -f "$backup/samplepi.env" ]; then
-    cp "$backup/samplepi.env" "$HOME/bgw-samplepi/"
+if [ -f "$backup/sampi.env" ]; then
+    cp "$backup/sampi.env" "$HOME/bgw-sampi/"
 fi
 ```
 
@@ -347,7 +364,7 @@ Leave the old Python environment in the backup. Future updates can use Git.
 
 If you use automatic startup, run `bash enable-startup.sh` from the updated
 project folder to refresh the service and restart it. Otherwise, launch
-SamplePi again as usual.
+Sampi again as usual.
 
 ## Troubleshooting
 
@@ -356,7 +373,7 @@ SamplePi again as usual.
 Run the device report on the Pi.
 
 ```bash
-cd ~/bgw-samplepi
+cd ~/bgw-sampi
 bash diagnose.sh
 ```
 
@@ -373,8 +390,8 @@ Both devices need a common sample rate. Try `--rate 44100` if needed. Use `--in-
 If you needed custom device options, test them with the live MIDI command first. Create or edit the settings file **before** running the startup script. The script preserves existing settings.
 
 ```bash
-cd ~/bgw-samplepi
-nano samplepi.env
+cd ~/bgw-sampi
+nano sampi.env
 ```
 
 Example file with explicit device numbers, using the same sample numbers as above.
@@ -386,15 +403,15 @@ OPTIONS="--bank --sync --midi auto --input 2 --output 4"
 Save with **Ctrl+O**, **Enter**, then **Ctrl+X**. For an already installed service, restart it and check the log.
 
 ```bash
-systemctl --user restart samplepi.service
-journalctl --user -u samplepi.service -n 40 --no-pager
+systemctl --user restart sampi.service
+journalctl --user -u sampi.service -n 40 --no-pager
 ```
 
 ### MIDI or startup problems
 
 - Connect the controller before starting. Restart the service after reconnecting it.
 - Run `.venv/bin/python sampler.py --list` to see MIDI ports. Try `--midi "Exact port name"` in the terminal if automatic selection chooses the wrong one.
-- If the service fails, check the log above. It retries every five seconds. Verify the project is in `~/bgw-samplepi` and the user can access audio and MIDI devices without a desktop session.
+- If the service fails, check the log above. It retries every five seconds. Verify the project is in `~/bgw-sampi` and the user can access audio and MIDI devices without a desktop session.
 
 ### Crackles or delayed playback
 
@@ -403,11 +420,11 @@ Try `--block 512` for dropouts. For lower latency try `--block 128` and watch th
 ### Run the tests
 
 ```bash
-cd ~/bgw-samplepi
+cd ~/bgw-sampi
 .venv/bin/python -m unittest -v
 .venv/bin/python sampler.py --help
 ```
 
 ## License
 
-Copyright © 2026 bgw (@brorgustav). SamplePi is available under the [MIT License](./LICENSE).
+Copyright © 2026 bgw (@brorgustav). Sampi is available under the [MIT License](./LICENSE).
