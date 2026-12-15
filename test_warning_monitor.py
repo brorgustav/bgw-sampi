@@ -1,0 +1,88 @@
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, patch
+
+from bank import Bank
+import sampler
+import terminal_ui
+from warning_monitor import WarningMonitor
+
+
+class MonitorTests(unittest.TestCase):
+    def setUp(self):
+        self.monitor = WarningMonitor(48000, 256)
+        self.mic = SimpleNamespace(cpu_load=.15, latency=.008, device=1)
+        self.out = SimpleNamespace(cpu_load=.40, latency=.012, device=2)
+        self.sd = MagicMock()
+        self.sd.query_devices.side_effect = lambda device: {'name': ['off','Mic','DAC'][device]}
+        self.monitor.attach(self.sd, self.mic, self.out)
+
+    def test_multiple_flags_and_priming(self):
+        self.monitor.record(1, SimpleNamespace(priming_output=True))
+        self.assertEqual(list(self.monitor), [0, 0])
+        self.monitor.record(0, SimpleNamespace(input_overflow=True))
+        self.monitor.record(1, SimpleNamespace(output_underflow=True, output_overflow=True))
+        self.assertEqual(list(self.monitor), [1, 1])
+        text = '\n'.join(self.monitor.lines())
+        for part in ('Priming (info) 1', 'Output underflow 1  |  overflow 1',
+                     'input overflow', '15%', '40%', '5.33 ms', 'DAC'):
+            self.assertIn(part, text)
+
+    def test_bounded_history_and_window(self):
+        stat = self.monitor.stats[0]
+        for i in range(1000):
+            stat.record(SimpleNamespace(input_overflow=True), i)
+        self.assertEqual(len(stat.events), 32)
+        self.assertEqual(stat.total, 1000)
+        self.assertEqual(stat.recent(999), 10)
+        self.assertEqual(stat.recent(1010), 0)
+        self.monitor.reset()
+        self.assertEqual(sum(self.monitor), 0)
+        self.assertIn('No audio warnings', self.monitor.lines()[-1])
+
+    def test_export_without_mic(self):
+        monitor = WarningMonitor(44100, 512)
+        monitor.attach(self.sd, None, self.out)
+        monitor.record(1, SimpleNamespace(output_underflow=True))
+        with tempfile.TemporaryDirectory() as d:
+            text = monitor.export(d).read_text()
+            self.assertIn('Input      off', text)
+            self.assertIn('output underflow', text)
+            self.assertIn('44100 Hz', text)
+            self.assertNotIn(str(Path.home()), text)
+
+    def test_controls_during_recording(self):
+        bank = Bank(16, 8)
+        controls = terminal_ui.Controls(bank, SimpleNamespace(level=50))
+        controls.press('r')
+        controls.press('W')
+        self.assertTrue(controls.monitor)
+        self.assertEqual(controls.press('z'), 'reset_warnings')
+        self.assertEqual(controls.press('v'), 'save_warnings')
+        self.assertTrue(bank.recording)
+        controls.press('r')
+        self.assertFalse(bank.recording)
+        controls.press('w')
+        self.assertFalse(controls.monitor)
+
+    def test_callbacks_and_grid(self):
+        sd, ui = MagicMock(), MagicMock()
+        sd.RawInputStream.return_value.__enter__.return_value = self.mic
+        sd.RawOutputStream.return_value.__enter__.return_value = self.out
+        with tempfile.TemporaryDirectory() as d, patch('pathlib.Path.home', return_value=Path(d)), \
+             patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui), \
+             patch('sys.argv', ['sampler.py', '--tui', '--no-midi', '--no-defaults']):
+            sampler.main()
+        bank, rate, _, monitor = ui.run.call_args.args[:4]
+        sd.RawInputStream.call_args.kwargs['callback'](bytes(16), 8, None, SimpleNamespace(input_overflow=True))
+        sd.RawOutputStream.call_args.kwargs['callback'](bytearray(32), 8, None, SimpleNamespace(output_underflow=True))
+        self.assertEqual(list(monitor), [1, 1])
+        win = MagicMock()
+        win.getmaxyx.return_value = (16, 60)
+        controls = terminal_ui.Controls(bank, SimpleNamespace(level=50))
+        controls.press('w')
+        terminal_ui.draw(win, controls, rate, monitor, None, False)
+        lines = [call.args[2] for call in win.addnstr.call_args_list]
+        self.assertTrue(any('Output underflow 1' in line for line in lines))

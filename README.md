@@ -194,6 +194,33 @@ the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a MIDI recording with the pedal or note release, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
 
+### Monitor audio warnings
+
+Press **W** on the grid to open the live audio monitor. Press **W** again
+to return. Audio and MIDI keep running. The grid also shows separate In
+and Out counts during playback and synchronized loops.
+
+1. Press **Z** in the monitor to clear counters and history after startup.
+2. Play or record for 20–30 seconds. Check whether input or output rises.
+3. Press **V** to save a report in `~/Sampi/warnings-*.txt`. The report
+   contains audio device names and timing statistics. Review names before
+   sharing. No recordings, MIDI events or SSH credentials are included.
+
+The monitor shows flagged audio callbacks since reset and roughly the last
+ten seconds, the stream load and sampled peak, reported latency and recent
+events. Load is the fraction of the audio processing time budget used by each
+stream, sampled twice per second. It is separate from system CPU usage.
+Block duration describes one buffer. It is not end-to-end latency.
+
+- **Input overflow** means captured audio was dropped.
+- **Output underflow** means playback ran short of audio.
+- A callback with several flags adds one stream warning. Each flag also has
+  its own count. Output priming alone is informational.
+
+If warnings keep climbing, finish recording, save and quit. Try
+`sampi --block 512` if you currently use 256 frames, then repeat the same
+test. Larger buffers can reduce dropouts at the cost of more latency.
+
 ### Function keys and calculator mode
 
 In the sampler grid, **F1–F12** select slots 1–12 without playing them.

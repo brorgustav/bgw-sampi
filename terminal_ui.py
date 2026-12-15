@@ -41,6 +41,8 @@ def terminal_key(win, enabled):
 
 class Controls:
     def __init__(self, bank, gain, calculator_mode=False, keymap=None):
+        self.monitor = False
+        self.monitor_notice = ''
         self.calculator = calculator_mode
         self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
         self.pad_status = ''
@@ -79,6 +81,23 @@ class Controls:
             return self.command(calculator.COMMANDS[action])
 
     def press(self, key):
+        if key in ('w', 'W'):
+            self.monitor = not self.monitor
+            self.monitor_notice = ''
+            self.mode = ''
+            return
+        if self.monitor:
+            if key in ('z', 'Z'):
+                return 'reset_warnings'
+            if key in ('v', 'V'):
+                return 'save_warnings'
+            if key in ('q', 'Q'):
+                self.monitor = False
+                return
+            # Keep performance controls active, but never hide editing prompts.
+            if key not in ('p', 'P', ' ', 's', 'S', 'l', 'L', 'r', 'R', '+', '-',
+                           chr(27)) and not (self.calculator and key in self.keymap):
+                self.monitor = False
         if key in FUNCTIONS:
             self.select(FUNCTIONS[key])
             return
@@ -230,6 +249,22 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(0, 0, 'Resize to 60x16 or larger. Q quits.')
         win.refresh()
         return
+    now = time.monotonic()
+    if hasattr(glitches, 'sample_load'):
+        glitches.sample_load(now)
+    if controls.monitor:
+        line(0, 0, 'Sampi / Audio warnings    W return   Z reset   V report', curses.A_BOLD)
+        for row, text in enumerate(glitches.lines(now)[:height-2], 1):
+            line(row, 0, text)
+        footer = controls.monitor_notice or 'Input overflow = lost input | Output underflow = gap'
+        target = controls.bank.target
+        if target is not None:
+            footer = f'REC slot {target+1} | Finish with original control'
+        elif not controls.monitor_notice and controls.until > now:
+            footer = controls.notice
+        line(height-1, 0, footer, curses.A_BOLD)
+        win.refresh()
+        return
     cell = min(19, (width-1)//4)
     title = 'LIVE'
     if controls.bank.readonly:
@@ -251,6 +286,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         for y, text in enumerate((
             'Sampi / H to return | F1-F12 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
+            'W audio warnings | Z reset and V report in monitor',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
             'N auto normalize   F normalize selected   C pitch MIDI',
@@ -266,11 +302,13 @@ def draw(win, controls, rate, glitches, midi, saving):
         dirty = 'SAVE ERROR'
     line(0, 0, f'Sampi  {title}    Vol {controls.gain.level:3}%    Sync {"ON" if sync else "OFF"}    {dirty}', curses.A_BOLD)
     line(1, 0, f'MIDI {"[REC] " if pedal else ""}{midi or "off"}')
+    warnings_in, warnings_out = glitches
     if cycle:
-        fill = 24 * (clock % cycle) // cycle
-        line(2, 0, f'Cycle [{"#"*fill}{"."*(24-fill)}] {cycle/rate:.2f}s')
+        fill = 14 * (clock % cycle) // cycle
+        meter = f'Cycle [{"#"*fill}{"."*(14-fill)}] {cycle/rate:.2f}s'
     else:
-        line(2, 0, f'Input [{"#" * min(24, peak*24//32768):24}]  Warnings {sum(glitches)}')
+        meter = f'Input [{"#" * min(18, peak*18//32768):18}]'
+    line(2, 0, f'{meter}  W warn In {warnings_in} Out {warnings_out}')
     b = controls.bank
     mapping = b.mapping
     pitch = f'Pitch {b.chromatic+1}' if b.chromatic is not None else 'Pads'
@@ -426,6 +464,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         win.keypad(True)
         win.timeout(10 if local else 25)
         pending = None
+        next_draw = 0
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
                 if bank.saved_version == bank.version:
@@ -437,7 +476,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     except Exception as error:
                         controls.say(f'Save failed: {error}')
                     pending = None
-                draw(win, controls, rate, glitches, midi, pending is not None)
+                now = time.monotonic()
+                if not controls.monitor or now >= next_draw:
+                    draw(win, controls, rate, glitches, midi, pending is not None)
+                    next_draw = now + .25
                 key = None
                 if local and controls.calculator:
                     key = local.poll()
@@ -448,10 +490,20 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     key = terminal_key(win, controls.calculator)
                 if key is None:
                     continue
+                next_draw = 0
                 action = controls.press(key)
                 if local and (not controls.calculator or action in ('audio','midi','sample','effects','banks')):
                     local.close()
-                if action in ('midi','audio'):
+                if action == 'reset_warnings':
+                    glitches.reset()
+                    controls.monitor_notice = 'Counters reset. Audio continues.'
+                elif action == 'save_warnings':
+                    try:
+                        path = glitches.export()
+                        controls.monitor_notice = 'Saved ~/Sampi/' + path.name
+                    except OSError as exc:
+                        controls.monitor_notice = f'Report failed: {exc}'
+                elif action in ('midi','audio'):
                     configure(win, action, bank, controls)
                 elif action in ('sample', 'effects', 'banks'):
                     import sampler_menu

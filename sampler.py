@@ -223,17 +223,18 @@ def main():
         sampler.edge_frames = args.rate // 1000
         sampler.set_sync(args.sync)
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')
-    glitches = [0, 0]
+    from warning_monitor import WarningMonitor
+    glitches = WarningMonitor(args.rate, args.block)
     gain = OutputLevel()
 
     def capture(data, frames, timing, status):
         if status:
-            glitches[0] += 1
+            glitches.record(0, status)
         sampler.capture(data, args.in_channels)
 
     def render(data, frames, timing, status):
         if status:
-            glitches[1] += 1
+            glitches.record(1, status)
         sampler.render(data, args.out_channels, silence)
         scale(data, gain.level)
 
@@ -299,6 +300,7 @@ def main():
         print('Ready. Reported input/output latency (ms)',
               round(mic.latency * 1000, 1) if mic is not None else 'off', round(output.latency * 1000, 1), flush=True)
         if args.tui:
+            glitches.attach(sd, mic, output)
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,
                        name, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad)
