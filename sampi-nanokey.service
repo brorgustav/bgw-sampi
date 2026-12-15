@@ -1,0 +1,11 @@
+[Unit]
+Description=Sampi nanoKEY Studio MIDI bridge
+
+[Service]
+ExecStart=%h/.local/bin/sampi-ble run-bridge
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

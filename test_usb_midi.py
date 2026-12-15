@@ -82,6 +82,7 @@ client 128: 'USB virtual' [type=user,pid=789]"""
                 play.reset_mock()
                 loop.reset_mock()
 
+    @patch('hardware.select', return_value=None)
     @patch('sampler.output_device', return_value=None)
     def test_headless_saved_bank_without_mic(self, *_):
         path = self.root / 'bank.zip'

@@ -35,6 +35,8 @@ def run(bank, rate, active, glitches, project=None):
 
     try:
         while active():
+            if bank.saved_version == bank.version:
+                saved = bank.version
             if pending and pending.done():
                 try:
                     saved = pending.result()
@@ -99,7 +101,7 @@ def run(bank, rate, active, glitches, project=None):
 
             screen.fill('#11161c')
             label('Sampi', 28, 24, WHITE, 34)
-            state = 'Unsaved' if saved != bank.version else 'Ready'
+            state = 'Save failed' if bank.save_error else 'Unsaved' if saved != bank.version else 'Ready'
             if pg.time.get_ticks() < until:
                 state = notice
             label('Saving...' if pending else state, 188, 31, MUTED)
@@ -164,7 +166,7 @@ def run(bank, rate, active, glitches, project=None):
                 label(bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty',x+13,y+49,ink)
             if bank.readonly:
                 label('PAD   Play    /    L or right-click   Loop    /    SPACE   Replay    /    ESC   Stop all', 28, 583)
-                label('Play only    /    MIDI 48–63    /    Recording and saving disabled',28,611,MUTED)
+                label(f"Play only    /    MIDI {bank.mapping['play']}–{bank.mapping['play']+15}    /    Recording and saving disabled",28,611,MUTED)
             else:
                 label('SHIFT + PAD   Record   /   PAD   Play   /   L   Loop   /   SPACE   Replay   /   ESC   Stop',28,583)
                 label(f'Cmd/Ctrl + S   Save    /    Z   Undo    /    U   Raw take    /    Audio warnings  {sum(glitches)}',28,611,MUTED)

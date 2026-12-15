@@ -1,16 +1,21 @@
-"""Follow USB and Bluetooth MIDI inputs across disconnects and port changes."""
+"""Follow ALSA MIDI controllers across disconnects and changing client IDs."""
 import argparse
-from pathlib import Path
 import re
 import subprocess
 import threading
+import sys
 
 
 class Inputs:
-    def __init__(self, mido, bank, ble, usb=None, usb_filter=None):
+    def __init__(self, mido, bank, ble, usb=None, address=None, usb_filter=None):
         self.usb_filter = usb_filter
         self.mido, self.bank = mido, bank
         self.ble, self.usb = (ble or '').casefold().strip(), usb
+        self.address = address
+        if address:
+            from ble_picker import ADDRESS
+            if not re.fullmatch(ADDRESS,address):
+                raise ValueError('Invalid Bluetooth address')
         self.ports = {}
         self.status = 'Waiting for MIDI'
         self.last_note = None
@@ -91,8 +96,25 @@ class Inputs:
                 self.status = 'unavailable, retrying'
             self.stop.wait(2)
 
+    def reconnect(self):
+        from hardware import model, bluetooth_profile
+        _, interval = bluetooth_profile(model())
+        while not self.stop.is_set():
+            if 'BLE' not in self.ports:
+                try:
+                    info = subprocess.run(['bluetoothctl','info',self.address], text=True,
+                                          capture_output=True,timeout=5).stdout
+                    if 'Connected: no' in info and not self.stop.is_set() and 'BLE' not in self.ports:
+                        subprocess.run(['bluetoothctl','--timeout','10','connect',self.address],
+                                       capture_output=True,timeout=12)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            self.stop.wait(interval)
+
     def __enter__(self):
         self.thread.start()
+        if self.address:
+            threading.Thread(target=self.reconnect,daemon=True).start()
         return self
 
     def __exit__(self, *exc):
@@ -103,15 +125,25 @@ class Inputs:
 
 
 def main():
-    parser = argparse.ArgumentParser(prog='sampi-ble')
-    parser.add_argument('action', nargs='?', default='scan', choices=['status','scan','pair','connect','disconnect'])
+    if sys.argv[1:] == ['run-bridge']:
+        from nanokey_bridge import serve
+        return serve()
+    if sys.argv[1:2] == ['advertise']:
+        from ble_transport import advertise_midi
+        return advertise_midi()
+    parser = argparse.ArgumentParser(prog='sampi-ble', epilog='sampi-ble advertise starts the optional MIDI peripheral.')
+    parser.add_argument('action', nargs='?', default='scan', choices=['status','scan','pair','connect','disconnect','bridge','stop-bridge'])
     parser.add_argument('address', nargs='?')
     args = parser.parse_args()
     try:
-        if args.action == 'status':
-            model = Path('/proc/device-tree/model')
-            if model.exists():
-                print(model.read_text().rstrip('\0'), flush=True)
+        if args.action == 'bridge':
+            from nanokey_bridge import start
+            start(args.address or '')
+        elif args.action == 'stop-bridge':
+            subprocess.run(['systemctl','--user','stop','sampi-nanokey.service'],check=True)
+        elif args.action == 'status':
+            from hardware import model, bluetooth_profile
+            print(model(), bluetooth_profile(model()), flush=True)
             subprocess.run(['bluetoothctl','list'], check=True)
             subprocess.run(['bluetoothctl','show'], check=True)
             subprocess.run(['aconnect','-i'], check=True)
@@ -121,7 +153,14 @@ def main():
         else:
             if not re.fullmatch(r'(?:[\da-fA-F]{2}:){5}[\da-fA-F]{2}', args.address or ''):
                 parser.error('Supply a Bluetooth address from sampi-ble scan')
-            subprocess.run(['bluetoothctl',args.action,args.address], check=True)
+            import ble_picker
+            if args.action == 'pair':
+                info = ble_picker.ctl('info', args.address)
+                if 'Paired: yes' not in info:
+                    ble_picker.pair_device(args.address)
+                print('Paired with', args.address)
+            else:
+                print(ble_picker.ctl(args.action, args.address, seconds=30))
     except KeyboardInterrupt:
         return
     except (RuntimeError, subprocess.TimeoutExpired) as error:

@@ -6,7 +6,7 @@ import tempfile
 import threading
 
 ROOT = Path.home() / '.config' / 'sampi'
-PROFILES = ('auto', 'system', 'hdmi')
+PROFILES = ('auto', 'system', 'hdmi', 'usb', 'i2s')
 
 
 def read(key, default):
@@ -25,13 +25,13 @@ def save(key, value):
 
 def prepare_audio():
     profile = read('audio', 'auto')
-    if profile != 'system' and Path('/proc/asound/vc4hdmi').exists():
+    if profile in ('auto', 'hdmi') and Path('/proc/asound/vc4hdmi').exists():
         os.environ.setdefault('ALSA_CONFIG_PATH', str(Path(__file__).resolve().with_name('sampi-alsa.conf')))
 
 
 def output_device(sd, requested):
     profile = read('audio', 'auto')
-    if profile == 'system':
+    if profile in ('system','usb','i2s'):
         return requested
     if profile == 'auto' and 'ALSA_CONFIG_PATH' not in os.environ:
         return requested

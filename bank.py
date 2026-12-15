@@ -1,10 +1,10 @@
 import threading
+import time
 import numpy as np
+from midi_settings import DEFAULTS
 
 
 KEYS = '1234qwerasdfzxcv'
-NOTE_BASE = 48
-LOOP_BASE = 64
 
 
 class Bank:
@@ -29,12 +29,78 @@ class Bank:
         self.available = 0
         self.previous = self.raw = None
         self.fade = np.linspace(0, 1, rate // 1000, dtype=np.float32)
-        self.version = 0
+        self.version = self.saved_version = 0
+        self.save_error = ""
         self.selected = 0
         self.owner = self.target = None
         self.pedals = set()
         self.peak = 0
         self.lock = threading.RLock()
+        self.storage_lock = threading.Lock()
+        self.levels = [100]*16
+        self.voice_mix = np.empty_like(self.mix)
+        self.input_gain = 100
+        self.autosave = False
+        self.normalize = False
+        self.chromatic = None
+        self.voices = {}
+        self.taps = []
+        self.tempo = 0
+        self.sample_rate = rate or 48000
+        self.mapping = DEFAULTS.copy()
+
+    def tap(self, now=None):
+        with self.lock:
+            if any(self.looping):
+                return False
+            now = time.monotonic() if now is None else now
+            if self.taps and not .2 <= now-self.taps[-1] <= 2:
+                self.taps.clear()
+                self.tempo = 0
+            self.taps = (self.taps+[now])[-6:]
+            if len(self.taps) > 1:
+                self.tempo = round(60*(len(self.taps)-1)/(now-self.taps[0]), 1)
+                self.sync = True
+            return True
+
+    def forget_voices(self, i):
+        for key in list(self.voices):
+            if self.voices[key][0] == i:
+                del self.voices[key]
+
+    def edit(self, i, action):
+        with self.lock:
+            if self.recording or self.readonly or not self.lengths[i]:
+                return False
+            data = self.audio[i, :self.lengths[i]]
+            self.previous = (i, data.copy())
+            self.raw = None
+            self._remove_loop(i)
+            self.forget_voices(i)
+            if action == 'delete':
+                self.lengths[i] = 0
+            elif action == 'reverse':
+                data[:] = self.previous[1][::-1]
+            elif action == 'normalize':
+                self.normalize_take(data)
+            else:
+                raise ValueError(action)
+            self.positions[i] = self.lengths[i]
+            self.version += 1
+            return True
+
+    @staticmethod
+    def normalize_take(data):
+        peak = max(int(data.max()), -int(data.min()))
+        if peak >= 32:
+            np.multiply(data, 29204/peak, out=data, casting='unsafe')
+
+    def change_level(self, i, delta):
+        with self.lock:
+            self.levels[i] = max(0, min(150, self.levels[i]+delta))
+            if not self.readonly:
+                self.version += 1
+            return self.levels[i]
 
     @property
     def recording(self):
@@ -45,6 +111,7 @@ class Bank:
             if self.readonly or self.recording:
                 return
             self.version += 1
+            self.forget_voices(pad)
             self._remove_loop(pad)
             self.previous = (pad, self.audio[pad, :self.lengths[pad]].copy())
             self.raw = None
@@ -78,6 +145,8 @@ class Bank:
                         take[:f] = take[:f] * ramp
                         take[-f:] = take[-f:] * ramp[::-1]
                     self.positions[i] = self.lengths[i] = len(take)
+                if n and self.normalize:
+                    self.normalize_take(self.audio[i, :self.lengths[i]])
 
     def restore(self, raw=False):
         with self.lock:
@@ -87,6 +156,7 @@ class Bank:
             i, data = item
             self.selected = i
             self._remove_loop(i)
+            self.forget_voices(i)
             self.audio[i, :len(data)] = data
             self.lengths[i] = self.positions[i] = len(data)
             self.version += 1
@@ -131,7 +201,7 @@ class Bank:
             self.looping[i] = True
             if self.sync:
                 if not self.cycle:
-                    self.cycle = self.lengths[i]
+                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else self.lengths[i]
                 self.starts[i] = self.clock + (-self.clock % self.cycle)
                 # Positions remain available for independent one-shot triggers.
                 self.positions[i] = self.lengths[i]
@@ -149,6 +219,7 @@ class Bank:
             self.positions[:] = self.lengths
             self.owner = self.target = None
             self.pedals.clear()
+            self.voices.clear()
 
     @property
     def pedal(self):
@@ -162,26 +233,35 @@ class Bank:
 
     def midi(self, msg, source='MIDI'):
         with self.lock:
-            if msg.type == 'control_change' and msg.control == 80:
+            if msg.type == 'control_change' and msg.control == self.mapping['sync']:
                 self.set_sync(msg.value >= 64)
-            elif msg.type == 'control_change' and msg.control == 64:
+            elif msg.type == 'control_change' and msg.control == self.mapping['pedal']:
                 if msg.value >= 64:
                     self.pedals.add(source)
                 else:
                     self.disconnect(source)
-            elif msg.type == 'note_on' and LOOP_BASE <= msg.note < LOOP_BASE + len(KEYS) and msg.velocity:
-                self.toggle_loop(msg.note - LOOP_BASE)
-            elif msg.type in ('note_on', 'note_off') and NOTE_BASE <= msg.note < NOTE_BASE + len(KEYS):
+            elif msg.type == 'note_on' and self.chromatic is not None and msg.velocity and source not in self.pedals:
+                i = self.chromatic
+                if self.lengths[i] and self.target != i:
+                    key = (source, msg.channel, msg.note)
+                    if len(self.voices) >= 16 and key not in self.voices:
+                        self.voices.pop(next(iter(self.voices)))
+                    self.voices[key] = (i, 0., 2**((msg.note-self.mapping['root'])/12))
+            elif msg.type == 'note_on' and self.mapping['loop'] <= msg.note < self.mapping["loop"] + len(KEYS) and msg.velocity:
+                self.toggle_loop(msg.note - self.mapping["loop"])
+            elif msg.type in ('note_on', 'note_off') and self.mapping["play"] <= msg.note < self.mapping["play"] + len(KEYS):
                 key = (source, msg.channel, msg.note)
                 if msg.type == 'note_off' or not msg.velocity:
                     self.release(key)
                 elif source in self.pedals:
-                    self.record(msg.note - NOTE_BASE, key)
+                    self.record(msg.note - self.mapping["play"], key)
                 else:
-                    self.play(msg.note - NOTE_BASE)
+                    self.play(msg.note - self.mapping["play"])
 
     def capture(self, block, channels):
         data = np.frombuffer(block, dtype=np.int16)[::channels]
+        if self.input_gain != 100:
+            data = np.clip(data.astype(np.float32)*(self.input_gain/100), -32768, 32767).astype(np.int16)
         self.peak = max(int(data.max()), -int(data.min()))
         with self.lock:
             if self.recording:
@@ -239,27 +319,48 @@ class Bank:
 
     def render(self, block, channels, silence=None):
         out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
-        mix = self.mix[:len(out)]
-        mix.fill(0)
+        total = self.mix[:len(out)]
+        total.fill(0)
         with self.lock:
             for i, pos in enumerate(self.positions):
                 size = self.lengths[i]
+                if pos == size and not self.looping[i]:
+                    continue
+                mix = total
+                if self.levels[i] != 100:
+                    mix = self.voice_mix[:len(out)]
+                    mix.fill(0)
                 if self.starts[i] is not None:
                     self._mix_synced(i, size, mix)
-                elif self.looping[i] and pos + len(out) >= size:
-                    # Even a one-frame sample costs one gather per block.
+                if self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
                     idx = self.indices[:len(out)]
                     np.add(self.frames[:len(out)], pos, out=idx)
                     wrapped = self.wrapped[:len(out)]
                     np.take(self.audio[i, :size], idx, out=wrapped, mode='wrap')
                     mix += wrapped
                     self.positions[i] = (pos + len(out)) % size
-                    continue
-                n = min(len(out), size - pos)
-                if n:
+                else:
+                    n = min(len(out), size-pos)
                     mix[:n] += self.audio[i, pos:pos+n]
                     self.positions[i] += n
+                if mix is not total:
+                    mix *= self.levels[i]
+                    total += mix // 100
+            for key, (i, pos, step) in list(self.voices.items()):
+                size = self.lengths[i]
+                points = pos + step*self.frames[:len(out)]
+                points = points[points < size]
+                index = points.astype(np.intp)
+                left = self.audio[i, index].astype(np.float32)
+                right = self.audio[i, np.minimum(index+1, size-1)]
+                wave = left + (right-left)*(points-index)
+                total[:len(points)] += (wave*(self.levels[i]/100)).astype(np.int32)
+                pos += step*len(out)
+                if pos >= size:
+                    del self.voices[key]
+                else:
+                    self.voices[key] = (i, pos, step)
             if self.cycle:
                 self.clock += len(out)
-        np.clip(mix, -32768, 32767, out=mix)
-        out[:] = mix[:, None]
+        np.clip(total, -32768, 32767, out=total)
+        out[:] = total[:, None]

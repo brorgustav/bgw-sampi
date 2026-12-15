@@ -50,8 +50,10 @@ def describe(address, fallback, info, seen):
 
 
 def scan():
-    print('Scanning for BLE MIDI controllers (8 seconds)...', flush=True)
-    events = ctl('--timeout', '8', 'scan', 'le', seconds=13)
+    from hardware import bluetooth_profile, model
+    _, duration = bluetooth_profile(model())
+    print(f'Scanning for BLE MIDI controllers ({duration} seconds)...', flush=True)
+    events = ctl('--timeout', str(duration), 'scan', 'le', seconds=duration+5)
     if 'Failed to start discovery' in events:
         raise RuntimeError('Cannot start discovery. Check bluetoothctl show and power on.')
     seen = set(re.findall(r'\bDevice (' + ADDRESS + r')\b', events))
@@ -104,6 +106,7 @@ def choose(win, devices):
         hint = 'Up/down or number   Enter connect   P pair   D disconnect'
         line(height-3, message or ('Number: '+digits if digits else hint))
         line(height-2, 'A filter   R rescan   Q quit   ? = MIDI unconfirmed')
+        line(height-1, 'G nanoKEY Studio bridge (no pairing required)')
         win.refresh()
         key = win.getch()
         message = ''
@@ -132,6 +135,8 @@ def choose(win, devices):
         elif index >= 0:
             if key in (10, 13, curses.KEY_ENTER):
                 return 'connect', rows[index]
+            if key in (ord('g'), ord('G')):
+                return 'bridge', rows[index]
             if key in (ord('p'), ord('P')):
                 return 'pair', rows[index]
             if key in (ord('d'), ord('D')):
@@ -157,6 +162,9 @@ def pair_device(address):
 
 def apply(action, device):
     address = device.address
+    if action == 'bridge':
+        from nanokey_bridge import start
+        return start(address)
     info = ctl('info', address)
     current = describe(address, device.name, info, device.seen)
     if action == 'pair' and not re.search(r'^Paired: (yes|no)$', info, re.M):
@@ -210,4 +218,14 @@ def run():
                 return
         except (RuntimeError, subprocess.SubprocessError) as error:
             print(error)
-            input('Press Enter to return to the list. P pairs a new controller.')
+            if action in ('pair','connect') and 'nanokey' in device.name.casefold():
+                print('Native connection failed. G tries the nanoKEY Studio bridge without pairing.')
+                if input('G for bridge, Enter for list: ').strip().lower() == 'g':
+                    try:
+                        if apply('bridge', device):
+                            return
+                    except (RuntimeError, subprocess.SubprocessError) as bridge_error:
+                        print(bridge_error)
+                        input('Press Enter to return to the list.')
+            else:
+                input('Press Enter for list. P pairs, G tries the nanoKEY Studio bridge.')

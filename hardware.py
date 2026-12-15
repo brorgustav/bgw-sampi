@@ -1,0 +1,201 @@
+"""Device selection and optional Pi peripherals. Hardware imports are lazy."""
+from pathlib import Path
+import re
+import threading
+import time
+import audio_settings as settings
+
+
+def model():
+    path = Path('/proc/device-tree/model')
+    return path.read_text().strip('\0\n') if path.exists() else 'Generic computer'
+
+
+def bluetooth_profile(board):
+    if 'Zero 2 W' in board or 'Zero W' in board:
+        return 'onboard LE', 12
+    if any(x in board for x in ('Pi 3', 'Pi 4', 'Pi 5', 'Pi 400', 'Pi 500')):
+        return 'onboard LE', 8
+    return 'check adapter or use USB LE', 10
+
+
+def select(sd, direction, requested, profile):
+    if requested is not None:
+        return requested
+    key = f'max_{direction}_channels'
+    saved = settings.read(direction, '')
+    if not saved and (profile not in ('usb', 'i2s') or
+                      (profile == 'i2s' and direction == 'input')):
+        if profile == 'auto' and sd.default.device[int(direction == 'output')] == -1:
+            available = [i for i, d in enumerate(sd.query_devices()) if d[key]]
+            if len(available) == 1:
+                return available[0]
+        return None
+
+    names = {i: d['name'] for i, d in enumerate(sd.query_devices()) if d[key]}
+    if saved:
+        candidates = [i for i, name in names.items() if name == saved]
+        if not candidates:
+            # ALSA card numbers may change after a reboot or USB reconnect.
+            def stable(name):
+                return re.sub(r'\(hw:\d+,', '(hw:*,', name)
+            candidates = [i for i, name in names.items() if stable(name) == stable(saved)]
+    else:
+        words = ('usb',) if profile == 'usb' else (
+            'hifiberry', 'i2s', 'pcm510', 'iqaudio', 'justboom')
+        candidates = [i for i, name in names.items()
+                      if any(word in name.casefold() for word in words)]
+    if len(candidates) != 1:
+        raise SystemExit(f'No unique {direction} device. Use sampi --devices or --{direction}.')
+    return candidates[0]
+
+
+def devices(sd):
+    print(model())
+    options = sd.query_devices()
+    for direction in ('input','output'):
+        valid = {str(i):d['name'] for i,d in enumerate(options) if d[f'max_{direction}_channels']}
+        print(f'{direction.upper()}   0-based device number or D for default')
+        for i, name in valid.items():
+            print(f'  {i}  {name}')
+        while True:
+            choice = input(f'{direction} (Enter keeps current): ').strip()
+            if not choice:
+                break
+            if choice.lower() == 'd' or choice in valid:
+                settings.save(direction, valid.get(choice,''))
+                break
+
+
+def probe(sd, args, block):
+    """Time the real callback path with silent output and discarded input."""
+    from bank import Bank
+    errors = []
+    calls = [0,0]
+    b = Bank(args.rate, block, args.rate)
+    b.lengths[:] = [args.rate]*16
+    for i in range(16):
+        b.toggle_loop(i)
+
+    def capture(data, frames, timing, status):
+        calls[0] += 1
+        if status and calls[0] > 3:
+            errors.append(str(status))
+        b.capture(data, args.in_channels)
+
+    def render(data, frames, timing, status):
+        calls[1] += 1
+        if status and calls[1] > 3:
+            errors.append(str(status))
+        b.render(data, args.out_channels)
+
+    opts = dict(samplerate=args.rate, dtype='int16', blocksize=block, latency='low')
+    with sd.RawOutputStream(device=args.output,channels=args.out_channels,callback=render,**opts) as out, \
+         sd.RawInputStream(device=args.input,channels=args.in_channels,callback=capture,**opts) as mic:
+        time.sleep(2)
+        latency = (mic.latency+out.latency)*1000
+        load = mic.cpu_load + out.cpu_load
+        ok = mic.active and out.active and min(calls)>3 and not errors and load < .70
+        print(f'{block} frames: reported I/O {latency:.2f} ms, load {load:.0%}, warnings {len(errors)}')
+        return ok, latency
+
+
+def optimize(sd, args):
+    results = []
+    for n in (64,128,256,512,1024):
+        try:
+            ok, ms = probe(sd, args, n)
+            if ok:
+                results.append((ms,n))
+        except (sd.PortAudioError, ValueError) as error:
+            print(n, error)
+    if not results:
+        raise SystemExit('No stable block found. Existing setting unchanged.')
+    block = min(results)[1]
+    settings.save('block', block)
+    print('Saved block size', block)
+
+
+def measure(sd, args):
+    """Cross-correlate a quiet, deterministic probe with a physical return."""
+    import numpy as np
+    rate = args.rate
+    rng = np.random.default_rng(42)
+    pulse = (rng.uniform(-1,1,rate//20)*1000).astype(np.int16)
+    recorded = np.zeros(2*rate,dtype=np.int16)
+    played = np.zeros_like(recorded)
+    played[rate//2:rate//2+len(pulse)] = pulse
+    streams = []
+    cursors = [0,0]
+    starts = [None,None]
+
+    def callback(index, data, frames, timing, status):
+        if status:
+            streams.append(str(status))
+        start = cursors[index]
+        if starts[index] is None:
+            starts[index] = time.monotonic()
+        n = max(0,min(frames,len(played)-start))
+        channels = args.out_channels if index else args.in_channels
+        buf = np.frombuffer(data,dtype=np.int16).reshape(-1,channels)
+        if index:
+            buf.fill(0)
+            buf[:n] = played[start:start+n,None]
+        else:
+            recorded[start:start+n] = buf[:n,0]
+        cursors[index] += frames
+
+    options = dict(samplerate=rate,blocksize=args.block,dtype='int16',latency='low')
+    with sd.RawInputStream(device=args.input,channels=args.in_channels,callback=lambda *x:callback(0,*x),**options), \
+         sd.RawOutputStream(device=args.output,channels=args.out_channels,callback=lambda *x:callback(1,*x),**options):
+        time.sleep(2.1)
+    if min(cursors)<rate or streams:
+        raise SystemExit('Stream was interrupted. Retry with a larger block.')
+    offset = round((starts[1]-starts[0])*rate) + rate//2
+    print(f'Estimated acoustic round trip: {estimate(recorded,pulse,offset,rate):.2f} ms')
+
+
+def estimate(recorded,pulse,offset,rate):
+    import numpy as np
+    n = len(recorded)+len(pulse)
+    corr = np.fft.irfft(np.fft.rfft(recorded,n)*np.fft.rfft(pulse[::-1],n),n)
+    if offset < 0 or offset+rate > len(recorded):
+        raise ValueError('Audio clocks do not align')
+    start = offset+len(pulse)-1
+    window = np.abs(corr[start:start+rate])
+    peak = int(window.argmax())
+    if window[peak] <= 9*np.std(window):
+        raise ValueError('No reliable return. Check speaker, microphone and routing.')
+    return peak*1000/rate
+
+
+class LCD:
+    def __init__(self, bank, gain):
+        from RPLCD.i2c import CharLCD
+        self.screen = CharLCD('PCF8574',0x21,port=1,cols=16,rows=2,auto_linebreaks=False)
+        self.bank, self.gain = bank, gain
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self.refresh,daemon=True)
+
+    def refresh(self):
+        previous = None
+        while not self.done.wait(.2):
+            b = self.bank
+            with b.lock:
+                i = b.target if b.recording else b.selected
+            state = 'REC' if b.recording else 'LOOP' if b.looping[i] else 'PLAY' if b.positions[i]<b.lengths[i] else 'STOP'
+            lines = (f'Sampi {i+1:02} {state}', f'{b.lengths[i]/b.sample_rate:.1f}s Vol {self.gain.level}%')
+            if lines != previous:
+                for row,line in enumerate(lines):
+                    self.screen.cursor_pos = (row,0)
+                    self.screen.write_string(line[:16].ljust(16))
+                previous = lines
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self,*exc):
+        self.done.set()
+        self.thread.join()
+        self.screen.close(clear=True)

@@ -63,3 +63,39 @@ class Persistence(unittest.TestCase):
         self.bank.record(3)
         with self.assertRaises(ValueError):
             storage.save(self.bank, 48000, self.path)
+
+    def test_edit_during_publish_is_saved_next(self):
+        import os
+        import threading
+        replace = os.replace
+        finished = threading.Event()
+
+        def change():
+            self.bank.change_level(0, 5)
+            finished.set()
+
+        def publish(src, dest):
+            worker = threading.Thread(target=change)
+            worker.start()
+            self.assertTrue(finished.wait(2), 'Audio lock held during file replacement')
+            worker.join()
+            replace(src, dest)
+
+        with patch('storage.os.replace', side_effect=publish):
+            storage.save(self.bank, 48000, self.path)
+        self.assertNotEqual(self.bank.saved_version, self.bank.version)
+        storage.Autosave(self.bank, 48000, self.path).flush()
+        other = Bank(16, 8)
+        storage.load(other, 48000, self.path)
+        self.assertEqual(other.levels[0], 105)
+
+    def test_autosave_skips_recording_and_flushes_on_exit(self):
+        before = self.path.read_bytes()
+        with storage.Autosave(self.bank, 48000, self.path) as saver:
+            self.bank.record(1)
+            self.bank.capture(np.array([2, 3], dtype=np.int16), 1)
+            saver.flush()
+            self.assertEqual(self.path.read_bytes(), before)
+        other = Bank(16, 8)
+        storage.load(other, 48000, self.path)
+        self.assertEqual(other.audio[1, :2].tolist(), [2, 3])

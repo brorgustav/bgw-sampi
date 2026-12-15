@@ -69,7 +69,20 @@ def main():
     parser.add_argument('--input', type=device)
     parser.add_argument('--output', type=device)
     parser.add_argument('--rate', type=int, default=48000)
-    parser.add_argument('--block', type=int, default=256)
+    import audio_settings as settings
+    import hardware
+    import midi_settings
+    parser.add_argument('--block', type=int, default=int(settings.read('block','256')))
+    parser.add_argument('--devices', action='store_true', help='choose and remember audio devices')
+    parser.add_argument('--midi-config', action='store_true', help='configure MIDI note ranges and CCs')
+    parser.add_argument('--optimize', action='store_true', help='test silent streams and remember the fastest stable block')
+    parser.add_argument('--latency', action='store_true', help='play a quiet pulse and measure the acoustic return')
+    parser.add_argument('--lcd', action='store_true', help='CrowPi2 16x2 LCD')
+    parser.add_argument('--normalize', action='store_true')
+    parser.add_argument('--autosave', action='store_true')
+    parser.add_argument('--gain', type=int, default=100, help='software input gain 0-400 percent')
+    parser.add_argument('--chromatic', type=int, help='pitch a slot (1-16) across MIDI keys')
+    parser.add_argument('--reconnect', help='Bluetooth address to reconnect with --ble')
     parser.add_argument('--seconds', type=int, default=30)
     parser.add_argument('--in-channels', type=int, choices=[1, 2], default=1)
     parser.add_argument('--out-channels', type=int, choices=[1, 2], default=2)
@@ -92,12 +105,26 @@ def main():
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action='store_true', help='sync bank loops to the first loop')
     args = parser.parse_args()
+    if args.midi_config:
+        import mido
+        try:
+            return midi_settings.configure(mido)
+        except ValueError as exc:
+            parser.error(str(exc))
+    if args.chromatic is not None and not 1 <= args.chromatic <= 16:
+        parser.error('Choose slot 1 to 16')
+    if not 0 <= args.gain <= 400:
+        parser.error('Gain must be 0 to 400')
+    if args.reconnect and not args.ble:
+        parser.error('--reconnect requires --ble')
     if args.usb_midi is not None:
         args.midi = 'all'
     if args.play_only:
-        if args.demo or args.input is not None:
+        if args.demo or args.input is not None or args.autosave or args.latency or args.optimize:
             parser.error('--play-only needs a saved bank and no recording options')
         args.bank = True
+    if args.autosave and args.demo:
+        parser.error('Cannot save a demo')
     if args.ble is not None:
         if not args.ble.strip():
             parser.error('Supply a BLE MIDI port name')
@@ -114,15 +141,17 @@ def main():
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (args.gui or args.tui or args.play_only) and not args.demo:
+    elif (args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or args.midi == 'all' or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
-    args.output = output_device(sd, args.output)
+    if args.devices:
+        return hardware.devices(sd)
     if args.list:
+        print(hardware.model())
         print(sd.query_devices())
         try:
             import mido
@@ -136,6 +165,17 @@ def main():
         return
     if min(args.rate, args.block, args.seconds) <= 0:
         parser.error('Rate, block and seconds must be positive')
+    profile = settings.read('audio','auto')
+    if not args.demo and not args.play_only:
+        args.input = hardware.select(sd,'input',args.input,profile)
+    args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
+    if args.optimize:
+        return hardware.optimize(sd,args)
+    if args.latency:
+        try:
+            return hardware.measure(sd,args)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.headless and not (args.gpio or args.midi or args.ble):
         parser.error('Headless mode needs --gpio, --midi or --ble')
 
@@ -153,7 +193,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (args.gui or args.tui):
+            elif args.play_only or not (args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -162,6 +202,15 @@ def main():
     if args.bank:
         if args.play_only:
             sampler.readonly = True
+        sampler.input_gain = args.gain
+        sampler.normalize = args.normalize
+        sampler.sample_rate = args.rate
+        try:
+            sampler.mapping = midi_settings.load()
+        except ValueError as exc:
+            parser.error(f'{exc}. Run sampi --midi-config to repair the mapping.')
+        if args.chromatic:
+            sampler.chromatic = args.chromatic-1
         sampler.edge_frames = args.rate // 1000
         sampler.set_sync(args.sync)
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')
@@ -191,6 +240,21 @@ def main():
 
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
+        stopping = False
+        if args.autosave and args.headless:
+            import signal
+
+            def request_stop(signum, frame):
+                nonlocal stopping
+                stopping = True
+
+            previous_handler = signal.signal(signal.SIGTERM, request_stop)
+            stack.callback(signal.signal, signal.SIGTERM, previous_handler)
+        if args.autosave:
+            import storage
+            stack.enter_context(storage.Autosave(sampler, args.rate, args.project))
+        if args.lcd:
+            stack.enter_context(hardware.LCD(sampler, gain))
         gain.start()
         stack.callback(gain.done.set)
         output = stack.enter_context(sd.RawOutputStream(device=args.output,
@@ -209,10 +273,10 @@ def main():
             rec.when_released = lambda: sampler.release()
             play.when_pressed = lambda: sampler.play()
         name = None
-        if args.ble or args.midi == 'all':
+        if args.ble or (args.bank and args.midi):
             import mido
             from ble_midi import Inputs
-            name = stack.enter_context(Inputs(mido, sampler, args.ble, args.midi, args.usb_midi))
+            name = stack.enter_context(Inputs(mido, sampler, args.ble, args.midi, args.reconnect, args.usb_midi))
         elif args.midi:
             import mido
             name = args.midi
@@ -239,6 +303,8 @@ def main():
             import select
         previous = None
         while active():
+            if stopping:
+                return
             if args.bank:
                 state = 'Recording' if sampler.recording else 'Bank ready'
             else:

@@ -2,17 +2,19 @@
 set -eu
 cd "$(dirname "$0")"
 ble=off
+lcd=off
 while [ "$#" -gt 0 ]; do
     case "$1:${2:-}" in
-        --audio:auto|--audio:hdmi|--audio:system) python3 audio_settings.py sampi-audio "$2" ;;
-        --ble:native|--ble:off) ble=$2 ;;
-        *) echo "Usage: bash setup-pi.sh [--audio auto|system|hdmi] [--ble native|off]" >&2; exit 2 ;;
+        --audio:auto|--audio:hdmi|--audio:system|--audio:usb|--audio:i2s) python3 audio_settings.py sampi-audio "$2" ;;
+        --lcd:crowpi2) lcd=crowpi2 ;;
+        --ble:native|--ble:peripheral|--ble:bridge|--ble:off) ble=$2 ;;
+        *) echo "Usage: bash setup-pi.sh [--audio auto|system|hdmi|usb|i2s] [--ble native|bridge|peripheral|off] [--lcd crowpi2]" >&2; exit 2 ;;
     esac
     shift 2
 done
 sudo apt-get update
 sudo apt-get install -y git python3-venv python3-gpiozero python3-rtmidi python3-numpy libportaudio2 alsa-utils
-if [ "$ble" = native ]; then
+if [ "$ble" != off ]; then
     sudo apt-get install -y bluez
     sudo systemctl enable --now bluetooth.service
     bluetoothctl list || echo 'Check your Bluetooth adapter with sampi-ble status.'
@@ -36,6 +38,21 @@ else
     prepare_venv
 fi
 .venv/bin/python -m pip install sounddevice mido
-.venv/bin/python -m unittest -v
+# Keep mock devices and test banks independent of the installed user's settings.
+(
+    test_home=$(mktemp -d)
+    trap 'rm -rf -- "$test_home"' EXIT
+    HOME="$test_home" .venv/bin/python -m unittest -v
+)
+if [ "$lcd" = crowpi2 ]; then
+    .venv/bin/python -m pip install RPLCD smbus2
+fi
+if [ "$ble" = peripheral ]; then
+    sudo apt-get install -y python3-dbus python3-gi
+    .venv/bin/python -m pip install --no-deps bluezero
+fi
+if [ "$ble" = bridge ]; then
+    command -v gatttool || echo 'Missing gatttool. Native Bluetooth remains available.'
+fi
 sh diagnose.sh
 sh install-commands.sh

@@ -168,6 +168,9 @@ with R. Esc stops either. Use the headless examples below to run without the gri
 | 13–16 | 60–63 | 76–79 |
 
 **Note 64** toggles the first loop. **CC64** is the sustain pedal.
+Press **M** to review or change saved mappings. Use the arrows and Enter.
+Existing custom mappings override these defaults.
+
 Run `sampi --list --usb-midi` to compare all MIDI ports with detected USB
 inputs. Use `sampi --usb-midi KeyLab` to filter by a name fragment. To add
 a Bluetooth keyboard, run `sampi --usb-midi --ble nanoKEY`. If USB scanning
@@ -178,7 +181,28 @@ For standalone playback, save your samples with **K**, quit, then run
 `sampi --headless --usb-midi --play-only`. This opens the saved bank
 without using a microphone. For startup, put
 `OPTIONS="--usb-midi --play-only"` in `sampi.env` before running
-`bash enable-startup.sh`.
+`bash enable-startup.sh`. For live recording use
+`OPTIONS="--usb-midi --sync --autosave"` instead.
+
+### Editing and settings
+
+Press **H** for shortcuts. Use **U** to undo the last take or sample edit.
+
+| Keys | Action |
+|---|---|
+| **[** and **]** | Adjust the selected slot level |
+| **,** and **.** | Adjust recording gain |
+| **F** / **N** | Normalize this take / toggle automatic normalization of new takes |
+| **X** / **D** twice | Reverse / delete the selected sample |
+| **C** | Play the selected sample across the MIDI keyboard. Press again on that slot for pad mode. |
+| **B** | Tap at least twice with loops stopped to set a one-beat sync grid |
+| **A** / **M** | Choose audio devices for next launch / change MIDI mappings |
+
+Try `sampi --autosave --normalize --gain 120`. Autosave writes completed
+edits to the bank every two seconds when needed and flushes on normal exit.
+The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
+Use `sampi --chromatic 1` to start with slot 1 pitched around MIDI note 60.
+Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
 
 ### 5. Play the 16 pads with MIDI
 
@@ -200,7 +224,23 @@ Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sample
 4. Tap note 64 to loop the first sound. Tap it again to stop.
 5. Press **Ctrl+C** before enabling startup.
 
-> **Recordings made in headless mode disappear when Sampi exits or the Pi restarts.** To start with saved sounds, see [Save a bank](#save-a-bank).
+> **Headless recordings are temporary unless you enable `--autosave`.** To start with saved sounds, see [Save a bank](#save-a-bank).
+
+### Optional hardware checks
+
+Run `sampi --devices` to choose or clear saved input and output devices even
+if the grid cannot start. `sampi-audio usb` looks for USB audio devices.
+`sampi-audio i2s` selects an already enabled DAC. Enable the DAC driver per
+its board instructions first. These profiles leave boot configuration alone.
+Choose `sampi-audio auto` to restore automatic routing. Saved device choices
+override profile detection. USB MIDI needs no change to the audio profile.
+
+* `sampi --optimize` tests five buffer sizes with silent output and saves the
+  stable result with the lowest reported latency. Override with `--block 256`.
+* `sampi --latency` plays a short noise pulse. Start with low speaker volume
+  and place the microphone nearby. This estimates acoustic round-trip latency.
+* For the CrowPi2 display, enable I²C, run `bash setup-pi.sh --lcd crowpi2`
+  and start `sampi --lcd`. The driver expects a 16×2 display at 0x21 on bus 1.
 
 ### Optional Bluetooth MIDI on Raspberry Pi OS (experimental)
 
@@ -223,7 +263,7 @@ If the adapter is powered off, use `bluetoothctl power on` before scanning.
 #### Choose a controller without typing its address
 
 Turn on the controller, put it in pairing mode if needed, then run
-`sampi-ble` or `sampi-ble scan` in an interactive terminal. After eight seconds
+`sampi-ble` or `sampi-ble scan` in an interactive terminal. After a model-dependent scan of 8–12 seconds
 the picker opens. It checks the BLE MIDI service UUID and shows MIDI matches
 first. Known devices may still be listed from the BlueZ cache.
 
@@ -262,10 +302,21 @@ sampi --ble nanoKEY --midi auto
 The second command also listens to the first other MIDI input. Use an exact
 port name instead of `auto` to choose it. Both inputs share the grid, with
 separate pedal states. If a port disappears, Sampi finishes its recording
-and checks every two seconds for its return. Bluetooth pairing and radio
-reconnection remain separate. Use `sampi-ble connect ADDRESS` if needed or
+and checks every two seconds for its return. For automatic radio reconnection after pairing, use
+`sampi --ble nanoKEY --reconnect AA:BB:CC:DD:EE:FF` with your own address. Use `sampi-ble connect ADDRESS` if needed or
 `sampi-ble disconnect ADDRESS` to disconnect. If a connected device has no
 MIDI port, check `aconnect -i` and verify native BlueZ MIDI support.
+For the **nanoKEY Studio only**, if native Bluetooth fails, install with
+`bash setup-pi.sh --ble bridge`, select that device in `sampi-ble` and press
+**G**. Confirming disconnects its native link and starts a user service with
+model-specific notification handles. Stop retries with `sampi-ble stop-bridge`.
+Check `journalctl --user -u sampi-nanokey -n 20` if no port appears.
+
+For experimental BLE receiver mode, install with
+`bash setup-pi.sh --ble peripheral`, run `sampi-ble advertise`, and start
+`sampi` in another terminal. Connect to Sampi from a BLE MIDI central.
+Stop advertising with Ctrl+C.
+
 For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in sampi.env.
 
 ### 6. Start automatically at boot (optional)

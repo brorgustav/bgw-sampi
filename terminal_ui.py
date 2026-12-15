@@ -4,7 +4,6 @@ import curses
 import time
 
 from audio_settings import adjust
-from bank import NOTE_BASE, LOOP_BASE
 import storage
 
 
@@ -38,8 +37,40 @@ class Controls:
         key = key.lower()
         prior, self.mode = self.mode, ''
         self.until = 0
-        if key == 'q':
-            if bank.version == self.saved or prior == 'quit':
+        i = self.selected
+        if key in ('m','a'):
+            if bank.recording:
+                self.say('Finish recording before configuration')
+            else:
+                return 'audio' if key == 'a' else 'midi'
+        elif key == 'd':
+            if prior == 'delete':
+                self.say('Deleted' if bank.edit(i, 'delete') else 'Cannot delete')
+            else:
+                self.mode = 'delete'
+        elif key in ('[', ']'):
+            self.say(f'Slot {i+1} volume {bank.change_level(i, 5 if key == "]" else -5)}%')
+        elif key in (',', '.'):
+            bank.input_gain = max(0,min(400,bank.input_gain+(10 if key == '.' else -10)))
+            self.say(f'Input gain {bank.input_gain}%')
+        elif key == 'n':
+            bank.normalize = not bank.normalize
+            self.say('Normalize new takes: '+('on' if bank.normalize else 'off'))
+        elif key in ('x','f'):
+            edit = 'reverse' if key == 'x' else 'normalize'
+            self.say(edit if bank.edit(i, edit) else 'Select a recorded slot')
+        elif key == 'c':
+            bank.chromatic = None if bank.chromatic == i else i
+            self.say('Pad mode' if bank.chromatic is None else f'Chromatic MIDI slot {i+1}')
+        elif key == 'b':
+            if not bank.tap():
+                self.say('Stop loops before tapping')
+            else:
+                self.say(f'{bank.tempo} BPM' if bank.tempo else 'Tap B again')
+        elif key == 'h':
+            self.mode = '' if prior == 'help' else 'help'
+        elif key == 'q':
+            if bank.version == self.saved or bank.autosave or prior == 'quit':
                 return 'quit'
             self.mode = 'quit'
         elif key == '\x1b':
@@ -67,6 +98,7 @@ class Controls:
                     else:
                         self.say('Release the recording control first')
                 else:
+                    bank.forget_voices(self.selected)
                     bank._remove_loop(self.selected)
                     bank.positions[self.selected] = bank.lengths[self.selected]
         elif key == 't':
@@ -96,7 +128,7 @@ class Controls:
                     state = 'REC'
                 elif b.looping[i]:
                     state = 'WAIT' if b.starts[i] is not None and b.starts[i] > b.clock else 'LOOP'
-                elif b.positions[i] < size:
+                elif b.positions[i] < size or any(v[0] == i for v in b.voices.values()):
                     state = 'PLAY'
                 pads.append((state, size))
             return pads, self.selected, b.sync, b.clock, b.cycle, b.pedal, b.peak, b.version
@@ -123,25 +155,47 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
     dirty = 'SAVING' if saving else 'UNSAVED' if version != controls.saved else ''
+    if controls.mode == 'help':
+        for y, text in enumerate((
+            'Sampi / H to return',
+            'Arrows select   R record/finish   P/Space play   S stop',
+            'D twice delete   U undo   I raw   K save   X reverse',
+            '[ ] slot volume  , . mic gain   +/- master volume',
+            'N auto normalize   F normalize selected   C pitch MIDI',
+            'B tap tempo   T sync   L loop   Esc stop all   Q quit',
+            'A audio devices (next launch) | M MIDI mappings',
+            f'Gain {controls.bank.input_gain}%   Normalize {controls.bank.normalize}',
+            f'MIDI mappings: {controls.bank.mapping}')):
+            line(y,0,text)
+        win.refresh()
+        return
+    if controls.bank.save_error:
+        dirty = 'SAVE ERROR'
     line(0, 0, f'Sampi  {title}    Vol {controls.gain.level:3}%    Sync {"ON" if sync else "OFF"}    {dirty}', curses.A_BOLD)
-    line(1, 0, f'MIDI {"[CC64] " if pedal else ""}{midi or "off"}')
+    line(1, 0, f'MIDI {"[REC] " if pedal else ""}{midi or "off"}')
     if cycle:
         fill = 24 * (clock % cycle) // cycle
         line(2, 0, f'Cycle [{"#"*fill}{"."*(24-fill)}] {cycle/rate:.2f}s')
     else:
         line(2, 0, f'Input [{"#" * min(24, peak*24//32768):24}]  Warnings {sum(glitches)}')
+    b = controls.bank
+    mapping = b.mapping
+    pitch = f'Pitch {b.chromatic+1}' if b.chromatic is not None else 'Pads'
+    line(3,0,f'H help | Slot {b.levels[selected]}% | {pitch} | {b.tempo or "Free"} BPM')
     for i, (state, size) in enumerate(pads):
         y, x = 4+2*(i//4), cell*(i%4)
         attr = curses.A_REVERSE if state in ('REC','PLAY','LOOP','WAIT') else 0
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
-        line(y, x, f'{mark} {state:5} {NOTE_BASE+i:2}', attr | (curses.A_BOLD if i == selected else 0))
+        line(y, x, f'{mark} {state:5} {mapping["play"]+i:2}', attr | (curses.A_BOLD if i == selected else 0))
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         line(y+1, x, '   '+desc, curses.A_DIM)
-    info = f'Slot {selected+1:02}  |  MIDI {NOTE_BASE+selected} play / {LOOP_BASE+selected} loop'
+    info = f'Slot {selected+1:02}  |  MIDI {mapping["play"]+selected} play / {mapping["loop"]+selected} loop'
     if any(state == 'REC' for state, _ in pads):
         info += '  |  Recording'
     if controls.until > time.monotonic():
         info = controls.notice
+    if controls.mode == 'delete':
+        info = f'D again to delete slot {selected+1}. Esc cancels.'
     if controls.mode == 'quit':
         info = 'Unsaved audio - Q again discards it, K saves'
     line(12, 0, info, curses.A_BOLD)
@@ -150,6 +204,65 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(14, 0, 'R record/finish | K save | U undo | I raw')
     line(15, 0, '+/- volume | Esc stop all | Q quit')
     win.refresh()
+
+
+def configure(win, action, bank, controls):
+    import midi_settings
+    import audio_settings as settings
+    if action == 'audio':
+        import sounddevice as sd
+        devices = sd.query_devices()
+        fields = ['input','output']
+        options = {k:['']+list(dict.fromkeys(d['name'] for d in devices
+                                        if d[f'max_{k}_channels'])) for k in fields}
+        values = {k:settings.read(k,'') for k in fields}
+        for k in fields:
+            if values[k] not in options[k]:
+                options[k].append(values[k])
+    else:
+        fields = list(midi_settings.DEFAULTS)
+        options = {k:list(range(113 if k in ('play','loop') else 128)) for k in fields}
+        values = bank.mapping.copy()
+    row, warning = 0, ''
+    while True:
+        height,width = win.getmaxyx()
+        win.erase()
+        lines = [f'Sampi / {action.upper()}','Up/down field | Left/right value | Enter apply | Esc cancel']
+        for k in fields:
+            value = values[k] if values[k] != '' else 'default'
+            lines.append(f'{k:8} {value}')
+        lines.append(warning)
+        for i,line in enumerate(lines[:height-1]):
+            if width > 1:
+                win.addnstr(i,0,line,width-1,curses.A_REVERSE if i==row+2 else 0)
+        win.refresh()
+        code = win.getch()
+        key = fields[row]
+        if code in (27,ord('q')):
+            return
+        if code in (curses.KEY_UP,curses.KEY_DOWN):
+            row = (row+(1 if code==curses.KEY_DOWN else -1)) % len(fields)
+        if code in (curses.KEY_LEFT,curses.KEY_RIGHT):
+            opts = options[key]
+            values[key] = opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)]
+        if code in (10,13,curses.KEY_ENTER):
+            try:
+                if action == 'audio':
+                    for k,v in values.items():
+                        settings.save(k,v)
+                    controls.say('Audio saved. Relaunch Sampi to apply.')
+                else:
+                    import json
+                    midi_settings.validate(values)
+                    with bank.lock:
+                        if bank.recording or bank.pedal:
+                            raise ValueError('Release pedals and finish recording')
+                    settings.save('midi.json',json.dumps(values))
+                    bank.mapping = values
+                    controls.say('MIDI mapping saved')
+                return
+            except (ValueError,OSError) as exc:
+                warning = str(exc)
 
 
 def run(bank, rate, active, glitches, project, gain, midi):
@@ -167,6 +280,8 @@ def run(bank, rate, active, glitches, project, gain, midi):
         pending = None
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
+                if bank.saved_version == bank.version:
+                    controls.saved = bank.version
                 if pending and pending.done():
                     try:
                         controls.saved = pending.result()
@@ -179,7 +294,9 @@ def run(bank, rate, active, glitches, project, gain, midi):
                 if code not in ARROWS and not 0 <= code < 128:
                     continue
                 action = controls.press(code if code in ARROWS else chr(code))
-                if action == 'quit':
+                if action in ('midi','audio'):
+                    configure(win, action, bank, controls)
+                elif action == 'quit':
                     if pending:
                         controls.say('Waiting for save')
                     else:

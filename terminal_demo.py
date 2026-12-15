@@ -20,7 +20,12 @@ def run(cmd, argv, sd):
         parser.add_argument('--input', type=device, help='PortAudio input index or name')
         parser.add_argument('--rate', type=int, choices=(44100, 48000), default=48000)
     args = parser.parse_args(argv)
-    args.output = output_device(sd, args.output)
+    import hardware
+    from audio_settings import read
+    profile = read('audio', 'auto')
+    args.output = output_device(sd, hardware.select(sd, 'output', args.output, profile))
+    if full:
+        args.input = hardware.select(sd, 'input', args.input, profile)
     if full and not 1 <= args.seconds <= 60:
         parser.error('Choose a duration between 1 and 60 seconds')
     if not full:
