@@ -63,6 +63,7 @@ class Bank:
         self.tempo = 0
         self.sample_rate = rate or 48000
         self.mapping = DEFAULTS.copy()
+        self.last_note_channel = 0
         self.midi_editor = None
         self.project = None
         self.pads = [Pad() for _ in KEYS]
@@ -316,6 +317,13 @@ class Bank:
             if isinstance(self.owner, tuple) and self.owner[0] == source:
                 self.release(self.owner)
 
+    def first_play_note(self, channel):
+        # Mido numbers channels 0–15. Keep explicit mappings and loop ranges usable.
+        if (channel == 9 and self.mapping['play'] == DEFAULTS['play']
+                and abs(self.mapping['loop'] - 36) >= len(KEYS)):
+            return 36
+        return self.mapping['play']
+
     def midi(self, msg, source='MIDI'):
         with self.lock:
             if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
@@ -326,6 +334,9 @@ class Bank:
             if self.midi_editor is not None:
                 self.midi_editor.receive(msg)
                 return
+            if msg.type == 'note_on':
+                self.last_note_channel = getattr(msg, 'channel', 0)
+                first = self.first_play_note(self.last_note_channel)
             if msg.type == 'control_change' and msg.control == self.mapping['sync']:
                 self.set_sync(msg.value >= 64)
             elif msg.type == 'control_change' and msg.control == self.mapping['pedal']:
@@ -356,12 +367,12 @@ class Bank:
                     self.toggle_loop(i, msg.velocity)
                 else:
                     self.toggle_loop(i)
-            elif msg.type in ('note_on', 'note_off') and self.mapping["play"] <= msg.note < self.mapping["play"] + len(KEYS):
+            elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
                 key = (source, getattr(msg, 'channel', 0), msg.note)
                 if source in self.pedals:
-                    self.record(msg.note - self.mapping["play"], key)
+                    self.record(msg.note - first, key)
                 else:
-                    self.trigger(msg.note - self.mapping["play"], msg.velocity, key)
+                    self.trigger(msg.note - first, msg.velocity, key)
 
     def capture(self, block, channels):
         data = np.frombuffer(block, dtype=np.int16)[::channels]

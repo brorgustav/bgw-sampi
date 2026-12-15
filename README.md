@@ -323,18 +323,23 @@ menus. They do not require a MIDI interface or affect the headless service.
 1. Plug a class-compliant MIDI keyboard into a USB host port on the Pi.
    Use the USB data port with a host adapter on a Pi Zero. Use a powered
    hub if the keyboard needs more power.
-2. Run `sampi --demo --usb-midi` and press MIDI note **48** for the kick.
+2. Run `sampi --demo --usb-midi` and press note **48** for the kick (channel 10 uses **36**).
    Check the MIDI line for the last note. Try octave down if you see 60.
 3. Press **Q** and run `sampi` to record. Plain Sampi listens to both USB
    and connected Bluetooth MIDI inputs. Use `sampi --usb-midi` for USB only.
    You can plug in or reconnect keyboards while Sampi is running.
 
-| Slot | Play or record | Toggle loop |
-|---|---|---|
-| 1–4 | 48–51 | 64–67 |
-| 5–8 | 52–55 | 68–71 |
-| 9–12 | 56–59 | 72–75 |
-| 13–16 | 60–63 | 76–79 |
+| Slot | Play / record on channel 10 | Play / record on other channels | Toggle loop on all channels |
+|---|---|---|---|
+| 1–4 | 36–39 | 48–51 | 64–67 |
+| 5–8 | 40–43 | 52–55 | 68–71 |
+| 9–12 | 44–47 | 56–59 | 72–75 |
+| 13–16 | 48–51 | 60–63 | 76–79 |
+
+The grid shows the note numbers for the last channel that sent a note.
+Channel 10 uses the drum layout when the first play note is 48 and the
+loop notes do not overlap 36–51. A different first play note applies to
+all channels. Chromatic playback keeps its own root.
 
 **Note 64** toggles the first loop. **CC64** is the sustain pedal.
 Press **M** to review or change saved mappings. Use the arrows and Enter.

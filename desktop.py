@@ -168,7 +168,8 @@ def run(bank, rate, active, glitches, project=None):
                 label(bank.pads[i].name[:13] or (bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty'),x+13,y+49,ink)
             if bank.readonly:
                 label('PAD   Play    /    L or right-click   Loop    /    SPACE   Replay    /    ESC   Stop all', 28, 583)
-                label(f"Play only    /    MIDI {bank.mapping['play']}–{bank.mapping['play']+15}    /    Recording and saving disabled",28,611,MUTED)
+                first = bank.first_play_note(bank.last_note_channel)
+                label(f"Play only    /    MIDI {first}–{first+15}    /    Recording and saving disabled",28,611,MUTED)
             else:
                 label('SHIFT + PAD   Record   /   PAD   Play   /   L   Loop   /   SPACE   Replay   /   ESC   Stop',28,583)
                 label(f'Cmd/Ctrl + S   Save    /    Z   Undo    /    U   Raw take    /    Audio warnings  {sum(glitches)}',28,611,MUTED)

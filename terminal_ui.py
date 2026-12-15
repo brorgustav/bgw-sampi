@@ -389,18 +389,20 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(2, 0, f'{meter}  W warn In {warnings_in} Out {warnings_out}')
     b = controls.bank
     mapping = b.mapping
+    channel = b.last_note_channel
+    first = b.first_play_note(channel)
     pitch = f'Pitch {b.chromatic+1}' if b.chromatic is not None else 'Pads'
     line(3,0,f'H help | E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     for i, (state, size) in enumerate(pads):
         y, x = 4+2*(i//4), cell*(i%4)
         attr = curses.A_REVERSE if state in ('ARM','REC','PLAY','LOOP','WAIT') else 0
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
-        line(y, x, f'{mark} {state:5} {mapping["play"]+i:2}', attr | (curses.A_BOLD if i == selected else 0))
+        line(y, x, f'{mark} {state:5} {first+i:2}', attr | (curses.A_BOLD if i == selected else 0))
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         desc = b.pads[i].name or desc
         flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
         line(y+1, x, f' {flag} '+desc[:cell-4], curses.A_BOLD if flag.strip() else curses.A_DIM)
-    info = f'Slot {selected+1:02}  |  MIDI {mapping["play"]+selected} play / {mapping["loop"]+selected} loop'
+    info = f'Slot {selected+1:02}  |  MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop'
     if b.armed:
         info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
     if any(state == 'REC' for state, _ in pads):
