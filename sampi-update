@@ -1,58 +1,110 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "${1:-}" in
-    --help) echo 'Usage: sampi-update [--check]'; exit 0 ;;
-    --check|'') ;;
-    *) echo 'Usage: sampi-update [--check]' >&2; exit 2 ;;
-esac
-cd "$(dirname "$(readlink -f "$0")")"
-if [[ ! -e .git ]]; then
-    echo 'No Git checkout. Follow the README section on switching from SFTP.' >&2
-    exit 1
-fi
-branch=$(git branch --show-current)
-if [[ $branch != main ]]; then
-    echo 'Update requires the main branch.' >&2
-    exit 1
-fi
-changes=$(git status --porcelain --untracked-files=normal)
-if [[ -n $changes ]]; then
-    echo 'Local changes found. Back them up or commit them before updating.' >&2
-    printf '%s\n' "$changes" >&2
-    exit 1
-fi
-git fetch origin refs/heads/main
-old=$(git rev-parse HEAD)
-new=$(git rev-parse FETCH_HEAD)
-if [[ $old == "$new" ]]; then
-    echo 'Sampi is up to date.'
-    exit 0
-fi
-if ! git merge-base --is-ancestor "$old" "$new"; then
-    echo 'Local history differs from origin/main. No changes applied.' >&2
-    exit 1
-fi
-git log --oneline "$old..$new"
-if [[ ${1:-} == --check ]]; then exit 0; fi
-active=false
-if systemctl --user is-active --quiet sampi.service; then
-    active=true
-    echo 'Restarting Sampi after setup will discard unsaved recordings.'
-    read -rp 'Continue? [y/N] ' reply
-    [[ $reply == y || $reply == Y ]] || exit 1
-fi
-backup="sampi-backup-$(date +%Y%m%d-%H%M%S)"
-git branch "$backup" "$old"
-echo "Previous source saved on local branch $backup"
-git merge --ff-only --no-overwrite-ignore "$new"
-if ! bash setup-pi.sh; then
-    echo 'Source updated but installation failed. Fix the error and rerun bash setup-pi.sh. No service restarted.' >&2
-    exit 1
-fi
-if $active; then
-    systemctl --user restart sampi.service
-    sleep 3
-    systemctl --user is-active sampi.service
-fi
-echo "Sampi updated to ${new:0:10}"
+usage() {
+    echo 'Usage: sampi-update [dev|stable] [--check]'
+    echo 'Without a branch, update the current main or development checkout.'
+}
+
+# Parse the entire function before Git can replace this script.
+update_sampi() {
+    local target='' check=false current old new changes remote active=false
+    local backup reply pending
+    for option in "$@"; do
+        case "$option" in
+            -h|--help) usage; return ;;
+            --check) check=true ;;
+            dev|development|stable|main)
+                if [[ -n $target ]]; then usage >&2; return 2; fi
+                case "$option" in
+                    dev|development) target=development ;;
+                    stable|main) target=main ;;
+                esac ;;
+            *) usage >&2; return 2 ;;
+        esac
+    done
+
+    cd "$(dirname "$(readlink -f "$0")")"
+    if [[ ! -e .git ]]; then
+        echo 'No Git checkout. Follow the README section on switching from SFTP.' >&2
+        return 1
+    fi
+    current=$(git branch --show-current)
+    if [[ $current != main && $current != development ]]; then
+        echo 'Start on main or development. Backup branches and detached checkouts are protected.' >&2
+        return 1
+    fi
+    target=${target:-$current}
+    changes=$(git status --porcelain --untracked-files=normal)
+    if [[ -n $changes ]]; then
+        echo 'Local changes found. Back them up or commit them before updating.' >&2
+        printf '%s\n' "$changes" >&2
+        return 1
+    fi
+
+    old=$(git rev-parse HEAD)
+    remote="refs/remotes/origin/$target"
+    git fetch origin "refs/heads/$target:$remote"
+    new=$(git rev-parse "$remote")
+    pending=$(git rev-parse --git-path sampi-setup-pending)
+    echo "Installed: $current ${old:0:10}  Target: $target ${new:0:10}"
+    if git show-ref --verify --quiet "refs/heads/$target" &&
+       ! git merge-base --is-ancestor "refs/heads/$target" "$new"; then
+        echo "Local $target differs from origin/$target. No changes applied." >&2
+        return 1
+    fi
+    if [[ $current == "$target" && $old == "$new" ]]; then
+        if [[ ! -e $pending ]]; then
+            echo "Sampi is up to date on $current."
+            return
+        fi
+        echo 'Previous setup did not finish. Installation will be retried.'
+    else
+        if [[ $current != "$target" ]]; then
+            echo "Switching from $current to $target will run setup."
+            git log --oneline --format='Leaving %h %s' "$new..$old"
+        fi
+        git log --oneline "$old..$new"
+    fi
+    if $check; then return; fi
+
+    if systemctl --user is-active --quiet sampi.service; then
+        active=true
+        echo 'Restarting Sampi after setup will discard unsaved recordings.'
+        read -rp 'Continue? [y/N] ' reply
+        [[ $reply == y || $reply == Y ]] || return 1
+    fi
+    if [[ $current != "$target" || $old != "$new" ]]; then
+        backup="sampi-backup-$(date +%Y%m%d-%H%M%S)-$$"
+        git branch "$backup" "$old"
+        echo "Previous source saved on local branch $backup"
+        if [[ $current != "$target" ]]; then
+            if git show-ref --verify --quiet "refs/heads/$target"; then
+                git switch --no-overwrite-ignore "$target"
+            else
+                # Single-branch clones need a fetch rule before Git can track the other branch.
+                if ! git config --get-all remote.origin.fetch | grep -Fxq \
+                    -e '+refs/heads/*:refs/remotes/origin/*' \
+                    -e "+refs/heads/$target:$remote" -e "refs/heads/$target:$remote"; then
+                    git remote set-branches --add origin "$target"
+                fi
+                git switch --no-overwrite-ignore --track -c "$target" "origin/$target"
+            fi
+        fi
+        printf '%s\n' "$new" > "$pending"
+        git merge --ff-only --no-overwrite-ignore "$new"
+    fi
+    if ! bash setup-pi.sh; then
+        echo 'Setup failed. Fix the error and rerun sampi-update. No service restarted.' >&2
+        return 1
+    fi
+    if $active; then
+        systemctl --user restart sampi.service
+        sleep 3
+        systemctl --user is-active sampi.service
+    fi
+    rm -f -- "$pending"
+    echo "Sampi updated to $target ${new:0:10}"
+}
+
+update_sampi "$@"

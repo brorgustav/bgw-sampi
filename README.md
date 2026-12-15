@@ -442,20 +442,35 @@ Finish any recording first. Restarting the sampler discards unsaved takes.
 
 ### Existing Git installation
 
-From any terminal on the Pi, preview new commits or install them.
+Run these commands from any terminal on the Pi. Save your recordings
+with **K** and quit the grid before installing an update.
 
-```bash
-sampi-update --check
-sampi-update
-```
+| Command | Action |
+|---|---|
+| `sampi-update --check` | Preview updates on the current branch |
+| `sampi-update` | Update the current branch |
+| `sampi-update dev --check` | Preview switching to development |
+| `sampi-update dev` | Install the latest development branch |
+| `sampi-update stable` | Return to the latest main branch |
 
-The updater fetches `origin/main` and stops on local changes or divergent
-history. Before a fast-forward it saves the previous source on a local Git
-branch. This backup excludes recordings, settings and the Python environment.
-It runs the installer and tests, then restarts the service only if it was
-already active. It asks before an update that would restart the service.
-If setup fails after the source changes, fix the error and rerun
-`bash setup-pi.sh` from the project directory.
+Use `--check` with either branch to fetch and preview changes without
+switching branches, running setup or restarting the service. The full
+branch names `development` and `main` also work. Stable follows the latest
+`main`. It does not restore a historical backup.
+
+The updater stops on uncommitted changes or if the destination branch has
+local commits missing from its remote. Before changing the checkout it saves
+the previous commit on a local backup branch. This covers source code only.
+Recordings, settings and the Python environment are separate.
+
+A branch switch runs setup even when both branches point to the same commit.
+If the service is running, the updater asks before proceeding and restarts it
+only after successful setup. If setup fails, fix the error and rerun
+`sampi-update` to retry.
+
+If `sampi-update --help` only lists `--check`, the installed updater still
+supports main only. Once the branch-aware updater is published on main,
+run `sampi-update` once there before using `sampi-update dev`.
 
 For an older clean Git checkout without the command, install it once with:
 
