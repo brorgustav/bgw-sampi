@@ -1,3 +1,4 @@
+import curses as c
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch, MagicMock
@@ -25,16 +26,18 @@ class TerminalPads(unittest.TestCase):
 
     def test_all_pads(self):
         for i, key in enumerate(KEYS):
-            self.keys('B'+key)
+            if i:
+                self.keys([c.KEY_RIGHT] if i%4 else [c.KEY_DOWN]+[c.KEY_LEFT]*3)
+            self.keys('R')
             self.assertEqual(self.b.target, i)
             self.b.capture(np.array([i+1]*5, dtype=np.int16), 1)
-            self.keys('b')
+            self.keys('r')
             self.note(36+i)
             self.assertEqual(self.ui.snapshot()[0][i][0], 'PLAY')
         out = np.empty(3, dtype=np.int16)
         self.b.render(out, 1)
         self.assertEqual(out.tolist(), [136]*3)
-        self.keys('lR')
+        self.keys([c.KEY_UP]*2+['l'])
         self.assertTrue(self.b.looping[7])
         self.note(59)
         self.assertFalse(self.b.looping[7])
@@ -42,19 +45,19 @@ class TerminalPads(unittest.TestCase):
     def test_cross_control(self):
         self.cc(64,127)
         self.note(51)
-        self.keys('b')
-        self.assertEqual(self.b.owner, (0,51))
+        self.keys('r')
+        self.assertEqual(self.b.owner, ('MIDI',0,51))
         self.b.capture(bytes(10),1)
         self.note(51,0)
-        self.keys('v')
+        self.keys([c.KEY_DOWN,c.KEY_RIGHT]*3+['p'])
         self.assertEqual(self.b.positions[15], 0)
-        self.keys('b1')
+        self.keys([c.KEY_UP,c.KEY_LEFT]*3+['r'])
         self.cc(64,0)
         self.assertEqual(self.b.owner,'terminal')
         self.b.capture(bytes(10),1)
-        self.keys('b')
+        self.keys('r')
         self.cc(80,127)
-        self.keys('lv')
+        self.keys([c.KEY_DOWN,c.KEY_RIGHT]*3+['l'])
         self.b.render(bytearray(2),1)
         self.note(52)
         self.assertEqual(self.ui.snapshot()[0][0][0], 'WAIT')
@@ -64,15 +67,27 @@ class TerminalPads(unittest.TestCase):
         self.assertFalse(self.b.sync)
         self.assertFalse(any(self.b.looping))
 
+    def test_cursor_independent_of_midi(self):
+        self.keys([c.KEY_UP,c.KEY_LEFT,'r',c.KEY_RIGHT])
+        self.assertEqual(self.b.target,0)
+        self.b.capture(bytes(10),1)
+        self.keys('r')
+        self.note(36)
+        self.assertEqual(self.ui.snapshot()[1],1)
+        self.keys('s')
+        self.assertEqual(self.b.positions[0],0)
+        self.keys([c.KEY_LEFT,'s'])
+        self.assertEqual(self.b.positions[0],5)
+
     def test_quit_and_demo(self):
-        self.keys('bq')
+        self.keys('r')
         self.b.capture(bytes(8),1)
-        self.keys('b')
-        self.assertIsNone(self.ui.press('0'))
-        self.assertEqual(self.ui.press('0'), 'quit')
+        self.keys('r')
+        self.assertIsNone(self.ui.press('q'))
+        self.assertEqual(self.ui.press('q'), 'quit')
         self.assertEqual(self.ui.press('k'), 'save')
         self.b.readonly = True
-        self.keys('bq')
+        self.keys('r')
         self.assertFalse(self.b.recording)
         self.assertIsNone(self.ui.press('k'))
 

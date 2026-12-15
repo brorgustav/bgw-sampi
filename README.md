@@ -86,7 +86,7 @@ changing recorded audio. Both settings live under `~/.config/samplepi/`.
 
 ### 4. Test the speakers and microphone
 
-The installer adds six commands in `~/.local/bin`. If this is your first install,
+The installer adds seven commands in `~/.local/bin`. If this is your first install,
 run `export PATH="$HOME/.local/bin:$PATH"` in the current terminal. Raspberry Pi OS
 normally adds this folder on the next login. Leave the project folder in place.
 
@@ -114,37 +114,29 @@ Run `sampi` from any directory. Use `sampi --help` for options.
 sampi
 ```
 
-The 16-pad grid responds immediately without Enter. Use a terminal at
-least 60 columns wide and 16 lines tall. Try `sampi --demo` for a read-only
-kit without a microphone. The keys follow the same order as MIDI notes 36–51.
+Use a terminal at least 60 columns wide and 16 lines tall.
+Try `sampi --demo` without a microphone. The arrow keys move the bracketed
+selection across 16 slots. MIDI notes 36–51 follow row order and never move
+your cursor. No Enter required.
 
-```text
-1 2 3 4
-Q W E R
-A S D F
-Z X C V
-```
-
-1. Tap **B**, then **1** to record on pad 1. Speak and tap **B** again to finish.
-2. Tap **1** to play. Repeat with **B**, **2**, then **B** for a second sound.
-3. Tap **1** and **2** to layer both sounds. Space replays the selected pad.
-4. Tap **L**, then **1** to toggle its loop. Use **Esc** to stop everything.
-5. Press **T** while loops are stopped to toggle synchronization.
-6. Press **K** to save to `~/SamplePi/bank.zip` or the file given by
+1. Press **R**, make a sound and press **R** again to finish.
+2. Tap **P** or **Space** to play. Move right and record another take.
+3. Press **L** to loop the selected sound. Move left and play over it.
+4. **S** stops the selected slot. **Esc** stops all. **T** toggles sync while idle.
+5. Press **K** to save to `~/SamplePi/bank.zip` or the file given by
    `--project`. Wait for Saved. The same file loads on the next launch.
-7. Press **0** to exit. If prompted, press **0** again to discard unsaved takes.
+6. Press **Q** to exit. If prompted, press **Q** again to discard unsaved takes.
 
-**U** undoes the last recording. **I** restores its untrimmed audio.
-B and L are prefixes. Tap the prefix again to cancel before selecting a pad.
-Recording replaces the selected pad and stops that pad's loop.
-During recording other pads are still playable. Press **+** or **-** for volume.
-For the old single-pad prompt use `sampi --line` with r, s, p and q followed by Enter.
+Recording replaces the selected slot. Moving during recording leaves the
+take on its original slot. **U** undoes the last recording and **I** restores
+its untrimmed audio. Use **+** and **-** for volume. For the original single-pad
+prompt use `sampi --line` with r, s, p and q followed by Enter.
 
 To use both controllers together, launch **`sampi --midi auto`**. Keyboard
 and MIDI share one bank, loop clock and recording input. The screen shows
 the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a MIDI recording with the pedal or note release, and a terminal recording
-with B. Esc stops either. Use the headless examples below to run without the grid.
+with R. Esc stops either. Use the headless examples below to run without the grid.
 
 ### 5. Play the 16 pads with MIDI
 
@@ -167,6 +159,51 @@ Play MIDI notes **36–51**. Press **Ctrl+C** to exit. Now start the live sample
 5. Press **Ctrl+C** before enabling startup.
 
 > **Recordings made in headless mode disappear when SamplePi exits or the Pi restarts.** To start with saved sounds, see [Save a bank](#save-a-bank).
+
+### Optional Bluetooth MIDI on Raspberry Pi OS (experimental)
+
+SamplePi receives notes from a BLE controller through a native BlueZ ALSA
+MIDI port. Use the same steps for onboard Bluetooth or a USB adapter selected
+as the system default. No controller addresses are built into the installer.
+
+```bash
+cd ~/bgw-samplepi
+bash setup-pi.sh --ble native
+sampi-ble status
+sampi-ble scan
+```
+
+This enables the Bluetooth service. An ordinary install or `--ble off` leaves
+Bluetooth settings alone. Do not combine this with a SamplerBox bridge that
+disables BlueZ MIDI. Check `systemctl cat bluetooth.service` for `--noplugin=midi`.
+If the adapter is powered off, use `bluetoothctl power on` before scanning.
+
+Put your controller into pairing mode. Use its address from the scan below.
+Skip pairing if it is already paired. For interactive prompts, use
+`bluetoothctl` with `agent on`, `default-agent`, `scan on` and `pair ADDRESS`.
+
+```bash
+sampi-ble pair AA:BB:CC:DD:EE:FF
+sampi-ble connect AA:BB:CC:DD:EE:FF
+sampi --list
+```
+
+Choose a **unique** part of the controller's MIDI port name from the list.
+The following examples use a nanoKEY. Run one command at a time.
+
+```bash
+sampi --ble nanoKEY
+sampi --ble nanoKEY --midi auto
+```
+
+The second command also listens to the first other MIDI input. Use an exact
+port name instead of `auto` to choose it. Both inputs share the grid, with
+separate pedal states. If a port disappears, SamplePi finishes its recording
+and checks every two seconds for its return. Bluetooth pairing and radio
+reconnection remain separate. Use `sampi-ble connect ADDRESS` if needed or
+`sampi-ble disconnect ADDRESS` to disconnect. If a connected device has no
+MIDI port, check `aconnect -i` and verify native BlueZ MIDI support.
+For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in samplepi.env.
 
 ### 6. Start automatically at boot (optional)
 

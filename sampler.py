@@ -74,6 +74,7 @@ def main():
     parser.add_argument('--in-channels', type=int, choices=[1, 2], default=1)
     parser.add_argument('--out-channels', type=int, choices=[1, 2], default=2)
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
+    parser.add_argument('--ble', help='follow a unique Bluetooth MIDI port name fragment')
     parser.add_argument('--midi', help='exact MIDI input name, or auto for first external port')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
@@ -85,6 +86,10 @@ def main():
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action='store_true', help='sync bank loops to the first loop')
     args = parser.parse_args()
+    if args.ble is not None:
+        if not args.ble.strip():
+            parser.error('Supply a BLE MIDI port name')
+        args.bank = True
     args.tui = args.tui and not (args.headless or args.gui or args.line)
     if args.demo:
         if args.project or args.input is not None:
@@ -111,8 +116,8 @@ def main():
         return
     if min(args.rate, args.block, args.seconds) <= 0:
         parser.error('Rate, block and seconds must be positive')
-    if args.headless and not (args.gpio or args.midi):
-        parser.error('Headless mode needs --gpio or --midi')
+    if args.headless and not (args.gpio or args.midi or args.ble):
+        parser.error('Headless mode needs --gpio, --midi or --ble')
 
     if args.demo:
         from demo import kit
@@ -181,7 +186,12 @@ def main():
             rec.when_pressed = lambda: sampler.record()
             rec.when_released = lambda: sampler.release()
             play.when_pressed = lambda: sampler.play()
-        if args.midi:
+        name = None
+        if args.ble:
+            import mido
+            from ble_midi import Inputs
+            name = stack.enter_context(Inputs(mido, sampler, args.ble, args.midi))
+        elif args.midi:
             import mido
             name = args.midi
             if name == 'auto':
@@ -196,7 +206,7 @@ def main():
         if args.tui:
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,
-                       name if args.midi else None)
+                       name)
         if args.gui:
             from desktop import run
             return run(sampler, args.rate, active, glitches, args.project)
@@ -213,9 +223,9 @@ def main():
                 state = ('Recording' if sampler.recording else
                      'Playing' if sampler.position < sampler.length else
                      'Ready' if sampler.length else 'Empty')
-            status = (state, *glitches)
+            status = (state, *glitches, str(name))
             if status != previous:
-                print(state, 'audio warnings (in/out)', *glitches, flush=True)
+                print(state, name or '', 'audio warnings (in/out)', *glitches, flush=True)
                 previous = status
             if args.headless:
                 time.sleep(0.1)

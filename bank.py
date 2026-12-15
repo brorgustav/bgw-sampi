@@ -32,7 +32,7 @@ class Bank:
         self.version = 0
         self.selected = 0
         self.owner = self.target = None
-        self.pedal = False
+        self.pedals = set()
         self.peak = 0
         self.lock = threading.RLock()
 
@@ -148,23 +148,34 @@ class Bank:
             self.clock = self.cycle = 0
             self.positions[:] = self.lengths
             self.owner = self.target = None
-            self.pedal = False
+            self.pedals.clear()
 
-    def midi(self, msg):
+    @property
+    def pedal(self):
+        return bool(self.pedals)
+
+    def disconnect(self, source):
+        with self.lock:
+            self.pedals.discard(source)
+            if isinstance(self.owner, tuple) and self.owner[0] == source:
+                self.release(self.owner)
+
+    def midi(self, msg, source='MIDI'):
         with self.lock:
             if msg.type == 'control_change' and msg.control == 80:
                 self.set_sync(msg.value >= 64)
             elif msg.type == 'control_change' and msg.control == 64:
-                self.pedal = msg.value >= 64
-                if not self.pedal and isinstance(self.owner, tuple):
-                    self.release(self.owner)
+                if msg.value >= 64:
+                    self.pedals.add(source)
+                else:
+                    self.disconnect(source)
             elif msg.type == 'note_on' and LOOP_BASE <= msg.note < LOOP_BASE + len(KEYS) and msg.velocity:
                 self.toggle_loop(msg.note - LOOP_BASE)
             elif msg.type in ('note_on', 'note_off') and NOTE_BASE <= msg.note < NOTE_BASE + len(KEYS):
-                key = (msg.channel, msg.note)
+                key = (source, msg.channel, msg.note)
                 if msg.type == 'note_off' or not msg.velocity:
                     self.release(key)
-                elif self.pedal:
+                elif source in self.pedals:
                     self.record(msg.note - NOTE_BASE, key)
                 else:
                     self.play(msg.note - NOTE_BASE)

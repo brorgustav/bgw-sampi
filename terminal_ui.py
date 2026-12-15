@@ -4,13 +4,18 @@ import curses
 import time
 
 from audio_settings import adjust
-from bank import KEYS, NOTE_BASE, LOOP_BASE
+from bank import NOTE_BASE, LOOP_BASE
 import storage
+
+
+ARROWS = {curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0),
+          curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1)}
 
 
 class Controls:
     def __init__(self, bank, gain):
         self.bank = bank
+        self.selected = 0
         self.gain = gain
         self.mode = ''
         self.saved = bank.version
@@ -23,16 +28,23 @@ class Controls:
 
     def press(self, key):
         bank = self.bank
+        if key in ARROWS:
+            self.mode = ''
+            self.until = 0
+            row, col = divmod(self.selected, 4)
+            dy, dx = ARROWS[key]
+            self.selected = 4 * max(0, min(3, row+dy)) + max(0, min(3, col+dx))
+            return
         key = key.lower()
         prior, self.mode = self.mode, ''
         self.until = 0
-        if key == '0':
+        if key == 'q':
             if bank.version == self.saved or prior == 'quit':
                 return 'quit'
             self.mode = 'quit'
         elif key == '\x1b':
             bank.stop()
-        elif key == 'b':
+        elif key == 'r':
             with bank.lock:
                 if bank.readonly:
                     self.say('Demo kit is read-only')
@@ -40,22 +52,23 @@ class Controls:
                     bank.release('terminal')
                 elif bank.recording:
                     self.say('Release the recording control first')
-                elif prior != 'record':
-                    self.mode = 'record'
+                else:
+                    bank.record(self.selected, 'terminal')
         elif key == 'l':
-            if prior != 'loop':
-                self.mode = 'loop'
-        elif key in KEYS and len(key) == 1:
-            i = KEYS.index(key)
-            if prior == 'record':
-                bank.record(i, 'terminal')
-            elif prior == 'loop':
-                if not bank.toggle_loop(i):
-                    self.say('Choose a recorded pad')
-            else:
-                bank.play(i)
-        elif key == ' ':
-            bank.play(bank.selected)
+            if not bank.toggle_loop(self.selected):
+                self.say('Choose a recorded slot')
+        elif key in ('p', ' '):
+            bank.play(self.selected)
+        elif key == 's':
+            with bank.lock:
+                if bank.target == self.selected:
+                    if bank.owner == 'terminal':
+                        bank.release('terminal')
+                    else:
+                        self.say('Release the recording control first')
+                else:
+                    bank._remove_loop(self.selected)
+                    bank.positions[self.selected] = bank.lengths[self.selected]
         elif key == 't':
             if not bank.set_sync(not bank.sync):
                 self.say('Stop loops before switching sync')
@@ -86,7 +99,7 @@ class Controls:
                 elif b.positions[i] < size:
                     state = 'PLAY'
                 pads.append((state, size))
-            return pads, b.selected, b.sync, b.clock, b.cycle, b.pedal, b.peak, b.version
+            return pads, self.selected, b.sync, b.clock, b.cycle, b.pedal, b.peak, b.version
 
 
 def draw(win, controls, rate, glitches, midi, saving):
@@ -102,7 +115,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 pass  # A resize can race with drawing.
 
     if width < 60 or height < 16:
-        line(0, 0, 'Resize to 60x16 or larger. 0 quits.')
+        line(0, 0, 'Resize to 60x16 or larger. Q quits.')
         win.refresh()
         return
     cell = min(19, (width-1)//4)
@@ -118,22 +131,22 @@ def draw(win, controls, rate, glitches, midi, saving):
     for i, (state, size) in enumerate(pads):
         y, x = 4+2*(i//4), cell*(i%4)
         attr = curses.A_REVERSE if state in ('REC','PLAY','LOOP','WAIT') else 0
-        line(y, x, f'{" >"[i == selected]}{KEYS[i].upper()} {state:5} {NOTE_BASE+i:2}', attr)
+        mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
+        line(y, x, f'{mark} {state:5} {NOTE_BASE+i:2}', attr | (curses.A_BOLD if i == selected else 0))
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         line(y+1, x, '   '+desc, curses.A_DIM)
-    prompts = {'record':'REC armed - press a pad to replace it, B cancels',
-               'loop':'LOOP - press a pad to toggle, L cancels',
-               'quit':'Unsaved audio - 0 again discards it, K saves'}
-    info = f'Note {NOTE_BASE+selected} plays / {LOOP_BASE+selected} loops'
-    if controls.bank.owner == 'terminal':
-        info = 'Recording - press B to finish'
+    info = f'Slot {selected+1:02}  |  MIDI {NOTE_BASE+selected} play / {LOOP_BASE+selected} loop'
+    if any(state == 'REC' for state, _ in pads):
+        info += '  |  Recording'
     if controls.until > time.monotonic():
         info = controls.notice
-    line(12, 0, prompts.get(controls.mode, info), curses.A_BOLD)
-    line(13, 0, 'Pad play | L then pad loop | T sync | Space replay')
+    if controls.mode == 'quit':
+        info = 'Unsaved audio - Q again discards it, K saves'
+    line(12, 0, info, curses.A_BOLD)
+    line(13, 0, 'Arrows select | P/Space play | S stop | L loop | T sync')
     if not controls.bank.readonly:
-        line(14, 0, 'B then pad record | B finish | K save | U undo | I raw')
-    line(15, 0, '+/- volume | Esc stop all | 0 quit')
+        line(14, 0, 'R record/finish | K save | U undo | I raw')
+    line(15, 0, '+/- volume | Esc stop all | Q quit')
     win.refresh()
 
 
@@ -147,6 +160,7 @@ def run(bank, rate, active, glitches, project, gain, midi):
             pass
         if hasattr(curses, 'set_escdelay'):
             curses.set_escdelay(25)
+        win.keypad(True)
         win.timeout(50)
         pending = None
         with ThreadPoolExecutor(max_workers=1) as worker:
@@ -160,9 +174,9 @@ def run(bank, rate, active, glitches, project, gain, midi):
                     pending = None
                 draw(win, controls, rate, glitches, midi, pending is not None)
                 code = win.getch()
-                if not 0 <= code < 128:
+                if code not in ARROWS and not 0 <= code < 128:
                     continue
-                action = controls.press(chr(code))
+                action = controls.press(code if code in ARROWS else chr(code))
                 if action == 'quit':
                     if pending:
                         controls.say('Waiting for save')
