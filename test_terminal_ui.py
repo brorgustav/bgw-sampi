@@ -94,8 +94,27 @@ class TerminalPads(unittest.TestCase):
     def test_demo_dispatch(self):
         sd, ui = MagicMock(), MagicMock()
         sd.RawOutputStream.return_value.__enter__.return_value.latency = .005
-        with patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui), patch(
+        with patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui, mido=MagicMock()), patch(
                 'sys.argv', ['sampler.py', '--tui', '--demo', '--sync']):
             sampler.main()
         sd.RawInputStream.assert_not_called()
         self.assertTrue(ui.run.call_args.args[0].sync)
+        self.assertEqual(ui.run.call_args.args[-1].usb, 'all')
+
+    @patch("sampler.output_device", return_value=None)
+    def test_plain_tui_midi(self, _output):
+        for flags, expected in [([], 'all'), (['--no-midi'], None), (['--midi','Keys'], 'Keys'),
+                                (['--ble','nanoKEY'], None)]:
+            sd, ui, midi = MagicMock(), MagicMock(), MagicMock()
+            sd.RawOutputStream.return_value.__enter__.return_value.latency = .005
+            sd.RawInputStream.return_value.__enter__.return_value.latency = .005
+            with patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui, mido=midi), \
+                 patch('sys.argv', ['sampler.py', '--tui', *flags]), \
+                 patch('pathlib.Path.exists', return_value=False):
+                sampler.main()
+            inputs = ui.run.call_args.args[-1]
+            self.assertEqual(getattr(inputs, "usb", inputs), expected)
+            if '--ble' in flags:
+                self.assertEqual(inputs.ble, 'nanokey')
+            if '--no-midi' in flags:
+                self.assertIsNone(inputs)

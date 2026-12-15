@@ -75,7 +75,9 @@ def main():
     parser.add_argument('--out-channels', type=int, choices=[1, 2], default=2)
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
     parser.add_argument('--ble', help='follow a unique Bluetooth MIDI port name fragment')
-    parser.add_argument('--midi', help='exact MIDI input name, or auto for first external port')
+    midi_option = parser.add_mutually_exclusive_group()
+    midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI')
+    midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
     parser.add_argument('--line', action='store_true', help='use the original line prompt')
@@ -91,6 +93,10 @@ def main():
             parser.error('Supply a BLE MIDI port name')
         args.bank = True
     args.tui = args.tui and not (args.headless or args.gui or args.line)
+    if args.no_midi and args.ble:
+        parser.error('--no-midi cannot be combined with --ble')
+    if args.tui and not (args.no_midi or args.midi or args.ble):
+        args.midi = 'all'
     if args.demo:
         if args.project or args.input is not None:
             parser.error('Demo uses generated sounds only')
@@ -102,7 +108,7 @@ def main():
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.midi == 'all' or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     args.output = output_device(sd, args.output)
@@ -187,7 +193,7 @@ def main():
             rec.when_released = lambda: sampler.release()
             play.when_pressed = lambda: sampler.play()
         name = None
-        if args.ble:
+        if args.ble or args.midi == 'all':
             import mido
             from ble_midi import Inputs
             name = stack.enter_context(Inputs(mido, sampler, args.ble, args.midi))

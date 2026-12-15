@@ -50,3 +50,16 @@ class BluetoothInputs(unittest.TestCase):
         self.poll('nanoKEY')
         self.assertIn('retrying',self.inputs.status)
         self.assertFalse(self.inputs.ports)
+
+    def test_hotplug_all_with_note_feedback(self):
+        self.inputs = Inputs(self.m, self.b, None, 'all')
+        self.poll()
+        self.assertFalse(self.inputs.ports)
+        self.poll('nanoKEY:0', 'USB')
+        self.assertIn('nanoKEY', str(self.inputs))
+        self.b.lengths[0] = self.b.positions[0] = 4
+        self.inputs.ports['port:nanoKEY:0'].callback(self.note)
+        self.assertEqual(self.b.positions[0], 0)
+        self.assertIn('Note 36', str(self.inputs))
+        self.poll()
+        self.assertFalse(self.inputs.ports)

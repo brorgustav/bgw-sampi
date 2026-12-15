@@ -132,7 +132,19 @@ take on its original slot. **U** undoes the last recording and **I** restores
 its untrimmed audio. Use **+** and **-** for volume. For the original single-pad
 prompt use `sampi --line` with r, s, p and q followed by Enter.
 
-To use both controllers together, launch **`sampi --midi auto`**. Keyboard
+**Run `sampi` to use the grid and your MIDI keyboard together.** Sampi checks
+for MIDI inputs every two seconds, including USB and connected Bluetooth
+controllers. It skips MIDI Through. Pair and connect Bluetooth devices first
+with `sampi-ble`. You can connect a keyboard while the grid is open.
+
+Try `sampi --demo` for preloaded sounds. The MIDI line shows the last note
+you pressed. Use the octave buttons on your keyboard to reach **36–51**
+for slots 1–16. In live mode, record slot 1 with **R** twice, then play
+note **36**. Notes **52–67** toggle loops.
+
+Use `sampi --no-midi` for terminal controls alone, `sampi --midi auto` for
+the first controller or `sampi --ble nanoKEY` for a specific Bluetooth port.
+Keyboard
 and MIDI share one bank, loop clock and recording input. The screen shows
 the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a MIDI recording with the pedal or note release, and a terminal recording

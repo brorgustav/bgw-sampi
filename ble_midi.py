@@ -1,4 +1,4 @@
-"""Follow a native BlueZ ALSA port across disconnects and changing client IDs."""
+"""Follow USB and Bluetooth MIDI inputs across disconnects and port changes."""
 import argparse
 from pathlib import Path
 import re
@@ -9,14 +9,21 @@ import threading
 class Inputs:
     def __init__(self, mido, bank, ble, usb=None):
         self.mido, self.bank = mido, bank
-        self.ble, self.usb = ble.casefold().strip(), usb
+        self.ble, self.usb = (ble or '').casefold().strip(), usb
         self.ports = {}
-        self.status = 'BLE waiting'
+        self.status = 'Waiting for MIDI'
+        self.last_note = None
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.watch, daemon=True)
 
     def __str__(self):
-        return self.status
+        note = '' if self.last_note is None else f'Note {self.last_note} | '
+        return note + self.status
+
+    def receive(self, message, source):
+        if message.type == 'note_on' and message.velocity:
+            self.last_note = message.note
+        self.bank.midi(message, source)
 
     def close(self, source):
         self.ports.pop(source).close()
@@ -24,14 +31,18 @@ class Inputs:
 
     def poll(self):
         names = [n for n in self.mido.get_input_names() if not n.startswith('Midi Through')]
-        matches = [n for n in names if self.ble in n.casefold()]
-        desired = {'BLE': matches[0] if len(matches) == 1 else None}
-        if self.usb:
-            desired['MIDI'] = next((n for n in names if n not in matches and
-                                    self.usb in ('auto', n)), None)
+        matches = [n for n in names if self.ble and self.ble in n.casefold()]
+        desired = {}
+        if self.ble:
+            desired['BLE'] = matches[0] if len(matches) == 1 else None
+        available = [n for n in names if n not in matches]
+        if self.usb == 'all':
+            desired.update({f'port:{n}': n for n in available})
+        elif self.usb:
+            desired['MIDI'] = next((n for n in available if self.usb in ('auto', n)), None)
         for source in list(self.ports):
             port = self.ports[source]
-            if port.closed or port.name != desired[source]:
+            if port.closed or port.name != desired.get(source):
                 self.close(source)
         states = []
         for source, name in desired.items():
@@ -40,20 +51,30 @@ class Inputs:
                 if source not in self.ports:
                     try:
                         self.ports[source] = self.mido.open_input(
-                            name, callback=lambda msg, src=source: self.bank.midi(msg, src))
+                            name, callback=lambda msg, src=source: self.receive(msg, src))
                     except (OSError, RuntimeError, ValueError):
                         state = 'retrying'
                 if source in self.ports:
                     state = name.split(':')[0][:20]
-            states.append(f'{source} {state}')
+            if self.usb != 'all' or source == 'BLE':
+                label = 'USB/MIDI' if source == 'MIDI' else source
+                states.append(f'{label} {state}')
+        if self.usb == 'all':
+            ports = [p.name.split(':')[0] for k, p in self.ports.items() if k != 'BLE']
+            if ports:
+                states.append(f'{len(ports)} connected: ' + ', '.join(ports))
+            elif available:
+                states.append('Cannot open MIDI input, retrying')
+            else:
+                states.append('Waiting for controller')
         self.status = ' | '.join(states)
 
     def watch(self):
         while not self.stop.is_set():
             try:
                 self.poll()
-            except (OSError, RuntimeError):
-                self.status = 'MIDI unavailable, retrying'
+            except (OSError, RuntimeError, ImportError):
+                self.status = 'unavailable, retrying'
             self.stop.wait(2)
 
     def __enter__(self):
