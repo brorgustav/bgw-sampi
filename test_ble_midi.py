@@ -13,7 +13,7 @@ class BluetoothInputs(unittest.TestCase):
         self.b = Bank(16, 8)
         self.inputs = Inputs(self.m, self.b, 'nanokey', 'auto')
         self.pedal = SimpleNamespace(type='control_change',control=64,value=127)
-        self.note = SimpleNamespace(type='note_on',channel=0,note=36,velocity=90)
+        self.note = SimpleNamespace(type='note_on',channel=0,note=48,velocity=90)
 
     def poll(self, *names):
         self.m.get_input_names.return_value = ['Midi Through:0', *names]
@@ -29,7 +29,7 @@ class BluetoothInputs(unittest.TestCase):
         ble.callback(self.note)
         self.b.capture(bytes(10),1)
         usb.callback(SimpleNamespace(type='control_change',control=64,value=0))
-        usb.callback(SimpleNamespace(type='note_off',channel=0,note=36))
+        usb.callback(SimpleNamespace(type='note_off',channel=0,note=48))
         self.assertTrue(self.b.recording)
         self.poll('USB')
         ble.close.assert_called_once()
@@ -60,6 +60,6 @@ class BluetoothInputs(unittest.TestCase):
         self.b.lengths[0] = self.b.positions[0] = 4
         self.inputs.ports['port:nanoKEY:0'].callback(self.note)
         self.assertEqual(self.b.positions[0], 0)
-        self.assertIn('Note 36', str(self.inputs))
+        self.assertIn('Note 48', str(self.inputs))
         self.poll()
         self.assertFalse(self.inputs.ports)

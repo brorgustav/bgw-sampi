@@ -76,6 +76,10 @@ def main():
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
     parser.add_argument('--ble', help='follow a unique Bluetooth MIDI port name fragment')
     midi_option = parser.add_mutually_exclusive_group()
+    midi_option.add_argument('--usb-midi', nargs='?', const='', metavar='NAME',
+                             help='Linux USB host inputs, optionally filtered by name')
+    parser.add_argument('--play-only', action='store_true',
+                        help='load a saved bank read-only without opening a microphone')
     midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI')
     midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
     parser.add_argument('--headless', action='store_true')
@@ -88,6 +92,12 @@ def main():
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action='store_true', help='sync bank loops to the first loop')
     args = parser.parse_args()
+    if args.usb_midi is not None:
+        args.midi = 'all'
+    if args.play_only:
+        if args.demo or args.input is not None:
+            parser.error('--play-only needs a saved bank and no recording options')
+        args.bank = True
     if args.ble is not None:
         if not args.ble.strip():
             parser.error('Supply a BLE MIDI port name')
@@ -104,7 +114,7 @@ def main():
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (args.gui or args.tui) and not args.demo:
+    elif (args.gui or args.tui or args.play_only) and not args.demo:
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -116,7 +126,11 @@ def main():
         print(sd.query_devices())
         try:
             import mido
-            print('MIDI inputs:', mido.get_input_names())
+            names = mido.get_input_names()
+            print('MIDI inputs:', names)
+            if args.usb_midi is not None:
+                import usb_midi
+                print('USB host inputs:', usb_midi.inputs(names, args.usb_midi))
         except (ImportError, OSError, RuntimeError) as error:
             print('MIDI unavailable:', error)
         return
@@ -139,13 +153,15 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif not (args.gui or args.tui):
+            elif args.play_only or not (args.gui or args.tui):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
     else:
         sampler = Sampler(args.rate * args.seconds)
     if args.bank:
+        if args.play_only:
+            sampler.readonly = True
         sampler.edge_frames = args.rate // 1000
         sampler.set_sync(args.sync)
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')
@@ -180,7 +196,7 @@ def main():
         output = stack.enter_context(sd.RawOutputStream(device=args.output,
             channels=args.out_channels, callback=render, **options))
         mic = None
-        if not args.demo:
+        if not args.demo and not args.play_only:
             mic = stack.enter_context(sd.RawInputStream(device=args.input,
                 channels=args.in_channels, callback=capture, **options))
 
@@ -196,7 +212,7 @@ def main():
         if args.ble or args.midi == 'all':
             import mido
             from ble_midi import Inputs
-            name = stack.enter_context(Inputs(mido, sampler, args.ble, args.midi))
+            name = stack.enter_context(Inputs(mido, sampler, args.ble, args.midi, args.usb_midi))
         elif args.midi:
             import mido
             name = args.midi

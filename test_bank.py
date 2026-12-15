@@ -37,7 +37,7 @@ class BankTest(unittest.TestCase):
 
     def test_midi(self):
         self.b.midi(SimpleNamespace(type='control_change',control=64,value=127))
-        note = SimpleNamespace(type='note_on',channel=0,note=51,velocity=100)
+        note = SimpleNamespace(type='note_on',channel=0,note=63,velocity=100)
         self.b.midi(note)
         self.b.capture(np.array([9,8],dtype='int16'),2)
         self.b.release('mouse')

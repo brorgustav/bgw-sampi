@@ -7,7 +7,8 @@ import threading
 
 
 class Inputs:
-    def __init__(self, mido, bank, ble, usb=None):
+    def __init__(self, mido, bank, ble, usb=None, usb_filter=None):
+        self.usb_filter = usb_filter
         self.mido, self.bank = mido, bank
         self.ble, self.usb = (ble or '').casefold().strip(), usb
         self.ports = {}
@@ -36,6 +37,16 @@ class Inputs:
         if self.ble:
             desired['BLE'] = matches[0] if len(matches) == 1 else None
         available = [n for n in names if n not in matches]
+        usb_error = ''
+        if self.usb_filter is not None:
+            import usb_midi
+            try:
+                available = usb_midi.inputs(available, self.usb_filter)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                # Preserve open ports on a transient discovery failure.
+                available = [p.name for k, p in self.ports.items()
+                             if k != 'BLE' and p.name in available]
+                usb_error = 'USB scan failed, check aconnect -i'
         if self.usb == 'all':
             desired.update({f'port:{n}': n for n in available})
         elif self.usb:
@@ -61,12 +72,15 @@ class Inputs:
                 states.append(f'{label} {state}')
         if self.usb == 'all':
             ports = [p.name.split(':')[0] for k, p in self.ports.items() if k != 'BLE']
-            if ports:
-                states.append(f'{len(ports)} connected: ' + ', '.join(ports))
+            prefix = 'USB ' if self.usb_filter is not None else ''
+            if usb_error:
+                states.append(usb_error)
+            elif ports:
+                states.append(f'{prefix}{len(ports)} connected: ' + ', '.join(ports))
             elif available:
                 states.append('Cannot open MIDI input, retrying')
             else:
-                states.append('Waiting for controller')
+                states.append('Waiting for ' + prefix + 'controller')
         self.status = ' | '.join(states)
 
     def watch(self):

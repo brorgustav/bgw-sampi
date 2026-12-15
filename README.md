@@ -116,7 +116,7 @@ sampi
 
 Use a terminal at least 60 columns wide and 16 lines tall.
 Try `sampi --demo` without a microphone. The arrow keys move the bracketed
-selection across 16 slots. MIDI notes 36–51 follow row order and never move
+selection across 16 slots. MIDI notes 48–63 follow row order and never move
 your cursor. No Enter required.
 
 1. Press **R**, make a sound and press **R** again to finish.
@@ -138,17 +138,47 @@ controllers. It skips MIDI Through. Pair and connect Bluetooth devices first
 with `sampi-ble`. You can connect a keyboard while the grid is open.
 
 Try `sampi --demo` for preloaded sounds. The MIDI line shows the last note
-you pressed. Use the octave buttons on your keyboard to reach **36–51**
+you pressed. Use the octave buttons on your keyboard to reach **48–63**
 for slots 1–16. In live mode, record slot 1 with **R** twice, then play
-note **36**. Notes **52–67** toggle loops.
+note **48**. Notes **64–79** toggle loops.
 
 Use `sampi --no-midi` for terminal controls alone, `sampi --midi auto` for
 the first controller or `sampi --ble nanoKEY` for a specific Bluetooth port.
-Keyboard
-and MIDI share one bank, loop clock and recording input. The screen shows
+Keyboard and MIDI share one bank, loop clock and recording input. The screen shows
 the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a MIDI recording with the pedal or note release, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
+
+### USB MIDI host on Raspberry Pi
+
+1. Plug a class-compliant MIDI keyboard into a USB host port on the Pi.
+   Use the USB data port with a host adapter on a Pi Zero. Use a powered
+   hub if the keyboard needs more power.
+2. Run `sampi --demo --usb-midi` and press MIDI note **48** for the kick.
+   Check the MIDI line for the last note. Try octave down if you see 60.
+3. Press **Q** and run `sampi` to record. Plain Sampi listens to both USB
+   and connected Bluetooth MIDI inputs. Use `sampi --usb-midi` for USB only.
+   You can plug in or reconnect keyboards while Sampi is running.
+
+| Slot | Play or record | Toggle loop |
+|---|---|---|
+| 1–4 | 48–51 | 64–67 |
+| 5–8 | 52–55 | 68–71 |
+| 9–12 | 56–59 | 72–75 |
+| 13–16 | 60–63 | 76–79 |
+
+**Note 64** toggles the first loop. **CC64** is the sustain pedal.
+Run `sampi --list --usb-midi` to compare all MIDI ports with detected USB
+inputs. Use `sampi --usb-midi KeyLab` to filter by a name fragment. To add
+a Bluetooth keyboard, run `sampi --usb-midi --ble nanoKEY`. If USB scanning
+fails, check `aconnect -i` and `amidi -l`. Ordinary `sampi` also works with
+ports that Linux does not identify as USB.
+
+For standalone playback, save your samples with **K**, quit, then run
+`sampi --headless --usb-midi --play-only`. This opens the saved bank
+without using a microphone. For startup, put
+`OPTIONS="--usb-midi --play-only"` in `sampi.env` before running
+`bash enable-startup.sh`.
 
 ### 5. Play the 16 pads with MIDI
 
@@ -158,16 +188,16 @@ Connect your MIDI controller. Try the built-in sounds first. This command leaves
 .venv/bin/python sampler.py --demo --headless --midi auto
 ```
 
-Play MIDI notes **36–51**. Press **Ctrl+C** to exit. Now start the live sampler.
+Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sampler.
 
 ```bash
 .venv/bin/python sampler.py --bank --sync --headless --midi auto
 ```
 
-1. Hold the sustain pedal, then hold MIDI note 36.
+1. Hold the sustain pedal, then hold MIDI note 48.
 2. Make a sound and release the note and pedal.
-3. Tap note 36 to play it. Repeat with note 37 to add a second sound.
-4. Tap note 52 to loop the first sound. Tap it again to stop.
+3. Tap note 48 to play it. Repeat with note 49 to add a second sound.
+4. Tap note 64 to loop the first sound. Tap it again to stop.
 5. Press **Ctrl+C** before enabling startup.
 
 > **Recordings made in headless mode disappear when Sampi exits or the Pi restarts.** To start with saved sounds, see [Save a bank](#save-a-bank).
@@ -265,10 +295,10 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 
 | Action | MIDI in bank mode | Desktop |
 |---|---|---|
-| Play a sound | Notes 36–51 | Tap a pad or its key |
+| Play a sound | Notes 48–63 | Tap a pad or its key |
 | Replace a recording | Hold CC64 and a note | Hold Shift and a pad |
 | Finish recording | Release pedal or note | Release Shift or pad |
-| Toggle a loop | Notes 52–67 | Right-click a pad or press L |
+| Toggle a loop | Notes 64–79 | Right-click a pad or press L |
 | Change sync while loops are stopped | CC80, 64–127 on, 0–63 off | T |
 | Replay selected pad | Tap its note | Space |
 | Stop all sounds | Toggle active loops off individually | Esc |

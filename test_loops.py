@@ -47,7 +47,7 @@ class Loops(unittest.TestCase):
         self.assertEqual(self.render(4), [0]*4)
 
     def test_midi(self):
-        msg = SimpleNamespace(type='note_on', note=67, velocity=100)
+        msg = SimpleNamespace(type='note_on', note=79, velocity=100)
         self.b.midi(msg)
         msg.velocity = 0
         self.b.midi(msg)

@@ -3,8 +3,8 @@ import numpy as np
 
 
 KEYS = '1234qwerasdfzxcv'
-NOTE_BASE = 36
-LOOP_BASE = 52
+NOTE_BASE = 48
+LOOP_BASE = 64
 
 
 class Bank:
