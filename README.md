@@ -194,6 +194,30 @@ the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a MIDI recording with the pedal or note release, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
 
+### Record audio from another Pi application
+
+Run these commands as the same user who runs the desktop apps, including over SSH.
+
+```bash
+pactl info
+sampi --virtual-input
+```
+
+1. Start playback in the other app. In Sampi press **O** to list playing streams. **R** refreshes this list.
+2. Select a stream with the arrows and press **Enter**. Each **[IN]** stream goes to Sampi instead of its speakers. Multiple streams mix into one mono recording.
+3. Press **Esc**, choose a slot, press **R** to record and **R** again to stop. Use **P** to play and **K** to save.
+4. Use **O** and **Enter** again to return an app to its output. On normal exit Sampi restores routes it moved and removes the temporary input.
+
+You can also send a WAV file directly from a second terminal while Sampi is running.
+
+```bash
+paplay --device=sampi_input ~/music.wav
+```
+
+To make this the default, open `sampi-config`, choose **Sound and devices → Record app audio** and save with **S**. Use `sampi --no-virtual-input` for a microphone session.
+
+The installer includes the client tools in `pulseaudio-utils`. If `pactl info` fails, check that PipeWire with PulseAudio support or PulseAudio is running in your user session. A bare Pi OS Lite installation may lack that server. Apps using exclusive ALSA devices bypass the picker. If playback is busy, check `sampi --list` and use `--output` with a shared output device.
+
 ### Monitor audio warnings
 
 Press **W** on the grid to open the live audio monitor. Press **W** again

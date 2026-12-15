@@ -35,6 +35,7 @@ SECTIONS = {
     'Sound and devices': {
         'audio': Field('Audio profile', 'auto', settings.PROFILES),
         'input': Field('Microphone', ''),
+        'virtual_input': Field('Record app audio', False),
         'output': Field('Speakers / DAC', ''),
         'volume': number('Master volume %', 100, 0, 100),
         'rate': number('Sample rate Hz', 48000, 8000, 192000),
@@ -156,6 +157,9 @@ def apply(args):
               'normalize', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
+    if args.virtual_input is None:
+        args.virtual_input = (v['virtual_input'] and args.input is None and not
+                              (args.demo or args.play_only or args.optimize or args.latency))
     if args.calculator is None:
         args.calculator = v['calculator'] or bool(args.numpad)
     if args.numpad is None:

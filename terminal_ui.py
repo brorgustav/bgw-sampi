@@ -41,6 +41,7 @@ def terminal_key(win, enabled):
 
 class Controls:
     def __init__(self, bank, gain, calculator_mode=False, keymap=None):
+        self.virtual = None
         self.monitor = False
         self.monitor_notice = ''
         self.calculator = calculator_mode
@@ -125,7 +126,11 @@ class Controls:
         prior, self.mode = self.mode, ''
         self.until = 0
         i = self.selected
-        if key in ('e', 'y', 'g'):
+        if key == 'o':
+            if self.virtual:
+                return 'routes'
+            self.say('Start with sampi --virtual-input to route apps')
+        elif key in ('e', 'y', 'g'):
             if bank.recording or bank.pedal:
                 self.say('Release pedal and finish recording')
             elif bank.readonly and key != 'y':
@@ -266,7 +271,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         win.refresh()
         return
     cell = min(19, (width-1)//4)
-    title = 'LIVE'
+    title = 'APP O route' if controls.virtual else 'LIVE'
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
     dirty = 'SAVING' if saving else 'UNSAVED' if version != controls.saved else ''
@@ -286,6 +291,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         for y, text in enumerate((
             'Sampi / H to return | F1-F12 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
+            'O route applications with --virtual-input',
             'W audio warnings | Z reset and V report in monitor',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
@@ -449,8 +455,9 @@ def _configure(win, action, bank, controls, editor=None):
 
 
 def run(bank, rate, active, glitches, project, gain, midi, *,
-        calculator_mode=False, keymap=None, device=''):
+        calculator_mode=False, keymap=None, device='', virtual=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
+    controls.virtual = virtual
     local = calculator.LocalPad(device) if device else None
     bank.project = project
 
@@ -492,9 +499,15 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     continue
                 next_draw = 0
                 action = controls.press(key)
-                if local and (not controls.calculator or action in ('audio','midi','sample','effects','banks')):
+                if local and (not controls.calculator or action in ('audio','midi','sample','effects','banks','routes')):
                     local.close()
-                if action == 'reset_warnings':
+                if action == 'routes':
+                    import virtual_input
+                    try:
+                        virtual_input.choose(win, virtual)
+                    except (RuntimeError, ValueError, OSError) as exc:
+                        controls.say(str(exc))
+                elif action == 'reset_warnings':
                     glitches.reset()
                     controls.monitor_notice = 'Counters reset. Audio continues.'
                 elif action == 'save_warnings':

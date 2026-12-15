@@ -67,6 +67,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--input', type=device)
+    parser.add_argument('--virtual-input', action=argparse.BooleanOptionalAction,
+                        help='record the Sampi-Input PipeWire/PulseAudio app output instead of the mic')
     parser.add_argument('--output', type=device)
     parser.add_argument('--rate', type=int, default=None)
     import audio_settings as settings
@@ -114,6 +116,9 @@ def main():
         preferences.apply(args)
     except ValueError as exc:
         parser.error(f'{exc}. Use sampi-config to repair saved defaults.')
+    if args.virtual_input and (args.demo or args.play_only or args.input is not None
+                               or args.latency or args.optimize):
+        parser.error('--virtual-input requires recording mode without a mic device or audio probe')
     if args.midi_config:
         import mido
         try:
@@ -175,7 +180,7 @@ def main():
     if min(args.rate, args.block, args.seconds) <= 0:
         parser.error('Rate, block and seconds must be positive')
     profile = settings.read('audio','auto')
-    if not args.demo and not args.play_only:
+    if not args.demo and not args.play_only and not args.virtual_input:
         args.input = hardware.select(sd,'input',args.input,profile)
     args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
     if args.optimize:
@@ -251,15 +256,21 @@ def main():
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
         stopping = False
-        if args.autosave and args.headless:
+        if (args.autosave and args.headless) or args.virtual_input:
             import signal
 
             def request_stop(signum, frame):
                 nonlocal stopping
+                if args.virtual_input:
+                    raise KeyboardInterrupt
                 stopping = True
 
-            previous_handler = signal.signal(signal.SIGTERM, request_stop)
-            stack.callback(signal.signal, signal.SIGTERM, previous_handler)
+            signals = [signal.SIGTERM]
+            if args.virtual_input and hasattr(signal, 'SIGHUP'):
+                signals.append(signal.SIGHUP)
+            for sig in signals:
+                previous_handler = signal.signal(sig, request_stop)
+                stack.callback(signal.signal, sig, previous_handler)
         if args.autosave:
             import storage
             stack.enter_context(storage.Autosave(sampler, args.rate, args.project))
@@ -270,12 +281,21 @@ def main():
         output = stack.enter_context(sd.RawOutputStream(device=args.output,
             channels=args.out_channels, callback=render, **options))
         mic = None
-        if not args.demo and not args.play_only:
+        virtual = None
+        if args.virtual_input:
+            from virtual_input import VirtualInput
+            try:
+                virtual = stack.enter_context(VirtualInput(sampler, args.rate, args.block))
+            except (RuntimeError, OSError) as exc:
+                parser.error(f'Virtual input failed: {exc}')
+            print('Route an application to Sampi-Input (sampi_input).', flush=True)
+        elif not args.demo and not args.play_only:
             mic = stack.enter_context(sd.RawInputStream(device=args.input,
                 channels=args.in_channels, callback=capture, **options))
 
         def active():
-            return output.active and (mic is None or mic.active)
+            return (output.active and (mic is None or mic.active)
+                    and (virtual is None or virtual.active))
         if args.gpio:
             from gpiozero import Button
             rec, play = [stack.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
@@ -298,12 +318,14 @@ def main():
             stack.enter_context(mido.open_input(name, callback=sampler.midi if args.bank else midi))
             print('MIDI', name)
         print('Ready. Reported input/output latency (ms)',
-              round(mic.latency * 1000, 1) if mic is not None else 'off', round(output.latency * 1000, 1), flush=True)
+              round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1), flush=True)
         if args.tui:
             glitches.attach(sd, mic, output)
+            if virtual:
+                glitches.names[0] = virtual.virtual_name
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,
-                       name, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad)
+                       name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad)
         if args.gui:
             from desktop import run
             return run(sampler, args.rate, active, glitches, args.project)

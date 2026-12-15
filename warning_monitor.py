@@ -91,7 +91,8 @@ class WarningMonitor:
             stream = self.streams[i]
             stat = self.stats[i]
             if stream is None:
-                lines.append(f'{label:<10} off')
+                state = 'off' if self.names[i] == 'off' else 'app audio (PortAudio stats unavailable)'
+                lines.append(f'{label:<10} {state}')
             else:
                 lines.append(f'{label:<10} {stat.total:8} {stat.recent(now):6}   '
                              f'{self.loads[i]:5.0%} / {self.peaks[i]:4.0%}    {stream.latency*1000:6.1f} ms')

@@ -13,7 +13,7 @@ while [ "$#" -gt 0 ]; do
     shift 2
 done
 sudo apt-get update
-sudo apt-get install -y git python3-venv python3-gpiozero python3-rtmidi python3-evdev python3-numpy libportaudio2 alsa-utils
+sudo apt-get install -y git python3-venv python3-gpiozero python3-rtmidi python3-evdev python3-numpy libportaudio2 alsa-utils pulseaudio-utils
 if [ "$ble" != off ]; then
     sudo apt-get install -y bluez
     sudo systemctl enable --now bluetooth.service
