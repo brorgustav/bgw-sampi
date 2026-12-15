@@ -470,7 +470,12 @@ override profile detection. USB MIDI needs no change to the audio profile.
   with `systemctl --user restart sampi.service`. Remove any explicit `--no-lcd`
   from `sampi.env` if you want the service to follow the saved setting.
   Use `sampi --no-lcd` to skip the display for one session. The driver expects
-  a 16×2 display at 0x21 on bus 1.
+  a 16×2 display with an MCP23008 at 0x21 on bus 1.
+  To check both rows, close Sampi and run `sampi-lcd-test` or select
+  **Tools and startup → Test CrowPi2 LCD**. It writes **SAMPI LCD TEST**,
+  then shows **Line 2: LOW** and **Line 2: HIGH** for five seconds each.
+  These labels refer to the backlight pin. Check for readable characters,
+  since a successful I²C write alone cannot confirm them.
 
 ### Optional Bluetooth MIDI on Raspberry Pi OS (experimental)
 

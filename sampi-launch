@@ -3,6 +3,7 @@ set -eu
 root=$(dirname "$(readlink -f "$0")")
 case "${0##*/}" in
     sampi) exec "$root/.venv/bin/python" "$root/sampler.py" --tui "$@" ;;
+    sampi-lcd-test) exec "$root/.venv/bin/python" "$root/lcd_test.py" "$@" ;;
     sampi-config) exec "$root/.venv/bin/python" "$root/sampi_config.py" "$@" ;;
     sampi-ble) exec "$root/.venv/bin/python" "$root/ble_midi.py" "$@" ;;
     sampi-volume|sampi-audio) exec "$root/.venv/bin/python" "$root/audio_settings.py" "${0##*/}" "$@" ;;

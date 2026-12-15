@@ -169,10 +169,15 @@ def estimate(recorded,pulse,offset,rate):
     return peak*1000/rate
 
 
+def crowpi_lcd():
+    from RPLCD.i2c import CharLCD
+    return CharLCD('MCP23008', 0x21, port=1, cols=16, rows=2,
+                   auto_linebreaks=False, backlight_enabled=True)
+
+
 class LCD:
     def __init__(self, bank, gain):
-        from RPLCD.i2c import CharLCD
-        self.screen = CharLCD('PCF8574',0x21,port=1,cols=16,rows=2,auto_linebreaks=False)
+        self.screen = crowpi_lcd()
         self.bank, self.gain = bank, gain
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.refresh,daemon=True)

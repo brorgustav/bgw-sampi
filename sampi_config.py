@@ -24,6 +24,7 @@ TOOLS = {
     'Measure latency (plays a short pulse)': ('sampler.py', '--latency'),
     'Optimize buffer (saves best result)': ('sampler.py', '--optimize'),
     'Check for Sampi updates': ('bash', 'sampi-update', '--check'),
+    'Test CrowPi2 LCD (close sampler first)': ('lcd_test.py',),
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
