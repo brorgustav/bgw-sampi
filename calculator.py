@@ -1,5 +1,6 @@
 """Calculator controller layout and optional Linux keypad input."""
 from collections import deque
+import errno
 from pathlib import Path
 import re
 import time
@@ -39,8 +40,10 @@ def devices():
 
 
 class LocalPad:
-    """Only open an explicitly selected input. Never grab the keyboard."""
-    def __init__(self, path):
+    """Optional exclusive access is restricted to the selected stable USB path."""
+    def __init__(self, path, exclusive=False):
+        self.exclusive = exclusive
+        self.grabbed = False
         self.path = path
         self.device = None
         self.retry = 0
@@ -50,9 +53,28 @@ class LocalPad:
 
     def close(self):
         if self.device is not None:
+            if self.grabbed:
+                try:
+                    self.device.ungrab()
+                except OSError:
+                    pass  # Unplugged while open.
+                self.grabbed = False
             self.device.close()
             self.device = None
         self.pending.clear()
+
+    def discard(self):
+        """Ignore menu-time presses while retaining the exclusive descriptor."""
+        self.pending.clear()
+        if self.device is not None:
+            try:
+                while True:
+                    if not list(self.device.read()):
+                        break
+            except BlockingIOError:
+                pass
+            except OSError:
+                self.close()
 
     def poll(self):
         if self.pending:
@@ -64,10 +86,15 @@ class LocalPad:
                 import evdev
                 if not valid_device(self.path):
                     raise ValueError('Invalid keypad path')
+                if self.exclusive and not self.path.startswith('/dev/input/by-id/usb-'):
+                    raise ValueError('Choose a USB keypad by ID')
                 self.keys = {getattr(evdev.ecodes, code): key for key, code in KEYS.items()}
                 self.keys.update({getattr(evdev.ecodes, f'KEY_F{n}'): n for n in range(1, 13)})
                 self.device = evdev.InputDevice(self.path)
-                self.status = 'Pi keypad'
+                if self.exclusive:
+                    self.device.grab()
+                    self.grabbed = True
+                self.status = 'USB isolated' if self.grabbed else 'Pi keypad'
             for event in self.device.read():
                 if event.type == 1 and event.value == 1 and event.code in self.keys:
                     self.pending.append(self.keys[event.code])
@@ -76,7 +103,11 @@ class LocalPad:
         except (OSError, ImportError, ValueError) as error:
             self.close()
             self.retry = time.monotonic() + 2
-            if isinstance(error, PermissionError):
+            if isinstance(error, OSError) and error.errno == errno.EBUSY:
+                self.status = 'USB busy, not isolated'
+            elif isinstance(error, ValueError):
+                self.status = str(error)
+            elif isinstance(error, PermissionError):
                 self.status = 'Keypad access denied'
             elif isinstance(error, ImportError):
                 self.status = 'Install python3-evdev'

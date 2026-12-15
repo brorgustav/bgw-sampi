@@ -108,6 +108,40 @@ class Calculator(unittest.TestCase):
             with self.assertRaises(ValueError):
                 preferences.validate(dict(saved, keypad_device='/etc/passwd'))
 
+    def test_isolation(self):
+        path = '/dev/input/by-id/usb-Pad-event-kbd'
+        pad = calculator.LocalPad(path, exclusive=True)
+        evdev = MagicMock()
+        device = evdev.InputDevice.return_value
+        device.read.side_effect = [BlockingIOError(), [], OSError('gone'), []]
+        with patch.dict('sys.modules', evdev=evdev):
+            pad.poll()
+            evdev.InputDevice.assert_called_once_with(path)
+            device.grab.assert_called_once()
+            self.assertEqual(pad.status, 'USB isolated')
+            pad.discard()
+            device.ungrab.assert_not_called()
+            pad.poll()
+            device.ungrab.assert_called_once()
+            pad.retry = 0
+            pad.poll()
+            self.assertEqual(device.grab.call_count, 2)
+            pad.close()
+            self.assertEqual(device.ungrab.call_count, 2)
+        self.controls.press('j')
+        self.controls.press('3', physical=False)
+        self.assertEqual(self.controls.selected, 0)
+        self.controls.press('3')
+        self.assertEqual(self.controls.selected, 2)
+
+    def test_isolation_requires_stable_path(self):
+        with patch.dict('sys.modules', evdev=MagicMock()) as modules:
+            pad = calculator.LocalPad('/dev/input/event5', exclusive=True)
+            pad.poll()
+            modules['evdev'].InputDevice.assert_not_called()
+        with self.assertRaises(ValueError):
+            preferences.validate(dict(preferences.defaults(), exclusive_numpad=True))
+
     def test_pi_pad_hotplug(self):
         evdev = MagicMock()
         codes = list(calculator.KEYS.values()) + [f'KEY_F{n}' for n in range(1,13)]

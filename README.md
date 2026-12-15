@@ -305,9 +305,15 @@ accessible stop key. Esc always stops playback on the grid.
   `sampi --numpad /dev/input/by-id/…-event-kbd`. This enables calculator
   mode and retries the selected path after unplugging. Only keypad and
   function key presses are mapped. Other keys and repeats are ignored.
-  The device remains available to other applications. Use a dedicated pad.
-  Leave this option blank if the same keypad already types in your terminal
-  to avoid double triggers.
+  To block typing and double triggers, select the dedicated USB numpad by ID
+  and turn on **Isolate USB keypad** in **Calculator controls**. Save with S
+  and relaunch. Check for **USB isolated** on the grid. This grabs every key
+  from that one input interface while calculator mode is active, including
+  during menus. A separate keyboard and SSH remain available. Never choose
+  your main keyboard. J on the grid releases the keypad, as does exiting.
+  With isolation off, the keypad remains shared with other applications.
+  Isolation requires a Pi-connected USB keypad. It cannot separate keys
+  typed into the same SSH terminal on another computer.
 
 These controls operate in the interactive grid, outside text prompts and
 menus. They do not require a MIDI interface or affect the headless service.

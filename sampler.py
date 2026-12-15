@@ -106,6 +106,8 @@ def main():
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--calculator', action=argparse.BooleanOptionalAction,
                         help='enable mapped numpad controls in the terminal grid')
+    parser.add_argument('--exclusive-numpad', action=argparse.BooleanOptionalAction,
+                        help='isolate only the selected Pi USB keypad while calculator mode is on')
     parser.add_argument('--numpad', metavar='DEVICE', help='use a local Pi keypad from an SSH session')
     parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
     parser.add_argument('--line', action='store_true', help='use the original line prompt')
@@ -352,7 +354,7 @@ def main():
                 glitches.names[0] = virtual.virtual_name
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,
-                       name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad)
+                       name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad, exclusive=args.exclusive_numpad)
         if args.gui:
             from desktop import run
             return run(sampler, args.rate, active, glitches, args.project)

@@ -91,7 +91,7 @@ class Controls:
         elif action in calculator.COMMANDS:
             return self.command(calculator.COMMANDS[action])
 
-    def press(self, key):
+    def press(self, key, *, physical=True):
         if self.mode == 'live':
             if key in ('v', 'V', 'q', 'Q', chr(27)):
                 self.mode = ''
@@ -135,7 +135,7 @@ class Controls:
             self.mode = ''
             self.say('Calculator ' + ('on' if self.calculator else 'off'))
             return
-        if self.calculator:
+        if self.calculator and physical:
             mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
             if mapped in self.keymap:
                 return self.pad(mapped)
@@ -512,10 +512,10 @@ def _configure(win, action, bank, controls, editor=None):
 
 
 def run(bank, rate, active, glitches, project, gain, midi, *,
-        calculator_mode=False, keymap=None, device='', virtual=None):
+        calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False):
     controls = Controls(bank, gain, calculator_mode, keymap)
     controls.virtual = virtual
-    local = calculator.LocalPad(device) if device else None
+    local = calculator.LocalPad(device, exclusive) if device else None
     bank.project = project
 
     def session(win):
@@ -550,13 +550,15 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     controls.pad_status = local.status
                     if isinstance(key, int):
                         key = curses.KEY_F1 + key - 1
+                from_pad = key is not None
                 if key is None:
-                    key = terminal_key(win, controls.calculator)
+                    key = terminal_key(win, controls.calculator and not exclusive)
                 if key is None:
                     continue
                 next_draw = 0
-                action = controls.press(key)
-                if local and (not controls.calculator or action in ('audio','midi','sample','effects','banks','routes')):
+                action = controls.press(key, physical=from_pad or not exclusive)
+                menu = action in ('audio','midi','sample','effects','banks','routes')
+                if local and (not controls.calculator or (menu and not exclusive)):
                     local.close()
                 if action == 'routes':
                     import virtual_input
@@ -599,6 +601,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         return
                 elif action == 'save' and not pending:
                     pending = worker.submit(storage.save, bank, rate, bank.project)
+                if local and exclusive and menu:
+                    local.discard()
             raise RuntimeError('Audio stream stopped')
 
     try:

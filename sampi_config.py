@@ -31,7 +31,8 @@ TOOLS = {
 }
 HINTS = {
     'calculator': 'J toggles this mode in the sampler grid.',
-    'keypad_device': 'Leave blank for terminal keys. Choose a Pi keypad for SSH.',
+    'keypad_device': 'Choose the dedicated Pi USB pad. Blank uses terminal keys.',
+    'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'Saved devices below override automatic routing.',
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
     'input': 'Enter selects hardware. D clears the override.',
