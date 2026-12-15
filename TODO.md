@@ -1,0 +1,137 @@
+# Sampi wishlist
+
+Original feature numbers. Selection indicates priority, not verification.
+
+## Selected (24)
+
+- 01 · Per-sample volume
+- 02 · Automatic normalization
+- 03 · Delete individual samples
+- 08 · Automatic saving and restoration
+- 10 · Adjustable microphone gain
+- 16 · Chromatic pitch playback
+- 17 · Reverse playback
+- 23 · Tap tempo
+- 52 · Configurable MIDI mappings
+- 55 · BLE MIDI automatic reconnection
+- 56 · Alternative BLE gatttool bridge
+- 57 · Pi model-specific BLE configuration
+- 58 · Multiple simultaneous MIDI controllers
+- 65 · BLE MIDI peripheral advertising
+- 71 · Bluetooth and USB connection indicators
+- 75 · Audio device selection menu
+- 80 · MIDI configuration screen
+- 81 · Automatic Pi model detection
+- 82 · Automatic audio device detection
+- 85 · CrowPi2 LCD
+- 92 · I2S DAC configuration
+- 93 · USB audio profiles
+- 96 · Audio latency measurement
+- 97 · Automatic buffer optimization
+
+## Backlog (104)
+
+- 04 · Clear entire bank
+- 05 · Rename samples
+- 06 · Copy and move samples between slots
+- 07 · Multiple sample banks
+- 09 · WAV import and export
+- 11 · Adjustable silence trimming
+- 12 · Adjustable pre-record buffer
+- 13 · Sound-activated recording
+- 14 · Multiple undo levels
+- 15 · Manual start and end editing
+- 18 · One-shot, gate and loop modes
+- 19 · Choke groups
+- 20 · Attack and release envelopes
+- 21 · Recording overdubs
+- 22 · Metronome
+- 24 · BPM adjustment
+- 25 · Quantized recording
+- 26 · Time stretching without pitch change
+- 27 · Stereo panning per sample
+- 28 · Velocity-sensitive playback
+- 29 · Adjustable polyphony
+- 30 · Sample slicing
+- 31 · Reverb
+- 32 · Delay and echo
+- 33 · Low-pass and high-pass filters
+- 34 · Distortion and saturation
+- 35 · Bitcrusher and lo-fi effects
+- 36 · Compressor and limiter
+- 37 · Equalizer
+- 38 · Per-sample effects
+- 39 · Master effects
+- 40 · Live input monitoring
+- 41 · 16-step sequencer
+- 42 · Multiple patterns
+- 43 · Pattern chaining
+- 44 · Swing adjustment
+- 45 · Live performance recording
+- 46 · Export performance as WAV
+- 47 · Adjustable loop start and end
+- 48 · Loop crossfading
+- 49 · Mute and solo individual pads
+- 50 · Count-in
+- 51 · MIDI learn
+- 53 · External MIDI clock sync
+- 54 · MIDI clock output
+- 59 · Configurable MIDI channels
+- 60 · MIDI program changes for switching banks
+- 61 · Sustain pedal configuration
+- 62 · MIDI activity monitor
+- 63 · USB MIDI hot-plugging
+- 64 · Bluetooth adapter selection
+- 66 · Redesigned color TUI
+- 67 · Waveform preview
+- 68 · Input and output level meters
+- 69 · Sample names and durations
+- 70 · CPU and RAM display
+- 72 · Settings menu
+- 73 · Keyboard shortcut help
+- 74 · Configurable keyboard shortcuts
+- 76 · Bank browser
+- 77 · Sample editing screen
+- 78 · Startup splash
+- 79 · Compact displays
+- 83 · CrowPi2 button matrix
+- 84 · CrowPi2 RGB matrix
+- 86 · Pirate Audio HAT
+- 87 · Generic GPIO buttons
+- 88 · Rotary encoder
+- 89 · OLED
+- 90 · External LEDs
+- 91 · Footswitch
+- 94 · Safe shutdown button
+- 95 · Battery and power monitoring
+- 98 · Zero 2 W optimization
+- 99 · Real-time scheduling
+- 100 · C++ engine
+- 101 · Dropout detection
+- 102 · Audio device reconnection
+- 103 · Crash recovery
+- 104 · Power loss recovery
+- 105 · Memory-efficient storage
+- 106 · Faster startup
+- 107 · Hardware diagnostics
+- 108 · Interactive sampi-config
+- 109 · One-line installation
+- 110 · Flashable Sampi OS
+- 111 · Hardware-specific installation
+- 112 · Version numbering
+- 113 · Changelog
+- 114 · GitHub releases
+- 115 · Update rollback
+- 116 · Backup and restore
+- 117 · Uninstall
+- 118 · Factory reset
+- 119 · Automated GitHub testing
+- 120 · Stable and experimental channels
+- 121 · Browser controls
+- 122 · Mobile interface
+- 123 · Wireless sample transfer
+- 124 · Wi-Fi hotspot
+- 125 · OSC
+- 126 · Remote configuration
+- 127 · Network MIDI
+- 128 · Remote audio preview

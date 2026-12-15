@@ -178,12 +178,32 @@ Bluetooth settings alone. Do not combine this with a SamplerBox bridge that
 disables BlueZ MIDI. Check `systemctl cat bluetooth.service` for `--noplugin=midi`.
 If the adapter is powered off, use `bluetoothctl power on` before scanning.
 
-Put your controller into pairing mode. Use its address from the scan below.
-Skip pairing if it is already paired. For interactive prompts, use
-`bluetoothctl` with `agent on`, `default-agent`, `scan on` and `pair ADDRESS`.
+#### Choose a controller without typing its address
+
+Turn on the controller, put it in pairing mode if needed, then run
+`sampi-ble` or `sampi-ble scan` in an interactive terminal. After eight seconds
+the picker opens. It checks the BLE MIDI service UUID and shows MIDI matches
+first. Known devices may still be listed from the BlueZ cache.
+
+| Key | Action |
+|---|---|
+| Up / Down or type a number | Select a controller |
+| Enter | Connect to the selection |
+| P | Pair a new controller after confirmation. BlueZ may also trust and connect it. Already paired devices reconnect without pairing again. |
+| D | Disconnect the selection |
+| A | Switch between MIDI matches and all devices. A question mark means MIDI is unconfirmed. |
+| R | Rescan |
+| Q or Esc | Cancel |
+
+Check the displayed address before pairing. The picker exits after confirming
+the Bluetooth connection. Run `sampi --list` to verify that an actual MIDI port
+appears. If the device needs an interactive pairing agent, use `bluetoothctl`
+with `agent on`, `default-agent`, `scan on` and `pair ADDRESS` for first setup.
+
+Direct commands still work for scripts. Piping `sampi-ble scan` prints a list
+without selecting or connecting a device.
 
 ```bash
-sampi-ble pair AA:BB:CC:DD:EE:FF
 sampi-ble connect AA:BB:CC:DD:EE:FF
 sampi --list
 ```

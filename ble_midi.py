@@ -69,7 +69,7 @@ class Inputs:
 
 def main():
     parser = argparse.ArgumentParser(prog='sampi-ble')
-    parser.add_argument('action', choices=['status','scan','pair','connect','disconnect'])
+    parser.add_argument('action', nargs='?', default='scan', choices=['status','scan','pair','connect','disconnect'])
     parser.add_argument('address', nargs='?')
     args = parser.parse_args()
     try:
@@ -81,11 +81,16 @@ def main():
             subprocess.run(['bluetoothctl','show'], check=True)
             subprocess.run(['aconnect','-i'], check=True)
         elif args.action == 'scan':
-            subprocess.run(['bluetoothctl','--timeout','15','scan','on'], check=True)
+            import ble_picker
+            ble_picker.run()
         else:
             if not re.fullmatch(r'(?:[\da-fA-F]{2}:){5}[\da-fA-F]{2}', args.address or ''):
                 parser.error('Supply a Bluetooth address from sampi-ble scan')
             subprocess.run(['bluetoothctl',args.action,args.address], check=True)
+    except KeyboardInterrupt:
+        return
+    except (RuntimeError, subprocess.TimeoutExpired) as error:
+        parser.error(str(error))
     except FileNotFoundError:
         parser.error('Install with bash setup-pi.sh --ble native')
     except subprocess.CalledProcessError:
