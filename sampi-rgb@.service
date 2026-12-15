@@ -1,0 +1,14 @@
+[Unit]
+Description=Sampi CrowPi2 LED writer
+After=sampi-rgb.socket
+
+[Service]
+ExecStart=/opt/sampi-rgb/venv/bin/python -I /opt/sampi-rgb/rgb_driver.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX

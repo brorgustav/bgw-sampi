@@ -22,12 +22,13 @@ def validate(mapping):
 
 def load():
     mapping = json.loads(settings.read('midi.json', json.dumps(DEFAULTS)))
-    if isinstance(mapping, dict) and mapping.keys() == BASE.keys():
+    if isinstance(mapping, dict) and BASE.keys() <= mapping.keys() <= DEFAULTS.keys():
         # Keep custom pedals and reserve the other controls' defaults.
-        used = [mapping['pedal'], mapping['sync']]
+        used = [mapping[k] for k in CC_KEYS if k in mapping]
         spare = (n for n in range(102, 120) if n not in used)
         for key, spec in CONTROLS.items():
-            mapping[key] = next(spare) if spec.cc in used else spec.cc
+            if key not in mapping:
+                mapping[key] = next(spare) if spec.cc in used else spec.cc
     return validate(mapping)
 
 

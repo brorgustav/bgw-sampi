@@ -100,6 +100,18 @@ class Config(unittest.TestCase):
         self.assertIsNone(path)
         self.assertEqual(inputs.ble, 'keys')
 
+    def test_rgb_preferences(self):
+        self.save(rgb=True, rgb_rotation=90, rgb_zigzag=True, rgb_mode='meter', rgb_brightness=8)
+        with patch('rgb_matrix.Matrix') as matrix:
+            bank = self.launch('--no-midi')[0]
+            matrix.assert_called_once_with(bank, 90, True)
+            self.assertEqual((bank.rgb_mode, bank.rgb_brightness), (1, 8))
+            matrix.reset_mock()
+            self.launch('--no-midi', '--no-rgb')
+            matrix.assert_not_called()
+        with self.assertRaises(ValueError):
+            self.save(gpio='12,17')
+
     def test_saved_lcd_and_override(self):
         self.save(lcd=True)
         with patch('hardware.LCD') as lcd:

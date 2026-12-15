@@ -79,6 +79,12 @@ def main():
     parser.add_argument('--midi-config', action='store_true', help='configure MIDI note ranges and CCs')
     parser.add_argument('--optimize', action='store_true', help='test silent streams and remember the fastest stable block')
     parser.add_argument('--latency', action='store_true', help='play a quiet pulse and measure the acoustic return')
+    from rgb_matrix import MODES
+    parser.add_argument('--rgb', action=argparse.BooleanOptionalAction, help='CrowPi2 RGB matrix')
+    parser.add_argument('--rgb-mode', choices=MODES)
+    parser.add_argument('--rgb-brightness', type=int, choices=range(21))
+    parser.add_argument('--rgb-rotation', type=int, choices=(0, 90, 180, 270))
+    parser.add_argument('--rgb-zigzag', action=argparse.BooleanOptionalAction)
     parser.add_argument('--lcd', action=argparse.BooleanOptionalAction, help='CrowPi2 16x2 LCD')
     parser.add_argument('--normalize', action=argparse.BooleanOptionalAction)
     parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
@@ -119,6 +125,8 @@ def main():
         preferences.apply(args)
     except ValueError as exc:
         parser.error(f'{exc}. Use sampi-config to repair saved defaults.')
+    if args.rgb and args.gpio and 12 in args.gpio:
+        parser.error('GPIO 12 is reserved for the RGB matrix')
     if args.virtual_input and (args.demo or args.play_only or args.input is not None
                                or args.latency or args.optimize):
         parser.error('--virtual-input requires recording mode without a mic device or audio probe')
@@ -166,7 +174,7 @@ def main():
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -289,6 +297,12 @@ def main():
                 parser.error(f'LCD driver missing ({exc}). Run bash setup-pi.sh or use --no-lcd.')
             except OSError as exc:
                 parser.error(f'CrowPi2 LCD on I2C bus 1 at 0x21: {exc}. Check I2C or use --no-lcd.')
+        if args.rgb:
+            from rgb_matrix import Matrix
+            sampler.rgb_mode = MODES.index(args.rgb_mode)
+            sampler.rgb_brightness = args.rgb_brightness
+            sampler.rgb_status = 'starting'
+            stack.enter_context(Matrix(sampler, args.rgb_rotation, args.rgb_zigzag))
         gain.start()
         stack.callback(gain.done.set)
         output = stack.enter_context(sd.RawOutputStream(device=args.output,

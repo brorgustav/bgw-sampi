@@ -7,6 +7,7 @@ import re
 import audio_settings as settings
 import midi_settings
 import calculator
+from rgb_matrix import MODES
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,11 @@ SECTIONS = {
            for k, action in calculator.DEFAULTS.items()},
     },
     'Pi hardware': {
+        'rgb': Field('CrowPi2 RGB matrix', False),
+        'rgb_mode': Field('RGB mode', 'pads', MODES),
+        'rgb_brightness': number('RGB brightness', 20, 0, 20),
+        'rgb_rotation': Field('RGB rotation', 0, (0, 90, 180, 270)),
+        'rgb_zigzag': Field('RGB zigzag wiring', False),
         'lcd': Field('CrowPi2 LCD', False),
         'gpio': Field('BCM record,play pins', ''),
     },
@@ -129,6 +135,8 @@ def validate(values):
         if not re.fullmatch(r'\d{1,2},\s*\d{1,2}', values['gpio']):
             raise ValueError('Enter two free BCM pins separated by a comma')
         pins = list(map(int, values['gpio'].split(',')))
+        if values['rgb'] and 12 in pins:
+            raise ValueError('GPIO 12 is reserved for the RGB matrix')
         if max(pins) > 27 or pins[0] == pins[1]:
             raise ValueError('Choose two different BCM pins from 0 to 27')
 
@@ -160,6 +168,11 @@ def apply(args):
               'normalize', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
+    if args.rgb is None:
+        args.rgb = v['rgb']
+    for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
+        if getattr(args, k) is None:
+            setattr(args, k, v[k])
     if args.virtual_input is None:
         args.virtual_input = (v['virtual_input'] and args.input is None and not
                               (args.demo or args.play_only or args.optimize or args.latency))

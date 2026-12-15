@@ -48,6 +48,9 @@ class Bank:
         self.storage_lock = threading.Lock()
         self.levels = [100]*16
         self.voice_mix = np.zeros(block, dtype=np.float32)
+        self.rgb_mode = 0
+        self.rgb_brightness = 20
+        self.rgb_status = 'off'
         self.input_gain = 100
         self.autosave = False
         self.normalize = False

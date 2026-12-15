@@ -104,7 +104,7 @@ with edits pending. **S** saves all pending edits. **Q** exits from the main men
 | Controllers and Bluetooth | MIDI input mode, named port, USB and BLE filters, reconnect address |
 | MIDI assignments | Play and loop ranges, pedal and sync CCs, chromatic root |
 | Calculator controls | Enable numpad mode, choose a Pi keypad for SSH and map each key |
-| Pi hardware | CrowPi2 LCD and GPIO record/play buttons |
+| Pi hardware | CrowPi2 RGB matrix, LCD and GPIO record/play buttons |
 | Tools and startup | Launch the sampler, list devices, pair Bluetooth, run latency and buffer checks, inspect updates or manage the user service |
 
 Use **Tools and startup → Open sampler** for settings stored with a bank.
@@ -477,6 +477,46 @@ override profile detection. USB MIDI needs no change to the audio profile.
   These labels refer to the backlight pin. Check for readable characters,
   since a successful I²C write alone cannot confirm them.
 
+### CrowPi2 RGB matrix
+
+Close the sampler and any standalone LED test first. The onboard 8×8 matrix
+uses BCM GPIO 12, PWM channel 0 and DMA 10. Use the same HDMI or USB audio
+setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
+
+1. In `sampi-config` open **Tools and startup → Install RGB matrix helper (sudo)**.
+   Alternatively run `bash install-rgb.sh` in the project directory as your
+   regular Pi user. This one-time step installs the GPIO driver in a separate
+   root-owned environment under `/opt/sampi-rgb` and enables a systemd socket.
+   Only the installing user can send frames to this socket. The privileged
+   writer starts on demand and clears the display on disconnect. Run Sampi
+   itself as your normal user.
+2. Run `sampi-rgb-test`. A green square should move from the top left across
+   each row of four pads. If rows alternate directions, enable **RGB zigzag
+   wiring**. Adjust **RGB rotation** in 90° steps. Save and repeat the test.
+3. In **Pi hardware** enable **CrowPi2 RGB matrix**, select **pads**, and
+   press **S**. The LCD has its own switch and can stay off. Start `sampi`
+   or restart the headless service after saving recordings.
+
+Each 2×2 square represents one sample. Empty slots are dark, loaded slots blue,
+playing slots green, loops purple and queued loops cyan. Yellow means armed
+and red means recording. A pulsing white corner marks the selected slot.
+The TUI follows arrows, function keys and calculator page changes. Headless
+mode uses the bank selection.
+
+Press **V** to adjust the mode and brightness live with arrows or MIDI Learn.
+CC 27 selects pads (0–21), input meter (22–63), recording progress (64–105),
+or beat (106–127). Progress returns to pads between takes. Beat follows the
+sync cycle or uses the set tempo when there is no cycle. CC 28 adjusts
+brightness from 0 to 20, capped at the standalone test brightness (20/255).
+These are the default CCs. Existing custom assignments take priority.
+
+Try `sampi --rgb --rgb-mode meter --rgb-brightness 10` or skip the matrix
+for one session with `sampi --no-rgb`. If V shows **offline**, audio keeps
+running and Sampi retries. Check `systemctl status sampi-rgb.socket` and
+`sudo journalctl -u 'sampi-rgb@*' -n 25 --no-pager`. To stop automatic
+activation, turn off the setting, close Sampi and run
+`sudo systemctl disable --now sampi-rgb.socket`.
+
 ### Optional Bluetooth MIDI on Raspberry Pi OS (experimental)
 
 Sampi receives notes from a BLE controller through a native BlueZ ALSA
@@ -611,6 +651,8 @@ warning monitor V still exports a report.
 | Pre-roll | 14 | 0–127 maps to 0–250 ms |
 | Sound trigger | 15 | 0 off, 1–127 maps to −90 through −1 dBFS |
 | Normalize new takes | 24 | 0–63 off, 64–127 on |
+| RGB display mode | 27 | Pads, meter, progress, beat |
+| RGB brightness | 28 | 0–127 maps to 0–20 |
 | Tempo | 26 | 0 free, 1–127 maps to 30–300 BPM |
 
 Stop loops before changing tempo. Setting a BPM enables sync. Free tempo lets

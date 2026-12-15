@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Optional Pi-only setup. Keep the hardware writer separate from the user checkout.
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ $EUID == 0 ]]; then
+    echo 'Run as your regular Pi user. The installer calls sudo when needed.' >&2
+    exit 1
+fi
+if ! grep -aq 'Raspberry Pi' /proc/device-tree/model; then
+    echo 'This installer requires a Raspberry Pi.' >&2
+    exit 1
+fi
+if grep -aq 'Raspberry Pi 5' /proc/device-tree/model; then
+    echo 'This GPIO 12 PWM driver does not support Pi 5.' >&2
+    exit 1
+fi
+dir=/opt/sampi-rgb
+sudo apt-get update
+sudo apt-get install -y python3-venv python3-dev build-essential swig
+sudo install -d -o root -g root -m 755 "$dir"
+sudo /usr/bin/python3 -I -m venv "$dir/venv"
+sudo "$dir/venv/bin/python" -I -m pip install --isolated 'rpi-ws281x==5.0.0'
+sudo "$dir/venv/bin/python" -I -c 'from rpi_ws281x import PixelStrip'
+sudo install -m 644 rgb_driver.py "$dir/rgb_driver.py"
+sudo install -m 644 sampi-rgb@.service /etc/systemd/system/
+sudo install -m 644 sampi-rgb.socket /etc/systemd/system/
+sudo install -d -m 755 /etc/systemd/system/sampi-rgb.socket.d
+printf '[Socket]\nSocketUser=%s\n' "$(id -u)" | sudo tee /etc/systemd/system/sampi-rgb.socket.d/user.conf >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable sampi-rgb.socket
+sudo systemctl restart sampi-rgb.socket
+echo 'RGB writer installed. Run sampi-rgb-test, then enable RGB in sampi-config.'

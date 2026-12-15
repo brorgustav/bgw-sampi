@@ -1,0 +1,142 @@
+"""User-side CrowPi2 matrix. Only the display thread waits for hardware."""
+import math
+import socket
+import sys
+import threading
+import time
+
+SOCKET = '/run/sampi-rgb.sock'
+MODES = ('pads', 'meter', 'progress', 'beat')
+BLACK, BLUE, GREEN = 0, 0x0040ff, 0x00ff28
+PURPLE, RED, YELLOW, CYAN = 0xb000ff, 0xff0000, 0xffb000, 0x00ffff
+
+
+def layout(rotation, zigzag):
+    indices = []
+    for i in range(64):
+        y, x = divmod(i, 8)
+        for _ in range(rotation // 90):
+            x, y = 7-y, x
+        indices.append(8*y + (7-x if zigzag and y%2 else x))
+    return indices
+
+
+def packet(pixels, order, brightness):
+    frame = bytearray(193)
+    frame[0] = brightness
+    for i, index in enumerate(order):
+        pos = 1 + 3*index
+        frame[pos:pos+3] = pixels[i].to_bytes(3, 'big')
+    return frame
+
+
+def draw(bank, now):
+    with bank.lock:
+        selected = getattr(bank, 'terminal_slot', bank.selected)
+        mode, brightness = bank.rgb_mode, bank.rgb_brightness
+        target, armed = bank.target, bank.armed
+        lengths, pos = bank.lengths[:], bank.positions[:]
+        loops, starts = bank.looping[:], bank.starts[:]
+        voices = {v[0] for v in bank.voices.values()}
+        peak, clock, cycle = bank.peak, bank.clock, bank.cycle
+        rate, tempo, capacity = bank.sample_rate, bank.tempo, bank.audio.shape[1]
+    pixels = [BLACK]*64
+    pulse = int(130 + 100*math.sin(5*now))
+    if mode == 1:
+        bars = max(0, min(8, math.ceil(8 + 20*math.log10(max(1, peak)/32768)/6)))
+        for row in range(bars):
+            color = RED if row == 7 else YELLOW if row >= 5 else GREEN
+            pixels[(7-row)*8:(8-row)*8] = [color]*8
+        if target is not None:
+            pixels[0] = YELLOW if armed else RED
+    elif mode == 2 and target is not None:
+        count = min(64, max(1, math.ceil(64*lengths[target]/capacity)))
+        pixels[:count] = [RED]*count
+        if armed:
+            pixels = [YELLOW if i%9 == 0 else BLACK for i in range(64)]
+    elif mode == 3 and (cycle or tempo):
+        phase = clock % cycle / cycle if cycle else (now * tempo / 60) % 1
+        for y in range(8):
+            pixels[8*y + int(phase*8)] = CYAN if phase < .125 else PURPLE
+    else:
+        for i in range(16):
+            if i == target:
+                color = YELLOW if armed else RED
+            elif loops[i]:
+                color = CYAN if starts[i] is not None and starts[i] > clock else PURPLE
+            elif pos[i] < lengths[i] or i in voices:
+                color = GREEN
+            else:
+                color = BLUE if lengths[i] else BLACK
+            start = (i//4)*16 + 2*(i%4)
+            for offset in (0, 1, 8, 9):
+                pixels[start+offset] = color
+            if i == selected:
+                pixels[start] = pulse * 0x010101
+    return pixels, brightness
+
+
+def connect():
+    sock = socket.socket(socket.AF_UNIX)
+    try:
+        sock.settimeout(3)
+        sock.connect(SOCKET)
+        if sock.recv(1) != b'R':
+            raise OSError('RGB writer failed to start or is busy')
+        return sock
+    except BaseException:
+        sock.close()
+        raise
+
+
+def send(sock, frame):
+    sock.sendall(frame)
+    if sock.recv(1) != b'K':
+        raise OSError('RGB writer disconnected')
+
+
+class Matrix:
+    def __init__(self, bank, rotation, zigzag):
+        self.bank = bank
+        self.order = layout(rotation, zigzag)
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self.refresh, daemon=True, name='Sampi RGB')
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def refresh(self):
+        while not self.done.is_set():
+            try:
+                with connect() as sock:
+                    self.bank.rgb_status = 'connected'
+                    while not self.done.is_set():
+                        pixels, brightness = draw(self.bank, time.monotonic())
+                        send(sock, packet(pixels, self.order, brightness))
+                        self.done.wait(.05)
+            except OSError as exc:
+                if self.bank.rgb_status != 'offline':
+                    print(f'RGB offline: {exc}. Check sampi-rgb-test.', file=sys.stderr)
+                self.bank.rgb_status = 'offline'
+                self.done.wait(3)
+
+    def __exit__(self, *exc):
+        self.done.set()
+        self.thread.join(timeout=3.5)
+
+
+if __name__ == '__main__':
+    import preferences
+    values = preferences.load()
+    order = layout(values['rgb_rotation'], values['rgb_zigzag'])
+    try:
+        with connect() as sock:
+            for index in range(16):
+                print('Slot', index+1, flush=True)
+                pixels = [GREEN if y//2*4+x//2 == index else BLUE
+                          for y in range(8) for x in range(8)]
+                send(sock, packet(pixels, order, values['rgb_brightness'] or 10))
+                time.sleep(.35)
+    except OSError as exc:
+        sys.exit(f'RGB test failed: {exc}. Close Sampi and run bash install-rgb.sh if needed.')

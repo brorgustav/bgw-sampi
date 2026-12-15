@@ -57,6 +57,14 @@ class Controls:
         self.notice = ''
         self.until = 0
 
+    @property
+    def selected(self):
+        return self.bank.terminal_slot
+
+    @selected.setter
+    def selected(self, value):
+        self.bank.terminal_slot = value
+
     def say(self, text):
         self.notice = text
         self.until = time.monotonic() + 2
@@ -292,11 +300,12 @@ def draw(win, controls, rate, glitches, midi, saving):
         for i, (label, cc, value) in enumerate(rows):
             line(i+2, 0, f'{label:15} {value:14} CC {cc}',
                  curses.A_REVERSE if i == controls.live_row else 0)
-        line(9, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
-        line(10, 0, 'Up/down select | Left/right adjust | M on main to learn')
-        line(11, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
+        line(10, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
+        line(11, 0, 'Up/down select | Left/right adjust | M on main to learn')
+        line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
              'Trim and pre-roll apply when the next take starts.')
-        line(12, 0, 'Trigger Off starts an armed recording immediately.')
+        line(13, 0, 'Trigger Off starts an armed recording immediately.')
+        line(1, 0, 'RGB: ' + b.rgb_status + (' | Enable in sampi-config' if b.rgb_status == 'off' else ''))
         line(14, 0, controls.notice if controls.until > now else warning, curses.A_BOLD)
         win.refresh()
         return
@@ -439,7 +448,8 @@ def _configure(win, action, bank, controls, editor=None):
         height,width = win.getmaxyx()
         win.erase()
         lines = [f'Sampi / {action.upper()}','Up/down field | Left/right value | Enter apply | Esc cancel']
-        for k in fields:
+        start = max(0, row - max(1, height-4) + 1)
+        for k in fields[start:start+max(1, height-4)]:
             value = values[k] if values[k] != '' else 'default'
             if editor:
                 if k in ('play', 'loop'):
@@ -451,9 +461,9 @@ def _configure(win, action, bank, controls, editor=None):
         if editor:
             lines.append('L learn | D defaults | MIDI triggers paused in this menu')
         lines.append(warning)
-        for i,line in enumerate(lines[:height-1]):
+        for i,line in enumerate(lines[:height]):
             if width > 1:
-                win.addnstr(i,0,line,width-1,curses.A_REVERSE if i==row+2 else 0)
+                win.addnstr(i,0,line,width-1,curses.A_REVERSE if i==row-start+2 else 0)
         win.refresh()
         code = win.getch()
         key = fields[row]

@@ -24,6 +24,8 @@ TOOLS = {
     'Measure latency (plays a short pulse)': ('sampler.py', '--latency'),
     'Optimize buffer (saves best result)': ('sampler.py', '--optimize'),
     'Check for Sampi updates': ('bash', 'sampi-update', '--check'),
+    'Install RGB matrix helper (sudo)': ('bash', 'install-rgb.sh'),
+    'Test RGB matrix (close sampler first)': ('rgb_matrix.py',),
     'Test CrowPi2 LCD (close sampler first)': ('lcd_test.py',),
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
@@ -45,6 +47,9 @@ HINTS = {
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
+    'rgb': 'Install RGB matrix helper under Tools and startup first. GPIO 12.',
+    'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
+    'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',
     'play_only': 'Requires a saved bank. Microphone stays closed.',

@@ -29,8 +29,9 @@ Original feature numbers. Selection indicates priority, not verification.
 - 96 · Audio latency measurement
 - 97 · Automatic buffer optimization
 
-## Implemented on development (20)
+## Implemented on development (21)
 
+- 84 · CrowPi2 RGB matrix
 - 51 · MIDI learn
 - 63 · USB MIDI hot-plugging
 - 05 · Rename samples
@@ -53,7 +54,7 @@ Original feature numbers. Selection indicates priority, not verification.
 - 13 · Sound-activated recording
 - 24 · BPM adjustment
 
-## Backlog (84)
+## Backlog (83)
 
 - 04 · Clear entire bank
 - 14 · Multiple undo levels
@@ -100,7 +101,6 @@ Original feature numbers. Selection indicates priority, not verification.
 - 78 · Startup splash
 - 79 · Compact displays
 - 83 · CrowPi2 button matrix
-- 84 · CrowPi2 RGB matrix
 - 86 · Pirate Audio HAT
 - 87 · Generic GPIO buttons
 - 88 · Rotary encoder

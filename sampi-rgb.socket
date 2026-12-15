@@ -1,0 +1,12 @@
+[Unit]
+Description=Sampi CrowPi2 local display socket
+
+[Socket]
+ListenStream=/run/sampi-rgb.sock
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

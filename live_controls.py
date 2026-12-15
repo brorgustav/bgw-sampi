@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 import numpy as np
+from rgb_matrix import MODES
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,8 @@ class Control:
         return min(value, self.high)
 
     def format(self, value):
+        if self.label == 'RGB mode':
+            return MODES[value]
         if not value and self.low:
             return 'Free' if self.low > 0 else 'Off'
         if self.high == 1:
@@ -44,6 +47,8 @@ CONTROLS = {
     'preroll_ms': Control('Pre-roll', 14, 0, 250, ' ms'),
     'trigger_db': Control('Trigger', 15, -90, 0, ' dBFS'),
     'normalize': Control('Normalize', 24, 0, 1),
+    'rgb_mode': Control('RGB mode', 27, 0, 3),
+    'rgb_brightness': Control('RGB light', 28, 0, 20),
     'tempo': Control('Tempo', 26, 30, 300, ' BPM'),
 }
 

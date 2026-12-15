@@ -1,0 +1,133 @@
+import curses
+import json
+import socket
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch, MagicMock
+
+from bank import Bank
+import midi_settings
+import rgb_driver
+import rgb_matrix as rgb
+from terminal_ui import Controls
+
+
+class MatrixTest(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(1000, 64, 1000)
+        self.ui = Controls(self.b, SimpleNamespace(level=25))
+
+    def pixels(self):
+        return rgb.draw(self.b, 0)[0]
+
+    def test_pads(self):
+        self.ui.press(curses.KEY_RIGHT)
+        self.assertEqual(self.pixels()[0], 0)
+        self.assertNotEqual(self.pixels()[2], 0)
+        self.b.lengths[4] = self.b.positions[4] = 100
+        for index in (16, 17, 24, 25):
+            self.assertEqual(self.pixels()[index], rgb.BLUE)
+        self.b.play(4)
+        self.assertEqual(self.pixels()[16], rgb.GREEN)
+        self.b.toggle_loop(4)
+        self.assertEqual(self.pixels()[16], rgb.PURPLE)
+        self.b.starts[4] = 200
+        self.assertEqual(self.pixels()[16], rgb.CYAN)
+        self.b.record(15)
+        self.assertEqual(self.pixels()[63], rgb.RED)
+        self.b.armed = True
+        self.assertEqual(self.pixels()[63], rgb.YELLOW)
+
+    def test_layout(self):
+        for rotation in (0,90,180,270):
+            for zigzag in (False,True):
+                self.assertEqual(sorted(rgb.layout(rotation, zigzag)), list(range(64)))
+        self.assertEqual(rgb.layout(0,True)[8], 15)
+        self.assertEqual(rgb.layout(90,False)[0], 7)
+
+    def test_other_modes(self):
+        self.b.rgb_mode = 1
+        self.assertFalse(any(self.pixels()))
+        self.b.peak = 32768
+        self.assertEqual(self.pixels()[0], rgb.RED)
+        self.assertEqual(self.pixels()[63], rgb.GREEN)
+        self.b.rgb_mode = 2
+        self.b.record()
+        self.b.lengths[0] = 500
+        self.assertEqual(self.pixels().count(rgb.RED), 32)
+        self.b.rgb_mode = 3
+        self.b.cycle = 1000
+        self.b.clock = 500
+        self.assertEqual(self.pixels()[4], rgb.PURPLE)
+
+    def test_live_and_migrated_midi(self):
+        old = {k:v for k,v in midi_settings.DEFAULTS.items() if not k.startswith('rgb_')}
+        old['tempo'] = 27
+        with patch('audio_settings.read', return_value=json.dumps(old)):
+            self.b.mapping = midi_settings.load()
+        self.assertEqual(self.b.mapping['tempo'], 27)
+        for key in ('rgb_mode', 'rgb_brightness'):
+            self.b.midi(SimpleNamespace(type='control_change', control=self.b.mapping[key], value=127))
+        self.assertEqual((self.b.rgb_mode, self.b.rgb_brightness), (3,20))
+        self.ui.press('v')
+        for _ in range(6):
+            self.ui.press(curses.KEY_DOWN)
+        self.ui.press(curses.KEY_LEFT)
+        self.assertEqual(self.b.rgb_brightness, 19)
+
+    def test_calculator_pages(self):
+        self.ui.press('j')
+        self.ui.press('3')
+        self.assertNotEqual(self.pixels()[4], 0)
+        self.ui.press('9')
+        self.assertEqual(self.pixels()[4], 0)
+        self.assertNotEqual(self.pixels()[36], 0)
+
+    def test_stream_from_sampler_to_strip(self):
+        client, server = socket.socketpair()
+        strip = MagicMock()
+        sent = threading.Event()
+        strip.show.side_effect = sent.set
+        self.b.lengths[2] = 100
+        self.b.play(2)
+        with server, patch('rgb_matrix.connect', return_value=client):
+            client.settimeout(2)
+            thread = threading.Thread(target=rgb_driver.serve, args=(server, strip), daemon=True)
+            thread.start()
+            self.assertEqual(client.recv(1), b'R')
+            with rgb.Matrix(self.b, 0, False):
+                self.assertTrue(sent.wait(2))
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
+            strip.setPixelColor.assert_any_call(4, rgb.GREEN)
+            self.assertEqual(strip.setPixelColor.call_args.args, (63, 0))
+
+    def test_driver_roundtrip(self):
+        strip = MagicMock()
+        client, server = socket.socketpair()
+        with client, server:
+            client.settimeout(2)
+            thread = threading.Thread(target=rgb_driver.serve, args=(server, strip), daemon=True)
+            thread.start()
+            self.assertEqual(client.recv(1), b'R')
+            frame = rgb.packet(self.pixels(), rgb.layout(0,False), 255)
+            client.sendall(frame[:5])
+            rgb.send(client, frame[5:])
+            strip.setBrightness.assert_called_once_with(20)
+            strip.setPixelColor.assert_any_call(0, self.pixels()[0])
+            client.shutdown(socket.SHUT_WR)
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(strip.show.call_count, 2)
+            self.assertEqual([x.args for x in strip.setPixelColor.call_args_list[-64:]],
+                             [(i,0) for i in range(64)])
+
+    def test_worker_disconnect(self):
+        matrix = rgb.Matrix(self.b, 0, False)
+        with patch('rgb_matrix.connect', side_effect=OSError('unavailable')), patch(
+                'rgb_matrix.sys.stderr'), patch.object(matrix.done, 'wait', side_effect=lambda n: matrix.done.set()):
+            matrix.refresh()
+        self.assertEqual(self.b.rgb_status, 'offline')
+        self.b.record()
+        self.assertTrue(self.b.recording)
