@@ -207,8 +207,9 @@ first. Known devices may still be listed from the BlueZ cache.
 | R | Rescan |
 | Q or Esc | Cancel |
 
-Check the displayed address before pairing. The picker exits after confirming
-the Bluetooth connection. Run `sampi --list` to verify that an actual MIDI port
+Check the displayed address before pairing. The picker closes once BlueZ confirms
+a new pairing, even when the MIDI connection is still pending. If disconnected,
+use Enter in the picker to connect. Run `sampi` to play. Run `sampi --list` to verify that an actual MIDI port
 appears. If the device needs an interactive pairing agent, use `bluetoothctl`
 with `agent on`, `default-agent`, `scan on` and `pair ADDRESS` for first setup.
 

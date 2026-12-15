@@ -52,7 +52,30 @@ class Picker(unittest.TestCase):
     @patch('ble_picker.subprocess.run')
     @patch('ble_picker.ctl')
     def test_confirm_pair(self, ctl, run):
-        ctl.side_effect = ['Paired: no','Paired: yes\nConnected: yes','Connected: yes']
+        ctl.side_effect = ['Paired: no','Pairing successful','Paired: yes\nConnected: yes']
         with patch('builtins.input', return_value='y'):
             self.assertTrue(picker.apply('pair',self.two))
-        self.assertEqual(run.call_args.args[0][-2:], ['pair', self.two.address])
+        ctl.assert_any_call('--agent', 'KeyboardDisplay', '--timeout', '45', 'pair',
+                            self.two.address, seconds=50, optional=True)
+
+    @patch('ble_picker.scan')
+    @patch('ble_picker.curses.wrapper')
+    @patch('ble_picker.ctl')
+    def test_pair_exits_before_connection(self, ctl, wrapper, scan):
+        ctl.side_effect = ['Paired: no', 'Pairing successful', 'Paired: yes\nConnected: no']
+        wrapper.return_value = ('pair', self.two)
+        with patch('ble_picker.sys.stdin.isatty', return_value=True), \
+             patch('ble_picker.sys.stdout.isatty', return_value=True), \
+             patch.dict('os.environ', TERM='xterm'), patch('builtins.input', return_value='y'):
+            picker.run()
+        wrapper.assert_called_once()
+        self.assertEqual(ctl.call_count, 3)
+
+    def test_noise(self):
+        self.assertEqual(picker.quiet_output('[DEL] Device abc\n[CHG] Device def\nFailed to pair'), 'Failed to pair')
+
+    @patch('ble_picker.time.sleep')
+    @patch('ble_picker.ctl', return_value='Paired: no')
+    def test_unconfirmed_pair_does_not_exit_as_success(self, ctl, sleep):
+        with self.assertRaisesRegex(RuntimeError, 'unconfirmed'):
+            picker.pair_device(self.two.address)

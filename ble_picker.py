@@ -16,11 +16,17 @@ def clean(text):
     return ''.join(ch for ch in ANSI.sub('', text) if ch.isprintable())
 
 
+def quiet_output(text):
+    lines = (clean(line).strip() for line in text.splitlines())
+    return '\n'.join(line for line in lines if line and not re.search(
+        r'\[(?:NEW|CHG|DEL)\]\s+Device\s+', line))
+
+
 def ctl(*args, seconds=6, optional=False):
     result = subprocess.run(['bluetoothctl', *args], stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, errors='replace',
                             env=dict(os.environ, LC_ALL='C'), timeout=seconds)
-    output = '\n'.join(clean(line).strip() for line in result.stdout.splitlines())
+    output = quiet_output(result.stdout) if 'scan' not in args else ANSI.sub('', result.stdout)
     if not optional and (result.returncode or 'No default controller' in output):
         raise RuntimeError(output[-240:] or 'Bluetooth command failed')
     return output
@@ -132,6 +138,23 @@ def choose(win, devices):
                 return 'disconnect', rows[index]
 
 
+def pair_device(address):
+    # A bond can succeed even if BlueZ subsequently fails to connect a profile.
+    try:
+        log = ctl('--agent', 'KeyboardDisplay', '--timeout', '45', 'pair', address,
+                  seconds=50, optional=True)
+    except subprocess.TimeoutExpired:
+        log = 'Pair command timed out.'
+    for attempt in range(4):
+        if attempt:
+            time.sleep(.25)
+        state = describe(address, address, ctl('info', address, optional=True), True)
+        if state.paired:
+            return state
+    raise RuntimeError('Pairing unconfirmed. For PIN or passkey prompts use bluetoothctl. '
+                       + log[-200:])
+
+
 def apply(action, device):
     address = device.address
     info = ctl('info', address)
@@ -145,9 +168,12 @@ def apply(action, device):
             answer = input(f'Pair and trust {current.name} ({address})? [y/N] ')
             if answer.strip().lower() not in ('y','yes'):
                 return False
-            subprocess.run(['bluetoothctl','--agent','KeyboardDisplay','--timeout','45',
-                            'pair',address], check=True, timeout=50)
-            current = describe(address, device.name, ctl('info', address), device.seen)
+            print('Pairing…', flush=True)
+            result = pair_device(address)
+            print(f'Paired with {current.name}.')
+            if not result.connected:
+                print(f'To connect, run sampi-ble connect {address}')
+            return True
         action = 'connect'
     want = action == 'connect'
     if current.connected != want:
@@ -158,7 +184,7 @@ def apply(action, device):
         if current.connected == want:
             print(('Connected to ' if want else 'Disconnected from ') + current.name)
             if want:
-                print('Check MIDI inputs with sampi --list, then use sampi --ble "PORT NAME".')
+                print('Run sampi to play. Check MIDI inputs with sampi --list.')
             return True
         time.sleep(.5)
     raise RuntimeError('Bluetooth connection state did not change. Try pairing or rescanning.')
