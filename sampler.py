@@ -294,6 +294,10 @@ def main():
         if args.autosave:
             import storage
             stack.enter_context(storage.Autosave(sampler, args.rate, args.project))
+        if args.bank:
+            from concurrent.futures import ThreadPoolExecutor
+            sampler.processing = stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi take'))
+            stack.callback(setattr, sampler, 'processing', None)
         if args.lcd:
             try:
                 stack.enter_context(hardware.LCD(sampler, gain))
@@ -312,6 +316,8 @@ def main():
         from audio_recovery import AudioStreams
         audio = AudioStreams(sd, glitches)
         stack.callback(audio.close)
+        if args.bank:
+            audio.input_changed = sampler.input_changed
         output = audio.start('output', sd.RawOutputStream, device=args.output,
             channels=args.out_channels, callback=render, **options)
         mic = None

@@ -29,6 +29,8 @@ def _save(bank, rate, path):
     with bank.lock:
         if bank.recording:
             raise ValueError('Finish recording before saving')
+        if any(bank.pending_take):
+            raise ValueError("Finishing recording, retry shortly")
         version = bank.version
         lengths = bank.lengths.copy()
         levels = bytes(bank.levels)
@@ -76,7 +78,8 @@ def _load(bank, rate, path, switching=False):
             raise ValueError('Save your bank with K before switching')
         if bank.recording:
             raise ValueError('Finish recording before loading')
-    audio = np.zeros_like(bank.audio)
+    from recording import Rows
+    audio = Rows(bank.audio.shape[1])
     lengths = []
     with zipfile.ZipFile(path) as archive:
         levels = [100]*16
@@ -117,6 +120,7 @@ def _load(bank, rate, path, switching=False):
         bank.stop()
         bank.previous = bank.raw = None
         bank.available = 0
+        bank.pending_take = [None]*16
         bank.audio = audio
         bank.sample_rate = rate
         bank.pads, bank.bus = pads, Bus(fx, rate)
@@ -145,7 +149,7 @@ class Autosave:
 
     def flush(self):
         b = self.bank
-        if not b.recording and b.saved_version != b.version:
+        if not b.recording and not any(b.pending_take) and b.saved_version != b.version:
             try:
                 with b.storage_lock:
                     if b.saved_version != b.version:

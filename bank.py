@@ -1,4 +1,5 @@
 from dataclasses import replace
+from recording import Rows, Interpolator
 import threading
 import time
 import numpy as np
@@ -13,7 +14,14 @@ KEYS = '1234qwerasdfzxcv'
 
 class Bank:
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
-        self.audio = np.zeros((16, capacity), dtype=np.int16)
+        self.audio = Rows(capacity)
+        self.spare = np.empty(capacity, np.int16)
+        self.original = np.empty(capacity, np.int16)
+        self.interpolator = Interpolator(block)
+        self.history_pos = 0
+        self.processing = None
+        self.pending_take = [None]*16
+        self.input_offline = False
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
         self.sync = False
@@ -180,6 +188,7 @@ class Bank:
         with self.lock:
             if self.recording or self.readonly or not self.lengths[i]:
                 return False
+            self.pending_take[i] = None
             data = self.audio[i, :self.lengths[i]]
             self.previous = [snapshot(self, i)]
             self.raw = None
@@ -219,7 +228,7 @@ class Bank:
 
     def record(self, pad=0, owner='manual'):
         with self.lock:
-            if self.readonly or self.recording:
+            if self.readonly or self.recording or self.input_offline:
                 return
             self.selected = self.target = pad
             self.owner = owner
@@ -233,14 +242,18 @@ class Bank:
         self.version += 1
         self.forget_voices(pad)
         self._remove_loop(pad)
-        self.previous = [snapshot(self, pad)]
+        # Keep the old row as the undo buffer until another take starts.
+        self.pending_take[pad] = None
+        self.previous = [(pad, self.audio[pad, :self.lengths[pad]], self.pads[pad], self.levels[pad])]
+        self.audio.rows[pad], self.spare = self.spare, self.audio.rows[pad]
+        self.audio.offset[pad] = 0
         self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0)
         self.raw = None
         self.take_threshold = self.threshold
         self.first = self.last = None
         self.positions[pad] = self.lengths[pad] = 0
         if self.available:
-            self._append(self.history[-self.available:])
+            self._append(self.recent(self.available))
             self.available = 0
 
     def release(self, owner='manual'):
@@ -256,13 +269,13 @@ class Bank:
                 if not n:
                     self.restore()
                 elif self.rate:
-                    self.raw = (i, self.audio[i, :n].copy())
+                    self.raw = (i, self.original[:n])
                     start, end = 0, n
                     if self.first is not None:
                         start = max(0, self.first - self.rate * 3 // 1000)
                         end = min(n, self.last + self.rate // 50)
+                    self.audio.offset[i] = start
                     take = self.audio[i, :end-start]
-                    take[:] = self.raw[1][start:end]
                     f = min(len(self.fade), len(take)//4)
                     if f >= 2:
                         ramp = self.fade if f == len(self.fade) else np.linspace(0, 1, f)
@@ -270,7 +283,51 @@ class Bank:
                         take[-f:] = take[-f:] * ramp[::-1]
                     self.positions[i] = self.lengths[i] = len(take)
                 if n and self.normalize:
-                    self.normalize_take(self.audio[i, :self.lengths[i]])
+                    data = self.audio[i, :self.lengths[i]]
+                    if self.processing is None or len(data) <= 8192:
+                        self.normalize_take(data)
+                    else:
+                        token = self.pending_take[i] = object()
+                        self.processing.submit(self._finish_gain, i, token)
+
+    def _finish_gain(self, i, token):
+        # Leave playback available during normalization. Never publish over an edit.
+        try:
+            with self.lock:
+                if token is not self.pending_take[i]:
+                    return
+                n = self.lengths[i]
+            result = np.empty(self.audio.shape[1], np.int16)
+            for j in range(0, n, 8192):
+                end = min(j+8192, n)
+                with self.lock:
+                    if token is not self.pending_take[i]:
+                        return
+                    result[j:end] = self.audio[i, j:end]
+            self.normalize_take(result[:n])
+            with self.lock:
+                if token is self.pending_take[i]:
+                    self.audio.rows[i] = result
+                    self.audio.offset[i] = 0
+                    self.version += 1
+        except (MemoryError, ValueError):
+            self.live_notice = 'Normalization failed. Original take retained.'
+        finally:
+            with self.lock:
+                if token is self.pending_take[i]:
+                    self.pending_take[i] = None
+
+    def input_changed(self, online):
+        with self.lock:
+            self.input_offline = not online
+            self.available = self.peak = 0
+            if not online and self.recording:
+                armed = self.armed
+                self.armed = False
+                self.target = self.owner = None
+                if not armed:
+                    self.restore()
+                self.live_notice = 'Input lost. Cancelled interrupted take.'
 
     def restore(self, raw=False):
         with self.lock:
@@ -288,6 +345,8 @@ class Bank:
             self._remove_loop(i)
             self.forget_voices(i)
             self.pads[i] = replace(self.pads[i], trim_start=0, trim_end=0)
+            self.pending_take[i] = None
+            self.audio.offset[i] = 0
             self.audio[i, :len(data)] = data
             self.lengths[i] = self.positions[i] = len(data)
             self.version += 1
@@ -488,10 +547,21 @@ class Bank:
     def _remember(self, data):
         n = min(len(data), len(self.history))
         if n:
-            if n < len(self.history):
-                self.history[:-n] = self.history[n:]
-            self.history[-n:] = data[-n:]
+            pos = self.history_pos
+            first = min(n, len(self.history)-pos)
+            self.history[pos:pos+first] = data[len(data)-n:len(data)-n+first]
+            if n > first:
+                self.history[:n-first] = data[-(n-first):]
+            self.history_pos = (pos+n) % len(self.history)
             self.available = min(len(self.history), self.available + n)
+
+    def recent(self, n):
+        pos = self.history_pos
+        if n <= pos:
+            return self.history[pos-n:pos]
+        if pos == 0:
+            return self.history[-n:]
+        return np.concatenate((self.history[pos-n:], self.history[:pos]))
 
     def _append(self, data):
         i = self.target
@@ -499,6 +569,8 @@ class Bank:
         end = min(start + len(data), self.audio.shape[1])
         chunk = data[:end-start]
         self.audio[i, start:end] = chunk
+        if self.rate:
+            self.original[start:end] = chunk
         if self.rate and self.take_threshold:
             # Track edges per block so release never scans the full sample.
             hits = np.flatnonzero((chunk >= self.take_threshold) | (chunk <= -self.take_threshold))
@@ -557,7 +629,8 @@ class Bank:
                     continue
                 full = size
                 start, end = self.bounds(i)
-                source = self.audio[i, start:end]
+                offset = self.audio.offset[i]
+                source = self.audio.rows[i][offset+start:offset+end]
                 size = end-start
                 pos = size if pos == full else pos-start
                 mix = self.voice_mix[:len(out)]
@@ -587,20 +660,16 @@ class Bank:
                     pan(total, mix, pad, self.levels[i], channels == 2)
             for key, (i, pos, step, env) in list(self.voices.items()):
                 start, end = self.bounds(i)
-                source = self.audio[i, start:end]
+                offset = self.audio.offset[i]
+                source = self.audio.rows[i][offset+start:offset+end]
                 size = end-start
                 pad = self.pads[i]
                 loop = pad.mode == 'loop'
-                points = pos + step*self.frames[:len(out)]
-                points = points % size if loop else points[points < size]
-                index = points.astype(np.intp)
-                left = source[index].astype(np.float32)
-                right = source[(index+1) % size if loop else np.minimum(index+1, size-1)]
-                wave = left + (right-left)*(points-index)
+                wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, loop)
                 remaining = None if loop else (size-pos)/step
-                done = env.apply(wave, self.frames[:len(points)], pad, self.sample_rate, remaining)
+                done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
                 if self.audible(i):
-                    pan(total[:len(points)], wave, pad, self.levels[i], channels == 2)
+                    pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
                 pos += step*len(out)
                 if done or (not loop and pos >= size):
                     del self.voices[key]

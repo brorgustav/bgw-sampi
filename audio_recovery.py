@@ -1,5 +1,6 @@
 """Reopen stopped PortAudio streams without rebuilding the sampler bank."""
 import contextlib
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -22,9 +23,14 @@ class AudioStreams:
         self.pending = {}
         self.retry = {}
         self.failures = {}
+        self.heartbeat = {}
+        self.identities = {}
+        self.input_changed = None
 
     def _open(self, side):
         factory, options = self.specs[side]
+        if side in self.heartbeat:
+            self.heartbeat[side] = time.monotonic()
         raw = factory(**options)
         try:
             return raw, raw.__enter__()
@@ -34,6 +40,13 @@ class AudioStreams:
             raise
 
     def start(self, side, factory, **options):
+        callback = options.get('callback')
+        if callback:
+            def monitored(*args):
+                self.heartbeat[side] = time.monotonic()
+                return callback(*args)
+            self.heartbeat[side] = time.monotonic()
+            options['callback'] = monitored
         self.specs[side] = factory, options
         for delay in (0, .25, .75, 1.5):
             if delay:
@@ -51,12 +64,28 @@ class AudioStreams:
                     print(f'Trying higher {side} latency for this session.', file=sys.stderr)
             else:
                 self.streams[side] = pair
+                if hasattr(self.sd, 'query_devices'):
+                    try:
+                        name = self.sd.query_devices(pair[1].device)['name']
+                        if isinstance(name, str):
+                            self.identities[side] = name
+                    except (self.sd.PortAudioError, AttributeError, LookupError, TypeError, ValueError, OSError):
+                        pass
                 return pair[1]
 
     def _replace(self, side, old):
         if old is not None:
             with contextlib.suppress(self.sd.PortAudioError, OSError):
                 old[0].close()
+        if side in self.identities:
+            name = self.identities[side]
+            def stable(value):
+                return re.sub(r'[(]hw:[0-9]+,', '(hw:*,', value)
+            matches = [i for i, d in enumerate(self.sd.query_devices())
+                       if d[f'max_{side}_channels'] and stable(d['name']) == stable(name)]
+            if len(matches) != 1:
+                raise OSError('Waiting for unique ' + name)
+            self.specs[side][1]['device'] = matches[0]
         return self._open(side)
 
     def poll(self):
@@ -79,15 +108,21 @@ class AudioStreams:
                     continue
                 self.streams[side] = pair
                 self.monitor.streams[idx] = pair[1]
+                if side == 'input' and self.input_changed:
+                    self.input_changed(True)
                 self.failures[side] = 0
             old = self.streams.get(side)
             if old is not None:
                 try:
-                    if old[1].active:
+                    spec = self.specs[side][1]
+                    limit = max(2., 6 * spec.get('blocksize', 0) / spec.get('samplerate', 48000))
+                    if old[1].active and now - self.heartbeat.get(side, now) < limit:
                         continue
                 except (self.sd.PortAudioError, OSError):
                     pass
                 del self.streams[side]
+                if side == 'input' and self.input_changed:
+                    self.input_changed(False)
                 self.monitor.streams[idx] = None
             if now >= self.retry.get(side, 0):
                 self.pending[side] = self.worker.submit(self._replace, side, old)

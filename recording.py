@@ -1,0 +1,63 @@
+"""Fixed-capacity mono rows and reusable Key Mode scratch space."""
+import numpy as np
+
+
+class Rows:
+    def __init__(self, capacity):
+        self.shape = (16, capacity)
+        self.rows = [np.zeros(capacity, np.int16) for _ in range(16)]
+        self.offset = [0]*16
+
+    def __getitem__(self, key):
+        i, column = key if isinstance(key, tuple) else (key, slice(None))
+        return self.rows[i][self.offset[i]:][column]
+
+    def __setitem__(self, key, value):
+        i, column = key if isinstance(key, tuple) else (key, slice(None))
+        self.rows[i][self.offset[i]:][column] = value
+
+    def __array__(self, dtype=None, copy=None):
+        data = np.zeros(self.shape, dtype=dtype or np.int16)
+        for i in range(16):
+            data[i, :len(self[i])] = self[i]
+        return data
+
+    def copy(self):
+        return np.asarray(self)
+
+
+class Interpolator:
+    def __init__(self, block):
+        self.points = np.empty(block, np.float64)
+        self.index = np.empty(block, np.intp)
+        self.samples = np.empty(block, np.int16)
+        self.left = np.empty(block, np.float32)
+        self.wave = np.empty(block, np.float64)
+
+    def render(self, source, frames, pos, step, loop):
+        n = len(frames)
+        if not n:
+            return self.wave[:0]
+        if step == 1 and pos + n <= len(source):
+            self.wave[:n] = source[int(pos):int(pos)+n]
+            return self.wave[:n]
+        points = self.points[:n]
+        np.multiply(frames, step, out=points)
+        points += pos
+        if loop:
+            np.remainder(points, len(source), out=points)
+        elif points[-1] >= len(source):
+            n = int(points.searchsorted(len(source)))
+            points = points[:n]
+        index, samples = self.index[:n], self.samples[:n]
+        left, wave = self.left[:n], self.wave[:n]
+        index[:] = points
+        source.take(index, mode='clip', out=samples)
+        left[:] = samples
+        points -= index
+        index += 1
+        source.take(index, mode='wrap' if loop else 'clip', out=samples)
+        np.subtract(samples, left, out=wave)
+        wave *= points
+        wave += left
+        return wave

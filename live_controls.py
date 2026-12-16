@@ -153,7 +153,8 @@ def apply(bank, key, value):
             history = np.zeros(size, dtype=np.int16)
             bank.available = min(bank.available, size)
             if bank.available:
-                history[-bank.available:] = bank.history[-bank.available:]
+                history[-bank.available:] = bank.recent(bank.available)
             bank.history = history
+            bank.history_pos = 0
     setattr(bank, key, value)
     return ''
