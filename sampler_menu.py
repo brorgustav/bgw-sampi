@@ -186,9 +186,17 @@ def sample_action(win, bank, i, key):
         samples.edit(bank, i, 'settings', {key: value})
 
 
-SAMPLE = dict(name='Name', mode='Mode', velocity='MIDI velocity', attack='Attack ms (0–5000)',
+SAMPLE = dict(name='Name', mode='Mode', velocity='MIDI velocity',
+              transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
+              attack='Attack ms (0–5000)',
               release='Release ms (0–5000)', pan='Pan (-100 L to 100 R)', trim='Trim start / end',
               copy='Copy to slot', move='Move to slot', **{'import': 'Import WAV', 'export': 'Export WAV'})
+TABS = {
+    'Playback': ('name', 'mode', 'velocity', 'pan'),
+    'Envelope': ('attack', 'release'),
+    'Pitch': ('transpose', 'cents'),
+    'Tools': ('trim','copy','move','import','export'),
+}
 MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (10–2000)',
               feedback='Feedback % (0–90)', highpass='High-pass Hz (0–20000)',
               lowpass='Low-pass Hz (0–20000)', compressor='Compression %',
@@ -199,9 +207,11 @@ def edit_menu(win, controls, master=False):
     bank, i = controls.bank, controls.selected
     if controls.mode == 'trim' and controls.clip.locked is not None:
         i = controls.clip.locked
-    fields = MASTER if master else SAMPLE
     index, message = 0, ''
+    tab = 0
     while True:
+        title_tab = list(TABS)[tab]
+        fields = MASTER if master else {k:SAMPLE[k] for k in TABS[title_tab]}
         settings = bank.bus.fx if master else bank.pads[i]
         rows = []
         for field, label in fields.items():
@@ -209,27 +219,45 @@ def edit_menu(win, controls, master=False):
             if isinstance(value, bool):
                 value = 'on' if value else 'off'
             rows.append(columns(win, label, str(value)))
-        title = 'Master FX | 0 = off' if master else f'Slot {i+1} | {bank.lengths[i]/bank.sample_rate:.3f}s'
+        title = 'Master FX | 0 = off' if master else f'Pad {i+1} / {title_tab}  {tab+1}/4  {bank.lengths[i]/bank.sample_rate:.3f}s'
         hint = 'Press K on the sampler grid to save edits.'
         if bank.readonly:
             hint = 'Read-only bank. Changes are temporary.'
         key = list(fields)[index]
         detail = {
+            'transpose': 'Key Mode notes only. 12 semitones = one octave.',
+            'cents': 'Fine tune Key Mode. 100 cents = one semitone.',
             'mode': 'Enter cycles One Shot (play through), Gate (hold) and Loop (toggle).',
             'trim': 'Cuts the recording. Use Z on the grid for reversible trim.',
             'release': 'Fade after release. Set 0 for an immediate stop in Gate mode.',
             'velocity': 'Use MIDI key strength to control playback volume.',
             'reset': 'Enter switches off all master effects.',
         }.get(key, '')
-        screen(win, title, rows, index, message or detail or hint,
-               footer='Enter edit   Esc back   P preview   S stop   PgUp/PgDn jump')
+        footer = 'Enter edit  Esc back  P preview  S stop'
+        if not master:
+            footer = 'Tab next  Z waveform  Esc back  Enter edit  P play  S stop'
+        screen(win, title, rows, index, message or detail or hint, footer=footer)
         code = win.getch()
+        if not master and code in (9, curses.KEY_BTAB, curses.KEY_LEFT, curses.KEY_RIGHT):
+            tab = (tab + (1 if code in (9, curses.KEY_RIGHT) else -1)) % len(TABS)
+            index, message = 0, ''
+            continue
+        if not master and code in (ord('z'), ord('Z')):
+            if controls.clip.locked is None:
+                controls.selected = i
+            controls.mode = 'trim'
+            return 'waveform'
         if code in CANCEL:
             return
         if code in (ord('p'), ord('P')):
             bank.preview(i)
         if code in (ord('s'), ord('S')):
-            controls.press('s')
+            previous = controls.private_slot
+            controls.private_slot = i
+            try:
+                controls.command('s')
+            finally:
+                controls.private_slot = previous
         if code in NAV:
             index = navigate(win, code, index, len(fields))
             message = ''

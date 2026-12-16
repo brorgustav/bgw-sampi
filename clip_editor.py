@@ -137,4 +137,4 @@ class Editor:
         line(11, 0, f'Length {(end-start)/b.sample_rate:.5f}s   {loop}')
         line(12, 0, 'Up/down marker  Left/right move  , . frame  +/- zoom')
         line(13, 0, 'P replay  S stop  L loop  [ ] edges  U undo  T lock')
-        line(14, 0, c.notice if c.until > time.monotonic() else 'E settings  N snap  I full  Backspace reset  Esc back')
+        line(14, 0, c.notice if c.until > time.monotonic() else 'Tab settings  N snap  I full  Backspace reset  Esc back')

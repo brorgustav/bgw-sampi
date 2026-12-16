@@ -69,3 +69,20 @@ class Clips(unittest.TestCase):
 
     def test_snap(self):
         self.assertEqual(clip_editor.snap(np.array([-5,-2,3,4]), 1, 0, 3), 2)
+
+    def test_pitch_tab_and_waveform_roundtrip(self):
+        from unittest.mock import MagicMock
+        from sampler_menu import edit_menu
+        win = MagicMock()
+        win.getmaxyx.return_value = (24, 80)
+        win.getch.side_effect = [9, 9, 10, 21, ord('1'),ord('2'),10,ord('z')]
+        self.assertEqual(edit_menu(win, self.c), 'waveform')
+        self.assertEqual(self.b.pads[0].transpose, 12)
+        self.assertEqual(self.c.press(chr(9)), 'sample')
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'a.zip'
+            storage.save(self.b, 48000, path)
+            storage.load(self.b, 48000, path)
+        self.b.chromatic = 0
+        self.b.midi(SimpleNamespace(type='note_on', note=60, velocity=127))
+        self.assertEqual(self.audio(3), [1,3,5])

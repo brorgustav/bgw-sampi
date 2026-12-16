@@ -44,3 +44,12 @@ class Interface(unittest.TestCase):
         self.b.trim(0, 'trim_start', 20)
         self.b.positions[0] = 60
         self.assertEqual(interface.progress(self.b, 0), .5)
+
+    def test_keypad_enter_selects_without_recording(self):
+        self.c.press('j')
+        self.c.press(chr(9))
+        self.c.win.getch.return_value = curses.KEY_ENTER
+        self.c.press(ui.terminal_key(self.c.win, True))
+        self.assertEqual(self.c.mode, 'trim')
+        self.assertFalse(self.b.recording)
+        self.assertEqual(ui.terminal_key(self.c.win, False), chr(10))

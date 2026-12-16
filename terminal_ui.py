@@ -26,6 +26,8 @@ SS3.update({'j': '*', 'k': '+', 'm': '-', 'n': '.', 'l': '.', 'o': '/', 'M': 'En
 
 def terminal_key(win, enabled):
     code = win.getch()
+    if code == curses.KEY_ENTER:
+        return 'Enter' if enabled else chr(10)
     if code == curses.KEY_BACKSPACE:
         return chr(127)
     if code in ARROWS or code in FUNCTIONS:
@@ -147,16 +149,20 @@ class Controls:
 
     def press(self, key, *, physical=True):
         if self.menu.open:
-            return self.menu.press(self, key)
-        if self.menu.parent and self.mode != 'trim' and key in (chr(27), 'q', 'Q', 'h', 'H', 'z', 'Z', 'v', 'V') and (
-                key in (chr(27), 'q', 'Q') or
-                (self.mode, key.lower()) in (('help', 'h'), ('trim', 'z'), ('live', 'v'))):
+            return self.menu.press(self, chr(10) if key == 'Enter' else key)
+        returning = (key in (chr(27), 'q', 'Q') or
+                     (self.mode == 'help' and key in ('h', 'H')) or
+                     (self.mode == 'live' and key in ('v', 'V')) or
+                     (self.monitor and key in ('w', 'W')))
+        if self.menu.parent and self.mode != 'trim' and returning:
             self.mode, self.monitor = '', False
             self.menu.open, self.menu.parent = True, False
             return
         if key == chr(27) and self.mode in ('quit','delete','help'):
             self.mode = ''
             return
+        if key == chr(9) and self.mode == 'trim':
+            return self.trim_key('e')
         if key == chr(9) and self.mode != 'live':
             self.mode, self.monitor = '', False
             self.menu.open = True
@@ -779,7 +785,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         if action == 'effects':
                             sampler_menu.edit_menu(dialog, controls, master=True)
                         elif action == 'sample':
-                            sampler_menu.edit_menu(dialog, controls)
+                            if sampler_menu.edit_menu(dialog, controls) == 'waveform':
+                                controls.menu.parent = from_menu or controls.menu.parent
+                                from_menu = False
                         else:
                             sampler_menu.banks(dialog, controls, rate)
                     except sampler_menu.ERRORS as error:

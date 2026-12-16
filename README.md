@@ -1224,3 +1224,11 @@ other pads keep playing.
   Use a normal keyboard for letters and file paths.
 - Change bindings and idle timeout under **Numpad navigation**. The timeout
   returns to performance outside nested dialogs.
+
+### Sample settings tabs
+
+Open **E** on the grid, or **Tab** from the waveform. Use Tab or Left/Right
+to move between Playback, Envelope, Pitch and Tools. **Z** returns to the
+waveform. The Pitch tab transposes new Key Mode notes by up to two octaves
+and fine tunes by up to 100 cents. Pad playback stays at its original pitch.
+Save with **K** from the grid.

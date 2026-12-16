@@ -606,7 +606,9 @@ class Bank:
                             return self.audible(slot), env.release_at is None, -env.age
                         self.voices.pop(min(self.voices, key=priority))
                     self._follow_clip(i)
-                    self.voices[key] = (i, 0., 2**((msg.note-mapping['root'])/12), Envelope(msg.velocity))
+                    pad = self.pads[i]
+                    pitch = msg.note - mapping['root'] + pad.transpose + pad.cents/100
+                    self.voices[key] = (i, 0., 2**(pitch/12), Envelope(msg.velocity))
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
                 if self.lengths[i]:
