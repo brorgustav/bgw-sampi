@@ -79,7 +79,7 @@ CONTROLS = {**SESSION, **SLOTS, **TRIM}
 
 def read(bank, key):
     if key in TRIM:
-        i = bank.control_slot
+        i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
         offset = int(key == 'trim_end')
         return round(127 * (bank.bounds(i)[offset]-offset) / max(1, bank.lengths[i]-1)) if bank.lengths[i] else 0
     if key not in SLOTS:
@@ -125,7 +125,7 @@ def amplitude(db):
 def apply(bank, key, value):
     """Caller holds bank.lock. Return a short reason when a change is blocked."""
     if key in TRIM:
-        i = bank.control_slot
+        i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
         frame = round(value * (bank.lengths[i]-1) / 127) + int(key == 'trim_end')
         return bank.trim(i, key, frame)
     if key in SLOTS:

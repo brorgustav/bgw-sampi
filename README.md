@@ -1174,3 +1174,15 @@ The **Interface** section selects classic, bright or monochrome colors, a
 beginner, performance, compact or automatic grid, MIDI labels and an opening
 screen. The compact pad grid fits 25x8. Editors need at least 60x16.
 The top meters show input and output peaks. **W** opens detailed warnings.
+
+### Clip editing shortcuts
+
+In **Z**, press **H** for help. **+/-** zoom, **A** follows playback,
+**F** changes arrow speed, and **N** snaps coarse moves to nearby zero
+crossings. **U** undoes up to 32 marker edits per clip in memory. **T**
+locks the editor and MIDI trim CCs to a pad. **E** opens its settings.
+Use **[** and **]** to hear the first or last quarter-second, **I** for
+the whole recorded clip before manual trims and **P** for edited playback.
+Edge and whole-clip auditions stop that pad's loop. **B** pins the current
+markers as independent pad loop points. Adjust the regular markers for
+one-shot playback or press **B** again to unpin. Save with K on the grid.

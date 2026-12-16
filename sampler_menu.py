@@ -190,6 +190,8 @@ MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (
 
 def edit_menu(win, controls, master=False):
     bank, i = controls.bank, controls.selected
+    if controls.mode == 'trim' and controls.clip.locked is not None:
+        i = controls.clip.locked
     fields = MASTER if master else SAMPLE
     index, message = 0, ''
     while True:

@@ -1,4 +1,5 @@
 from dataclasses import replace
+from collections import deque
 from recording import Rows, Interpolator
 import threading
 import time
@@ -50,7 +51,11 @@ class Bank:
         self.version = self.saved_version = 0
         self.save_error = ""
         self.selected = 0
+        self.trim_lock = None
         self.follow_trim = False
+        self.last_source = ''
+        self.auditions = [None]*16
+        self.trim_history = [deque(maxlen=32) for _ in range(16)]
         self.owner = self.target = None
         self.pedals = set()
         self.peak = self.out_peak = 0
@@ -99,6 +104,44 @@ class Bank:
         pad = self.pads[i]
         return pad.trim_start, pad.trim_end or self.lengths[i]
 
+    def loop_bounds(self, i):
+        p = self.pads[i]
+        return (p.loop_start, p.loop_end) if p.loop_end else self.bounds(i)
+
+    def pin_loop(self, i, clear=False):
+        with self.lock:
+            if not self.lengths[i] or i == self.target:
+                return
+            start, end = (0, 0) if clear else self.bounds(i)
+            self.pads[i] = replace(self.pads[i], loop_start=start, loop_end=end)
+            if self.looping[i] and self.starts[i] is None:
+                self.positions[i] = self.loop_bounds(i)[0]
+            if not self.readonly:
+                self.version += 1
+
+    def audition(self, i, part):
+        with self.lock:
+            if i == self.target or not self.lengths[i]:
+                return
+            start, end = self.bounds(i)
+            frames = max(1, self.sample_rate//4)
+            if part == 'original':
+                start, end = 0, self.lengths[i]
+            elif part == 'start':
+                end = min(end, start+frames)
+            elif part == 'end':
+                start = max(start, end-frames)
+            self._remove_loop(i)
+            self.play(i)
+            self.auditions[i] = (start, end)
+            self.positions[i] = start
+
+    def undo_trim(self, i):
+        with self.lock:
+            if self.trim_history[i] and self.target != i:
+                a, b = self.trim_history[i].pop()
+                self.trim(i, 'restore', (a, b))
+
     def trim(self, i, edge=None, frame=0):
         """Move one marker or reset both. Keep active playheads in source coordinates."""
         with self.lock:
@@ -111,15 +154,20 @@ class Bank:
                 start = max(0, min(frame, end-1))
             elif edge == 'trim_end':
                 end = min(n, max(frame, start+1))
+            elif edge == 'restore':
+                start, end = frame
             elif edge is None:
                 start, end = 0, n
             else:
                 raise ValueError(edge)
             if (start, end) == self.bounds(i):
                 return ''
+            if edge != 'restore':
+                self.trim_history[i].append(self.bounds(i))
+            self.auditions[i] = None
             self.pads[i] = replace(self.pads[i], trim_start=start, trim_end=end if end < n else 0)
             pos = self.positions[i]
-            if pos != n and not start <= pos < end:
+            if pos != n and not start <= pos < end and not (self.looping[i] and self.pads[i].loop_end):
                 self.positions[i] = start
             if self.starts[i] is not None and pos != n and self.starts[i] > self.clock:
                 self.starts[i] = self.period(self.clock + end - self.positions[i])
@@ -134,6 +182,8 @@ class Bank:
 
     def trigger(self, i, velocity=127, key=None):
         with self.lock:
+            if key:
+                self.last_source = str(key[0])
             if self.pads[i].mode == 'loop':
                 self.toggle_loop(i, velocity)
                 return
@@ -185,6 +235,7 @@ class Bank:
             return True
 
     def forget_voices(self, i):
+        self.auditions[i] = None
         self.gates[i] = None
         for key in list(self.voices):
             if self.voices[key][0] == i:
@@ -204,6 +255,10 @@ class Bank:
                 put(self, i, [], Pad(), 100)
             elif action == 'reverse':
                 start, end = self.bounds(i)
+                self.trim_history[i].clear()
+                a, b = self.loop_bounds(i)
+                if self.pads[i].loop_end:
+                    self.pads[i] = replace(self.pads[i], loop_start=len(data)-b, loop_end=len(data)-a)
                 self.pads[i] = replace(self.pads[i], trim_start=len(data)-end,
                                        trim_end=len(data)-start if start else 0)
                 data[:] = self.previous[0][1][::-1]
@@ -252,8 +307,9 @@ class Bank:
         self.pending_take[pad] = None
         self.previous = [(pad, self.audio[pad, :self.lengths[pad]], self.pads[pad], self.levels[pad])]
         self.audio.rows[pad], self.spare = self.spare, self.audio.rows[pad]
+        self.trim_history[pad].clear()
         self.audio.publish(pad)
-        self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0)
+        self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
         self.raw = None
         self.take_threshold = self.threshold
         self.first = self.last = None
@@ -350,8 +406,9 @@ class Bank:
             self.selected = i
             self._remove_loop(i)
             self.forget_voices(i)
-            self.pads[i] = replace(self.pads[i], trim_start=0, trim_end=0)
+            self.pads[i] = replace(self.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
             self.pending_take[i] = None
+            self.trim_history[i].clear()
             self.audio.publish(i)
             self.audio[i, :len(data)] = data
             self.lengths[i] = self.positions[i] = len(data)
@@ -370,6 +427,9 @@ class Bank:
         with self.lock:
             if pad != self.target:
                 self.selected = pad
+                self.auditions[pad] = None
+                if key:
+                    self.last_source = str(key[0])
                 self._follow_clip(pad)
                 self.positions[pad] = self.bounds(pad)[0]
                 self.envelopes[pad] = Envelope(velocity)
@@ -406,14 +466,15 @@ class Bank:
             self.envelopes[i] = Envelope(velocity)
             self._follow_clip(i)
             self.looping[i] = True
-            start, end = self.bounds(i)
+            self.auditions[i] = None
+            start, end = self.loop_bounds(i)
             if self.sync:
                 if not self.cycle:
                     self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else end-start
                 self.starts[i] = self.clock + (-self.clock % self.cycle)
                 # Positions remain available for independent one-shot triggers.
                 self.positions[i] = self.lengths[i]
-            elif self.positions[i] == self.lengths[i]:
+            elif not start <= self.positions[i] < end:
                 self.positions[i] = start
             return True
 
@@ -421,6 +482,7 @@ class Bank:
         with self.lock:
             if self.recording:
                 self.release(self.owner)
+            self.auditions[:] = [None]*16
             self.looping[:] = [False]*16
             self.starts[:] = [None]*16
             self.clock = self.cycle = 0
@@ -519,7 +581,7 @@ class Bank:
                   and source not in self.pedals and self.key_source in (None, source)):
                 i = self.chromatic
                 if self.lengths[i] and self.target != i:
-                    self.key_source = source
+                    self.key_source = self.last_source = source
                     key = (source, getattr(msg, 'channel', 0), msg.note)
                     if self.pads[i].mode == 'loop' and key in self.voices:
                         del self.voices[key]
@@ -648,14 +710,19 @@ class Bank:
                 if pos == size and not self.looping[i]:
                     continue
                 full = size
-                start, end = self.bounds(i)
+                start, end = self.auditions[i] or self.bounds(i)
+                if self.looping[i] and self.starts[i] is None:
+                    start, end = self.loop_bounds(i)
+                if pos != full and not start <= pos < end:
+                    pos = start
                 source = self.audio[i, start:end]
                 size = end-start
                 pos = size if pos == full else pos-start
                 mix = self.voice_mix[:len(out)]
                 mix.fill(0)
                 if self.starts[i] is not None:
-                    self._mix_synced(i, source, mix)
+                    a, b = self.loop_bounds(i)
+                    self._mix_synced(i, self.audio[i, a:b], mix)
                 if self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
                     idx = self.indices[:len(out)]
                     np.add(self.frames[:len(out)], pos, out=idx)
@@ -674,6 +741,7 @@ class Bank:
                                            self.sample_rate, remaining):
                     self.positions[i] = full
                 if self.positions[i] == full:
+                    self.auditions[i] = None
                     self.gates[i] = None
                 if self.audible(i):
                     pan(total, mix, pad, self.levels[i], channels == 2)

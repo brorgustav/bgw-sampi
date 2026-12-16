@@ -6,6 +6,7 @@ import time
 from audio_settings import adjust
 import storage
 import interface
+import clip_editor
 import calculator
 import pad_layout
 import live_controls as live
@@ -56,6 +57,7 @@ class Controls:
         self.connections = self.take = self.adjustment = None
         self.device_rows = []
         self.virtual = None
+        self.clip = clip_editor.Editor()
         self.trim_edge = 0
         self.live_row = 0
         self.slot_page = False
@@ -79,7 +81,10 @@ class Controls:
     @mode.setter
     def mode(self, value):
         self._mode = value
-        self.bank.follow_trim = value == 'trim'
+        if value != 'trim':
+            self.bank.trim_lock = self.clip.locked = None
+            self.clip.help = False
+        self.bank.follow_trim = value == 'trim' and self.clip.locked is None
 
     @property
     def selected(self):
@@ -128,29 +133,21 @@ class Controls:
         bank = self.bank
         if key in ('z', 'Z', 'q', 'Q', chr(27)):
             self.mode = ''
+            if self.menu.parent:
+                self.menu.open, self.menu.parent = True, False
             return
         with bank.lock:
-            i = self.selected
-            if key in ('s', 'S', 'l', 'L'):
-                self.command(key)
-                self.mode = 'trim'
-            elif key in ('p', 'P', ' '):
-                bank.preview(i)
-            elif key in ('0', chr(8), chr(127)):
-                bank.trim(i)
-            elif key in ARROWS or key in (',', '.'):
-                dy, dx = ARROWS.get(key, (0, 0))
-                if dy:
-                    self.trim_edge = int(dy > 0)
-                else:
-                    delta = dx * max(1, round(bank.lengths[i]/100)) if dx else (1 if key == '.' else -1)
-                    frame = bank.bounds(i)[self.trim_edge]
-                    bank.trim(i, ('trim_start', 'trim_end')[self.trim_edge], frame+delta)
+            if key in ('e', 'E'):
+                if bank.recording or bank.readonly:
+                    self.say('Choose a writable finished clip')
+                    return
+                return 'sample'
+            self.clip.key(self, key.lower() if isinstance(key, str) else key)
 
     def press(self, key, *, physical=True):
         if self.menu.open:
             return self.menu.press(self, key)
-        if self.menu.parent and key in (chr(27), 'q', 'Q', 'h', 'H', 'z', 'Z', 'v', 'V') and (
+        if self.menu.parent and self.mode != 'trim' and key in (chr(27), 'q', 'Q', 'h', 'H', 'z', 'Z', 'v', 'V') and (
                 key in (chr(27), 'q', 'Q') or
                 (self.mode, key.lower()) in (('help', 'h'), ('trim', 'z'), ('live', 'v'))):
             self.mode, self.monitor = '', False
@@ -365,41 +362,7 @@ class Controls:
 
 
 def draw_trim(line, controls):
-    import numpy as np
-    b = controls.bank
-    width = 52
-    with b.lock:
-        i = controls.selected
-        n = b.lengths[i] if b.target != i else 0
-        start, end = b.bounds(i)
-        cc = [b.mapping[k] for k in live.TRIM]
-        looping = b.looping[i]
-        name = b.pads[i].name
-        # Bound the snapshot even for long takes. Draw outside the audio lock.
-        if n:
-            count = min(n, width * 128)
-            data = b.audio[i, np.linspace(0, n-1, count, dtype=np.intp)]
-    line(0, 0, f'Live trim | Slot {i+1:02} | {"Loop" if looping else "Single"} | Z or Esc returns')
-    line(1, 0, name or 'Play a pad to edit its clip.')
-    if not n:
-        line(3, 0, 'Play a pad or select a finished clip with F1-F12 or CC16.')
-        return
-    peaks = np.zeros(width, dtype=np.int32)
-    np.maximum.at(peaks, np.arange(count)*width//count, np.abs(data.astype(np.int32)))
-    left, right = start*width//n, (end*width-1)//n
-    heights = np.ceil(peaks * 3 / max(1, int(peaks.max())))
-    for row in range(-3, 4):
-        wave = ''.join('#' if h > abs(row) else '-' if not row else ' ' for h in heights)
-        line(row+5, 2, wave)
-        line(row+5, left+2, wave[left:right+1], curses.A_REVERSE)
-    for j, (name, frame) in enumerate((('Start', start), ('End', end))):
-        line(9+j, 0, f'{name:5} {frame:9} frames  {frame/b.sample_rate:9.5f} s  CC {cc[j]}',
-             curses.A_REVERSE if j == controls.trim_edge else 0)
-    reset = 'Backspace' if controls.calculator else '0'
-    line(11, 0, f'Length {(end-start)/b.sample_rate:.5f} s | {reset} restores full clip')
-    line(12, 0, 'Up/down start/end | Left/right 1% | , . one frame')
-    line(13, 0, 'P replay | S stop | L loop | F1-F12 select | Pads follow')
-    line(14, 0, 'Temporary changes' if b.readonly else 'K on grid saves clip and markers')
+    controls.clip.draw(line, controls)
 
 
 def draw(win, controls, rate, glitches, midi, saving):

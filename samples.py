@@ -17,7 +17,14 @@ class Pad:
     trim_start: int = 0
     trim_end: int = 0  # Zero follows the end of the recording.
 
+    loop_start: int = 0
+    loop_end: int = 0
+
     def __post_init__(self):
+        if (type(self.loop_start) is not int or type(self.loop_end) is not int
+                or self.loop_start < 0 or self.loop_end < 0
+                or ((self.loop_start or self.loop_end) and self.loop_end <= self.loop_start)):
+            raise ValueError('Invalid loop range')
         if (any(type(x) is not int or x < 0 for x in (self.trim_start, self.trim_end))
                 or (self.trim_end and self.trim_end <= self.trim_start)):
             raise ValueError('Invalid playback range')
@@ -91,6 +98,7 @@ def put(bank, i, data, pad, level):
     bank.forget_voices(i)
     bank._remove_loop(i)
     bank.pending_take[i] = None
+    bank.trim_history[i].clear()
     bank.audio.publish(i)
     bank.audio[i, :len(data)] = data
     bank.lengths[i] = bank.positions[i] = len(data)
@@ -131,7 +139,7 @@ def edit(bank, i, action, value):
                 raise ValueError('Require 0 <= start < end <= sample length')
             original = snapshot(bank, i)
             bank.previous = [original]
-            put(bank, i, original[1][start:end], replace(original[2], trim_start=0, trim_end=0), original[3])
+            put(bank, i, original[1][start:end], replace(original[2], trim_start=0, trim_end=0, loop_start=0, loop_end=0), original[3])
         elif action in ('copy', 'move'):
             if not 0 <= value < 16 or value == i:
                 raise ValueError('Choose a different destination slot')

@@ -51,7 +51,9 @@ def _save(bank, rate, path):
                     wav.writeframes(raw)
                 archive.writestr(name(i), buffer.getvalue())
             # Older builds still see their 16 WAV files and original level comment.
-            metadata = dict(pads=[asdict(pad) for pad in pads], fx=asdict(fx))
+            pad_data = [asdict(pad) for pad in pads]
+            loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
+            metadata = dict(pads=pad_data, fx=asdict(fx), loop_ranges=loops)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version:
@@ -94,7 +96,11 @@ def _load(bank, rate, path, switching=False):
         if metadata.startswith(b'Sampi-v2:'):
             try:
                 obj = json.loads(metadata[len(b'Sampi-v2:'):])
-                pads = [Pad(**item) for item in obj['pads']]
+                loops = obj.get('loop_ranges', [[0, 0]]*16)
+                if len(loops) != 16 or len(obj['pads']) != 16:
+                    raise ValueError('Expected 16 loop ranges')
+                pads = [Pad(**item, loop_start=a, loop_end=b)
+                        for item, (a, b) in zip(obj['pads'], loops)]
                 fx = FX(**obj['fx'])
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')
@@ -111,7 +117,7 @@ def _load(bank, rate, path, switching=False):
                 if (wav.getnchannels(), wav.getsampwidth()) != (1, 2) or entry.file_size != 44+2*n:
                     raise ValueError('Expected mono 16-bit Sampi WAV')
                 audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
-                if pads[i].trim_end > n or pads[i].trim_start >= max(1, n):
+                if pads[i].loop_end > n or pads[i].trim_end > n or pads[i].trim_start >= max(1, n):
                     raise ValueError('Playback range outside clip')
                 lengths.append(n)
     with bank.lock:
@@ -121,6 +127,8 @@ def _load(bank, rate, path, switching=False):
         bank.previous = bank.raw = None
         bank.available = 0
         bank.pending_take = [None]*16
+        for history in bank.trim_history:
+            history.clear()
         bank.audio = audio
         bank.sample_rate = rate
         bank.pads, bank.bus = pads, Bus(fx, rate)
