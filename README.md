@@ -1056,6 +1056,22 @@ run `sampi --performance economy`. Explicit `--block` and `--voices` win.
 
 ## Troubleshooting
 
+### Emergency stop if Sampi freezes
+
+Open another terminal or SSH session as the same Pi user and run
+`sampi-quit` (also installed as `sampti-quit`). Run it without sudo.
+It requests shutdown of the sampler and nanoKEY user services and interrupts
+this installation's sampler, demos, display tests, configuration and BLE tools.
+After three seconds it force-stops remaining matched processes.
+**Unsaved recordings and edits can be lost.** Use the regular quit and save
+controls whenever possible.
+
+The command leaves startup settings, Bluetooth pairings, the RGB socket
+and system audio services intact. If a forced stop leaves the original
+terminal garbled, type `reset` there and press Enter. Restart with `sampi`
+or, for installed headless startup, `systemctl --user start sampi.service`.
+
+
 **Broken pipe opening RawOutputStream (ALSA -32).** This is a playback
 startup failure. Sampi retries transient errors three times, using a larger
 latency buffer for the last two attempts. Your saved settings stay unchanged.
