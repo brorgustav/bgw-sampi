@@ -53,6 +53,8 @@ class WarningMonitor:
         self.start = time.monotonic()
         self.stats = (StreamStats(), StreamStats())
         self.refresh = 0
+        self.vitals = ""
+        self.next_vitals = 0
         self.loads = [0., 0.]
         self.peaks = [0., 0.]
 
@@ -83,6 +85,10 @@ class WarningMonitor:
     def lines(self, now=None):
         now = time.monotonic() if now is None else now
         self.sample_load(now)
+        if now >= self.next_vitals:
+            from performance import vitals
+            self.vitals = vitals()
+            self.next_vitals = now+3
         a, b = self.stats
         lines = [
             f'{self.rate} Hz | {self.block} frames ({1000*self.block/self.rate:.2f} ms) | {now-self.start:.1f}s elapsed',
@@ -106,6 +112,8 @@ class WarningMonitor:
             f'Other {a.unknown+b.unknown}  |  Priming (info) {a.priming+b.priming}',
             'In   ' + self.names[0], 'Out  ' + self.names[1],
         ])
+        if self.vitals:
+            lines.append(self.vitals)
         events = [(t, side, flags) for side, stat in zip(('IN', 'OUT'), (a,b))
                   for t, flags in tuple(stat.events)]
         if events:

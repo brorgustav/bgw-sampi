@@ -31,6 +31,7 @@ TOOLS = {
 }
 HINTS = {
     'calculator': 'J toggles this mode in the sampler grid.',
+    'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
     'keypad_device': 'Choose the dedicated Pi USB or Bluetooth pad. Blank uses terminal keys.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'Saved devices below override automatic routing.',

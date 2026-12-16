@@ -963,6 +963,21 @@ If you use headless startup, run `bash enable-startup.sh headless` from the upda
 project folder to refresh the service and restart it. Otherwise, launch
 Sampi again as usual.
 
+## Performance checks
+
+Run `sampi-benchmark` for offline audio timing with 15 pads, eight Key Mode
+voices and recording. Try `sampi-benchmark --voices 4` for a lighter workload.
+The P99 column measures the time within which 99% of blocks finished.
+Run `sampi-doctor` for a read-only hardware report. Neither command changes
+your settings or opens a recording session.
+
+In **sampi-config → Performance**, Custom keeps your buffer settings and
+allows separate voice and display limits. Auto selects Economy on Pi Zero
+models and Balanced elsewhere. Economy uses 512 frames and four voices,
+Balanced 256 and eight, Performance 128 and sixteen. These are starting
+points. Test your own hardware before performing. To try a single session,
+run `sampi --performance economy`. Explicit `--block` and `--voices` win.
+
 ## Troubleshooting
 
 **Broken pipe opening RawOutputStream (ALSA -32).** This is a playback

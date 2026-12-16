@@ -85,6 +85,13 @@ SECTIONS = {
         'lcd': Field('CrowPi2 LCD', False),
         'gpio': Field('BCM record,play pins', ''),
     },
+    'Performance': {
+        'performance': Field('Performance profile', 'custom', ('custom','auto','economy','balanced','performance')),
+        'voices': number('Key Mode voices', 16, 1, 16),
+        'tui_fps': number('Terminal FPS', 20, 4, 40),
+        'rgb_fps': number('Matrix FPS', 20, 2, 30),
+        'lcd_fps': number('LCD FPS', 5, 1, 10),
+    },
 }
 FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
 LEGACY = ('audio', 'input', 'output', 'volume', 'block')
@@ -166,6 +173,9 @@ def apply(args):
     skip = args.no_defaults or args.list or args.devices or args.midi_config or args.line
     v = defaults() if skip else load()
     validate(v)
+    import performance, hardware
+    v['block'] = int(settings.read('block', '256'))
+    performance.tune(args, v, hardware.model() if 'auto' in (args.performance, v['performance']) else '')
     if args.demo or args.latency or args.optimize:
         for k in ('play_only', 'autosave', 'gpio'):
             v[k] = FIELDS[k].default

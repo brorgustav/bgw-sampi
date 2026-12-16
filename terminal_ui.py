@@ -642,9 +642,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         controls.say(f'Save failed: {error}')
                     pending = None
                 now = time.monotonic()
-                if not controls.monitor or now >= next_draw:
+                if now >= next_draw:
                     draw(win, controls, rate, glitches, midi, pending is not None)
-                    next_draw = now + .25
+                    next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
                 key = None
                 if local and controls.calculator:
                     key = local.poll()

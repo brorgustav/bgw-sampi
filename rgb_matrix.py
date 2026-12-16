@@ -117,10 +117,19 @@ class Matrix:
             try:
                 with connect() as sock:
                     self.bank.rgb_status = 'connected'
+                    last = None
+                    sent = 0
                     while not self.done.is_set():
                         pixels, brightness = draw(self.bank, time.monotonic())
-                        send(sock, packet(pixels, self.order, brightness))
-                        self.done.wait(.05)
+                        now = time.monotonic()
+                        # Keep the writer's three-second socket timeout alive.
+                        if last != (pixels, brightness) or now-sent >= 1:
+                            send(sock, packet(pixels, self.order, brightness))
+                            last, sent = (pixels, brightness), now
+                        fps = self.bank.rgb_fps
+                        if self.bank.rgb_mode == 0 and not self.bank.recording:
+                            fps = min(fps, 10)
+                        self.done.wait(1/fps)
             except OSError as exc:
                 if self.bank.rgb_status != 'offline':
                     print(f'RGB offline: {exc}. Check sampi-rgb-test.', file=sys.stderr)

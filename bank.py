@@ -70,6 +70,9 @@ class Bank:
         self.key_source = None
         self.key_selection = (0, None)
         self.voices = {}
+        self.max_voices = 16
+        self.tui_fps = self.rgb_fps = 20
+        self.lcd_fps = 5
         self.taps = []
         self.tempo = 0
         self.sample_rate = rate or 48000
@@ -508,8 +511,11 @@ class Bank:
                     if self.pads[i].mode == 'loop' and key in self.voices:
                         del self.voices[key]
                         return
-                    if len(self.voices) >= 16 and key not in self.voices:
-                        self.voices.pop(next(iter(self.voices)))
+                    if len(self.voices) >= self.max_voices and key not in self.voices:
+                        def priority(k):
+                            slot, _, _, env = self.voices[k]
+                            return self.audible(slot), env.release_at is None, -env.age
+                        self.voices.pop(min(self.voices, key=priority))
                     self.voices[key] = (i, 0., 2**((msg.note-self.mapping['root'])/12), Envelope(msg.velocity))
             elif msg.type == 'note_on' and self.mapping['loop'] <= msg.note < self.mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - self.mapping['loop']

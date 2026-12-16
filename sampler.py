@@ -74,7 +74,9 @@ def main():
     import audio_settings as settings
     import hardware
     import midi_settings
-    parser.add_argument('--block', type=int, default=int(settings.read('block','256')))
+    parser.add_argument('--block', type=int)
+    parser.add_argument('--performance', choices=('custom','auto','economy','balanced','performance'))
+    parser.add_argument('--voices', type=int, choices=range(1,17))
     parser.add_argument('--devices', action='store_true', help='choose and remember audio devices')
     parser.add_argument('--midi-config', action='store_true', help='configure MIDI note ranges and CCs')
     parser.add_argument('--optimize', action='store_true', help='test silent streams and remember the fastest stable block')
@@ -236,6 +238,8 @@ def main():
     if args.bank:
         if args.play_only:
             sampler.readonly = True
+        sampler.max_voices = args.voices
+        sampler.tui_fps, sampler.rgb_fps, sampler.lcd_fps = args.tui_fps, args.rgb_fps, args.lcd_fps
         sampler.input_gain = args.gain
         sampler.normalize = args.normalize
         sampler.sample_rate = args.rate

@@ -59,7 +59,7 @@ Keep **INPUT** and **MASTER** dedicated. Use four endless encoders for the curre
 
 This plan uses development commit `bd37132` as its baseline. Existing capabilities include 16 pads, in-memory playback, live trim, USB and BLE MIDI, device-specific Key Mode, calculator mappings, recording meters on the RGB matrix, bank ZIPs and basic stream retries. Verify each on the target hardware before marking its standalone workflow complete.
 
-The earlier engine and performance prototypes passed local software tests in a temporary checkout. That checkout disappeared before publication. **Recovery is the first open task.** No prototype result counts as a release or a Pi hardware test. The prototype has also experienced ALSA playback errors, occasional replay jumps and a backlit LCD with no visible text.
+The earlier engine and performance prototypes passed local software tests in a temporary checkout. That checkout disappeared before publication. The recording and performance blocks were rebuilt on the published baseline. The recovered code passed 203 local software tests. Pi hardware validation remains open. The prototype has also experienced ALSA playback errors, occasional replay jumps and a backlit LCD with no visible text.
 
 ### How to finish a block
 
@@ -72,7 +72,7 @@ The earlier engine and performance prototypes passed local software tests in a t
 
 **Goal** — a held chord or loop survives recording, editing, saving and controller changes.
 
-- [ ] **A1 · Recover and measure.** Find or rebuild the unpublished work. Benchmark the published baseline first. Log Pi model, sample rate, buffer size, latency, CPU load, temperature, RAM and audio warnings.
+- [ ] **A1 · Recover and measure.** Compare the recovered work against the published baseline on the Pi. Log Pi model, sample rate, buffer size, latency, CPU load, temperature, RAM and audio warnings.
 - [ ] **A2 · Record safely.** Preallocate take and undo buffers, use circular pre-roll, reduce lock time and move heavy processing off the callback. Keep immediate preview. Reject stale background results after undo or a replacement take.
 - [ ] **A3 · Replay predictably.** Test retriggers at different offsets, live trim, synced loops, gates and pitched voices. Keep voice limits and stealing predictable under load.
 - [ ] **A4 · Recover audio.** Detect stalled callbacks, retry transient opens, identify reconnected devices safely, restore interrupted takes and preserve unsaved work. Report the affected side and recovery state.

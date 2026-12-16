@@ -73,15 +73,17 @@ def probe(sd, args, block):
     errors = []
     calls = [0,0]
     b = Bank(args.rate, block, args.rate)
-    b.lengths[:] = [args.rate]*16
-    for i in range(16):
-        b.toggle_loop(i)
+    from performance import stress
+    stress(b, getattr(args, 'voices', 8))
 
     def capture(data, frames, timing, status):
         calls[0] += 1
         if status and calls[0] > 3:
             errors.append(str(status))
         b.capture(data, args.in_channels)
+        if not b.recording:
+            # Keep the test output silent. Never play or save captured input.
+            b.record(0)
 
     def render(data, frames, timing, status):
         calls[1] += 1
@@ -184,7 +186,7 @@ class LCD:
 
     def refresh(self):
         previous = None
-        while not self.done.wait(.2):
+        while not self.done.wait(1 / self.bank.lcd_fps):
             b = self.bank
             with b.lock:
                 i = b.target if b.recording else b.selected
