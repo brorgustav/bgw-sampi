@@ -43,27 +43,25 @@ def draw(bank, now):
         rate, tempo, capacity = bank.sample_rate, bank.tempo, bank.audio.shape[1]
     pixels = [BLACK]*64
     pulse = int(130 + 100*math.sin(5*now))
-    if mode == 1:
+    # Override only this frame so mode changes during a take survive release.
+    if mode == 1 or target is not None:
         bars = max(0, min(8, math.ceil(8 + 20*math.log10(max(1, peak)/32768)/6)))
         for row in range(bars):
             color = RED if row == 7 else YELLOW if row >= 5 else GREEN
             pixels[(7-row)*8:(8-row)*8] = [color]*8
         if target is not None:
             pixels[0] = YELLOW if armed else RED
-    elif mode == 2 and target is not None:
-        count = min(64, max(1, math.ceil(64*lengths[target]/capacity)))
-        pixels[:count] = [RED]*count
-        if armed:
-            pixels = [YELLOW if i%9 == 0 else BLACK for i in range(64)]
+            if mode == 2 and not armed:
+                rows = math.ceil(8 * lengths[target] / capacity)
+                for row in range(8):
+                    pixels[63 - 8*row] = RED if row < rows else BLACK
     elif mode == 3 and (cycle or tempo):
         phase = clock % cycle / cycle if cycle else (now * tempo / 60) % 1
         for y in range(8):
             pixels[8*y + int(phase*8)] = CYAN if phase < .125 else PURPLE
     else:
         for i in range(16):
-            if i == target:
-                color = YELLOW if armed else RED
-            elif loops[i]:
+            if loops[i]:
                 color = CYAN if starts[i] is not None and starts[i] > clock else PURPLE
             elif pos[i] < lengths[i] or i in voices:
                 color = GREEN
@@ -72,14 +70,13 @@ def draw(bank, now):
             start = (i//4)*16 + 2*(i%4)
             for offset in (0, 1, 8, 9):
                 pixels[start+offset] = color
-            if i != target:
-                if i in muted:
-                    pixels[start+9] = 0xff5000
-                elif i in solo:
-                    pixels[start+9] = 0xffffff
-                elif solo:
-                    for offset in (0, 1, 8, 9):
-                        pixels[start+offset] = (color >> 2) & 0x3f3f3f
+            if i in muted:
+                pixels[start+9] = 0xff5000
+            elif i in solo:
+                pixels[start+9] = 0xffffff
+            elif solo:
+                for offset in (0, 1, 8, 9):
+                    pixels[start+offset] = (color >> 2) & 0x3f3f3f
             if i == selected:
                 pixels[start] = pulse * 0x010101
     return pixels, brightness

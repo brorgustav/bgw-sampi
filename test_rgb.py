@@ -34,10 +34,31 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(self.pixels()[16], rgb.PURPLE)
         self.b.starts[4] = 200
         self.assertEqual(self.pixels()[16], rgb.CYAN)
+
+    def test_recording_overrides_pads_until_release(self):
         self.b.record(15)
-        self.assertEqual(self.pixels()[63], rgb.RED)
-        self.b.armed = True
-        self.assertEqual(self.pixels()[63], rgb.YELLOW)
+        self.assertEqual(self.pixels()[0], rgb.RED)
+        self.b.capture(bytes([0, 32])*64, 1)
+        self.assertEqual(self.pixels()[56:], [rgb.GREEN]*8)
+        self.assertEqual(self.b.rgb_mode, 0)
+        self.b.release()
+        self.assertEqual(self.pixels()[63], rgb.BLUE)
+
+    def test_arm_cancel_and_auto_finish(self):
+        before = self.pixels()
+        self.b.trigger_level = 500
+        self.b.record(0)
+        self.assertEqual(self.pixels()[0], rgb.YELLOW)
+        self.b.release()
+        self.assertEqual(self.pixels(), before)
+        self.b.record(0)
+        self.b.capture(bytes([0, 32])*64, 1)
+        self.assertEqual(self.pixels()[0], rgb.RED)
+        self.b.rgb_mode = 3
+        self.b.tempo = 120
+        self.assertEqual(self.pixels()[63], rgb.GREEN)
+        self.b.capture(bytes(2000), 1)
+        self.assertEqual(self.pixels()[0], rgb.CYAN)
 
     def test_layout(self):
         for rotation in (0,90,180,270):
@@ -55,7 +76,9 @@ class MatrixTest(unittest.TestCase):
         self.b.rgb_mode = 2
         self.b.record()
         self.b.lengths[0] = 500
-        self.assertEqual(self.pixels().count(rgb.RED), 32)
+        self.assertEqual(self.pixels()[7::8], [rgb.BLACK]*4 + [rgb.RED]*4)
+        self.assertEqual(self.pixels()[56], rgb.GREEN)
+        self.b.release()
         self.b.rgb_mode = 3
         self.b.cycle = 1000
         self.b.clock = 500

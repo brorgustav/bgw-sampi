@@ -570,10 +570,16 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
    or restart the headless service after saving recordings.
 
 Each 2×2 square represents one sample. Empty slots are dark, loaded slots blue,
-playing slots green, loops purple and queued loops cyan. Yellow means armed
-and red means recording. A pulsing white corner marks the selected slot.
+playing slots green, loops purple and queued loops cyan. A pulsing white
+corner marks the selected slot.
 The TUI follows arrows, function keys and calculator page changes. Headless
 mode uses the bank selection.
+
+Arming or recording any pad temporarily shows the live input meter. The top
+left LED is yellow while armed and red while recording. In progress mode the
+right column also shows how much recording time you have used. Finishing or
+cancelling the take restores the selected display, including changes made
+during recording.
 
 Press **V** to adjust the mode and brightness live with arrows or MIDI Learn.
 CC 27 selects pads (0–21), input meter (22–63), recording progress (64–105),
