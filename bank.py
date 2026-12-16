@@ -249,7 +249,7 @@ class Bank:
         self.pending_take[pad] = None
         self.previous = [(pad, self.audio[pad, :self.lengths[pad]], self.pads[pad], self.levels[pad])]
         self.audio.rows[pad], self.spare = self.spare, self.audio.rows[pad]
-        self.audio.offset[pad] = 0
+        self.audio.publish(pad)
         self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0)
         self.raw = None
         self.take_threshold = self.threshold
@@ -277,8 +277,8 @@ class Bank:
                     if self.first is not None:
                         start = max(0, self.first - self.rate * 3 // 1000)
                         end = min(n, self.last + self.rate // 50)
-                    self.audio.offset[i] = start
-                    take = self.audio[i, :end-start]
+                    # Only publish the final range once the take is complete.
+                    take = self.audio.publish(i, start, end)
                     f = min(len(self.fade), len(take)//4)
                     if f >= 2:
                         ramp = self.fade if f == len(self.fade) else np.linspace(0, 1, f)
@@ -311,7 +311,7 @@ class Bank:
             with self.lock:
                 if token is self.pending_take[i]:
                     self.audio.rows[i] = result
-                    self.audio.offset[i] = 0
+                    self.audio.publish(i, 0, n)
                     self.version += 1
         except (MemoryError, ValueError):
             self.live_notice = 'Normalization failed. Original take retained.'
@@ -349,7 +349,7 @@ class Bank:
             self.forget_voices(i)
             self.pads[i] = replace(self.pads[i], trim_start=0, trim_end=0)
             self.pending_take[i] = None
-            self.audio.offset[i] = 0
+            self.audio.publish(i)
             self.audio[i, :len(data)] = data
             self.lengths[i] = self.positions[i] = len(data)
             self.version += 1
@@ -635,8 +635,7 @@ class Bank:
                     continue
                 full = size
                 start, end = self.bounds(i)
-                offset = self.audio.offset[i]
-                source = self.audio.rows[i][offset+start:offset+end]
+                source = self.audio[i, start:end]
                 size = end-start
                 pos = size if pos == full else pos-start
                 mix = self.voice_mix[:len(out)]
@@ -666,8 +665,7 @@ class Bank:
                     pan(total, mix, pad, self.levels[i], channels == 2)
             for key, (i, pos, step, env) in list(self.voices.items()):
                 start, end = self.bounds(i)
-                offset = self.audio.offset[i]
-                source = self.audio.rows[i][offset+start:offset+end]
+                source = self.audio[i, start:end]
                 size = end-start
                 pad = self.pads[i]
                 loop = pad.mode == 'loop'

@@ -583,8 +583,11 @@ banks. Existing loops can keep playing.
 - **Export WAV** writes the edited mono sample as 16-bit PCM before level,
   pan, envelopes and effects. Enter a new path such as `~/kick.wav`.
 - **Mode** cycles through one-shot, gate and loop. One-shot plays to the end.
-  Gate releases on MIDI note-off or desktop key/mouse release. In the terminal,
-  tap **P** again to release. Loop toggles with each trigger.
+  Gate stops on release of a MIDI note, directly connected USB or Bluetooth
+  numpad key, GPIO Play button or desktop key/mouse. Set **Release** to 0
+  for an immediate stop. Use an isolated Pi numpad to avoid duplicate terminal
+  presses. Ordinary terminal input (including SSH) has no key-up events.
+  Tap **P** again to release. Loop toggles with each trigger.
 - **MIDI velocity** scales the sound with key strength. **Attack** and
   **Release** set fades in milliseconds. **Pan** ranges from −100 (left)
   to +100 (right) on stereo output.
@@ -871,7 +874,10 @@ warning monitor V still exports a report.
 
 Stop loops before changing tempo. Setting a BPM enables sync. Free tempo lets
 the first loop set the cycle length. Input gain affects incoming audio immediately.
-Trim and pre-roll apply at the start of a take and are bypassed in raw mode.
+Sampi remembers the silence threshold and pre-roll at the start of a take.
+It trims once when recording finishes. Each trigger starts at the beginning
+of the finished clip unless you set a manual clip start. Raw mode bypasses
+silence trim and pre-roll.
 Adjusting the trigger while armed changes the waiting threshold. Switching it
 off starts the take immediately. Normalization is checked when recording ends.
 

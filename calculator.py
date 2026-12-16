@@ -1,9 +1,12 @@
 """Calculator controller layout and optional Linux keypad input."""
-from collections import deque
+from collections import deque, namedtuple
+
 import errno
 from pathlib import Path
 import re
 import time
+
+KeyUp = namedtuple("KeyUp", "key")
 
 
 DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 9)}
@@ -103,6 +106,7 @@ class LocalPad:
         self.retry = 0
         self.keys = {}
         self.pending = deque()
+        self.releases = False
         self.status = ''
 
     def close(self):
@@ -155,8 +159,13 @@ class LocalPad:
                 label = 'Bluetooth' if self.bluetooth else 'USB'
                 self.status = label + (' isolated' if self.grabbed else ' keypad')
             for event in self.device.read():
-                if event.type == 1 and event.value == 1 and event.code in self.keys:
-                    self.pending.append(self.keys[event.code])
+                if event.type != 1 or event.code not in self.keys:
+                    continue
+                key = self.keys[event.code]
+                if event.value == 1:
+                    self.pending.append(key)
+                elif self.releases and event.value == 0:
+                    self.pending.append(KeyUp(key))
         except BlockingIOError:
             pass
         except (OSError, ImportError, ValueError) as error:

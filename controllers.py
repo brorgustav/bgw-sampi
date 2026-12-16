@@ -58,6 +58,7 @@ class Hub:
         for p in profiles:
             if p['enabled']:
                 pad = calculator.LocalPad(p['path'], p['isolated'])
+                pad.releases = True
                 self.queue.append((pad, p, 'pad:' + p['path']))
         self.exclusive = any(pad.exclusive for pad, _, _ in self.queue)
 
@@ -81,6 +82,10 @@ class Hub:
     def dispatch(self, event):
         key, config, source = event
         c = self.controls
+        if isinstance(key, calculator.KeyUp):
+            c.bank.release_gate((source, key.key))
+            return
+        c.physical_key = key
         old_map = c.keymap
         c.source = source
         c.keymap = old_map | config['keys']
@@ -94,6 +99,7 @@ class Hub:
         finally:
             self.slots[source] = c.selected
             c.private_slot = None
+            c.physical_key = None
             c.source = 'terminal'
             c.keymap = old_map
 
@@ -101,6 +107,11 @@ class Hub:
         for pad, _, source in self.queue:
             opened = pad.device is not None
             pad.discard()
+            # A menu may have consumed the release of a held pad.
+            with self.controls.bank.lock:
+                for gate in self.controls.bank.gates.copy():
+                    if gate and gate[0] == source:
+                        self.controls.bank.release_gate(gate)
             if opened and pad.device is None:
                 self.controls.bank.disconnect(source)
 

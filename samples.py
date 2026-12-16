@@ -91,7 +91,7 @@ def put(bank, i, data, pad, level):
     bank.forget_voices(i)
     bank._remove_loop(i)
     bank.pending_take[i] = None
-    bank.audio.offset[i] = 0
+    bank.audio.publish(i)
     bank.audio[i, :len(data)] = data
     bank.lengths[i] = bank.positions[i] = len(data)
     bank.pads[i], bank.levels[i] = pad, level

@@ -350,10 +350,15 @@ def main():
             if args.bank and (headless_pads or args.tui):
                 rec.when_pressed = lambda: sampler.record(sampler.control_slot, 'gpio')
                 rec.when_released = lambda: sampler.release('gpio')
-                play.when_pressed = lambda: sampler.play(sampler.control_slot)
             else:
                 rec.when_pressed = lambda: sampler.record()
                 rec.when_released = lambda: sampler.release()
+            if args.bank:
+                gpio_key = ('gpio', 'play')
+                play.when_pressed = lambda: sampler.trigger(
+                    sampler.control_slot if headless_pads or args.tui else 0, key=gpio_key)
+                play.when_released = lambda: sampler.release_gate(gpio_key)
+            else:
                 play.when_pressed = lambda: sampler.play()
         name = None
         if args.ble or (args.bank and args.midi):

@@ -28,6 +28,32 @@ class LiveTrim(unittest.TestCase):
     def cc(self, control, value):
         self.b.midi(SimpleNamespace(type='control_change', control=control, value=value))
 
+    def test_automatic_trim_only_at_finish_and_replay(self):
+        b = self.b = Bank(512, 64, 1000, preroll_ms=0, trim_db=-30)
+        tone = list(range(2000, 2020))
+        for leading in [47, 13, 61]:
+            raw = np.array([0]*leading + tone + [0]*40, dtype='i2')
+            b.record()
+            for chunk in np.array_split(raw, 7):
+                b.capture(chunk, 1)
+                self.assertEqual(b.trim(0, 'trim_start', 4), 'Choose a finished sample')
+                b.trigger(0)
+                self.assertEqual(self.render(3), [0]*3)
+            self.assertEqual(b.audio[0, :len(raw)].tolist(), raw.tolist())
+            b.release()
+            clip = [0]*3 + tone + [0]*20
+            self.assertEqual(b.audio[0].tolist(), clip)
+            for n in (1, 5, 13, 32, 54):
+                b.trigger(0)
+                self.render(n)
+                b.midi(SimpleNamespace(type='note_on', note=48, velocity=127))
+                self.assertEqual(self.render(44), clip + [0])
+            b.trim(0, 'trim_start', 5)
+            b.trigger(0)
+            self.assertEqual(self.render(4), tone[2:6])
+        self.assertTrue(b.restore(raw=True))
+        self.assertEqual(b.audio[0, :len(raw)].tolist(), raw.tolist())
+
     def test_replay_every_offset(self):
         for start in range(8):
             self.b.trim(0, 'trim_start', start)

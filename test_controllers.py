@@ -26,6 +26,42 @@ class Controllers(unittest.TestCase):
         self.hub = controllers.Hub(self.controls, USB, False, [self.extra])
         self.usb, self.bt = [item[0] for item in self.hub.queue]
 
+    def test_gate_keyup_and_one_shot(self):
+        from dataclasses import replace
+        import numpy as np
+        b = self.bank
+        b.pads[0] = replace(b.pads[0], mode='gate')
+        b.audio[0, :8] = 100
+        b.audio[1, :8] = 200
+        self.usb.device = MagicMock()
+        self.usb.keys = {79: '1', 80: '2'}
+        self.bt.device = MagicMock()
+        def event(code, value):
+            return SimpleNamespace(type=1, value=value, code=code)
+        self.usb.device.read.side_effect = [
+            [event(79, 1), event(79, 2), event(80, 1)],
+            [event(79, 0), event(80, 0)]]
+        for _ in range(2):
+            self.hub.dispatch(self.hub.poll())
+        out = np.empty(2, dtype='i2')
+        b.render(out, 1)
+        self.assertEqual(out.tolist(), [300, 300])
+        for _ in range(2):
+            self.hub.dispatch(self.hub.poll())
+        b.render(out, 1)
+        self.assertEqual(out.tolist(), [200, 200])
+
+    def test_gate_survives_other_device_release(self):
+        from dataclasses import replace
+        self.bank.pads[0] = replace(self.bank.pads[0], mode='gate')
+        self.usb.pending.extend(['1', calculator.KeyUp('1')])
+        self.bt.pending.extend(['1', calculator.KeyUp('1')])
+        for _ in range(3):
+            self.hub.dispatch(self.hub.poll())
+        self.assertEqual(self.bank.gates[0], ('pad:' + BT, '1'))
+        self.hub.dispatch(self.hub.poll())
+        self.assertIsNone(self.bank.gates[0])
+
     def test_round_robin_and_midi(self):
         self.assertFalse(self.usb.exclusive)
         self.assertTrue(self.bt.exclusive)

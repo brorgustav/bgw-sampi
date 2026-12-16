@@ -6,15 +6,20 @@ class Rows:
     def __init__(self, capacity):
         self.shape = (16, capacity)
         self.rows = [np.zeros(capacity, np.int16) for _ in range(16)]
-        self.offset = [0]*16
+        self.clips = self.rows.copy()
+
+    def publish(self, i, start=0, end=None):
+        """Install a zero-based view once, retaining the full allocation for reuse."""
+        self.clips[i] = self.rows[i][start:end]
+        return self.clips[i]
 
     def __getitem__(self, key):
         i, column = key if isinstance(key, tuple) else (key, slice(None))
-        return self.rows[i][self.offset[i]:][column]
+        return self.clips[i][column]
 
     def __setitem__(self, key, value):
         i, column = key if isinstance(key, tuple) else (key, slice(None))
-        self.rows[i][self.offset[i]:][column] = value
+        self.clips[i][column] = value
 
     def __array__(self, dtype=None, copy=None):
         data = np.zeros(self.shape, dtype=dtype or np.int16)

@@ -135,7 +135,7 @@ def edit_menu(win, controls, master=False):
         if code in CANCEL:
             return
         if code == ord('p'):
-            bank.play(i)
+            bank.preview(i)
         if code == ord('s'):
             controls.press('s')
         if code in (curses.KEY_UP, curses.KEY_DOWN):

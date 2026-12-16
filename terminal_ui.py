@@ -45,6 +45,7 @@ class Controls:
     def __init__(self, bank, gain, calculator_mode=False, keymap=None):
         self.source = 'terminal'
         self.private_slot = None
+        self.physical_key = None
         self.virtual = None
         self.trim_edge = 0
         self.live_row = 0
@@ -277,8 +278,8 @@ class Controls:
                 self.say('Choose a recorded slot')
         elif key in ('p', ' '):
             # SSH terminals have no portable key-up event. Tap again to release.
-            gate = (self.source, self.selected)
-            if bank.gates[self.selected] == gate:
+            gate = (self.source, self.selected if self.physical_key is None else self.physical_key)
+            if self.physical_key is None and bank.gates[self.selected] == gate:
                 bank.release_gate(gate)
             else:
                 bank.trigger(self.selected, key=gate)
