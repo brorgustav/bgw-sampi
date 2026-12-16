@@ -142,6 +142,39 @@ class Calculator(unittest.TestCase):
         with self.assertRaises(ValueError):
             preferences.validate(dict(preferences.defaults(), exclusive_numpad=True))
 
+    def test_bluetooth_reconnect_by_identity(self):
+        identity = 'bt:AA:BB:CC:DD:EE:FF'
+        preferences.validate(dict(preferences.defaults(), keypad_device=identity, exclusive_numpad=True))
+        self.assertFalse(calculator.valid_device('bt:00'))
+        evdev = MagicMock()
+        codes = list(calculator.KEYS.values()) + [f'KEY_F{n}' for n in range(1,13)]
+        evdev.ecodes = SimpleNamespace(**{key: i for i,key in enumerate(codes)})
+        def device(address):
+            d = MagicMock()
+            d.info.bustype = 5
+            d.uniq = address
+            d.capabilities.return_value = {1: [evdev.ecodes.KEY_KP1]}
+            d.read.side_effect = [[SimpleNamespace(type=1, value=1, code=3)], OSError('gone')]
+            return d
+        wrong = device('11:22:33:44:55:66')
+        first, second = device(identity[3:]), device(identity[3:])
+        first.close.side_effect = OSError('unplugged')
+        evdev.InputDevice.side_effect = [wrong, first, second]
+        pad = calculator.LocalPad(identity, exclusive=True)
+        with patch.dict('sys.modules', evdev=evdev), patch('calculator.bluetooth_nodes') as nodes:
+            nodes.return_value = [(identity, 'event1'), (identity, 'event3')]
+            self.assertEqual(pad.poll(), '3')
+            wrong.grab.assert_not_called()
+            first.grab.assert_called_once()
+            self.assertIsNone(pad.poll())
+            self.assertFalse(pad.grabbed)
+            nodes.return_value = [(identity, 'event8')]
+            pad.retry = 0
+            self.assertEqual(pad.poll(), '3')
+            evdev.InputDevice.assert_called_with('event8')
+            second.grab.assert_called_once()
+            pad.close()
+
     def test_pi_pad_hotplug(self):
         evdev = MagicMock()
         codes = list(calculator.KEYS.values()) + [f'KEY_F{n}' for n in range(1,13)]

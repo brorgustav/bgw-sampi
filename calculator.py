@@ -31,20 +31,74 @@ def field(key):
     return 'keypad_' + LABELS.get(key, key).lower()
 
 
+def bluetooth_id(path):
+    return bool(re.fullmatch(r'bt:(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}', path))
+
+
+def stable_device(path):
+    return bluetooth_id(path) or (valid_device(path) and path.startswith('/dev/input/by-id/usb-'))
+
+
 def valid_device(path):
-    return bool(re.fullmatch(r'/dev/input/(?:by-id/[^/]+-event-kbd|event[0-9]+)', path))
+    return bluetooth_id(path) or bool(re.fullmatch(r'/dev/input/(?:by-id/[^/]+-event-kbd|event[0-9]+)', path))
+
+
+def bluetooth_nodes():
+    # Resolve the address again on every open. Event numbers change on reconnect.
+    for event in Path('/sys/class/input').glob('event*'):
+        node = event / 'device'
+        try:
+            if int((node / 'id/bustype').read_text().strip(), 16) != 5:
+                continue
+            identity = 'bt:' + (node / 'uniq').read_text().strip().upper()
+            if bluetooth_id(identity):
+                yield identity, '/dev/input/' + event.name
+        except (OSError, ValueError):
+            continue
+
+
+def open_bluetooth(evdev, identity):
+    for address, node in bluetooth_nodes():
+        if address.lower() != identity.lower():
+            continue
+        try:
+            device = evdev.InputDevice(node)
+        except FileNotFoundError:
+            continue
+        # Recheck the open descriptor before grabbing. A device may have
+        # multiple interfaces or the event number may already be reused.
+        try:
+            if (device.info.bustype == 5 and 'bt:' + device.uniq.upper() == address
+                    and evdev.ecodes.KEY_KP1 in device.capabilities().get(1, [])):
+                return device
+        except OSError:
+            pass
+        device.close()
+    raise FileNotFoundError('Waiting for Bluetooth keypad')
 
 
 def devices():
-    return sorted(str(p) for p in Path('/dev/input/by-id').glob('*-event-kbd'))
+    paths = sorted(str(p) for p in Path('/dev/input/by-id').glob('*-event-kbd'))
+    try:
+        import evdev
+    except ImportError:
+        return paths
+    for identity in sorted({address for address, _ in bluetooth_nodes()}):
+        try:
+            open_bluetooth(evdev, identity).close()
+            paths.append(identity)
+        except OSError:
+            continue
+    return paths
 
 
 class LocalPad:
-    """Optional exclusive access is restricted to the selected stable USB path."""
+    """Only grab an explicitly selected stable input interface."""
     def __init__(self, path, exclusive=False):
         self.exclusive = exclusive
         self.grabbed = False
         self.path = path
+        self.bluetooth = bluetooth_id(path)
         self.device = None
         self.retry = 0
         self.keys = {}
@@ -59,7 +113,10 @@ class LocalPad:
                 except OSError:
                     pass  # Unplugged while open.
                 self.grabbed = False
-            self.device.close()
+            try:
+                self.device.close()
+            except OSError:
+                pass  # Device already removed.
             self.device = None
         self.pending.clear()
 
@@ -86,15 +143,17 @@ class LocalPad:
                 import evdev
                 if not valid_device(self.path):
                     raise ValueError('Invalid keypad path')
-                if self.exclusive and not self.path.startswith('/dev/input/by-id/usb-'):
-                    raise ValueError('Choose a USB keypad by ID')
+                if self.exclusive and not stable_device(self.path):
+                    raise ValueError('Choose a stable keypad ID')
                 self.keys = {getattr(evdev.ecodes, code): key for key, code in KEYS.items()}
                 self.keys.update({getattr(evdev.ecodes, f'KEY_F{n}'): n for n in range(1, 13)})
-                self.device = evdev.InputDevice(self.path)
+                self.device = (open_bluetooth(evdev, self.path) if self.bluetooth
+                               else evdev.InputDevice(self.path))
                 if self.exclusive:
                     self.device.grab()
                     self.grabbed = True
-                self.status = 'USB isolated' if self.grabbed else 'Pi keypad'
+                label = 'Bluetooth' if self.bluetooth else 'USB'
+                self.status = label + (' isolated' if self.grabbed else ' keypad')
             for event in self.device.read():
                 if event.type == 1 and event.value == 1 and event.code in self.keys:
                     self.pending.append(self.keys[event.code])
@@ -102,9 +161,9 @@ class LocalPad:
             pass
         except (OSError, ImportError, ValueError) as error:
             self.close()
-            self.retry = time.monotonic() + 2
+            self.retry = time.monotonic() + 0.5
             if isinstance(error, OSError) and error.errno == errno.EBUSY:
-                self.status = 'USB busy, not isolated'
+                self.status = 'Keypad busy, retrying'
             elif isinstance(error, ValueError):
                 self.status = str(error)
             elif isinstance(error, PermissionError):
@@ -112,5 +171,5 @@ class LocalPad:
             elif isinstance(error, ImportError):
                 self.status = 'Install python3-evdev'
             else:
-                self.status = 'Waiting for Pi keypad'
+                self.status = 'Waiting for Bluetooth pad' if self.bluetooth else 'Waiting for Pi keypad'
         return self.pending.popleft() if self.pending else None

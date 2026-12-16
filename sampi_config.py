@@ -31,7 +31,7 @@ TOOLS = {
 }
 HINTS = {
     'calculator': 'J toggles this mode in the sampler grid.',
-    'keypad_device': 'Choose the dedicated Pi USB pad. Blank uses terminal keys.',
+    'keypad_device': 'Choose the dedicated Pi USB or Bluetooth pad. Blank uses terminal keys.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'Saved devices below override automatic routing.',
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
@@ -143,6 +143,8 @@ def edit(win, section, values):
                     continue
                 new = int(text) if type(old) is int else text
             field.check(new)
+            if key == 'keypad_device' and new != old:
+                values['exclusive_numpad'] = False
             values[key] = new
         except (ValueError, RuntimeError, ImportError, OSError) as exc:
             warning = str(exc)

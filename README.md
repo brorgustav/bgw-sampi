@@ -347,17 +347,52 @@ accessible stop key. Esc always stops playback on the grid.
   mode and retries the selected path after unplugging. Only keypad and
   function key presses are mapped. Other keys and repeats are ignored.
   To block typing and double triggers, select the dedicated USB numpad by ID
-  and turn on **Isolate USB keypad** in **Calculator controls**. Save with S
+  and turn on **Isolate keypad** in **Calculator controls**. Save with S
   and relaunch. Check for **USB isolated** on the grid. This grabs every key
   from that one input interface while calculator mode is active, including
   during menus. A separate keyboard and SSH remain available. Never choose
   your main keyboard. J on the grid releases the keypad, as does exiting.
   With isolation off, the keypad remains shared with other applications.
-  Isolation requires a Pi-connected USB keypad. It cannot separate keys
+  Isolation requires a stable USB or Bluetooth keypad ID. It cannot separate keys
   typed into the same SSH terminal on another computer.
 
 These controls operate in the interactive grid, outside text prompts and
 menus. They do not require a MIDI interface or affect the headless service.
+
+#### Bluetooth numpad on the Pi
+
+Pair the numpad as a Bluetooth keyboard. It uses the calculator mappings
+and can run alongside USB or Bluetooth MIDI. Put it in pairing mode and run:
+
+```bash
+sudo apt install bluez python3-evdev
+sudo systemctl enable --now bluetooth
+bluetoothctl
+```
+
+Inside bluetoothctl, run `power on`, `agent on`, `default-agent`, then
+`scan on`. Find the numpad and substitute its address below. Follow any
+passkey prompts on the numpad. Skip pairing if already paired.
+
+```text
+pair AA:BB:CC:DD:EE:FF
+trust AA:BB:CC:DD:EE:FF
+connect AA:BB:CC:DD:EE:FF
+scan off
+quit
+```
+
+Run `sampi-config` → **Calculator controls**, enable **Calculator mode** and
+select **Pi keypad (SSH)** → `bt:AA:BB:CC:DD:EE:FF`. For a dedicated pad,
+enable **Isolate keypad** to prevent double input. Save with **S** and start
+`sampi`. Or try `sampi --demo --numpad bt:AA:BB:CC:DD:EE:FF --exclusive-numpad`.
+
+The picker requires a connected, readable device reporting a Bluetooth
+address and numeric keypad keys. A keyboard sending only top-row digits
+can use terminal mode instead. Sampi retries the selected interface every
+half second while disconnected. Wake the pad to reconnect. If Linux still
+shows it disconnected, run `bluetoothctl connect AA:BB:CC:DD:EE:FF`.
+You can keep Sampi running during this step.
 
 ### USB MIDI host on Raspberry Pi
 

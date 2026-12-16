@@ -109,7 +109,7 @@ def main():
     parser.add_argument('--calculator', action=argparse.BooleanOptionalAction,
                         help='enable mapped numpad controls in the terminal grid')
     parser.add_argument('--exclusive-numpad', action=argparse.BooleanOptionalAction,
-                        help='isolate only the selected Pi USB keypad while calculator mode is on')
+                        help='isolate only the selected Pi keypad while calculator mode is on')
     parser.add_argument('--numpad', metavar='DEVICE', help='use a local Pi keypad from an SSH session')
     parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
     parser.add_argument('--line', action='store_true', help='use the original line prompt')

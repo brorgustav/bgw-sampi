@@ -40,6 +40,17 @@ class BluetoothInputs(unittest.TestCase):
         self.inputs.ports['BLE'].callback(self.note)
         self.assertEqual(self.b.positions[0],0)
 
+    def test_unplug_close_error_and_stale_callback(self):
+        self.poll('Keys 20:0')
+        old = self.inputs.ports['MIDI']
+        old.callback(self.pedal)
+        old.close.side_effect = OSError('gone')
+        self.poll('Keys 24:0')
+        old.callback(self.pedal)
+        self.assertFalse(self.b.pedal)
+        self.inputs.ports['MIDI'].callback(self.pedal)
+        self.assertTrue(self.b.pedal)
+
     def test_ambiguous(self):
         self.poll('nanoKEY:0','nanoKEY:1')
         self.assertIn('ambiguous',self.inputs.status)

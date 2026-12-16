@@ -27,8 +27,8 @@ FIELDS = {
     'lcd': ('CrowPi2 LCD (I2C bus 1)', None),
     'gpio': ('GPIO record,play BCM pins', None),
     'calculator': ('Calculator controls', None),
-    'keypad_device': ('Dedicated USB keypad', None),
-    'exclusive_numpad': ('Isolate selected USB keypad', None),
+    'keypad_device': ('USB or Bluetooth keypad', None),
+    'exclusive_numpad': ('Isolate selected keypad', None),
     'startup': ('Startup mode', STARTUP),
     'tests': ('Installation checks', CHECKS),
     'drivers': ('Standard drivers', ('all', 'selected')),
@@ -53,7 +53,7 @@ def parse(argv):
     for name in ('virtual-input', 'calculator', 'exclusive-numpad'):
         parser.add_argument('--'+name, action=argparse.BooleanOptionalAction)
     parser.add_argument('--gpio', help='BCM record,play pair, e.g. 17,27 or off')
-    parser.add_argument('--numpad', dest='keypad_device', help='USB input path or off')
+    parser.add_argument('--numpad', dest='keypad_device', help='USB input path, bt:ADDRESS or off')
     return parser.parse_args(argv)
 
 
@@ -99,7 +99,7 @@ def summary(p):
         if isinstance(value, bool):
             value = 'on' if value else 'off'
         print(f'{i:2}. {name:37} {value or "off"}')
-    print('Drivers: all includes LCD, GPIO, USB keypad and app audio. Selected installs only enabled extras.')
+    print('Drivers: all includes LCD, GPIO, USB/Bluetooth keypad and app audio. Selected installs only enabled extras.')
     if p['rgb']:
         print('RGB installs a system service for GPIO 12. Close the standalone LED test.')
     if p['lcd'] and not Path('/dev/i2c-1').exists():
@@ -107,7 +107,7 @@ def summary(p):
     if p['bluetooth'] != 'off':
         print('Setup enables Bluetooth. Pair controllers later with sampi-ble.')
     if p['exclusive_numpad']:
-        print('Isolation blocks typing from the entire selected USB keyboard in calculator mode.')
+        print('Isolation blocks typing from the entire selected keyboard in calculator mode.')
     if p['startup'] != 'keep':
         print('Changing startup can stop a running sampler. Save recordings first.')
     if p['startup'] == 'headless' and Path('sampi.env').exists():
@@ -173,7 +173,7 @@ def packages(p):
                          ('virtual_input', 'pulseaudio-utils')]:
         if p['drivers'] == 'all' or p[key]:
             apt.append(package)
-    if p['bluetooth'] != 'off':
+    if p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device']):
         apt.append('bluez')
     if p['bluetooth'] in ('peripheral', 'all'):
         apt += ['python3-dbus', 'python3-gi']

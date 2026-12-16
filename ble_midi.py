@@ -17,6 +17,7 @@ class Inputs:
             if not re.fullmatch(ADDRESS,address):
                 raise ValueError('Invalid Bluetooth address')
         self.ports = {}
+        self.connections = {}
         self.status = 'Waiting for MIDI'
         self.last_note = None
         self.stop = threading.Event()
@@ -32,8 +33,14 @@ class Inputs:
         self.bank.midi(message, source)
 
     def close(self, source):
-        self.ports.pop(source).close()
-        self.bank.disconnect(source)
+        self.connections.pop(source, None)
+        port = self.ports.pop(source)
+        try:
+            port.close()
+        except (OSError, RuntimeError):
+            pass  # The kernel may have already removed the controller.
+        finally:
+            self.bank.disconnect(source)
 
     def poll(self):
         names = [n for n in self.mido.get_input_names() if not n.startswith('Midi Through')]
@@ -65,10 +72,16 @@ class Inputs:
             state = 'ambiguous' if source == 'BLE' and len(matches) > 1 else 'waiting'
             if name:
                 if source not in self.ports:
+                    token = self.connections[source] = object()
+
+                    def receive(msg, src=source, current=token):
+                        if self.connections.get(src) is current:
+                            self.receive(msg, src)
+
                     try:
-                        self.ports[source] = self.mido.open_input(
-                            name, callback=lambda msg, src=source: self.receive(msg, src))
-                    except (OSError, RuntimeError, ValueError):
+                        self.ports[source] = self.mido.open_input(name, callback=receive)
+                    except (OSError, RuntimeError):
+                        self.connections.pop(source, None)
                         state = 'retrying'
                 if source in self.ports:
                     state = name.split(':')[0][:20]

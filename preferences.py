@@ -74,7 +74,7 @@ SECTIONS = {
         'keypad_device': Field('Pi keypad (SSH)', ''),
         **{calculator.field(k): Field('Key ' + calculator.LABELS.get(k, k), action, calculator.ACTIONS)
            for k, action in calculator.DEFAULTS.items()},
-        'exclusive_numpad': Field('Isolate USB keypad', False),
+        'exclusive_numpad': Field('Isolate keypad', False),
     },
     'Pi hardware': {
         'rgb': Field('CrowPi2 RGB matrix', False),
@@ -134,8 +134,8 @@ def validate(values):
             raise ValueError('Use a Bluetooth address like AA:BB:CC:DD:EE:FF')
     if values['keypad_device'] and not calculator.valid_device(values['keypad_device']):
         raise ValueError('Choose a Linux keypad device')
-    if values['exclusive_numpad'] and not values['keypad_device'].startswith('/dev/input/by-id/usb-'):
-        raise ValueError('Select a USB keypad by ID before enabling isolation')
+    if values['exclusive_numpad'] and not calculator.stable_device(values['keypad_device']):
+        raise ValueError('Select a stable keypad ID before enabling isolation')
     if values['gpio']:
         if not re.fullmatch(r'\d{1,2},\s*\d{1,2}', values['gpio']):
             raise ValueError('Enter two free BCM pins separated by a comma')
@@ -186,11 +186,11 @@ def apply(args):
     if args.numpad is None:
         args.numpad = v['keypad_device']
     if args.numpad and not calculator.valid_device(args.numpad):
-        raise ValueError('Use /dev/input/by-id/...-event-kbd or /dev/input/eventN')
+        raise ValueError('Choose a USB input path or bt:AA:BB:CC:DD:EE:FF')
     if args.exclusive_numpad is None:
         args.exclusive_numpad = v['exclusive_numpad'] and args.numpad == v['keypad_device']
-    if args.exclusive_numpad and not args.numpad.startswith('/dev/input/by-id/usb-'):
-        raise ValueError('Isolation requires a USB keypad under /dev/input/by-id/')
+    if args.exclusive_numpad and not calculator.stable_device(args.numpad):
+        raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:
         args.gpio = list(map(int, v['gpio'].split(',')))
