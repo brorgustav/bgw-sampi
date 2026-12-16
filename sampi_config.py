@@ -195,6 +195,96 @@ def tools_menu(win):
         win.clear()
 
 
+def edit_pad(win, values, index):
+    pads = list(values['extra_pads'])
+    pad = dict(pads[index])
+    pads[index] = pad
+    values['extra_pads'] = pads
+    keys = list(calculator.DEFAULTS)
+    row = 0
+    while True:
+        labels = ['Name  ' + (pad['name'] or pad['path']),
+                  'Enabled  ' + str(pad['enabled']),
+                  'Isolate  ' + str(pad['isolated']),
+                  'Independent selection  ' + str(pad['independent']),
+                  'Remove controller']
+        for k in keys:
+            action = pad['keys'].get(k, 'Default (' + values[calculator.field(k)] + ')')
+            labels.append(k + '  ' + action)
+        row = choose(win, pad['path'], labels, row, 'Enter edits | Esc back | S on main screen saves')
+        if row is None:
+            return
+        if row == 0:
+            name = prompt(win, 'Controller name (32 characters)', pad['name'])
+            if name is not None and name.isprintable():
+                pad['name'] = name[:32]
+        elif row == 1:
+            pad['enabled'] = not pad['enabled']
+        elif row == 2:
+            choice = choose(win, 'Isolate this whole device?',
+                            ['Shared with other apps', 'Only Sampi receives its keys'],
+                            int(pad['isolated']), 'Other keyboards keep working.')
+            if choice is not None:
+                pad['isolated'] = bool(choice)
+        elif row == 3:
+            pad['independent'] = not pad['independent']
+        elif row == 4:
+            if choose(win, 'Forget this mapping?', ['Keep', 'Remove']) == 1:
+                pads.pop(index)
+                return
+        else:
+            key = keys[row - 5]
+            options = ['Inherit default', *calculator.ACTIONS]
+            choice = choose(win, 'Map ' + key, options,
+                            options.index(pad['keys'].get(key, options[0])))
+            if choice is not None:
+                pad['keys'] = pad['keys'].copy()
+                if choice:
+                    pad['keys'][key] = options[choice]
+                else:
+                    pad['keys'].pop(key, None)
+
+
+def controllers_menu(win, values):
+    import controllers
+    from numpad_wizard import wizard
+    message = ''
+    while True:
+        paths = calculator.devices()
+        primary = values['keypad_device']
+        pads = values['extra_pads']
+        labels = ['Primary and default keys  ' + (primary or 'Terminal'),
+                  'Add USB or paired numpad', 'Connect Bluetooth numpad']
+        for pad in pads:
+            state = 'connected' if pad['path'] in paths else 'offline'
+            labels.append((state if pad['enabled'] else 'disabled') + '  ' +
+                          (pad['name'] or pad['path']))
+        row = choose(win, 'Controllers', labels, message=message or 'Esc back | S on main screen saves')
+        message = ''
+        if row is None:
+            return
+        if row == 0:
+            if edit(win, 'Calculator controls', values) == 'save':
+                return 'save'
+        elif row == 1:
+            used = {controllers.identity(p['path']) for p in pads}
+            if primary:
+                used.add(controllers.identity(primary))
+            available = [p for p in paths if calculator.stable_device(p)
+                         and controllers.identity(p) not in used]
+            if not available:
+                message = 'No unused stable keypad found. Plug in or pair a numpad.'
+                continue
+            pick = choose(win, 'Add and enable calculator mode', available)
+            if pick is not None:
+                controllers.remember(values, available[pick], True, False)
+                message = 'Added in shared mode. Edit the device to isolate it.'
+        elif row == 2:
+            message = wizard(win, values, choose)
+        else:
+            edit_pad(win, values, row - 3)
+
+
 def menu(win):
     win.keypad(True)
     try:
@@ -204,7 +294,7 @@ def menu(win):
     if hasattr(curses, 'set_escdelay'):
         curses.set_escdelay(25)
     sections = list(prefs.SECTIONS)
-    actions = sections + ['Connect Bluetooth numpad', 'Tools and startup', 'Save changes', 'Reset settings to defaults', 'Exit']
+    actions = sections + ['Controllers', 'Connect Bluetooth numpad', 'Tools and startup', 'Save changes', 'Reset settings to defaults', 'Exit']
     row = 0
     message = ''
     try:
@@ -232,6 +322,10 @@ def menu(win):
             action = actions[row]
         else:
             continue
+        if action == 'Controllers':
+            if controllers_menu(win, values) != 'save':
+                continue
+            action = 'Save changes'
         if action in sections:
             if edit(win, action, values) != 'save':
                 continue

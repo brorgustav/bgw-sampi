@@ -1,0 +1,110 @@
+"""Saved local controllers and fair polling for both sampler front ends."""
+from collections import deque
+import os
+
+import calculator
+
+
+def identity(path):
+    return path.lower() if calculator.bluetooth_id(path) else os.path.realpath(path)
+
+
+def profile(path, isolated=False):
+    return dict(path=path, isolated=isolated, enabled=True, independent=False,
+                name='', keys={})
+
+
+def validate(primary, pads):
+    seen = {identity(primary)} if primary else set()
+    for pad in pads:
+        template = profile('')
+        if (not isinstance(pad, dict) or set(pad) != set(template)
+                or any(type(pad[k]) is not type(v) for k, v in template.items())
+                or not calculator.stable_device(pad['path'])
+                or not pad['path'].isprintable()
+                or len(pad['name']) > 32 or not pad['name'].isprintable()
+                or any(k not in calculator.DEFAULTS or v not in calculator.ACTIONS
+                       for k, v in pad['keys'].items())):
+            raise ValueError('Invalid additional numpad settings')
+        key = identity(pad['path'])
+        if key in seen:
+            raise ValueError('Numpad already configured')
+        seen.add(key)
+
+
+def remember(values, path, enabled, isolated):
+    primary = values['keypad_device']
+    pads = list(values['extra_pads'])
+    for n, pad in enumerate(pads):
+        if identity(pad['path']) == identity(path):
+            pads[n] = dict(pad, enabled=enabled, isolated=isolated)
+            break
+    else:
+        if not primary or identity(primary) == identity(path):
+            values.update(keypad_device=path, exclusive_numpad=isolated,
+                          calculator=enabled or bool(pads and values['calculator']))
+            return
+        pads.append(dict(profile(path, isolated), enabled=enabled))
+    validate(primary, pads)
+    values.update(extra_pads=pads, calculator=enabled or values['calculator'])
+
+
+class Hub:
+    def __init__(self, controls, device, exclusive, extras):
+        self.controls = controls
+        self.queue = deque()
+        self.slots = {}
+        profiles = ([profile(device, exclusive)] if device else []) + list(extras)
+        for p in profiles:
+            if p['enabled']:
+                pad = calculator.LocalPad(p['path'], p['isolated'])
+                self.queue.append((pad, p, 'pad:' + p['path']))
+        self.exclusive = any(pad.exclusive for pad, _, _ in self.queue)
+
+    def poll(self):
+        for _ in range(len(self.queue)):
+            pad, config, source = self.queue[0]
+            self.queue.rotate(-1)
+            opened = pad.device is not None
+            key = pad.poll()
+            if opened and pad.device is None:
+                self.controls.bank.disconnect(source)
+            if key is not None:
+                return key, config, source
+
+    def status(self):
+        if len(self.queue) == 1:
+            return self.queue[0][0].status
+        count = sum(p.device is not None for p, _, _ in self.queue)
+        return f'Pads {count}/{len(self.queue)}'
+
+    def dispatch(self, event):
+        key, config, source = event
+        c = self.controls
+        old_map = c.keymap
+        c.source = source
+        c.keymap = old_map | config['keys']
+        try:
+            if config['independent']:
+                c.private_slot = self.slots.get(source, 0)
+            if isinstance(key, int):
+                c.select(key - 1)
+            else:
+                return c.pad(key)
+        finally:
+            self.slots[source] = c.selected
+            c.private_slot = None
+            c.source = 'terminal'
+            c.keymap = old_map
+
+    def discard(self):
+        for pad, _, source in self.queue:
+            opened = pad.device is not None
+            pad.discard()
+            if opened and pad.device is None:
+                self.controls.bank.disconnect(source)
+
+    def close(self):
+        for pad, _, source in self.queue:
+            pad.close()
+            self.controls.bank.disconnect(source)

@@ -173,10 +173,14 @@ def main():
         if args.project or args.input is not None:
             parser.error('Demo uses generated sounds only')
         args.gui = not (args.headless or args.tui)
+    headless_pads = args.headless and args.calculator and bool(
+        args.numpad or any(p['enabled'] for p in args.extra_pads))
+    if headless_pads:
+        args.bank = True
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (headless_pads or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -211,8 +215,8 @@ def main():
             return hardware.measure(sd,args)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.headless and not (args.gpio or args.midi or args.ble):
-        parser.error('Headless mode needs --gpio, --midi or --ble')
+    if args.headless and not (headless_pads or args.gpio or args.midi or args.ble):
+        parser.error('Headless mode needs a numpad, --gpio, --midi or --ble')
 
     if args.demo:
         from demo import kit
@@ -229,7 +233,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (args.gui or args.tui or args.autosave):
+            elif args.play_only or not (headless_pads or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -343,9 +347,14 @@ def main():
         if args.gpio:
             from gpiozero import Button
             rec, play = [stack.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
-            rec.when_pressed = lambda: sampler.record()
-            rec.when_released = lambda: sampler.release()
-            play.when_pressed = lambda: sampler.play()
+            if args.bank and (headless_pads or args.tui):
+                rec.when_pressed = lambda: sampler.record(sampler.control_slot, 'gpio')
+                rec.when_released = lambda: sampler.release('gpio')
+                play.when_pressed = lambda: sampler.play(sampler.control_slot)
+            else:
+                rec.when_pressed = lambda: sampler.record()
+                rec.when_released = lambda: sampler.release()
+                play.when_pressed = lambda: sampler.play()
         name = None
         if args.ble or (args.bank and args.midi):
             import mido
@@ -369,7 +378,8 @@ def main():
                 glitches.names[0] = virtual.virtual_name
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,
-                       name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad, exclusive=args.exclusive_numpad)
+                       name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad, exclusive=args.exclusive_numpad,
+                       extras=args.extra_pads)
         if args.gui:
             from desktop import run
             return run(sampler, args.rate, active, glitches, args.project)
@@ -378,6 +388,17 @@ def main():
             print(f'Volume {gain.level}%  |  + / - adjust, v shows volume, v 30 sets 30%')
             import sys
             import select
+        if headless_pads:
+            from controllers import Hub
+            from terminal_ui import Controls
+            from concurrent.futures import ThreadPoolExecutor
+            import storage
+            sampler.project = args.project
+            controls = Controls(sampler, gain, True, args.keymap)
+            pads = Hub(controls, args.numpad, args.exclusive_numpad, args.extra_pads)
+            stack.callback(pads.close)
+            writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            pending = None
         previous = None
         while active():
             if stopping:
@@ -394,7 +415,19 @@ def main():
             if status != previous:
                 print(state, name or '', 'audio warnings (in/out)', *glitches, flush=True)
                 previous = status
-            if args.headless:
+            if headless_pads:
+                if pending and pending.done():
+                    if pending.exception():
+                        print('Save failed', pending.exception(), flush=True)
+                    pending = None
+                event = pads.poll()
+                if event:
+                    action = pads.dispatch(event)
+                    if action == 'save' and not pending and sampler.project:
+                        pending = writer.submit(storage.save, sampler, args.rate, sampler.project)
+                else:
+                    time.sleep(0.01)
+            elif args.headless:
                 time.sleep(0.1)
             elif select.select([sys.stdin], [], [], 0.1)[0]:
                 line = sys.stdin.readline()

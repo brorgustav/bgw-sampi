@@ -6,7 +6,9 @@ import re
 
 import audio_settings as settings
 import midi_settings
+from copy import deepcopy
 import calculator
+import controllers
 from rgb_matrix import MODES
 
 
@@ -94,12 +96,13 @@ SECTIONS = {
     },
 }
 FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
+FIELDS['extra_pads'] = Field('Additional numpads', [])
 LEGACY = ('audio', 'input', 'output', 'volume', 'block')
 OPTIONS = set(FIELDS) - set(LEGACY) - set(SECTIONS['MIDI assignments'])
 
 
 def defaults():
-    return {key: field.default for key, field in FIELDS.items()}
+    return {key: deepcopy(field.default) for key, field in FIELDS.items()}
 
 
 def load():
@@ -125,6 +128,7 @@ def read_all():
 def validate(values):
     for k, field in FIELDS.items():
         field.check(values[k])
+    controllers.validate(values['keypad_device'], values['extra_pads'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')
@@ -193,6 +197,7 @@ def apply(args):
                               (args.demo or args.play_only or args.optimize or args.latency))
     if args.calculator is None:
         args.calculator = v['calculator'] or bool(args.numpad)
+    args.extra_pads = v['extra_pads'] if args.numpad is None else []
     if args.numpad is None:
         args.numpad = v['keypad_device']
     if args.numpad and not calculator.valid_device(args.numpad):

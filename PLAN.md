@@ -6,7 +6,7 @@
 
 A musician should be able to pick an empty pad, press **REC**, see the input level, finish the take and hit that pad immediately. Turn a knob to trim the attack. Press **KEYS** to play the sound melodically. Keep drums going on the other pads. Save, power down safely and pick up the same project tomorrow.
 
-The CrowPi2 and Pi Zero 2 W are the prototype. A USB or Bluetooth numpad stands in for the pad controller until dedicated hardware is ready. Keep the terminal for development, diagnostics and servicing.
+The CrowPi2 and Pi Zero 2 W are the prototype. Support two builds with one sampler engine. Keep a budget DIY version with all development features and a dedicated front panel version. USB and Bluetooth numpads, USB and BLE MIDI, GPIO buttons and displays should work together in both builds. Keep the terminal for development, diagnostics and servicing.
 
 ### Proposed front panel
 
@@ -48,7 +48,7 @@ Keep **INPUT** and **MASTER** dedicated. Use four endless encoders for the curre
 - **On the panel** — give recording, pads, transport, undo, levels and panic immediate access. Show the selected pad, mode and changed value. Use the matrix for pad states and switch to the input meter during a take.
 - **Automatic** — manage audio buffers, memory, voice allocation, device recovery, backups, startup and hardware detection in the background. Give a clear warning and a way out when recovery fails.
 - **Service tools** — keep benchmarks, raw error logs, USB history, temperature, detailed load meters and advanced tuning accessible to maintainers. Avoid interrupting a performance with diagnostic text.
-- **Deferred** — multiple numpads, decorative animations, a terminal redesign and remote interfaces can wait. Revisit a native engine only if measurements identify a bottleneck.
+- **Deferred** — decorative animations, a terminal redesign and remote interfaces can wait. Revisit a native engine only if measurements identify a bottleneck.
 - **Compatibility** — retain existing banks, shortcuts, MIDI mappings and setup options. Reuse the same commands across the panel, calculator, MIDI and terminal. Keep effects work last.
 
 ## Delivery plan
@@ -213,7 +213,7 @@ Use **P** for the most recent 100-item list. The original repository wishlist us
 | P41 | D | Independent mappings per MIDI controller |
 | P42 | D | Remember Key Mode device assignments |
 | P43 | B | Interactive Bluetooth numpad pairing |
-| P44 | B | Multiple simultaneous numpads |
+| P44 | B | Multiple simultaneous numpads. Implemented in TUI and headless mode. Verify mixed USB, Bluetooth, MIDI and GPIO with both displays on the Pi. |
 | P45 | D | MIDI controller connection dashboard |
 | P46 | D | MIDI clock synchronization |
 | P47 | D | MIDI pitch bend in Key Mode |

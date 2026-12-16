@@ -84,8 +84,10 @@ def validate(p):
         if p[key] not in FIELDS[key][1]:
             raise ValueError(f'Invalid {key} setting')
     preferences.validate(p)
-    if p['startup'] == 'headless' and p['route'] == 'off' and not p['gpio']:
-        raise ValueError('Choose a MIDI input or GPIO buttons for headless mode')
+    has_pad = p['calculator'] and (p['keypad_device'] or any(
+        item['enabled'] for item in p['extra_pads']))
+    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or has_pad):
+        raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
     if p['lcd'] and p['gpio'] and {2,3}.intersection(map(int, p['gpio'].split(','))):
         raise ValueError('LCD uses GPIO 2 and 3 for I2C. Choose other button pins.')
 
@@ -167,13 +169,19 @@ def run(*cmd, **kw):
     subprocess.run(cmd, check=True, **kw)
 
 
+def bluetooth_required(p):
+    return (p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device'])
+            or any(item['enabled'] and calculator.bluetooth_id(item['path'])
+                   for item in p['extra_pads']))
+
+
 def packages(p):
     apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
-        if p['drivers'] == 'all' or p[key] or (key == 'keypad_device' and p['calculator']):
+        if p['drivers'] == 'all' or p[key] or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
             apt.append(package)
-    if p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device']) or p['drivers'] == 'all' or p['calculator']:
+    if bluetooth_required(p) or p['drivers'] == 'all' or p['calculator']:
         apt.append('bluez')
     if p['bluetooth'] in ('peripheral', 'all'):
         apt += ['python3-dbus', 'python3-gi']
@@ -200,7 +208,7 @@ def install(p, original):
         run(PYTHON, '-c', 'import sounddevice, mido, rtmidi, numpy, sampler, bank, terminal_ui, sampi_config', env=env)
         if p['tests'] == 'full':
             run(PYTHON, '-m', 'unittest', '-v', env=env)
-    if p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device']):
+    if bluetooth_required(p):
         run('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service')
         if p['bluetooth'] in ('bridge', 'all') and not shutil.which('gatttool'):
             print('Missing gatttool. Native Bluetooth remains available.')

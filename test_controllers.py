@@ -1,0 +1,112 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch, MagicMock
+
+import audio_settings
+from bank import Bank
+import calculator
+import controllers
+import preferences
+import sampler
+import sampi_config
+from terminal_ui import Controls
+
+USB = '/dev/input/by-id/usb-Pad-event-kbd'
+BT = 'bt:AA:BB:CC:DD:EE:FF'
+
+
+class Controllers(unittest.TestCase):
+    def setUp(self):
+        self.bank = Bank(64, 16)
+        self.bank.lengths[:] = [8] * 16
+        self.controls = Controls(self.bank, None, True)
+        self.extra = controllers.profile(BT, True)
+        self.hub = controllers.Hub(self.controls, USB, False, [self.extra])
+        self.usb, self.bt = [item[0] for item in self.hub.queue]
+
+    def test_round_robin_and_midi(self):
+        self.assertFalse(self.usb.exclusive)
+        self.assertTrue(self.bt.exclusive)
+        self.usb.pending.extend(['1', '3'])
+        self.bt.pending.append('2')
+        with patch.object(self.bank, 'trigger') as play:
+            self.hub.dispatch(self.hub.poll())
+            self.hub.dispatch(self.hub.poll())
+            self.bank.midi(SimpleNamespace(type='note_on', note=51, velocity=100), 'port:keys')
+            self.hub.dispatch(self.hub.poll())
+            self.assertEqual([x.args[0] for x in play.call_args_list], [0, 1, 3, 2])
+        self.assertEqual(self.controls.source, 'terminal')
+
+    def test_page_and_mapping(self):
+        self.extra.update(independent=True, keys={'2': 'Select slot 16'})
+        self.hub.queue.rotate(-1)  # Bluetooth changes page before USB plays.
+        self.bt.pending.extend(['0', '1', '2'])
+        self.usb.pending.extend(['1', '2'])
+        for _ in range(3):
+            self.hub.dispatch(self.hub.poll())
+        self.assertEqual(self.hub.slots['pad:' + BT], 9)
+        self.assertEqual(self.controls.selected, 0)
+        for _ in range(2):
+            self.hub.dispatch(self.hub.poll())
+        self.assertEqual(self.hub.slots['pad:' + BT], 15)
+        self.assertEqual(self.controls.selected, 1)
+
+    def test_disconnect_and_rejoin(self):
+        self.usb.device = MagicMock()
+        self.bt.device = MagicMock()
+        self.usb.pending.append('Enter')
+        self.bt.pending.append('Enter')
+        for _ in range(2):
+            self.hub.dispatch(self.hub.poll())
+        self.assertEqual(self.bank.owner, ('pad:' + USB, 'record'))
+        self.bt.device.read.side_effect = OSError()
+        self.assertIsNone(self.hub.poll())
+        self.assertTrue(self.bank.recording)
+        self.usb.device.read.side_effect = OSError()
+        self.assertIsNone(self.hub.poll())
+        self.assertFalse(self.bank.recording)
+        self.usb.retry = 0
+        with patch.dict('sys.modules', evdev=MagicMock()):
+            self.hub.poll()
+        self.assertIsNotNone(self.usb.device)
+        self.hub.close()
+        self.assertIsNone(self.usb.device)
+
+    def test_settings_and_repair(self):
+        original = dict(preferences.defaults(), keypad_device=USB)
+        values = original.copy()
+        controllers.remember(values, BT, True, True)
+        with patch.object(sampi_config, 'choose', side_effect=[3, 5, 1, None]):
+            sampi_config.edit_pad(None, values, 0)
+        controllers.remember(values, BT.lower(), True, False)
+        self.assertEqual(original['extra_pads'], [])
+        self.assertEqual(len(values['extra_pads']), 1)
+        pad = values['extra_pads'][0]
+        self.assertTrue(pad['independent'])
+        self.assertFalse(pad['isolated'])
+        self.assertEqual(pad['keys']['1'], 'Disabled')
+        with TemporaryDirectory() as root, patch.object(audio_settings, 'ROOT', Path(root)):
+            preferences.save(values, preferences.defaults())
+            self.assertEqual(preferences.read_all(), values)
+
+    def test_invalid_profiles(self):
+        for bad in [dict(self.extra, keys={'Q': 'Undo'}), dict(self.extra, isolated=1),
+                    dict(self.extra, path='/dev/input/event1'), dict(self.extra, path=BT.lower())]:
+            with self.assertRaises(ValueError):
+                controllers.validate(USB, [self.extra, bad])
+
+    def test_headless_numpad_without_midi(self):
+        sd = MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value.latency = .005
+        argv = ['sampler.py', '--no-defaults', '--headless', '--numpad', USB, '--demo', '--no-midi']
+        with patch.dict('sys.modules', sounddevice=sd), patch('sys.argv', argv), \
+                patch('hardware.select'), patch('sampler.output_device'), \
+                patch.object(calculator, 'LocalPad') as pad, patch.object(Bank, 'trigger') as play, \
+                patch('sampler.time.sleep', side_effect=KeyboardInterrupt):
+            pad.return_value.poll.side_effect = ['2', None]
+            with self.assertRaises(KeyboardInterrupt):
+                sampler.main()
+            self.assertEqual(play.call_args.args[0], 1)
+            pad.return_value.close.assert_called_once()

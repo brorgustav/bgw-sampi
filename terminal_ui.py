@@ -43,6 +43,8 @@ def terminal_key(win, enabled):
 
 class Controls:
     def __init__(self, bank, gain, calculator_mode=False, keymap=None):
+        self.source = 'terminal'
+        self.private_slot = None
         self.virtual = None
         self.trim_edge = 0
         self.live_row = 0
@@ -62,12 +64,15 @@ class Controls:
 
     @property
     def selected(self):
-        return self.bank.terminal_slot
+        return self.bank.terminal_slot if self.private_slot is None else self.private_slot
 
     @selected.setter
     def selected(self, value):
         with self.bank.lock:
-            self.bank.terminal_slot = value
+            if self.private_slot is None:
+                self.bank.terminal_slot = value
+            else:
+                self.private_slot = value
             self.bank.key_selection = (value, None)
 
     def say(self, text):
@@ -189,6 +194,7 @@ class Controls:
 
     def command(self, key):
         bank = self.bank
+        owner = 'terminal' if self.source == 'terminal' else (self.source, 'record')
         if key in ARROWS:
             self.mode = ''
             self.until = 0
@@ -260,18 +266,18 @@ class Controls:
             with bank.lock:
                 if bank.readonly:
                     self.say('Read-only bank')
-                elif bank.owner == 'terminal':
-                    bank.release('terminal')
+                elif bank.owner == owner:
+                    bank.release(owner)
                 elif bank.recording:
                     self.say('Release the recording control first')
                 else:
-                    bank.record(self.selected, 'terminal')
+                    bank.record(self.selected, owner)
         elif key == 'l':
             if not bank.toggle_loop(self.selected):
                 self.say('Choose a recorded slot')
         elif key in ('p', ' '):
             # SSH terminals have no portable key-up event. Tap again to release.
-            gate = ('terminal', self.selected)
+            gate = (self.source, self.selected)
             if bank.gates[self.selected] == gate:
                 bank.release_gate(gate)
             else:
@@ -279,8 +285,8 @@ class Controls:
         elif key == 's':
             with bank.lock:
                 if bank.target == self.selected:
-                    if bank.owner == 'terminal':
-                        bank.release('terminal')
+                    if bank.owner == owner:
+                        bank.release(owner)
                     else:
                         self.say('Release the recording control first')
                 else:
@@ -625,10 +631,12 @@ def _configure(win, action, bank, controls, editor=None):
 
 
 def run(bank, rate, active, glitches, project, gain, midi, *,
-        calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False):
+        calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=()):
     controls = Controls(bank, gain, calculator_mode, keymap)
     controls.virtual = virtual
-    local = calculator.LocalPad(device, exclusive) if device else None
+    from controllers import Hub
+    local = Hub(controls, device, exclusive, extras) if device or extras else None
+    exclusive = bool(local and local.exclusive)
     bank.project = project
 
     def session(win):
@@ -657,22 +665,20 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 if now >= next_draw:
                     draw(win, controls, rate, glitches, midi, pending is not None)
                     next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
-                key = None
+                event = local.poll() if local and controls.calculator else None
                 if local and controls.calculator:
-                    key = local.poll()
-                    controls.pad_status = local.status
-                    if isinstance(key, int):
-                        key = curses.KEY_F1 + key - 1
-                from_pad = key is not None
-                if key is None:
+                    controls.pad_status = local.status()
+                if event:
+                    action = local.dispatch(event)
+                else:
                     key = terminal_key(win, controls.calculator and not exclusive)
-                if key is None:
-                    continue
+                    if key is None:
+                        continue
+                    action = controls.press(key, physical=not exclusive)
+                    if local and not controls.calculator and key in ('j', 'J'):
+                        local.close()
                 next_draw = 0
-                action = controls.press(key, physical=from_pad or not exclusive)
                 menu = action in ('audio','midi','sample','effects','banks','routes')
-                if local and (not controls.calculator or (menu and not exclusive)):
-                    local.close()
                 if action == 'routes':
                     import virtual_input
                     try:
@@ -714,7 +720,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         return
                 elif action == 'save' and not pending:
                     pending = worker.submit(storage.save, bank, rate, bank.project)
-                if local and exclusive and menu:
+                if local and menu:
                     local.discard()
             raise RuntimeError('Audio stream stopped')
 

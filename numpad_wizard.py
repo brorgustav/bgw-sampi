@@ -142,7 +142,7 @@ def wizard(win, values, choose):
             if key is None:
                 return 'Test cancelled. Keypad settings unchanged.'
             selected = choose(win, f"Key {key} received | Use this as Sampi's numpad?",
-                              [f'Yes - select {address} for pad controls',
+                              [f'Yes - use {address} alongside existing controllers',
                                'No - stay paired and keep current settings'],
                               message='This controls sampler pads. MIDI inputs stay unchanged.')
             if selected != 0:
@@ -159,8 +159,8 @@ def wizard(win, values, choose):
                                message='Other keyboards still work. J on the grid releases it.')
             if isolation is None:
                 return 'Keypad settings unchanged.'
-            values.update(calculator=mode == 0, keypad_device=identity,
-                          exclusive_numpad=isolation == 1)
+            import controllers
+            controllers.remember(values, identity, mode == 0, isolation == 1)
             return 'Numpad tested. Press S to save, then relaunch Sampi.'
         except KeyboardInterrupt:
             return 'Cancelled. Keypad settings unchanged.'

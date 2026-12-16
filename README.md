@@ -383,8 +383,30 @@ accessible stop key. Esc always stops playback on the grid.
   Isolation requires a stable USB or Bluetooth keypad ID. It cannot separate keys
   typed into the same SSH terminal on another computer.
 
-These controls operate in the interactive grid, outside text prompts and
-menus. They do not require a MIDI interface or affect the headless service.
+#### Use multiple controllers together
+
+1. Run `sampi-config` and open **Controllers**. Keep the primary keypad and
+   add a USB or already paired numpad, or choose **Connect Bluetooth numpad**.
+   Each needs a distinct stable ID. Two identical USB devices that expose
+   the same ID cannot be assigned separately.
+2. Select an additional pad to name, enable, isolate or remap it. Keys inherit
+   **Calculator controls** until overridden. Use isolation for dedicated
+   pads on the local console to prevent duplicate keystrokes.
+3. Enable **Independent selection** on a second pad to give it its own
+   selected slot and page. For example, press **0** on that pad to reach
+   slots 10–16 while the primary pad stays on page one. The grid and GPIO
+   buttons follow the shared selection. Both pads use the same bank.
+4. Save with **S** on the main screen and relaunch. Try
+   `sampi --demo --midi all` with both pads and a MIDI keyboard. The grid
+   shows how many configured pads are open. Press **J** to release all
+   local pads. An explicit `--numpad` uses just that device for the session.
+
+For standalone use, try `sampi --headless --midi all` with calculator mode
+enabled and a saved local pad. Use `--no-midi` for numpads alone. Configure
+a **Save bank** key or enable autosave to keep recordings after shutdown.
+Only the device that started a take can finish it with **Record / finish**.
+Disconnecting it releases the take. Other inputs stay active. Sampi retries
+when Linux makes the device available again. **Stop all** affects everyone.
 
 #### Bluetooth numpad on the Pi
 

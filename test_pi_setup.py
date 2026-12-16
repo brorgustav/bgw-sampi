@@ -30,6 +30,14 @@ class Installer(unittest.TestCase):
     def commands(self):
         return [c.args for c in self.run.call_args_list]
 
+    def test_headless_additional_bluetooth_pad(self):
+        import controllers
+        values = preferences.defaults()
+        values.update(calculator=True, extra_pads=[controllers.profile('bt:AA:BB:CC:DD:EE:FF')])
+        preferences.save(values, preferences.defaults())
+        self.launch('--startup', 'headless', '--midi', 'off', '--ble', 'off')
+        self.assertIn(('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service'), self.commands())
+
     def test_preview_cancel_and_conflicts(self):
         self.launch('--plan', '--rgb', '--ble', 'all')
         with patch('builtins.input', side_effect=['5','q']), self.assertRaises(SystemExit):

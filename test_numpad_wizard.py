@@ -91,8 +91,10 @@ class WizardTests(unittest.TestCase):
                         self.assertEqual(values, before)
                     else:
                         self.assertEqual(values['calculator'], mode == 0)
-                        self.assertEqual(values['exclusive_numpad'], isolation == 1)
-                        self.assertEqual(values['keypad_device'], 'bt:'+ADDRESS)
+                        self.assertEqual(values['exclusive_numpad'], before['exclusive_numpad'])
+                        self.assertEqual(values['keypad_device'], before['keypad_device'])
+                        self.assertEqual(values['extra_pads'][0]['isolated'], isolation == 1)
+                        self.assertEqual(values['extra_pads'][0]['path'], 'bt:'+ADDRESS)
                         preferences.validate(values)
 
     def test_wizard_from_calculator_and_save(self):
