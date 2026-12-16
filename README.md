@@ -50,7 +50,30 @@ cd ~/bgw-sampi
 bash setup-pi.sh
 ```
 
-The installer downloads dependencies, creates a Python environment, runs tests and lists audio devices. Desktop tests may be skipped on Raspberry Pi OS Lite. Keep the device list handy.
+Enter a number to change an option. Press **I** to install or **Q** to cancel.
+For a CrowPi2 with Bluetooth MIDI, choose **4 → native**, ensure **5** is on,
+then press **I**. Pair the controller afterwards with `sampi-ble`.
+
+| Number | What you can choose |
+|---|---|
+| 1–2 | Audio profile and recording from other apps |
+| 3–4 | MIDI input and Bluetooth support (off, native, bridge, peripheral or all) |
+| 5–7 | RGB matrix, I²C LCD and GPIO record/play buttons |
+| 8–10 | Calculator mode, USB keypad and exclusive keypad capture |
+| 11 | Keep current startup, normal console, terminal UI or headless service |
+| 12 | Quick import check (default) or full automated tests |
+| 13 | All standard drivers or only those needed for selected features |
+
+The installer downloads dependencies, prepares Python and lists audio devices.
+Keep the device list handy. Enable I²C in `sudo raspi-config` for the LCD.
+With selected drivers, rerun setup when adding hardware. Turning options off
+leaves installed packages and system services in place.
+
+`sampi-update` reuses saved choices and keeps the existing startup mode.
+Flags skip the menu unless you include `--menu`. Preview without installing
+or saving with `bash setup-pi.sh --menu --plan`. To install directly with
+RGB and native Bluetooth, run `bash setup-pi.sh --rgb --ble native --tests quick`.
+Use `sampi-config` for detailed settings.
 
 If the installer cannot use an existing Python environment, it moves it to
 `.venv-backup-<timestamp>` and tries once with a fresh `.venv`. You can rerun
@@ -494,7 +517,7 @@ Close the sampler and any standalone LED test first. The onboard 8×8 matrix
 uses BCM GPIO 12, PWM channel 0 and DMA 10. Use the same HDMI or USB audio
 setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 
-1. In `sampi-config` open **Tools and startup → Install RGB matrix helper (sudo)**.
+1. Enable option **5** in `bash setup-pi.sh` or open **Tools and startup → Install RGB matrix helper (sudo)** in `sampi-config`.
    Alternatively run `bash install-rgb.sh` in the project directory as your
    regular Pi user. This one-time step installs the GPIO driver in a separate
    root-owned environment under `/opt/sampi-rgb` and enables a systemd socket.
@@ -541,7 +564,7 @@ sampi-ble status
 sampi-ble scan
 ```
 
-This enables the Bluetooth service. An ordinary install or `--ble off` leaves
+This enables the Bluetooth service. Setup remembers this choice. Using `--ble off` leaves
 Bluetooth settings alone. Do not combine this with a SamplerBox bridge that
 disables BlueZ MIDI. Check `systemctl cat bluetooth.service` for `--noplugin=midi`.
 If the adapter is powered off, use `bluetoothctl power on` before scanning.

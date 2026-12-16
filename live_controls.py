@@ -1,7 +1,6 @@
 """Shared session controls for the terminal and MIDI callbacks."""
 from dataclasses import dataclass, replace
 
-import numpy as np
 from rgb_matrix import MODES
 
 
@@ -138,6 +137,7 @@ def apply(bank, key, value):
     elif key == 'preroll_ms':
         size = min(bank.audio.shape[1] // 4, bank.rate * value // 1000)
         if size != len(bank.history):
+            import numpy as np
             history = np.zeros(size, dtype=np.int16)
             bank.available = min(bank.available, size)
             if bank.available:

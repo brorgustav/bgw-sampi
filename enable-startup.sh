@@ -83,7 +83,12 @@ if ! flock -n 9; then
 fi
 
 if [[ ! -e sampi.env ]]; then
-    printf '%s\n' 'OPTIONS="--bank --sync --midi auto"' > sampi.env
+    if [[ ${SAMPI_MIDI_ROUTE:-default} == default ]]; then
+        printf '%s\n' 'OPTIONS="--bank --sync --midi auto"' > sampi.env
+    else
+        # The sampler reads the selected route from saved user settings.
+        printf '%s\n' 'OPTIONS="--bank --sync"' > sampi.env
+    fi
 else
     echo "Keeping existing settings in sampi.env"
 fi

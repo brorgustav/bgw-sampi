@@ -15,8 +15,21 @@ if grep -aq 'Raspberry Pi 5' /proc/device-tree/model; then
     exit 1
 fi
 dir=/opt/sampi-rgb
-sudo apt-get update
-sudo apt-get install -y python3-venv python3-dev build-essential swig
+if [[ ${1:-} == --packages-ready ]] &&
+   cmp -s rgb_driver.py "$dir/rgb_driver.py" &&
+   cmp -s sampi-rgb@.service /etc/systemd/system/sampi-rgb@.service &&
+   cmp -s sampi-rgb.socket /etc/systemd/system/sampi-rgb.socket &&
+   grep -Fxq "SocketUser=$(id -u)" /etc/systemd/system/sampi-rgb.socket.d/user.conf &&
+   systemctl is-enabled --quiet sampi-rgb.socket &&
+   systemctl is-active --quiet sampi-rgb.socket &&
+   "$dir/venv/bin/python" -I -c 'from rpi_ws281x import PixelStrip'; then
+    echo 'RGB helper already installed and active.'
+    exit 0
+fi
+if [[ ${1:-} != --packages-ready ]]; then
+    sudo apt-get update
+    sudo apt-get install -y python3-venv python3-dev build-essential swig
+fi
 sudo install -d -o root -g root -m 755 "$dir"
 sudo /usr/bin/python3 -I -m venv "$dir/venv"
 sudo "$dir/venv/bin/python" -I -m pip install --isolated 'rpi-ws281x==5.0.0'

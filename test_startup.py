@@ -60,6 +60,15 @@ if [ "$#" -gt 2 ]; then exec "$3"; fi
             os.close(slave)
             os.close(master)
 
+    def test_installer_selected_midi_and_custom_options(self):
+        self.env['SAMPI_MIDI_ROUTE'] = 'usb'
+        self.switch('headless')
+        options = self.root / 'sampi.env'
+        self.assertEqual(options.read_text().strip(), 'OPTIONS="--bank --sync"')
+        options.write_text('OPTIONS="--usb-midi --play-only"')
+        self.switch('headless')
+        self.assertEqual(options.read_text(), 'OPTIONS="--usb-midi --play-only"')
+
     def test_modes(self):
         self.switch()
         self.assertEqual(self.switch('status'), 'headless')

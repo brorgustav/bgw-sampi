@@ -116,7 +116,7 @@ update_sampi() {
         printf '%s\n' "$new" > "$pending"
         git merge --ff-only --no-overwrite-ignore "$new"
     fi
-    if ! bash setup-pi.sh; then
+    if ! SAMPI_UPDATE=1 bash setup-pi.sh; then
         echo 'Setup failed. Fix the error and rerun sampi-update. No service restarted.' >&2
         return 1
     fi
