@@ -141,7 +141,13 @@ def wizard(win, values, choose):
             key = test_key(win, identity)
             if key is None:
                 return 'Test cancelled. Keypad settings unchanged.'
-            mode = choose(win, f'Key {key} received | Enable calculator mode?',
+            selected = choose(win, f"Key {key} received | Use this as Sampi's numpad?",
+                              [f'Yes - select {address} for pad controls',
+                               'No - stay paired and keep current settings'],
+                              message='This controls sampler pads. MIDI inputs stay unchanged.')
+            if selected != 0:
+                return 'Paired. Sampi keypad settings unchanged.'
+            mode = choose(win, 'Enable calculator mode?',
                           ['Yes - start Sampi with numpad controls enabled',
                            'No - remember the numpad but leave controls off'],
                           message='Press J on the sampler grid to toggle calculator mode.')

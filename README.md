@@ -396,13 +396,16 @@ menus. They do not require a MIDI interface or affect the headless service.
 4. Confirm pairing and trust. If shown a passkey, type it on the numpad and
    press its Enter key. Existing bonds are reused.
 5. Turn on Num Lock and press **1** on the numpad when prompted.
-6. **Enable calculator mode?** Choose Yes to start with numpad controls
+6. **Use this as Sampi's numpad?** Choose Yes to select it for pad controls.
+   No keeps the Bluetooth pairing and your existing keypad settings. Neither
+   choice changes MIDI inputs.
+7. **Enable calculator mode?** Choose Yes to start with numpad controls
    enabled or No to remember the pad for later. **J** toggles the mode on the grid.
-7. **Isolate this numpad during calculator mode?** Choose Yes for a dedicated
+8. **Isolate this numpad during calculator mode?** Choose Yes for a dedicated
    pad. Only Sampi receives its keys, which prevents typing in the terminal
    and double triggers. Other keyboards still work. Choose No to share it
    with other apps. Isolation only applies while calculator mode is active.
-8. Press **S** to save. Start `sampi --demo`, enable calculator mode with
+9. Press **S** to save. Start `sampi --demo`, enable calculator mode with
    **J** if needed, and press **1** to play the bottom-left pad. Your key
    assignments are preserved.
 
