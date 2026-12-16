@@ -63,12 +63,31 @@ class WizardTests(unittest.TestCase):
             test.assert_not_called()
         self.assertEqual(self.values, preferences.defaults())
 
+    def test_independent_mode_and_isolation_choices(self):
+        for mode in (0, 1, None):
+            for isolation in (0, 1, None):
+                values = dict(self.values, keypad_device='/dev/input/by-id/usb-Pad-event-kbd')
+                before = values.copy()
+                choose = MagicMock(side_effect=[1, 0, 0, mode, isolation])
+                with self.subTest(mode=mode, isolation=isolation), patch.object(
+                        wizard, 'ctl', side_effect=['Powered: yes', DEVICE, PAIRED, PAIRED]), patch.object(
+                        wizard, 'test_key', return_value='1'):
+                    wizard.wizard(self.win, values, choose)
+                    self.assertEqual(choose.call_count, 4 if mode is None else 5)
+                    if None in (mode, isolation):
+                        self.assertEqual(values, before)
+                    else:
+                        self.assertEqual(values['calculator'], mode == 0)
+                        self.assertEqual(values['exclusive_numpad'], isolation == 1)
+                        self.assertEqual(values['keypad_device'], 'bt:'+ADDRESS)
+                        preferences.validate(values)
+
     def test_wizard_from_calculator_and_save(self):
         with tempfile.TemporaryDirectory() as d, patch.object(audio_settings,'ROOT',Path(d)), \
                 patch.object(wizard,'ctl',side_effect=['Powered: no','','[NEW] '+DEVICE,DEVICE,PAIRED,PAIRED]), \
                 patch.object(wizard.calculator,'LocalPad') as pad:
             pad.return_value.poll.return_value = '1'
-            self.win.getch.side_effect = [ord('b'),10,10,10,10,curses.KEY_DOWN,10,ord('s')]
+            self.win.getch.side_effect = [ord('b'),10,10,10,10,10,curses.KEY_DOWN,10,ord('s')]
             self.assertEqual(sampi_config.edit(self.win,'Calculator controls',self.values),'save')
             pad.assert_called_once_with('bt:'+ADDRESS)
             pad.return_value.close.assert_called_once()

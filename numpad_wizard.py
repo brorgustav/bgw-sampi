@@ -141,12 +141,19 @@ def wizard(win, values, choose):
             key = test_key(win, identity)
             if key is None:
                 return 'Test cancelled. Keypad settings unchanged.'
-            isolation = choose(win, f'Key {key} received | Enable calculator mode?',
-                               ['Use as shared keypad', 'Isolate this dedicated numpad', 'Cancel'],
-                               message='Isolation blocks all typing from this device in Sampi.')
-            if isolation in (None, 2):
+            mode = choose(win, f'Key {key} received | Enable calculator mode?',
+                          ['Yes - start Sampi with numpad controls enabled',
+                           'No - remember the numpad but leave controls off'],
+                          message='Press J on the sampler grid to toggle calculator mode.')
+            if mode is None:
                 return 'Keypad settings unchanged.'
-            values.update(calculator=True, keypad_device=identity,
+            isolation = choose(win, 'Isolate this numpad during calculator mode?',
+                               ['No - the terminal and other apps also get its keys',
+                                'Yes - only Sampi gets keys from this numpad'],
+                               message='Other keyboards still work. J on the grid releases it.')
+            if isolation is None:
+                return 'Keypad settings unchanged.'
+            values.update(calculator=mode == 0, keypad_device=identity,
                           exclusive_numpad=isolation == 1)
             return 'Numpad tested. Press S to save, then relaunch Sampi.'
         except KeyboardInterrupt:
