@@ -133,7 +133,7 @@ from the main menu and offers to save, discard or keep editing.
 | MIDI inputs & Bluetooth | MIDI input mode, named port, USB and BLE filters, reconnect address |
 | MIDI assignments | Play and loop ranges, pedal and sync CCs, Key Mode root |
 | Numpad layout & keys | Enable numpad mode, choose a Pi keypad for SSH and map each key |
-| Numpad devices | Add, name, isolate and remap additional USB or Bluetooth keypads |
+| Controller manager | Add, name, isolate and remap additional USB or Bluetooth keypads |
 | Performance | Choose a profile, voice limit and display refresh rates |
 | Displays & GPIO | CrowPi2 RGB matrix, LCD and GPIO record/play buttons |
 | Tools and startup | Launch the sampler, list devices, pair Bluetooth, run latency and buffer checks, inspect updates or manage the user service |
@@ -398,7 +398,7 @@ accessible stop key. Esc always stops playback on the grid.
 
 #### Use multiple controllers together
 
-1. Run `sampi-config` and open **Numpad devices**. Keep the primary keypad and
+1. Run `sampi-config` and open **Controller manager**. Keep the primary keypad and
    add a USB or already paired numpad, or choose **Connect Bluetooth numpad**.
    Each needs a distinct stable ID. Two identical USB devices that expose
    the same ID cannot be assigned separately.
@@ -1186,3 +1186,29 @@ the whole recorded clip before manual trims and **P** for edited playback.
 Edge and whole-clip auditions stop that pad's loop. **B** pins the current
 markers as independent pad loop points. Adjust the regular markers for
 one-shot playback or press **B** again to unpin. Save with K on the grid.
+
+### Controller profiles and keypad navigation
+
+In **sampi-config → Controller manager**, choose **MIDI devices and profiles**
+to name a port, restrict its channel, select a role, test incoming messages
+or assign notes and CCs. Port names survive ALSA client renumbering.
+Identically named ports with the same port number share a profile. Choose
+**Test or map a numpad key** to press a physical key before assigning it.
+Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
+
+Under **Numpad navigation**, enable **Hold for menu** for a dedicated
+isolated Pi numpad. This is optional and applies to the TUI. Tap 0 as
+usual or hold it for 550 ms to open the menu. Optional double-tap adds
+280 ms to single taps of that key. The initiating pad navigates while
+other pads keep playing.
+
+- **8/2/4/6** move, **5** or **Enter** selects, **0** goes back.
+- **7/9** jump to the ends, **1/3** page. Hold arrows to repeat.
+  Hold **+** for slower repeats and frame steps in trim.
+- Before the menu opens, hold **0** and press **Enter** for stop all,
+  **1** trim, **2** live, **3** edit, **4** loop, **5** play, **6** stop,
+  **7** undo, **8** save, **9** Key Mode or **+/-** volume.
+- In text prompts, Enter applies, / cancels, * clears and minus deletes.
+  Use a normal keyboard for letters and file paths.
+- Change bindings and idle timeout under **Numpad navigation**. The timeout
+  returns to performance outside nested dialogs.

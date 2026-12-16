@@ -242,6 +242,7 @@ def main():
     if args.bank:
         if args.play_only:
             sampler.readonly = True
+        sampler.midi_devices = args.midi_devices
         sampler.max_voices = args.voices
         sampler.tui_fps, sampler.rgb_fps, sampler.lcd_fps = args.tui_fps, args.rgb_fps, args.lcd_fps
         sampler.input_gain = args.gain

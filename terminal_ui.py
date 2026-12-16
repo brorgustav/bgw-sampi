@@ -56,6 +56,7 @@ class Controls:
         self.show_notes = False
         self.connections = self.take = self.adjustment = None
         self.device_rows = []
+        self.deferred_save = False
         self.virtual = None
         self.clip = clip_editor.Editor()
         self.trim_edge = 0
@@ -152,6 +153,9 @@ class Controls:
                 (self.mode, key.lower()) in (('help', 'h'), ('trim', 'z'), ('live', 'v'))):
             self.mode, self.monitor = '', False
             self.menu.open, self.menu.parent = True, False
+            return
+        if key == chr(27) and self.mode in ('quit','delete','help'):
+            self.mode = ''
             return
         if key == chr(9) and self.mode != 'live':
             self.mode, self.monitor = '', False
@@ -693,6 +697,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
             pass
         if hasattr(curses, 'set_escdelay'):
             curses.set_escdelay(25)
+        from pad_navigation import Router, Window
+        router = Router(local, opts) if local else None
         controls.win = win
         controls.colors = interface.palette(opts.get('theme', 'classic'))
         win.keypad(True)
@@ -713,33 +719,44 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 now = time.monotonic()
                 if now >= next_draw:
                     interface.update(controls, midi)
-                    if local and controls.menu.open == 'devices':
-                        controls.device_rows = [(p['name'] or pad.path) + '  ' + pad.status
-                                                for pad,p,_ in local.queue]
+                    if controls.menu.open == 'devices':
+                        rows = []
+                        if local:
+                            for pad,p,src in local.queue:
+                                mark = '*' if now-router.activity.get(src, -10) < .5 else ' '
+                                rows.append(mark + (p['name'] or pad.path) + '  ' + pad.status)
+                        for src, (stamp, label, event_text) in getattr(midi, 'activity', {}).copy().items():
+                            rows.append(('* ' if now-stamp < .5 else '  ') + label + ' ' + event_text)
+                        controls.device_rows = rows
                     draw(win, controls, rate, glitches, midi, pending is not None)
                     next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
                 event = local.poll() if local and controls.calculator else None
                 if local and controls.calculator:
                     controls.pad_status = local.status()
                 from_menu = bool(controls.menu.open)
-                if event:
-                    action = local.dispatch(event)
+                if controls.deferred_save and not pending and not event:
+                    controls.deferred_save = False
+                    action = controls.command('k')
                 else:
-                    key = terminal_key(win, controls.calculator and not exclusive)
-                    if key is None:
-                        continue
-                    action = controls.press(key, physical=not exclusive)
-                    if local and not controls.calculator and key in ('j', 'J'):
-                        local.close()
+                    action = router.handle(event, time.monotonic()) if router and controls.calculator else None
+                    if not event and action is None:
+                        key = terminal_key(win, controls.calculator and not exclusive)
+                        if key is None:
+                            continue
+                        action = controls.press(key, physical=not exclusive)
+                        if local and not controls.calculator and key in ('j', 'J'):
+                            router.reset()
+                            local.close()
                 next_draw = 0
                 menu = action in ('audio','midi','sample','effects','banks','routes','settings')
+                dialog = Window(win, router, active) if router and controls.calculator else win
                 if action == 'settings':
                     import sampi_config
-                    sampi_config.menu(win, running=True)
+                    sampi_config.menu(dialog, running=True)
                 if action == 'routes':
                     import virtual_input
                     try:
-                        virtual_input.choose(win, virtual)
+                        virtual_input.choose(dialog, virtual)
                     except (RuntimeError, ValueError, OSError) as exc:
                         controls.say(str(exc))
                 elif action == 'reset_warnings':
@@ -752,7 +769,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     except OSError as exc:
                         controls.monitor_notice = f'Report failed: {exc}'
                 elif action in ('midi','audio'):
-                    configure(win, action, bank, controls)
+                    configure(dialog, action, bank, controls)
                 elif action in ('sample', 'effects', 'banks'):
                     import sampler_menu
                     if pending:
@@ -760,11 +777,11 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         continue
                     try:
                         if action == 'effects':
-                            sampler_menu.edit_menu(win, controls, master=True)
+                            sampler_menu.edit_menu(dialog, controls, master=True)
                         elif action == 'sample':
-                            sampler_menu.edit_menu(win, controls)
+                            sampler_menu.edit_menu(dialog, controls)
                         else:
-                            sampler_menu.banks(win, controls, rate)
+                            sampler_menu.banks(dialog, controls, rate)
                     except sampler_menu.ERRORS as error:
                         controls.say(str(error))
                 elif action == 'quit':
@@ -776,8 +793,11 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     pending = worker.submit(storage.save, bank, rate, bank.project)
                 if from_menu and menu:
                     controls.menu.open = True
-                if local and menu:
-                    local.discard()
+                if menu and router:
+                    router.last = time.monotonic()
+                    router.repeat = None
+                    if router.owner and not (controls.menu.open or controls.mode):
+                        router.reset()
             raise RuntimeError('Audio stream stopped')
 
     try:

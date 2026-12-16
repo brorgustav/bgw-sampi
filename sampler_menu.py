@@ -100,7 +100,14 @@ def prompt(win, label, initial='', hint=''):
         screen(win, label, ['> ' + shown[start:start+width]],
                message=hint or 'Left/Right move cursor   Backspace delete',
                footer='Enter apply   Esc cancel   Ctrl+U clear', text_entry=True)
-        code = win.getch()
+        from pad_navigation import Window
+        if isinstance(win, Window):
+            win.typing = True
+        try:
+            code = win.getch()
+        finally:
+            if isinstance(win, Window):
+                win.typing = False
         if code == 27:
             return None
         if code in ENTER:

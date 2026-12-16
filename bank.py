@@ -84,6 +84,7 @@ class Bank:
         self.taps = []
         self.tempo = 0
         self.sample_rate = rate or 48000
+        self.midi_devices = {}
         self.mapping = DEFAULTS.copy()
         self.last_note_channel = 0
         self.midi_editor = None
@@ -536,14 +537,27 @@ class Bank:
             if isinstance(self.owner, tuple) and self.owner[0] == source:
                 self.release(self.owner)
 
-    def first_play_note(self, channel):
+    def first_play_note(self, channel, mapping=None):
+        mapping = mapping or self.mapping
         # Mido numbers channels 0–15. Keep explicit mappings and loop ranges usable.
-        if (channel == 9 and self.mapping['play'] == DEFAULTS['play']
-                and abs(self.mapping['loop'] - 36) >= len(KEYS)):
+        if (channel == 9 and mapping['play'] == DEFAULTS['play']
+                and abs(mapping['loop'] - 36) >= len(KEYS)):
             return 36
-        return self.mapping['play']
+        return mapping['play']
 
-    def midi(self, msg, source='MIDI'):
+    def midi(self, msg, source='MIDI', profile=None):
+        role = 'Normal'
+        mapping = self.mapping
+        if profile:
+            role = profile['role']
+            channel = profile['channel']
+            if role == 'Disabled' or (channel and getattr(msg, 'channel', -1) != channel-1):
+                return
+            if role == 'Controls only' and msg.type != 'control_change':
+                return
+            if role == 'Notes only' and msg.type not in ('note_on','note_off'):
+                return
+            mapping = profile['mapping'] or mapping
         with self.lock:
             if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
                 key = (source, getattr(msg, 'channel', 0), msg.note)
@@ -555,21 +569,21 @@ class Bank:
                 return
             if msg.type == 'note_on':
                 self.last_note_channel = getattr(msg, 'channel', 0)
-                first = self.first_play_note(self.last_note_channel)
-            if msg.type == 'control_change' and msg.control == self.mapping['sync']:
+                first = self.first_play_note(self.last_note_channel, mapping)
+            if msg.type == 'control_change' and msg.control == mapping['sync']:
                 self.set_sync(msg.value >= 64)
-            elif msg.type == 'control_change' and msg.control == self.mapping['pedal']:
+            elif msg.type == 'control_change' and msg.control == mapping['pedal']:
                 if msg.value >= 64:
                     self.pedals.add(source)
                 else:
                     self.pedals.discard(source)
                     if isinstance(self.owner, tuple) and self.owner[0] == source:
                         self.release(self.owner)
-            elif msg.type == 'control_change' and msg.control == self.mapping['key_mode']:
+            elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
                 self.live_notice = self.key_mode(msg.value >= 64, source)
             elif msg.type == 'control_change':
                 for key, spec in live.CONTROLS.items():
-                    if msg.control == self.mapping[key]:
+                    if msg.control == mapping[key]:
                         self.live_notice = live.apply(self, key, spec.decode(msg.value))
                         if self.meter_enabled:
                             self.last_adjustment = (time.monotonic(), self.live_notice or
@@ -578,7 +592,7 @@ class Bank:
                             self.key_selection = (self.control_slot, source)
                         break
             elif (msg.type == 'note_on' and self.chromatic is not None and msg.velocity
-                  and source not in self.pedals and self.key_source in (None, source)):
+                  and role != 'Pads' and source not in self.pedals and self.key_source in (None, source)):
                 i = self.chromatic
                 if self.lengths[i] and self.target != i:
                     self.key_source = self.last_source = source
@@ -592,9 +606,9 @@ class Bank:
                             return self.audible(slot), env.release_at is None, -env.age
                         self.voices.pop(min(self.voices, key=priority))
                     self._follow_clip(i)
-                    self.voices[key] = (i, 0., 2**((msg.note-self.mapping['root'])/12), Envelope(msg.velocity))
-            elif msg.type == 'note_on' and self.mapping['loop'] <= msg.note < self.mapping["loop"] + len(KEYS) and msg.velocity:
-                i = msg.note - self.mapping['loop']
+                    self.voices[key] = (i, 0., 2**((msg.note-mapping['root'])/12), Envelope(msg.velocity))
+            elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
+                i = msg.note - mapping['loop']
                 if self.lengths[i]:
                     self.key_selection = (i, source)
                 if self.pads[i].velocity:

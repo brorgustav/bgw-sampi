@@ -1,0 +1,171 @@
+"""One local keypad navigates, other devices keep playing."""
+import curses
+import time
+import calculator
+
+DEFAULTS = {'8':'Up', '2':'Down', '4':'Left', '6':'Right', '0':'Back', '5':'OK',
+            'Enter':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
+            '+':'Fine', '-':'Back', '.':'Reset', '/':'Preview', '*':'Stop'}
+CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
+         'Right':curses.KEY_RIGHT, 'Home':curses.KEY_HOME, 'End':curses.KEY_END,
+         'Page up':curses.KEY_PPAGE, 'Page down':curses.KEY_NPAGE,
+         'OK':10, 'Back':27, 'Reset':ord('d'), 'Preview':ord('p'),
+         'Stop':ord('s'), 'Save':ord('s'), 'Disabled':None, 'Fine':None}
+SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
+         '+':'+','-':'-','Enter':chr(27)}
+ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)
+
+
+def field(key):
+    return 'nav_' + calculator.field(key)
+
+
+class Router:
+    def __init__(self, hub, options):
+        self.hub, self.c = hub, hub.controls
+        self.options = options
+        hub.on_disconnect = self.disconnect
+        self.owner = self.held = self.repeat = self.last_tap = None
+        self.fine = False
+        self.last = 0
+        self.activity = {}
+
+    def disconnect(self, src):
+        if self.owner == src:
+            self.reset()
+        if self.held and self.held[0] == src:
+            self.held = None
+        if self.last_tap and self.last_tap[0] == src:
+            self.last_tap = None
+
+    def reset(self):
+        self.owner = self.held = self.repeat = self.last_tap = None
+        self.fine = False
+
+    def send(self, code, nested=False):
+        if code is None:
+            return
+        if nested:
+            return code
+        if code == 27 and not (self.c.menu.open or self.c.mode or self.c.monitor):
+            self.reset()
+            return
+        if self.c.mode == 'quit' and code == 10:
+            return self.c.press('q')
+        if self.c.mode == 'trim' and self.fine and code in ARROWS[2:]:
+            code = ord(',' if code == curses.KEY_LEFT else '.')
+        result = self.c.press(chr(code) if code < 256 else code, physical=False)
+        if not (result or self.c.menu.open or self.c.mode or self.c.monitor):
+            self.reset()
+        return result
+
+    def open(self, source, now):
+        self.reset()
+        self.owner, self.last = source, now
+        self.c.mode, self.c.monitor = '', False
+        self.c.menu.open, self.c.menu.parent = True, False
+
+    def handle(self, event, now, nested=False, typing=False):
+        if not event:
+            return self.tick(now, nested)
+        key, config, src = event
+        self.activity[src] = now
+        if not self.options.get('nav_enabled') or not config['isolated']:
+            return self.perform(event, nested)
+        if isinstance(key, calculator.KeyUp):
+            self.c.bank.release_gate((src, key.key))
+            if self.repeat and self.repeat[:2] == (src, key.key):
+                self.repeat = None
+            if self.held and self.held[0] == src and self.held[1][0] == key.key:
+                _, down, started = self.held
+                self.held = None
+                if now-started >= .55:
+                    self.open(src, now)
+                elif self.options.get('nav_double'):
+                    if self.last_tap and self.last_tap[0] == src and now-self.last_tap[2] <= .28:
+                        self.open(src, now)
+                    else:
+                        self.last_tap = (src, down, now)
+                else:
+                    self.hub.dispatch(down)
+                    self.c.bank.release_gate((src,key.key))
+            if self.owner == src and self.binding(key.key) == 'Fine':
+                self.fine = False
+            return
+        if self.owner == src:
+            self.last = now
+            if typing:
+                return {'Enter':10, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
+            action = self.binding(key)
+            if action == 'Fine':
+                self.fine = True
+                return
+            code = CODES.get(action)
+            if action == 'Reset' and not nested:
+                code = 127 if self.c.mode == 'trim' else None
+            if code in ARROWS:
+                self.repeat = (src, key, code, now+.43)
+            return self.send(code, nested)
+        if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
+            self.held = (src,event,now)
+            return
+        if self.held and src == self.held[0] and key in SHIFT:
+            self.held = None
+            if key == 'Enter':
+                self.c.bank.stop()
+                self.c.say('All sounds stopped')
+                return
+            self.owner, self.last = src, now
+            return self.send(ord(SHIFT[key]))
+        return self.perform(event, nested)
+
+    def binding(self, key):
+        return self.options.get(field(key), DEFAULTS.get(key)) if key in DEFAULTS else None
+
+    def perform(self, event, nested):
+        # Keep the navigator's editor visible while a second keypad plays.
+        mode = self.c.mode
+        result = self.hub.dispatch(event)
+        if self.owner and mode in ('live', 'help'):
+            self.c.mode = mode
+        if nested:
+            if result == 'save':
+                self.c.deferred_save = True
+            return
+        return result
+
+    def tick(self, now, nested=False):
+        if self.held and now-self.held[2] >= .55:
+            self.open(self.held[0], now)
+        if self.last_tap and now-self.last_tap[2] > .28:
+            src, down, _ = self.last_tap
+            self.last_tap = None
+            self.hub.dispatch(down)
+            self.c.bank.release_gate((src,down[0]))
+        if self.owner:
+            timeout = self.options.get('nav_timeout', 60)
+            if timeout and now-self.last > timeout and not nested:
+                self.reset()
+                self.c.menu.open = self.c.menu.parent = self.c.monitor = False
+                self.c.mode = ''
+                return
+            if self.repeat and now >= self.repeat[3]:
+                src, key, code, _ = self.repeat
+                self.repeat = (src,key,code,now+(.18 if self.fine else .08))
+                return self.send(code, nested)
+
+
+class Window:
+    """Poll other pads even in an editor's getch loop."""
+    def __init__(self, win, router, active):
+        self.win, self.router, self.active = win, router, active
+        self.typing = False
+
+    def __getattr__(self, name):
+        return getattr(self.win, name)
+
+    def getch(self):
+        if not self.active():
+            raise RuntimeError('Audio stream stopped')
+        code = self.router.handle(self.router.hub.poll(), time.monotonic(), True, self.typing)
+        return self.win.getch() if code is None else code

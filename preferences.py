@@ -9,6 +9,7 @@ import midi_settings
 from copy import deepcopy
 import calculator
 import controllers
+import pad_navigation as nav
 from rgb_matrix import MODES
 
 
@@ -101,7 +102,16 @@ SECTIONS['Interface'] = {
     'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim')),
     'show_notes': Field('Pad MIDI labels', False),
 }
+SECTIONS['Numpad navigation'] = {
+    'nav_enabled': Field('Hold for menu', False),
+    'nav_hold': Field('Menu / Shift key', '0', tuple(calculator.DEFAULTS)),
+    'nav_double': Field('Double tap menu', False),
+    'nav_timeout': number('Idle return seconds', 60, 0, 600),
+    **{nav.field(k): Field('Menu key ' + k, action, tuple(nav.CODES))
+       for k, action in nav.DEFAULTS.items()},
+}
 FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
+FIELDS['midi_devices'] = Field('MIDI device profiles', {})
 FIELDS['extra_pads'] = Field('Additional numpads', [])
 LEGACY = ('audio', 'input', 'output', 'volume', 'block')
 OPTIONS = set(FIELDS) - set(LEGACY) - set(SECTIONS['MIDI assignments'])
@@ -134,6 +144,12 @@ def read_all():
 def validate(values):
     for k, field in FIELDS.items():
         field.check(values[k])
+    if values['nav_enabled']:
+        assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
+        if not {'OK','Back','Up','Down'} <= assigned:
+            raise ValueError('Numpad navigation needs OK, Back, Up and Down')
+    import controller_setup
+    controller_setup.validate(values['midi_devices'])
     controllers.validate(values['keypad_device'], values['extra_pads'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
     if values['play_only'] and values['autosave']:
@@ -212,7 +228,9 @@ def apply(args):
         args.exclusive_numpad = v['exclusive_numpad'] and args.numpad == v['keypad_device']
     if args.exclusive_numpad and not calculator.stable_device(args.numpad):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
+    args.midi_devices = v['midi_devices']
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
+    args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:
         args.gpio = list(map(int, v['gpio'].split(',')))

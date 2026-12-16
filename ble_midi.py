@@ -3,6 +3,8 @@ import argparse
 import re
 import subprocess
 import threading
+import time
+from controller_setup import port_id
 import sys
 
 
@@ -17,6 +19,7 @@ class Inputs:
             if not re.fullmatch(ADDRESS,address):
                 raise ValueError('Invalid Bluetooth address')
         self.ports = {}
+        self.activity = {}
         self.connections = {}
         self.status = 'Waiting for MIDI'
         self.last_note = None
@@ -30,10 +33,20 @@ class Inputs:
     def receive(self, message, source):
         if message.type == 'note_on' and message.velocity:
             self.last_note = message.note
-        self.bank.midi(message, source)
+        port = self.ports.get(source)
+        name = port.name if port else source
+        profile = self.bank.midi_devices.get(port_id(name))
+        if message.type in ('note_on', 'control_change'):
+            label = (profile or {}).get('alias') or name
+            self.activity[source] = (time.monotonic(), label, str(message))
+        if profile:
+            self.bank.midi(message, source, profile)
+        else:
+            self.bank.midi(message, source)
 
     def close(self, source):
         self.connections.pop(source, None)
+        self.activity.pop(source, None)
         port = self.ports.pop(source)
         try:
             port.close()

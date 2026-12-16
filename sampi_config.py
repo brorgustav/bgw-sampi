@@ -30,6 +30,10 @@ TOOLS = {
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
+    'nav_enabled': 'Isolated Pi pads only. Hold 0 for menus. Tap to turn pages.',
+    'nav_hold': 'Use a non-playing key. Hold and press Enter for panic.',
+    'nav_double': 'Double tap opens menus. Single tap waits 280 ms.',
+    'nav_timeout': 'Return to pads after inactivity outside dialogs. Zero disables.',
     'volume': 'Master playback level. Saving applies volume immediately.',
     'block': 'Smaller buffers reduce delay. Increase if you hear dropouts.',
     'gain': '100% leaves the microphone level unchanged. Reduce if it clips.',
@@ -68,18 +72,19 @@ HINTS = {
 
 TITLES = {
     'Controllers and Bluetooth': 'MIDI inputs & Bluetooth',
-    'Controllers': 'Numpad devices',
+    'Controllers': 'Controller manager',
     'Calculator controls': 'Numpad layout & keys',
     'Pi hardware': 'Displays & GPIO',
 }
 GUIDE = {
+    'Numpad navigation': 'Hold 0 on an isolated Pi pad for menus. Configure its navigation layer.',
     'Interface': 'Change colors, pad labels, opening screen and grid layout.',
     'Sound and devices': 'Choose a mic, speakers, app audio, volume and buffer size.',
     'Recording and playback': 'Set gain, trim, trigger, bank location and autosave.',
     'Controllers and Bluetooth': 'Select USB or BLE MIDI inputs and reconnect options.',
     'MIDI assignments': 'Map notes and CC numbers. Use M on the grid for MIDI Learn.',
     'Calculator controls': 'Enable calculator mode, choose a primary pad and map its keys.',
-    'Controllers': 'Add, name, isolate or remap additional USB and Bluetooth numpads.',
+    'Controllers': 'Manage MIDI profiles, test input, pair, isolate and map numpads.',
     'Connect Bluetooth numpad': 'Pair a keypad, test a key and choose whether to isolate it.',
     'Pi hardware': 'Set up the RGB matrix, LCD and physical buttons.',
     'Performance': 'Balance CPU use, Key Mode voices and display refresh rates.',
@@ -124,7 +129,10 @@ def review(win, original, values, pending):
     labels = []
     for key in pending:
         before, after = original.get(key), values[key]
-        if key == 'extra_pads':
+        if key == 'midi_devices':
+            labels.extend('MIDI profile  ' + name for name in sorted(set(before or {}) | set(after))
+                          if (before or {}).get(name) != after.get(name))
+        elif key == 'extra_pads':
             old = {p['path']: p for p in before or []}
             new = {p['path']: p for p in after}
             for path in sorted(old.keys() | new.keys()):
@@ -382,11 +390,19 @@ def controllers_menu(win, values):
             state = 'connected' if pad['path'] in paths else 'offline'
             labels.append((state if pad['enabled'] else 'disabled') + '  ' +
                           (pad['name'] or pad['path']))
+        labels.extend(['MIDI devices and profiles', 'Test or map a numpad key'])
         row = choose(win, 'Controllers', labels, message=message or 'Esc back | S on main screen saves')
         message = ''
         if row is None:
             return
-        if row == 0:
+        if row >= len(labels)-2:
+            import controller_setup
+            try:
+                tool = controller_setup.learn_pad if row == len(labels)-1 else controller_setup.midi_menu
+                message = tool(win, values, choose)
+            except (OSError, ValueError, ImportError, RuntimeError) as error:
+                message = str(error)
+        elif row == 0:
             if edit(win, 'Calculator controls', values) == 'save':
                 return 'save'
         elif row == 1:

@@ -54,6 +54,7 @@ class Hub:
         self.controls = controls
         self.queue = deque()
         self.slots = {}
+        self.on_disconnect = None
         profiles = ([profile(device, exclusive)] if device else []) + list(extras)
         for p in profiles:
             if p['enabled']:
@@ -70,6 +71,8 @@ class Hub:
             key = pad.poll()
             if opened and pad.device is None:
                 self.controls.bank.disconnect(source)
+                if self.on_disconnect:
+                    self.on_disconnect(source)
             if key is not None:
                 return key, config, source
 
@@ -114,6 +117,8 @@ class Hub:
                         self.controls.bank.release_gate(gate)
             if opened and pad.device is None:
                 self.controls.bank.disconnect(source)
+                if self.on_disconnect:
+                    self.on_disconnect(source)
 
     def close(self):
         for pad, _, source in self.queue:
