@@ -77,3 +77,14 @@ class Devices(unittest.TestCase):
         prefs.update(nav_enabled=True, nav_keypad_8='Disabled')
         with self.assertRaises(ValueError):
             preferences.validate(prefs)
+
+    def test_disconnect_leaves_nested_prompt_without_accepting(self):
+        from pad_navigation import Window, NavigationLost
+        self.router.open('pad:a', 1)
+        win = Window(self.c.win, self.router, lambda: True)
+        self.hub.poll = lambda: self.hub.on_disconnect('pad:a')
+        with self.assertRaises(NavigationLost):
+            win.getch()
+        self.c.win.getch.assert_not_called()
+        self.assertFalse(self.c.menu.open)
+        self.assertIsNone(self.router.owner)

@@ -579,7 +579,14 @@ def menu(win, running=False, setup=False):
                 elif action == 'Configuration profiles':
                     message = setup_ui.profiles(win, values, choose)
                 elif pending:
-                    message = 'Save changes with S before restarting.'
+                    if choose(win, 'Apply pending settings before restarting?', ['Keep editing', 'Save and continue'],
+                              message='You will confirm the service restart separately.') == 1:
+                        if conflicts(values):
+                            raise ValueError(conflicts(values))
+                        prefs.save(values, original)
+                        original = prefs.read_all()
+                        values = original.copy()
+                        message = setup_ui.restart(win, choose) or 'Settings saved.'
                 else:
                     message = setup_ui.restart(win, choose)
             except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:

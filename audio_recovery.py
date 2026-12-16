@@ -55,8 +55,11 @@ class AudioStreams:
                 pair = self._open(side)
             except (self.sd.PortAudioError, OSError) as exc:
                 if not transient(exc) or delay == 1.5:
-                    raise SystemExit(f'Cannot open audio {side}: {exc}\n'
-                                     'Check sampi --list and sampi --devices.') from None
+                    hint = ('Check the USB cable and close other audio apps.' if transient(exc)
+                            else 'Check the selected device, sample rate and channel count.')
+                    raise SystemExit(f'Cannot open audio {side}. {hint}\n'
+                                     'Run sampi-config --setup to test or restore devices.\n'
+                                     f'For details, run sampi --devices. Driver reported {exc}') from None
                 if delay == 0:
                     print(f'Audio {side} unavailable, retrying...', file=sys.stderr)
                 if delay == .25:

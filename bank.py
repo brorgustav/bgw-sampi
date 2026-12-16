@@ -87,6 +87,7 @@ class Bank:
         self.midi_devices = {}
         self.mapping = DEFAULTS.copy()
         self.last_note_channel = 0
+        self.last_device_map = None
         self.midi_editor = None
         self.project = None
         self.pads = [Pad() for _ in KEYS]
@@ -568,6 +569,7 @@ class Bank:
                 self.midi_editor.receive(msg)
                 return
             if msg.type == 'note_on':
+                self.last_device_map = profile['mapping'] if profile else None
                 self.last_note_channel = getattr(msg, 'channel', 0)
                 first = self.first_play_note(self.last_note_channel, mapping)
             if msg.type == 'control_change' and msg.control == mapping['sync']:

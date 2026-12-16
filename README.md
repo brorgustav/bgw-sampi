@@ -436,7 +436,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 #### Bluetooth numpad on the Pi
 
 1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
-2. Run `sampi-config` and select **Connect Bluetooth numpad**. You can also
+2. Run `sampi-config` and select **Controllers & MIDI → Connect Bluetooth numpad**. You can also
    press **B** under **Controllers & MIDI → Numpad layout & keys**.
 3. Choose **Scan for numpads** or **Show known devices**. The list includes
    other Bluetooth devices. Check the name and address before connecting.

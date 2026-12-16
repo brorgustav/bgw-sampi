@@ -76,7 +76,10 @@ class Menu:
         for name, key in self.entries():
             tag = 'Esc' if key == chr(27) else key.upper() if len(key) == 1 else ''
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(22) + tag)
-        screen(win, 'Sampi / Menu', rows, self.row, 'F pins a favorite for this session. Audio stays live.',
+        hint = 'F pins a favorite for this session. Audio stays live.'
+        if controls.navigator:
+            hint = 'Keypad navigation active. Use your menu bindings. Other pads play.'
+        screen(win, 'Sampi / Menu', rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  Up/Down move')
 
     def press(self, c, key):

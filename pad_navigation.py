@@ -29,10 +29,15 @@ class Router:
         self.fine = False
         self.last = 0
         self.activity = {}
+        self.lost = False
 
     def disconnect(self, src):
         if self.owner == src:
             self.reset()
+            self.lost = True
+            self.c.menu.open = self.c.menu.parent = self.c.monitor = False
+            self.c.mode = ''
+            self.c.say('Navigation pad disconnected. Returning to grid.')
         if self.held and self.held[0] == src:
             self.held = None
         if self.last_tap and self.last_tap[0] == src:
@@ -61,6 +66,7 @@ class Router:
 
     def open(self, source, now):
         self.reset()
+        self.lost = False
         self.owner, self.last = source, now
         self.c.mode, self.c.monitor = '', False
         self.c.menu.open, self.c.menu.parent = True, False
@@ -160,6 +166,7 @@ class Window:
     def __init__(self, win, router, active):
         self.win, self.router, self.active = win, router, active
         self.typing = False
+        router.lost = False
 
     def __getattr__(self, name):
         return getattr(self.win, name)
@@ -168,4 +175,12 @@ class Window:
         if not self.active():
             raise RuntimeError('Audio stream stopped')
         code = self.router.handle(self.router.hub.poll(), time.monotonic(), True, self.typing)
+        if self.router.lost:
+            # Leave nested dialogs without accepting prompts or changing settings.
+            raise NavigationLost()
         return self.win.getch() if code is None else code
+
+
+
+class NavigationLost(Exception):
+    pass

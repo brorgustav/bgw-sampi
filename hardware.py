@@ -46,7 +46,7 @@ def select(sd, direction, requested, profile):
         candidates = [i for i, name in names.items()
                       if any(word in name.casefold() for word in words)]
     if len(candidates) != 1:
-        raise SystemExit(f'No unique {direction} device. Use sampi --devices or --{direction}.')
+        raise SystemExit(f'No unique {direction} device. Run sampi-config --setup to reselect it or use sampi --devices and --{direction}.')
     return candidates[0]
 
 

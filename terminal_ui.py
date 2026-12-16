@@ -58,6 +58,7 @@ class Controls:
         self.show_notes = False
         self.connections = self.take = self.adjustment = None
         self.device_rows = []
+        self.navigator = ''
         self.deferred_save = False
         self.virtual = None
         self.clip = clip_editor.Editor()
@@ -498,19 +499,20 @@ def draw(win, controls, rate, glitches, midi, saving):
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
     if max(peak,b.out_peak) >= 32767:
         meter += ' CLIP'
-    if b.recording and not b.armed:
-        elapsed = b.lengths[b.target]/rate
+    target = b.target
+    if target is not None and not b.armed:
+        elapsed = b.lengths[target]/rate
         meter += f'  REC {elapsed:.1f}s  {b.audio.shape[1]/rate-elapsed:.1f}s left'
     elif warnings_in or warnings_out:
         meter += f'  W warnings {warnings_in}/{warnings_out}'
     elif cycle:
         meter += f' Cycle {clock % cycle / rate:.2f}/{cycle/rate:.2f}s'
     if getattr(glitches, 'reconnecting', ''):
-        meter = 'Reconnecting ' + glitches.reconnecting + ' | W details'
+        meter = 'Reconnecting ' + glitches.reconnecting + ' | Check cable | W details'
     line(2, 0, meter)
-    mapping = b.mapping
+    mapping = b.last_device_map or b.mapping
     channel = b.last_note_channel
-    first = b.first_play_note(channel)
+    first = b.first_play_note(channel, mapping)
     key_status = b.key_status()
     pitch = 'C Keys' if key_status else 'C Key Mode'
     line(3,0,f'Tab menu | H help | Z trim | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
@@ -703,7 +705,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
             pass
         if hasattr(curses, 'set_escdelay'):
             curses.set_escdelay(25)
-        from pad_navigation import Router, Window
+        from pad_navigation import Router, Window, NavigationLost
         router = Router(local, opts) if local else None
         controls.win = win
         controls.colors = interface.palette(opts.get('theme', 'classic'))
@@ -724,6 +726,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     pending = None
                 now = time.monotonic()
                 if now >= next_draw:
+                    controls.navigator = router.owner if router else ''
                     interface.update(controls, midi)
                     if controls.menu.open == 'devices':
                         rows = []
@@ -756,51 +759,57 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 next_draw = 0
                 menu = action in ('audio','midi','sample','effects','banks','routes','settings')
                 dialog = Window(win, router, active) if router and controls.calculator else win
-                if action == 'settings':
-                    import sampi_config
-                    sampi_config.menu(dialog, running=True)
-                if action == 'routes':
-                    import virtual_input
-                    try:
-                        virtual_input.choose(dialog, virtual)
-                    except (RuntimeError, ValueError, OSError) as exc:
-                        controls.say(str(exc))
-                elif action == 'reset_warnings':
-                    glitches.reset()
-                    controls.monitor_notice = 'Counters reset. Audio continues.'
-                elif action == 'save_warnings':
-                    try:
-                        path = glitches.export()
-                        controls.monitor_notice = 'Saved ~/Sampi/' + path.name
-                    except OSError as exc:
-                        controls.monitor_notice = f'Report failed: {exc}'
-                elif action in ('midi','audio'):
-                    configure(dialog, action, bank, controls)
-                elif action in ('sample', 'effects', 'banks'):
-                    import sampler_menu
-                    if pending:
-                        controls.say('Waiting for save')
-                        continue
-                    try:
-                        if action == 'effects':
-                            sampler_menu.edit_menu(dialog, controls, master=True)
-                        elif action == 'sample':
-                            if sampler_menu.edit_menu(dialog, controls) == 'waveform':
-                                controls.menu.parent = from_menu or controls.menu.parent
-                                from_menu = False
+                try:
+                    if action == 'settings':
+                        import sampi_config
+                        sampi_config.menu(dialog, running=True)
+                    if action == 'routes':
+                        import virtual_input
+                        try:
+                            virtual_input.choose(dialog, virtual)
+                        except (RuntimeError, ValueError, OSError) as exc:
+                            controls.say(str(exc))
+                    elif action == 'reset_warnings':
+                        glitches.reset()
+                        controls.monitor_notice = 'Counters reset. Audio continues.'
+                    elif action == 'save_warnings':
+                        try:
+                            path = glitches.export()
+                            controls.monitor_notice = 'Saved ~/Sampi/' + path.name
+                        except OSError as exc:
+                            controls.monitor_notice = f'Report failed: {exc}'
+                    elif action in ('midi','audio'):
+                        configure(dialog, action, bank, controls)
+                    elif action in ('sample', 'effects', 'banks'):
+                        import sampler_menu
+                        if pending:
+                            controls.say('Waiting for save')
+                            continue
+                        try:
+                            if action == 'effects':
+                                sampler_menu.edit_menu(dialog, controls, master=True)
+                            elif action == 'sample':
+                                if sampler_menu.edit_menu(dialog, controls) == 'waveform':
+                                    controls.menu.parent = from_menu or controls.menu.parent
+                                    from_menu = False
+                            else:
+                                sampler_menu.banks(dialog, controls, rate)
+                        except sampler_menu.ERRORS as error:
+                            controls.say(str(error))
+                    elif action == 'quit':
+                        if pending:
+                            controls.say('Waiting for save')
                         else:
-                            sampler_menu.banks(dialog, controls, rate)
-                    except sampler_menu.ERRORS as error:
-                        controls.say(str(error))
-                elif action == 'quit':
-                    if pending:
-                        controls.say('Waiting for save')
-                    else:
-                        return
-                elif action == 'save' and not pending:
-                    pending = worker.submit(storage.save, bank, rate, bank.project)
+                            return
+                    elif action == 'save' and not pending:
+                        pending = worker.submit(storage.save, bank, rate, bank.project)
+                except NavigationLost:
+                    router.lost = False
+                    continue
                 if from_menu and menu:
                     controls.menu.open = True
+                if router and router.owner and not (controls.menu.open or controls.mode or controls.monitor):
+                    router.reset()
                 if menu and router:
                     router.last = time.monotonic()
                     router.repeat = None
