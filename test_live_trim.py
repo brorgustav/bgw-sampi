@@ -54,6 +54,54 @@ class LiveTrim(unittest.TestCase):
         self.assertTrue(b.restore(raw=True))
         self.assertEqual(b.audio[0, :len(raw)].tolist(), raw.tolist())
 
+    def test_follow_midi_only_while_trimming(self):
+        b = self.b
+        b.record(1)
+        b.capture(np.arange(21, 29, dtype='i2'), 1)
+        b.release()
+        self.ui.press('z')
+        self.ui.press('.')
+        def note(n):
+            b.midi(SimpleNamespace(type='note_on', note=48+n, velocity=100), 'port:keys')
+        note(0)
+        self.assertEqual(self.render(2), [2, 3])
+        note(0)
+        self.assertEqual(self.render(8), [2, 3, 4, 5, 6, 7, 8, 0])
+        note(1)
+        self.assertEqual(self.ui.mode, 'trim')
+        self.assertEqual(self.ui.selected, 1)
+        self.assertEqual(b.key_selection, (1, 'port:keys'))
+        self.ui.press('.')
+        self.ui.press('.')
+        self.ui.press('p')
+        self.assertEqual(self.render(2), [23, 24])
+        note(2)  # No clip on this MIDI note.
+        self.assertEqual(self.ui.selected, 1)
+        note(0)
+        self.assertEqual(self.ui.selected, 0)
+        self.assertEqual(b.bounds(0), (1, 8))
+        self.assertEqual(b.bounds(1), (2, 8))
+        self.ui.press(chr(27))
+        note(1)
+        self.assertEqual(self.ui.selected, 0)
+
+    def test_calculator_keys_keep_trim_open(self):
+        self.ui.press('j')
+        self.ui.press('z')
+        self.ui.press('.')
+        self.ui.press('1')
+        self.assertEqual(self.render(2), [2, 3])
+        self.ui.press('1')
+        self.assertEqual(self.render(2), [2, 3])
+        self.ui.press('0')
+        self.assertEqual(self.ui.selected, 9)
+        self.ui.press(curses.KEY_F1)
+        self.assertEqual(self.ui.selected, 0)
+        self.assertEqual(self.b.bounds(0), (1, 8))
+        self.ui.press(chr(127))
+        self.assertEqual(self.b.bounds(0), (0, 8))
+        self.assertEqual(self.ui.mode, 'trim')
+
     def test_replay_every_offset(self):
         for start in range(8):
             self.b.trim(0, 'trim_start', start)

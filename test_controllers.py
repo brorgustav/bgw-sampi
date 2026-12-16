@@ -62,6 +62,19 @@ class Controllers(unittest.TestCase):
         self.hub.dispatch(self.hub.poll())
         self.assertIsNone(self.bank.gates[0])
 
+    def test_physical_pads_follow_in_trim(self):
+        self.controls.press('z')
+        self.extra.update(independent=True)
+        self.usb.pending.extend(['1', calculator.KeyUp('1')])
+        self.bt.pending.extend(['2', '2'])
+        for expected in [0, 1, 1, 1]:
+            self.hub.dispatch(self.hub.poll())
+            self.assertEqual(self.controls.mode, 'trim')
+            self.assertEqual(self.controls.selected, expected)
+        self.controls.press('.')
+        self.assertEqual(self.bank.bounds(1), (1, 8))
+        self.assertEqual(self.bank.bounds(0), (0, 8))
+
     def test_round_robin_and_midi(self):
         self.assertFalse(self.usb.exclusive)
         self.assertTrue(self.bt.exclusive)

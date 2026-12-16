@@ -50,6 +50,7 @@ class Bank:
         self.version = self.saved_version = 0
         self.save_error = ""
         self.selected = 0
+        self.follow_trim = False
         self.owner = self.target = None
         self.pedals = set()
         self.peak = 0
@@ -358,10 +359,16 @@ class Bank:
                 self.previous = None
             return True
 
+    def _follow_clip(self, slot):
+        # Called under the bank lock. Leave MIDI Key Mode ownership untouched.
+        if self.follow_trim and self.lengths[slot]:
+            self.terminal_slot = slot
+
     def play(self, pad=0, velocity=127, key=None):
         with self.lock:
             if pad != self.target:
                 self.selected = pad
+                self._follow_clip(pad)
                 self.positions[pad] = self.bounds(pad)[0]
                 self.envelopes[pad] = Envelope(velocity)
                 self.gates[pad] = key if self.pads[pad].mode == 'gate' else None
@@ -395,6 +402,7 @@ class Bank:
                 return True
             self.gates[i] = None
             self.envelopes[i] = Envelope(velocity)
+            self._follow_clip(i)
             self.looping[i] = True
             start, end = self.bounds(i)
             if self.sync:
@@ -516,6 +524,7 @@ class Bank:
                             slot, _, _, env = self.voices[k]
                             return self.audible(slot), env.release_at is None, -env.age
                         self.voices.pop(min(self.voices, key=priority))
+                    self._follow_clip(i)
                     self.voices[key] = (i, 0., 2**((msg.note-self.mapping['root'])/12), Envelope(msg.velocity))
             elif msg.type == 'note_on' and self.mapping['loop'] <= msg.note < self.mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - self.mapping['loop']

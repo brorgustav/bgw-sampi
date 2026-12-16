@@ -24,6 +24,8 @@ SS3.update({'j': '*', 'k': '+', 'm': '-', 'n': '.', 'l': '.', 'o': '/', 'M': 'En
 
 def terminal_key(win, enabled):
     code = win.getch()
+    if code == curses.KEY_BACKSPACE:
+        return chr(127)
     if code in ARROWS or code in FUNCTIONS:
         return code
     if enabled and code in PAD_CODES:
@@ -64,6 +66,15 @@ class Controls:
         self.until = 0
 
     @property
+    def mode(self):
+        return self._mode
+
+    @mode.setter
+    def mode(self, value):
+        self._mode = value
+        self.bank.follow_trim = value == 'trim'
+
+    @property
     def selected(self):
         return self.bank.terminal_slot if self.private_slot is None else self.private_slot
 
@@ -82,7 +93,8 @@ class Controls:
 
     def select(self, index):
         self.selected = index
-        self.mode = ''
+        if self.mode != 'trim':
+            self.mode = ''
         self.until = 0
 
     def pad(self, key):
@@ -117,7 +129,7 @@ class Controls:
                 self.mode = 'trim'
             elif key in ('p', 'P', ' '):
                 bank.preview(i)
-            elif key == '0':
+            elif key in ('0', chr(8), chr(127)):
                 bank.trim(i)
             elif key in ARROWS or key in (',', '.'):
                 dy, dx = ARROWS.get(key, (0, 0))
@@ -130,6 +142,10 @@ class Controls:
 
     def press(self, key, *, physical=True):
         if self.mode == 'trim':
+            if key in FUNCTIONS:
+                return self.select(FUNCTIONS[key])
+            if self.calculator and physical and isinstance(key, str) and key in '0123456789' and key in self.keymap:
+                return self.pad(key)
             return self.trim_key(key)
         if self.mode == 'live':
             if key in ('v', 'V', 'q', 'Q', chr(27)):
@@ -204,7 +220,9 @@ class Controls:
             self.selected = move(self.selected, dy, dx)
             return
         key = key.lower()
-        prior, self.mode = self.mode, ''
+        prior = self.mode
+        if prior != 'trim':
+            self.mode = ''
         self.until = 0
         i = self.selected
         if key in ('p', ' ', 'r', 'l'):
@@ -337,13 +355,15 @@ def draw_trim(line, controls):
         start, end = b.bounds(i)
         cc = [b.mapping[k] for k in live.TRIM]
         looping = b.looping[i]
+        name = b.pads[i].name
         # Bound the snapshot even for long takes. Draw outside the audio lock.
         if n:
             count = min(n, width * 128)
             data = b.audio[i, np.linspace(0, n-1, count, dtype=np.intp)]
     line(0, 0, f'Live trim | Slot {i+1:02} | {"Loop" if looping else "Single"} | Z or Esc returns')
+    line(1, 0, name or 'Play a pad to edit its clip.')
     if not n:
-        line(3, 0, 'Choose a finished clip on the grid or with CC16.')
+        line(3, 0, 'Play a pad or select a finished clip with F1-F12 or CC16.')
         return
     peaks = np.zeros(width, dtype=np.int32)
     np.maximum.at(peaks, np.arange(count)*width//count, np.abs(data.astype(np.int32)))
@@ -356,9 +376,10 @@ def draw_trim(line, controls):
     for j, (name, frame) in enumerate((('Start', start), ('End', end))):
         line(9+j, 0, f'{name:5} {frame:9} frames  {frame/b.sample_rate:9.5f} s  CC {cc[j]}',
              curses.A_REVERSE if j == controls.trim_edge else 0)
-    line(11, 0, f'Length {(end-start)/b.sample_rate:.5f} s | 0 restores full clip')
+    reset = 'Backspace' if controls.calculator else '0'
+    line(11, 0, f'Length {(end-start)/b.sample_rate:.5f} s | {reset} restores full clip')
     line(12, 0, 'Up/down start/end | Left/right 1% | , . one frame')
-    line(13, 0, 'P replay | S stop | L loop')
+    line(13, 0, 'P replay | S stop | L loop | F1-F12 select | Pads follow')
     line(14, 0, 'Temporary changes' if b.readonly else 'K on grid saves clip and markers')
 
 

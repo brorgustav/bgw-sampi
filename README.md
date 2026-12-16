@@ -223,12 +223,18 @@ prompt use `sampi --line` with r, s, p and q followed by Enter.
 
 Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
 Press **P** to replay from the start marker or **L** to loop. **S** stops the slot.
+The waveform stays open when you retrigger a pad. Play a different sample
+from MIDI or a numpad to edit that clip immediately. Each slot keeps its own
+markers. **F1–F12** selects a slot silently. Outside the trim view, MIDI
+playback leaves the grid selection alone.
 
 - **Up / Down** selects the start or end marker. The highlighted waveform is the audible region.
 - **Left / Right** moves by 1% of the clip. **, / .** moves one frame.
 - **CC16** selects a slot. **CC17** moves the start and **CC18** moves the end.
   The markers stay at least one frame apart. Use **M** to change assignments.
-- **0** restores the whole clip. **Z** or **Esc** returns to the grid. **K** there
+- **Backspace** restores the whole clip. **0** also resets it outside calculator
+  mode. In calculator mode digit keys keep their pad mappings, including page
+  switching. **Z** or **Esc** returns to the grid. **K** there
   saves the full recording and markers. WAV export includes only the audible region.
 
 Moving a marker past the playhead restarts playback at the new start.
