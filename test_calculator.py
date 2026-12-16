@@ -38,21 +38,31 @@ class Calculator(unittest.TestCase):
         press('4')
         self.assertEqual(self.controls.selected, 0)
         press('j')
-        for page in (0, 1):
-            for n in range(8):
-                press(str(n+1))
-                self.assertEqual(self.controls.selected, 8*page+n)
-                self.assertEqual(self.bank.positions[8*page+n], 0)
-            press('9')
+        for n in range(9):
+            press(str(n+1))
+            self.assertEqual(self.controls.selected, n)
+            self.assertEqual(self.bank.positions[n], 0)
         press('0')
+        self.assertEqual(self.controls.selected, 15)
+        self.assertEqual(self.bank.positions[15], 8)
+        for n in range(7):
+            press(str(n+1))
+            self.assertEqual(self.controls.selected, 9+n)
+            self.assertEqual(self.bank.positions[9+n], 0)
+        press(chr(27))
+        press('8')
+        press('9')
+        self.assertEqual(self.controls.selected, 15)
         self.assertEqual(self.bank.positions, self.bank.lengths)
+        press('0')
+        self.assertEqual(self.controls.selected, 6)
         press(curses.KEY_F12)
         press('1')
-        self.assertEqual(self.controls.selected, 8)
+        self.assertEqual(self.controls.selected, 9)
         press('/')
-        self.assertTrue(self.bank.looping[8])
+        self.assertTrue(self.bank.looping[9])
         press('*')
-        self.assertEqual(self.bank.target, 8)
+        self.assertEqual(self.bank.target, 9)
         press('*')
         self.assertFalse(self.bank.recording)
         self.assertEqual(press('.'), 'save')
@@ -60,6 +70,27 @@ class Calculator(unittest.TestCase):
         press('j')
         press('.')
         self.assertEqual(self.bank.input_gain, 110)
+
+    def test_three_columns(self):
+        c = self.controls
+        c.press('j')
+        c.press(curses.KEY_UP)
+        self.assertEqual(c.selected, 3)
+        c.press('0')
+        self.assertEqual(c.selected, 12)
+        c.press(curses.KEY_UP)
+        self.assertEqual(c.selected, 15)
+        c.press(curses.KEY_RIGHT)
+        self.assertEqual(c.selected, 15)
+        win = MagicMock()
+        win.getmaxyx.return_value = (16, 60)
+        ui.draw(win,c,48000,(0,0),None,False)
+        labels = {(a.args[0],a.args[1]): a.args[2] for a in win.addnstr.call_args_list}
+        self.assertIn('[16]', labels[4,0])
+        self.assertIn(' 10 ', labels[8,0])
+        self.assertIn(' 12 ', labels[8,38])
+        self.assertNotIn((4,19),labels)
+        self.assertNotIn((4,38),labels)
 
     def test_custom_map(self):
         press = self.controls.press

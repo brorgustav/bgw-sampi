@@ -49,7 +49,7 @@ class Controls:
         self.slot_page = False
         self.monitor = False
         self.monitor_notice = ''
-        self.calculator = calculator_mode
+        self.calculator = bank.calculator_mode = calculator_mode
         self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
         self.pad_status = ''
         self.bank = bank
@@ -83,13 +83,16 @@ class Controls:
         action = self.keymap[key]
         i = self.selected
         if action == 'Switch page':
-            self.select(i ^ 8)
+            self.select(pad_layout.turn(i))
         elif action in ('Next slot', 'Previous slot'):
             self.select((i + (1 if action == 'Next slot' else -1)) % 16)
         elif action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
             index = int(action.split()[-1]) - 1
             if action.startswith('Page pad '):
-                index += 8 * (i // 8)
+                index += 9 * pad_layout.page(i)
+                if index >= 16:
+                    self.say('No pad here. Page 2 has slots 10-16.')
+                    return
             self.select(index)
             if not action.startswith('Select slot '):
                 return self.command('p')
@@ -174,7 +177,7 @@ class Controls:
             self.select(FUNCTIONS[key])
             return
         if key in ('j', 'J'):
-            self.calculator = not self.calculator
+            self.calculator = self.bank.calculator_mode = not self.calculator
             self.mode = ''
             self.say('Calculator ' + ('on' if self.calculator else 'off'))
             return
@@ -190,7 +193,8 @@ class Controls:
             self.mode = ''
             self.until = 0
             dy, dx = ARROWS[key]
-            self.selected = pad_layout.move(self.selected, dy, dx)
+            move = pad_layout.calculator_move if self.calculator else pad_layout.move
+            self.selected = move(self.selected, dy, dx)
             return
         key = key.lower()
         prior, self.mode = self.mode, ''
@@ -430,7 +434,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             for col in range(2):
                 k, action = pairs[y + col*8]
                 line(3+y, col*29, f'{k:>5} {action}')
-        line(12, 0, 'Page pads follow the selected group of eight.')
+        line(12, 0, 'Page 1: slots 1-9  |  Page 2: slots 10-16')
         line(13, 0, 'Change assignments in sampi-config > Calculator controls')
         win.refresh()
         return
@@ -471,8 +475,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     key_status = b.key_status()
     pitch = 'C Keys' if key_status else 'C Key Mode'
     line(3,0,f'H help | Z trim E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
-    for i, (state, size) in enumerate(pads):
-        row, col = pad_layout.cell(i)
+    visible = pad_layout.page_slots(selected) if controls.calculator else range(16)
+    if controls.calculator:
+        cell = (width-1)//3
+    for i in visible:
+        state, size = pads[i]
+        row, col = pad_layout.calculator_cell(i) if controls.calculator else pad_layout.cell(i)
         y, x = 4+2*row, cell*col
         attr = curses.A_REVERSE if state in ('ARM','REC','PLAY','LOOP','WAIT') else 0
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
@@ -496,7 +504,10 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = 'Unsaved audio - Q again discards it, K saves'
     line(12, 0, info, curses.A_BOLD)
     if controls.calculator:
-        page = '1-8' if selected < 8 else '9-16'
+        page = '1/2 (1-9)' if selected < 9 else '2/2 (10-16)'
+        switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
+        if switch:
+            line(11, 0, f'{switch} switch page | Esc stop all')
         line(13, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
     else:
         line(13, 0, 'Arrows/F1-F12 select | P play S stop L loop T sync J calc')

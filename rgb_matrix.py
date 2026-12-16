@@ -34,6 +34,7 @@ def packet(pixels, order, brightness):
 def draw(bank, now):
     with bank.lock:
         selected = bank.control_slot
+        calc = getattr(bank, "calculator_mode", False)
         muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness
         target, armed = bank.target, bank.armed
@@ -61,14 +62,15 @@ def draw(bank, now):
         for y in range(8):
             pixels[8*y + int(phase*8)] = CYAN if phase < .125 else PURPLE
     else:
-        for i in range(16):
+        visible = pad_layout.page_slots(selected) if calc else range(16)
+        for i in visible:
             if loops[i]:
                 color = CYAN if starts[i] is not None and starts[i] > clock else PURPLE
             elif pos[i] < lengths[i] or i in voices:
                 color = GREEN
             else:
                 color = BLUE if lengths[i] else BLACK
-            start = pad_layout.pixels(i)[0]
+            start = (pad_layout.calculator_pixels(i) if calc else pad_layout.pixels(i))[0]
             for offset in (0, 1, 8, 9):
                 pixels[start+offset] = color
             if i in muted:

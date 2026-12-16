@@ -187,7 +187,7 @@ Try `sampi --demo` without a microphone. The arrow keys move the bracketed
 selection across 16 slots. MIDI notes 48–63 follow pad numbers and never move
 your cursor. No Enter required.
 
-Pad 1 sits at the bottom left on the terminal grid, desktop and RGB matrix.
+Outside calculator mode, pad 1 sits at the bottom left on the terminal grid, desktop and RGB matrix.
 Up from pad 1 selects pad 5. Existing notes, samples and key assignments stay
 on their original pad numbers.
 
@@ -315,24 +315,36 @@ shortcuts still work. Use `sampi --no-calculator` to override a saved default.
 
 | Default key | Action |
 |---|---|
-| 1–8 | Select and trigger a pad on the current page |
-| 9 | Switch between slots 1–8 and 9–16 |
-| 0 | Stop all sounds and finish any recording |
+| 1–9 | Trigger the corresponding pad on this page |
+| 0 | Change pages without playing or stopping audio |
+| Esc (terminal) | Stop all sounds and finish any recording |
 | Enter | Trigger the selected pad |
 | Multiply (*) | Start or finish recording in the selected slot |
 | Divide (/) | Toggle looping for the selected slot |
 | Decimal | Save the bank |
 | Plus / minus | Raise or lower master volume |
 
-The page follows the selected slot. For example, **F12** followed by **1**
-plays slot 9. On an empty slot a trigger simply selects it for recording.
+The terminal and RGB matrix use three columns in calculator mode.
+The page follows the selected slot. **F12** followed by **1** plays slot 10.
+Keys 8 and 9 on page two are inactive. Your saved key overrides take priority.
+
+```text
+Page 1        Page 2
+7  8  9       16  -  -
+4  5  6       13 14 15
+1  2  3       10 11 12
+```
+
+Press **0** to keep the same physical position on the other page where
+possible. From 8 or 9 it selects slot 16. Use **H** to see your active map.
+On an empty slot a trigger simply selects it for recording.
 Recording replaces the selected take. Test your layout in demo mode first.
 
 #### Map your own keypad
 
 1. Run `sampi-config` and open **Calculator controls**.
 2. Turn **Calculator mode** on. Highlight a key and press **Enter**.
-3. Pick an action. **Page pad** follows the current group of eight.
+3. Pick an action. **Page pad** follows the current group of nine.
    **Play slot** always triggers a specific slot. **Select slot** moves
    the selection silently. All 16 slots are available. Choose **Disabled**
    to ignore a key or press **D** on the key row to restore its default.

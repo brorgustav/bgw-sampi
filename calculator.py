@@ -6,8 +6,8 @@ import re
 import time
 
 
-DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 9)}
-DEFAULTS.update({'9': 'Switch page', '0': 'Stop all', '.': 'Save bank',
+DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 10)}
+DEFAULTS.update({'0': 'Switch page', '.': 'Save bank',
                  '/': 'Loop', '*': 'Record / finish', '-': 'Volume down',
                  '+': 'Volume up', 'Enter': 'Play selected'})
 COMMANDS = {
@@ -18,7 +18,7 @@ COMMANDS = {
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
 ACTIONS = ('Disabled', 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
-           *(f'Page pad {n}' for n in range(1, 9)),
+           *(f'Page pad {n}' for n in range(1, 10)),
            *(f'Play slot {n}' for n in range(1, 17)),
            *(f'Select slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}

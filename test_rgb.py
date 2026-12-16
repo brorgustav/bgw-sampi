@@ -102,10 +102,13 @@ class MatrixTest(unittest.TestCase):
     def test_calculator_pages(self):
         self.ui.press('j')
         self.ui.press('3')
-        self.assertNotEqual(self.pixels()[52], 0)
-        self.ui.press('9')
-        self.assertEqual(self.pixels()[52], 0)
-        self.assertNotEqual(self.pixels()[20], 0)
+        self.assertNotEqual(self.pixels()[54], 0)
+        self.b.lengths[0] = self.b.positions[0] = 100
+        self.assertEqual(self.pixels()[48], rgb.BLUE)
+        self.ui.press('0')
+        self.assertEqual(self.ui.selected, 11)
+        self.assertEqual(self.pixels()[48], rgb.BLACK)
+        self.assertNotEqual(self.pixels()[54], 0)
 
     def test_stream_from_sampler_to_strip(self):
         client, server = socket.socketpair()
