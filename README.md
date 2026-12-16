@@ -962,7 +962,8 @@ with **K** and quit the grid before installing an update.
 | Command | Action |
 |---|---|
 | `sampi-update --check` | Preview updates on the current branch |
-| `sampi-update` | Update the current branch |
+| `sampi-update` | Update the current branch and offer to reboot (Enter skips) |
+| `sampi-update --reboot` | Run `sudo reboot` after successful installation without a reboot prompt. SSH disconnects. Preview, failed and already-current runs skip reboot. |
 | `sampi-update dev --check` | Preview switching to development |
 | `sampi-update dev` | Install the latest development branch |
 | `sampi-update dev --force` | Back up uncommitted changes and update development |

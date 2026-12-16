@@ -2,7 +2,8 @@
 set -euo pipefail
 
 usage() {
-    echo 'Usage: sampi-update [dev|stable] [--check] [--force]'
+    echo 'Usage: sampi-update [dev|stable] [--check] [--force] [--reboot]'
+    echo '--reboot runs sudo reboot after a successful installation without asking.'
     echo '--force backs up local edits and untracked files in a Git stash before updating.'
     echo 'Without a branch, update the current main or development checkout.'
 }
@@ -10,11 +11,12 @@ usage() {
 # Parse the entire function before Git can replace this script.
 update_sampi() {
     local target='' check=false current old new changes remote active=false
-    local backup reply pending force=false stash_id
+    local backup reply pending force=false reboot=false stash_id
     for option in "$@"; do
         case "$option" in
             -h|--help) usage; return ;;
             --force) force=true ;;
+            --reboot) reboot=true ;;
             --check) check=true ;;
             dev|development|stable|main)
                 if [[ -n $target ]]; then usage >&2; return 2; fi
@@ -127,6 +129,20 @@ update_sampi() {
     fi
     rm -f -- "$pending"
     echo "Sampi updated to $target ${new:0:10}"
+    if ! $reboot && [[ -t 0 ]]; then
+        if read -rp 'Reboot the Pi now? SSH will disconnect and unsaved work will be lost. [y/N] ' reply; then
+            case "$reply" in
+                y|Y|yes|YES|Yes) reboot=true ;;
+            esac
+        fi
+    fi
+    if $reboot; then
+        echo 'Requesting reboot...'
+        if ! sudo reboot; then
+            echo 'Update succeeded, but reboot failed. Run sudo reboot when ready.' >&2
+            return 1
+        fi
+    fi
 }
 
 update_sampi "$@"

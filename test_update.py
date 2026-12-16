@@ -27,6 +27,9 @@ test -e "$HOME/active"
         sleep = self.root / 'sleep'
         sleep.write_text('#!/bin/sh\nexit 0\n')
         sleep.chmod(0o755)
+        sudo = self.root / 'sudo'
+        sudo.write_text('#!/bin/sh\necho "$*" >> "$HOME/sudo-log"\n')
+        sudo.chmod(0o755)
         self.origin.mkdir()
         self.git('init', '-b', 'main', origin=True)
         shutil.copy(Path(__file__).with_name('sampi-update'), self.origin)
@@ -54,6 +57,21 @@ test -e "$HOME/active"
                                 env=self.env, text=True, capture_output=True, input=reply)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def test_reboot_only_after_install(self):
+        log = self.root / 'sudo-log'
+        self.update('--reboot')
+        self.commit('update')
+        self.update('--check', '--reboot')
+        (self.root / 'fail').touch()
+        self.update('--reboot', success=False)
+        self.assertFalse(log.exists())
+        (self.root / 'fail').unlink()
+        self.update('--reboot')
+        self.assertEqual(log.read_text().splitlines(), ['reboot'])
+        self.commit('next')
+        self.update(reply='yes\n')
+        self.assertEqual(log.read_text().splitlines(), ['reboot'])
 
     def test_force_restore(self):
         self.git('switch', 'development', origin=True)
