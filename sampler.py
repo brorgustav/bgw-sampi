@@ -309,8 +309,11 @@ def main():
             stack.enter_context(Matrix(sampler, args.rgb_rotation, args.rgb_zigzag))
         gain.start()
         stack.callback(gain.done.set)
-        output = stack.enter_context(sd.RawOutputStream(device=args.output,
-            channels=args.out_channels, callback=render, **options))
+        from audio_recovery import AudioStreams
+        audio = AudioStreams(sd, glitches)
+        stack.callback(audio.close)
+        output = audio.start('output', sd.RawOutputStream, device=args.output,
+            channels=args.out_channels, callback=render, **options)
         mic = None
         virtual = None
         if args.virtual_input:
@@ -321,12 +324,12 @@ def main():
                 parser.error(f'Virtual input failed: {exc}')
             print('Route an application to Sampi-Input (sampi_input).', flush=True)
         elif not args.demo and not args.play_only:
-            mic = stack.enter_context(sd.RawInputStream(device=args.input,
-                channels=args.in_channels, callback=capture, **options))
+            mic = audio.start('input', sd.RawInputStream, device=args.input,
+                channels=args.in_channels, callback=capture, **options)
 
         def active():
-            return (output.active and (mic is None or mic.active)
-                    and (virtual is None or virtual.active))
+            audio.poll()
+            return virtual is None or virtual.active
         if args.gpio:
             from gpiozero import Button
             rec, play = [stack.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
@@ -375,6 +378,8 @@ def main():
                 state = ('Recording' if sampler.recording else
                      'Playing' if sampler.position < sampler.length else
                      'Ready' if sampler.length else 'Empty')
+            if glitches.reconnecting:
+                state += ' | Reconnecting audio ' + glitches.reconnecting
             status = (state, *glitches, str(name))
             if status != previous:
                 print(state, name or '', 'audio warnings (in/out)', *glitches, flush=True)

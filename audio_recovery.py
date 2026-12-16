@@ -1,0 +1,105 @@
+"""Reopen stopped PortAudio streams without rebuilding the sampler bank."""
+import contextlib
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+
+def transient(error):
+    # PortAudio host error, missing device, or temporarily unavailable device.
+    return (any(code in error.args for code in (-9999, -9985, -9996))
+            or 'Broken pipe' in str(error) or 'Error querying device' in str(error))
+
+
+class AudioStreams:
+    def __init__(self, sd, monitor):
+        self.sd = sd
+        self.monitor = monitor
+        self.monitor.reconnecting = ''
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi audio')
+        self.specs = {}
+        self.streams = {}
+        self.pending = {}
+        self.retry = {}
+        self.failures = {}
+
+    def _open(self, side):
+        factory, options = self.specs[side]
+        raw = factory(**options)
+        try:
+            return raw, raw.__enter__()
+        except BaseException:
+            with contextlib.suppress(self.sd.PortAudioError, OSError):
+                raw.close()
+            raise
+
+    def start(self, side, factory, **options):
+        self.specs[side] = factory, options
+        for delay in (0, .25, .75, 1.5):
+            if delay:
+                time.sleep(delay)
+            try:
+                pair = self._open(side)
+            except (self.sd.PortAudioError, OSError) as exc:
+                if not transient(exc) or delay == 1.5:
+                    raise SystemExit(f'Cannot open audio {side}: {exc}\n'
+                                     'Check sampi --list and sampi --devices.') from None
+                if delay == 0:
+                    print(f'Audio {side} unavailable, retrying...', file=sys.stderr)
+                if delay == .25:
+                    options['latency'] = 'high'
+                    print(f'Trying higher {side} latency for this session.', file=sys.stderr)
+            else:
+                self.streams[side] = pair
+                return pair[1]
+
+    def _replace(self, side, old):
+        if old is not None:
+            with contextlib.suppress(self.sd.PortAudioError, OSError):
+                old[0].close()
+        return self._open(side)
+
+    def poll(self):
+        now = time.monotonic()
+        for side in self.specs:
+            idx = int(side == 'output')
+            task = self.pending.get(side)
+            if task is not None:
+                if not task.done():
+                    continue
+                del self.pending[side]
+                try:
+                    pair = task.result()
+                except (self.sd.PortAudioError, OSError, ValueError):
+                    count = self.failures.get(side, 0) + 1
+                    self.failures[side] = count
+                    self.retry[side] = now + min(8, 2 ** min(count-1, 3))
+                    if count == 2:
+                        self.specs[side][1]['latency'] = 'high'
+                    continue
+                self.streams[side] = pair
+                self.monitor.streams[idx] = pair[1]
+                self.failures[side] = 0
+            old = self.streams.get(side)
+            if old is not None:
+                try:
+                    if old[1].active:
+                        continue
+                except (self.sd.PortAudioError, OSError):
+                    pass
+                del self.streams[side]
+                self.monitor.streams[idx] = None
+            if now >= self.retry.get(side, 0):
+                self.pending[side] = self.worker.submit(self._replace, side, old)
+        missing = [side for side in self.specs if side not in self.streams]
+        self.monitor.reconnecting = ', '.join(missing)
+
+    def close(self):
+        self.worker.shutdown(wait=True)
+        for task in self.pending.values():
+            if not task.exception():
+                with contextlib.suppress(self.sd.PortAudioError, OSError):
+                    task.result()[0].close()
+        for manager, _ in self.streams.values():
+            with contextlib.suppress(self.sd.PortAudioError, OSError):
+                manager.__exit__(None, None, None)

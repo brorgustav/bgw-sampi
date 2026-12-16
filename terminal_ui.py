@@ -461,6 +461,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         meter = f'Cycle [{"#"*fill}{"."*(14-fill)}] {cycle/rate:.2f}s'
     else:
         meter = f'Input [{"#" * min(18, peak*18//32768):18}]'
+    if getattr(glitches, 'reconnecting', ''):
+        meter = 'Reconnecting ' + glitches.reconnecting
     line(2, 0, f'{meter}  W warn In {warnings_in} Out {warnings_out}')
     b = controls.bank
     mapping = b.mapping

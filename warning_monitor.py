@@ -45,6 +45,7 @@ class WarningMonitor:
         self.rate = rate
         self.block = block
         self.streams = [None, None]
+        self.reconnecting = ''
         self.names = ['off', 'off']
         self.reset()
 
@@ -92,6 +93,8 @@ class WarningMonitor:
             stat = self.stats[i]
             if stream is None:
                 state = 'off' if self.names[i] == 'off' else 'app audio (PortAudio stats unavailable)'
+                if label.lower() in self.reconnecting:
+                    state = 'reconnecting'
                 lines.append(f'{label:<10} {state}')
             else:
                 lines.append(f'{label:<10} {stat.total:8} {stat.recent(now):6}   '

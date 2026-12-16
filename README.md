@@ -965,6 +965,18 @@ Sampi again as usual.
 
 ## Troubleshooting
 
+**Broken pipe opening RawOutputStream (ALSA -32).** This is a playback
+startup failure. Sampi retries transient errors three times, using a larger
+latency buffer for the last two attempts. Your saved settings stay unchanged.
+If it still fails, run `sampi --list`, check the output in `sampi --devices`
+and try `sampi --demo --block 512` to test playback without the microphone.
+
+If PortAudio reports that a running stream stopped, Sampi retries that
+stream in the background. The grid and **W** show the reconnecting side.
+You can still save the bank with **K** after finishing a recording.
+Audio during a dropout cannot be recovered. If a device returns under a new
+audio ID, save the bank and restart Sampi to refresh PortAudio's device list.
+
 ### No sound or wrong microphone
 
 Run the device report on the Pi.
