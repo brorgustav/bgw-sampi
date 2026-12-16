@@ -73,6 +73,7 @@ TITLES = {
     'Pi hardware': 'Displays & GPIO',
 }
 GUIDE = {
+    'Interface': 'Change colors, pad labels, opening screen and grid layout.',
     'Sound and devices': 'Choose a mic, speakers, app audio, volume and buffer size.',
     'Recording and playback': 'Set gain, trim, trigger, bank location and autosave.',
     'Controllers and Bluetooth': 'Select USB or BLE MIDI inputs and reconnect options.',
@@ -407,7 +408,7 @@ def controllers_menu(win, values):
             edit_pad(win, values, row - 3)
 
 
-def menu(win):
+def menu(win, running=False):
     win.keypad(True)
     try:
         curses.curs_set(0)
@@ -418,6 +419,10 @@ def menu(win):
     model = hardware.model()
     sections = list(prefs.SECTIONS)
     actions = sections + ['Controllers', 'Connect Bluetooth numpad', 'Tools and startup', 'Review changes', 'Save changes', 'Reset settings to defaults', 'Exit']
+    if running:
+        actions.remove('Tools and startup')
+        actions.remove('Connect Bluetooth numpad')
+        actions.remove('Controllers')
     row = 0
     message = ''
     try:

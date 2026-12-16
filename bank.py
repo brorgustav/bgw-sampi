@@ -53,7 +53,9 @@ class Bank:
         self.follow_trim = False
         self.owner = self.target = None
         self.pedals = set()
-        self.peak = 0
+        self.peak = self.out_peak = 0
+        self.last_adjustment = None
+        self.meter_enabled = False
         self.lock = threading.RLock()
         self.storage_lock = threading.Lock()
         self.mixer_slot = None
@@ -507,6 +509,9 @@ class Bank:
                 for key, spec in live.CONTROLS.items():
                     if msg.control == self.mapping[key]:
                         self.live_notice = live.apply(self, key, spec.decode(msg.value))
+                        if self.meter_enabled:
+                            self.last_adjustment = (time.monotonic(), self.live_notice or
+                                                    f'{spec.label}  {spec.format(live.read(self, key))}')
                         if key == 'slot':
                             self.key_selection = (self.control_slot, source)
                         break

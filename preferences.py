@@ -95,6 +95,12 @@ SECTIONS = {
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
 }
+SECTIONS['Interface'] = {
+    'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
+    'view': Field('Grid layout', 'auto', ('auto', 'compact', 'performance', 'beginner')),
+    'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim')),
+    'show_notes': Field('Pad MIDI labels', False),
+}
 FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
 FIELDS['extra_pads'] = Field('Additional numpads', [])
 LEGACY = ('audio', 'input', 'output', 'volume', 'block')
@@ -206,6 +212,7 @@ def apply(args):
         args.exclusive_numpad = v['exclusive_numpad'] and args.numpad == v['keypad_device']
     if args.exclusive_numpad and not calculator.stable_device(args.numpad):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
+    args.interface = {k: v[k] for k in SECTIONS['Interface']}
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:
         args.gpio = list(map(int, v['gpio'].split(',')))

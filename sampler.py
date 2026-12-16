@@ -270,6 +270,10 @@ def main():
             glitches.record(1, status)
         sampler.render(data, args.out_channels, silence)
         scale(data, gain.level)
+        if args.tui and frames:
+            import numpy as np
+            pcm = np.frombuffer(data, dtype=np.int16)
+            sampler.out_peak = max(int(pcm.max()), -int(pcm.min()))
 
     def midi(message):
         if message.type == 'note_on' and message.velocity:
@@ -384,7 +388,7 @@ def main():
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,
                        name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad, exclusive=args.exclusive_numpad,
-                       extras=args.extra_pads)
+                       extras=args.extra_pads, interface_settings=args.interface)
         if args.gui:
             from desktop import run
             return run(sampler, args.rate, active, glitches, args.project)

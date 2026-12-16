@@ -5,6 +5,7 @@ import time
 
 from audio_settings import adjust
 import storage
+import interface
 import calculator
 import pad_layout
 import live_controls as live
@@ -48,6 +49,12 @@ class Controls:
         self.source = 'terminal'
         self.private_slot = None
         self.physical_key = None
+        self.menu = interface.Menu()
+        self.colors = {}
+        self.view = 'auto'
+        self.show_notes = False
+        self.connections = self.take = self.adjustment = None
+        self.device_rows = []
         self.virtual = None
         self.trim_edge = 0
         self.live_row = 0
@@ -141,6 +148,18 @@ class Controls:
                     bank.trim(i, ('trim_start', 'trim_end')[self.trim_edge], frame+delta)
 
     def press(self, key, *, physical=True):
+        if self.menu.open:
+            return self.menu.press(self, key)
+        if self.menu.parent and key in (chr(27), 'q', 'Q', 'h', 'H', 'z', 'Z', 'v', 'V') and (
+                key in (chr(27), 'q', 'Q') or
+                (self.mode, key.lower()) in (('help', 'h'), ('trim', 'z'), ('live', 'v'))):
+            self.mode, self.monitor = '', False
+            self.menu.open, self.menu.parent = True, False
+            return
+        if key == chr(9) and self.mode != 'live':
+            self.mode, self.monitor = '', False
+            self.menu.open = True
+            return
         if self.mode == 'trim':
             if key in FUNCTIONS:
                 return self.select(FUNCTIONS[key])
@@ -395,13 +414,22 @@ def draw(win, controls, rate, glitches, midi, saving):
             except curses.error:
                 pass  # A resize can race with drawing.
 
-    if width < 60 or height < 16:
-        line(0, 0, 'Resize to 60x16 or larger. Q quits.')
+    controls.win = win
+    if controls.menu.open:
+        controls.menu.draw(win, controls, midi)
+        return
+    if width < 25 or height < 8:
+        line(0, 0, 'Need 25x8. Q quits.')
         win.refresh()
         return
     now = time.monotonic()
     if hasattr(glitches, 'sample_load'):
         glitches.sample_load(now)
+    if (width < 60 or height < 16) and (controls.mode in ('trim','live','help') or controls.monitor):
+        line(0, 0, 'Editor needs 60x16')
+        line(1, 0, 'Esc back')
+        win.refresh()
+        return
     if controls.mode == 'trim':
         draw_trim(line, controls)
         win.refresh()
@@ -454,6 +482,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
     dirty = 'SAVING' if saving else 'UNSAVED' if version != controls.saved else ''
+    if controls.bank.save_error:
+        dirty = 'SAVE ERROR'
+    if (width < 60 or height < 16 or controls.view == 'compact') and controls.mode != 'help':
+        interface.compact(line, controls, pads, selected, dirty, width, height)
+        win.refresh()
+        return
     if controls.mode == 'help' and controls.calculator:
         line(0, 0, 'Calculator controls | H return | J disable', curses.A_BOLD)
         line(1, 0, 'F1-F12 select a slot without playing')
@@ -463,7 +497,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 k, action = pairs[y + col*8]
                 line(3+y, col*29, f'{k:>5} {action}')
         line(12, 0, 'Page 1: slots 1-9  |  Page 2: slots 10-16')
-        line(13, 0, 'Change assignments in sampi-config > Calculator controls')
+        line(13, 0, 'Change assignments in sampi-config > Numpad layout & keys')
         win.refresh()
         return
     if controls.mode == 'help':
@@ -483,26 +517,30 @@ def draw(win, controls, rate, glitches, midi, saving):
             line(y,0,text)
         win.refresh()
         return
-    if controls.bank.save_error:
-        dirty = 'SAVE ERROR'
-    line(0, 0, f'Sampi  {title}    Vol {controls.gain.level:3}%    Sync {"ON" if sync else "OFF"}    {dirty}', curses.A_BOLD)
+    b = controls.bank
+    project = getattr(b.project, 'stem', '') or title
+    line(0, 0, f'Sampi  {project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}', curses.A_BOLD)
     line(1, 0, f'MIDI {"[REC] " if pedal else ""}{midi or "off"}')
     warnings_in, warnings_out = glitches
-    if cycle:
-        fill = 14 * (clock % cycle) // cycle
-        meter = f'Cycle [{"#"*fill}{"."*(14-fill)}] {cycle/rate:.2f}s'
-    else:
-        meter = f'Input [{"#" * min(18, peak*18//32768):18}]'
+    meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
+    if max(peak,b.out_peak) >= 32767:
+        meter += ' CLIP'
+    if b.recording and not b.armed:
+        elapsed = b.lengths[b.target]/rate
+        meter += f'  REC {elapsed:.1f}s  {b.audio.shape[1]/rate-elapsed:.1f}s left'
+    elif warnings_in or warnings_out:
+        meter += f'  W warnings {warnings_in}/{warnings_out}'
+    elif cycle:
+        meter += f' Cycle {clock % cycle / rate:.2f}/{cycle/rate:.2f}s'
     if getattr(glitches, 'reconnecting', ''):
-        meter = 'Reconnecting ' + glitches.reconnecting
-    line(2, 0, f'{meter}  W warn In {warnings_in} Out {warnings_out}')
-    b = controls.bank
+        meter = 'Reconnecting ' + glitches.reconnecting + ' | W details'
+    line(2, 0, meter)
     mapping = b.mapping
     channel = b.last_note_channel
     first = b.first_play_note(channel)
     key_status = b.key_status()
     pitch = 'C Keys' if key_status else 'C Key Mode'
-    line(3,0,f'H help | Z trim E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
+    line(3,0,f'Tab menu | H help | Z trim | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     visible = pad_layout.page_slots(selected) if controls.calculator else range(16)
     if controls.calculator:
         cell = (width-1)//3
@@ -510,14 +548,28 @@ def draw(win, controls, rate, glitches, midi, saving):
         state, size = pads[i]
         row, col = pad_layout.calculator_cell(i) if controls.calculator else pad_layout.cell(i)
         y, x = 4+2*row, cell*col
-        attr = curses.A_REVERSE if state in ('ARM','REC','PLAY','LOOP','WAIT') else 0
+        attr = controls.colors.get(state, 0)
+        if i == selected:
+            attr |= curses.A_REVERSE
+        if state in ('ARM', 'REC', 'PLAY','LOOP'):
+            attr |= curses.A_BOLD
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
-        line(y, x, f'{mark} {state:5} {first+i:2}', attr | (curses.A_BOLD if i == selected else 0))
+        tail = f'{first+i:2}' if controls.show_notes else ''
+        if state in ('PLAY', 'LOOP') and not tail:
+            bars = max(1, cell-12)
+            filled = round(bars*interface.progress(b, i))
+            tail = '#'*filled + '.'*(bars-filled)
+        line(y, x, f'{mark} {state:5} {tail}'[:cell-1], attr)
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         desc = b.pads[i].name or desc
         flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
         line(y+1, x, f' {flag} '+desc[:cell-4], curses.A_BOLD if flag.strip() else curses.A_DIM)
     info = f'Slot {selected+1:02}  |  MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop'
+    info = f'{b.pads[selected].mode.upper()}  ' + info
+    if controls.view == 'performance':
+        info = f'Pad {selected+1:02}  {b.pads[selected].mode.upper()}  {b.pads[selected].name}'
+    if controls.view == 'beginner' and not b.lengths[selected]:
+        info = 'Empty pad. Press R to record, R to finish, then P to play.'
     if key_status:
         info = key_status
     if b.armed:
@@ -653,9 +705,19 @@ def _configure(win, action, bank, controls, editor=None):
 
 
 def run(bank, rate, active, glitches, project, gain, midi, *,
-        calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=()):
+        calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
     controls.virtual = virtual
+    opts = interface_settings or {}
+    controls.view = opts.get('view', 'auto')
+    controls.show_notes = opts.get('show_notes', False)
+    start = opts.get('startup_view', 'pads')
+    controls.menu.open = start == 'menu'
+    if start == 'mixer':
+        controls.slot_page, controls.mode = True, 'live'
+    elif start == 'trim':
+        controls.mode = 'trim'
+    bank.meter_enabled = True
     from controllers import Hub
     local = Hub(controls, device, exclusive, extras) if device or extras else None
     exclusive = bool(local and local.exclusive)
@@ -668,6 +730,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
             pass
         if hasattr(curses, 'set_escdelay'):
             curses.set_escdelay(25)
+        controls.win = win
+        controls.colors = interface.palette(opts.get('theme', 'classic'))
         win.keypad(True)
         win.timeout(10 if local else 25)
         pending = None
@@ -685,11 +749,16 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     pending = None
                 now = time.monotonic()
                 if now >= next_draw:
+                    interface.update(controls, midi)
+                    if local and controls.menu.open == 'devices':
+                        controls.device_rows = [(p['name'] or pad.path) + '  ' + pad.status
+                                                for pad,p,_ in local.queue]
                     draw(win, controls, rate, glitches, midi, pending is not None)
                     next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
                 event = local.poll() if local and controls.calculator else None
                 if local and controls.calculator:
                     controls.pad_status = local.status()
+                from_menu = bool(controls.menu.open)
                 if event:
                     action = local.dispatch(event)
                 else:
@@ -700,7 +769,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     if local and not controls.calculator and key in ('j', 'J'):
                         local.close()
                 next_draw = 0
-                menu = action in ('audio','midi','sample','effects','banks','routes')
+                menu = action in ('audio','midi','sample','effects','banks','routes','settings')
+                if action == 'settings':
+                    import sampi_config
+                    sampi_config.menu(win, running=True)
                 if action == 'routes':
                     import virtual_input
                     try:
@@ -720,19 +792,16 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     configure(win, action, bank, controls)
                 elif action in ('sample', 'effects', 'banks'):
                     import sampler_menu
-                    from midi_settings import Editor
                     if pending:
                         controls.say('Waiting for save')
                         continue
                     try:
                         if action == 'effects':
                             sampler_menu.edit_menu(win, controls, master=True)
+                        elif action == 'sample':
+                            sampler_menu.edit_menu(win, controls)
                         else:
-                            with Editor(bank):
-                                if action == 'sample':
-                                    sampler_menu.edit_menu(win, controls)
-                                else:
-                                    sampler_menu.banks(win, controls, rate)
+                            sampler_menu.banks(win, controls, rate)
                     except sampler_menu.ERRORS as error:
                         controls.say(str(error))
                 elif action == 'quit':
@@ -742,6 +811,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         return
                 elif action == 'save' and not pending:
                     pending = worker.submit(storage.save, bank, rate, bank.project)
+                if from_menu and menu:
+                    controls.menu.open = True
                 if local and menu:
                     local.discard()
             raise RuntimeError('Audio stream stopped')

@@ -1,0 +1,155 @@
+"""Nonblocking performance navigation and low-cost terminal indicators."""
+import curses
+import time
+from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
+
+ITEMS = (
+    ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Slot mixer', 'mixer'),
+    ('Recording controls', 'v'), ('Key Mode', 'c'), ('Effects', 'y'),
+    ('Banks', 'g'), ('Controllers', 'devices'), ('Audio devices', 'a'),
+    ('MIDI mapping', 'm'), ('Route app audio', 'o'), ('Settings', 'settings'),
+    ('Diagnostics', 'w'), ('Help', 'h'), ('Save project', 'k'),
+    ('Stop all sounds', chr(27)), ('Quit', 'q'))
+LABELS = dict((key, label) for label, key in ITEMS)
+
+
+def palette(theme):
+    if theme == 'mono':
+        return {}
+    colors = [4, 2, 1, 3, 5, 6] if theme == 'classic' else [6, 2, 1, 3, 4, 5]
+    try:
+        if not curses.has_colors():
+            return {}
+        try:
+            curses.use_default_colors()
+            background = -1
+        except curses.error:
+            background = 0
+        result = {}
+        for n, (state, color) in enumerate(zip(
+                ('READY', 'PLAY', 'REC', 'ARM', 'LOOP', 'WAIT'), colors), 1):
+            curses.init_pair(n, color, background)
+            result[state] = curses.color_pair(n)
+        return result
+    except curses.error:
+        return {}
+
+
+def meter(peak, width=9):
+    count = min(width, round(width*peak/32768))
+    return '[' + '#'*count + '.'*(width-count) + ']'
+
+
+def progress(bank, slot):
+    with bank.lock:
+        start, end = bank.bounds(slot)
+        size = end-start
+        if not size:
+            return 0
+        pos = bank.positions[slot]
+        if pos < bank.lengths[slot]:
+            return (pos-start)/size
+        if bank.starts[slot] is not None:
+            elapsed = bank.clock - bank.starts[slot]
+            return min(1, max(0, elapsed) % bank.period(size)/size)
+        return next((v[1]/size for v in bank.voices.values() if v[0] == slot), 0)
+
+
+class Menu:
+    def __init__(self):
+        self.open = False
+        self.row = 0
+        self.favorite = ''
+        self.parent = False
+
+    def entries(self):
+        return sorted(ITEMS, key=lambda item: item[1] != self.favorite) if self.favorite else ITEMS
+
+    def draw(self, win, controls, midi):
+        if self.open == 'devices':
+            rows = ['MIDI  ' + str(midi or 'Off'), controls.pad_status or 'Terminal keyboard']
+            rows.extend(getattr(controls, 'device_rows', []))
+            screen(win, 'Sampi / Controllers', rows, min(self.device_row, len(rows)-1),
+                   'Use sampi-config to add devices and change mappings.', footer='Esc back  Up/Down scroll')
+            return
+        rows = []
+        for name, key in self.entries():
+            tag = 'Esc' if key == chr(27) else key.upper() if len(key) == 1 else ''
+            rows.append(('* ' if key == self.favorite else '  ') + name.ljust(22) + tag)
+        screen(win, 'Sampi / Menu', rows, self.row, 'F pins a favorite for this session. Audio stays live.',
+               footer='Enter open  Esc back  Tab close  Up/Down move')
+
+    def press(self, c, key):
+        code = ord(key) if isinstance(key, str) and len(key) == 1 else key
+        if self.open == 'devices':
+            if code in CANCEL:
+                self.open = True
+            elif code in NAV:
+                self.device_row = navigate(c.win, code, self.device_row, 2+len(c.device_rows))
+            return
+        if code in CANCEL or key == chr(9):
+            self.open = self.parent = False
+            return
+        if code in NAV:
+            self.row = navigate(c.win, code, self.row, len(ITEMS))
+            return
+        _, action = self.entries()[self.row]
+        if key in ('f', 'F'):
+            self.favorite = '' if action == self.favorite else action
+            self.row = 0
+            return
+        if code not in ENTER:
+            return
+        self.open = False
+        if action == 'devices':
+            self.device_row = 0
+            self.open = 'devices'
+        elif action == 'settings':
+            return 'settings'
+        elif action == 'mixer':
+            c.slot_page, c.mode = True, 'live'
+            c.live_row = 0
+            self.parent = True
+        else:
+            if action == 'v':
+                c.slot_page, c.live_row = False, 0
+            result = c.press(action, physical=False)
+            self.parent = c.mode in ('live', 'trim', 'help') or c.monitor
+            return result
+
+
+def update(c, midi):
+    b = c.bank
+    state = (c.pad_status, tuple(getattr(midi, 'ports', {}).copy()))
+    if state != c.connections:
+        if c.connections is not None:
+            c.say('Controllers updated  ' + c.pad_status + '  ' + str(midi or ''))
+        c.connections = state
+    if b.target != c.take:
+        if c.take is not None and b.lengths[c.take] and not b.armed:
+            c.say(f'Pad {c.take+1:02}  {b.lengths[c.take]/b.sample_rate:.2f}s  {b.live_notice}')
+        c.take = b.target
+    if b.last_adjustment != c.adjustment:
+        c.adjustment = b.last_adjustment
+        c.say(c.adjustment[1])
+
+
+def compact(line, c, pads, selected, dirty, width, height):
+    b = c.bank
+    line(0, 0, f'Sampi {selected+1:02} {dirty}  {c.gain.level}%', curses.A_BOLD)
+    line(1, 0, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
+    cols = 3 if c.calculator else 4
+    first = 9 if c.calculator and selected >= 9 else 0
+    for i in range(first, min(16, first+cols*cols)):
+        row, col = divmod(i-first, cols)
+        state = pads[i][0]
+        label = f'{i+1:02}' + ('-' if state == 'EMPTY' else state[:3])
+        line(1+cols-row, col*((width-1)//cols), label,
+             curses.A_REVERSE if i == selected else c.colors.get(state, 0))
+    info = c.notice if c.until > time.monotonic() else b.pads[selected].mode
+    if c.mode == 'quit':
+        info = 'Q again discards | K save'
+    elif c.mode == 'delete':
+        info = f'D again deletes pad {selected+1}'
+    line(height-2, 0, info)
+    line(height-1, 0, 'Tab menu  R rec  P play  Q quit')

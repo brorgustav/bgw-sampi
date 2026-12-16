@@ -1164,3 +1164,13 @@ cd ~/bgw-sampi
 ## License
 
 Copyright © 2026 bgw (@brorgustav). Sampi is available under the [MIT License](./LICENSE).
+
+### Performance navigation
+
+Press **Tab** from the grid to open the menu. Use arrows, Enter and Esc.
+**F** pins a favorite for this session. Choose **Settings** for launch
+preferences. Use standalone **sampi-config** for setup tools and pairing.
+The **Interface** section selects classic, bright or monochrome colors, a
+beginner, performance, compact or automatic grid, MIDI labels and an opening
+screen. The compact pad grid fits 25x8. Editors need at least 60x16.
+The top meters show input and output peaks. **W** opens detailed warnings.
