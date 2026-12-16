@@ -15,7 +15,7 @@ COMMANDS = {
     'Stop all': '\x1b', 'Loop': 'l', 'Sync': 't', 'Tap tempo': 'b',
     'Save bank': 'k', 'Undo': 'u', 'Volume up': '+', 'Volume down': '-',
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
-    'Chromatic': 'c', 'Reverse': 'x', 'Normalize': 'f',
+    'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
 ACTIONS = ('Disabled', 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
            *(f'Page pad {n}' for n in range(1, 9)),

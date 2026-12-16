@@ -59,6 +59,8 @@ class Bank:
         self.autosave = False
         self.normalize = False
         self.chromatic = None
+        self.key_source = None
+        self.key_selection = (0, None)
         self.voices = {}
         self.taps = []
         self.tempo = 0
@@ -361,8 +363,38 @@ class Bank:
     def pedal(self):
         return bool(self.pedals)
 
+    def key_mode(self, enabled, source=None):
+        """Freeze the last selection and route only the owning MIDI port."""
+        with self.lock:
+            if self.chromatic is not None and source is not None and self.key_source not in (None, source):
+                return 'Key Mode already in use'
+            if not enabled:
+                self.voices.clear()
+                self.chromatic = self.key_source = None
+                return 'Pad mode'
+            if self.chromatic is None:
+                i, selector = self.key_selection
+                if not self.lengths[i] or i == self.target:
+                    return 'Select a finished sample for Key Mode'
+                self.chromatic = i
+                self.key_source = source if source is not None else selector
+            elif source is not None:
+                self.key_source = source
+            return self.key_status()
+
+    def key_status(self):
+        with self.lock:
+            if self.chromatic is None:
+                return ''
+            device = (self.key_source or 'waiting for first note').removeprefix('port:')
+            return f'Key Mode | Slot {self.chromatic+1:02} | {device}'
+
     def disconnect(self, source):
         with self.lock:
+            if source == self.key_source:
+                self.key_mode(False)
+            if self.key_selection[1] == source:
+                self.key_selection = (self.key_selection[0], None)
             for key in self.gates.copy() + list(self.voices):
                 if key is not None and key[0] == source:
                     self.release_gate(key)
@@ -399,14 +431,20 @@ class Bank:
                     self.pedals.discard(source)
                     if isinstance(self.owner, tuple) and self.owner[0] == source:
                         self.release(self.owner)
+            elif msg.type == 'control_change' and msg.control == self.mapping['key_mode']:
+                self.live_notice = self.key_mode(msg.value >= 64, source)
             elif msg.type == 'control_change':
                 for key, spec in live.CONTROLS.items():
                     if msg.control == self.mapping[key]:
                         self.live_notice = live.apply(self, key, spec.decode(msg.value))
+                        if key == 'slot':
+                            self.key_selection = (self.control_slot, source)
                         break
-            elif msg.type == 'note_on' and self.chromatic is not None and msg.velocity and source not in self.pedals:
+            elif (msg.type == 'note_on' and self.chromatic is not None and msg.velocity
+                  and source not in self.pedals and self.key_source in (None, source)):
                 i = self.chromatic
                 if self.lengths[i] and self.target != i:
+                    self.key_source = source
                     key = (source, getattr(msg, 'channel', 0), msg.note)
                     if self.pads[i].mode == 'loop' and key in self.voices:
                         del self.voices[key]
@@ -416,12 +454,15 @@ class Bank:
                     self.voices[key] = (i, 0., 2**((msg.note-self.mapping['root'])/12), Envelope(msg.velocity))
             elif msg.type == 'note_on' and self.mapping['loop'] <= msg.note < self.mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - self.mapping['loop']
+                if self.lengths[i]:
+                    self.key_selection = (i, source)
                 if self.pads[i].velocity:
                     self.toggle_loop(i, msg.velocity)
                 else:
                     self.toggle_loop(i)
             elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
                 key = (source, getattr(msg, 'channel', 0), msg.note)
+                self.key_selection = (msg.note-first, source)
                 if source in self.pedals:
                     self.record(msg.note - first, key)
                 else:

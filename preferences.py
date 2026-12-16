@@ -53,7 +53,7 @@ SECTIONS = {
         'trim_db': number('Trim dBFS (0 off)', -42, -90, 0),
         'raw': Field('Raw recording', False),
         'sync': Field('Sync loops', False),
-        'chromatic': number('Pitch slot (0 off)', 0, 0, 16),
+        'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
         'project': Field('Bank ZIP path', ''),
         'autosave': Field('Autosave', False),
         'play_only': Field('Playback only', False),
@@ -102,6 +102,8 @@ def load():
         raise ValueError('Invalid defaults file')
     for key in OPTIONS.intersection(saved):
         values[key] = saved[key]
+        if key.startswith('keypad_') and saved[key] == 'Chromatic':
+            values[key] = 'Key Mode'
     return values
 
 

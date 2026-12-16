@@ -89,7 +89,9 @@ def main():
     parser.add_argument('--normalize', action=argparse.BooleanOptionalAction)
     parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
     parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
-    parser.add_argument('--chromatic', type=int, help='pitch a slot (1-16) across MIDI keys')
+    parser.add_argument('--key-mode', dest='chromatic', type=int, metavar='SLOT',
+                        help='start Key Mode on slot 1-16 for the first MIDI input played')
+    parser.add_argument('--chromatic', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--reconnect', help='Bluetooth address to reconnect with --ble')
     parser.add_argument('--seconds', type=int, default=None)
     parser.add_argument('--in-channels', type=int, choices=[1, 2], default=None)

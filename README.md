@@ -123,9 +123,9 @@ with edits pending. **S** saves all pending edits. **Q** exits from the main men
 | Section | Settings |
 |---|---|
 | Sound and devices | Profile, mic, output, volume, sample rate, buffer size and channels |
-| Recording and playback | Gain, duration, normalization, raw takes, sync, chromatic slot, bank path, autosave and playback only |
+| Recording and playback | Gain, duration, normalization, raw takes, sync, Key Mode slot, bank path, autosave and playback only |
 | Controllers and Bluetooth | MIDI input mode, named port, USB and BLE filters, reconnect address |
-| MIDI assignments | Play and loop ranges, pedal and sync CCs, chromatic root |
+| MIDI assignments | Play and loop ranges, pedal and sync CCs, Key Mode root |
 | Calculator controls | Enable numpad mode, choose a Pi keypad for SSH and map each key |
 | Pi hardware | CrowPi2 RGB matrix, LCD and GPIO record/play buttons |
 | Tools and startup | Launch the sampler, list devices, pair Bluetooth, run latency and buffer checks, inspect updates or manage the user service |
@@ -380,7 +380,7 @@ menus. They do not require a MIDI interface or affect the headless service.
 The grid shows the note numbers for the last channel that sent a note.
 Channel 10 uses the drum layout when the first play note is 48 and the
 loop notes do not overlap 36–51. A different first play note applies to
-all channels. Chromatic playback keeps its own root.
+all channels. Key Mode keeps its own root.
 
 **Note 64** toggles the first loop. **CC64** is the sustain pedal.
 Press **M** to review or change saved mappings. Use the arrows and Enter.
@@ -423,14 +423,34 @@ Press **H** for shortcuts. Use **U** to undo the last take or sample edit.
 | **,** and **.** | Adjust recording gain |
 | **F** / **N** | Normalize this take / toggle automatic normalization of new takes |
 | **X** / **D** twice | Reverse / delete the selected sample |
-| **C** | Play the selected sample across the MIDI keyboard. Press again on that slot for pad mode. |
+| **C** | Toggle Key Mode for the last selected sample. |
 | **B** | Tap at least twice with loops stopped to set a one-beat sync grid |
 | **A** / **M** | Choose audio devices for next launch / change MIDI mappings |
 
 Try `sampi --autosave --normalize --gain 120`. Autosave writes completed
 edits to the bank every two seconds when needed and flushes on normal exit.
 The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
-Use `sampi --chromatic 1` to start with slot 1 pitched around MIDI note 60.
+
+#### Key Mode with two controllers
+
+1. Start `sampi` with both inputs enabled. For USB plus a BLE nanoKEY, try
+   `sampi --usb-midi --ble nanoKEY`.
+2. Play the desired pad on your keyboard or select it with CC16. Press **C**.
+   The last selected sample stays on that keyboard even when another device
+   plays other pads. The terminal cursor stays independent of pad notes.
+3. Play melodies on the keyboard and trigger pads or loops on the other controller.
+   Press **C** again to return to pads. Disconnecting the keyboard also exits Key Mode.
+
+If you selected a slot with the terminal arrows or function keys, press **C**
+and play the keyboard first. The first note assigns that device and sounds the sample.
+The grid shows which device owns the keys and which slot it plays.
+
+For MIDI-only control, send **CC21** (64–127) from the keyboard that should play
+keys. It takes the last selected sample even if another device selected it.
+Send 0–63 from that keyboard to exit. Use **M** to remap the switch.
+Key Mode uses one MIDI input port across all channels.
+
+Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
 
 #### Edit a sample with E

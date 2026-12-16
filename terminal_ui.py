@@ -52,7 +52,7 @@ class Controls:
         self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
         self.pad_status = ''
         self.bank = bank
-        self.selected = 0
+        bank.terminal_slot = 0
         self.gain = gain
         self.mode = ''
         self.saved = bank.version
@@ -65,7 +65,9 @@ class Controls:
 
     @selected.setter
     def selected(self, value):
-        self.bank.terminal_slot = value
+        with self.bank.lock:
+            self.bank.terminal_slot = value
+            self.bank.key_selection = (value, None)
 
     def say(self, text):
         self.notice = text
@@ -194,6 +196,9 @@ class Controls:
         prior, self.mode = self.mode, ''
         self.until = 0
         i = self.selected
+        if key in ('p', ' ', 'r', 'l'):
+            with bank.lock:
+                bank.key_selection = (i, None)
         if key == 'z':
             self.mode = 'trim'
         elif key == 'v':
@@ -232,8 +237,8 @@ class Controls:
             edit = 'reverse' if key == 'x' else 'normalize'
             self.say(edit if bank.edit(i, edit) else 'Select a recorded slot')
         elif key == 'c':
-            bank.chromatic = None if bank.chromatic == i else i
-            self.say('Pad mode' if bank.chromatic is None else f'Chromatic MIDI slot {i+1}')
+            with bank.lock:
+                self.say(bank.key_mode(bank.chromatic is None))
         elif key == 'b':
             if not bank.tap():
                 self.say('Stop loops before tapping')
@@ -437,7 +442,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             'W audio warnings | Z reset and V report in monitor',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
-            'N auto normalize   F normalize selected   C pitch MIDI',
+            'N auto normalize   F normalize selected   C Key Mode',
             'B tap tempo   T sync   L loop   Esc stop all   Q quit',
             'E sample editor | Y master effects | G bank menu',
             'A audio devices (next launch) | M MIDI mappings / learn',
@@ -461,7 +466,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     mapping = b.mapping
     channel = b.last_note_channel
     first = b.first_play_note(channel)
-    pitch = f'Pitch {b.chromatic+1}' if b.chromatic is not None else 'Pads'
+    key_status = b.key_status()
+    pitch = 'C Keys' if key_status else 'C Key Mode'
     line(3,0,f'H help | Z trim E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     for i, (state, size) in enumerate(pads):
         y, x = 4+2*(i//4), cell*(i%4)
@@ -473,6 +479,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
         line(y+1, x, f' {flag} '+desc[:cell-4], curses.A_BOLD if flag.strip() else curses.A_DIM)
     info = f'Slot {selected+1:02}  |  MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop'
+    if key_status:
+        info = key_status
     if b.armed:
         info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
     if any(state == 'REC' for state, _ in pads):

@@ -4,8 +4,9 @@ import audio_settings as settings
 from live_controls import CONTROLS
 
 BASE = dict(play=48, loop=64, pedal=64, sync=80, root=60)
-DEFAULTS = {**BASE, **{k: spec.cc for k, spec in CONTROLS.items()}}
-CC_KEYS = ('pedal', 'sync', *CONTROLS)
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 21}
+DEFAULTS = {**BASE, **CC_DEFAULTS}
+CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
 
 
 def validate(mapping):
@@ -26,9 +27,9 @@ def load():
         # Keep custom pedals and reserve the other controls' defaults.
         used = [mapping[k] for k in CC_KEYS if k in mapping]
         spare = (n for n in range(102, 120) if n not in used)
-        for key, spec in CONTROLS.items():
+        for key, cc in CC_DEFAULTS.items():
             if key not in mapping:
-                mapping[key] = next(spare) if spec.cc in used else spec.cc
+                mapping[key] = next(spare) if cc in used else cc
     return validate(mapping)
 
 
@@ -50,7 +51,7 @@ def configure(mido):
 
 LABELS = {
     'play': 'First play note', 'loop': 'First loop note',
-    'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Chromatic root',
+    'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Key Mode root', 'key_mode': 'Key Mode CC',
     **{k: spec.label + ' CC' for k, spec in CONTROLS.items()},
 }
 

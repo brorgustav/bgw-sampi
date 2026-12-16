@@ -121,13 +121,14 @@ def _load(bank, rate, path, switching=False):
         bank.sample_rate = rate
         bank.pads, bank.bus = pads, Bus(fx, rate)
         bank.selected = 0
+        bank.key_selection = (0, None)
         bank.mixer_slot = None
         bank.mute.clear()
         bank.solo.clear()
         bank.save_error = ''
         if switching:
             bank.project = Path(path)
-            bank.chromatic = None
+            bank.key_mode(False)
         bank.levels = levels
         bank.lengths = lengths
         bank.positions = lengths.copy()
