@@ -6,10 +6,10 @@ import re
 import time
 
 
-DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 10)}
-DEFAULTS.update({'0': 'Switch page', '.': 'Save bank',
-                 '/': 'Loop', '*': 'Record / finish', '-': 'Volume down',
-                 '+': 'Volume up', 'Enter': 'Play selected'})
+DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 9)}
+DEFAULTS.update({'9': 'Play slot 9', '0': 'Switch page', '.': 'Loop',
+                 '/': 'Key Mode', '*': 'Sync', '-': 'Reverse',
+                 '+': 'Tap tempo', 'Enter': 'Record / finish'})
 COMMANDS = {
     'Play selected': 'p', 'Record / finish': 'r', 'Stop selected': 's',
     'Stop all': '\x1b', 'Loop': 'l', 'Sync': 't', 'Tap tempo': 'b',

@@ -315,18 +315,22 @@ shortcuts still work. Use `sampi --no-calculator` to override a saved default.
 
 | Default key | Action |
 |---|---|
-| 1–9 | Trigger the corresponding pad on this page |
+| 1–8 | Play the corresponding pad on this page (8 is unused on page two) |
+| 9 | Play slot 9 from either page and select page one |
 | 0 | Change pages without playing or stopping audio |
+| Enter | Start or finish recording in the selected slot |
+| Decimal | Toggle looping for the selected slot |
+| Divide (/) | Toggle Key Mode |
+| Multiply (*) | Toggle loop sync while loops are stopped |
+| Minus (-) | Reverse the selected sample |
+| Plus (+) | Tap tempo |
 | Esc (terminal) | Stop all sounds and finish any recording |
-| Enter | Trigger the selected pad |
-| Multiply (*) | Start or finish recording in the selected slot |
-| Divide (/) | Toggle looping for the selected slot |
-| Decimal | Save the bank |
-| Plus / minus | Raise or lower master volume |
+| K (terminal) | Save the bank |
 
 The terminal and RGB matrix use three columns in calculator mode.
 The page follows the selected slot. **F12** followed by **1** plays slot 10.
-Keys 8 and 9 on page two are inactive. Your saved key overrides take priority.
+The grid shows the slots on each page. Key **9** always jumps to slot 9.
+Your saved key overrides take priority.
 
 ```text
 Page 1        Page 2
