@@ -10,7 +10,7 @@ import audio_settings
 import hardware
 import calculator
 import preferences as prefs
-from sampler_menu import screen, prompt, ENTER, CANCEL
+from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns
 
 
 ROOT = Path(__file__).resolve().parent
@@ -30,6 +30,13 @@ TOOLS = {
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
+    'volume': 'Master playback level. Saving applies volume immediately.',
+    'block': 'Smaller buffers reduce delay. Increase if you hear dropouts.',
+    'gain': '100% leaves the microphone level unchanged. Reduce if it clips.',
+    'normalize': 'Automatically adjust the peak volume of finished takes.',
+    'sync': 'Align loops to the first loop or the tapped tempo.',
+    'chromatic': 'Choose a starting Key Mode slot from 1 to 16. Use 0 for normal pads.',
+    'voices': 'Maximum simultaneous Key Mode notes. Lower to reduce CPU use.',
     'calculator': 'J toggles this mode in the sampler grid.',
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
     'keypad_device': 'Choose the dedicated Pi USB or Bluetooth pad. Blank uses terminal keys.',
@@ -59,16 +66,104 @@ HINTS = {
 }
 
 
+TITLES = {
+    'Controllers and Bluetooth': 'MIDI inputs & Bluetooth',
+    'Controllers': 'Numpad devices',
+    'Calculator controls': 'Numpad layout & keys',
+    'Pi hardware': 'Displays & GPIO',
+}
+GUIDE = {
+    'Sound and devices': 'Choose a mic, speakers, app audio, volume and buffer size.',
+    'Recording and playback': 'Set gain, trim, trigger, bank location and autosave.',
+    'Controllers and Bluetooth': 'Select USB or BLE MIDI inputs and reconnect options.',
+    'MIDI assignments': 'Map notes and CC numbers. Use M on the grid for MIDI Learn.',
+    'Calculator controls': 'Enable calculator mode, choose a primary pad and map its keys.',
+    'Controllers': 'Add, name, isolate or remap additional USB and Bluetooth numpads.',
+    'Connect Bluetooth numpad': 'Pair a keypad, test a key and choose whether to isolate it.',
+    'Pi hardware': 'Set up the RGB matrix, LCD and physical buttons.',
+    'Performance': 'Balance CPU use, Key Mode voices and display refresh rates.',
+    'Tools and startup': 'Choose boot mode, test hardware or connect Bluetooth MIDI.',
+    'Review changes': 'Compare saved values with pending edits. Esc returns without saving.',
+    'Save changes': 'Save all edits. Restart Sampi to apply launch settings.',
+    'Reset settings to defaults': 'Restore preferences after confirmation. Banks stay intact.',
+    'Exit': 'Return to the terminal.',
+}
+
+
+def changes(original, values):
+    return [k for k in prefs.FIELDS if values[k] != original.get(k)]
+
+
+def home_rows(win, actions, values, pending):
+    enabled = sum(p['enabled'] for p in values['extra_pads']) + bool(values['keypad_device'])
+    hardware_on = [name for key, name in [('rgb', 'RGB'), ('lcd', 'LCD'), ('gpio', 'GPIO')]
+                   if values[key]]
+    summaries = {
+        'Sound and devices': f"{values['audio']} / {values['volume']}%",
+        'Recording and playback': f"{values['seconds']}s / pad",
+        'Controllers and Bluetooth': values['route'],
+        'Calculator controls': display(values['calculator']),
+        'Controllers': f'{enabled} configured',
+        'Pi hardware': ' + '.join(hardware_on) or 'Off',
+        'Performance': values['performance'],
+        'Review changes': str(len(pending)),
+    }
+    rows = []
+    for action in actions:
+        fields = prefs.SECTIONS.get(action, ())
+        changed = any(k in fields for k in pending) or (action == 'Controllers' and 'extra_pads' in pending)
+        label = ('* ' if changed else '') + TITLES.get(action, action)
+        rows.append(columns(win, label, summaries.get(action, '')))
+    return rows
+
+
+def review(win, original, values, pending):
+    if not pending:
+        return 'No pending changes.'
+    labels = []
+    for key in pending:
+        before, after = original.get(key), values[key]
+        if key == 'extra_pads':
+            old = {p['path']: p for p in before or []}
+            new = {p['path']: p for p in after}
+            for path in sorted(old.keys() | new.keys()):
+                if old.get(path) != new.get(path):
+                    state = 'Added' if path not in old else 'Removed' if path not in new else 'Edited'
+                    labels.append(state + ' numpad  ' + path)
+        else:
+            labels.append(f'{prefs.FIELDS[key].title}   {display(before)} -> {display(after)}')
+    choose(win, 'Pending changes', labels, message='Saved -> new   |   Return to the main menu to save.')
+    return ''
+
+
+def find_setting(win):
+    query = prompt(win, 'Find a setting', hint='Try volume, trim, Bluetooth, MIDI or LCD')
+    if not query:
+        return
+    matches = []
+    for section, fields in prefs.SECTIONS.items():
+        name = TITLES.get(section, section)
+        for key, field in fields.items():
+            text = f'{field.title} {key} {name} {HINTS.get(key, "")}'.casefold()
+            if all(word in text for word in query.casefold().split()):
+                matches.append((section, key, field.title + '  /  ' + name))
+    if not matches:
+        return False
+    pick = choose(win, 'Search results', [m[2] for m in matches])
+    if pick is not None:
+        return matches[pick][:2]
+
+
 def choose(win, title, labels, index=0, message=''):
     while True:
-        screen(win, title, labels, index, message)
+        screen(win, title, labels, index, message or labels[index])
         key = win.getch()
         if key in CANCEL:
             return None
         if key in ENTER:
             return index
-        if key in (curses.KEY_UP, curses.KEY_DOWN):
-            index = (index + (1 if key == curses.KEY_DOWN else -1)) % len(labels)
+        if key in NAV:
+            index = navigate(win, key, index, len(labels))
 
 
 def device_names(key):
@@ -88,28 +183,40 @@ def display(value):
     return str(value) if value != '' else '(default)'
 
 
-def edit(win, section, values):
+def edit(win, section, values, focus=None, original=None):
     fields = prefs.SECTIONS[section]
     keys = list(fields)
-    row, warning = 0, ''
+    row, warning = keys.index(focus) if focus else 0, ''
+    if original is None:
+        original = values.copy()
     while True:
         key = keys[row]
         field = fields[key]
-        rows = [f'{f.title:23} {display(values[k])}' for k, f in fields.items()]
-        hint = HINTS.get(key, 'Enter edits the selected value.')
+        rows = [columns(win, ('* ' if values[k] != original.get(k) else '') + f.title,
+                        display(values[k])) for k, f in fields.items()]
+        hint = HINTS.get(key, '')
+        if field.limits:
+            hint = hint or f'Range {field.limits[0]} to {field.limits[1]}. Left/Right adjusts by 1.'
+        elif field.choices:
+            hint = hint or 'Enter opens the list. Left/Right cycles through choices.'
+        elif type(values[key]) is bool:
+            hint = hint or 'Enter switches this setting on or off.'
+        else:
+            hint = hint or 'Enter to edit this setting.'
         if key == 'seconds':
             mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if section == 'Calculator controls' else ''
-        screen(win, section + '  |  D default  S save' + extra, rows, row, warning or hint)
+        screen(win, TITLES.get(section, section) + extra, rows, row, warning or hint,
+               footer='Enter edit  Esc back  S save  D default  Left/Right adjust')
         code = win.getch()
         warning = ''
         if code in CANCEL:
             return
         if code in (ord('s'), ord('S')):
             return 'save'
-        if code in (curses.KEY_UP, curses.KEY_DOWN):
-            row = (row + (1 if code == curses.KEY_DOWN else -1)) % len(keys)
+        if code in NAV:
+            row = navigate(win, code, row, len(keys))
             continue
         if section == 'Calculator controls' and code in (ord('b'), ord('B')):
             from numpad_wizard import wizard
@@ -117,6 +224,8 @@ def edit(win, section, values):
             continue
         if code in (ord('d'), ord('D')):
             values[key] = field.default
+            if key == 'keypad_device':
+                values['exclusive_numpad'] = False
             continue
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
             continue
@@ -124,8 +233,8 @@ def edit(win, section, values):
         try:
             if type(old) is bool:
                 new = not old
-            elif key.startswith('keypad_') and field.choices and code in ENTER:
-                index = choose(win, field.title + ' / action', field.choices, field.choices.index(old))
+            elif field.choices and code in ENTER:
+                index = choose(win, field.title, list(map(display, field.choices)), field.choices.index(old), hint)
                 if index is None:
                     continue
                 new = field.choices[index]
@@ -133,6 +242,11 @@ def edit(win, section, values):
                 choices = field.choices
                 offset = 1 if code != curses.KEY_LEFT else -1
                 new = choices[(choices.index(old) + offset) % len(choices)]
+            elif field.limits and code not in ENTER:
+                low, high = field.limits
+                new = min(high, max(low, old + (1 if code == curses.KEY_RIGHT else -1)))
+            elif code not in ENTER:
+                continue
             elif key in ('input', 'output', 'port', 'keypad_device'):
                 options = [''] + list(dict.fromkeys(device_names(key)))
                 labels = list(map(display, options))
@@ -144,10 +258,18 @@ def edit(win, section, values):
                     continue
                 new = options[selected]
             else:
-                text = prompt(win, field.title, old)
+                help_text = f'Enter a whole number from {field.limits[0]} to {field.limits[1]}' if field.limits else hint
+                text = prompt(win, field.title, old, help_text)
                 if text is None:
                     continue
-                new = int(text) if type(old) is int else text
+                if type(old) is int:
+                    try:
+                        new = int(text)
+                    except ValueError:
+                        warning = help_text
+                        continue
+                else:
+                    new = text
             field.check(new)
             if key == 'keypad_device' and new != old:
                 values['exclusive_numpad'] = False
@@ -293,8 +415,9 @@ def menu(win):
         pass
     if hasattr(curses, 'set_escdelay'):
         curses.set_escdelay(25)
+    model = hardware.model()
     sections = list(prefs.SECTIONS)
-    actions = sections + ['Controllers', 'Connect Bluetooth numpad', 'Tools and startup', 'Save changes', 'Reset settings to defaults', 'Exit']
+    actions = sections + ['Controllers', 'Connect Bluetooth numpad', 'Tools and startup', 'Review changes', 'Save changes', 'Reset settings to defaults', 'Exit']
     row = 0
     message = ''
     try:
@@ -306,15 +429,26 @@ def menu(win):
         original = {}
     values = original.copy() or prefs.defaults()
     while True:
-        dirty = original != values
-        title = 'Sampi configuration' + ('  * unsaved' if dirty else '')
-        screen(win, title, actions, row, message or 'S save | Q exit | ' + hardware.model())
+        pending = changes(original, values)
+        title = 'Sampi settings' + (f'   * {len(pending)} unsaved' if pending else '')
+        if win.getmaxyx()[1] >= len(title) + len(model) + 13:
+            title += '   /   ' + model
+        screen(win, title, home_rows(win, actions, values, pending), row, message or GUIDE[actions[row]],
+               footer='Enter open  / find  S save  Q exit  PgUp/PgDn jump')
+        focus = None
         code = win.getch()
         message = ''
-        if code in (curses.KEY_UP, curses.KEY_DOWN):
-            row = (row + (1 if code == curses.KEY_DOWN else -1)) % len(actions)
+        if code in NAV:
+            row = navigate(win, code, row, len(actions))
             continue
-        if code in CANCEL:
+        if code == ord('/'):
+            match = find_setting(win)
+            if not match:
+                message = 'No settings found. Try a shorter search.' if match is False else ''
+                continue
+            action, focus = match
+            row = actions.index(action)
+        elif code in CANCEL:
             action = 'Exit'
         elif code in (ord('s'), ord('S')):
             action = 'Save changes'
@@ -322,25 +456,37 @@ def menu(win):
             action = actions[row]
         else:
             continue
+        if action == 'Review changes':
+            message = review(win, original, values, pending)
+            continue
         if action == 'Controllers':
             if controllers_menu(win, values) != 'save':
                 continue
             action = 'Save changes'
         if action in sections:
-            if edit(win, action, values) != 'save':
+            if edit(win, action, values, focus, original) != 'save':
                 continue
             action = 'Save changes'
-        if action == 'Exit':
-            if not dirty or prompt(win, 'Discard unsaved changes? Type yes') == 'yes':
+        exit_after_save = action == 'Exit'
+        if exit_after_save:
+            if not pending:
                 return
-        elif action == 'Reset settings to defaults':
+            decision = choose(win, 'Unsaved settings', [
+                'Keep editing', 'Save changes and exit', 'Discard changes and exit'],
+                message='Saved settings apply the next time you launch Sampi.')
+            if decision == 2:
+                return
+            if decision != 1:
+                continue
+            action = 'Save changes'
+        if action == 'Reset settings to defaults':
             if prompt(win, 'Reset preferences only? Type reset then S to save') == 'reset':
                 values = prefs.defaults()
         elif action == 'Connect Bluetooth numpad':
             from numpad_wizard import wizard
             message = wizard(win, values, choose)
         elif action == 'Tools and startup':
-            if dirty:
+            if pending:
                 message = 'Save changes with S before running tools.'
                 continue
             tools_menu(win)
@@ -349,6 +495,8 @@ def menu(win):
         elif action == 'Save changes':
             try:
                 prefs.save(values, original)
+                if exit_after_save:
+                    return
                 original = prefs.read_all()
                 values = original.copy()
                 message = 'Saved. Relaunch Sampi to apply.'

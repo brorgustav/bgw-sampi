@@ -153,7 +153,7 @@ class Config(unittest.TestCase):
                 sampi_config.menu(win)
         run(curses.KEY_DOWN, 10, 10, 21, ord('8'), ord('5'), 10, ord('s'), 27)
         self.assertEqual(preferences.read_all()['gain'], 85)
-        run(curses.KEY_DOWN, 10, ord('d'), 27, 27, *map(ord, 'yes'), 10)
+        run(curses.KEY_DOWN, 10, ord('d'), 27, 27, curses.KEY_END, 10)
         self.assertEqual(preferences.read_all()['gain'], 85)
 
     def test_unchanged_files_preserved(self):

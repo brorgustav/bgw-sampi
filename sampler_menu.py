@@ -1,5 +1,6 @@
 """Terminal sample, effects and bank menus."""
 import curses
+import textwrap
 from dataclasses import replace
 from pathlib import Path
 import wave
@@ -15,40 +16,113 @@ CANCEL = (27, ord('q'), ord('Q'))
 ERRORS = (ValueError, OSError, EOFError, wave.Error, zipfile.BadZipFile, RuntimeError)
 
 
-def screen(win, title, rows, selected=0, message=''):
+NAV = (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_HOME, curses.KEY_END,
+       curses.KEY_PPAGE, curses.KEY_NPAGE)
+
+
+def navigate(win, code, index, size):
+    if code in (curses.KEY_UP, curses.KEY_DOWN):
+        return (index + (1 if code == curses.KEY_DOWN else -1)) % size
+    if code in (curses.KEY_HOME, curses.KEY_END):
+        return 0 if code == curses.KEY_HOME else size - 1
+    step = max(1, win.getmaxyx()[0] - 6)
+    return max(0, min(size - 1, index + (step if code == curses.KEY_NPAGE else -step)))
+
+
+def shorten(text, width):
+    if width <= 0:
+        return ''
+    if len(text) <= width:
+        return text
+    if width < 7:
+        return text[:width]
+    tail = width // 3
+    return text[:width-tail-3] + '...' + text[-tail:]
+
+
+def columns(win, label, value):
+    width = max(1, win.getmaxyx()[1] - 4)
+    if not value:
+        return shorten(label, width)
+    left = min(28, max(width // 2, width - len(value) - 2))
+    return shorten(label, left).ljust(left) + '  ' + shorten(value, width-left-2)
+
+
+def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=False):
     height, width = win.getmaxyx()
     win.erase()
-    visible = max(1, height-4)
-    start = max(0, selected-visible+1)
+    width = max(0, width-1)
 
     def line(y, text, attr=0):
-        if 0 <= y < height and width > 1:
-            win.addnstr(y, 0, text, width-1, attr)
+        if 0 <= y < height and width:
+            try:
+                win.addnstr(y, 0, text, width, attr)
+            except curses.error:
+                pass  # Terminal resized between measuring and drawing.
 
-    line(0, title, curses.A_BOLD)
+    if height < 4 or width < 12:
+        line(0, 'Enlarge terminal')
+        win.refresh()
+        return
+    counter = f'{selected+1}/{len(rows)}' if len(rows) > 1 else ''
+    header = shorten(title, width-len(counter)-1)
+    line(0, header.ljust(width-len(counter)) + counter, curses.A_BOLD)
+    hints = textwrap.wrap(message, width)[:2 if height >= 8 else 1]
+    top = 2 if height >= 12 else 1
+    visible = max(1, height-top-len(hints)-1)
+    start = min(max(0, len(rows)-visible), max(0, selected-visible//2))
     for i, row in enumerate(rows[start:start+visible], start):
-        line(1+i-start, row, curses.A_REVERSE if i == selected else 0)
-    line(height-2, message)
-    line(height-1, 'Up/down select  Enter choose  Esc back')
+        active = i == selected
+        prefix = '' if text_entry else ('> ' if active else '  ')
+        text = prefix + shorten(row, width-len(prefix))
+        line(top+i-start, text.ljust(width) if active else text,
+             curses.A_REVERSE | curses.A_BOLD if active else 0)
+    for n, hint in enumerate(hints):
+        line(height-1-len(hints)+n, hint)
+    if footer is None:
+        footer = 'Enter select   Esc back   Up/Down move   PgUp/PgDn jump'
+    shortcuts = []
+    for shortcut in footer.split('  '):
+        candidate = shortcuts + [shortcut.strip()]
+        if len('  '.join(candidate)) <= width:
+            shortcuts = candidate
+    line(height-1, '  '.join(shortcuts), curses.A_BOLD)
     win.refresh()
 
 
 def prompt(win, label, initial='', hint=''):
     value = str(initial)
+    pos = len(value)
     while True:
-        width = max(1, win.getmaxyx()[1]-4)
-        screen(win, label, ['> ' + value[-width:]], message=hint or 'Backspace edit | Ctrl+U clear | Enter apply')
+        width = max(1, win.getmaxyx()[1]-5)
+        start = max(0, pos-width+1)
+        shown = value[:pos] + '|' + value[pos:]
+        screen(win, label, ['> ' + shown[start:start+width]],
+               message=hint or 'Left/Right move cursor   Backspace delete',
+               footer='Enter apply   Esc cancel   Ctrl+U clear', text_entry=True)
         code = win.getch()
         if code == 27:
             return None
         if code in ENTER:
             return value.strip()
-        if code in (8, 127, curses.KEY_BACKSPACE):
-            value = value[:-1]
+        if code in (8, 127, curses.KEY_BACKSPACE) and pos:
+            value = value[:pos-1] + value[pos:]
+            pos -= 1
+        elif code == curses.KEY_DC:
+            value = value[:pos] + value[pos+1:]
         elif code == 21:
-            value = ''
+            value, pos = '', 0
+        elif code == curses.KEY_LEFT:
+            pos = max(0, pos-1)
+        elif code == curses.KEY_RIGHT:
+            pos = min(len(value), pos+1)
+        elif code == curses.KEY_HOME:
+            pos = 0
+        elif code == curses.KEY_END:
+            pos = len(value)
         elif 32 <= code < 127 and len(value) < 1024:
-            value += chr(code)
+            value = value[:pos] + chr(code) + value[pos:]
+            pos += 1
 
 
 def trim(win, bank, i):
@@ -125,21 +199,30 @@ def edit_menu(win, controls, master=False):
             value = getattr(settings, field, '')
             if isinstance(value, bool):
                 value = 'on' if value else 'off'
-            rows.append(f'{label:26} {value}')
+            rows.append(columns(win, label, str(value)))
         title = 'Master FX | 0 = off' if master else f'Slot {i+1} | {bank.lengths[i]/bank.sample_rate:.3f}s'
-        hint = 'P preview | S stop | K saves after leaving menu'
+        hint = 'Press K on the sampler grid to save edits.'
         if bank.readonly:
-            hint = 'P preview | S stop | Changes are temporary'
-        screen(win, title, rows, index, message or hint)
+            hint = 'Read-only bank. Changes are temporary.'
+        key = list(fields)[index]
+        detail = {
+            'mode': 'Enter cycles One Shot (play through), Gate (hold) and Loop (toggle).',
+            'trim': 'Cuts the recording. Use Z on the grid for reversible trim.',
+            'release': 'Fade after release. Set 0 for an immediate stop in Gate mode.',
+            'velocity': 'Use MIDI key strength to control playback volume.',
+            'reset': 'Enter switches off all master effects.',
+        }.get(key, '')
+        screen(win, title, rows, index, message or detail or hint,
+               footer='Enter edit   Esc back   P preview   S stop   PgUp/PgDn jump')
         code = win.getch()
         if code in CANCEL:
             return
-        if code == ord('p'):
+        if code in (ord('p'), ord('P')):
             bank.preview(i)
-        if code == ord('s'):
+        if code in (ord('s'), ord('S')):
             controls.press('s')
-        if code in (curses.KEY_UP, curses.KEY_DOWN):
-            index = (index + (1 if code == curses.KEY_DOWN else -1)) % len(fields)
+        if code in NAV:
+            index = navigate(win, code, index, len(fields))
             message = ''
         if code not in ENTER:
             continue
@@ -166,12 +249,13 @@ def banks(win, controls, rate):
     index, message = 0, ''
     while True:
         rows = ['+ New empty bank'] + [path.name for path in choices]
-        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message)
+        hint = 'Enter creates a new bank.' if index == 0 else 'Enter opens the selected bank.'
+        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or hint)
         code = win.getch()
         if code in CANCEL:
             return
-        if code in (curses.KEY_UP, curses.KEY_DOWN):
-            index = (index + (1 if code == curses.KEY_DOWN else -1)) % len(rows)
+        if code in NAV:
+            index = navigate(win, code, index, len(rows))
             message = ''
         if code in ENTER:
             try:
