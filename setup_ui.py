@@ -1,0 +1,215 @@
+"""Guided setup. Probe devices with temporary streams before staging any settings."""
+import curses
+import json
+from pathlib import Path
+import subprocess
+import time
+import numpy as np
+import calculator
+import audio_settings
+import hardware
+import preferences
+from sampler_menu import screen, prompt, CANCEL
+
+AUDIO = ('audio','input','output','rate','block','in_channels','out_channels',
+         'virtual_input','performance','play_only')
+LAST = 'tested-audio.json'
+
+
+def formats(sd, mic, speaker, rate):
+    def channels(direction, device, candidates, hz):
+        test = getattr(sd, 'check_'+direction+'_settings')
+        for n in candidates:
+            try:
+                test(device=device, channels=n, dtype='int16', samplerate=hz)
+                return n
+            except (ValueError, sd.PortAudioError):
+                continue
+    for hz in dict.fromkeys((rate, 48000, 44100, 32000)):
+        ins = channels('input', mic, (1,2), hz)
+        outs = channels('output', speaker, (2,1), hz)
+        if ins and outs:
+            return dict(rate=hz, in_channels=ins, out_channels=outs)
+    raise ValueError('No shared 16-bit format. Try another device or system audio.')
+
+
+def device(win, choose, devices, direction, current):
+    names = {i:d['name'] for i,d in enumerate(devices) if d['max_'+direction+'_channels']}
+    if not names:
+        raise ValueError(f'No {direction} detected. Check USB power and reconnect.')
+    labels = [f'{i}  {name}' for i,name in names.items()]
+    title = '1/3  Microphone' if direction == 'input' else '2/3  Speakers or headphones'
+    hint = 'Saved device offline. Select a replacement or Esc to keep settings.' if (
+        current and current not in names.values()) else 'Enter selects. Esc cancels setup.'
+    index = list(names.values()).index(current) if current in names.values() else 0
+    choice = choose(win, title, labels, index, hint)
+    if choice is None:
+        return None
+    selected = list(names)[choice]
+    if list(names.values()).count(names[selected]) > 1:
+        raise ValueError('Two devices share this name. Disconnect one or select a unique port.')
+    return selected
+
+
+def test_streams(win, sd, mic, speaker, fmt, block):
+    rate = fmt['rate']
+    level = 5
+    status = 'T plays tone. R records and plays two seconds.'
+    peak, samples = 0, None
+
+    def capture(data, frames, timing, flags):
+        nonlocal peak
+        mono = np.frombuffer(data, 'i2')[::fmt['in_channels']]
+        if len(mono):
+            peak = max(int(mono.max()), -int(mono.min()))
+        recording = samples
+        if recording is not None:
+            recording.append(mono.copy())
+
+    args = dict(samplerate=rate, dtype='int16', blocksize=block, latency='low')
+    with sd.RawOutputStream(device=speaker, channels=fmt['out_channels'], **args) as output, \
+         sd.RawInputStream(device=mic, channels=fmt['in_channels'], callback=capture, **args) as stream:
+        win.timeout(80)
+        try:
+            while True:
+                bars = min(24, round(24*peak/32768))
+                screen(win, '3/3  Test audio', [
+                    'Input [' + '#'*bars + '.'*(24-bars) + ']' + (' CLIP' if peak >= 32767 else ''),
+                    f"{rate} Hz   {fmt['in_channels']} in / {fmt['out_channels']} out   {block} frames",
+                    f'Test level {level}%   +/- adjust',
+                    'T tone   R record and replay   Enter use devices'],
+                    message=status, footer='Esc cancel   No audio is saved')
+                key = win.getch()
+                if key in CANCEL:
+                    return False
+                if key in (10,13,curses.KEY_ENTER):
+                    if not stream.active or not output.active:
+                        raise ValueError('Audio stopped. Check the devices and retry.')
+                    return True
+                if key in (ord('+'),ord('-')):
+                    level = min(30,max(1,level+(1 if key==ord('+') else -1)))
+                elif key in (ord('t'),ord('T'),ord('r'),ord('R')):
+                    if key in (ord('r'),ord('R')):
+                        screen(win, 'Recording two seconds', ['Speak now'], footer='Playback follows')
+                        samples = []
+                        time.sleep(2)
+                        take, samples = samples, None
+                        if not take:
+                            raise ValueError('No microphone data. Check the input and try again.')
+                        wave = np.concatenate(take)[:2*rate]
+                    else:
+                        t = np.arange(rate//2)/rate
+                        wave = 15000*np.sin(2*np.pi*440*t)*np.minimum(1, np.minimum(t, .5-t)*100)
+                    pcm = np.repeat((wave*(level/100)).astype('i2'), fmt['out_channels'])
+                    output.write(pcm.tobytes())
+                    status = 'Heard the test? Enter stages this setup. Esc cancels.'
+        finally:
+            win.timeout(-1)
+
+
+def wizard(win, values, choose):
+    audio_settings.prepare_audio()
+    import sounddevice as sd
+    try:
+        return probe(win, values, choose, sd)
+    except sd.PortAudioError as error:
+        raise ValueError(f'Cannot open audio. Try system audio or a different device. {error}') from error
+
+
+def probe(win, values, choose, sd):
+    devices = sd.query_devices()
+    mic = device(win, choose, devices, 'input', values['input'])
+    if mic is None:
+        return ''
+    speaker = device(win, choose, devices, 'output', values['output'])
+    if speaker is None:
+        return ''
+    speaker = audio_settings.output_device(sd, speaker)
+    fmt = formats(sd, mic, speaker, values['rate'])
+    if fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
+            ['Keep existing rate and cancel', f"Use {fmt['rate']} Hz"],
+            message='Existing banks require the same sample rate.') != 1:
+        return ''
+    block = 512 if 'Zero' in hardware.model() else 256
+    if not test_streams(win, sd, mic, speaker, fmt, block):
+        return 'Cancelled. Settings unchanged.'
+    candidate = dict(values, **fmt, input=devices[mic]['name'], output=devices[speaker]['name'],
+                     block=block, performance='custom', virtual_input=False, play_only=False)
+    preferences.validate(candidate)
+    audio_settings.save(LAST, json.dumps({k:candidate[k] for k in AUDIO}))
+    values.update(candidate)
+    return 'Mic and output tested. S saves the new settings.'
+
+
+def guided(win, values, choose):
+    while True:
+        action = choose(win, 'Audio setup / close other samplers first',
+                        ['Select and test microphone and output', 'Restore last tested devices',
+                         'Detect hardware and recommend a performance profile'],
+                        message='Tests use the mic. Playback is optional. Esc goes back.')
+        if action is None:
+            return ''
+        try:
+            if action == 0:
+                return wizard(win, values, choose)
+            if action == 1:
+                data = json.loads(audio_settings.read(LAST,'{}'))
+                if not isinstance(data, dict) or set(data) != set(AUDIO):
+                    return 'No previous audio test. Run the wizard first.'
+                preferences.validate({**values, **data})
+                values.update(data)
+                return 'Last tested settings staged. Press S to save.'
+            model = hardware.model()
+            recommended = 'economy' if 'Zero' in model else 'balanced'
+            hints = [model, f'{len(calculator.devices())} keypad interfaces',
+                     'I2C bus available' if Path('/dev/i2c-1').exists() else 'I2C bus unavailable']
+            if choose(win, 'Detected hardware', ['Keep current profile', 'Use '+recommended],
+                      message=' / '.join(hints)) == 1:
+                values['performance'] = recommended
+                return 'Profile staged. Press S to save.'
+        except (RuntimeError, ValueError, OSError, ImportError, SystemExit) as exc:
+            if choose(win, 'Audio setup could not finish', ['Retry', 'Back'],
+                      message='Check cables and close audio apps. ' + str(exc)) != 0:
+                return 'Audio test failed. Previous settings kept.'
+
+
+def profiles(win, values, choose):
+    action = choose(win, 'Configuration profiles', ['Export current settings', 'Import settings'],
+                    message='Includes device names and paths. Keep the file private.')
+    if action is None:
+        return ''
+    text = prompt(win, 'Profile JSON file', '~/Sampi/settings.json')
+    if not text:
+        return ''
+    path = Path(text).expanduser()
+    if path.suffix.lower() != '.json':
+        return 'Use a .json filename.'
+    if action == 0:
+        preferences.validate(values)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('x', encoding='utf8') as out:
+            path.chmod(0o600)
+            json.dump(values, out, indent=2)
+        return 'Settings exported. No bank audio was included.'
+    if not path.is_file() or path.stat().st_size > 1024*1024:
+        return 'Choose a settings file under 1 MiB.'
+    data = json.loads(path.read_text(encoding='utf8'))
+    if not isinstance(data, dict) or set(data) != set(preferences.FIELDS):
+        return 'Profile fields do not match this build.'
+    preferences.validate(data)
+    if choose(win, 'Stage settings from this trusted file?', ['Cancel','Import'],
+              message='Check keypad isolation and bank paths before saving.') == 1:
+        values.update(data)
+        return 'Imported. Review changes before saving.'
+    return ''
+
+
+def restart(win, choose):
+    cmd = ['systemctl','--user']
+    if subprocess.run(cmd+['is-active','--quiet','sampi.service'],timeout=4).returncode:
+        return 'Headless service is inactive. Relaunch the TUI manually.'
+    if choose(win, 'Restart headless Sampi?', ['Cancel', 'Restart'],
+              message='Unsaved recordings may be lost.') == 1:
+        subprocess.run(cmd+['restart','sampi.service'], timeout=20, check=True, capture_output=True)
+        return 'Headless Sampi restarted.'
+    return ''

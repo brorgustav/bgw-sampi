@@ -1,0 +1,74 @@
+import curses
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch, MagicMock
+
+import audio_settings
+import preferences
+import sampi_config
+import setup_ui
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        mock = patch.object(audio_settings, 'ROOT', self.root)
+        mock.start()
+        self.addCleanup(mock.stop)
+        self.sd = MagicMock()
+        self.sd.PortAudioError = OSError
+        self.sd.query_devices.return_value = [
+            dict(name='Mic', max_input_channels=1, max_output_channels=0),
+            dict(name='DAC', max_input_channels=0, max_output_channels=2)]
+        self.win = MagicMock()
+        self.win.getmaxyx.return_value = (18, 60)
+        self.v = preferences.defaults()
+
+    def test_formats(self):
+        def check(**kw):
+            if kw['samplerate'] != 44100 or kw['channels'] != 1:
+                raise OSError()
+        self.sd.check_output_settings.side_effect = check
+        self.assertEqual(setup_ui.formats(self.sd, 0,1,48000),
+                         dict(rate=44100,in_channels=1,out_channels=1))
+
+    def test_cancel_no_writes(self):
+        self.win.getch.return_value = 27
+        setup_ui.probe(self.win, self.v, MagicMock(return_value=0),self.sd)
+        self.assertEqual(self.v, preferences.defaults())
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_probe_restore_and_tone(self):
+        self.win.getch.side_effect = [ord('t'), 10]
+        with patch('hardware.model', return_value='Pi Zero 2 W'):
+            setup_ui.probe(self.win, self.v, MagicMock(return_value=0),self.sd)
+        self.assertEqual(self.v['block'],512)
+        self.assertEqual(self.v['output'],'DAC')
+        self.assertFalse((self.root/'output').exists())
+        self.sd.RawOutputStream.return_value.__enter__.return_value.write.assert_called_once()
+        other = preferences.defaults()
+        setup_ui.guided(self.win, other, MagicMock(return_value=1))
+        self.assertEqual(other, self.v)
+
+    def test_busy_audio_keeps_settings(self):
+        self.sd.RawInputStream.side_effect = OSError('busy')
+        with patch.dict('sys.modules', sounddevice=self.sd):
+            message = setup_ui.guided(self.win, self.v, MagicMock(side_effect=[0,0,0,1]))
+        self.assertIn('kept', message)
+        self.assertEqual(self.v, preferences.defaults())
+
+    def test_export_import(self):
+        profile = self.root/'test.json'
+        with patch('setup_ui.prompt', return_value=str(profile)):
+            setup_ui.profiles(self.win, dict(self.v, gain=125), MagicMock(return_value=0))
+            setup_ui.profiles(self.win,self.v,MagicMock(return_value=1))
+        self.assertEqual(self.v['gain'],125)
+        self.assertEqual(profile.stat().st_mode & 0o777, 0o600)
+
+    def test_advanced(self):
+        self.win.getch.side_effect = [9, curses.KEY_END, curses.KEY_LEFT, 27]
+        sampi_config.edit(self.win, 'Sound and devices', self.v)
+        self.assertEqual(self.v['out_channels'],1)

@@ -10,7 +10,7 @@ CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Right':curses.KEY_RIGHT, 'Home':curses.KEY_HOME, 'End':curses.KEY_END,
          'Page up':curses.KEY_PPAGE, 'Page down':curses.KEY_NPAGE,
          'OK':10, 'Back':27, 'Reset':ord('d'), 'Preview':ord('p'),
-         'Stop':ord('s'), 'Save':ord('s'), 'Disabled':None, 'Fine':None}
+         'Stop':ord('s'), 'Save':ord('s'), 'Tab':9, 'Disabled':None, 'Fine':None}
 SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
          '+':'+','-':'-','Enter':chr(27)}
 ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)

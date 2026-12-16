@@ -130,15 +130,27 @@ from the main menu and offers to save, discard or keep editing.
 |---|---|
 | Sound and devices | Profile, mic, output, volume, sample rate, buffer size and channels |
 | Recording and playback | Gain, duration, normalization, raw takes, sync, Key Mode slot, bank path, autosave and playback only |
-| MIDI inputs & Bluetooth | MIDI input mode, named port, USB and BLE filters, reconnect address |
-| MIDI assignments | Play and loop ranges, pedal and sync CCs, Key Mode root |
-| Numpad layout & keys | Enable numpad mode, choose a Pi keypad for SSH and map each key |
-| Controller manager | Add, name, isolate and remap additional USB or Bluetooth keypads |
-| Performance | Choose a profile, voice limit and display refresh rates |
-| Displays & GPIO | CrowPi2 RGB matrix, LCD and GPIO record/play buttons |
-| Tools and startup | Launch the sampler, list devices, pair Bluetooth, run latency and buffer checks, inspect updates or manage the user service |
+| Controllers & MIDI | Controller manager, numpad mappings, navigation, MIDI inputs and assignments |
+| Hardware & interface | Displays, GPIO buttons, screen settings and performance profiles |
+| Audio setup | Guided mic and output checks, restore tested devices and detect hardware |
+| System & startup | Boot mode, maintenance, restarting headless Sampi and configuration profiles |
 
-Use **Tools and startup → Open sampler** for settings stored with a bank.
+Press **Tab** to show advanced controls in supported sections. **R** resets
+the entire section after confirmation. Dimmed settings are inactive or
+overridden. Check the help line for the reason.
+
+For first setup, close Sampi and run `sampi-config --setup`. Select a mic
+and speakers. Watch the meter, press **T** for a test tone or **R** to
+record and replay two seconds. **+/-** changes only the test volume.
+**Enter** stages the selected devices, shared sample format and a starting
+buffer (512 frames on Zero, 256 otherwise). The wizard selects Custom
+performance and mic capture. Review changes, then press **S** to save.
+Escape cancels. **Restore last tested devices** stages the last accepted
+test settings. Use **System & startup → Configuration profiles** to transfer
+preferences in a private JSON file between matching builds. Check device
+identities, isolation and bank paths before saving an imported profile.
+
+Use **System & startup → Tests, Bluetooth & maintenance → Open sampler** for settings stored with a bank.
 Press **E** for individual pads, **Y** for effects, **G** for banks or
 **M** for MIDI Learn. Press **K** to save bank edits. Close other sampler
 instances before opening audio tools. Standard Pi setup includes the LCD drivers.
@@ -360,7 +372,7 @@ Recording replaces the selected take. Test your layout in demo mode first.
 
 #### Map your own keypad
 
-1. Run `sampi-config` and open **Numpad layout & keys**.
+1. Run `sampi-config` and open **Controllers & MIDI → Numpad layout & keys**.
 2. Turn **Calculator mode** on. Highlight a key and press **Enter**.
 3. Pick an action. **Page pad** follows the current group of nine.
    **Play slot** always triggers a specific slot. **Select slot** moves
@@ -379,7 +391,7 @@ accessible stop key. Esc always stops playback on the grid.
   **Pi keypad (SSH)** blank. This works over SSH. Terminals often send
   the same characters for number-row and numpad keys. Both use the map,
   including Return and either decimal separator. Tap keys to avoid repeat.
-- **Keypad attached directly to the Pi while using SSH:** in **Numpad layout & keys**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
+- **Keypad attached directly to the Pi while using SSH:** in **Controllers & MIDI → Numpad layout & keys**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
   needs read access to that input device. The installer includes
   `python3-evdev`. For one session, list devices with
   `ls /dev/input/by-id/*-event-kbd` and pass the chosen path to
@@ -387,7 +399,7 @@ accessible stop key. Esc always stops playback on the grid.
   mode and retries the selected path after unplugging. Only keypad and
   function key presses are mapped. Other keys and repeats are ignored.
   To block typing and double triggers, select the dedicated USB numpad by ID
-  and turn on **Isolate keypad** in **Numpad layout & keys**. Save with S
+  and turn on **Isolate keypad** in **Controllers & MIDI → Numpad layout & keys**. Save with S
   and relaunch. Check for **USB isolated** on the grid. This grabs every key
   from that one input interface while calculator mode is active, including
   during menus. A separate keyboard and SSH remain available. Never choose
@@ -398,12 +410,12 @@ accessible stop key. Esc always stops playback on the grid.
 
 #### Use multiple controllers together
 
-1. Run `sampi-config` and open **Controller manager**. Keep the primary keypad and
+1. Run `sampi-config` and open **Controllers & MIDI → Controller manager**. Keep the primary keypad and
    add a USB or already paired numpad, or choose **Connect Bluetooth numpad**.
    Each needs a distinct stable ID. Two identical USB devices that expose
    the same ID cannot be assigned separately.
 2. Select an additional pad to name, enable, isolate or remap it. Keys inherit
-   **Numpad layout & keys** until overridden. Use isolation for dedicated
+   **Controllers & MIDI → Numpad layout & keys** until overridden. Use isolation for dedicated
    pads on the local console to prevent duplicate keystrokes.
 3. Enable **Independent selection** on a second pad to give it its own
    selected slot and page. For example, press **0** on that pad to reach
@@ -425,7 +437,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 
 1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
 2. Run `sampi-config` and select **Connect Bluetooth numpad**. You can also
-   press **B** under **Numpad layout & keys**.
+   press **B** under **Controllers & MIDI → Numpad layout & keys**.
 3. Choose **Scan for numpads** or **Show known devices**. The list includes
    other Bluetooth devices. Check the name and address before connecting.
 4. Confirm pairing and trust. If shown a passkey, type it on the numpad and
@@ -446,7 +458,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 
 Pairing and trust apply to the Pi immediately. Cancelling leaves the Sampi
 settings unchanged but does not remove a Bluetooth bond. To return to USB,
-select your USB device in **Numpad layout & keys** and save again.
+select your USB device in **Controllers & MIDI → Numpad layout & keys** and save again.
 
 ##### Manual setup and missing packages
 
@@ -471,7 +483,7 @@ scan off
 quit
 ```
 
-Run `sampi-config` → **Numpad layout & keys**, enable **Calculator mode** and
+Run `sampi-config` → **Controllers & MIDI → Numpad layout & keys**, enable **Calculator mode** and
 select **Pi keypad (SSH)** → `bt:AA:BB:CC:DD:EE:FF`. For a dedicated pad,
 enable **Isolate keypad** to prevent double input. Save with **S** and start
 `sampi`. Or try `sampi --demo --numpad bt:AA:BB:CC:DD:EE:FF --exclusive-numpad`.
@@ -663,7 +675,7 @@ override profile detection. USB MIDI needs no change to the audio profile.
 * `sampi --latency` plays a short noise pulse. Start with low speaker volume
   and place the microphone nearby. This estimates acoustic round-trip latency.
 * For the CrowPi2 display, enable I²C on the Pi. Open `sampi-config`, turn on
-  **Displays & GPIO → CrowPi2 LCD** and press **S** to save. Launch `sampi`
+  **Hardware & interface → Displays & GPIO → CrowPi2 LCD** and press **S** to save. Launch `sampi`
   normally. The setting also applies to `sampi --demo` and the startup service
   on their next launch. Save any recordings before restarting a running service
   with `systemctl --user restart sampi.service`. Remove any explicit `--no-lcd`
@@ -671,7 +683,7 @@ override profile detection. USB MIDI needs no change to the audio profile.
   Use `sampi --no-lcd` to skip the display for one session. The driver expects
   a 16×2 display with an MCP23008 at 0x21 on bus 1.
   To check both rows, close Sampi and run `sampi-lcd-test` or select
-  **Tools and startup → Test CrowPi2 LCD**. It writes **SAMPI LCD TEST**,
+  **System & startup → Tests, Bluetooth & maintenance → Test CrowPi2 LCD**. It writes **SAMPI LCD TEST**,
   then shows **Line 2: LOW** and **Line 2: HIGH** for five seconds each.
   These labels refer to the backlight pin. Check for readable characters,
   since a successful I²C write alone cannot confirm them.
@@ -682,7 +694,7 @@ Close the sampler and any standalone LED test first. The onboard 8×8 matrix
 uses BCM GPIO 12, PWM channel 0 and DMA 10. Use the same HDMI or USB audio
 setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 
-1. Enable option **5** in `bash setup-pi.sh` or open **Tools and startup → Install RGB matrix helper (sudo)** in `sampi-config`.
+1. Enable option **5** in `bash setup-pi.sh` or open **System & startup → Tests, Bluetooth & maintenance → Install RGB matrix helper (sudo)** in `sampi-config`.
    Alternatively run `bash install-rgb.sh` in the project directory as your
    regular Pi user. This one-time step installs the GPIO driver in a separate
    root-owned environment under `/opt/sampi-rgb` and enables a systemd socket.
@@ -692,7 +704,7 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 2. Run `sampi-rgb-test`. A green square should move from the bottom left across
    each row of four pads, moving up after each row. If rows alternate directions, enable **RGB zigzag
    wiring**. Adjust **RGB rotation** in 90° steps. Save and repeat the test.
-3. In **Displays & GPIO** enable **CrowPi2 RGB matrix**, select **pads**, and
+3. In **Hardware & interface → Displays & GPIO** enable **CrowPi2 RGB matrix**, select **pads**, and
    press **S**. The LCD has its own switch and can stay off. Start `sampi`
    or restart the headless service after saving recordings.
 
@@ -801,7 +813,7 @@ For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in sampi.env.
 
 ### 6. Start automatically at boot (optional)
 
-Open `sampi-config` → **Tools and startup → Startup mode**. Save recordings
+Open `sampi-config` → **System & startup → Startup mode**. Save recordings
 and quit any running terminal sampler first. Confirm the choice with `yes`.
 The same choices are available from `~/bgw-sampi`.
 
@@ -1067,7 +1079,7 @@ The P99 column measures the time within which 99% of blocks finished.
 Run `sampi-doctor` for a read-only hardware report. Neither command changes
 your settings or opens a recording session.
 
-In **sampi-config → Performance**, Custom keeps your buffer settings and
+In **sampi-config → Hardware & interface → Performance**, Custom keeps your buffer settings and
 allows separate voice and display limits. Auto selects Economy on Pi Zero
 models and Balanced elsewhere. Economy uses 512 frames and four voices,
 Balanced 256 and eight, Performance 128 and sixteen. These are starting
@@ -1189,7 +1201,7 @@ one-shot playback or press **B** again to unpin. Save with K on the grid.
 
 ### Controller profiles and keypad navigation
 
-In **sampi-config → Controller manager**, choose **MIDI devices and profiles**
+In **sampi-config → Controllers & MIDI → Controller manager**, choose **MIDI devices and profiles**
 to name a port, restrict its channel, select a role, test incoming messages
 or assign notes and CCs. Port names survive ALSA client renumbering.
 Identically named ports with the same port number share a profile. Choose

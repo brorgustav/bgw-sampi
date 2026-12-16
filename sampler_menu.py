@@ -48,7 +48,7 @@ def columns(win, label, value):
     return shorten(label, left).ljust(left) + '  ' + shorten(value, width-left-2)
 
 
-def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=False):
+def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=False, dim=()):
     height, width = win.getmaxyx()
     win.erase()
     width = max(0, width-1)
@@ -76,7 +76,7 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
         prefix = '' if text_entry else ('> ' if active else '  ')
         text = prefix + shorten(row, width-len(prefix))
         line(top+i-start, text.ljust(width) if active else text,
-             curses.A_REVERSE | curses.A_BOLD if active else 0)
+             curses.A_REVERSE | curses.A_BOLD if active else curses.A_DIM if i in dim else 0)
     for n, hint in enumerate(hints):
         line(height-1-len(hints)+n, hint)
     if footer is None:
