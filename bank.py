@@ -1,3 +1,4 @@
+from dataclasses import replace
 import threading
 import time
 import numpy as np
@@ -78,11 +79,57 @@ class Bank:
             if not self.readonly:
                 self.version += 1
 
+    def bounds(self, i):
+        pad = self.pads[i]
+        return pad.trim_start, pad.trim_end or self.lengths[i]
+
+    def trim(self, i, edge=None, frame=0):
+        """Move one marker or reset both. Keep active playheads in source coordinates."""
+        with self.lock:
+            n = self.lengths[i]
+            if not n or self.target == i:
+                return 'Choose a finished sample'
+            old, end = self.bounds(i)
+            start = old
+            if edge == 'trim_start':
+                start = max(0, min(frame, end-1))
+            elif edge == 'trim_end':
+                end = min(n, max(frame, start+1))
+            elif edge is None:
+                start, end = 0, n
+            else:
+                raise ValueError(edge)
+            if (start, end) == self.bounds(i):
+                return ''
+            self.pads[i] = replace(self.pads[i], trim_start=start, trim_end=end if end < n else 0)
+            pos = self.positions[i]
+            if pos != n and not start <= pos < end:
+                self.positions[i] = start
+            if self.starts[i] is not None and pos != n and self.starts[i] > self.clock:
+                self.starts[i] = self.period(self.clock + end - self.positions[i])
+            for key, (slot, pos, step, env) in self.voices.items():
+                if slot == i:
+                    absolute = old + pos
+                    offset = absolute-start if start <= absolute < end else 0.
+                    self.voices[key] = (slot, offset, step, env)
+            if not self.readonly:
+                self.version += 1
+            return ''
+
     def trigger(self, i, velocity=127, key=None):
         with self.lock:
             if self.pads[i].mode == 'loop':
                 self.toggle_loop(i, velocity)
-            elif not self.pads[i].velocity and self.pads[i].mode == 'one-shot':
+                return
+            self.preview(i, velocity, key)
+
+    def preview(self, i, velocity=127, key=None):
+        with self.lock:
+            if self.starts[i] is not None and i != self.target:
+                # Replay alone, then rejoin the shared grid after the clip.
+                start, end = self.bounds(i)
+                self.starts[i] = self.period(self.clock + end - start)
+            if not self.pads[i].velocity and self.pads[i].mode == 'one-shot':
                 self.play(i)
             else:
                 self.play(i, velocity, key)
@@ -139,6 +186,9 @@ class Bank:
             if action == 'delete':
                 put(self, i, [], Pad(), 100)
             elif action == 'reverse':
+                start, end = self.bounds(i)
+                self.pads[i] = replace(self.pads[i], trim_start=len(data)-end,
+                                       trim_end=len(data)-start if start else 0)
                 data[:] = self.previous[0][1][::-1]
             elif action == 'normalize':
                 self.normalize_take(data)
@@ -181,7 +231,8 @@ class Bank:
         self.version += 1
         self.forget_voices(pad)
         self._remove_loop(pad)
-        self.previous = (pad, self.audio[pad, :self.lengths[pad]].copy())
+        self.previous = [snapshot(self, pad)]
+        self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0)
         self.raw = None
         self.take_threshold = self.threshold
         self.first = self.last = None
@@ -234,6 +285,7 @@ class Bank:
             self.selected = i
             self._remove_loop(i)
             self.forget_voices(i)
+            self.pads[i] = replace(self.pads[i], trim_start=0, trim_end=0)
             self.audio[i, :len(data)] = data
             self.lengths[i] = self.positions[i] = len(data)
             self.version += 1
@@ -246,7 +298,7 @@ class Bank:
         with self.lock:
             if pad != self.target:
                 self.selected = pad
-                self.positions[pad] = 0
+                self.positions[pad] = self.bounds(pad)[0]
                 self.envelopes[pad] = Envelope(velocity)
                 self.gates[pad] = key if self.pads[pad].mode == 'gate' else None
 
@@ -280,14 +332,15 @@ class Bank:
             self.gates[i] = None
             self.envelopes[i] = Envelope(velocity)
             self.looping[i] = True
+            start, end = self.bounds(i)
             if self.sync:
                 if not self.cycle:
-                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else self.lengths[i]
+                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else end-start
                 self.starts[i] = self.clock + (-self.clock % self.cycle)
                 # Positions remain available for independent one-shot triggers.
                 self.positions[i] = self.lengths[i]
             elif self.positions[i] == self.lengths[i]:
-                self.positions[i] = 0
+                self.positions[i] = start
             return True
 
     def stop(self):
@@ -416,7 +469,8 @@ class Bank:
         if end == self.audio.shape[1]:
             self.release(self.owner)
 
-    def _mix_synced(self, i, size, mix):
+    def _mix_synced(self, i, source, mix):
+        size = len(source)
         # Absolute frame offsets keep scheduling independent of callback size.
         elapsed = self.clock - self.starts[i]
         skip = max(0, -elapsed)
@@ -427,7 +481,7 @@ class Bank:
         pos = (elapsed + skip) % period
         fade = min(self.edge_frames, size // 4)
         if pos >= fade and pos + len(dest) <= size - fade:
-            dest += self.audio[i, pos:pos+len(dest)]
+            dest += source[pos:pos+len(dest)]
             return
         if pos >= size and pos + len(dest) <= period:
             return
@@ -435,7 +489,7 @@ class Bank:
         np.add(self.frames[:len(dest)], pos, out=idx)
         np.remainder(idx, period, out=idx)
         samples = self.wrapped[:len(dest)]
-        np.take(self.audio[i, :size], idx, out=samples, mode='clip')
+        np.take(source, idx, out=samples, mode='clip')
         samples[idx >= size] = 0
         if fade >= 2:
             distance = np.minimum(idx, size - 1 - idx)
@@ -460,40 +514,47 @@ class Bank:
                 size = self.lengths[i]
                 if pos == size and not self.looping[i]:
                     continue
+                full = size
+                start, end = self.bounds(i)
+                source = self.audio[i, start:end]
+                size = end-start
+                pos = size if pos == full else pos-start
                 mix = self.voice_mix[:len(out)]
                 mix.fill(0)
                 if self.starts[i] is not None:
-                    self._mix_synced(i, size, mix)
+                    self._mix_synced(i, source, mix)
                 if self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
                     idx = self.indices[:len(out)]
                     np.add(self.frames[:len(out)], pos, out=idx)
                     wrapped = self.wrapped[:len(out)]
-                    np.take(self.audio[i, :size], idx, out=wrapped, mode='wrap')
+                    np.take(source, idx, out=wrapped, mode='wrap')
                     mix += wrapped
-                    self.positions[i] = (pos + len(out)) % size
+                    self.positions[i] = start + (pos + len(out)) % size
                 else:
                     n = min(len(out), size-pos)
-                    mix[:n] += self.audio[i, pos:pos+n]
-                    self.positions[i] += n
+                    mix[:n] += source[pos:pos+n]
+                    self.positions[i] = full if pos+n == size else start+pos+n
                 pad = self.pads[i]
                 remaining = None if self.looping[i] else size-pos
-                skip = 0 if self.starts[i] is None else min(len(out), max(0, self.starts[i]-self.clock))
+                skip = 0 if self.starts[i] is None or pos < size else min(len(out), max(0, self.starts[i]-self.clock))
                 if self.envelopes[i].apply(mix[skip:], self.frames[:len(out)-skip], pad,
                                            self.sample_rate, remaining):
-                    self.positions[i] = size
-                if self.positions[i] == size:
+                    self.positions[i] = full
+                if self.positions[i] == full:
                     self.gates[i] = None
                 if self.audible(i):
                     pan(total, mix, pad, self.levels[i], channels == 2)
             for key, (i, pos, step, env) in list(self.voices.items()):
-                size = self.lengths[i]
+                start, end = self.bounds(i)
+                source = self.audio[i, start:end]
+                size = end-start
                 pad = self.pads[i]
                 loop = pad.mode == 'loop'
                 points = pos + step*self.frames[:len(out)]
                 points = points % size if loop else points[points < size]
                 index = points.astype(np.intp)
-                left = self.audio[i, index].astype(np.float32)
-                right = self.audio[i, (index+1) % size if loop else np.minimum(index+1, size-1)]
+                left = source[index].astype(np.float32)
+                right = source[(index+1) % size if loop else np.minimum(index+1, size-1)]
                 wave = left + (right-left)*(points-index)
                 remaining = None if loop else (size-pos)/step
                 done = env.apply(wave, self.frames[:len(points)], pad, self.sample_rate, remaining)

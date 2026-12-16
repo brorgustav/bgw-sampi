@@ -108,6 +108,8 @@ def _load(bank, rate, path, switching=False):
                 if (wav.getnchannels(), wav.getsampwidth()) != (1, 2) or entry.file_size != 44+2*n:
                     raise ValueError('Expected mono 16-bit Sampi WAV')
                 audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
+                if pads[i].trim_end > n or pads[i].trim_start >= max(1, n):
+                    raise ValueError('Playback range outside clip')
                 lengths.append(n)
     with bank.lock:
         if version != bank.version or bank.recording:

@@ -1,0 +1,110 @@
+import curses
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+
+from bank import Bank
+import samples
+import storage
+from terminal_ui import Controls, draw_trim
+
+
+class LiveTrim(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(128, 32)
+        self.b.record()
+        self.b.capture(np.arange(1, 9, dtype=np.int16), 1)
+        self.b.release()
+        self.ui = Controls(self.b, None)
+
+    def render(self, n):
+        out = np.empty(n, dtype=np.int16)
+        self.b.render(out, 1)
+        return out.tolist()
+
+    def cc(self, control, value):
+        self.b.midi(SimpleNamespace(type='control_change', control=control, value=value))
+
+    def test_replay_every_offset(self):
+        for start in range(8):
+            self.b.trim(0, 'trim_start', start)
+            for offset in range(1, 10):
+                self.ui.press('p')
+                self.render(offset)
+                self.b.midi(SimpleNamespace(type='note_on', note=48, velocity=100))
+                self.assertEqual(self.render(9), list(range(start+1, 9)) + [0]*(start+1))
+
+    def test_sync_replay_isolated_then_rejoins_grid(self):
+        self.b.set_sync(True)
+        self.b.toggle_loop(0)
+        self.assertEqual(self.render(3), [1, 2, 3])
+        self.ui.press('p')
+        self.assertEqual(self.render(16), list(range(1, 9)) + [0]*5 + [1, 2, 3])
+
+    def test_synced_preview_extends_without_doubling(self):
+        b = self.b
+        b.trim(0, 'trim_end', 4)
+        b.set_sync(True)
+        b.toggle_loop(0)
+        self.assertEqual(self.render(5), [1, 2, 3, 4, 1])
+        b.preview(0)
+        self.assertEqual(self.render(2), [1, 2])
+        b.trim(0)
+        self.assertEqual(self.render(10), [3, 4, 5, 6, 7, 8, 0, 0, 0, 1])
+
+    def test_live_loop_and_reset(self):
+        for key in ('z', '.', '.', curses.KEY_DOWN, ',', 'l'):
+            self.ui.press(key)
+        self.assertEqual(self.render(7), [3, 4, 5, 6, 7, 3, 4])
+        self.ui.press(',')
+        self.assertEqual(self.render(4), [5, 6, 3, 4])
+        self.ui.press('p')
+        self.assertEqual(self.render(1), [3])
+        self.ui.press('0')
+        self.assertEqual(self.render(2), [4, 5])
+        self.ui.press('s')
+        self.assertEqual(self.render(2), [0, 0])
+        draw_trim(lambda *args: None, self.ui)
+        self.ui.press('z')
+        self.assertEqual(self.ui.mode, '')
+
+    def test_midi_chromatic_and_clamps(self):
+        self.cc(17, 36)
+        self.cc(18, 91)
+        self.assertEqual(self.b.bounds(0), (2, 6))
+        self.b.chromatic = 0
+        self.b.midi(SimpleNamespace(type='note_on', note=60, velocity=127))
+        self.assertEqual(self.render(2), [3, 4])
+        self.cc(17, 127)
+        self.assertEqual(self.render(3), [6, 0, 0])
+        self.cc(18, 0)
+        self.assertEqual(self.b.bounds(0), (5, 6))
+        self.cc(16, 8)
+        self.cc(17, 0)
+        self.assertEqual(self.b.bounds(0), (5, 6))
+
+    def test_save_export_record_undo(self):
+        b = self.b
+        self.cc(17, 36)
+        self.cc(18, 91)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'test.zip'
+            storage.save(b, 48000, path)
+            b.trim(0)
+            storage.load(b, 48000, path)
+            self.assertEqual(b.bounds(0), (2, 6))
+            wav = Path(tmp)/'test.wav'
+            samples.export_wav(b, 0, wav)
+            self.assertEqual(samples.read_wav(wav, 48000, 128).tolist(), [3, 4, 5, 6])
+        b.record()
+        b.capture(np.array([50], dtype=np.int16), 1)
+        b.release()
+        self.assertEqual(b.bounds(0), (0, 1))
+        b.restore()
+        self.assertEqual(b.bounds(0), (2, 6))
+        b.trim(0)
+        b.trigger(0)
+        self.assertEqual(self.render(8), list(range(1, 9)))

@@ -200,6 +200,24 @@ take on its original slot. **U** undoes the last recording and **I** restores
 its untrimmed audio. Use **+** and **-** for volume. For the original single-pad
 prompt use `sampi --line` with r, s, p and q followed by Enter.
 
+### Trim a clip while listening
+
+Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
+Press **P** to replay from the start marker or **L** to loop. **S** stops the slot.
+
+- **Up / Down** selects the start or end marker. The highlighted waveform is the audible region.
+- **Left / Right** moves by 1% of the clip. **, / .** moves one frame.
+- **CC16** selects a slot. **CC17** moves the start and **CC18** moves the end.
+  The markers stay at least one frame apart. Use **M** to change assignments.
+- **0** restores the whole clip. **Z** or **Esc** returns to the grid. **K** there
+  saves the full recording and markers. WAV export includes only the audible region.
+
+Moving a marker past the playhead restarts playback at the new start.
+Replaying a synchronized loop with **P** in the trim view plays the clip once
+from its start and rejoins the shared beat after it finishes. Other slots keep time.
+The sample editor's trim command cuts the recording itself. The recording
+threshold (CC13) affects new takes only.
+
 **Run `sampi` to use the grid and your MIDI keyboard together.** Sampi checks
 for MIDI inputs every two seconds, including USB and connected Bluetooth
 controllers. It skips MIDI Through. Pair and connect Bluetooth devices first

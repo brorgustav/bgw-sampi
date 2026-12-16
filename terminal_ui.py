@@ -43,6 +43,7 @@ def terminal_key(win, enabled):
 class Controls:
     def __init__(self, bank, gain, calculator_mode=False, keymap=None):
         self.virtual = None
+        self.trim_edge = 0
         self.live_row = 0
         self.slot_page = False
         self.monitor = False
@@ -92,7 +93,32 @@ class Controls:
         elif action in calculator.COMMANDS:
             return self.command(calculator.COMMANDS[action])
 
+    def trim_key(self, key):
+        bank = self.bank
+        if key in ('z', 'Z', 'q', 'Q', chr(27)):
+            self.mode = ''
+            return
+        with bank.lock:
+            i = self.selected
+            if key in ('s', 'S', 'l', 'L'):
+                self.command(key)
+                self.mode = 'trim'
+            elif key in ('p', 'P', ' '):
+                bank.preview(i)
+            elif key == '0':
+                bank.trim(i)
+            elif key in ARROWS or key in (',', '.'):
+                dy, dx = ARROWS.get(key, (0, 0))
+                if dy:
+                    self.trim_edge = int(dy > 0)
+                else:
+                    delta = dx * max(1, round(bank.lengths[i]/100)) if dx else (1 if key == '.' else -1)
+                    frame = bank.bounds(i)[self.trim_edge]
+                    bank.trim(i, ('trim_start', 'trim_end')[self.trim_edge], frame+delta)
+
     def press(self, key, *, physical=True):
+        if self.mode == 'trim':
+            return self.trim_key(key)
         if self.mode == 'live':
             if key in ('v', 'V', 'q', 'Q', chr(27)):
                 self.mode = ''
@@ -100,6 +126,9 @@ class Controls:
             if key == chr(9):
                 self.slot_page = not self.slot_page
                 self.live_row = 0
+                return
+            if self.slot_page and key in (chr(10), chr(13)):
+                self.mode = 'trim'
                 return
             if self.slot_page and key in ('z', 'Z'):
                 with self.bank.lock:
@@ -165,7 +194,9 @@ class Controls:
         prior, self.mode = self.mode, ''
         self.until = 0
         i = self.selected
-        if key == 'v':
+        if key == 'z':
+            self.mode = 'trim'
+        elif key == 'v':
             self.mode = 'live'
             bank.live_notice = ''
         elif key == 'o':
@@ -280,6 +311,41 @@ class Controls:
             return pads, self.selected, b.sync, b.clock, b.cycle, b.pedal, b.peak, b.version
 
 
+def draw_trim(line, controls):
+    import numpy as np
+    b = controls.bank
+    width = 52
+    with b.lock:
+        i = controls.selected
+        n = b.lengths[i] if b.target != i else 0
+        start, end = b.bounds(i)
+        cc = [b.mapping[k] for k in live.TRIM]
+        looping = b.looping[i]
+        # Bound the snapshot even for long takes. Draw outside the audio lock.
+        if n:
+            count = min(n, width * 128)
+            data = b.audio[i, np.linspace(0, n-1, count, dtype=np.intp)]
+    line(0, 0, f'Live trim | Slot {i+1:02} | {"Loop" if looping else "Single"} | Z or Esc returns')
+    if not n:
+        line(3, 0, 'Choose a finished clip on the grid or with CC16.')
+        return
+    peaks = np.zeros(width, dtype=np.int32)
+    np.maximum.at(peaks, np.arange(count)*width//count, np.abs(data.astype(np.int32)))
+    left, right = start*width//n, (end*width-1)//n
+    heights = np.ceil(peaks * 3 / max(1, int(peaks.max())))
+    for row in range(-3, 4):
+        wave = ''.join('#' if h > abs(row) else '-' if not row else ' ' for h in heights)
+        line(row+5, 2, wave)
+        line(row+5, left+2, wave[left:right+1], curses.A_REVERSE)
+    for j, (name, frame) in enumerate((('Start', start), ('End', end))):
+        line(9+j, 0, f'{name:5} {frame:9} frames  {frame/b.sample_rate:9.5f} s  CC {cc[j]}',
+             curses.A_REVERSE if j == controls.trim_edge else 0)
+    line(11, 0, f'Length {(end-start)/b.sample_rate:.5f} s | 0 restores full clip')
+    line(12, 0, 'Up/down start/end | Left/right 1% | , . one frame')
+    line(13, 0, 'P replay | S stop | L loop')
+    line(14, 0, 'Temporary changes' if b.readonly else 'K on grid saves clip and markers')
+
+
 def draw(win, controls, rate, glitches, midi, saving):
     pads, selected, sync, clock, cycle, pedal, peak, version = controls.snapshot()
     height, width = win.getmaxyx()
@@ -299,6 +365,10 @@ def draw(win, controls, rate, glitches, midi, saving):
     now = time.monotonic()
     if hasattr(glitches, 'sample_load'):
         glitches.sample_load(now)
+    if controls.mode == 'trim':
+        draw_trim(line, controls)
+        win.refresh()
+        return
     if controls.mode == 'live':
         b = controls.bank
         fields = live.SLOTS if controls.slot_page else live.SESSION
@@ -317,7 +387,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(11, 0, 'Up/down select | Left/right adjust | M on main to learn')
         if controls.slot_page:
             line(1, 0, f'Slot {selected+1:02} | {b.pads[selected].name or "Unnamed"}')
-            line(12, 0, 'Z clears all mutes and solos | Mute wins over solo')
+            line(12, 0, 'Enter trims clip | Z clears all mutes and solos')
             line(13, 0, 'Temporary changes' if b.readonly else 'K on main saves slot settings except mute and solo')
         else:
             line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
@@ -392,7 +462,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     channel = b.last_note_channel
     first = b.first_play_note(channel)
     pitch = f'Pitch {b.chromatic+1}' if b.chromatic is not None else 'Pads'
-    line(3,0,f'H help | E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
+    line(3,0,f'H help | Z trim E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     for i, (state, size) in enumerate(pads):
         y, x = 4+2*(i//4), cell*(i%4)
         attr = curses.A_REVERSE if state in ('ARM','REC','PLAY','LOOP','WAIT') else 0

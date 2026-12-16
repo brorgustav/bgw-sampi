@@ -70,10 +70,18 @@ SLOTS = {
     'mute': Control('Mute', 30, 0, 1),
     'solo': Control('Solo', 31, 0, 1),
 }
-CONTROLS = {**SESSION, **SLOTS}
+TRIM = {
+    'trim_start': Control('Clip start', 17, 0, 127),
+    'trim_end': Control('Clip end', 18, 0, 127),
+}
+CONTROLS = {**SESSION, **SLOTS, **TRIM}
 
 
 def read(bank, key):
+    if key in TRIM:
+        i = bank.control_slot
+        offset = int(key == 'trim_end')
+        return round(127 * (bank.bounds(i)[offset]-offset) / max(1, bank.lengths[i]-1)) if bank.lengths[i] else 0
     if key not in SLOTS:
         return getattr(bank, key)
     i = bank.control_slot
@@ -116,6 +124,10 @@ def amplitude(db):
 
 def apply(bank, key, value):
     """Caller holds bank.lock. Return a short reason when a change is blocked."""
+    if key in TRIM:
+        i = bank.control_slot
+        frame = round(value * (bank.lengths[i]-1) / 127) + int(key == 'trim_end')
+        return bank.trim(i, key, frame)
     if key in SLOTS:
         return apply_slot(bank, key, value)
     if key == 'tempo':

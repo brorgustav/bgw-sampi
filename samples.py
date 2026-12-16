@@ -14,8 +14,13 @@ class Pad:
     attack: int = 0
     release: int = 0
     pan: int = 0
+    trim_start: int = 0
+    trim_end: int = 0  # Zero follows the end of the recording.
 
     def __post_init__(self):
+        if (any(type(x) is not int or x < 0 for x in (self.trim_start, self.trim_end))
+                or (self.trim_end and self.trim_end <= self.trim_start)):
+            raise ValueError('Invalid playback range')
         if not isinstance(self.name, str) or len(self.name) > 32 or (self.name and not self.name.isprintable()):
             raise ValueError('Use up to 32 printable characters')
         if self.mode not in ('one-shot', 'gate', 'loop') or type(self.velocity) is not bool:
@@ -70,7 +75,8 @@ def export_wav(bank, i, path):
     with bank.lock:
         if bank.target == i or not bank.lengths[i]:
             raise ValueError('Choose a finished sample')
-        data = bank.audio[i, :bank.lengths[i]].astype('<i2', copy=False).tobytes()
+        start, end = bank.bounds(i)
+        data = bank.audio[i, start:end].astype('<i2', copy=False).tobytes()
     with Path(path).expanduser().open('xb') as output:
         with wave.open(output, 'wb') as f:
             f.setparams((1, 2, bank.sample_rate, 0, 'NONE', ''))
@@ -123,7 +129,7 @@ def edit(bank, i, action, value):
                 raise ValueError('Require 0 <= start < end <= sample length')
             original = snapshot(bank, i)
             bank.previous = [original]
-            put(bank, i, original[1][start:end], *original[2:])
+            put(bank, i, original[1][start:end], replace(original[2], trim_start=0, trim_end=0), original[3])
         elif action in ('copy', 'move'):
             if not 0 <= value < 16 or value == i:
                 raise ValueError('Choose a different destination slot')
