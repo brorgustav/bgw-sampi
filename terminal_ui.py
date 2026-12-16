@@ -6,6 +6,7 @@ import time
 from audio_settings import adjust
 import storage
 import calculator
+import pad_layout
 import live_controls as live
 
 
@@ -188,9 +189,8 @@ class Controls:
         if key in ARROWS:
             self.mode = ''
             self.until = 0
-            row, col = divmod(self.selected, 4)
             dy, dx = ARROWS[key]
-            self.selected = 4 * max(0, min(3, row+dy)) + max(0, min(3, col+dx))
+            self.selected = pad_layout.move(self.selected, dy, dx)
             return
         key = key.lower()
         prior, self.mode = self.mode, ''
@@ -472,7 +472,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     pitch = 'C Keys' if key_status else 'C Key Mode'
     line(3,0,f'H help | Z trim E edit Y FX G banks | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     for i, (state, size) in enumerate(pads):
-        y, x = 4+2*(i//4), cell*(i%4)
+        row, col = pad_layout.cell(i)
+        y, x = 4+2*row, cell*col
         attr = curses.A_REVERSE if state in ('ARM','REC','PLAY','LOOP','WAIT') else 0
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
         line(y, x, f'{mark} {state:5} {first+i:2}', attr | (curses.A_BOLD if i == selected else 0))

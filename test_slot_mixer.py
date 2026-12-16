@@ -47,7 +47,7 @@ class SlotMixer(unittest.TestCase):
         self.cc(30, 127)
         self.b.midi(SimpleNamespace(type='note_on', note=60, channel=0, velocity=127))
         self.assertFalse(self.render().any())
-        self.assertEqual(rgb_matrix.draw(self.b, 0)[0][9], 0xff5000)
+        self.assertEqual(rgb_matrix.draw(self.b, 0)[0][57], 0xff5000)
         self.cc(30, 0)
         self.assertEqual(self.render()[0,0], 104)
 

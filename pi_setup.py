@@ -171,9 +171,9 @@ def packages(p):
     apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
-        if p['drivers'] == 'all' or p[key]:
+        if p['drivers'] == 'all' or p[key] or (key == 'keypad_device' and p['calculator']):
             apt.append(package)
-    if p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device']):
+    if p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device']) or p['drivers'] == 'all' or p['calculator']:
         apt.append('bluez')
     if p['bluetooth'] in ('peripheral', 'all'):
         apt += ['python3-dbus', 'python3-gi']
@@ -200,7 +200,7 @@ def install(p, original):
         run(PYTHON, '-c', 'import sounddevice, mido, rtmidi, numpy, sampler, bank, terminal_ui, sampi_config', env=env)
         if p['tests'] == 'full':
             run(PYTHON, '-m', 'unittest', '-v', env=env)
-    if p['bluetooth'] != 'off':
+    if p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device']):
         run('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service')
         if p['bluetooth'] in ('bridge', 'all') and not shutil.which('gatttool'):
             print('Missing gatttool. Native Bluetooth remains available.')

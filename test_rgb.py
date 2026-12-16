@@ -23,17 +23,17 @@ class MatrixTest(unittest.TestCase):
 
     def test_pads(self):
         self.ui.press(curses.KEY_RIGHT)
-        self.assertEqual(self.pixels()[0], 0)
-        self.assertNotEqual(self.pixels()[2], 0)
+        self.assertEqual(self.pixels()[48], 0)
+        self.assertNotEqual(self.pixels()[50], 0)
         self.b.lengths[4] = self.b.positions[4] = 100
-        for index in (16, 17, 24, 25):
+        for index in (32, 33, 40, 41):
             self.assertEqual(self.pixels()[index], rgb.BLUE)
         self.b.play(4)
-        self.assertEqual(self.pixels()[16], rgb.GREEN)
+        self.assertEqual(self.pixels()[32], rgb.GREEN)
         self.b.toggle_loop(4)
-        self.assertEqual(self.pixels()[16], rgb.PURPLE)
+        self.assertEqual(self.pixels()[32], rgb.PURPLE)
         self.b.starts[4] = 200
-        self.assertEqual(self.pixels()[16], rgb.CYAN)
+        self.assertEqual(self.pixels()[32], rgb.CYAN)
 
     def test_recording_overrides_pads_until_release(self):
         self.b.record(15)
@@ -42,7 +42,7 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(self.pixels()[56:], [rgb.GREEN]*8)
         self.assertEqual(self.b.rgb_mode, 0)
         self.b.release()
-        self.assertEqual(self.pixels()[63], rgb.BLUE)
+        self.assertEqual(self.pixels()[15], rgb.BLUE)
 
     def test_arm_cancel_and_auto_finish(self):
         before = self.pixels()
@@ -102,10 +102,10 @@ class MatrixTest(unittest.TestCase):
     def test_calculator_pages(self):
         self.ui.press('j')
         self.ui.press('3')
-        self.assertNotEqual(self.pixels()[4], 0)
+        self.assertNotEqual(self.pixels()[52], 0)
         self.ui.press('9')
-        self.assertEqual(self.pixels()[4], 0)
-        self.assertNotEqual(self.pixels()[36], 0)
+        self.assertEqual(self.pixels()[52], 0)
+        self.assertNotEqual(self.pixels()[20], 0)
 
     def test_stream_from_sampler_to_strip(self):
         client, server = socket.socketpair()
@@ -123,7 +123,7 @@ class MatrixTest(unittest.TestCase):
                 self.assertTrue(sent.wait(2))
             thread.join(2)
             self.assertFalse(thread.is_alive())
-            strip.setPixelColor.assert_any_call(4, rgb.GREEN)
+            strip.setPixelColor.assert_any_call(52, rgb.GREEN)
             self.assertEqual(strip.setPixelColor.call_args.args, (63, 0))
 
     def test_driver_roundtrip(self):

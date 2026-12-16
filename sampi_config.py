@@ -100,7 +100,8 @@ def edit(win, section, values):
         if key == 'seconds':
             mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
-        screen(win, section + '  |  D default  S save', rows, row, warning or hint)
+        extra = '  B Bluetooth' if section == 'Calculator controls' else ''
+        screen(win, section + '  |  D default  S save' + extra, rows, row, warning or hint)
         code = win.getch()
         warning = ''
         if code in CANCEL:
@@ -109,6 +110,10 @@ def edit(win, section, values):
             return 'save'
         if code in (curses.KEY_UP, curses.KEY_DOWN):
             row = (row + (1 if code == curses.KEY_DOWN else -1)) % len(keys)
+            continue
+        if section == 'Calculator controls' and code in (ord('b'), ord('B')):
+            from numpad_wizard import wizard
+            warning = wizard(win, values, choose)
             continue
         if code in (ord('d'), ord('D')):
             values[key] = field.default
@@ -199,7 +204,7 @@ def menu(win):
     if hasattr(curses, 'set_escdelay'):
         curses.set_escdelay(25)
     sections = list(prefs.SECTIONS)
-    actions = sections + ['Tools and startup', 'Save changes', 'Reset settings to defaults', 'Exit']
+    actions = sections + ['Connect Bluetooth numpad', 'Tools and startup', 'Save changes', 'Reset settings to defaults', 'Exit']
     row = 0
     message = ''
     try:
@@ -237,6 +242,9 @@ def menu(win):
         elif action == 'Reset settings to defaults':
             if prompt(win, 'Reset preferences only? Type reset then S to save') == 'reset':
                 values = prefs.defaults()
+        elif action == 'Connect Bluetooth numpad':
+            from numpad_wizard import wizard
+            message = wizard(win, values, choose)
         elif action == 'Tools and startup':
             if dirty:
                 message = 'Save changes with S before running tools.'

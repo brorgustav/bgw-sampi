@@ -184,8 +184,19 @@ sampi
 
 Use a terminal at least 60 columns wide and 16 lines tall.
 Try `sampi --demo` without a microphone. The arrow keys move the bracketed
-selection across 16 slots. MIDI notes 48–63 follow row order and never move
+selection across 16 slots. MIDI notes 48–63 follow pad numbers and never move
 your cursor. No Enter required.
+
+Pad 1 sits at the bottom left on the terminal grid, desktop and RGB matrix.
+Up from pad 1 selects pad 5. Existing notes, samples and key assignments stay
+on their original pad numbers.
+
+```text
+13  14  15  16
+ 9  10  11  12
+ 5   6   7   8
+ 1   2   3   4
+```
 
 1. Press **R**, make a sound and press **R** again to finish.
 2. Tap **P** or **Space** to play. Move right and record another take.
@@ -361,8 +372,27 @@ menus. They do not require a MIDI interface or affect the headless service.
 
 #### Bluetooth numpad on the Pi
 
-Pair the numpad as a Bluetooth keyboard. It uses the calculator mappings
-and can run alongside USB or Bluetooth MIDI. Put it in pairing mode and run:
+1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
+2. Run `sampi-config` and select **Connect Bluetooth numpad**. You can also
+   press **B** under **Calculator controls**.
+3. Choose **Scan for numpads** or **Show known devices**. The list includes
+   other Bluetooth devices. Check the name and address before connecting.
+4. Confirm pairing and trust. If shown a passkey, type it on the numpad and
+   press its Enter key. Existing bonds are reused.
+5. Turn on Num Lock and press **1** on the numpad when prompted. Pick shared
+   mode or isolate a dedicated pad to prevent double triggers. Isolation
+   blocks every key on the selected input while calculator mode runs.
+6. Press **S** to save. Start `sampi --demo` and press **1** to play the
+   bottom-left pad. Your calculator mappings are preserved.
+
+Pairing and trust apply to the Pi immediately. Cancelling leaves the Sampi
+settings unchanged but does not remove a Bluetooth bond. To return to USB,
+select your USB device in **Calculator controls** and save again.
+
+##### Manual setup and missing packages
+
+If Bluetooth tools are missing or the service is off, run the first two
+commands below. Use the wizard again or continue with manual setup.
 
 ```bash
 sudo apt install bluez python3-evdev
@@ -597,8 +627,8 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
    Only the installing user can send frames to this socket. The privileged
    writer starts on demand and clears the display on disconnect. Run Sampi
    itself as your normal user.
-2. Run `sampi-rgb-test`. A green square should move from the top left across
-   each row of four pads. If rows alternate directions, enable **RGB zigzag
+2. Run `sampi-rgb-test`. A green square should move from the bottom left across
+   each row of four pads, moving up after each row. If rows alternate directions, enable **RGB zigzag
    wiring**. Adjust **RGB rotation** in 90° steps. Save and repeat the test.
 3. In **Pi hardware** enable **CrowPi2 RGB matrix**, select **pads**, and
    press **S**. The LCD has its own switch and can stay off. Start `sampi`

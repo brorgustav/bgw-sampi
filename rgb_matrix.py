@@ -1,5 +1,6 @@
 """User-side CrowPi2 matrix. Only the display thread waits for hardware."""
 import math
+import pad_layout
 import socket
 import sys
 import threading
@@ -67,7 +68,7 @@ def draw(bank, now):
                 color = GREEN
             else:
                 color = BLUE if lengths[i] else BLACK
-            start = (i//4)*16 + 2*(i%4)
+            start = pad_layout.pixels(i)[0]
             for offset in (0, 1, 8, 9):
                 pixels[start+offset] = color
             if i in muted:
@@ -149,8 +150,9 @@ if __name__ == '__main__':
         with connect() as sock:
             for index in range(16):
                 print('Slot', index+1, flush=True)
-                pixels = [GREEN if y//2*4+x//2 == index else BLUE
-                          for y in range(8) for x in range(8)]
+                pixels = [BLUE]*64
+                for pixel in pad_layout.pixels(index):
+                    pixels[pixel] = GREEN
                 send(sock, packet(pixels, order, values['rgb_brightness'] or 10))
                 time.sleep(.35)
     except OSError as exc:

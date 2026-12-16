@@ -4,8 +4,9 @@ import pygame as pg
 import numpy as np
 
 from bank import KEYS
+from pad_layout import cell
 MINT, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
-PADS = [pg.Rect(28+i%4*164, 220+i//4*88, 154, 78) for i in range(16)]
+PADS = [pg.Rect(28+cell(i)[1]*164, 220+cell(i)[0]*88, 154, 78) for i in range(16)]
 
 
 def run(bank, rate, active, glitches, project=None):
