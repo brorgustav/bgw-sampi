@@ -76,3 +76,52 @@ class TakeSafety(unittest.TestCase):
                 b.midi(SimpleNamespace(type='note_off', note=key[-1], velocity=0))
             b.render(out[:4], 1)
             self.assertFalse(b.voices)
+
+    def test_raw_restore_survives_reuse_and_late_gain(self):
+        from unittest.mock import Mock
+        b = Bank(12000, 256, 48000, preroll_ms=0)
+        b.normalize = True
+        b.processing = Mock()
+        signal = np.pad(np.full(9000, 1000, 'i2'), (500, 1200))
+        b.record()
+        b.capture(signal, 1)
+        b.release()
+        worker, slot, token = b.processing.submit.call_args.args
+        raw = b.original
+        self.assertTrue(b.restore(raw=True))
+        self.assertIs(b.audio.rows[0], raw)
+        worker(slot, token)
+        b.record(1)
+        b.capture(np.full(11000, 2000, 'i2'), 1)
+        b.release()
+        np.testing.assert_array_equal(b.audio[0, :b.lengths[0]], signal)
+
+    def test_edit_undo_restores_offset_view_without_copy(self):
+        b = Bank(512, 16, 1000, preroll_ms=0)
+        b.record()
+        b.capture(np.pad(np.arange(1000, 1030, dtype='i2'), (50, 60)), 1)
+        b.release()
+        row = b.audio.rows[0]
+        expected = b.audio[0, :b.lengths[0]].copy()
+        for action in ('reverse', 'normalize', 'delete'):
+            with self.subTest(action=action):
+                self.assertTrue(b.edit(0, action))
+                self.assertIs(b.spare, row)
+                if action == 'reverse':
+                    np.testing.assert_array_equal(b.audio[0, :len(expected)], expected[::-1])
+                elif action == 'normalize':
+                    self.assertGreater(b.audio[0, :len(expected)].max(), expected.max())
+                else:
+                    self.assertEqual(b.lengths[0], 0)
+                self.assertTrue(b.restore())
+                self.assertIs(b.audio.rows[0], row)
+                np.testing.assert_array_equal(b.audio[0, :b.lengths[0]], expected)
+
+    def test_quiet_normalization_does_not_expose_spare_audio(self):
+        b = Bank(128, 16)
+        b.record()
+        b.capture(np.full(80, 12, 'i2'), 1)
+        b.release()
+        b.spare.fill(30000)
+        b.edit(0, 'normalize')
+        self.assertTrue(np.all(b.audio[0, :80] == 12))

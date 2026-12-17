@@ -7,7 +7,7 @@ import numpy as np
 from midi_settings import DEFAULTS
 import live_controls as live
 from effects import Bus, Envelope, FX, pan
-from samples import Pad, put, snapshot
+from samples import Pad, put
 
 
 KEYS = '1234qwerasdfzxcv'
@@ -247,13 +247,23 @@ class Bank:
             if self.voices[key][0] == i:
                 del self.voices[key]
 
+    def _retain_row(self, i):
+        """Keep the current clip for undo and publish writable storage under lock."""
+        data = self.audio[i, :self.lengths[i]]
+        self.previous = [(i, data, self.pads[i], self.levels[i])]
+        self.audio.rows[i], self.spare = self.spare, self.audio.rows[i]
+        self.audio.publish(i)
+        return data
+
     def edit(self, i, action):
         with self.lock:
             if self.recording or self.readonly or not self.lengths[i]:
                 return False
+            if action not in ('delete', 'reverse', 'normalize'):
+                raise ValueError(action)
             self.pending_take[i] = None
+            original = self._retain_row(i)
             data = self.audio[i, :self.lengths[i]]
-            self.previous = [snapshot(self, i)]
             self.raw = None
             self._remove_loop(i)
             self.forget_voices(i)
@@ -267,20 +277,20 @@ class Bank:
                     self.pads[i] = replace(self.pads[i], loop_start=len(data)-b, loop_end=len(data)-a)
                 self.pads[i] = replace(self.pads[i], trim_start=len(data)-end,
                                        trim_end=len(data)-start if start else 0)
-                data[:] = self.previous[0][1][::-1]
-            elif action == 'normalize':
-                self.normalize_take(data)
+                data[:] = original[::-1]
             else:
-                raise ValueError(action)
+                self.normalize_take(original, out=data)
             self.positions[i] = self.lengths[i]
             self.version += 1
             return True
 
     @staticmethod
-    def normalize_take(data):
+    def normalize_take(data, out=None):
         peak = max(int(data.max()), -int(data.min()))
         if peak >= 32:
-            np.multiply(data, 29204/peak, out=data, casting='unsafe')
+            np.multiply(data, 29204/peak, out=data if out is None else out, casting='unsafe')
+        elif out is not None:
+            out[:] = data
 
     def change_level(self, i, delta):
         with self.lock:
@@ -309,12 +319,9 @@ class Bank:
         self.version += 1
         self.forget_voices(pad)
         self._remove_loop(pad)
-        # Keep the old row as the undo buffer until another take starts.
         self.pending_take[pad] = None
-        self.previous = [(pad, self.audio[pad, :self.lengths[pad]], self.pads[pad], self.levels[pad])]
-        self.audio.rows[pad], self.spare = self.spare, self.audio.rows[pad]
+        self._retain_row(pad)
         self.trim_history[pad].clear()
-        self.audio.publish(pad)
         self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
         self.raw = None
         self.take_threshold = self.threshold
@@ -420,8 +427,12 @@ class Bank:
             self.pads[i] = replace(self.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
             self.pending_take[i] = None
             self.trim_history[i].clear()
-            self.audio.publish(i)
-            self.audio[i, :len(data)] = data
+            if raw and isinstance(data, np.ndarray) and data.base is self.original:
+                self.audio.rows[i], self.original = self.original, self.audio.rows[i]
+                self.audio.publish(i, 0, len(data))
+            else:
+                self.audio.publish(i)
+                self.audio[i, :len(data)] = data
             self.lengths[i] = self.positions[i] = len(data)
             self.version += 1
             self.raw = None

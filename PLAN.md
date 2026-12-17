@@ -80,7 +80,9 @@ The earlier engine and performance prototypes passed local software tests in a t
 
 **Local recording and playback checks** — Tests cover interrupted replacement
 takes, trimmed audio and loop markers, wrapped pre-roll, oversized stereo
-callbacks, retrigger priority and muted Key Mode releases. Repeat these
+callbacks, retrigger priority and muted Key Mode releases. Raw restore and
+edit undo reuse existing buffers. Tests check that late gain processing and
+subsequent recordings leave restored clips intact. Repeat these
 checks on the Pi during the exit test.
 
 **Measurement tooling** — Run `sampi --audio-report` on the Zero 2 W.
