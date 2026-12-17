@@ -71,7 +71,7 @@ class Controls:
         self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
         self.pad_status = ''
         self.bank = bank
-        bank.terminal_slot = 0
+        bank.terminal_slot = bank.chromatic or 0
         self.gain = gain
         self.mode = ''
         self.saved = bank.version
@@ -101,7 +101,7 @@ class Controls:
                 self.bank.terminal_slot = value
             else:
                 self.private_slot = value
-            self.bank.key_selection = (value, None)
+            self.bank.select_slot(value)
 
     def say(self, text):
         self.notice = text
@@ -183,6 +183,7 @@ class Controls:
                 self.live_row = 0
                 return
             if self.slot_page and key in (chr(10), chr(13)):
+                self.selected = self.bank.control_slot
                 self.mode = 'trim'
                 return
             if self.slot_page and key in ('z', 'Z'):
@@ -202,8 +203,14 @@ class Controls:
                         self.bank.live_notice = live.apply(self.bank, name, value)
                 return
             if key in ('r', 'R', 's', 'S', 'p', 'P', ' '):
-                self.command(key)
-                self.mode = 'live'
+                previous = self.private_slot
+                if self.slot_page and previous is None:
+                    self.private_slot = self.bank.control_slot
+                try:
+                    self.command(key)
+                finally:
+                    self.private_slot = previous
+                    self.mode = 'live'
             return
         if key in ('w', 'W'):
             self.monitor = not self.monitor
@@ -252,9 +259,6 @@ class Controls:
             self.mode = ''
         self.until = 0
         i = self.selected
-        if key in ('p', ' ', 'r', 'l'):
-            with bank.lock:
-                bank.key_selection = (i, None)
         if key == 'z':
             self.mode = 'trim'
         elif key == 'v':
@@ -427,6 +431,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         title = 'Slot mixer | Tab recording' if controls.slot_page else 'Live settings | Tab slot mixer'
         line(0, 0, title + ' | V or Esc returns', curses.A_BOLD)
         with b.lock:
+            if controls.slot_page:
+                selected = b.control_slot
             rows = [(spec.label, b.mapping[k], spec.format(live.read(b, k)))
                     for k, spec in fields.items()]
             state = 'ARM' if b.armed else 'REC' if b.recording else 'Ready'
@@ -537,6 +543,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     first = b.first_play_note(channel, mapping)
     key_status = b.key_status()
     pitch = 'C Keys' if key_status else 'C Key Mode'
+    if b.control_slot != selected:
+        pitch = f'CC pad {b.control_slot+1:02} ' + pitch
     line(3,0,f'Tab menu | H help | Z trim | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     visible = pad_layout.page_slots(selected) if controls.calculator else range(16)
     if controls.calculator:

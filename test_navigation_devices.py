@@ -65,6 +65,10 @@ class Devices(unittest.TestCase):
         validate({'Keys':profile})
         self.b.lengths[0] = self.b.positions[0] = 8
         msg = SimpleNamespace(type='note_on', note=24, channel=0, velocity=100)
+        self.b.midi(SimpleNamespace(type='note_on', note=48, channel=0, velocity=100), 'Keys', profile)
+        self.assertEqual(self.b.positions[0], 0)
+        self.b.stop()
+        self.b.device_maps = True
         self.b.midi(msg, 'Keys', profile)
         self.assertEqual(self.b.positions[0], 8)
         msg.channel = 1

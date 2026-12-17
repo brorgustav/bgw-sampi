@@ -70,7 +70,7 @@ class LiveTrim(unittest.TestCase):
         note(1)
         self.assertEqual(self.ui.mode, 'trim')
         self.assertEqual(self.ui.selected, 1)
-        self.assertEqual(b.key_selection, (1, 'port:keys'))
+        self.assertEqual(b.control_slot, 1)
         self.ui.press('.')
         self.ui.press('.')
         self.ui.press('p')

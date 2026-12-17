@@ -247,6 +247,7 @@ def main():
         if args.play_only:
             sampler.readonly = True
         sampler.midi_devices = args.midi_devices
+        sampler.device_maps = args.device_maps
         sampler.max_voices = args.voices
         sampler.tui_fps, sampler.rgb_fps, sampler.lcd_fps = args.tui_fps, args.rgb_fps, args.lcd_fps
         sampler.input_gain = args.gain
@@ -258,7 +259,7 @@ def main():
         except ValueError as exc:
             parser.error(f'{exc}. Run sampi --midi-config to repair the mapping.')
         if args.chromatic:
-            sampler.chromatic = args.chromatic-1
+            sampler.selected = sampler.chromatic = args.chromatic-1
         sampler.edge_frames = args.rate // 1000
         sampler.set_sync(args.sync)
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')

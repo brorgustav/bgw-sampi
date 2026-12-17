@@ -33,7 +33,7 @@ def packet(pixels, order, brightness):
 
 def draw(bank, now):
     with bank.lock:
-        selected = bank.control_slot
+        selected = getattr(bank, 'terminal_slot', bank.control_slot)
         calc = getattr(bank, "calculator_mode", False)
         muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness

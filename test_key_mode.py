@@ -28,45 +28,67 @@ class KeyMode(unittest.TestCase):
         self.b.stop()
         self.ui.press('c')
         self.assertEqual(self.ui.selected, 0)
-        self.assertEqual(self.b.key_source, 'BLE')
         self.note('USB', 48)
         self.note('BLE', 48)
-        self.assertEqual(self.b.voices['BLE', 0, 48][:3], (1, 0., .5))
+        for port in ('BLE', 'USB'):
+            self.assertEqual(self.b.voices[port, 0, 48][:3], (1, 0., .5))
         out = bytearray(8)
         self.b.render(out, 1)
-        self.assertEqual(list(memoryview(out).cast('h')), [300]*4)
+        self.assertEqual(list(memoryview(out).cast('h')), [400]*4)
         self.ui.press('c')
         self.assertFalse(self.b.voices)
-        self.assertEqual(self.b.positions[0], 4)
+        self.assertEqual(self.b.positions[0], 16)
 
-    def test_terminal_selection_first_note_and_disconnect(self):
-        self.note('USB', 48)
+    def test_disconnect_only_drops_that_inputs_notes(self):
         self.ui.press(curses.KEY_RIGHT)
         self.ui.press('c')
-        self.assertIsNone(self.b.key_source)
-        self.note('USB', 48, 0)
         self.note('BLE', 60)
-        self.assertEqual(self.b.voices['BLE', 0, 60][0], 1)
         self.note('USB', 66)
         self.b.disconnect('BLE')
-        self.assertIsNone(self.b.chromatic)
-        self.assertFalse(self.b.voices)
-        self.assertTrue(self.b.looping[2])
+        self.assertEqual(self.b.chromatic, 1)
+        self.assertEqual(list(self.b.voices), [('USB', 0, 66)])
+        self.assertFalse(self.b.looping[2])
 
-    def test_cc_sender_owns_keys_and_other_port_cannot_steal(self):
-        self.b.cc_mode = 'value'
+    def test_any_port_can_toggle_and_retarget(self):
         self.cc('USB', 16, 16)
         self.cc('BLE', 21, 127)
-        self.note('USB', 49)
-        self.cc('USB', 21, 127)
-        self.cc('USB', 21, 0)
-        self.cc('BLE', 21, 127)
-        self.note('BLE', 72)
-        self.assertEqual(self.b.voices['BLE', 0, 72][:3], (2, 0., 2.))
         self.cc('BLE', 21, 0)
+        self.note('USB', 49)
+        self.assertEqual(self.b.voices['USB', 0, 49][0], 2)
+        self.cc('USB', 16, 8)
+        self.note('BLE', 72)
+        self.assertEqual(self.b.voices['BLE', 0, 72][:3], (1, 0., 2.))
+        self.cc('USB', 21, 127)
         self.assertFalse(self.b.voices)
-        self.note('BLE', 48)
-        self.assertEqual(self.b.positions[0], 0)
+        self.assertIsNone(self.b.chromatic)
+
+    def test_last_pad_overrides_cc_selection_for_mixer_and_trim(self):
+        self.cc('USB', 16, 16)
+        self.note('BLE', 49)
+        self.cc('USB', 17, 64)
+        self.cc('BLE', 18, 100)
+        self.cc('USB', 30, 127)
+        self.assertEqual(self.b.bounds(1), (8, 13))
+        self.assertEqual(self.b.bounds(2), (0, 16))
+        self.assertEqual(self.b.mute, {1})
+        self.ui.select(0)
+        self.cc('BLE', 17, 32)
+        self.assertEqual(self.b.bounds(0), (4, 16))
+
+    def test_repeated_pitched_starts_are_frame_exact(self):
+        import numpy as np
+        b = self.b
+        b.audio[1, :16] = np.arange(100, 116)
+        self.ui.select(1)
+        self.cc('USB', 17, 42)
+        self.ui.press('c')
+        for offset in range(1, 34):
+            self.note('BLE', 60)
+            b.render(bytearray(2*offset), 1)
+            self.note('BLE', 60)
+            out = np.empty(4, 'i2')
+            b.render(out, 1)
+            self.assertEqual(out.tolist(), [105, 106, 107, 108])
 
     def test_empty_selection_does_not_capture_input(self):
         self.cc('BLE', 16, 127)
@@ -81,3 +103,26 @@ class KeyMode(unittest.TestCase):
             mapping = midi_settings.load()
         self.assertEqual(mapping['pedal'], 21)
         self.assertNotEqual(mapping['key_mode'], 21)
+
+    def test_controller_retriggers_at_48khz(self):
+        import numpy as np
+        signal = np.arange(4096, dtype='i2') + 1
+        for block in (256, 512):
+            for mode in ('pad', 'sync', 'keys'):
+                b = self.b = Bank(4096, block, 48000, preroll_ms=0)
+                b.audio[0, :4096] = signal
+                b.lengths[0] = b.positions[0] = 4096
+                self.cc('USB', 17, 29)
+                start = b.bounds(0)[0]
+                if mode == 'sync':
+                    b.set_sync(True)
+                    b.toggle_loop(0)
+                elif mode == 'keys':
+                    b.key_mode(True)
+                for offset in (1, 17, 127, 255, 256, 511, 512, 1093, 3711):
+                    b.render(bytearray(2*offset), 1)
+                    self.note('BLE', 60 if mode == 'keys' else 48)
+                    out = np.empty(block, 'i2')
+                    b.render(out, 1)
+                    np.testing.assert_array_equal(out, signal[start:start+block],
+                                                  err_msg=str((mode, block, offset)))

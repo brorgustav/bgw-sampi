@@ -97,7 +97,7 @@ def read(bank, key):
 def apply_slot(bank, key, value):
     i = bank.control_slot
     if key == 'slot':
-        bank.mixer_slot = value-1
+        bank.select_slot(value-1)
         if hasattr(bank, 'terminal_slot'):
             bank.terminal_slot = value-1
     elif key in ('mute', 'solo'):

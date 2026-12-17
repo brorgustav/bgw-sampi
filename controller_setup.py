@@ -5,7 +5,7 @@ from collections import Counter
 import calculator
 import midi_settings
 
-ROLES = ('Normal', 'Pads', 'Controls only', 'Notes only', 'Disabled')
+ROLES = ('Normal', 'Controls only', 'Notes only', 'Disabled')
 
 
 def port_id(name):
@@ -17,7 +17,7 @@ def validate(profiles):
     for name, profile in profiles.items():
         if (not isinstance(name, str) or not name or not name.isprintable()
                 or not isinstance(profile, dict) or set(profile) != {'alias','role','channel','mapping'}
-                or profile['role'] not in ROLES or type(profile['channel']) is not int
+                or profile['role'] not in ROLES + ('Pads',) or type(profile['channel']) is not int
                 or not 0 <= profile['channel'] <= 16 or not isinstance(profile['alias'], str)
                 or len(profile['alias']) > 32 or not profile['alias'].isprintable()):
             raise ValueError('Invalid MIDI device profile')
@@ -55,13 +55,17 @@ def midi_menu(win, values, choose):
         return 'No MIDI devices. Connect a keyboard and try again.'
     labels = [('Offline' if name not in ids else 'Connected') + '  ' +
               (profiles.get(name, {}).get('alias') or name) for name in names]
-    pick = choose(win, 'MIDI device profiles', labels, message='Profiles apply within the active input route.')
+    pick = choose(win, 'MIDI device profiles', labels, message=(
+        'Device mappings enabled.' if values.get('device_maps') else
+        'Shared notes and CCs. Enable Use device mappings in MIDI inputs & Bluetooth for custom maps.'))
     if pick is None:
         return ''
     name = names[pick]
     if ids.count(name) > 1:
         return 'Identical port names. Profiles apply to both. Disconnect one to edit.'
     item = profiles.get(name, dict(alias='', channel=0, role='Normal', mapping=None)).copy()
+    if item['role'] == 'Pads':
+        item['role'] = 'Normal'  # Legacy profiles now share Key Mode.
     index, message = 0, ''
     while True:
         labels = ['Name  ' + (item['alias'] or name), 'Role  ' + item['role'],
@@ -79,7 +83,7 @@ def midi_menu(win, values, choose):
             item['alias'] = text[:32]
         elif index == 1:
             role = choose(win, 'Role', ROLES, ROLES.index(item['role']),
-                          'Pads bypasses Key Mode. Controls only receives CC messages.')
+                          'All note inputs share Key Mode. Controls only receives CC messages.')
             if role is None:
                 continue
             item['role'] = ROLES[role]

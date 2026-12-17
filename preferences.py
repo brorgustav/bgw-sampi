@@ -63,6 +63,7 @@ SECTIONS = {
     },
     'Controllers and Bluetooth': {
         'route': Field('MIDI input', 'default', ('default', 'all', 'auto', 'usb', 'named', 'ble', 'off')),
+        'device_maps': Field('Use device mappings', False),
         'cc_mode': Field('CC buttons', 'toggle', ('toggle', 'value')),
         'port': Field('Exact MIDI name', ''),
         'usb_filter': Field('USB name filter', ''),
@@ -230,6 +231,7 @@ def apply(args):
     if args.exclusive_numpad and not calculator.stable_device(args.numpad):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
     args.midi_devices = v['midi_devices']
+    args.device_maps = v['device_maps']
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}

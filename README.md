@@ -599,19 +599,18 @@ with an unused name and reopen **G**. Trashed banks still use disk space.
 
 The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
 
-#### Key Mode with two controllers
+#### Shared Key Mode and sample controls
 
-1. Start `sampi` with both inputs enabled. For USB plus a BLE nanoKEY, try
-   `sampi --usb-midi --ble nanoKEY`.
-2. Play the desired pad on your keyboard or select it with CC16. Press **C**.
-   The last selected sample stays on that keyboard even when another device
-   plays other pads. The terminal cursor stays independent of pad notes.
-3. Play melodies on the keyboard and trigger pads or loops on the other controller.
-   Press **C** again to return to pads. Disconnecting the keyboard also exits Key Mode.
+1. Play a pad or select it with the arrows, a numpad or **CC16**.
+2. Press **C** or tap **CC21** on any controller. Every enabled MIDI note
+   input now plays that sample chromatically, including notes in the loop range.
+3. Select another pad to change the instrument for new notes. Press **C**
+   or tap **CC21** on any controller to return to pads.
 
-If you selected a slot with the terminal arrows or function keys, press **C**
-and play the keyboard first. The first note assigns that device and sounds the sample.
-The grid shows which device owns the keys and which slot it plays.
+USB and Bluetooth use the same note and CC assignments by default. You can play
+a sample on one controller and trim or mute it from another. Disconnecting one
+keyboard removes its pitched voices and leaves the other keyboards playing.
+The recording pedal and note releases stay paired with the input that sent them.
 
 **MIDI CC buttons** default to **toggle**. A press (64–127) flips the switch
 once. Release (0–63) prepares the next press. For example, sending 127 then
@@ -623,11 +622,6 @@ For a controller that already alternates on and off values, choose
 **Controllers & MIDI → MIDI inputs & Bluetooth → CC buttons → value** in
 `sampi-config`, save and relaunch. Or run `sampi --cc-mode value` once.
 In this mode 64–127 means on and 0–63 means off.
-
-For MIDI-only control, send **CC21** (64–127) from the keyboard that should play
-keys. It takes the last selected sample even if another device selected it.
-Release and press again on that keyboard to exit. Use **M** to remap the switch.
-Key Mode uses one MIDI input port across all channels.
 
 Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
@@ -912,9 +906,10 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Velocity response | 29 | Press to toggle |
 | Mute / solo | 30 / 31 | Press to toggle |
 
-In the TUI, these controls follow the highlighted slot. Headless MIDI follows
-the bank selection until CC 16 selects a slot. Playing other notes then keeps
-that mixer selection. Use **M** and **L** on the main screen to remap CCs.
+Sample CCs follow the last played or selected pad. CC16 selects it until
+the next pad hit or selection. The grid shows **CC pad** when it differs from
+the terminal cursor. An explicit **T** lock in the trim editor still pins
+CC17 and CC18. Use **M** and **L** on the main screen to remap CCs.
 
 Muted slots keep their timing. Solo several slots to hear them together.
 Mute takes priority. The grid marks muted slots **M**, soloed slots **S** and
@@ -1290,6 +1285,9 @@ Save with **K** from the grid.
    with **Esc**. A CC conflict offers a swap. The two 16-note ranges cannot overlap.
 4. Press **S** to save and relaunch Sampi. Use **M** on the grid for live learning.
 
+To opt into per-device channel filters, roles and assignments, enable
+**Controllers & MIDI → MIDI inputs & Bluetooth → Use device mappings**.
+Disabled ports remain disabled in either mode. Key Mode is always shared.
 For a separate mapping, open **Controllers & MIDI → Controller manager →
 MIDI devices and profiles**, select a connected device and choose **MIDI Learn**.
 Learning follows the profile's channel selection. A custom device map

@@ -54,6 +54,7 @@ HINTS = {
     'trigger_db': 'Arm until input reaches this level. Try -30 dBFS. 0 starts immediately.',
     'trim_db': 'Higher values cut louder edges. 0 disables trimming. Raw bypasses this.',
     'raw': 'Skip automatic trim, pre-roll and fades.',
+    'device_maps': 'Off uses global notes and CCs on all inputs. On enables profile maps and filters. Disabled ports stay off.',
     'cc_mode': 'Toggle once per press, or follow value (64-127 on, 0-63 off). CC64 stays a pedal.',
     'route': 'Default follows launch mode. BLE alone selects Bluetooth only.',
     'port': 'Choose named mode to use this input.',

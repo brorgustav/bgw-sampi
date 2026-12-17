@@ -54,8 +54,8 @@ class SlotMixer(unittest.TestCase):
         self.assertEqual(self.render()[0,0], 104)
 
     def test_headless_selection_and_storage(self):
-        self.cc(16, 8)
         self.b.play(0)
+        self.cc(16, 8)
         for key in (10,11,19,20,29,30,31):
             self.cc(key, 127)
         self.assertEqual(self.b.pads[0].pan, 0)

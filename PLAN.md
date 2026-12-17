@@ -127,13 +127,13 @@ baseline comparison and hardware stress session are still open.
 
 **Goal** — play melodies and drums simultaneously without either controller taking over the other.
 
-- [ ] **D1 · Preserve device ownership.** The last selected sample becomes the Key Mode instrument. The initiating MIDI port owns the keys. After a panel selection, the first keyboard note claims the instrument and sounds immediately. Other devices keep their pads.
-- [ ] **D2 · Make mappings recallable.** Add per-device maps, MIDI Learn, channel selection, remembered ownership and reconnect behavior. Preserve slot 1 at note 48, or 36 on channel 10 with default mappings. Keep CC16 slot selection, CC17/18 trim and CC21 Key Mode remappable.
+- [ ] **D1 · Share MIDI controls.** All enabled note inputs play the same Key Mode instrument. Target the last played or selected sample for Key Mode, trim and mixer CCs. Verify simultaneous USB and BLE play and disconnects on the Pi.
+- [ ] **D2 · Make mappings recallable.** Add per-device maps, MIDI Learn, channel selection, shared mapping defaults and reconnect behavior. Preserve slot 1 at note 48, or 36 on channel 10 with default mappings. Keep CC16 slot selection, CC17/18 trim and CC21 Key Mode remappable.
 - [ ] **D3 · Make expressive playing reliable.** Add pitch bend, sustain without record-pedal conflicts, velocity, choke groups, attack, release, mono/poly behavior, mute, solo and a physical panic gesture.
 - [ ] **D4 · Add timing.** Implement tap tempo, metronome, clock input/output, quantized capture and loop launch. Define what happens when the external clock stops.
 - [ ] **D5 · Sequence.** Build a 16-step pattern editor, swing, overdubbing, pattern switching, chaining and performance recording/export.
 
-**Exit test** — perform with USB and BLE controllers sending overlapping notes. Unplug one during a held chord, reconnect it and verify other pads, loops, ownership and panic behavior.
+**Exit test** — perform with USB and BLE controllers sending overlapping notes. Unplug one during a held chord, reconnect it and verify other pads, loops, shared selection and panic behavior.
 
 ### E — Projects and standalone operation
 
@@ -231,7 +231,7 @@ Use **P** for the most recent 100-item list. The original repository wishlist us
 | ID | Block | Feature |
 |---|---|---|
 | P41 | D | Independent mappings per MIDI controller |
-| P42 | D | Remember Key Mode device assignments |
+| P42 | D | Share Key Mode across MIDI inputs |
 | P43 | B | Interactive Bluetooth numpad pairing |
 | P44 | B | Multiple simultaneous numpads. Implemented in TUI and headless mode. Verify mixed USB, Bluetooth, MIDI and GPIO with both displays on the Pi. |
 | P45 | D | MIDI controller connection dashboard |

@@ -69,7 +69,6 @@ class Bank:
         self.meter_enabled = False
         self.lock = threading.RLock()
         self.storage_lock = threading.Lock()
-        self.mixer_slot = None
         self.mute = set()
         self.solo = set()
         self.levels = [100]*16
@@ -81,8 +80,6 @@ class Bank:
         self.autosave = False
         self.normalize = False
         self.chromatic = None
-        self.key_source = None
-        self.key_selection = (0, None)
         self.voices = {}
         self.max_voices = 16
         self.tui_fps = self.rgb_fps = 20
@@ -91,6 +88,7 @@ class Bank:
         self.tempo = 0
         self.sample_rate = rate or 48000
         self.midi_devices = {}
+        self.device_maps = False
         self.mapping = DEFAULTS.copy()
         self.last_note_channel = 0
         self.last_device_map = None
@@ -364,6 +362,8 @@ class Bank:
                         take[:f] = take[:f] * ramp
                         take[-f:] = take[-f:] * ramp[::-1]
                     self.positions[i] = self.lengths[i] = len(take)
+                if n and self.chromatic is not None and self.selected == i:
+                    self.chromatic = i
                 if n and self.normalize:
                     data = self.audio[i, :self.lengths[i]]
                     if self.processing is None or len(data) <= 8192:
@@ -423,7 +423,7 @@ class Bank:
                 self.version += 1
                 return True
             i, data = item
-            self.selected = i
+            self.select_slot(i)
             self._remove_loop(i)
             self.forget_voices(i)
             self.pads[i] = replace(self.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
@@ -442,15 +442,22 @@ class Bank:
                 self.previous = None
             return True
 
+    def select_slot(self, slot):
+        """Share one sample target across controllers, including future pitched notes."""
+        with self.lock:
+            self.selected = slot
+            if self.chromatic is not None:
+                self.chromatic = slot
+
     def _follow_clip(self, slot):
-        # Called under the bank lock. Leave MIDI Key Mode ownership untouched.
         if self.follow_trim and self.lengths[slot]:
             self.terminal_slot = slot
 
     def play(self, pad=0, velocity=127, key=None):
         with self.lock:
             if pad != self.target:
-                self.selected = pad
+                if self.lengths[pad]:
+                    self.select_slot(pad)
                 self.auditions[pad] = None
                 if key:
                     self.last_source = str(key[0])
@@ -481,7 +488,7 @@ class Bank:
             i = self.selected if pad is None else pad
             if i == self.target or not self.lengths[i]:
                 return False
-            self.selected = i
+            self.select_slot(i)
             if self.looping[i]:
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
@@ -522,39 +529,29 @@ class Bank:
     def pedal(self):
         return bool(self.pedals)
 
-    def key_mode(self, enabled, source=None):
-        """Freeze the last selection and route only the owning MIDI port."""
+    def key_mode(self, enabled):
         with self.lock:
-            if self.chromatic is not None and source is not None and self.key_source not in (None, source):
-                return 'Key Mode already in use'
             if not enabled:
                 self.voices.clear()
-                self.chromatic = self.key_source = None
+                self.chromatic = None
                 return 'Pad mode'
-            if self.chromatic is None:
-                i, selector = self.key_selection
-                if not self.lengths[i] or i == self.target:
-                    return 'Select a finished sample for Key Mode'
-                self.chromatic = i
-                self.key_source = source if source is not None else selector
-            elif source is not None:
-                self.key_source = source
+            if not self.lengths[self.selected] or self.selected == self.target:
+                return 'Select a finished sample for Key Mode'
+            self.chromatic = self.selected
             return self.key_status()
 
     def key_status(self):
         with self.lock:
             if self.chromatic is None:
                 return ''
-            device = (self.key_source or 'waiting for first note').removeprefix('port:')
-            return f'Key Mode | Slot {self.chromatic+1:02} | {device}'
+            return f'Key Mode | Slot {self.chromatic+1:02} | All MIDI inputs'
 
     def disconnect(self, source):
         with self.lock:
-            if source == self.key_source:
-                self.key_mode(False)
-            if self.key_selection[1] == source:
-                self.key_selection = (self.key_selection[0], None)
-            for key in self.gates.copy() + list(self.voices):
+            for key in list(self.voices):
+                if key[0] == source:
+                    del self.voices[key]
+            for key in self.gates.copy():
                 if key is not None and key[0] == source:
                     self.release_gate(key)
             self.held_cc = {key for key in self.held_cc if key[0] != source}
@@ -579,12 +576,15 @@ class Bank:
         return not current
 
     def midi(self, msg, source='MIDI', profile=None):
-        role = 'Normal'
         mapping = self.mapping
+        if profile and profile['role'] == 'Disabled':
+            return
+        if not self.device_maps:
+            profile = None
         if profile:
             role = profile['role']
             channel = profile['channel']
-            if role == 'Disabled' or (channel and getattr(msg, 'channel', -1) != channel-1):
+            if channel and getattr(msg, 'channel', -1) != channel-1:
                 return
             if role == 'Controls only' and msg.type != 'control_change':
                 return
@@ -623,7 +623,7 @@ class Bank:
             elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
                 enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
                 if enabled is not None:
-                    self.live_notice = self.key_mode(enabled, source)
+                    self.live_notice = self.key_mode(enabled)
             elif msg.type == 'control_change':
                 for key, spec in live.CONTROLS.items():
                     if msg.control == mapping[key]:
@@ -637,16 +637,14 @@ class Bank:
                         if self.meter_enabled:
                             self.last_adjustment = (time.monotonic(), self.live_notice or
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
-                        if key == 'slot':
-                            self.key_selection = (self.control_slot, source)
                         break
             elif (msg.type == 'note_on' and self.chromatic is not None and msg.velocity
-                  and role != 'Pads' and source not in self.pedals and self.key_source in (None, source)):
+                  and source not in self.pedals):
                 i = self.chromatic
                 if self.lengths[i] and self.target != i:
-                    self.key_source = self.last_source = source
+                    self.last_source = source
                     key = (source, getattr(msg, 'channel', 0), msg.note)
-                    if self.pads[i].mode == 'loop' and key in self.voices:
+                    if self.pads[i].mode == 'loop' and key in self.voices and self.voices[key][0] == i:
                         del self.voices[key]
                         return
                     # Insertion order breaks age ties inside one callback. A
@@ -663,15 +661,12 @@ class Bank:
                     self.voices[key] = (i, 0., 2**(pitch/12), Envelope(msg.velocity))
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
-                if self.lengths[i]:
-                    self.key_selection = (i, source)
                 if self.pads[i].velocity:
                     self.toggle_loop(i, msg.velocity)
                 else:
                     self.toggle_loop(i)
             elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
                 key = (source, getattr(msg, 'channel', 0), msg.note)
-                self.key_selection = (msg.note-first, source)
                 if source in self.pedals:
                     self.record(msg.note - first, key)
                 else:
@@ -789,8 +784,7 @@ class Bank:
 
     @property
     def control_slot(self):
-        fallback = self.selected if self.mixer_slot is None else self.mixer_slot
-        return getattr(self, 'terminal_slot', fallback)
+        return self.selected
 
     def audible(self, i):
         return i not in self.mute and (not self.solo or i in self.solo)
