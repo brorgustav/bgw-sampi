@@ -110,3 +110,28 @@ class Recovery(unittest.TestCase):
         self.assertAlmostEqual(stats.longest, .004)
         self.monitor.reset()
         self.assertEqual(self.monitor.stats[0].callbacks, 0)
+
+    def test_slow_open_gets_full_watchdog_interval(self):
+        with patch('audio_recovery.time.monotonic', side_effect=[0, 5, 6]):
+            self.audio.start('input', MagicMock(return_value=stream()), callback=MagicMock())
+            self.audio.poll()
+        self.assertFalse(self.audio.pending)
+
+    def test_reconnect_requires_identity_host_and_channels(self):
+        sd = self.audio.sd
+        sd.query_devices = MagicMock(return_value={'name':'DAC (hw:1,0)', 'hostapi':1})
+        factory = MagicMock(side_effect=[stream(), stream()])
+        self.audio.start('output', factory, device=1, channels=2)
+        match = dict(name='DAC (hw:5,0)', hostapi=1, max_output_channels=2)
+        sd.query_devices.return_value = [dict(match, hostapi=2), dict(match, max_output_channels=1)]
+        with self.assertRaises(OSError):
+            self.audio._replace('output', None)
+        sd.query_devices.return_value.extend([match, match])
+        with self.assertRaises(OSError):
+            self.audio._replace('output', None)
+        sd.query_devices.return_value.pop()
+        self.audio._replace('output', None)
+        self.assertEqual(factory.call_args.kwargs['device'], 2)
+        self.audio.identities.clear()
+        with self.assertRaisesRegex(OSError, 'unknown'):
+            self.audio._replace('output', None)

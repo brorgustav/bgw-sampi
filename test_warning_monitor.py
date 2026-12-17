@@ -71,13 +71,15 @@ class MonitorTests(unittest.TestCase):
         sd, ui = MagicMock(), MagicMock()
         sd.RawInputStream.return_value.__enter__.return_value = self.mic
         sd.RawOutputStream.return_value.__enter__.return_value = self.out
+        def during_stream(*args, **kwargs):
+            sd.RawInputStream.call_args.kwargs['callback'](bytes(16), 8, None, SimpleNamespace(input_overflow=True))
+            sd.RawOutputStream.call_args.kwargs['callback'](bytearray(32), 8, None, SimpleNamespace(output_underflow=True))
+        ui.run.side_effect = during_stream
         with tempfile.TemporaryDirectory() as d, patch('pathlib.Path.home', return_value=Path(d)), \
              patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui), \
              patch('sys.argv', ['sampler.py', '--tui', '--no-midi', '--no-defaults']):
             sampler.main()
         bank, rate, _, monitor = ui.run.call_args.args[:4]
-        sd.RawInputStream.call_args.kwargs['callback'](bytes(16), 8, None, SimpleNamespace(input_overflow=True))
-        sd.RawOutputStream.call_args.kwargs['callback'](bytearray(32), 8, None, SimpleNamespace(output_underflow=True))
         self.assertEqual(list(monitor), [1, 1])
         win = MagicMock()
         win.getmaxyx.return_value = (16, 60)

@@ -124,5 +124,40 @@ class KeyMode(unittest.TestCase):
                     self.note('BLE', 60 if mode == 'keys' else 48)
                     out = np.empty(block, 'i2')
                     b.render(out, 1)
-                    np.testing.assert_array_equal(out, signal[start:start+block],
+                    # A large retrigger jump blends for 24 frames at 48 kHz.
+                    # Compare all subsequent source frames and the exact playhead.
+                    pos = b.voices['BLE', 0, 60][1]+start if mode == 'keys' else b.positions[0]
+                    self.assertEqual(pos, start+block)
+                    np.testing.assert_array_equal(out[24:], signal[start+24:start+block],
                                                   err_msg=str((mode, block, offset)))
+
+    def test_large_jump_is_smoothed_across_short_blocks(self):
+        import numpy as np
+        b = self.b = Bank(256, 8, 48000)
+        b.lengths[0] = b.positions[0] = 256
+        b.audio[0, :128] = -12000
+        b.audio[0, 128:] = 12000
+        for keys in (False, True):
+            b.stop()
+            b.key_mode(keys)
+            note = 60 if keys else 48
+            self.note('USB', note)
+            b.render(bytearray(300), 1)
+            self.note('USB', note)
+            out = np.empty(32, 'i2')
+            b.render(out, 1)
+            np.testing.assert_array_equal(out[:24], np.arange(11000, -13000, -1000))
+            self.assertTrue(np.all(out[24:] == -12000))
+            self.assertEqual(b.voices['USB', 0, note][1] if keys else b.positions[0], 32)
+
+    def test_pinned_retrigger_uses_loop_start(self):
+        import numpy as np
+        b = self.b
+        b.audio[0, :16] = np.arange(16)
+        b.trim(0, 'trim_start', 2)
+        b.pin_loop(0)
+        b.trim(0, 'trim_start', 7)
+        b.toggle_loop(0)
+        b.render(bytearray(10), 1)
+        self.note('USB', 48)
+        self.assertEqual(b.positions[0], 2)

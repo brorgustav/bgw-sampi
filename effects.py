@@ -108,7 +108,9 @@ class Bus:
 
 
 class Envelope:
-    def __init__(self, velocity=127):
+    def __init__(self, velocity=127, previous=None):
+        self.last = previous.last if previous else None
+        self.transition = self.last
         self.age = 0
         self.velocity = velocity
         self.release_at = None
@@ -116,14 +118,27 @@ class Envelope:
     def apply(self, data, frames, pad, rate, remaining=None):
         if pad.velocity and self.velocity != 127:
             data *= self.velocity / 127
-        attack = round(pad.attack * rate / 1000)
-        release = round(pad.release * rate / 1000)
+        attack = round(pad.attack * rate / 1000) if pad.attack else 0
+        release = round(pad.release * rate / 1000) if pad.release else 0
         if attack and self.age < attack:
             data *= np.minimum(1., (frames + self.age) / attack)
         if release and remaining is not None and remaining <= release + len(data):
             data *= np.clip((remaining - frames) / release, 0., 1.)
         if self.release_at is not None:
             data *= np.clip((self.release_at + release - self.age - frames) / max(1, release), 0., 1.)
+        if len(data):
+            if self.transition is not None:
+                # Smooth large discontinuities over 0.5 ms without shifting the playhead.
+                span = max(1, rate // 2000)
+                if self.age == 0 and abs(self.transition - float(data[0])) < 512:
+                    self.transition = None
+                else:
+                    n = min(len(data), span-self.age)
+                    weight = (frames[:n]+self.age+1) / span
+                    data[:n] = self.transition + (data[:n]-self.transition)*weight
+                    if self.age+n >= span:
+                        self.transition = None
+            self.last = float(data[-1])
         self.age += len(data)
         return self.release_at is not None and self.age >= self.release_at + release
 

@@ -466,8 +466,10 @@ class Bank:
                 if key:
                     self.last_source = str(key[0])
                 self._follow_clip(pad)
-                self.positions[pad] = self.bounds(pad)[0]
-                self.envelopes[pad] = Envelope(velocity)
+                active = self.positions[pad] < self.lengths[pad] or self.looping[pad]
+                bounds = self.loop_bounds if self.looping[pad] and self.starts[pad] is None else self.bounds
+                self.positions[pad] = bounds(pad)[0]
+                self.envelopes[pad] = Envelope(velocity, self.envelopes[pad] if active else None)
                 self.gates[pad] = key if self.pads[pad].mode == 'gate' else None
 
     def set_sync(self, enabled):
@@ -653,7 +655,7 @@ class Bank:
                         return
                     # Insertion order breaks age ties inside one callback. A
                     # retrigger becomes the newest note without stealing another.
-                    self.voices.pop(key, None)
+                    previous = self.voices.pop(key, None)
                     if len(self.voices) >= self.max_voices:
                         def priority(k):
                             slot, _, _, env = self.voices[k]
@@ -662,7 +664,7 @@ class Bank:
                     self._follow_clip(i)
                     pad = self.pads[i]
                     pitch = msg.note - mapping['root'] + pad.transpose + pad.cents/100
-                    self.voices[key] = (i, 0., 2**(pitch/12), Envelope(msg.velocity))
+                    self.voices[key] = (i, 0., 2**(pitch/12), Envelope(msg.velocity, previous[3] if previous else None))
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
                 if self.pads[i].velocity:
@@ -818,6 +820,20 @@ class Bank:
                 source = self.audio[i, start:end]
                 size = end-start
                 pos = size if pos == full else pos-start
+                pad = self.pads[i]
+                env = self.envelopes[i]
+                # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
+                if (self.starts[i] is None and pos+len(out) < size and not pad.attack
+                        and not pad.release and not pad.velocity and env.release_at is None
+                        and env.transition is None and self.levels[i] == 100 and not pad.pan):
+                    chunk = source[pos:pos+len(out)]
+                    self.positions[i] = start + pos + len(out)
+                    env.age += len(out)
+                    env.last = float(chunk[-1])
+                    if self.audible(i):
+                        total[:, 0] += chunk
+                        total[:, 1] += chunk
+                    continue
                 mix = self.voice_mix[:len(out)]
                 mix.fill(0)
                 if self.starts[i] is not None:
@@ -834,7 +850,6 @@ class Bank:
                     n = min(len(out), size-pos)
                     mix[:n] += source[pos:pos+n]
                     self.positions[i] = full if pos+n == size else start+pos+n
-                pad = self.pads[i]
                 remaining = None if self.looping[i] else size-pos
                 skip = 0 if self.starts[i] is None or pos < size else min(len(out), max(0, self.starts[i]-self.clock))
                 if self.envelopes[i].apply(mix[skip:], self.frames[:len(out)-skip], pad,
@@ -854,6 +869,7 @@ class Bank:
                 if not self.audible(i):
                     # Muted notes keep time and release without resampling.
                     env.age += len(out)
+                    env.transition = env.last = None
                     done = (env.release_at is not None and
                             env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
                 else:

@@ -73,14 +73,54 @@ def benchmark(rate, block, voices, iterations):
     return np.percentile(samples[16:], [50, 99, 100])
 
 
+def sustained(rate, block, voices, seconds):
+    """Run at audio cadence with synthetic PCM, no live devices or user samples."""
+    from bank import Bank
+    bank = Bank(rate*2, block, rate)
+    for i in range(16):
+        bank.audio[i] = np.arange(rate*2, dtype=np.int16) % 512
+    stress(bank, voices)
+    mic = np.full(block, 400, dtype=np.int16)
+    out = bytearray(block*4)
+    budget = block/rate
+    peak = late = total = 0
+    start = time.monotonic()
+    report = start
+    thermal = Path('/sys/class/thermal/thermal_zone0/temp')
+    while time.monotonic()-start < seconds:
+        now = time.monotonic()
+        if now >= report:
+            print(f'{now-start:.0f}s {vitals()}', flush=True)
+            if thermal.exists() and int(thermal.read_text()) >= 84000:
+                raise SystemExit('Stopped at 84 C. Cool the board before retesting.')
+            report = now + 5
+        if not bank.recording:
+            bank.record(0)
+        tick = time.monotonic()
+        bank.capture(mic, 1)
+        bank.render(out, 2)
+        elapsed = time.monotonic() - tick
+        peak = max(peak, elapsed)
+        late += elapsed > budget
+        total += 1
+        time.sleep(max(0, budget-elapsed))
+    print(f'{total} blocks, {late} over {budget*1000:.2f} ms, worst {peak*1000:.2f} ms')
+
+
 def main():
     import hardware
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--voices', type=int, choices=range(1,17), default=8)
     parser.add_argument('--rate', type=int, choices=(44100,48000,96000), default=48000)
+    parser.add_argument('--seconds', type=int, help='Paced offline test duration')
+    parser.add_argument('--block', type=int, choices=(64,128,256,512,1024), default=512)
     args = parser.parse_args()
     print(hardware.model(), vitals())
     print(f'15 pads + {args.voices} keys + recording, {args.rate} Hz. Offline timing in ms.')
+    if args.seconds is not None:
+        if args.seconds < 1:
+            parser.error('Use a positive duration')
+        return sustained(args.rate, args.block, args.voices, args.seconds)
     print('Frames   Median    P99    Worst   Budget   P99 load')
     for block in (64,128,256,512,1024):
         med, tail, worst = benchmark(args.rate, block, args.voices, 600)

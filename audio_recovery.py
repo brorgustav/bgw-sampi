@@ -51,7 +51,10 @@ class AudioStreams:
             options = dict(options, callback=monitored)
         raw = factory(**options)
         try:
-            return raw, raw.__enter__()
+            stream = raw.__enter__()
+            # Opening USB hardware can take longer than the watchdog timeout.
+            self.heartbeat[side] = time.monotonic()
+            return raw, stream
         except BaseException:
             with contextlib.suppress(self.sd.PortAudioError, OSError):
                 raw.close()
@@ -82,9 +85,10 @@ class AudioStreams:
                 self.streams[side] = pair
                 if hasattr(self.sd, 'query_devices'):
                     try:
-                        name = self.sd.query_devices(pair[1].device)['name']
-                        if isinstance(name, str):
-                            self.identities[side] = name
+                        info = self.sd.query_devices(pair[1].device)
+                        name = info['name']
+                        if isinstance(name, str) and name:
+                            self.identities[side] = (name, info.get('hostapi'))
                     except (self.sd.PortAudioError, AttributeError, LookupError, TypeError, ValueError, OSError):
                         pass
                 return pair[1]
@@ -93,12 +97,17 @@ class AudioStreams:
         if old is not None:
             with contextlib.suppress(self.sd.PortAudioError, OSError):
                 old[0].close()
-        if side in self.identities:
-            name = self.identities[side]
+        if hasattr(self.sd, 'query_devices'):
+            if side not in self.identities:
+                raise OSError('Original device unknown. Check audio settings and restart Sampi.')
+            name, host = self.identities[side]
+            channels = self.specs[side][1].get('channels', 1)
             def stable(value):
                 return re.sub(r'[(]hw:[0-9]+,', '(hw:*,', value)
             matches = [i for i, d in enumerate(self.sd.query_devices())
-                       if d[f'max_{side}_channels'] and stable(d['name']) == stable(name)]
+                       if d.get(f'max_{side}_channels', 0) >= channels
+                       and (host is None or d.get('hostapi') == host)
+                       and stable(d.get('name', '')) == stable(name)]
             if len(matches) != 1:
                 raise OSError('Waiting for unique ' + name)
             self.specs[side][1]['device'] = matches[0]
@@ -154,6 +163,7 @@ class AudioStreams:
 
     def close(self):
         self.worker.shutdown(wait=True)
+        self.generation.clear()
         for task in self.pending.values():
             if not task.exception():
                 with contextlib.suppress(self.sd.PortAudioError, OSError):

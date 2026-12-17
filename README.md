@@ -1327,3 +1327,12 @@ For a separate mapping, open **Controllers & MIDI → Controller manager →
 MIDI devices and profiles**, select a connected device and choose **MIDI Learn**.
 Learning follows the profile's channel selection. A custom device map
 starts as a copy of the global map and takes precedence for that device.
+
+### Sustained playback check
+
+Run `sampi-benchmark --voices 4 --block 512 --seconds 120` for a paced
+synthetic test of 15 loops, four keys and recording. It reports processing
+time, stops at 84°C when the Pi temperature sensor is available and leaves
+your devices and projects alone. Test live USB and Bluetooth separately.
+Retriggering an active voice smooths large jumps over 0.5 ms without
+shifting the trim marker. A pinned free loop retriggers at its loop start.
