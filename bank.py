@@ -19,6 +19,10 @@ class Bank:
         self.spare = np.empty(capacity, np.int16)
         self.original = np.empty(capacity, np.int16)
         self.interpolator = Interpolator(block)
+        self.gain_buffer = np.empty(block, np.float32)
+        self.capture_buffer = np.empty(block, np.int16)
+        self.magnitudes = np.empty(block, np.int32)
+        self.hits = np.empty(block, np.bool_)
         self.history_pos = 0
         self.processing = None
         self.pending_take = [None]*16
@@ -317,8 +321,13 @@ class Bank:
         self.first = self.last = None
         self.positions[pad] = self.lengths[pad] = 0
         if self.available:
-            self._append(self.recent(self.available))
+            # Stream both spans of the ring straight into the take in time order.
+            n, pos = self.available, self.history_pos
             self.available = 0
+            if n > pos:
+                self._append(self.history[pos-n:])
+            if pos:
+                self._append(self.history[max(0, pos-n):pos])
 
     def release(self, owner='manual'):
         with self.lock:
@@ -602,7 +611,10 @@ class Bank:
                     if self.pads[i].mode == 'loop' and key in self.voices:
                         del self.voices[key]
                         return
-                    if len(self.voices) >= self.max_voices and key not in self.voices:
+                    # Insertion order breaks age ties inside one callback. A
+                    # retrigger becomes the newest note without stealing another.
+                    self.voices.pop(key, None)
+                    if len(self.voices) >= self.max_voices:
                         def priority(k):
                             slot, _, _, env = self.voices[k]
                             return self.audible(slot), env.release_at is None, -env.age
@@ -629,20 +641,45 @@ class Bank:
 
     def capture(self, block, channels):
         data = np.frombuffer(block, dtype=np.int16)[::channels]
-        if self.input_gain != 100:
-            data = np.clip(data.astype(np.float32)*(self.input_gain/100), -32768, 32767).astype(np.int16)
-        self.peak = max(int(data.max()), -int(data.min()))
-        with self.lock:
-            if self.armed and self.peak >= self.trigger_level:
-                hits = (data >= self.trigger_level) | (data <= -self.trigger_level)
-                first = int(hits.argmax())
-                self._remember(data[:first])
-                self._begin_take()
-                self._append(data[first:])
-            elif self.recording and not self.armed:
-                self._append(data)
-            else:
-                self._remember(data)
+        if not len(data):
+            return
+        size = len(self.capture_buffer)
+        gain = self.input_gain
+        peak = 0
+        for offset in range(0, len(data), size):
+            chunk = data[offset:offset+size]
+            if gain != 100:
+                scaled = self.gain_buffer[:len(chunk)]
+                np.multiply(chunk, gain/100, out=scaled, dtype=np.float32)
+                np.clip(scaled, -32768, 32767, out=scaled)
+                chunk = self.capture_buffer[:len(chunk)]
+                chunk[:] = scaled
+            level = max(int(chunk.max()), -int(chunk.min()))
+            peak = max(peak, level)
+            with self.lock:
+                if self.armed and level >= self.trigger_level:
+                    first = int(self._threshold_hits(chunk, self.trigger_level).argmax())
+                    self._remember(chunk[:first])
+                    self._begin_take()
+                    self._append(chunk[first:])
+                    if not self.recording:
+                        break
+                elif self.recording and not self.armed:
+                    remaining = self.audio.shape[1] - self.lengths[self.target]
+                    self._append(chunk)
+                    if remaining <= len(chunk):
+                        break
+                else:
+                    self._remember(chunk)
+        self.peak = peak
+
+    def _threshold_hits(self, chunk, threshold):
+        # Widen before abs so the full-scale negative sample stays detectable.
+        magnitude = self.magnitudes[:len(chunk)]
+        mask = self.hits[:len(chunk)]
+        np.absolute(chunk, dtype=np.int32, out=magnitude)
+        np.greater_equal(magnitude, threshold, out=mask)
+        return mask
 
     def _remember(self, data):
         n = min(len(data), len(self.history))
@@ -673,11 +710,13 @@ class Bank:
             self.original[start:end] = chunk
         if self.rate and self.take_threshold:
             # Track edges per block so release never scans the full sample.
-            hits = np.flatnonzero((chunk >= self.take_threshold) | (chunk <= -self.take_threshold))
-            if hits.size:
-                if self.first is None:
-                    self.first = start + int(hits[0])
-                self.last = start + int(hits[-1]) + 1
+            size = len(self.hits)
+            for offset in range(0, len(chunk), size):
+                hits = self._threshold_hits(chunk[offset:offset+size], self.take_threshold)
+                if hits.any():
+                    if self.first is None:
+                        self.first = start + offset + int(hits.argmax())
+                    self.last = start + offset + len(hits) - int(hits[::-1].argmax())
         self.positions[i] = self.lengths[i] = end
         if end == self.audio.shape[1]:
             self.release(self.owner)
@@ -720,6 +759,13 @@ class Bank:
 
     def render(self, block, channels, silence=None):
         out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
+        if not len(out):
+            return
+        if len(out) > len(self.mix):
+            # A backend may deliver a larger block after changing latency.
+            for offset in range(0, len(out), len(self.mix)):
+                self.render(out[offset:offset+len(self.mix)], channels)
+            return
         total = self.mix[:len(out)]
         total.fill(0)
         with self.lock:
@@ -769,10 +815,15 @@ class Bank:
                 size = end-start
                 pad = self.pads[i]
                 loop = pad.mode == 'loop'
-                wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, loop)
-                remaining = None if loop else (size-pos)/step
-                done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
-                if self.audible(i):
+                if not self.audible(i):
+                    # Muted notes keep time and release without resampling.
+                    env.age += len(out)
+                    done = (env.release_at is not None and
+                            env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
+                else:
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, loop)
+                    remaining = None if loop else (size-pos)/step
+                    done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
                     pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
                 pos += step*len(out)
                 if done or (not loop and pos >= size):

@@ -101,8 +101,14 @@ def put(bank, i, data, pad, level):
     bank._remove_loop(i)
     bank.pending_take[i] = None
     bank.trim_history[i].clear()
-    bank.audio.publish(i)
-    bank.audio[i, :len(data)] = data
+    if isinstance(data, np.ndarray) and data.base is bank.spare:
+        # A recording retained its predecessor as a view of the spare row.
+        # Swap ownership back without copying a long clip under the audio lock.
+        bank.audio.rows[i], bank.spare = bank.spare, bank.audio.rows[i]
+        bank.audio.clips[i] = data
+    else:
+        bank.audio.publish(i)
+        bank.audio[i, :len(data)] = data
     bank.lengths[i] = bank.positions[i] = len(data)
     bank.pads[i], bank.levels[i] = pad, level
 
