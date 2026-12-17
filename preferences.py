@@ -63,6 +63,7 @@ SECTIONS = {
     },
     'Controllers and Bluetooth': {
         'route': Field('MIDI input', 'default', ('default', 'all', 'auto', 'usb', 'named', 'ble', 'off')),
+        'cc_mode': Field('CC buttons', 'toggle', ('toggle', 'value')),
         'port': Field('Exact MIDI name', ''),
         'usb_filter': Field('USB name filter', ''),
         'ble': Field('BLE name filter', ''),
@@ -206,7 +207,7 @@ def apply(args):
         for k in ('play_only', 'autosave', 'gpio'):
             v[k] = FIELDS[k].default
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
-              'normalize', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
+              'cc_mode', 'normalize', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
     if args.rgb is None:

@@ -48,6 +48,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(b.cycle, 3)
 
     def test_cc_and_cancel(self):
+        self.b.cc_mode = 'value'
         b = self.b
         off = SimpleNamespace(type='control_change', control=80, value=0)
         b.toggle_loop(0)

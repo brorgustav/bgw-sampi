@@ -613,9 +613,20 @@ If you selected a slot with the terminal arrows or function keys, press **C**
 and play the keyboard first. The first note assigns that device and sounds the sample.
 The grid shows which device owns the keys and which slot it plays.
 
+**MIDI CC buttons** default to **toggle**. A press (64–127) flips the switch
+once. Release (0–63) prepares the next press. For example, sending 127 then
+0 twice turns mute on and back off. This applies to Key Mode, sync, normalize,
+velocity, mute and solo, including remapped CCs. The record pedal stays
+hold-to-record and knobs keep their continuous ranges.
+
+For a controller that already alternates on and off values, choose
+**Controllers & MIDI → MIDI inputs & Bluetooth → CC buttons → value** in
+`sampi-config`, save and relaunch. Or run `sampi --cc-mode value` once.
+In this mode 64–127 means on and 0–63 means off.
+
 For MIDI-only control, send **CC21** (64–127) from the keyboard that should play
 keys. It takes the last selected sample even if another device selected it.
-Send 0–63 from that keyboard to exit. Use **M** to remap the switch.
+Release and press again on that keyboard to exit. Use **M** to remap the switch.
 Key Mode uses one MIDI input port across all channels.
 
 Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
@@ -874,7 +885,7 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 | Replace a recording | Hold CC64 and a note | Hold Shift and a pad |
 | Finish recording | Release pedal or note | Release Shift or pad |
 | Toggle a loop | Notes 64–79 | Right-click a pad or press L |
-| Change sync while loops are stopped | CC80, 64–127 on, 0–63 off | T |
+| Change sync while loops are stopped | CC80, press to toggle | T |
 | Replay selected pad | Tap its note | Space |
 | Stop all sounds | Toggle active loops off individually | Esc |
 
@@ -898,8 +909,8 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Level | 11 | 0–150% |
 | Pan | 10 | Left to right, 64 centered |
 | Attack / release | 19 / 20 | 0–5000 ms |
-| Velocity response | 29 | 0–63 off, 64–127 on |
-| Mute / solo | 30 / 31 | 0–63 off, 64–127 on |
+| Velocity response | 29 | Press to toggle |
+| Mute / solo | 30 / 31 | Press to toggle |
 
 In the TUI, these controls follow the highlighted slot. Headless MIDI follows
 the bank selection until CC 16 selects a slot. Playing other notes then keeps
@@ -924,7 +935,7 @@ warning monitor V still exports a report.
 | Silence trim | 13 | 0 off, 1–127 maps to −90 through −1 dBFS |
 | Pre-roll | 14 | 0–127 maps to 0–250 ms |
 | Sound trigger | 15 | 0 off, 1–127 maps to −90 through −1 dBFS |
-| Normalize new takes | 24 | 0–63 off, 64–127 on |
+| Normalize new takes | 24 | Press to toggle |
 | RGB display mode | 27 | Pads, meter, progress, beat |
 | RGB brightness | 28 | 0–127 maps to 0–20 |
 | Tempo | 26 | 0 free, 1–127 maps to 30–300 BPM |

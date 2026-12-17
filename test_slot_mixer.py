@@ -27,6 +27,7 @@ class SlotMixer(unittest.TestCase):
         return data
 
     def test_solo_mute_loop_timing(self):
+        self.b.cc_mode = 'value'
         self.b.toggle_loop(0)
         self.b.toggle_loop(1)
         self.cc(16, 0)
@@ -43,6 +44,7 @@ class SlotMixer(unittest.TestCase):
         self.assertEqual(self.b.version, 0)
 
     def test_chromatic_and_rgb(self):
+        self.b.cc_mode = 'value'
         self.b.chromatic = 0
         self.cc(30, 127)
         self.b.midi(SimpleNamespace(type='note_on', note=60, channel=0, velocity=127))

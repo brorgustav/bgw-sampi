@@ -54,6 +54,7 @@ class KeyMode(unittest.TestCase):
         self.assertTrue(self.b.looping[2])
 
     def test_cc_sender_owns_keys_and_other_port_cannot_steal(self):
+        self.b.cc_mode = 'value'
         self.cc('USB', 16, 16)
         self.cc('BLE', 21, 127)
         self.note('USB', 49)

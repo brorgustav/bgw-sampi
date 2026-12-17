@@ -88,6 +88,8 @@ def main():
     parser.add_argument('--rgb-rotation', type=int, choices=(0, 90, 180, 270))
     parser.add_argument('--rgb-zigzag', action=argparse.BooleanOptionalAction)
     parser.add_argument('--lcd', action=argparse.BooleanOptionalAction, help='CrowPi2 16x2 LCD')
+    parser.add_argument('--cc-mode', choices=('toggle', 'value'),
+                        help='toggle switches on press or follow controller values')
     parser.add_argument('--normalize', action=argparse.BooleanOptionalAction)
     parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
     parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
@@ -248,6 +250,7 @@ def main():
         sampler.max_voices = args.voices
         sampler.tui_fps, sampler.rgb_fps, sampler.lcd_fps = args.tui_fps, args.rgb_fps, args.lcd_fps
         sampler.input_gain = args.gain
+        sampler.cc_mode = args.cc_mode
         sampler.normalize = args.normalize
         sampler.sample_rate = args.rate
         try:

@@ -62,6 +62,8 @@ class Bank:
         self.trim_history = [deque(maxlen=32) for _ in range(16)]
         self.owner = self.target = None
         self.pedals = set()
+        self.cc_mode = 'toggle'
+        self.held_cc = set()
         self.peak = self.out_peak = 0
         self.last_adjustment = None
         self.meter_enabled = False
@@ -511,6 +513,7 @@ class Bank:
             self.positions[:] = self.lengths
             self.owner = self.target = None
             self.pedals.clear()
+            self.held_cc.clear()
             self.voices.clear()
             self.gates[:] = [None]*16
             self.bus = Bus(self.bus.fx, self.sample_rate)
@@ -554,6 +557,7 @@ class Bank:
             for key in self.gates.copy() + list(self.voices):
                 if key is not None and key[0] == source:
                     self.release_gate(key)
+            self.held_cc = {key for key in self.held_cc if key[0] != source}
             self.pedals.discard(source)
             if isinstance(self.owner, tuple) and self.owner[0] == source:
                 self.release(self.owner)
@@ -565,6 +569,14 @@ class Bank:
                 and abs(mapping['loop'] - 36) >= len(KEYS)):
             return 36
         return mapping['play']
+
+    def _cc_switch(self, button, value, current):
+        if self.cc_mode == 'value':
+            return value >= 64
+        if value < 64 or button in self.held_cc:
+            return None
+        self.held_cc.add(button)
+        return not current
 
     def midi(self, msg, source='MIDI', profile=None):
         role = 'Normal'
@@ -585,6 +597,11 @@ class Bank:
                 self.release_gate(key)
                 self.release(key)
                 return
+            if msg.type == 'control_change':
+                button = (source, getattr(msg, 'channel', 0), msg.control)
+                # Releases also rearm buttons while MIDI Learn owns the input.
+                if msg.value < 64:
+                    self.held_cc.discard(button)
             if self.midi_editor is not None:
                 self.midi_editor.receive(msg)
                 return
@@ -593,7 +610,9 @@ class Bank:
                 self.last_note_channel = getattr(msg, 'channel', 0)
                 first = self.first_play_note(self.last_note_channel, mapping)
             if msg.type == 'control_change' and msg.control == mapping['sync']:
-                self.set_sync(msg.value >= 64)
+                enabled = self._cc_switch(button, msg.value, self.sync)
+                if enabled is not None:
+                    self.set_sync(enabled)
             elif msg.type == 'control_change' and msg.control == mapping['pedal']:
                 if msg.value >= 64:
                     self.pedals.add(source)
@@ -602,11 +621,19 @@ class Bank:
                     if isinstance(self.owner, tuple) and self.owner[0] == source:
                         self.release(self.owner)
             elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
-                self.live_notice = self.key_mode(msg.value >= 64, source)
+                enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
+                if enabled is not None:
+                    self.live_notice = self.key_mode(enabled, source)
             elif msg.type == 'control_change':
                 for key, spec in live.CONTROLS.items():
                     if msg.control == mapping[key]:
-                        self.live_notice = live.apply(self, key, spec.decode(msg.value))
+                        if spec.low == 0 and spec.high == 1:
+                            value = self._cc_switch(button, msg.value, live.read(self, key))
+                            if value is None:
+                                return
+                        else:
+                            value = spec.decode(msg.value)
+                        self.live_notice = live.apply(self, key, value)
                         if self.meter_enabled:
                             self.last_adjustment = (time.monotonic(), self.live_notice or
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
