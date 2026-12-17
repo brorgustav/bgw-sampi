@@ -990,6 +990,11 @@ Finish any recording first. Restarting the sampler discards unsaved takes.
 Run these commands from any terminal on the Pi. Save your recordings
 with **K** and quit the grid before installing an update.
 
+After previewing changes, the updater asks **Install Sampi … now? [y/N]**.
+Enter **y** or **yes** to continue. Enter alone cancels before stashing
+edits, switching branches, installing or rebooting. This also applies to
+`--force` and `--reboot`. Preview and already-current runs skip the prompt.
+
 | Command | Action |
 |---|---|
 | `sampi-update --check` | Preview updates on the current branch |

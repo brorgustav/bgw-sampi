@@ -3,6 +3,7 @@ set -euo pipefail
 
 usage() {
     echo 'Usage: sampi-update [dev|stable] [--check] [--force] [--reboot]'
+    echo 'Confirm with y or yes before installing. Enter cancels. --check only previews.'
     echo '--reboot runs sudo reboot after a successful installation without asking.'
     echo '--force backs up local edits and untracked files in a Git stash before updating.'
     echo 'Without a branch, update the current main or development checkout.'
@@ -82,8 +83,14 @@ update_sampi() {
     if systemctl --user is-active --quiet sampi.service; then
         active=true
         echo 'Restarting Sampi after setup will discard unsaved recordings.'
-        read -rp 'Continue? [y/N] ' reply
-        [[ $reply == y || $reply == Y ]] || return 1
+    fi
+    if $reboot; then
+        echo 'A successful installation will reboot the Pi and disconnect SSH.'
+    fi
+    printf 'Install Sampi %s at %s now? [y/N] ' "$target" "${new:0:10}"
+    if ! read -r reply || [[ ! $reply =~ ^[Yy]([Ee][Ss])?$ ]]; then
+        echo 'Update cancelled. No installation changes made.'
+        return 1
     fi
     if [[ -n $changes ]]; then
         # A playback-only Pi may have no Git author configured.

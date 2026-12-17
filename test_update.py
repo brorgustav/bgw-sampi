@@ -52,11 +52,32 @@ test -e "$HOME/active"
         self.git('add', '.', origin=origin)
         self.git('commit', '-m', label, origin=origin)
 
-    def update(self, *args, success=True, reply=''):
+    def update(self, *args, success=True, reply='y\n'):
         result = subprocess.run(['bash', 'sampi-update', *args], cwd=self.pi,
                                 env=self.env, text=True, capture_output=True, input=reply)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def test_confirmation_before_changes(self):
+        old = self.git('rev-parse', 'HEAD')
+        self.commit('later')
+        self.assertNotIn('Install Sampi', self.update('--check', reply=''))
+        for reply in ('', '\n', 'n\n', 'maybe\n'):
+            result = self.update('--reboot', reply=reply, success=False)
+            self.assertIn('Install Sampi main', result)
+            self.assertIn('Update cancelled', result)
+            self.assertEqual(self.git('rev-parse', 'HEAD'), old)
+            self.assertFalse((self.root/'installed').exists())
+            self.assertFalse((self.root/'sudo-log').exists())
+        self.update(reply='Yes\n')
+        self.assertNotIn('Install Sampi', self.update(reply=''))
+
+    def test_force_cancel_without_service(self):
+        (self.pi/'version').write_text('my edits')
+        self.update('dev', '--force', success=False, reply='\n')
+        self.assertEqual((self.pi/'version').read_text(), 'my edits')
+        self.assertEqual(self.git('branch','--show-current'), 'main')
+        self.assertFalse(self.git('stash','list'))
 
     def test_reboot_only_after_install(self):
         log = self.root / 'sudo-log'
