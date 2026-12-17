@@ -1,5 +1,14 @@
 # Sampi
 
+```text
+      (        _____ ___    __  _______  ____       )
+   )   )      / ___//   |  /  |/  / __ \/  _/      (   (
+  (  (  )     \__ \/ /| | / /|_/ / /_/ // /       (  )  )
+ ( )  ) )(   ___/ / ___ |/ /  / / ____// /       )( (  ( )
+  \(_/\_)/  /____/_/  |_/_/  /_/_/   /___/       \(_/\_)/
+   '----'              ///  v100  ///             '----'
+```
+
 Record a sound through a USB microphone, release the record control, and play it back at its original pitch. Sampi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
 Play **16 pads** from a terminal, a MIDI controller or both. Each pad holds up to 30 seconds by default. You can layer sounds and synchronize loops.
