@@ -7,6 +7,7 @@ case "${0##*/}" in
     sampi-benchmark) exec "$root/.venv/bin/python" "$root/performance.py" "$@" ;;
     sampi-doctor) exec "$root/.venv/bin/python" "$root/doctor.py" "$@" ;;
     sampi-rgb-test) exec "$root/.venv/bin/python" "$root/rgb_matrix.py" "$@" ;;
+    sampi-buttons-test) exec "$root/.venv/bin/python" "$root/button_matrix.py" "$@" ;;
     sampi-lcd-test) exec "$root/.venv/bin/python" "$root/lcd_test.py" "$@" ;;
     sampi-config) exec "$root/.venv/bin/python" "$root/sampi_config.py" "$@" ;;
     sampi-ble) exec "$root/.venv/bin/python" "$root/ble_midi.py" "$@" ;;

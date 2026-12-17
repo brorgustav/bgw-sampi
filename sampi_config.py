@@ -65,6 +65,7 @@ HINTS = {
     'rgb': 'Install RGB under System & startup / Tests first. Uses GPIO 12.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
+    'button_matrix': 'SPI0 CE1. Install with bash setup-pi.sh --button-matrix. Test with sampi-buttons-test.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',
     'play_only': 'Requires a saved bank. Microphone stays closed.',
@@ -155,7 +156,7 @@ def changes(original, values):
 
 def home_rows(win, actions, values, pending):
     enabled = sum(p['enabled'] for p in values['extra_pads']) + bool(values['keypad_device'])
-    hardware_on = [name for key, name in [('rgb', 'RGB'), ('lcd', 'LCD'), ('gpio', 'GPIO')]
+    hardware_on = [name for key, name in [('rgb', 'RGB'), ('lcd', 'LCD'), ('button_matrix', 'Pads'), ('gpio', 'GPIO')]
                    if values[key]]
     summaries = {
         'Sound and devices': f"{values['audio']} / {values['volume']}%",
@@ -250,7 +251,7 @@ def display(value):
 BASIC = {
     'Sound and devices': ('audio','input','virtual_input','output','volume'),
     'Recording and playback': ('gain','seconds','normalize','trigger_db','trim_db','project','autosave','play_only'),
-    'Pi hardware': ('rgb','rgb_mode','rgb_brightness','lcd','gpio'),
+    'Pi hardware': ('rgb','rgb_mode','rgb_brightness','lcd','button_matrix','gpio'),
     'Performance': ('performance','voices'),
 }
 

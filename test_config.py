@@ -34,6 +34,14 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_button_matrix_override(self):
+        self.save(button_matrix=True)
+        with patch('button_matrix.Buttons') as driver:
+            bank = self.launch('--no-midi')[0]
+            driver.assert_called_once_with(bank)
+            self.launch('--no-midi', '--no-button-matrix')
+            driver.assert_called_once()
+
     def test_sound_trigger(self):
         self.save(trigger_db=-30)
         b = self.launch('--no-midi')[0]

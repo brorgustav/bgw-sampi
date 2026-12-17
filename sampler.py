@@ -100,6 +100,7 @@ def main():
     parser.add_argument('--seconds', type=int, default=None)
     parser.add_argument('--in-channels', type=int, choices=[1, 2], default=None)
     parser.add_argument('--out-channels', type=int, choices=[1, 2], default=None)
+    parser.add_argument('--button-matrix', action=argparse.BooleanOptionalAction, help='CrowPi2 4x4 sample pads')
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
     parser.add_argument('--ble', help='follow a unique Bluetooth MIDI port name fragment')
     midi_option = parser.add_mutually_exclusive_group()
@@ -135,6 +136,8 @@ def main():
         preferences.apply(args)
     except ValueError as exc:
         parser.error(f'{exc}. Use sampi-config to repair saved defaults.')
+    if args.button_matrix and args.gpio and set(args.gpio).intersection(range(7, 12)):
+        parser.error('CrowPi2 buttons use SPI0. Keep GPIO 7-11 free.')
     if args.rgb and args.gpio and 12 in args.gpio:
         parser.error('GPIO 12 is reserved for the RGB matrix')
     if args.virtual_input and (args.demo or args.play_only or args.input is not None
@@ -179,12 +182,12 @@ def main():
         args.gui = not (args.headless or args.tui)
     headless_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
-    if headless_pads:
+    if headless_pads or args.button_matrix:
         args.bank = True
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (headless_pads or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (headless_pads or args.button_matrix or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -219,8 +222,8 @@ def main():
             return hardware.measure(sd,args)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.headless and not (headless_pads or args.gpio or args.midi or args.ble):
-        parser.error('Headless mode needs a numpad, --gpio, --midi or --ble')
+    if args.headless and not (headless_pads or args.button_matrix or args.gpio or args.midi or args.ble):
+        parser.error('Headless mode needs a numpad, --button-matrix, --gpio, --midi or --ble')
 
     if args.demo:
         from demo import kit
@@ -237,7 +240,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (headless_pads or args.gui or args.tui or args.autosave):
+            elif args.play_only or not (headless_pads or args.button_matrix or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -367,10 +370,16 @@ def main():
             if report:
                 report.poll()
             return virtual is None or virtual.active
+        if args.button_matrix:
+            from button_matrix import Buttons
+            try:
+                stack.enter_context(Buttons(sampler))
+            except (ImportError, OSError, ValueError) as exc:
+                parser.error(f'CrowPi2 buttons: {exc}. Check sampi-buttons-test or use --no-button-matrix.')
         if args.gpio:
             from gpiozero import Button
             rec, play = [stack.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
-            if args.bank and (headless_pads or args.tui):
+            if args.bank and (headless_pads or args.button_matrix or args.tui):
                 rec.when_pressed = lambda: sampler.record(sampler.control_slot, 'gpio')
                 rec.when_released = lambda: sampler.release('gpio')
             else:
@@ -379,7 +388,7 @@ def main():
             if args.bank:
                 gpio_key = ('gpio', 'play')
                 play.when_pressed = lambda: sampler.trigger(
-                    sampler.control_slot if headless_pads or args.tui else 0, key=gpio_key)
+                    sampler.control_slot if headless_pads or args.button_matrix or args.tui else 0, key=gpio_key)
                 play.when_released = lambda: sampler.release_gate(gpio_key)
             else:
                 play.when_pressed = lambda: sampler.play()

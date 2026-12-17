@@ -196,6 +196,8 @@ def profiles(win, values, choose):
     data = json.loads(path.read_text(encoding='utf8'))
     # Profiles exported before grid shortcuts retain their existing key behavior.
     shortcuts = preferences.SECTIONS['Grid shortcuts']
+    if isinstance(data, dict):
+        data.setdefault('button_matrix', False)
     if isinstance(data, dict) and set(data) == set(preferences.FIELDS) - set(shortcuts):
         data.update({key: field.default for key, field in shortcuts.items()})
     if not isinstance(data, dict) or set(data) != set(preferences.FIELDS):

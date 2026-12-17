@@ -1,0 +1,78 @@
+from dataclasses import replace
+import json
+import unittest
+from unittest.mock import MagicMock, patch
+
+from bank import Bank
+import button_matrix as matrix
+
+
+class ButtonMatrix(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(128, 16)
+        self.b.lengths[:] = self.b.positions[:] = [100]*16
+        self.buttons = matrix.Buttons(self.b)
+
+    def send(self, value):
+        for _ in range(3):
+            self.buttons.update(value)
+
+    def test_idle_debounce_and_release(self):
+        self.b.pads[1] = replace(self.b.pads[1], mode='gate')
+        self.b.terminal_slot = 0
+        self.send(1)
+        self.assertEqual(self.b.positions[1], 100)
+        self.send(None)
+        self.buttons.update(2)
+        self.buttons.update(None)
+        self.send(1)
+        self.assertEqual(self.b.positions[2], 100)
+        self.assertEqual(self.b.positions[1], 0)
+        self.assertEqual(self.b.terminal_slot, 1)
+        self.b.render(bytearray(8), 1)
+        self.send(1)
+        self.assertEqual(self.b.positions[1], 4)
+        self.send(None)
+        self.assertEqual(self.b.positions[1], 100)
+
+    def test_loop_and_other_inputs(self):
+        self.b.pads[3] = replace(self.b.pads[3], mode='loop')
+        self.b.key_mode(True)
+        self.send(None)
+        self.send(3)
+        self.send(None)
+        self.assertTrue(self.b.looping[3])
+        self.assertEqual(self.b.chromatic, 3)
+        self.send(3)
+        self.assertFalse(self.b.looping[3])
+
+    def test_default_and_calibration(self):
+        decode = matrix.decoder()
+        self.assertIsNone(decode(1023))
+        self.assertEqual({decode(i-1) for i in matrix.LIMITS}, set(range(16)))
+        values = [i*60 for i in reversed(range(16))] + [1023]
+        with patch('builtins.input', return_value=''), patch('button_matrix.time.sleep'), \
+             patch('button_matrix.audio_settings.save') as save, patch('builtins.print'):
+            matrix.calibrate(MagicMock(side_effect=[v for v in values for _ in range(15)]))
+        decode = matrix.decoder(json.loads(save.call_args.args[1]))
+        self.assertEqual([decode(v) for v in values], list(range(16))+[None])
+        with self.assertRaises(ValueError):
+            matrix.decoder([1]*17)
+
+    def test_spi_and_lost_reader(self):
+        driver = MagicMock()
+        spi = driver.SpiDev.return_value
+        spi.xfer2.return_value = [0, 3, 255]
+        with patch.dict('sys.modules', spidev=driver), matrix.reader() as read:
+            self.assertEqual(read(), 1023)
+            spi.open.assert_called_once_with(0, 1)
+            spi.xfer2.assert_called_once_with([1, 192, 0])
+        spi.close.assert_called_once()
+        self.b.pads[0] = replace(self.b.pads[0], mode='gate')
+        self.send(None)
+        self.send(0)
+        self.buttons.read = MagicMock(side_effect=OSError('unplugged'))
+        self.buttons.decode = matrix.decoder()
+        with patch('builtins.print'):
+            self.buttons.poll()
+        self.assertEqual(self.b.positions[0], 100)

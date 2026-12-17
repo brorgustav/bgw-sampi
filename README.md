@@ -759,6 +759,44 @@ override profile detection. USB MIDI needs no change to the audio profile.
   These labels refer to the backlight pin. Check for readable characters,
   since a successful I²C write alone cannot confirm them.
 
+### CrowPi2 4×4 sample buttons
+
+From the Sampi folder on the Pi, close the sampler and run these commands.
+
+```bash
+bash setup-pi.sh --button-matrix
+sampi-buttons-test
+```
+
+Setup installs the SPI driver and enables SPI0. Reboot if the device
+`/dev/spidev0.1` is missing. Keep GPIO 7–11 free of record/play buttons.
+The RGB matrix and LCD have separate settings. Toggle **CrowPi2 4x4 buttons**
+under **sampi-config → Hardware & interface → Displays & GPIO** after setup.
+Use `sampi --no-button-matrix` to bypass the hardware for one session.
+
+Start with all buttons released. Check each pad in the tester. Press Ctrl+C
+to exit. If the order differs, run `sampi-buttons-test --calibrate`. Hold
+each requested button while pressing Enter on your keyboard. Work from
+left to right, bottom row first. The last reading uses no buttons. The
+calibration is saved in `~/.config/sampi/button-matrix.json`.
+
+```text
+13 14 15 16
+ 9 10 11 12
+ 5  6  7  8
+ 1  2  3  4
+```
+
+Run `sampi --demo` to try the pads or `sampi` to open your bank. A press
+selects and triggers a slot. Empty pads are selected for recording with R.
+Gate playback follows the button and loop playback toggles per press.
+The buttons work headless and alongside MIDI. Press one button at a time.
+Simultaneous presses can look like a different pad on this analog input.
+
+The [Elecrow pinout](https://github.com/Elecrow-RD/CrowPi2) identifies SPI0
+CE1 channel 4. The initial thresholds and order follow this
+[CrowPi2 example](https://github.com/muratkuzlu/2023_CrowPi2_Examples/blob/HEAD/Examples/button_matrix.py).
+
 ### CrowPi2 RGB matrix
 
 Close the sampler and any standalone LED test first. The onboard 8×8 matrix

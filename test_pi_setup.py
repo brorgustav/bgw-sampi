@@ -30,6 +30,13 @@ class Installer(unittest.TestCase):
     def commands(self):
         return [c.args for c in self.run.call_args_list]
 
+    def test_button_matrix(self):
+        self.launch('--button-matrix', '--drivers', 'selected', '--startup', 'headless', '--midi', 'off')
+        self.assertIn('python3-spidev', self.commands()[1])
+        self.assertTrue(preferences.read_all()['button_matrix'])
+        with self.assertRaises(ValueError):
+            self.launch('--gpio', '7,17')
+
     def test_headless_additional_bluetooth_pad(self):
         import controllers
         values = preferences.defaults()

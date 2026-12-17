@@ -32,6 +32,7 @@ FIELDS = {
     'startup': ('Startup mode', STARTUP),
     'tests': ('Installation checks', CHECKS),
     'drivers': ('Standard drivers', ('all', 'selected')),
+    'button_matrix': ('CrowPi2 4x4 buttons (enable SPI0)', None),
 }
 LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
 
@@ -50,7 +51,7 @@ def parse(argv):
     parser.add_argument('--drivers', choices=FIELDS['drivers'][1])
     for name in ('rgb', 'lcd'):
         parser.add_argument('--'+name, nargs='?', const='crowpi2', choices=('crowpi2','on','off'))
-    for name in ('virtual-input', 'calculator', 'exclusive-numpad'):
+    for name in ('virtual-input', 'calculator', 'exclusive-numpad', 'button-matrix'):
         parser.add_argument('--'+name, action=argparse.BooleanOptionalAction)
     parser.add_argument('--gpio', help='BCM record,play pair, e.g. 17,27 or off')
     parser.add_argument('--numpad', dest='keypad_device', help='USB input path, bt:ADDRESS or off')
@@ -86,7 +87,7 @@ def validate(p):
     preferences.validate(p)
     has_pad = p['calculator'] and (p['keypad_device'] or any(
         item['enabled'] for item in p['extra_pads']))
-    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or has_pad):
+    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or has_pad):
         raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
     if p['lcd'] and p['gpio'] and {2,3}.intersection(map(int, p['gpio'].split(','))):
         raise ValueError('LCD uses GPIO 2 and 3 for I2C. Choose other button pins.')
@@ -177,7 +178,7 @@ def bluetooth_required(p):
 
 def packages(p):
     apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils'.split()
-    for key, package in [('gpio', 'python3-gpiozero'), ('keypad_device', 'python3-evdev'),
+    for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
         if p['drivers'] == 'all' or p[key] or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
             apt.append(package)
@@ -212,6 +213,9 @@ def install(p, original):
         run('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service')
         if p['bluetooth'] in ('bridge', 'all') and not shutil.which('gatttool'):
             print('Missing gatttool. Native Bluetooth remains available.')
+    if p['button_matrix'] and not Path('/dev/spidev0.1').exists():
+        run('sudo', 'raspi-config', 'nonint', 'do_spi', '0')
+        print('If /dev/spidev0.1 is missing, reboot before starting Sampi.')
     if p['rgb']:
         run('bash', 'install-rgb.sh', '--packages-ready')
     run('sh', 'install-commands.sh')

@@ -89,6 +89,7 @@ SECTIONS = {
         'rgb_rotation': Field('RGB rotation', 0, (0, 90, 180, 270)),
         'rgb_zigzag': Field('RGB zigzag wiring', False),
         'lcd': Field('CrowPi2 LCD', False),
+        'button_matrix': Field('CrowPi2 4x4 buttons', False),
         'gpio': Field('BCM record,play pins', ''),
     },
     'Performance': {
@@ -180,6 +181,8 @@ def validate(values):
         if not re.fullmatch(r'\d{1,2},\s*\d{1,2}', values['gpio']):
             raise ValueError('Enter two free BCM pins separated by a comma')
         pins = list(map(int, values['gpio'].split(',')))
+        if values['button_matrix'] and set(pins).intersection(range(7, 12)):
+            raise ValueError('CrowPi2 buttons use SPI0. Keep GPIO 7-11 free.')
         if values['rgb'] and 12 in pins:
             raise ValueError('GPIO 12 is reserved for the RGB matrix')
         if max(pins) > 27 or pins[0] == pins[1]:
@@ -213,7 +216,7 @@ def apply(args):
         for k in ('play_only', 'autosave', 'gpio'):
             v[k] = FIELDS[k].default
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
-              'cc_mode', 'normalize', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
+              'button_matrix', 'cc_mode', 'normalize', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
     if args.rgb is None:
