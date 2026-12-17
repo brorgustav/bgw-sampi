@@ -184,19 +184,37 @@ class LCD:
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.refresh,daemon=True)
 
+    def lines(self, now):
+        import trim_display
+        b = self.bank
+        wave = trim_display.snapshot(b, now)
+        if wave is not None:
+            return trim_display.lcd_lines(wave)
+        with b.lock:
+            i = b.target if b.recording else b.selected
+            state = ('ARM' if b.armed else 'REC' if b.recording else 'LOOP' if b.looping[i]
+                     else 'PLAY' if b.positions[i] < b.lengths[i] else 'STOP')
+            duration = b.lengths[i]/b.sample_rate
+        return f'Sampi {i+1:02} {state}', f'{duration:.1f}s Vol {self.gain.level}%'
+
     def refresh(self):
-        previous = None
+        # CGRAM slots 1..7 hold bottom-aligned waveform bars.
+        for height in range(1, 8):
+            self.screen.create_char(height, (0,)*(8-height) + (31,)*height)
+        previous = (None, None)
         while not self.done.wait(1 / self.bank.lcd_fps):
-            b = self.bank
-            with b.lock:
-                i = b.target if b.recording else b.selected
-            state = 'ARM' if b.armed else 'REC' if b.recording else 'LOOP' if b.looping[i] else 'PLAY' if b.positions[i]<b.lengths[i] else 'STOP'
-            lines = (f'Sampi {i+1:02} {state}', f'{b.lengths[i]/b.sample_rate:.1f}s Vol {self.gain.level}%')
-            if lines != previous:
-                for row,line in enumerate(lines):
-                    self.screen.cursor_pos = (row,0)
-                    self.screen.write_string(line[:16].ljust(16))
-                previous = lines
+            lines = self.lines(time.monotonic())
+            for row, line in enumerate(lines):
+                if line == previous[row]:
+                    continue
+                self.screen.cursor_pos = (row, 0)
+                text = line[:16].ljust(16)
+                if any(ord(ch) < 8 for ch in text):
+                    for ch in text:
+                        self.screen.write(ord(ch))
+                else:
+                    self.screen.write_string(text)
+            previous = lines
 
     def __enter__(self):
         self.thread.start()

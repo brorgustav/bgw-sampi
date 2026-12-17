@@ -22,7 +22,7 @@ def validate(profiles):
                 or len(profile['alias']) > 32 or not profile['alias'].isprintable()):
             raise ValueError('Invalid MIDI device profile')
         if profile['mapping'] is not None:
-            midi_settings.validate(profile['mapping'])
+            midi_settings.upgrade(profile['mapping'])
 
 
 def monitor(win, port):

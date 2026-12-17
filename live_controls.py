@@ -74,10 +74,17 @@ TRIM = {
     'trim_start': Control('Clip start', 17, 0, 127),
     'trim_end': Control('Clip end', 18, 0, 127),
 }
-CONTROLS = {**SESSION, **SLOTS, **TRIM}
+FINE = {
+    'fine_start': Control('Nudge start', 22, 0, 127, ' fr'),
+    'fine_end': Control('Nudge end', 23, 0, 127, ' fr'),
+}
+CONTROLS = {**SESSION, **SLOTS, **TRIM, **FINE}
 
 
 def read(bank, key):
+    if key in FINE:
+        i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
+        return bank.bounds(i)[int(key == 'fine_end')]
     if key in TRIM:
         i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
         offset = int(key == 'trim_end')
@@ -124,10 +131,24 @@ def amplitude(db):
 
 def apply(bank, key, value):
     """Caller holds bank.lock. Return a short reason when a change is blocked."""
-    if key in TRIM:
+    if key in TRIM or key in FINE:
+        import time
         i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
-        frame = round(value * (bank.lengths[i]-1) / 127) + int(key == 'trim_end')
-        return bank.trim(i, key, frame)
+        edge = int(key.endswith('_end'))
+        if key in FINE:
+            # Relative two's complement encoders: 1 forward, 127 backward.
+            if value in (0, 64):
+                return ''
+            frame = bank.bounds(i)[edge] + (value if value < 64 else value-128)
+        else:
+            frame = round(value * (bank.lengths[i]-1) / 127) + edge
+        error = bank.trim(i, ('trim_start', 'trim_end')[edge], frame)
+        if not error:
+            bank.trim_edge = edge
+            bank.trim_flash = (i, time.monotonic()+3, key in FINE)
+            if bank.follow_trim:
+                bank.terminal_slot = i
+        return error
     if key in SLOTS:
         return apply_slot(bank, key, value)
     if key == 'tempo':

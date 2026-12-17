@@ -13,6 +13,9 @@ def snap(audio, frame, low, high, radius=256):
     return int(crossings[np.argmin(abs(crossings-frame))]) if crossings.size else frame
 
 
+WIDTH = 52
+
+
 class Editor:
     def __init__(self):
         self.zoom = 1
@@ -26,7 +29,10 @@ class Editor:
         b = c.bank
         i = c.selected if self.locked is None else self.locked
         if key in ('+', '=', '-'):
-            self.zoom = min(256, self.zoom*2) if key != '-' else max(1, self.zoom//2)
+            # Keep zoom steps reversible, down to one source frame per column.
+            maximum = 1 << ((max(1, b.lengths[i])-1)//WIDTH).bit_length()
+            self.zoom = min(maximum, self.zoom*2) if key != '-' else max(1, self.zoom//2)
+            b.trim_zoom = self.zoom
         elif key == 'a':
             self.scroll = not self.scroll
         elif key == 'n':
@@ -78,7 +84,7 @@ class Editor:
             b.trim(i, ('trim_start','trim_end')[edge], frame)
 
     def draw(self, line, c):
-        b, width = c.bank, 52
+        b, width = c.bank, WIDTH
         if self.help:
             for y, text in enumerate((
                     'Clip editor / H to return',
@@ -88,6 +94,7 @@ class Editor:
                     'Edge and full previews stop the slot loop.',
                     'L loop    B pin/unpin loop to current markers',
                     'U undo trim    Backspace reset    T lock this clip',
+                    f"Fine CC {b.mapping['fine_start']}/{b.mapping['fine_end']} start/end   1 forward   127 back",
                     'E sample settings    S stop    Z or Esc back')):
                 line(y, 0, text)
             return
@@ -106,7 +113,7 @@ class Editor:
                 pos = next((start+int(v[1]) for v in b.voices.values() if v[0] == i), n)
             source = b.last_source.removeprefix('port:').split('/')[-1]
             if n:
-                span = min(n, max(1, n//self.zoom))
+                span = min(n, max(width, n//self.zoom))
                 center = pos if self.scroll and pos < n else (start,end-1)[c.trim_edge]
                 first = min(n-span, max(0, center-span//2))
                 count = min(span, width*128)

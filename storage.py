@@ -131,6 +131,7 @@ def _load(bank, rate, path, switching=False):
         bank.pending_take = [None]*16
         for history in bank.trim_history:
             history.clear()
+        bank.wave_cache = bank.trim_flash = None
         bank.audio = audio
         bank.sample_rate = rate
         bank.pads, bank.bus = pads, Bus(fx, rate)

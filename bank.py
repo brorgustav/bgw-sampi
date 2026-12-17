@@ -56,6 +56,10 @@ class Bank:
         self.save_error = ""
         self.selected = 0
         self.trim_lock = None
+        self.trim_edge = 0
+        self.trim_zoom = 1
+        self.trim_flash = None
+        self.wave_cache = None
         self.follow_trim = False
         self.last_source = ''
         self.auditions = [None]*16

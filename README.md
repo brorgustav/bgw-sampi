@@ -253,10 +253,29 @@ playback leaves the grid selection alone.
 - **Left / Right** moves by 1% of the clip. **, / .** moves one frame.
 - **CC16** selects a slot. **CC17** moves the start and **CC18** moves the end.
   The markers stay at least one frame apart. Use **M** to change assignments.
+- **CC22** nudges the start and **CC23** nudges the end. Use relative
+  two's complement encoders. Send **1** to advance one frame or **127** to
+  go back one frame. Values 1–63 move forward, 65–127 move back by 128 minus
+  the value, and 0 and 64 do nothing. At 48 kHz one frame is about 21 µs.
+  Keep ordinary absolute knobs on CC17 and CC18.
 - **Backspace** restores the whole clip. **0** also resets it outside calculator
   mode. In calculator mode digit keys keep their pad mappings, including page
   switching. **Z** or **Esc** returns to the grid. **K** there
   saves the full recording and markers. WAV export includes only the audible region.
+
+**CrowPi2 waveform** — With the RGB matrix or LCD enabled, open **Z** to keep
+the waveform visible. Use **+** and **-** to zoom around the selected edge.
+The terminal can zoom down to one frame per column for long clips. Outside
+the editor, a MIDI trim adjustment shows the waveform for three seconds.
+A fine adjustment shows up to 1,024 frames around the edge. Recording and
+arming take priority, then the usual display returns.
+
+- On the matrix, cyan bars show the kept audio and dim bars show the rest.
+  Green at the top marks the start, red at the bottom marks the end, and
+  white marks the active edge. Markers outside the zoomed view are hidden.
+- The LCD shows the slot, **STA** or **END**, and the exact frame number.
+  Its second line shows 16 waveform bars. Brackets mark the boundaries
+  and a vertical line means both edges share one column.
 
 Moving a marker past the playhead restarts playback at the new start.
 Replaying a synchronized loop with **P** in the trim view plays the clip once

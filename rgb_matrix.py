@@ -1,6 +1,7 @@
 """User-side CrowPi2 matrix. Only the display thread waits for hardware."""
 import math
 import pad_layout
+import trim_display
 import socket
 import sys
 import threading
@@ -31,7 +32,26 @@ def packet(pixels, order, brightness):
     return frame
 
 
+def waveform(wave):
+    pixels = [BLACK]*64
+    for x in range(8):
+        height = min(6, max(wave.peaks[x*2:x*2+2]))
+        color = CYAN if x*2 <= wave.end and x*2+1 >= wave.start else 0x101028
+        for y in range(7-height, 7):
+            pixels[y*8+x] = color
+    for edge, col, row, color in ((0, wave.start, 0, GREEN), (1, wave.end, 7, RED)):
+        if 0 <= col < 16:
+            x = col//2
+            pixels[row*8+x] = color
+            if edge == wave.edge:
+                pixels[(1 if edge == 0 else 6)*8+x] = 0xffffff
+    return pixels
+
+
 def draw(bank, now):
+    wave = trim_display.snapshot(bank, now)
+    if wave is not None:
+        return waveform(wave), bank.rgb_brightness
     with bank.lock:
         selected = getattr(bank, 'terminal_slot', bank.control_slot)
         calc = getattr(bank, "calculator_mode", False)

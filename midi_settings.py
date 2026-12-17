@@ -23,6 +23,10 @@ def validate(mapping):
 
 def load():
     mapping = json.loads(settings.read('midi.json', json.dumps(DEFAULTS)))
+    return upgrade(mapping)
+
+
+def upgrade(mapping):
     if isinstance(mapping, dict) and BASE.keys() <= mapping.keys() <= DEFAULTS.keys():
         # Keep custom pedals and reserve the other controls' defaults.
         used = [mapping[k] for k in CC_KEYS if k in mapping]

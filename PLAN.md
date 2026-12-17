@@ -118,6 +118,8 @@ baseline comparison and hardware stress session are still open.
 
 - [ ] **C1 · Capture.** Show input level, clipping, threshold, armed state and remaining time. Provide headphone and direct monitoring with a safe default level. Add count-in and optional silence stop.
 - [ ] **C2 · Edit.** Show waveform and cursor, zoom, adjust both trim markers by frame, audition, snap to zero crossings and reset. Keep the original until the player explicitly commits a destructive operation.
+  - [x] Add frame nudges on CC22/23, deeper terminal zoom and trim waveforms for the RGB matrix and 16×2 LCD. Covered by local software tests.
+  - [ ] Check the marker colors and LCD glyphs on the CrowPi2 while playing and recording. Measure callback timing with both displays active.
 - [ ] **C3 · Shape and organize.** Add loop crossfades, pitch and fine tuning, normalize, reverse, name, copy, move, delete, preview before replacement and multi-level undo/redo.
 - [ ] **C4 · Create new material.** Add manual slices, transient detection, internal resampling and overdubs. Keep feedback paths controlled and prevent accidental overwrites.
 

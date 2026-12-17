@@ -62,7 +62,6 @@ class Controls:
         self.deferred_save = False
         self.virtual = None
         self.clip = clip_editor.Editor()
-        self.trim_edge = 0
         self.live_row = 0
         self.slot_page = False
         self.monitor = False
@@ -79,11 +78,22 @@ class Controls:
         self.until = 0
 
     @property
+    def trim_edge(self):
+        return self.bank.trim_edge
+
+    @trim_edge.setter
+    def trim_edge(self, value):
+        self.bank.trim_edge = value
+
+    @property
     def mode(self):
         return self._mode
 
     @mode.setter
     def mode(self, value):
+        if value == 'trim' or getattr(self, '_mode', '') == 'trim':
+            self.bank.trim_flash = None
+            self.bank.trim_zoom = self.clip.zoom
         self._mode = value
         if value != 'trim':
             self.bank.trim_lock = self.clip.locked = None
