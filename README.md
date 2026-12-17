@@ -1003,10 +1003,12 @@ In the root of your **development** checkout, run `./sampi-commit --install`.
 This links the command into `~/.local/bin`. With that directory on your PATH,
 run these commands from any folder.
 
-- `sampi-commit` shows Git status and asks for a message and confirmation.
+- `sampi-commit` reviews changes, commits after confirmation and then asks
+  before pushing development to origin. It also offers to push existing
+  commits when the working tree is clean.
 - `sampi-commit "Adjust trim controls"` supplies the message up front.
-- `sampi-commit --push` also asks before pushing development to origin.
-  This works when your changes are already committed.
+- `sampi-commit --no-push` keeps the commit local and skips the push prompt.
+  The older `--push` flag still works.
 
 If files are staged, only those staged changes are committed. Otherwise,
 review the full list carefully. Confirming includes all changes and new

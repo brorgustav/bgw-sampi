@@ -26,12 +26,15 @@ case "${1:-}" in
         echo "Installed $dest"
         exit 0 ;;
     -h|--help)
-        echo 'Usage: sampi-commit [--push] ["Commit message"]'
-        echo 'Commit staged files, or all changes if none are staged. --push also publishes development.'
+        echo 'Usage: sampi-commit [--no-push] ["Commit message"]'
+        echo 'Commit staged files, or all changes if none are staged. Confirm a push by default. Use --no-push for local commits.'
         exit 0 ;;
 esac
-push=no
-if [[ ${1:-} == --push ]]; then push=yes; shift; fi
+push=yes
+case "${1:-}" in
+    --no-push) push=no; shift ;;
+    --push) shift ;; # Existing callers
+esac
 if [[ $# -gt 1 || ${1:-} == -* ]]; then echo "See sampi-commit --help" >&2; exit 2; fi
 for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
     if [[ -e $(git rev-parse --git-path "$state") ]]; then
