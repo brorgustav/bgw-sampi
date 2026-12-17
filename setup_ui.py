@@ -194,6 +194,10 @@ def profiles(win, values, choose):
     if not path.is_file() or path.stat().st_size > 1024*1024:
         return 'Choose a settings file under 1 MiB.'
     data = json.loads(path.read_text(encoding='utf8'))
+    # Profiles exported before grid shortcuts retain their existing key behavior.
+    shortcuts = preferences.SECTIONS['Grid shortcuts']
+    if isinstance(data, dict) and set(data) == set(preferences.FIELDS) - set(shortcuts):
+        data.update({key: field.default for key, field in shortcuts.items()})
     if not isinstance(data, dict) or set(data) != set(preferences.FIELDS):
         return 'Profile fields do not match this build.'
     preferences.validate(data)

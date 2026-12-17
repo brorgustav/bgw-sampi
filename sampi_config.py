@@ -100,7 +100,7 @@ GUIDE = {
 
 GROUPS = {
     'Controllers': ['Controllers', 'Calculator controls', 'Numpad navigation',
-                    'Connect Bluetooth numpad', 'Controllers and Bluetooth', 'MIDI assignments'],
+                    'Connect Bluetooth numpad', 'Controllers and Bluetooth', 'MIDI assignments', 'Grid shortcuts'],
     'Pi hardware': ['Pi hardware', 'Interface', 'Performance'],
     'Tools and startup': ['Startup mode', 'Tools and startup', 'Restart headless Sampi',
                           'Configuration profiles'],
@@ -280,6 +280,8 @@ def edit(win, section, values, focus=None, original=None, running=False):
             mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if section == 'Calculator controls' and not running else ''
+        if section == 'Grid shortcuts':
+            hint = 'Extra grid keys. Calculator mode keeps its numpad layout. D restores this key.'
         if section == 'MIDI assignments':
             extra = '  L learn'
             hint = 'L learns from a connected MIDI device. Enter edits the number.'

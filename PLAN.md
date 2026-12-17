@@ -94,12 +94,13 @@ baseline comparison and hardware stress session are still open.
 
 ### B — Hardware and controls
 
-**TUI shortcuts to plan alongside B1**
+**TUI shortcuts alongside B1**
 
-- [ ] Make H show shortcuts for the active screen, including calculator mode. Add a searchable action list with the current bindings.
-- [ ] Offer direct pad mute, solo, playback mode and duplicate actions. Show the destination and confirm before replacing audio.
-- [ ] Add direct selection for pads 13–16 alongside F1–F12. Keep number keys available to calculator mode.
-- [ ] Let users remap terminal keys, detect conflicts within each screen and restore defaults. Keep Esc available for stopping playback on the performance screen.
+- [x] Make H show shortcuts for the active screen, including calculator mode. Add a searchable action list with the current bindings.
+- [x] Offer direct pad mute, solo, playback mode and duplicate actions. Show the destination and confirm before replacing audio.
+- [x] Add direct selection for pads 13–16 alongside F1–F12. Keep number keys available to calculator mode.
+- [x] Remap digit shortcuts with one assignment per key and a separate calculator layout. Restore individual or section defaults.
+- [ ] Extend remapping to letter shortcuts and detect conflicts within each screen. Keep Esc available for stopping playback on the performance screen.
 
 
 **Goal** — operate the instrument without opening a terminal.

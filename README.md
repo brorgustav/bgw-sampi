@@ -246,7 +246,7 @@ Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
 Press **P** to replay from the start marker or **L** to loop. **S** stops the slot.
 The waveform stays open when you retrigger a pad. Play a different sample
 from MIDI or a numpad to edit that clip immediately. Each slot keeps its own
-markers. **F1–F12** selects a slot silently. Outside the trim view, MIDI
+markers. **F1–F16** selects a slot silently. Outside the trim view, MIDI
 playback leaves the grid selection alone.
 
 - **Up / Down** selects the start or end marker. The highlighted waveform is the audible region.
@@ -369,9 +369,24 @@ test. Larger buffers can reduce dropouts at the cost of more latency.
 
 ### Function keys and calculator mode
 
-In the sampler grid, **F1–F12** select slots 1–12 without playing them.
-Use the arrows for all 16 slots. If your laptop or terminal intercepts
-an F-key, try holding **Fn** or change the terminal shortcut.
+**F1–F16** select pads silently when your terminal sends those keys. The
+arrows reach every pad. Press **?** on the grid to search actions by name.
+Use Up/Down and Enter to run a match, or Esc to close. Press **H** for help
+on the grid, in the trim editor, in live settings or in the warning monitor.
+
+| Grid key | Default action |
+|---|---|
+| 1–4 | Select pads 13–16 |
+| 5 / 6 | Toggle mute / solo on the highlighted pad |
+| 7 | Cycle one-shot, gate and loop. This stops playback on that pad. |
+| 8 | Duplicate to the next empty pad. Enter confirms, Esc cancels and U undoes. |
+| 9 | Toggle the larger performance grid |
+| 0 | Open the slot mixer |
+
+Reassign the ten digit keys in **sampi-config → Controllers & MIDI → Grid
+shortcuts**. Press **D** to restore one key or **R** to reset the section.
+Save and relaunch. Calculator mode keeps its own number keys. Use **?**
+there to access the same actions. Esc on the performance grid stops all audio.
 
 Try the numpad with built-in sounds before recording.
 
@@ -423,7 +438,7 @@ Recording replaces the selected take. Test your layout in demo mode first.
    the selection silently. All 16 slots are available. Choose **Disabled**
    to ignore a key or press **D** on the key row to restore its default.
 4. Press **S** to save, exit settings and launch `sampi`. Press **H** to
-   check the layout. MIDI assignments and F1–F12 are independent.
+   check the layout. MIDI assignments and F1–F16 are independent.
 
 Example: map **1** to **Select slot 1**, **Enter** to **Play selected**,
 **0** to **Record / finish** and **Decimal** to **Stop all**. Keep an

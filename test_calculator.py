@@ -36,7 +36,8 @@ class Calculator(unittest.TestCase):
     def test_pages(self):
         press = self.controls.press
         press('4')
-        self.assertEqual(self.controls.selected, 0)
+        self.assertEqual(self.controls.selected, 15)
+        press(curses.KEY_F1)
         press('j')
         for n in range(9):
             press(str(n+1))

@@ -1,0 +1,88 @@
+import curses
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock
+
+from bank import Bank
+import preferences
+from terminal_ui import Controls, draw
+
+
+class Shortcuts(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(64, 16)
+        self.c = Controls(self.b, SimpleNamespace(level=50))
+        self.b.lengths[0] = self.b.positions[0] = 8
+        self.b.audio[0, :8] = 123
+
+    def keys(self, keys):
+        for key in keys:
+            self.c.press(key)
+
+    def test_select_and_remap(self):
+        for k in range(16):
+            self.c.press(curses.KEY_F1+k)
+            self.assertEqual(self.c.selected, k)
+        for k in range(1, 5):
+            self.c.press(str(k))
+            self.assertEqual(self.c.selected, k+11)
+        values = preferences.defaults()
+        values['grid_1'] = 'Mute'
+        preferences.validate(values)
+        self.c.shortcuts['1'] = values['grid_1']
+        self.keys('1')
+        self.assertEqual(self.b.mute, {15})
+        self.keys('j1')
+        self.assertEqual(self.c.selected, 9)
+        self.assertEqual(self.b.mute, {15})
+
+    def test_switches(self):
+        self.keys('567')
+        self.assertEqual(self.b.mute, {0})
+        self.assertEqual(self.b.solo, {0})
+        self.assertEqual(self.b.pads[0].mode, 'gate')
+        self.keys('5677')
+        self.assertFalse(self.b.mute or self.b.solo)
+        self.assertEqual(self.b.pads[0].mode, 'one-shot')
+
+    def test_duplicate_and_undo(self):
+        self.b.lengths[1] = self.b.positions[1] = 4
+        self.keys('8\x1b')
+        self.assertEqual(self.b.lengths[2], 0)
+        self.keys('8\n')
+        self.assertEqual(self.c.selected, 2)
+        self.assertEqual(self.b.audio[2,0], 123)
+        self.assertEqual(self.b.lengths[1], 4)
+        self.keys('u')
+        self.assertEqual(self.b.lengths[2], 0)
+        self.keys('8')
+        self.assertNotEqual(self.c.mode, 'duplicate')
+
+    def test_bank_changed_during_confirmation(self):
+        self.keys('8')
+        self.b.change_level(0, -5)
+        self.keys('\r')
+        self.assertFalse(self.b.lengths[1])
+
+    def test_search_and_mixer_help(self):
+        self.keys('?muTe\r')
+        self.assertEqual(self.b.mute, {0})
+        self.keys('0h')
+        self.assertTrue(self.c.context_help)
+        self.keys('h')
+        self.assertFalse(self.c.context_help)
+        self.assertEqual(self.c.mode, 'live')
+        self.keys('vw?')
+        self.assertTrue(self.c.context_help)
+
+    def test_large_grid(self):
+        self.keys('9')
+        win = MagicMock()
+        win.getmaxyx.return_value = (32, 100)
+        draw(win, self.c, 48000, (0,0), '', False)
+        lines = [call.args for call in win.addnstr.call_args_list]
+        self.assertEqual(sum('EMPTY' in row[2] for row in lines), 15)
+        self.assertTrue(any(row[0] == 22 and '[01]' in row[2] for row in lines))
+        self.assertIn('Q quit', lines[-1][2])
+        self.keys('9')
+        self.assertEqual(self.c.view, 'auto')

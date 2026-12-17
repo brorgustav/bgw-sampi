@@ -8,6 +8,7 @@ import audio_settings as settings
 import midi_settings
 from copy import deepcopy
 import calculator
+import grid_keys
 import controllers
 import pad_navigation as nav
 from rgb_matrix import MODES
@@ -97,6 +98,10 @@ SECTIONS = {
         'rgb_fps': number('Matrix FPS', 20, 2, 30),
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
+}
+SECTIONS['Grid shortcuts'] = {
+    'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS)
+    for key, action in grid_keys.DEFAULTS.items()
 }
 SECTIONS['Interface'] = {
     'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
@@ -234,6 +239,7 @@ def apply(args):
     args.device_maps = v['device_maps']
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
+    args.interface['shortcuts'] = {key:v['grid_'+key] for key in grid_keys.DEFAULTS}
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:
         args.gpio = list(map(int, v['gpio'].split(',')))

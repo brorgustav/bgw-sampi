@@ -6,6 +6,7 @@ import time
 from audio_settings import adjust
 import storage
 import interface
+import grid_keys
 import clip_editor
 import calculator
 import pad_layout
@@ -16,7 +17,7 @@ ARROWS = {curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0),
           curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1)}
 
 
-FUNCTIONS = {curses.KEY_F1 + i: i for i in range(12)}
+FUNCTIONS = {curses.KEY_F1 + i: i for i in range(16)}
 PAD_CODES = {curses.KEY_ENTER: 'Enter', curses.KEY_A1: '7', curses.KEY_A3: '9',
              curses.KEY_B2: '5', curses.KEY_C1: '1', curses.KEY_C3: '3'}
 # Some terminals send application-keypad SS3 sequences instead of digits.
@@ -55,6 +56,8 @@ class Controls:
         self.menu = interface.Menu()
         self.colors = {}
         self.view = 'auto'
+        self.shortcuts = grid_keys.DEFAULTS.copy()
+        self.context_help = False
         self.show_notes = False
         self.connections = self.take = self.adjustment = None
         self.device_rows = []
@@ -161,6 +164,20 @@ class Controls:
     def press(self, key, *, physical=True):
         if self.menu.open:
             return self.menu.press(self, chr(10) if key == 'Enter' else key)
+        if self.mode == 'duplicate':
+            return grid_keys.confirm_copy(self, key)
+        if self.mode == 'search':
+            return grid_keys.search(self, key)
+        if self.context_help:
+            self.context_help = False
+            if key in ('h', 'H', '?', chr(27)):
+                return
+        if key in ('h','H','?') and (self.mode == 'live' or self.monitor):
+            self.context_help = True
+            return
+        if key == '?' and self.mode in ('', 'help'):
+            self.mode, self.query, self.result = 'search', '', 0
+            return
         returning = (key in (chr(27), 'q', 'Q') or
                      (self.mode == 'help' and key in ('h', 'H')) or
                      (self.mode == 'live' and key in ('v', 'V')) or
@@ -251,6 +268,8 @@ class Controls:
             mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
             if mapped in self.keymap:
                 return self.pad(mapped)
+        if not self.calculator and key in self.shortcuts and not self.mode:
+            return grid_keys.run(self, self.shortcuts[key])
         return self.command(key)
 
     def command(self, key):
@@ -419,6 +438,26 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.menu.open:
         controls.menu.draw(win, controls, midi)
         return
+    if controls.mode == 'search':
+        grid_keys.draw_search(win, controls)
+        return
+    if controls.mode == 'duplicate':
+        from sampler_menu import screen
+        src, dest, _ = controls.copy_request
+        screen(win, 'Duplicate sample', [f'Pad {src+1:02} to empty pad {dest+1:02}'],
+               footer='Enter copy  Esc cancel')
+        return
+    if controls.context_help:
+        if controls.monitor:
+            hints = ['Audio warnings', 'Z reset counts   V save report', 'W return to grid']
+        else:
+            hints = ['Slot mixer' if controls.slot_page else 'Recording settings',
+                     'Up/down field   Left/right adjust', 'Tab switches pages   V returns',
+                     'Enter trim   Z clear mute/solo' if controls.slot_page else 'R record   P play   S stop']
+        for y, hint in enumerate(hints + ['H closes help']):
+            line(y, 0, hint)
+        win.refresh()
+        return
     if width < 25 or height < 8:
         line(0, 0, 'Need 25x8. Q quits.')
         win.refresh()
@@ -493,7 +532,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         return
     if controls.mode == 'help' and controls.calculator:
         line(0, 0, 'Calculator controls | H return | J disable', curses.A_BOLD)
-        line(1, 0, 'F1-F12 select a slot without playing')
+        line(1, 0, 'F1-F16 select silently | ? search all actions')
         pairs = list(controls.keymap.items())
         for y in range(8):
             for col in range(2):
@@ -505,7 +544,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         return
     if controls.mode == 'help':
         for y, text in enumerate((
-            'Sampi / H to return | F1-F12 select | J calculator',
+            'Sampi / H to return | F1-F16 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
             'V live settings | O route apps with --virtual-input',
             'W audio warnings | Z reset and V report in monitor',
@@ -516,14 +555,16 @@ def draw(win, controls, rate, glitches, midi, saving):
             'E sample editor | Y master effects | G bank menu',
             'A audio devices (next launch) | M MIDI mappings / learn',
             f'Gain {controls.bank.input_gain}%   Normalize {controls.bank.normalize}',
-            f'MIDI mappings: {controls.bank.mapping}')):
+            '? search all actions | F13-F16 select pads 13-16',
+            *(' | '.join(k+' '+controls.shortcuts[k] for k in group)
+              for group in ('123','456','789','0')))):
             line(y,0,text)
         win.refresh()
         return
     b = controls.bank
     project = getattr(b.project, 'stem', '') or title
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
-    if height >= 16 + len(LOGO):
+    if controls.view != 'performance' and height >= 16 + len(LOGO):
         left = (width - max(map(len, LOGO))) // 2
         for row, text in enumerate(LOGO):
             line(row, left, text, curses.A_BOLD)
@@ -557,12 +598,20 @@ def draw(win, controls, rate, glitches, midi, saving):
         pitch = f'CC pad {b.control_slot+1:02} ' + pitch
     line(3,0,f'Tab menu | H help | Z trim | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
     visible = pad_layout.page_slots(selected) if controls.calculator else range(16)
+    performing = controls.view == 'performance'
+    stride = 2
+    footer_y = 12
+    if performing:
+        rows = 3 if controls.calculator else 4
+        stride = (height-8)//rows
+        footer_y = height-4
+        cell = (width-1)//4
     if controls.calculator:
         cell = (width-1)//3
     for i in visible:
         state, size = pads[i]
         row, col = pad_layout.calculator_cell(i) if controls.calculator else pad_layout.cell(i)
-        y, x = 4+2*row, cell*col
+        y, x = 4+stride*row, cell*col
         attr = controls.colors.get(state, 0)
         if i == selected:
             attr |= curses.A_REVERSE
@@ -574,6 +623,18 @@ def draw(win, controls, rate, glitches, midi, saving):
             bars = max(1, cell-12)
             filled = round(bars*interface.progress(b, i))
             tail = '#'*filled + '.'*(bars-filled)
+        if performing:
+            details = [f'{mark} {state}', b.pads[i].name or f'{size/rate:.2f}s',
+                       f'{b.pads[i].mode} {b.levels[i]}%']
+            if i in b.mute or i in b.solo:
+                details[1] = ('MUTE ' if i in b.mute else 'SOLO ') + details[1]
+            if stride >= 4 and state in ('PLAY', 'LOOP'):
+                count = max(0, min(cell-1, round(interface.progress(b, i)*(cell-1))))
+                details.append('#'*count + '.'*(cell-1-count))
+            for offset in range(stride):
+                text = details[offset] if offset < len(details) else ''
+                line(y+offset, x, text[:cell-1].center(cell-1), attr)
+            continue
         line(y, x, f'{mark} {state:5} {tail}'[:cell-1], attr)
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         desc = b.pads[i].name or desc
@@ -597,20 +658,20 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = f'D again to delete slot {selected+1}. Esc cancels.'
     if controls.mode == 'quit':
         info = 'Unsaved audio - Q again discards it, K saves'
-    line(12, 0, info, curses.A_BOLD)
+    line(footer_y, 0, info, curses.A_BOLD)
     if controls.calculator:
         page = '1/2 (1-9)' if selected < 9 else '2/2 (10-16)'
         switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
-        if switch:
+        if switch and not performing:
             line(11, 0, f'{switch} switch page | Esc stop all')
-        line(13, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
+        line(footer_y+1, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
     else:
-        line(13, 0, 'Arrows/F1-F12 select | P play S stop L loop T sync J calc')
+        line(footer_y+1, 0, 'Arrows/F1-F16 | ? actions | P play S stop L loop J calc')
     if not controls.bank.readonly:
-        line(14, 0, 'R record/finish | K save | U undo | I raw | V live settings')
+        line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V live settings')
     current = getattr(b.project, 'stem', '')
     footer = 'Esc stop all | Q quit   ' + current
-    line(15, 0, footer if controls.calculator else '+/- volume | ' + footer)
+    line(footer_y+3, 0, footer if controls.calculator else '+/- volume | ' + footer)
     win.refresh()
 
 
@@ -725,6 +786,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     controls.virtual = virtual
     opts = interface_settings or {}
     controls.view = opts.get('view', 'auto')
+    controls.shortcuts.update(opts.get('shortcuts', {}))
     controls.show_notes = opts.get('show_notes', False)
     start = opts.get('startup_view', 'pads')
     controls.menu.open = start == 'menu'
