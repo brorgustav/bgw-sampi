@@ -40,6 +40,7 @@ LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
 def parse(argv):
     parser = argparse.ArgumentParser(prog='bash setup-pi.sh', description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--wizard', action='store_true', help='walk through hardware choices')
     mode.add_argument('--menu', action='store_true', help='show the hardware menu even with flags')
     mode.add_argument('--non-interactive', action='store_true', help='reuse saved settings')
     parser.add_argument('--plan', action='store_true', help='print selections without installing')
@@ -102,7 +103,9 @@ def summary(p):
         if isinstance(value, bool):
             value = 'on' if value else 'off'
         print(f'{i:2}. {name:37} {value or "off"}')
-    print('Drivers: all includes LCD, GPIO, USB/Bluetooth keypad and app audio. Selected installs only enabled extras.')
+    print('Drivers: all includes LCD, SPI, GPIO, USB/Bluetooth keypad and app audio. Selected installs only enabled extras.')
+    if p['button_matrix']:
+        print('Button matrix enables SPI0. Test with sampi-buttons-test.')
     if p['rgb']:
         print('RGB installs a system service for GPIO 12. Close the standalone LED test.')
     if p['lcd'] and not Path('/dev/i2c-1').exists():
@@ -128,14 +131,47 @@ def pick(items, current):
     return items[int(answer)-1]
 
 
-def menu(p):
+STEPS = (
+    ('Audio', ('audio', 'virtual_input')),
+    ('MIDI and Bluetooth', ('route', 'bluetooth')),
+    ('CrowPi2 and GPIO', ('button_matrix', 'rgb', 'lcd', 'gpio')),
+    ('Numpad', ('calculator', 'keypad_device', 'exclusive_numpad')),
+    ('Startup and installation', ('startup', 'drivers', 'tests')),
+)
+
+HELP = {
+    'audio': 'Auto works for most systems. Choose HDMI for the CrowPi2 speakers.',
+    'virtual_input': 'Record audio from other apps instead of the microphone?',
+    'route': 'Default follows launch mode. All listens to every keyboard. Auto uses the first.',
+    'bluetooth': 'Native for BLE MIDI keyboards, bridge for legacy devices, peripheral to receive as a BLE device.',
+    'button_matrix': 'Use the 16 sample buttons? Enables SPI0 and reserves GPIO 7-11.',
+    'rgb': 'Show pad states, meters and waveforms? Installs the GPIO 12 service.',
+    'lcd': 'Use the 16x2 status display? Requires I2C bus 1.',
+    'gpio': 'External record and play buttons. Enter two BCM pins such as 17,27 or clear to disable.',
+    'calculator': 'Use a number pad for sampling and navigation?',
+    'keypad_device': 'Select a dedicated keypad or use terminal keys. Pair new Bluetooth devices later in sampi-config.',
+    'exclusive_numpad': 'Stop only this keypad from typing into other applications?',
+    'startup': 'Keep existing startup, boot to console, launch the TUI or run without a screen.',
+    'drivers': 'Selected installs drivers for your choices. All includes spare drivers for later.',
+    'tests': 'Quick checks imports. Full runs the complete test suite before setup finishes.',
+}
+
+
+def wizard(p, plan=False):
+    import curses
+    from install_dialog import run_dialog
+    return curses.wrapper(run_dialog, p, STEPS, FIELDS, HELP, validate, plan)
+
+
+def menu(p, plan=False):
     while True:
         summary(p)
         try:
-            answer = input('Number to change | I install | Q cancel: ').strip().lower()
+            action = 'P finish preview' if plan else 'I install'
+            answer = input(f'Number to change | {action} | Q cancel: ').strip().lower()
             if answer == 'q':
                 return False
-            if answer == 'i':
+            if answer == ('p' if plan else 'i'):
                 validate(p)
                 return True
             if not answer.isdecimal() or not 1 <= int(answer) <= len(FIELDS):
@@ -234,10 +270,11 @@ def main(argv):
     args = parse(argv)
     original = preferences.read_all()
     p = options(original, args)
-    if args.menu or (not argv and sys.stdin.isatty() and not os.getenv('SAMPI_UPDATE')):
-        if not menu(p):
+    guided = args.wizard or (not argv and sys.stdin.isatty() and not os.getenv('SAMPI_UPDATE'))
+    if guided or args.menu:
+        if not (wizard if guided else menu)(p, args.plan):
             raise SystemExit('Cancelled. No changes made.')
-    else:
+    if not args.menu:
         summary(p)
     validate(p)
     if not args.plan:

@@ -19,7 +19,7 @@ Play **16 pads** from a terminal, a MIDI controller or both. Each pad holds up t
 
 You need a Pi running Raspberry Pi OS, internet access, a USB microphone and headphones or speakers. The first test works without MIDI. For the standalone tutorial, connect a USB MIDI controller with a sustain pedal.
 
-> **CrowPi2 status** — The built-in button matrix is not supported yet. Audio routing and latency still need testing on the device.
+> **CrowPi2 status** — The built-in 4×4 buttons have an optional SPI driver and calibration tool. Physical verification is pending. Audio routing and latency still need testing on the device.
 
 ### 1. Start the Pi
 
@@ -59,30 +59,35 @@ cd ~/bgw-sampi
 bash setup-pi.sh
 ```
 
-Enter a number to change an option. Press **I** to install or **Q** to cancel.
-For a CrowPi2 with Bluetooth MIDI, choose **4 → native**, ensure **5** is on,
-then press **I**. Pair the controller afterwards with `sampi-ble`.
+The interactive installer opens a terminal dialog. Use **↑/↓** to select a
+row, **←/→** to change a choice and **Space** to toggle a checkbox.
+Press **Tab**, then **Enter** for Next. **Esc** goes back. **Q** cancels.
+Saved settings are preselected.
 
-| Number | What you can choose |
-|---|---|
-| 1–2 | Audio profile and recording from other apps |
-| 3–4 | MIDI input and Bluetooth support (off, native, bridge, peripheral or all) |
-| 5–7 | RGB matrix, I²C LCD and GPIO record/play buttons |
-| 8–10 | Calculator mode, USB keypad and exclusive keypad capture |
-| 11 | Keep current startup, normal console, terminal UI or headless service |
-| 12 | Quick import check (default) or full automated tests |
-| 13 | All standard drivers or only those needed for selected features |
+1. **Audio** — choose the output profile and microphone or app recording.
+2. **MIDI and Bluetooth** — choose inputs and Bluetooth support. For a BLE
+   keyboard, choose native and pair it after installation with `sampi-ble`.
+3. **CrowPi2 and GPIO** — select the 4×4 buttons, RGB matrix, LCD and
+   external record/play pins. For the LCD, enable I²C in `sudo raspi-config`.
+4. **Numpad** — enable calculator mode, choose a keypad and optionally
+   isolate its keys from other programs.
+5. **Startup and installation** — choose the boot mode, driver set and checks.
+   Choose **selected** to install only the drivers needed for your choices.
+6. **Review** — press Enter on a setting to revisit it. Press **Tab** to
+   highlight **Install**, then **Enter** to start. No packages or settings
+   change before you confirm. Disabling features leaves existing packages
+   and services in place.
 
-The installer downloads dependencies, prepares Python and lists audio devices.
-Keep the device list handy. Enable I²C in `sudo raspi-config` for the LCD.
-With selected drivers, rerun setup when adding hardware. Turning options off
-leaves installed packages and system services in place.
+Preview the dialog without installing or saving.
 
-`sampi-update` reuses saved choices and keeps the existing startup mode.
-Flags skip the menu unless you include `--menu`. Preview without installing
-or saving with `bash setup-pi.sh --menu --plan`. To install directly with
-RGB and native Bluetooth, run `bash setup-pi.sh --rgb --ble native --tests quick`.
-Use `sampi-config` for detailed settings.
+```bash
+bash setup-pi.sh --wizard --plan
+```
+
+For the original numbered list, use `bash setup-pi.sh --menu`.
+Explicit flags skip the dialog unless you add `--wizard`.
+For example, `bash setup-pi.sh --rgb --ble native --tests quick` installs
+directly. Updates reuse saved choices and keep the existing startup mode.
 
 If the installer cannot use an existing Python environment, it moves it to
 `.venv-backup-<timestamp>` and tries once with a fresh `.venv`. You can rerun
@@ -770,8 +775,10 @@ sampi-buttons-test
 
 Setup installs the SPI driver and enables SPI0. Reboot if the device
 `/dev/spidev0.1` is missing. Keep GPIO 7–11 free of record/play buttons.
-The RGB matrix and LCD have separate settings. Toggle **CrowPi2 4x4 buttons**
-under **sampi-config → Hardware & interface → Displays & GPIO** after setup.
+The RGB matrix and LCD have separate settings. You can also turn on **CrowPi2 4x4 buttons** in
+**sampi-config → Hardware & interface → Displays & GPIO**. Press **S**.
+If the SPI driver or interface is missing, choose **Install support and save**.
+This may ask for your sudo password. Reboot if the SPI device is still missing.
 Use `sampi --no-button-matrix` to bypass the hardware for one session.
 
 Start with all buttons released. Check each pad in the tester. Press Ctrl+C
@@ -803,7 +810,7 @@ Close the sampler and any standalone LED test first. The onboard 8×8 matrix
 uses BCM GPIO 12, PWM channel 0 and DMA 10. Use the same HDMI or USB audio
 setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 
-1. Enable option **5** in `bash setup-pi.sh` or open **System & startup → Tests, Bluetooth & maintenance → Install RGB matrix helper (sudo)** in `sampi-config`.
+1. Enable the RGB matrix on the **CrowPi2 and GPIO** page in `bash setup-pi.sh` or open **System & startup → Tests, Bluetooth & maintenance → Install RGB matrix helper (sudo)** in `sampi-config`.
    Alternatively run `bash install-rgb.sh` in the project directory as your
    regular Pi user. This one-time step installs the GPIO driver in a separate
    root-owned environment under `/opt/sampi-rgb` and enables a systemd socket.

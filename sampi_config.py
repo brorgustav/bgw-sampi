@@ -65,7 +65,7 @@ HINTS = {
     'rgb': 'Install RGB under System & startup / Tests first. Uses GPIO 12.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
-    'button_matrix': 'SPI0 CE1. Install with bash setup-pi.sh --button-matrix. Test with sampi-buttons-test.',
+    'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',
     'play_only': 'Requires a saved bank. Microphone stays closed.',
@@ -523,6 +523,43 @@ def controllers_menu(win, values):
             edit_pad(win, values, row - 3)
 
 
+def save_with_hardware(win, values, original):
+    """Check settings before making any system changes or writing preferences."""
+    problem = conflicts(values)
+    if problem:
+        raise ValueError(problem)
+    prefs.validate(values)
+    if values['button_matrix']:
+        import importlib.util
+        missing_driver = importlib.util.find_spec('spidev') is None
+        missing_spi = not Path('/dev/spidev0.1').exists()
+        tasks = []
+        if missing_driver:
+            tasks.append('install python3-spidev')
+        if missing_spi:
+            tasks.append('enable SPI0')
+        if tasks:
+            if choose(win, 'CrowPi2 button support', ['Keep editing', 'Install support and save'],
+                      message='Use sudo to ' + ' and '.join(tasks) + '? A reboot may be needed.') != 1:
+                return False
+            curses.def_prog_mode()
+            curses.endwin()
+            try:
+                if missing_driver:
+                    subprocess.run(['sudo', 'apt-get', 'update'], check=True)
+                    subprocess.run(['sudo', 'apt-get', 'install', '-y', 'python3-spidev'], check=True)
+                    subprocess.run([sys.executable, '-c', 'import spidev'], check=True)
+                if missing_spi:
+                    subprocess.run(['sudo', 'raspi-config', 'nonint', 'do_spi', '0'], check=True)
+            except (subprocess.CalledProcessError, OSError, KeyboardInterrupt) as exc:
+                raise ValueError(f'Button setup stopped. Settings not saved. {exc}') from exc
+            finally:
+                curses.reset_prog_mode()
+                win.clear()
+    prefs.save(values, original)
+    return True
+
+
 def menu(win, running=False, setup=False):
     win.keypad(True)
     try:
@@ -600,9 +637,9 @@ def menu(win, running=False, setup=False):
                 elif pending:
                     if choose(win, 'Apply pending settings before restarting?', ['Keep editing', 'Save and continue'],
                               message='You will confirm the service restart separately.') == 1:
-                        if conflicts(values):
-                            raise ValueError(conflicts(values))
-                        prefs.save(values, original)
+                        if not save_with_hardware(win, values, original):
+                            message = 'Setup cancelled. Changes are still pending.'
+                            continue
                         original = prefs.read_all()
                         values = original.copy()
                         message = setup_ui.restart(win, choose) or 'Settings saved.'
@@ -649,14 +686,16 @@ def menu(win, running=False, setup=False):
             values = original.copy()
         elif action == 'Save changes':
             try:
-                if conflicts(values):
-                    raise ValueError(conflicts(values))
-                prefs.save(values, original)
+                if not save_with_hardware(win, values, original):
+                    message = 'Setup cancelled. Changes are still pending.'
+                    continue
                 if exit_after_save:
                     return
                 original = prefs.read_all()
                 values = original.copy()
-                message = 'Saved. Relaunch Sampi to apply.'
+                message = ('Saved. Reboot the Pi to activate SPI before launching Sampi.'
+                           if values['button_matrix'] and not Path('/dev/spidev0.1').exists()
+                           else 'Saved. Relaunch Sampi to apply.')
             except (ValueError, OSError) as exc:
                 message = str(exc)
 
