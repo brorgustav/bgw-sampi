@@ -107,6 +107,8 @@ def main():
                         help='load a saved bank read-only without opening a microphone')
     midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI')
     midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
+    parser.add_argument('--audio-report', action='store_true',
+                        help='save audio statistics at 30 minutes or earlier on exit')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--calculator', action=argparse.BooleanOptionalAction,
                         help='enable mapped numpad controls in the terminal grid')
@@ -289,7 +291,7 @@ def main():
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
         stopping = False
-        if (args.autosave and args.headless) or args.virtual_input:
+        if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input:
             import signal
 
             def request_stop(signum, frame):
@@ -346,8 +348,20 @@ def main():
             mic = audio.start('input', sd.RawInputStream, device=args.input,
                 channels=args.in_channels, callback=capture, **options)
 
+        report = None
+        if args.tui or args.audio_report:
+            glitches.attach(sd, mic, output)
+            if virtual:
+                glitches.names[0] = virtual.virtual_name
+        if args.audio_report:
+            from warning_monitor import SessionReport
+            report = SessionReport(glitches)
+            stack.callback(report.close)
+
         def active():
             audio.poll()
+            if report:
+                report.poll()
             return virtual is None or virtual.active
         if args.gpio:
             from gpiozero import Button
@@ -383,9 +397,6 @@ def main():
         print('Ready. Reported input/output latency (ms)',
               round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1), flush=True)
         if args.tui:
-            glitches.attach(sd, mic, output)
-            if virtual:
-                glitches.names[0] = virtual.virtual_name
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,
                        name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad, exclusive=args.exclusive_numpad,

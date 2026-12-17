@@ -78,6 +78,11 @@ The earlier engine and performance prototypes passed local software tests in a t
 - [ ] **A4 · Recover audio.** Detect stalled callbacks, retry transient opens, identify reconnected devices safely, restore interrupted takes and preserve unsaved work. Report the affected side and recovery state.
 - [ ] **A5 · Tune the Pi.** Stress-test pads plus Key Mode while recording with both displays enabled. Choose conservative defaults from measured results. Keep overrides in service settings.
 
+**Measurement tooling** — Run `sampi --audio-report` on the Zero 2 W.
+Record the commit and attached hardware with each report. Local tests cover
+timing, recovery events and late callbacks from retired devices. The live
+baseline comparison and hardware stress session are still open.
+
 **Exit test** — run a 30-minute session on the Zero 2 W. Record warning counts and worst callback time. Verify repeatable starts, no unexplained dropouts, no lost previous take on mic removal and safe handling of a missing or ambiguous output.
 
 ### B — Hardware and controls

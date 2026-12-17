@@ -14,6 +14,8 @@ def stream():
     obj = MagicMock()
     obj.__enter__.return_value = obj
     obj.active = True
+    obj.latency = .005
+    obj.cpu_load = .2
     return obj
 
 
@@ -73,3 +75,38 @@ class Recovery(unittest.TestCase):
         with patch('audio_recovery.time.sleep'):
             self.audio.start('input', MagicMock(side_effect=[bad, good]))
         bad.close.assert_called_once()
+
+    def test_retired_callbacks_cannot_touch_bank(self):
+        for side in ('input', 'output'):
+            first, second = stream(), stream()
+            factory = MagicMock(side_effect=[first, second])
+            callback = MagicMock()
+            self.audio.start(side, factory, callback=callback)
+            stale = factory.call_args.kwargs['callback']
+            first.active = False
+            self.audio.poll()
+            self.audio.pending[side].result(2)
+            self.audio.poll()
+            data = bytearray([1]*32)
+            stale(data, 16, None, None)
+            callback.assert_not_called()
+            self.assertEqual(data, bytearray(32) if side == 'output' else bytearray([1]*32))
+            factory.call_args.kwargs['callback'](data, 16, None, None)
+            callback.assert_called_once()
+        self.assertEqual(self.monitor.losses, [1,1])
+        self.assertEqual(self.monitor.restored, [1,1])
+        self.assertIn('input lost inactive', '\n'.join(self.monitor.report()))
+
+    def test_callback_duration_uses_actual_frames(self):
+        factory = MagicMock(return_value=stream())
+        self.audio.start('input', factory, callback=lambda *args: None)
+        callback = factory.call_args.kwargs['callback']
+        with patch('audio_recovery.time.monotonic', side_effect=[1.,1.002,2.,2.004]):
+            callback(bytes(96), 48, None, None)
+            callback(bytes(512), 256, None, None)
+        stats = self.monitor.stats[0]
+        self.assertEqual(stats.callbacks, 2)
+        self.assertEqual(stats.over_budget, 1)
+        self.assertAlmostEqual(stats.longest, .004)
+        self.monitor.reset()
+        self.assertEqual(self.monitor.stats[0].callbacks, 0)

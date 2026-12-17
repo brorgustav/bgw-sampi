@@ -24,13 +24,31 @@ class AudioStreams:
         self.retry = {}
         self.failures = {}
         self.heartbeat = {}
+        self.generation = {}
         self.identities = {}
         self.input_changed = None
 
     def _open(self, side):
         factory, options = self.specs[side]
-        if side in self.heartbeat:
+        callback = options.get('callback')
+        if callback:
+            idx = int(side == 'output')
+            token = self.generation[side] = object()
             self.heartbeat[side] = time.monotonic()
+
+            def monitored(data, frames, timing, status):
+                if self.generation.get(side) is not token:
+                    if idx:
+                        data[:] = bytes(len(data))
+                    return
+                stats = self.monitor.stats[idx]
+                start = self.heartbeat[side] = time.monotonic()
+                try:
+                    return callback(data, frames, timing, status)
+                finally:
+                    stats.timed(time.monotonic()-start, frames, self.monitor.rate)
+
+            options = dict(options, callback=monitored)
         raw = factory(**options)
         try:
             return raw, raw.__enter__()
@@ -40,13 +58,6 @@ class AudioStreams:
             raise
 
     def start(self, side, factory, **options):
-        callback = options.get('callback')
-        if callback:
-            def monitored(*args):
-                self.heartbeat[side] = time.monotonic()
-                return callback(*args)
-            self.heartbeat[side] = time.monotonic()
-            options['callback'] = monitored
         self.specs[side] = factory, options
         for delay in (0, .25, .75, 1.5):
             if delay:
@@ -54,6 +65,8 @@ class AudioStreams:
             try:
                 pair = self._open(side)
             except (self.sd.PortAudioError, OSError) as exc:
+                self.generation.pop(side, None)
+                self.monitor.transition(int(side == 'output'), 'open failed', str(exc)[:160])
                 if not transient(exc) or delay == 1.5:
                     hint = ('Check the USB cable and close other audio apps.' if transient(exc)
                             else 'Check the selected device, sample rate and channel count.')
@@ -102,7 +115,9 @@ class AudioStreams:
                 del self.pending[side]
                 try:
                     pair = task.result()
-                except (self.sd.PortAudioError, OSError, ValueError):
+                except (self.sd.PortAudioError, OSError, ValueError) as exc:
+                    self.generation.pop(side, None)
+                    self.monitor.transition(idx, 'retry failed', str(exc)[:160])
                     count = self.failures.get(side, 0) + 1
                     self.failures[side] = count
                     self.retry[side] = now + min(8, 2 ** min(count-1, 3))
@@ -114,15 +129,20 @@ class AudioStreams:
                 if side == 'input' and self.input_changed:
                     self.input_changed(True)
                 self.failures[side] = 0
+                self.monitor.transition(idx, 'restored')
             old = self.streams.get(side)
             if old is not None:
                 try:
                     spec = self.specs[side][1]
                     limit = max(2., 6 * spec.get('blocksize', 0) / spec.get('samplerate', 48000))
-                    if old[1].active and now - self.heartbeat.get(side, now) < limit:
+                    active = old[1].active
+                    if active and now - self.heartbeat.get(side, now) < limit:
                         continue
-                except (self.sd.PortAudioError, OSError):
-                    pass
+                    reason = 'callback stalled' if active else 'inactive'
+                except (self.sd.PortAudioError, OSError) as exc:
+                    reason = str(exc)[:160]
+                self.generation.pop(side, None)
+                self.monitor.transition(idx, 'lost', reason)
                 del self.streams[side]
                 if side == 'input' and self.input_changed:
                     self.input_changed(False)

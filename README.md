@@ -296,6 +296,22 @@ To make this the default, open `sampi-config`, choose **Sound and devices → Re
 
 The installer includes the client tools in `pulseaudio-utils`. If `pactl info` fails, check that PipeWire with PulseAudio support or PulseAudio is running in your user session. A bare Pi OS Lite installation may lack that server. Apps using exclusive ALSA devices bypass the picker. If playback is busy, check `sampi --list` and use `--output` with a shared output device.
 
+### Run a reliability session
+
+Launch `sampi --audio-report` for the TUI or add `--audio-report` to your
+usual headless command. Play pads and Key Mode while recording and looping.
+Sampi writes a report to `~/Sampi/warnings-*.txt` on the first control-loop
+poll after 30 minutes, or on an earlier normal exit. Playback continues
+after the timed snapshot. Resetting the warning monitor before the snapshot
+also restarts the measurement period. **W** then **V** still exports manually.
+
+The report includes the board model, callback times, load, reported latency,
+device names and the last 32 recovery events. **Over budget** counts callbacks
+that took longer than their own frame duration. A slow callback indicates
+timing pressure. Use the PortAudio warning counts to check for actual
+reported overruns or underruns. Virtual app capture has no PortAudio input
+callback. Reports contain no samples or MIDI data.
+
 ### Monitor audio warnings
 
 Press **W** on the grid to open the live audio monitor. Press **W** again

@@ -13,11 +13,21 @@ class StreamStats:
     """One writer per stream. Replace the whole object when resetting."""
     def __init__(self):
         self.total = 0
+        self.callbacks = 0
+        self.longest = 0.
+        self.over_budget = 0
         self.counts = [0] * len(FLAGS)
         self.priming = 0
         self.unknown = 0
         self.events = deque(maxlen=32)
         self.seconds = deque(maxlen=11)
+
+    def timed(self, elapsed, frames, rate):
+        self.callbacks += 1
+        if elapsed > self.longest:
+            self.longest = elapsed
+        if frames and elapsed * rate > frames:
+            self.over_budget += 1
 
     def record(self, status, now):
         flags = tuple(i for i, key in enumerate(FLAGS) if getattr(status, key, False))
@@ -52,6 +62,9 @@ class WarningMonitor:
     def reset(self):
         self.start = time.monotonic()
         self.stats = (StreamStats(), StreamStats())
+        self.losses = [0, 0]
+        self.restored = [0, 0]
+        self.recovery = deque(maxlen=32)
         self.refresh = 0
         self.vitals = ""
         self.next_vitals = 0
@@ -73,6 +86,13 @@ class WarningMonitor:
 
     def record(self, direction, status):
         self.stats[direction].record(status, time.monotonic())
+
+    def transition(self, idx, state, detail=''):
+        if state == 'lost':
+            self.losses[idx] += 1
+        elif state == 'restored':
+            self.restored[idx] += 1
+        self.recovery.append((time.monotonic(), idx, state, detail))
 
     def sample_load(self, now):
         if now >= self.refresh:
@@ -105,6 +125,11 @@ class WarningMonitor:
             else:
                 lines.append(f'{label:<10} {stat.total:8} {stat.recent(now):6}   '
                              f'{self.loads[i]:5.0%} / {self.peaks[i]:4.0%}    {stream.latency*1000:6.1f} ms')
+        lines.extend([
+            f'Worst callback ms  In {a.longest*1000:.3f}  Out {b.longest*1000:.3f}',
+            f'Over budget In {a.over_budget}/{a.callbacks}  Out {b.over_budget}/{b.callbacks}',
+            f'Recovered/lost In {self.restored[0]}/{self.losses[0]}  Out {self.restored[1]}/{self.losses[1]}',
+        ])
         counts = [x+y for x, y in zip(a.counts, b.counts)]
         lines.extend([
             f'Input overflow {counts[0]}  |  underflow {counts[1]}',
@@ -125,11 +150,57 @@ class WarningMonitor:
             lines.append('No audio warnings since start or reset.')
         return lines
 
+    def report(self):
+        from hardware import model
+        lines = ['Sampi audio warnings', model(), *self.lines()]
+        if self.recovery:
+            lines.append('Stream recovery history (seconds since reset)')
+            for stamp, idx, state, detail in self.recovery:
+                side = ('input','output')[idx]
+                lines.append(f'{stamp-self.start:.2f}s {side} {state} {detail}'.rstrip())
+        return lines
+
     def export(self, folder=None):
-        folder = Path.home() / 'Sampi' if folder is None else Path(folder)
-        folder.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-        path = folder / f'warnings-{stamp}.txt'
-        with path.open('x', encoding='utf-8') as report:
-            print('Sampi audio warnings', *self.lines(), sep='\n', file=report)
-        return path
+        return write_report(self.report(), folder)
+
+
+def write_report(lines, folder=None):
+    folder = Path.home() / 'Sampi' if folder is None else Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    path = folder / f'warnings-{stamp}.txt'
+    with path.open('x', encoding='utf-8') as report:
+        print(*lines, sep='\n', file=report)
+    return path
+
+
+class SessionReport:
+    """Snapshot on the control thread, write on a worker, never stop playback."""
+    def __init__(self, monitor, folder=None):
+        from concurrent.futures import ThreadPoolExecutor
+        self.monitor = monitor
+        self.folder = folder
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi report')
+        self.pending = None
+        self.error = None
+
+    def poll(self):
+        now = time.monotonic()
+        self.monitor.sample_load(now)
+        if self.pending is None and not self.error and now-self.monitor.start >= 1800:
+            try:
+                self.pending = self.worker.submit(write_report, self.monitor.report(), self.folder)
+            except (OSError, RuntimeError, ValueError) as error:
+                self.error = error
+
+    def close(self):
+        import sys
+        self.worker.shutdown(wait=True)
+        try:
+            if self.pending and not self.pending.exception():
+                path = self.pending.result()
+            else:
+                path = self.monitor.export(self.folder)
+            print('Audio report saved', path, file=sys.stderr)
+        except (OSError, RuntimeError, ValueError) as error:
+            print('Audio report failed', error, file=sys.stderr)
