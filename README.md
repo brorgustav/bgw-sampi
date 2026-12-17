@@ -982,6 +982,22 @@ Use `--raw` to skip these recording edits when timing a phrase by hand. Wear hea
 
 For two separate physical buttons, `--gpio REC PLAY` takes two verified free BCM pin numbers in record/play order. Use normally open buttons connected to ground. These controls operate pad 1 only. Check the board wiring first.
 
+## Commit from a Mac
+
+In the root of your **development** checkout, run `./sampi-commit --install`.
+This links the command into `~/.local/bin`. With that directory on your PATH,
+run these commands from any folder.
+
+- `sampi-commit` shows Git status and asks for a message and confirmation.
+- `sampi-commit "Adjust trim controls"` supplies the message up front.
+- `sampi-commit --push` also asks before pushing development to origin.
+  This works when your changes are already committed.
+
+If files are staged, only those staged changes are committed. Otherwise,
+review the full list carefully. Confirming includes all changes and new
+unignored files in the development checkout. The command leaves other
+worktrees alone.
+
 ## Try it on a Mac
 
 Open Terminal in the downloaded project folder. Install Python 3.14 first if needed.
