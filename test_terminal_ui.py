@@ -125,16 +125,19 @@ class LogoLayout(unittest.TestCase):
         from terminal_ui import draw, LOGO
         ui = Controls(Bank(16, 8), SimpleNamespace(level=50))
         win = MagicMock()
-        for height in (24, 16, 22):
+        for height, width in ((24, 80), (16, 80), (22, 60), (21, 60)):
             win.reset_mock()
-            win.getmaxyx.return_value = (height, 80)
+            win.getmaxyx.return_value = (height, width)
             draw(win, ui, 48000, (0, 0), '', False)
             rows = [call.args for call in win.addnstr.call_args_list]
             self.assertIn('Q quit', rows[-1][2])
             self.assertLess(rows[-1][0], height)
             self.assertTrue(any('[01]' in text for _, _, text, *_ in rows))
-            if height == 16:
+            if height < 22:
                 self.assertIn('SAMPI v100', rows[0][2])
             else:
                 self.assertEqual(tuple(r[2] for r in rows[:len(LOGO)]), LOGO)
+                for _, x, text, limit, *_ in rows[:len(LOGO)]:
+                    self.assertGreaterEqual(x, 0)
+                    self.assertLessEqual(len(text), limit)
                 self.assertGreater(rows[len(LOGO)][0], len(LOGO)-1)

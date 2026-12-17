@@ -377,11 +377,12 @@ def draw_trim(line, controls):
 
 
 LOGO = (
-    r"   _____ ___    __  _______  ____     :://",
-    r"  / ___//   |  /  |/  / __ \/  _/    //  v100",
-    r"  \__ \/ /| | / /|_/ / /_/ // /     //",
-    r" ___/ / ___ |/ /  / / ____// /     //  ||:|:|||",
-    r"/____/_/  |_/_/  /_/_/   /___/    //__|:|||:|_",
+    r"      (        _____ ___    __  _______  ____       )",
+    r"   )   )      / ___//   |  /  |/  / __ \/  _/      (   (",
+    r"  (  (  )     \__ \/ /| | / /|_/ / /_/ // /       (  )  )",
+    r" ( )  ) )(   ___/ / ___ |/ /  / / ____// /       )( (  ( )",
+    r"  \(_/\_)/  /____/_/  |_/_/  /_/_/   /___/       \(_/\_)/",
+    r"   '----'              ///  v100  ///             '----'",
 )
 
 
@@ -506,11 +507,11 @@ def draw(win, controls, rate, glitches, midi, saving):
     b = controls.bank
     project = getattr(b.project, 'stem', '') or title
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
-    if height >= 16 + len(LOGO) + 1:
+    if height >= 16 + len(LOGO):
         left = (width - max(map(len, LOGO))) // 2
         for row, text in enumerate(LOGO):
             line(row, left, text, curses.A_BOLD)
-        top = len(LOGO) + 1
+        top = len(LOGO)
     else:
         brand = '// SAMPI v100' if len(status) + 15 < width else 'SAMPI'
         status = f'{brand}  {status}'
