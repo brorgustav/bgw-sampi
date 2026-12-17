@@ -56,6 +56,15 @@ LABELS = {
 }
 
 
+def learn_number(field, msg):
+    if field in CC_KEYS:
+        if msg.type == 'control_change' and msg.control < 120:
+            return msg.control
+    elif msg.type == 'note_on' and msg.velocity:
+        return msg.note
+    return None
+
+
 class Editor:
     """Capture input while the mapping menu owns MIDI. Never write from callbacks."""
 
@@ -84,13 +93,8 @@ class Editor:
         # Bank.midi holds the lock. Capture only the first matching event.
         if self.field is None:
             return
-        if self.field in CC_KEYS:
-            if msg.type != 'control_change' or msg.control >= 120:
-                return
-            value = msg.control
-        elif msg.type == 'note_on' and msg.velocity:
-            value = msg.note
-        else:
+        value = learn_number(self.field, msg)
+        if value is None:
             return
         self.pending = (self.field, value)
         self.field = None

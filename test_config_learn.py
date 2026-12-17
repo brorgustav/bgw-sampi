@@ -1,0 +1,64 @@
+import unittest
+from unittest.mock import MagicMock, patch
+from types import SimpleNamespace
+import controller_setup
+import midi_settings as midi
+import preferences
+import sampi_config
+
+
+class Learn(unittest.TestCase):
+    def setUp(self):
+        self.win = MagicMock()
+        self.win.getmaxyx.return_value = (24,80)
+        self.m = MagicMock()
+        self.m.get_input_names.return_value = ['Midi Through:0', 'Keys 20:0']
+        self.device = self.m.open_input.return_value.__enter__.return_value
+        mock = patch.dict('sys.modules', mido=self.m)
+        mock.start()
+        self.addCleanup(mock.stop)
+        self.v = preferences.defaults()
+
+    def edit(self, key, *responses):
+        self.win.getch.side_effect = [ord('l'), *responses, 27]
+        sampi_config.edit(self.win, 'MIDI assignments', self.v, 'midi_'+key)
+
+    def test_global(self):
+        self.device.poll.side_effect = [
+            SimpleNamespace(type='note_on', note=50, velocity=0, channel=0),
+            SimpleNamespace(type='note_on', note=24, velocity=100, channel=2)]
+        self.edit('play', -1, 10)
+        self.assertEqual(self.v['midi_play'],24)
+        self.m.open_input.assert_called_once_with('Keys 20:0')
+        self.m.open_input.return_value.__exit__.assert_called_once()
+        self.win.timeout.assert_called_with(-1)
+
+    def test_cancel_and_swap(self):
+        self.device.poll.return_value = SimpleNamespace(type='control_change',control=80,channel=0)
+        self.edit('pedal', -1, 27)
+        self.assertEqual(self.v,preferences.defaults())
+        self.edit('pedal', -1, 10)
+        self.assertEqual((self.v['midi_pedal'],self.v['midi_sync']),(80,64))
+
+    def test_bad_range(self):
+        for note in (64,113):
+            self.device.poll.return_value = SimpleNamespace(type='note_on',note=note,channel=0,velocity=1)
+            self.edit('play',-1)
+            self.assertEqual(self.v,preferences.defaults())
+
+    def test_device(self):
+        self.win.getch.return_value = -1
+        self.device.poll.side_effect = [SimpleNamespace(type='control_change',control=n,channel=c)
+                                        for n,c in [(4,0),(121,1),(3,1)]]
+        index = list(midi.LABELS).index('pedal')
+        choose = MagicMock(side_effect=[0,2,2,6,index,0,None])
+        controller_setup.midi_menu(self.win,self.v,choose)
+        profile = next(iter(self.v['midi_devices'].values()))
+        self.assertEqual(profile['mapping']['pedal'],3)
+        self.assertEqual(self.v['midi_pedal'],64)
+        preferences.validate(self.v)
+
+    def test_cancel_listening(self):
+        self.edit('play',27)
+        self.device.poll.assert_not_called()
+        self.assertEqual(self.v,preferences.defaults())

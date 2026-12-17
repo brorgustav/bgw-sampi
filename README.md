@@ -1232,3 +1232,17 @@ to move between Playback, Envelope, Pitch and Tools. **Z** returns to the
 waveform. The Pitch tab transposes new Key Mode notes by up to two octaves
 and fine tunes by up to 100 cents. Pad playback stays at its original pitch.
 Save with **K** from the grid.
+
+### MIDI Learn in sampi-config
+
+1. Connect the MIDI controller and open **Controllers & MIDI → MIDI assignments**.
+2. Highlight an action and press **L**. Choose the input if several are connected.
+3. Play a note for the first play note, first loop note or Key Mode root.
+   For a CC, turn a knob or press a pedal. Confirm with **Enter** or cancel
+   with **Esc**. A CC conflict offers a swap. The two 16-note ranges cannot overlap.
+4. Press **S** to save and relaunch Sampi. Use **M** on the grid for live learning.
+
+For a separate mapping, open **Controllers & MIDI → Controller manager →
+MIDI devices and profiles**, select a connected device and choose **MIDI Learn**.
+Learning follows the profile's channel selection. A custom device map
+starts as a copy of the global map and takes precedence for that device.

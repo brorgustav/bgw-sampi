@@ -67,7 +67,7 @@ def midi_menu(win, values, choose):
         labels = ['Name  ' + (item['alias'] or name), 'Role  ' + item['role'],
                   'Channel  ' + str(item['channel'] or 'All'),
                   'Assignments  ' + ('Custom' if item['mapping'] else 'Global'),
-                  'Test input', 'Forget profile']
+                  'Test input', 'Forget profile', 'MIDI Learn']
         index = choose(win, name, labels, index, message or 'Esc returns. S saves on the main screen.')
         message = ''
         if index is None:
@@ -107,6 +107,27 @@ def midi_menu(win, values, choose):
                     continue
             else:
                 item['mapping'] = None
+        elif index == 6:
+            import midi_learn
+            if name not in ids:
+                message = 'Reconnect the device to learn.'
+                continue
+            mapping = item['mapping'] or {k: values['midi_'+k] for k in midi_settings.DEFAULTS}
+            fields = list(midi_settings.LABELS)
+            choice = choose(win, 'MIDI Learn / Choose action',
+                            [f'{midi_settings.LABELS[k]}  {mapping[k]}' for k in fields])
+            if choice is None:
+                continue
+            try:
+                result = midi_learn.learn(win, choose, fields[choice], mapping,
+                                          ports[ids.index(name)], item['channel'])
+            except (ValueError, RuntimeError, OSError, EOFError) as exc:
+                message = str(exc)
+                continue
+            if result is None:
+                continue
+            item['mapping'] = result
+            message = 'Device mapping staged. S saves on the main screen.'
         elif index == 4:
             if name in ids:
                 monitor(win, ports[ids.index(name)])

@@ -278,6 +278,9 @@ def edit(win, section, values, focus=None, original=None, running=False):
             mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if section == 'Calculator controls' and not running else ''
+        if section == 'MIDI assignments':
+            extra = '  L learn'
+            hint = 'L learns from a connected MIDI device. Enter edits the number.'
         if basic:
             extra = '  Tab ' + ('advanced' if len(keys) == len(basic) else 'basic')
         hint = inactive(key, values) or hint
@@ -294,6 +297,17 @@ def edit(win, section, values, focus=None, original=None, running=False):
             return
         if code in (ord('s'), ord('S')):
             return 'save'
+        if section == 'MIDI assignments' and code in (ord('l'), ord('L')):
+            import midi_learn
+            mapping = {k[5:]:values[k] for k in keys}
+            try:
+                result = midi_learn.learn(win, choose, key[5:], mapping, delay=10 if running else -1)
+                if result is not None:
+                    values.update({'midi_'+k:v for k,v in result.items()})
+                    warning = f'Learned {field.title} {values[key]}. S saves for the next launch.'
+            except (ImportError, RuntimeError, OSError, ValueError, EOFError) as error:
+                warning = str(error)
+            continue
         if code == 9 and basic:
             keys = list(fields) if len(keys) == len(basic) else list(basic)
             row = keys.index(key) if key in keys else 0
