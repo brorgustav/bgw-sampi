@@ -286,7 +286,7 @@ def banks(win, controls, rate):
     index, message = 0, ''
     while True:
         rows = ['+ New empty bank'] + [path.name for path in choices]
-        hint = 'Enter creates a new bank.' if index == 0 else 'Enter opens the selected bank.'
+        hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
         screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or hint)
         code = win.getch()
         if code in CANCEL:
@@ -294,6 +294,27 @@ def banks(win, controls, rate):
         if code in NAV:
             index = navigate(win, code, index, len(rows))
             message = ''
+        if index and code in (ord('d'), ord('D')):
+            path = choices[index-1]
+            if path == Path(bank.project):
+                message = 'Open another bank before deleting this one'
+                continue
+            screen(win, 'Delete saved bank?', [path.name], 0,
+                   'Move this bank to .trash?', footer='Y delete   Any other key cancels')
+            answer = win.getch()
+            while answer == -1:
+                answer = win.getch()
+            if answer not in (ord('y'), ord('Y')):
+                message = 'Cancelled'
+                continue
+            try:
+                storage.trash_bank(bank, path)
+                choices.pop(index-1)
+                index = min(index, len(choices))
+                message = 'Moved to trash: ' + path.name
+            except ERRORS as error:
+                message = str(error) or 'Cannot delete bank'
+            continue
         if code in ENTER:
             try:
                 if index:

@@ -207,3 +207,30 @@ def switch(bank, rate, path, create=False):
                 save(Bank(1, 1), rate, empty)
                 os.link(empty, path)
         _load(bank, rate, path, switching=True)
+
+
+def trash_bank(bank, path):
+    """Move a sibling bank out of the picker without overwriting older deletions."""
+    path = Path(path)
+    with bank.storage_lock:
+        current = Path(bank.project)
+        if bank.readonly:
+            raise ValueError('Read-only bank')
+        if (path.parent != current.parent or path.suffix != '.zip'
+                or path.is_symlink() or not path.is_file()):
+            raise ValueError('Select a bank file in the current folder')
+        if path == current or (current.exists() and path.samefile(current)):
+            raise ValueError('Open another bank before deleting this one')
+        with zipfile.ZipFile(path) as archive:
+            if sorted(archive.namelist()) != [name(i) for i in range(16)]:
+                raise ValueError('Not a Sampi bank')
+        trash = current.parent / '.trash'
+        if trash.is_symlink():
+            raise ValueError('Trash folder cannot be a shortcut')
+        trash.mkdir(exist_ok=True)
+        folder = Path(tempfile.mkdtemp(dir=trash, prefix='bank-'))
+        try:
+            return path.rename(folder / path.name)
+        except OSError:
+            folder.rmdir()
+            raise

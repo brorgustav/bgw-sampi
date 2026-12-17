@@ -377,11 +377,11 @@ def draw_trim(line, controls):
 
 
 LOGO = (
-    " ####   ###   #   #  ####   #####",
-    "#      #   #  ## ##  #   #    #",
-    " ###   #####  # # #  ####     #",
-    "    #  #   #  #   #  #        #",
-    "####   #   #  #   #  #      #####  v100",
+    r"   _____ ___    __  _______  ____     :://",
+    r"  / ___//   |  /  |/  / __ \/  _/    //  v100",
+    r"  \__ \/ /| | / /|_/ / /_/ // /     //",
+    r" ___/ / ___ |/ /  / / ____// /     //  ||:|:|||",
+    r"/____/_/  |_/_/  /_/_/   /___/    //__|:|||:|_",
 )
 
 
@@ -512,7 +512,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             line(row, left, text, curses.A_BOLD)
         top = len(LOGO) + 1
     else:
-        brand = 'SAMPI v100' if len(status) + 12 < width else 'SAMPI'
+        brand = '// SAMPI v100' if len(status) + 15 < width else 'SAMPI'
         status = f'{brand}  {status}'
     line(0, 0, status, curses.A_BOLD)
     line(1, 0, f'MIDI {"[REC] " if pedal else ""}{midi or "off"}')

@@ -581,6 +581,13 @@ Press **H** for shortcuts. Use **U** to undo the last take or sample edit.
 
 Try `sampi --autosave --normalize --gain 120`. Autosave writes completed
 edits to the bank every two seconds when needed and flushes on normal exit.
+
+To delete a saved bank, press **G**, select the file with the arrows, press
+**D**, then **Y** to confirm. Any other key cancels. Open another bank first
+if the one you want to delete is active. Sampi moves the ZIP into a unique
+folder under `.trash` beside your banks. To recover it, move the ZIP back
+with an unused name and reopen **G**. Trashed banks still use disk space.
+
 The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
 
 #### Key Mode with two controllers
