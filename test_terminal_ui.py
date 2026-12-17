@@ -118,3 +118,23 @@ class TerminalPads(unittest.TestCase):
                 self.assertEqual(inputs.ble, 'nanokey')
             if '--no-midi' in flags:
                 self.assertIsNone(inputs)
+
+
+class LogoLayout(unittest.TestCase):
+    def test_resize_keeps_pads_and_footer_visible(self):
+        from terminal_ui import draw, LOGO
+        ui = Controls(Bank(16, 8), SimpleNamespace(level=50))
+        win = MagicMock()
+        for height in (24, 16, 22):
+            win.reset_mock()
+            win.getmaxyx.return_value = (height, 80)
+            draw(win, ui, 48000, (0, 0), '', False)
+            rows = [call.args for call in win.addnstr.call_args_list]
+            self.assertIn('Q quit', rows[-1][2])
+            self.assertLess(rows[-1][0], height)
+            self.assertTrue(any('[01]' in text for _, _, text, *_ in rows))
+            if height == 16:
+                self.assertIn('SAMPI v100', rows[0][2])
+            else:
+                self.assertEqual(tuple(r[2] for r in rows[:len(LOGO)]), LOGO)
+                self.assertGreater(rows[len(LOGO)][0], len(LOGO)-1)

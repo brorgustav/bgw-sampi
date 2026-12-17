@@ -376,12 +376,24 @@ def draw_trim(line, controls):
     controls.clip.draw(line, controls)
 
 
+LOGO = (
+    " ####   ###   #   #  ####   #####",
+    "#      #   #  ## ##  #   #    #",
+    " ###   #####  # # #  ####     #",
+    "    #  #   #  #   #  #        #",
+    "####   #   #  #   #  #      #####  v100",
+)
+
+
 def draw(win, controls, rate, glitches, midi, saving):
     pads, selected, sync, clock, cycle, pedal, peak, version = controls.snapshot()
     height, width = win.getmaxyx()
     win.erase()
 
+    top = 0
+
     def line(y, x, text, attr=0):
+        y += top
         if y < height and x < width-1:
             try:
                 win.addnstr(y, x, text, width-x-1, attr)
@@ -493,7 +505,16 @@ def draw(win, controls, rate, glitches, midi, saving):
         return
     b = controls.bank
     project = getattr(b.project, 'stem', '') or title
-    line(0, 0, f'Sampi  {project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}', curses.A_BOLD)
+    status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
+    if height >= 16 + len(LOGO) + 1:
+        left = (width - max(map(len, LOGO))) // 2
+        for row, text in enumerate(LOGO):
+            line(row, left, text, curses.A_BOLD)
+        top = len(LOGO) + 1
+    else:
+        brand = 'SAMPI v100' if len(status) + 12 < width else 'SAMPI'
+        status = f'{brand}  {status}'
+    line(0, 0, status, curses.A_BOLD)
     line(1, 0, f'MIDI {"[REC] " if pedal else ""}{midi or "off"}')
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
