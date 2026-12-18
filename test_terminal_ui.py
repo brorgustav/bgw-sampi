@@ -141,3 +141,24 @@ class LogoLayout(unittest.TestCase):
                     self.assertGreaterEqual(x, 0)
                     self.assertLessEqual(len(text), limit)
                 self.assertGreater(rows[len(LOGO)][0], len(LOGO)-1)
+
+
+class GridLayout(unittest.TestCase):
+    def test_input_and_shortcuts(self):
+        from terminal_ui import draw
+        ui = Controls(Bank(16, 8), SimpleNamespace(level=50))
+        win = MagicMock()
+        for width, height, view, calc in [(60, 16, 'beginner', False),
+                                          (120, 32, 'beginner', True),
+                                          (80, 16, 'performance', False)]:
+            ui.view, ui.calculator = view, calc
+            ui.virtual = SimpleNamespace(bluetooth=True, bt_status='Waiting for Bluetooth playback')
+            win.reset_mock()
+            win.getmaxyx.return_value = (height, width)
+            draw(win, ui, 48000, (0, 0), 'Keys', False)
+            rows = [call.args for call in win.addnstr.call_args_list]
+            text = '\n'.join(t[:n] for y, x, t, n, style in rows)
+            for label in ('BT WAIT', '0/16 pads', '[01]', 'G banks', 'Q quit'):
+                self.assertIn(label, text)
+            self.assertTrue(all(0 <= y < height for y, *_ in rows))
+            self.assertTrue(any(x >= width//2 and 'EMPTY' in t for _, x, t, *_ in rows))

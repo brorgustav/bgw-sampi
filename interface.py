@@ -155,4 +155,7 @@ def compact(line, c, pads, selected, dirty, width, height):
     elif c.mode == 'delete':
         info = f'D again deletes pad {selected+1}'
     line(height-2, 0, info)
-    line(height-1, 0, 'Tab menu  R rec  P play  Q quit')
+    keys = 'Tab menu  R rec  P play  Q quit' if width >= 32 else 'Tab  R rec  P play  Q quit'
+    if width >= 50:
+        keys = 'Tab menu  R rec  P play  G banks  K save  Q quit'
+    line(height-1, 0, keys)
