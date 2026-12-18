@@ -563,7 +563,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(height-1, 0, footer, curses.A_BOLD)
         win.refresh()
         return
-    cell = min(19, (width-1)//4)
+    cell = (width-1)//4
     title = 'APP O route' if controls.virtual else 'LIVE'
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
@@ -606,7 +606,15 @@ def draw(win, controls, rate, glitches, midi, saving):
         win.refresh()
         return
     b = controls.bank
-    project = getattr(b.project, 'stem', '') or title
+    project = getattr(b.project, 'stem', '') or 'Untitled'
+    if not b.readonly:
+        title = 'MIC' if not controls.virtual else 'APPS [O]'
+        if getattr(controls.virtual, 'bluetooth', False):
+            status = controls.virtual.bt_status
+            title = ('BT + APPS' if status == 'Bluetooth routed' else
+                     'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
+        if not dirty:
+            dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
     if controls.view != 'performance' and height >= 16 + len(LOGO):
         left = (width - max(map(len, LOGO))) // 2
@@ -617,7 +625,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         brand = '// SAMPI v100' if len(status) + 15 < width else 'SAMPI'
         status = f'{brand}  {status}'
     line(0, 0, status, curses.A_BOLD)
-    line(1, 0, f'MIDI {"[REC] " if pedal else ""}{midi or "off"}')
+    loaded = sum(bool(size) for _, size in pads)
+    line(1, 0, f'{title}  |  {loaded}/16 pads  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
     if max(peak,b.out_peak) >= 32767:
@@ -640,7 +649,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     pitch = 'C Keys' if key_status else 'C Key Mode'
     if b.control_slot != selected:
         pitch = f'CC pad {b.control_slot+1:02} ' + pitch
-    line(3,0,f'Tab menu | H help | Z trim | {b.levels[selected]}% {pitch} {b.tempo or "Free"} BPM')
+    tempo = f'{b.tempo:g} BPM' if b.tempo else 'Free'
+    line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
     visible = pad_layout.page_slots(selected) if controls.calculator else range(16)
     performing = controls.view == 'performance'
     stride = 2
@@ -649,7 +659,6 @@ def draw(win, controls, rate, glitches, midi, saving):
         rows = 3 if controls.calculator else 4
         stride = (height-8)//rows
         footer_y = height-4
-        cell = (width-1)//4
     if controls.calculator:
         cell = (width-1)//3
     for i in visible:
@@ -658,7 +667,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         y, x = 4+stride*row, cell*col
         attr = controls.colors.get(state, 0)
         if i == selected:
-            attr |= curses.A_REVERSE
+            attr |= curses.A_REVERSE | curses.A_BOLD
+        elif state == 'EMPTY':
+            attr |= curses.A_DIM
         if state in ('ARM', 'REC', 'PLAY','LOOP'):
             attr |= curses.A_BOLD
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
@@ -679,11 +690,19 @@ def draw(win, controls, rate, glitches, midi, saving):
                 text = details[offset] if offset < len(details) else ''
                 line(y+offset, x, text[:cell-1].center(cell-1), attr)
             continue
-        line(y, x, f'{mark} {state:5} {tail}'[:cell-1], attr)
+        heading = f'{mark} {state:5} {tail}'
+        line(y, x, heading[:cell-1].ljust(cell-1), attr)
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         desc = b.pads[i].name or desc
         flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
-        line(y+1, x, f' {flag} '+desc[:cell-4], curses.A_BOLD if flag.strip() else curses.A_DIM)
+        if state == 'EMPTY':
+            desc = 'R record' if i == selected and not b.readonly else ''
+        elif b.pads[i].name and cell >= 20:
+            duration = f'{size/rate:.2f}s'
+            desc = desc[:cell-5-len(duration)].ljust(cell-4-len(duration)) + duration
+        detail = (f' {flag} ' + desc[:cell-4]).ljust(cell-1)
+        style = curses.A_BOLD if flag.strip() else curses.A_DIM if not size else 0
+        line(y+1, x, detail, attr if i == selected else style)
     info = f'Slot {selected+1:02}  |  MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop'
     info = f'{b.pads[selected].mode.upper()}  ' + info
     if controls.view == 'performance':
@@ -715,9 +734,10 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(footer_y+1, 0, 'Arrows/F1-F16 | ? actions | P play S stop L loop J calc')
     if not controls.bank.readonly:
         line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V live settings')
-    current = getattr(b.project, 'stem', '')
-    footer = 'Esc stop all | Q quit   ' + current
-    line(footer_y+3, 0, footer if controls.calculator else '+/- volume | ' + footer)
+    footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'
+    if width >= 76:
+        footer = footer.replace('G banks', 'G banks  ; steps  E edit')
+    line(footer_y+3, 0, footer, curses.A_BOLD)
     win.refresh()
 
 
