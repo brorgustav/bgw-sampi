@@ -1,6 +1,6 @@
 """Four bars of independent step data. All mutations run under Bank.lock."""
 from dataclasses import replace
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 from random import random
 
 from effects import Envelope, pan
@@ -10,7 +10,7 @@ class Hit(NamedTuple):
     velocity: int = 127
     chance: int = 100
     pitch: int = 0
-    balance: int | None = None
+    balance: Optional[int] = None
 
 
 def number(value, lo, hi):

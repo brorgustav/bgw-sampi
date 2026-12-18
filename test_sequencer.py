@@ -22,6 +22,30 @@ class SequenceTests(unittest.TestCase):
         self.b.render(out, 1)
         return np.flatnonzero(out).tolist()
 
+    def test_tap_during_playback(self):
+        from unittest.mock import patch
+        c = Controls(self.b, None)
+        c.press(';')
+        c.press(' ')
+        with patch('bank.time.monotonic', return_value=10) as clock:
+            c.press('t')
+            clock.return_value = 10.75
+            c.press('T')
+            self.assertEqual(self.b.tempo, 80)
+            version = self.b.version
+            clock.return_value = 14
+            c.press('t')
+            self.assertEqual(self.b.tempo, 80)
+            self.assertEqual(self.b.version, version)
+            clock.return_value = 14.5
+            c.press('t')
+            self.assertEqual(self.b.tempo, 120)
+            self.assertEqual(self.b.version, version + 1)
+            self.assertTrue(self.q.running)
+            c.press('m')
+            c.press('t')
+            self.assertEqual(self.b.taps, [])
+
     def test_swing_chain_block_boundaries(self):
         q = self.q
         q.swing = 25

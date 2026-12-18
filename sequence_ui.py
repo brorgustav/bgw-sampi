@@ -26,11 +26,15 @@ class Editor:
             elif key in ('m', 'M'):
                 q.stop()
                 q.external = not q.external
+                b.taps.clear()
             elif key in ('k', 'K'):
                 return c.command('k')
             elif b.readonly:
                 if key in ('[', ']'):
                     q.edit = (q.edit + (1 if key == ']' else -1)) % 4
+            elif key in ('t', 'T'):
+                if not q.external:
+                    b.tap()
             elif key in ('r', 'R'):
                 if not q.running:
                     q.start()
@@ -90,5 +94,5 @@ class Editor:
         detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {hit.balance}' if hit else 'Empty'
         line(count+2, 0, f'{self.lane+1:02}/{self.step+1:02} {detail}  {name}')
         line(count+3, 0, 'Arrows move  Enter hit  Space play/stop  R overdub  Esc grid')
-        line(count+4, 0, '[] pattern  A append  Backspace pop  +/- tempo  M clock')
+        line(count+4, 0, '[] pattern  A append  Backspace pop  +/- tempo  T tap  M clock')
         line(count+5, 0, 'v/V velocity  c/C chance  p/P pitch  b/B pan  s/S swing  K save')

@@ -651,6 +651,7 @@ Each column is a sixteenth note. Esc returns to the pads while playback continue
 | Arrows / Enter | Move through 16 pads × 16 steps / toggle a hit |
 | Space / R | Start or stop / toggle live overdub (also CC81 / CC82) |
 | + / - | Tempo, default 120 BPM. Stop synced loops before changing it |
+| T | Tap twice or more to set internal tempo and enable loop sync. Stop loops first. After a pause longer than two seconds, the first tap keeps the current BPM. |
 | s / S | Decrease / increase swing (0–50%) |
 | v / V and c / C | Lower / raise hit velocity and chance |
 | p / P and b / B | Lower / raise pitch in semitones and pan for this hit |
