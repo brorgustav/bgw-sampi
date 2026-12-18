@@ -370,7 +370,7 @@ class Controls:
             if not bank.tap():
                 self.say('Stop loops before tapping')
             else:
-                self.say(f'{bank.tempo} BPM' if bank.tempo else 'Tap B again')
+                self.say(f'{bank.tempo} BPM' if len(bank.taps) > 1 else 'Tap B again')
         elif key == 'h':
             self.mode = '' if prior == 'help' else 'help'
         elif key == 'q':

@@ -269,10 +269,12 @@ class Bank:
             now = time.monotonic() if now is None else now
             if self.taps and not .2 <= now-self.taps[-1] <= 2:
                 self.taps.clear()
-                self.tempo = 0
             self.taps = (self.taps+[now])[-6:]
             if len(self.taps) > 1:
-                self.tempo = round(60*(len(self.taps)-1)/(now-self.taps[0]), 1)
+                tempo = round(60*(len(self.taps)-1)/(now-self.taps[0]), 1)
+                if self.tempo != tempo:
+                    self.tempo = tempo
+                    self.version += 1
                 self.sync = True
             return True
 
