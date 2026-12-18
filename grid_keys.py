@@ -10,7 +10,7 @@ COMMANDS = {
     'Record / finish': 'r', 'Play': 'p', 'Stop': 's', 'Loop': 'l', 'Key Mode': 'c',
     'Trim waveform': 'z', 'Undo': 'u', 'Save': 'k', 'Banks': 'g', 'Sample settings': 'e',
     'MIDI Learn': 'm', 'Sync': 't', 'Tap tempo': 'b', 'Normalize': 'f', 'Reverse': 'x',
-    'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
+    'Step sequencer': ';', 'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
 }
 ACTIONS = (*DEFAULTS.values(), *(f'Select pad {i}' for i in range(1, 13)), *COMMANDS, 'Off')
 

@@ -640,6 +640,36 @@ with an unused name and reopen **G**. Trashed banks still use disk space.
 
 The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
 
+#### Step sequencer
+
+Press **;** or choose **Tab → Step sequencer**. Load a drum sample on pad 1,
+move to its row and toggle steps 1, 5, 9 and 13 with Enter. Press Space.
+Each column is a sixteenth note. Esc returns to the pads while playback continues.
+
+| Key | Action |
+|---|---|
+| Arrows / Enter | Move through 16 pads × 16 steps / toggle a hit |
+| Space / R | Start or stop / toggle live overdub (also CC81 / CC82) |
+| + / - | Tempo, default 120 BPM. Stop synced loops before changing it |
+| s / S | Decrease / increase swing (0–50%) |
+| v / V and c / C | Lower / raise hit velocity and chance |
+| p / P and b / B | Lower / raise pitch in semitones and pan for this hit |
+| [ / ] | Choose pattern 1–4. Without a chain it switches at the next bar |
+| A / Backspace | Append the displayed pattern to the chain (max 16) / remove last entry |
+| M | Stop and switch between internal and incoming MIDI clock |
+| K | Save patterns, chain, tempo and swing in the bank |
+
+Overdub rounds incoming pad hits to the nearest swung step. Press Esc to
+play from the regular grid while recording, then reopen with **;** and press
+R to finish. Each pad holds one hit per step, including one Key Mode pitch.
+Hits play the trimmed sample once. Delete and recreate a hit to reset its locks.
+The editor records notes, not microphone audio. Stop all sounds also stops SQ.
+
+In MIDI mode send Start and clock from one controller, or press Space to
+wait for clock. The first source controls playback (six ticks per straight
+step). Stop, disconnect or a one-second clock dropout stops the sequencer.
+Clock mode and transport reset when loading a bank.
+
 #### Shared Key Mode and sample controls
 
 1. Play a pad or select it with the arrows, a numpad or **CC16**.
