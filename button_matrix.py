@@ -70,9 +70,10 @@ class Buttons:
                 b.release_gate((SOURCE, self.held))
             self.held = pad
             if pad is not None:
-                b.select_slot(pad)
-                if hasattr(b, 'terminal_slot') and b.trim_lock is None:
-                    b.terminal_slot = pad
+                if b.chromatic is None:
+                    b.select_slot(pad)
+                    if hasattr(b, 'terminal_slot') and b.trim_lock is None:
+                        b.terminal_slot = pad
                 b.trigger(pad, key=(SOURCE, pad))
 
     def poll(self):

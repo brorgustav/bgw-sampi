@@ -23,11 +23,11 @@ class KeyMode(unittest.TestCase):
     def cc(self, source, cc, value):
         self.b.midi(SimpleNamespace(type='control_change', control=cc, value=value), source)
 
-    def test_terminal_uses_last_midi_pad_without_moving_cursor(self):
+    def test_terminal_locks_to_last_midi_pad(self):
         self.note('BLE', 49)
         self.b.stop()
         self.ui.press('c')
-        self.assertEqual(self.ui.selected, 0)
+        self.assertEqual(self.ui.selected, 1)
         self.note('USB', 48)
         self.note('BLE', 48)
         for port in ('BLE', 'USB'):
@@ -39,6 +39,41 @@ class KeyMode(unittest.TestCase):
         self.assertFalse(self.b.voices)
         self.assertEqual(self.b.positions[0], 16)
 
+    def test_all_pads_and_edits_share_instrument(self):
+        self.ui.select(2)
+        self.ui.press('c')
+        self.ui.press(curses.KEY_F1)
+        self.ui.press('1')  # default shortcut for pad 13
+        self.ui.press(curses.KEY_LEFT)
+        self.cc('USB', 16, 0)
+        self.cc('USB', 17, 64)
+        self.assertEqual(self.b.bounds(2), (8, 16))
+        self.assertEqual(self.ui.selected, 2)
+        self.b.play_selected(('gpio', 'play'))
+        self.cc('BLE', 64, 127)
+        self.note('BLE', 48)
+        self.assertFalse(self.b.recording)
+        self.assertEqual(sorted(v[2] for v in self.b.voices.values()), [.5, 1., 1., 2.])
+        self.assertEqual({v[0] for v in self.b.voices.values()}, {2})
+        self.ui.press('c')
+        self.ui.press(curses.KEY_F1)
+        self.assertEqual(self.ui.selected, 0)
+        self.assertFalse(self.b.voices)
+
+    def test_numpad_octave_and_terminal_gate(self):
+        from dataclasses import replace
+        self.b.pads[1] = replace(self.b.pads[1], mode='gate')
+        self.ui.select(1)
+        for key in 'j/1011':
+            self.ui.press(key)
+        self.assertEqual(len(self.b.voices), 1)
+        self.assertEqual(next(iter(self.b.voices.values()))[:3], (1, 0., 2.))
+        self.ui.press('1')
+        self.assertFalse(self.b.voices)
+        self.ui.press('/')
+        self.ui.press('3')
+        self.assertEqual(self.b.positions[2], 0)
+
     def test_disconnect_only_drops_that_inputs_notes(self):
         self.ui.press(curses.KEY_RIGHT)
         self.ui.press('c')
@@ -49,7 +84,7 @@ class KeyMode(unittest.TestCase):
         self.assertEqual(list(self.b.voices), [('USB', 0, 66)])
         self.assertFalse(self.b.looping[2])
 
-    def test_any_port_can_toggle_and_retarget(self):
+    def test_any_port_can_toggle_but_not_retarget(self):
         self.cc('USB', 16, 16)
         self.cc('BLE', 21, 127)
         self.cc('BLE', 21, 0)
@@ -57,7 +92,7 @@ class KeyMode(unittest.TestCase):
         self.assertEqual(self.b.voices['USB', 0, 49][0], 2)
         self.cc('USB', 16, 8)
         self.note('BLE', 72)
-        self.assertEqual(self.b.voices['BLE', 0, 72][:3], (1, 0., 2.))
+        self.assertEqual(self.b.voices['BLE', 0, 72][:3], (2, 0., 2.))
         self.cc('USB', 21, 127)
         self.assertFalse(self.b.voices)
         self.assertIsNone(self.b.chromatic)

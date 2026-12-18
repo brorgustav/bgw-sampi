@@ -83,6 +83,7 @@ class Bank:
         self.input_gain = 100
         self.autosave = False
         self.normalize = False
+        self.key_octave = 0
         self.chromatic = None
         self.voices = {}
         self.max_voices = 16
@@ -190,8 +191,35 @@ class Bank:
                 self.version += 1
             return ''
 
+    def _pitch(self, offset, velocity, key):
+        """Start a voice in semitones relative to the locked sample, under lock."""
+        self.last_source = str(key[0])
+        i = self.chromatic
+        if self.lengths[i] and self.target != i:
+            if self.pads[i].mode == 'loop' and key in self.voices and self.voices[key][0] == i:
+                del self.voices[key]
+                return
+            # Insertion order breaks age ties inside one callback. A
+            # retrigger becomes the newest note without stealing another.
+            previous = self.voices.pop(key, None)
+            if len(self.voices) >= self.max_voices:
+                def priority(k):
+                    slot, _, _, env = self.voices[k]
+                    return self.audible(slot), env.release_at is None, -env.age
+                self.voices.pop(min(self.voices, key=priority))
+            self._follow_clip(i)
+            pad = self.pads[i]
+            pitch = offset + pad.transpose + pad.cents/100
+            self.voices[key] = (i, 0., 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
+
+    def play_selected(self, key):
+        with self.lock:
+            self.trigger(0 if self.chromatic is not None else self.control_slot, key=key)
+
     def trigger(self, i, velocity=127, key=None):
         with self.lock:
+            if self.chromatic is not None:
+                return self._pitch(i, velocity, key or ('internal', i))
             if key:
                 self.last_source = str(key[0])
             if self.pads[i].mode == 'loop':
@@ -311,7 +339,8 @@ class Bank:
         with self.lock:
             if self.readonly or self.recording or self.input_offline:
                 return
-            self.selected = self.target = pad
+            self.select_slot(pad)
+            self.target = pad
             self.owner = owner
             self.armed = bool(self.trigger_level)
             if not self.armed:
@@ -366,8 +395,6 @@ class Bank:
                         take[:f] = take[:f] * ramp
                         take[-f:] = take[-f:] * ramp[::-1]
                     self.positions[i] = self.lengths[i] = len(take)
-                if n and self.chromatic is not None and self.selected == i:
-                    self.chromatic = i
                 if n and self.normalize:
                     data = self.audio[i, :self.lengths[i]]
                     if self.processing is None or len(data) <= 8192:
@@ -449,9 +476,8 @@ class Bank:
     def select_slot(self, slot):
         """Share one sample target across controllers, including future pitched notes."""
         with self.lock:
-            self.selected = slot
-            if self.chromatic is not None:
-                self.chromatic = slot
+            if self.chromatic is None:
+                self.selected = slot
 
     def _follow_clip(self, slot):
         if self.follow_trim and self.lengths[slot]:
@@ -491,7 +517,7 @@ class Bank:
     def toggle_loop(self, pad=None, velocity=127):
         """Latch a playing pad in place or start an idle pad from frame zero."""
         with self.lock:
-            i = self.selected if pad is None else pad
+            i = self.selected if pad is None or self.chromatic is not None else pad
             if i == self.target or not self.lengths[i]:
                 return False
             self.select_slot(i)
@@ -543,14 +569,18 @@ class Bank:
                 return 'Pad mode'
             if not self.lengths[self.selected] or self.selected == self.target:
                 return 'Select a finished sample for Key Mode'
+            if self.chromatic is None:
+                self.key_octave = 0
             self.chromatic = self.selected
+            if hasattr(self, 'terminal_slot'):
+                self.terminal_slot = self.selected
             return self.key_status()
 
     def key_status(self):
         with self.lock:
             if self.chromatic is None:
                 return ''
-            return f'Key Mode | Slot {self.chromatic+1:02} | All MIDI inputs'
+            return f'Key Mode | Slot {self.chromatic+1:02} | All inputs | Numpad +{self.key_octave} oct'
 
     def disconnect(self, source):
         with self.lock:
@@ -644,27 +674,9 @@ class Bank:
                             self.last_adjustment = (time.monotonic(), self.live_notice or
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
                         break
-            elif (msg.type == 'note_on' and self.chromatic is not None and msg.velocity
-                  and source not in self.pedals):
-                i = self.chromatic
-                if self.lengths[i] and self.target != i:
-                    self.last_source = source
-                    key = (source, getattr(msg, 'channel', 0), msg.note)
-                    if self.pads[i].mode == 'loop' and key in self.voices and self.voices[key][0] == i:
-                        del self.voices[key]
-                        return
-                    # Insertion order breaks age ties inside one callback. A
-                    # retrigger becomes the newest note without stealing another.
-                    previous = self.voices.pop(key, None)
-                    if len(self.voices) >= self.max_voices:
-                        def priority(k):
-                            slot, _, _, env = self.voices[k]
-                            return self.audible(slot), env.release_at is None, -env.age
-                        self.voices.pop(min(self.voices, key=priority))
-                    self._follow_clip(i)
-                    pad = self.pads[i]
-                    pitch = msg.note - mapping['root'] + pad.transpose + pad.cents/100
-                    self.voices[key] = (i, 0., 2**(pitch/12), Envelope(msg.velocity, previous[3] if previous else None))
+            elif msg.type == 'note_on' and self.chromatic is not None:
+                key = (source, getattr(msg, 'channel', 0), msg.note)
+                self._pitch(msg.note - mapping['root'], msg.velocity, key)
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
                 if self.pads[i].velocity:
@@ -790,7 +802,11 @@ class Bank:
 
     @property
     def control_slot(self):
-        return self.selected
+        return self.selected if self.chromatic is None else self.chromatic
+
+    @property
+    def trim_slot(self):
+        return self.control_slot if self.chromatic is not None or self.trim_lock is None else self.trim_lock
 
     def audible(self, i):
         return i not in self.mute and (not self.solo or i in self.solo)
