@@ -307,6 +307,27 @@ the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a MIDI recording with the pedal or note release, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
 
+### Sample Bluetooth audio from a phone or computer
+
+On Raspberry Pi OS with a running PipeWire, WirePlumber and PipeWire-Pulse user session,
+enable **Audio → Bluetooth audio input** in the installer or run
+`bash setup-pi.sh --bluetooth-audio` from the project directory.
+Restart the Pi after installing Bluetooth audio support.
+
+1. Pair the phone or computer using the Pi's Bluetooth menu. Select the Pi as the playback destination on the sending device.
+2. Run `sampi --bluetooth-audio` and start music. Allow a few seconds for routing.
+3. Press **O** to check the Bluetooth status and **Esc** to return. Press **R** to start and finish a take, then **P** to preview it.
+
+In **sampi-config → Sound and devices**, toggle **Bluetooth audio input** and save with **S**.
+This also activates Sampi-Input for apps. Incoming Bluetooth playback streams are routed
+automatically, so disconnect other senders to avoid mixing their audio. Bluetooth adds delay.
+Use `sampi --no-virtual-input` for a microphone session.
+
+If the Pi isn't available as a speaker, check that the audio server supports the
+Bluetooth A2DP receiver role. Run `pactl info` and `wpctl status` as the sampler user.
+Sampi routes existing streams and A2DP sources. It doesn't pair devices, change
+WirePlumber policies or install a full desktop audio session on Pi OS Lite.
+
 ### Record audio from another Pi application
 
 Run these commands as the same user who runs the desktop apps, including over SSH.

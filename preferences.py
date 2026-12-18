@@ -40,6 +40,7 @@ SECTIONS = {
     'Sound and devices': {
         'audio': Field('Audio profile', 'auto', settings.PROFILES),
         'input': Field('Microphone', ''),
+        'bluetooth_audio': Field('Bluetooth audio input', False),
         'virtual_input': Field('Record app audio', False),
         'output': Field('Speakers / DAC', ''),
         'volume': number('Master volume %', 100, 0, 100),
@@ -224,6 +225,11 @@ def apply(args):
     for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
+    if getattr(args, 'bluetooth_audio', None) is None:
+        args.bluetooth_audio = v['bluetooth_audio'] and args.virtual_input is not False and not (
+            args.input is not None or args.demo or args.play_only or args.optimize or args.latency)
+    if args.bluetooth_audio and args.virtual_input is None:
+        args.virtual_input = True
     if args.virtual_input is None:
         args.virtual_input = (v['virtual_input'] and args.input is None and not
                               (args.demo or args.play_only or args.optimize or args.latency))
