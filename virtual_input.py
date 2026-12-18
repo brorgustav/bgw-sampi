@@ -40,11 +40,15 @@ class App:
     output: str
 
 
-def applications():
+def applications(bluetooth_only=False):
     rows = json.loads(pactl('-f', 'json', 'list', 'sink-inputs'))
     results = []
     for row in rows:
         props = row.get('properties') or {}
+        if bluetooth_only and not (
+                str(props.get('node.name', '')).startswith(('bluez_input.', 'bluez_source.'))
+                or props.get('api.bluez5.profile') == 'a2dp-source'):
+            continue
         pid = str(props.get('application.process.id', ''))
         name = str(props.get('application.name') or props.get('application.process.binary')
                    or 'Audio stream')
@@ -58,13 +62,19 @@ def applications():
 class VirtualInput:
     virtual_name = 'Sampi Input (app audio)'
 
-    def __init__(self, bank, rate, block):
+    def __init__(self, bank, rate, block, bluetooth=False):
         self.bank, self.rate, self.block = bank, rate, block
         self.module = self.process = self.thread = None
         self.sink_id = None
         self.routes = {}
         self.error = ''
         self.closing = False
+        self.bluetooth = bluetooth
+        self.bt_stop = threading.Event()
+        self.bt_thread = self.loop = None
+        self.bt_status = 'Waiting for Bluetooth playback' if bluetooth else ''
+        if bluetooth:
+            self.virtual_name = 'Sampi Input (Bluetooth + apps)'
 
     def __enter__(self):
         if not shutil.which('parec'):
@@ -91,10 +101,64 @@ class VirtualInput:
                 stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.thread = threading.Thread(target=self.read, name='Sampi input', daemon=True)
             self.thread.start()
+            if self.bluetooth:
+                self.bt_thread = threading.Thread(target=self.watch_bluetooth, daemon=True)
+                self.bt_thread.start()
             return self
         except BaseException:
             self.close()
             raise
+
+    def drop_loop(self):
+        if self.loop:
+            module, source = self.loop
+            for line in pactl('list', 'short', 'modules').splitlines():
+                parts = line.split()
+                if (parts[:2] == [module, 'module-loopback'] and
+                        f'source={source}' in parts and f'sink={SINK}' in parts):
+                    pactl('unload-module', module)
+                    break
+            self.loop = None
+
+    def route_bluetooth(self):
+        # PipeWire can publish phone playback directly as a sink input.
+        streams = applications(bluetooth_only=True)
+        if streams:
+            self.drop_loop()
+            for app in streams:
+                if app.output != self.sink_id:
+                    self.move(app)
+            return 'Bluetooth routed'
+        # Other servers expose a capture source instead. Ignore headset mics.
+        source = None
+        for row in json.loads(pactl('-f', 'json', 'list', 'sources')):
+            name = row.get('name', '')
+            props = row.get('properties') or {}
+            if (name.startswith(('bluez_source.', 'bluez_input.'))
+                    and not name.endswith('.monitor')
+                    and ('a2dp_source' in name or 'a2dp-source' in name
+                         or props.get('api.bluez5.profile') == 'a2dp-source')):
+                source = name
+                break
+        if self.loop and self.loop[1] != source:
+            self.drop_loop()
+        if not source:
+            return 'Waiting for Bluetooth playback'
+        if not self.loop:
+            module = pactl('load-module', 'module-loopback', f'source={source}',
+                           f'sink={SINK}', 'latency_msec=40')
+            if not module.isdecimal():
+                raise RuntimeError('Invalid Bluetooth loopback ID')
+            self.loop = module, source
+        return 'Bluetooth routed'
+
+    def watch_bluetooth(self):
+        while not self.bt_stop.is_set():
+            try:
+                self.bt_status = self.route_bluetooth()
+            except (RuntimeError, ValueError, OSError) as exc:
+                self.bt_status = f'Bluetooth retrying – {exc}'
+            self.bt_stop.wait(2)
 
     def read(self):
         try:
@@ -132,6 +196,13 @@ class VirtualInput:
 
     def close(self):
         self.closing = True
+        self.bt_stop.set()
+        if self.bt_thread and self.bt_thread.ident is not None:
+            self.bt_thread.join()
+        try:
+            self.drop_loop()
+        except RuntimeError as exc:
+            print(exc, file=sys.stderr)
         if self.process is not None:
             if self.process.poll() is None:
                 self.process.terminate()
@@ -186,7 +257,7 @@ def choose(win, source):
         rows = [f'{"[IN]" if a.output == source.sink_id else "[  ]"} {a.index} {a.name}' for a in apps]
         screen(win, 'Sampi Input | Enter routes or returns an app',
                rows or ['Play audio in another app, then press R.'], index,
-               message or 'R refresh | Routed apps leave their speakers')
+               message or source.bt_status or 'R refresh | Routed apps leave their speakers')
         code = win.getch()
         if code in CANCEL:
             return

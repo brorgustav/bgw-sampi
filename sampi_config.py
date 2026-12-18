@@ -46,6 +46,7 @@ HINTS = {
     'keypad_device': 'Choose the dedicated Pi USB or Bluetooth pad. Blank uses terminal keys.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'Saved devices below override automatic routing.',
+    'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
     'input': 'Enter selects hardware. D clears the override.',
     'output': 'Enter selects hardware. D clears the override.',
@@ -145,7 +146,7 @@ def conflicts(v):
         return 'Playback only conflicts with autosave.'
     if v['lcd'] and {'2','3'}.intersection(v['gpio'].replace(' ', '').split(',')):
         return 'LCD needs pins 2 and 3. Change the GPIO buttons.'
-    if v['virtual_input'] and v['play_only']:
+    if (v['virtual_input'] or v['bluetooth_audio']) and v['play_only']:
         return 'Turn off playback only to record app audio.'
     return ''
 
@@ -249,7 +250,7 @@ def display(value):
 
 
 BASIC = {
-    'Sound and devices': ('audio','input','virtual_input','output','volume'),
+    'Sound and devices': ('audio','input','virtual_input','bluetooth_audio','output','volume'),
     'Recording and playback': ('gain','seconds','normalize','trigger_db','trim_db','project','autosave','play_only'),
     'Pi hardware': ('rgb','rgb_mode','rgb_brightness','lcd','button_matrix','gpio'),
     'Performance': ('performance','voices'),

@@ -67,6 +67,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--input', type=device)
+    parser.add_argument('--bluetooth-audio', action=argparse.BooleanOptionalAction,
+                        help='route incoming Bluetooth audio into Sampi-Input')
     parser.add_argument('--virtual-input', action=argparse.BooleanOptionalAction,
                         help='record the Sampi-Input PipeWire/PulseAudio app output instead of the mic')
     parser.add_argument('--output', type=device)
@@ -140,6 +142,8 @@ def main():
         parser.error('CrowPi2 buttons use SPI0. Keep GPIO 7-11 free.')
     if args.rgb and args.gpio and 12 in args.gpio:
         parser.error('GPIO 12 is reserved for the RGB matrix')
+    if args.bluetooth_audio and not args.virtual_input:
+        parser.error('--bluetooth-audio conflicts with --no-virtual-input')
     if args.virtual_input and (args.demo or args.play_only or args.input is not None
                                or args.latency or args.optimize):
         parser.error('--virtual-input requires recording mode without a mic device or audio probe')
@@ -347,7 +351,7 @@ def main():
         if args.virtual_input:
             from virtual_input import VirtualInput
             try:
-                virtual = stack.enter_context(VirtualInput(sampler, args.rate, args.block))
+                virtual = stack.enter_context(VirtualInput(sampler, args.rate, args.block, bluetooth=args.bluetooth_audio))
             except (RuntimeError, OSError) as exc:
                 parser.error(f'Virtual input failed: {exc}')
             print('Route an application to Sampi-Input (sampi_input).', flush=True)
