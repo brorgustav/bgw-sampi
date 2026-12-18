@@ -287,7 +287,7 @@ def banks(win, controls, rate):
     while True:
         rows = ['+ New empty bank'] + [path.name for path in choices]
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
-        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or hint)
+        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('U import USB bank   ' + hint))
         code = win.getch()
         if code in CANCEL:
             return
@@ -314,6 +314,34 @@ def banks(win, controls, rate):
                 message = 'Moved to trash: ' + path.name
             except ERRORS as error:
                 message = str(error) or 'Cannot delete bank'
+            continue
+        if code in (ord('u'), ord('U')):
+            import usb_bank
+            try:
+                drives = usb_bank.volumes()
+                if not drives:
+                    raise ValueError('Mount a USB drive with 01.wav to 16.wav first')
+                drive = 0
+                if len(drives) > 1:
+                    from sampi_config import choose
+                    drive = choose(win, 'USB drive', list(map(str, drives)))
+                    if drive is None:
+                        continue
+                name = prompt(win, 'Import 16 WAVs as', 'USB', 'Enter saves and opens a new bank')
+                if not name:
+                    continue
+                if '/' in name or name.startswith('.'):
+                    raise ValueError('Use a filename without folders')
+                path = folder / (name if name.endswith('.zip') else name + '.zip')
+                screen(win, 'Importing USB bank', [path.name], 0, 'Keep the drive connected')
+                usb_bank.import_bank(bank, rate, drives[drive], path)
+                controls.saved, controls.selected = bank.version, 0
+                controls.say('Imported ' + path.name)
+                return
+            except ERRORS as error:
+                message = str(error) or 'Invalid USB bank'
+                choices = sorted(folder.glob('*.zip'))
+                index = min(index, len(choices))
             continue
         if code in ENTER:
             try:
