@@ -764,6 +764,23 @@ and effects together. Autosave follows the bank you opened. On the next
 launch use `sampi --project ~/Sampi/Second.zip` to reopen a named bank.
 Plain `sampi` starts with `~/Sampi/bank.zip`.
 
+#### Import a USB bank with G then U
+
+1. Copy **01.wav** through **16.wav** to the root of a USB drive or into a
+   **SAMPI** folder on it. If that folder exists, Sampi uses it first.
+   Each number selects one pad. Single digits like **1.wav** also work.
+2. Connect the drive and make sure Raspberry Pi OS has mounted it. On a
+   desktop, opening the drive in Files usually mounts it.
+3. Save your current bank with **K**, then press **G** and **U**. Select
+   the drive if prompted. Enter a new bank name or accept **USB**.
+4. Wait for the new bank to open, then eject the drive through the OS.
+   The bank is now stored locally alongside your other banks.
+
+Use mono or stereo integer PCM WAVs within your configured recording length.
+Sampi converts them to mono at the current sample rate. All 16 numbers
+must be present exactly once. Unrelated files are ignored. Existing banks
+are never overwritten by the import.
+
 #### Shape the master sound with Y
 
 Press **Y** to adjust the stereo mix while playing MIDI. The signal passes

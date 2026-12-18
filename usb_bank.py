@@ -1,0 +1,81 @@
+"""Read one numbered WAV set from a mounted USB volume."""
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import wave
+import zipfile
+
+import samples
+import storage
+
+
+def volumes():
+    try:
+        result = subprocess.run(
+            ['lsblk', '--json', '--tree', '-o', 'NAME,TRAN,MOUNTPOINTS'],
+            capture_output=True, text=True, timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError('Cannot list USB drives. Check lsblk.') from exc
+
+    def mounted(node, usb=False):
+        usb = usb or node.get('tran') == 'usb'
+        if usb:
+            for path in node.get('mountpoints') or []:
+                if path and path.startswith('/') and path not in ('/', '/boot', '/boot/firmware'):
+                    yield Path(path)
+        for child in node.get('children', []):
+            yield from mounted(child, usb)
+
+    return sorted({path for disk in json.loads(result.stdout)['blockdevices']
+                   for path in mounted(disk)})
+
+
+def tracks(root):
+    folder = root / 'SAMPI'
+    if folder.is_symlink():
+        raise ValueError('SAMPI must be a real folder')
+    if not folder.is_dir():
+        folder = root
+    files = {}
+    numbers = {str(i) for i in range(1, 17)} | {f'{i:02}' for i in range(1, 10)}
+    for path in folder.iterdir():
+        if path.suffix.lower() != '.wav' or path.is_symlink() or not path.is_file():
+            continue
+        if path.stem not in numbers:
+            continue
+        slot = int(path.stem)
+        if slot in files:
+            raise ValueError(f'Two WAV files for pad {slot}')
+        files[slot] = path
+    for i in range(1, 17):
+        if i not in files:
+            raise ValueError(f'Missing {i:02}.wav in {folder.name}')
+    return [files[i] for i in range(1, 17)]
+
+
+def import_bank(bank, rate, root, path):
+    with bank.storage_lock:
+        if bank.readonly or bank.recording or any(bank.pending_take) or bank.version != bank.saved_version:
+            raise ValueError('Use a writable bank. Finish recording and save with K first.')
+        if path.parent != Path(bank.project).parent or path.suffix != '.zip' or path.exists():
+            raise ValueError('Choose an unused bank name')
+        files = tracks(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+            staged = Path(temp) / 'import.zip'
+            with zipfile.ZipFile(staged, 'w') as archive:
+                for i, source in enumerate(files):
+                    try:
+                        pcm = samples.read_wav(source, rate, bank.audio.shape[1])
+                    except (ValueError, EOFError, wave.Error, OSError) as exc:
+                        raise ValueError(f'{source.name}: {exc or "Invalid WAV"}') from exc
+                    buffer = io.BytesIO()
+                    with wave.open(buffer, 'wb') as wav:
+                        wav.setparams((1, 2, rate, len(pcm), 'NONE', ''))
+                        wav.writeframes(pcm.astype('<i2', copy=False).tobytes())
+                    archive.writestr(storage.name(i), buffer.getvalue())
+            os.link(staged, path)
+        storage._load(bank, rate, path, switching=True)
