@@ -70,6 +70,21 @@ class TrimDisplay(unittest.TestCase):
         self.ui.press('z')
         self.assertIsNone(trim_display.snapshot(self.b, 0))
 
+    def test_matrix_wider_view_and_independent_cache(self):
+        self.ui.press('z')
+        self.b.trim_zoom = 4
+        lcd = trim_display.snapshot(self.b, 0)
+        self.assertGreater(lcd.end, 15)
+        pixels = rgb.draw(self.b, 0)[0]
+        self.assertEqual((pixels[10], pixels[63]), (rgb.CYAN, rgb.RED))
+        self.assertIs(trim_display.snapshot(self.b, 0).peaks, lcd.peaks)
+        self.b.trim_zoom = 8
+        self.assertEqual(trim_display.snapshot(self.b, 0, matrix=True).end, 31)
+        self.ui.press('z')
+        self.cc(22, 1)
+        wave = trim_display.snapshot(self.b, self.b.trim_flash[1]-1, matrix=True)
+        self.assertEqual(wave.end, 47999*16//4096)
+
     def test_older_custom_map(self):
         mapping = dict(midi_settings.DEFAULTS, pedal=22)
         del mapping['fine_start'], mapping['fine_end']

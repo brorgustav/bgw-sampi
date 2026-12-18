@@ -272,10 +272,12 @@ playback leaves the grid selection alone.
 the waveform visible. Use **+** and **-** to zoom around the selected edge.
 The terminal can zoom down to one frame per column for long clips. Outside
 the editor, a MIDI trim adjustment shows the waveform for three seconds.
-A fine adjustment shows up to 1,024 frames around the edge. Recording and
+A fine adjustment shows up to 1,024 frames on the LCD and 4,096 on the matrix. Recording and
 arming take priority, then the usual display returns.
 
-- On the matrix, cyan bars show the kept audio and dim bars show the rest.
+- The matrix shows the full clip through 4× editor zoom. Beyond that it
+  shows four times the LCD time span, centered on the selected edge when possible.
+  Cyan bars show the kept audio and dim bars show the rest.
   Green at the top marks the start, red at the bottom marks the end, and
   white marks the active edge. Markers outside the zoomed view are hidden.
 - The LCD shows the slot, **STA** or **END**, and the exact frame number.

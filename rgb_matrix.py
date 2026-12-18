@@ -49,7 +49,7 @@ def waveform(wave):
 
 
 def draw(bank, now):
-    wave = trim_display.snapshot(bank, now)
+    wave = trim_display.snapshot(bank, now, matrix=True)
     if wave is not None:
         return waveform(wave), bank.rgb_brightness
     with bank.lock:
