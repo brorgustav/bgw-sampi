@@ -132,7 +132,7 @@ class Router:
         # Keep the navigator's editor visible while a second keypad plays.
         mode = self.c.mode
         result = self.hub.dispatch(event)
-        if self.owner and mode in ('live', 'help'):
+        if mode == 'seq' or (self.owner and mode in ('live', 'help')):
             self.c.mode = mode
         if nested:
             if result == 'save':

@@ -64,6 +64,8 @@ class Controls:
         self.navigator = ''
         self.deferred_save = False
         self.virtual = None
+        from sequence_ui import Editor
+        self.sequence = Editor()
         self.clip = clip_editor.Editor()
         self.live_row = 0
         self.slot_page = False
@@ -199,6 +201,8 @@ class Controls:
             return grid_keys.confirm_copy(self, key)
         if self.mode == 'search':
             return grid_keys.search(self, key)
+        if self.mode == 'seq':
+            return self.sequence.key(self, key)
         if self.context_help:
             self.context_help = False
             if key in ('h', 'H', '?', chr(27)):
@@ -319,7 +323,10 @@ class Controls:
             self.mode = ''
         self.until = 0
         i = self.selected
-        if key == 'z':
+        if key == ';':
+            self.mode = 'seq'
+            self.sequence.lane = self.selected
+        elif key == 'z':
             self.mode = 'trim'
         elif key == 'v':
             self.mode = 'live'
@@ -470,6 +477,10 @@ def draw(win, controls, rate, glitches, midi, saving):
     controls.win = win
     if controls.menu.open:
         controls.menu.draw(win, controls, midi)
+        return
+    if controls.mode == 'seq':
+        controls.sequence.draw(controls, line, height, width)
+        win.refresh()
         return
     if controls.mode == 'search':
         grid_keys.draw_search(win, controls)
@@ -681,6 +692,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = 'Empty pad. Press R to record, R to finish, then P to play.'
     if key_status:
         info = key_status
+    if b.seq.running:
+        info = f'SQ {"REC" if b.seq.overdub else "PLAY"} {b.seq.pattern+1}:{b.seq.step+1:02}  |  ' + info
     if b.armed:
         info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
     if any(state == 'REC' for state, _ in pads):

@@ -8,6 +8,7 @@ from midi_settings import DEFAULTS
 import live_controls as live
 from effects import Bus, Envelope, FX, pan
 from samples import Pad, put
+from sequencer import Sequencer
 
 
 KEYS = '1234qwerasdfzxcv'
@@ -91,6 +92,7 @@ class Bank:
         self.lcd_fps = 5
         self.taps = []
         self.tempo = 0
+        self.seq = Sequencer()
         self.sample_rate = rate or 48000
         self.midi_devices = {}
         self.device_maps = False
@@ -209,6 +211,7 @@ class Bank:
                 self.voices.pop(min(self.voices, key=priority))
             self._follow_clip(i)
             pad = self.pads[i]
+            self.seq.capture(self, i, velocity, offset)
             pitch = offset + pad.transpose + pad.cents/100
             self.voices[key] = (i, 0., 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
 
@@ -222,6 +225,7 @@ class Bank:
                 return self._pitch(i, velocity, key or ('internal', i))
             if key:
                 self.last_source = str(key[0])
+            self.seq.capture(self, i, velocity)
             if self.pads[i].mode == 'loop':
                 self.toggle_loop(i, velocity)
                 return
@@ -273,6 +277,7 @@ class Bank:
             return True
 
     def forget_voices(self, i):
+        self.seq.voices.pop(i, None)
         self.auditions[i] = None
         self.gates[i] = None
         for key in list(self.voices):
@@ -553,6 +558,7 @@ class Bank:
             self.owner = self.target = None
             self.pedals.clear()
             self.held_cc.clear()
+            self.seq.stop()
             self.voices.clear()
             self.gates[:] = [None]*16
             self.bus = Bus(self.bus.fx, self.sample_rate)
@@ -584,6 +590,8 @@ class Bank:
 
     def disconnect(self, source):
         with self.lock:
+            if self.seq.source == source:
+                self.seq.stop()
             for key in list(self.voices):
                 if key[0] == source:
                     del self.voices[key]
@@ -614,6 +622,10 @@ class Bank:
     def midi(self, msg, source='MIDI', profile=None):
         mapping = self.mapping
         if profile and profile['role'] == 'Disabled':
+            return
+        if msg.type in ('start', 'continue', 'stop', 'clock'):
+            with self.lock:
+                self.seq.midi(self, source, msg.type)
             return
         if not self.device_maps:
             profile = None
@@ -656,6 +668,16 @@ class Bank:
                     self.pedals.discard(source)
                     if isinstance(self.owner, tuple) and self.owner[0] == source:
                         self.release(self.owner)
+            elif msg.type == 'control_change' and msg.control == mapping['seq_play']:
+                enabled = self._cc_switch(button, msg.value, self.seq.running)
+                if enabled is not None and enabled != self.seq.running:
+                    self.seq.start() if enabled else self.seq.stop()
+            elif msg.type == 'control_change' and msg.control == mapping['seq_record']:
+                enabled = self._cc_switch(button, msg.value, self.seq.overdub)
+                if enabled is not None and not self.readonly:
+                    if enabled and not self.seq.running:
+                        self.seq.start()
+                    self.seq.overdub = enabled
             elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
                 enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
                 if enabled is not None:
@@ -898,6 +920,8 @@ class Bank:
                     del self.voices[key]
                 else:
                     self.voices[key] = (i, pos % size, step, env)
+            if self.seq.running:
+                self.seq.render(self, total, channels == 2)
             if self.cycle:
                 self.clock += len(out)
             bus = self.bus

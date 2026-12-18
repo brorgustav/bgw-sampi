@@ -9,7 +9,7 @@ ITEMS = (
     ('Banks', 'g'), ('Controllers', 'devices'), ('Audio devices', 'a'),
     ('MIDI mapping', 'm'), ('Route app audio', 'o'), ('Settings', 'settings'),
     ('Diagnostics', 'w'), ('Help', 'h'), ('Save project', 'k'),
-    ('Stop all sounds', chr(27)), ('Quit', 'q'))
+    ('Step sequencer', ';'), ('Stop all sounds', chr(27)), ('Quit', 'q'))
 LABELS = dict((key, label) for label, key in ITEMS)
 
 
@@ -117,7 +117,7 @@ class Menu:
             if action == 'v':
                 c.slot_page, c.live_row = False, 0
             result = c.press(action, physical=False)
-            self.parent = c.mode in ('live', 'trim', 'help') or c.monitor
+            self.parent = c.mode in ('live', 'trim', 'help', 'seq') or c.monitor
             return result
 
 
