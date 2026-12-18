@@ -96,11 +96,12 @@ class Hub:
             if config['independent']:
                 c.private_slot = self.slots.get(source, 0)
             if isinstance(key, int):
-                c.select(key - 1)
+                c.pad_key(key - 1)
             else:
                 return c.pad(key)
         finally:
-            self.slots[source] = c.selected
+            if c.bank.chromatic is None:
+                self.slots[source] = c.selected
             c.private_slot = None
             c.physical_key = None
             c.source = 'terminal'
@@ -112,7 +113,7 @@ class Hub:
             pad.discard()
             # A menu may have consumed the release of a held pad.
             with self.controls.bank.lock:
-                for gate in self.controls.bank.gates.copy():
+                for gate in self.controls.bank.gates.copy() + list(self.controls.bank.voices):
                     if gate and gate[0] == source:
                         self.controls.bank.release_gate(gate)
             if opened and pad.device is None:

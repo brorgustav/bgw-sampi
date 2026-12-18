@@ -20,7 +20,7 @@ def run(c, action):
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
     if action.startswith('Select pad '):
-        return c.select(int(action.split()[-1])-1)
+        return c.pad_key(int(action.split()[-1])-1)
     if action == 'Performance view':
         if c.view == 'performance':
             c.view = getattr(c, 'previous_view', 'auto')

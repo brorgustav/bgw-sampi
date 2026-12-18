@@ -158,7 +158,12 @@ class LiveTrim(unittest.TestCase):
         self.assertEqual(self.b.bounds(0), (5, 6))
         self.cc(16, 8)
         self.cc(17, 0)
-        self.assertEqual(self.b.bounds(0), (5, 6))
+        self.assertEqual(self.b.bounds(0), (0, 6))
+        self.b.key_mode(False)
+        self.cc(16, 8)
+        self.cc(17, 127)
+        self.assertEqual(self.b.control_slot, 1)
+        self.assertEqual(self.b.bounds(0), (0, 6))
 
     def test_save_export_record_undo(self):
         b = self.b

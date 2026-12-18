@@ -105,11 +105,15 @@ class Controls:
 
     @property
     def selected(self):
+        if self.bank.chromatic is not None:
+            return self.bank.chromatic
         return self.bank.terminal_slot if self.private_slot is None else self.private_slot
 
     @selected.setter
     def selected(self, value):
         with self.bank.lock:
+            if self.bank.chromatic is not None:
+                return
             if self.private_slot is None:
                 self.bank.terminal_slot = value
             else:
@@ -126,9 +130,36 @@ class Controls:
             self.mode = ''
         self.until = 0
 
+    def play_key(self, offset, identity):
+        b = self.bank
+        gate = (self.source, identity if self.physical_key is None else self.physical_key)
+        with b.lock:
+            if b.chromatic is None:
+                return
+            voice = b.voices.get(gate)
+            if (self.physical_key is None and voice and b.pads[voice[0]].mode == 'gate'
+                    and voice[3].release_at is None):
+                b.release_gate(gate)
+            else:
+                b.trigger(offset, key=gate)
+
+    def pad_key(self, index):
+        if self.bank.chromatic is not None:
+            return self.play_key(index, ('pad', index))
+        self.select(index)
+
     def pad(self, key):
         action = self.keymap[key]
         i = self.selected
+        if self.bank.chromatic is not None:
+            if action == 'Switch page':
+                with self.bank.lock:
+                    self.bank.key_octave ^= 1
+                    self.say(self.bank.key_status())
+                return
+            if action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
+                offset = int(action.split()[-1]) - 1 + 12*self.bank.key_octave
+                return self.play_key(offset, ('numpad', key))
         if action == 'Switch page':
             self.select(pad_layout.turn(i))
         elif action in ('Next slot', 'Previous slot'):
@@ -197,7 +228,7 @@ class Controls:
             return
         if self.mode == 'trim':
             if key in FUNCTIONS:
-                return self.select(FUNCTIONS[key])
+                return self.pad_key(FUNCTIONS[key])
             if self.calculator and physical and isinstance(key, str) and key in '0123456789' and key in self.keymap:
                 return self.pad(key)
             return self.trim_key(key)
@@ -257,7 +288,7 @@ class Controls:
                            chr(27)) and not (self.calculator and key in self.keymap):
                 self.monitor = False
         if key in FUNCTIONS:
-            self.select(FUNCTIONS[key])
+            self.pad_key(FUNCTIONS[key])
             return
         if key in ('j', 'J'):
             self.calculator = self.bank.calculator_mode = not self.calculator
@@ -355,6 +386,8 @@ class Controls:
             if not bank.toggle_loop(self.selected):
                 self.say('Choose a recorded slot')
         elif key in ('p', ' '):
+            if bank.chromatic is not None:
+                return self.play_key(0, 'play')
             # SSH terminals have no portable key-up event. Tap again to release.
             gate = (self.source, self.selected if self.physical_key is None else self.physical_key)
             if self.physical_key is None and bank.gates[self.selected] == gate:

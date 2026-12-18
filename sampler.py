@@ -94,7 +94,7 @@ def main():
     parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
     parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
     parser.add_argument('--key-mode', dest='chromatic', type=int, metavar='SLOT',
-                        help='start Key Mode on slot 1-16 for the first MIDI input played')
+                        help='start Key Mode on slot 1-16 for all controllers')
     parser.add_argument('--chromatic', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--reconnect', help='Bluetooth address to reconnect with --ble')
     parser.add_argument('--seconds', type=int, default=None)
@@ -387,8 +387,10 @@ def main():
                 rec.when_released = lambda: sampler.release()
             if args.bank:
                 gpio_key = ('gpio', 'play')
-                play.when_pressed = lambda: sampler.trigger(
-                    sampler.control_slot if headless_pads or args.button_matrix or args.tui else 0, key=gpio_key)
+                if headless_pads or args.button_matrix or args.tui:
+                    play.when_pressed = lambda: sampler.play_selected(gpio_key)
+                else:
+                    play.when_pressed = lambda: sampler.trigger(0, key=gpio_key)
                 play.when_released = lambda: sampler.release_gate(gpio_key)
             else:
                 play.when_pressed = lambda: sampler.play()

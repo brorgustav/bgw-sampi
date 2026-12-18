@@ -27,7 +27,7 @@ class Editor:
 
     def key(self, c, key):
         b = c.bank
-        i = c.selected if self.locked is None else self.locked
+        i = c.selected if self.locked is None else b.trim_slot
         if key in ('+', '=', '-'):
             # Keep zoom steps reversible, down to one source frame per column.
             maximum = 1 << ((max(1, b.lengths[i])-1)//WIDTH).bit_length()
@@ -99,7 +99,7 @@ class Editor:
                 line(y, 0, text)
             return
         with b.lock:
-            i = c.selected if self.locked is None else self.locked
+            i = c.selected if self.locked is None else b.trim_slot
             n = b.lengths[i] if b.target != i else 0
             start, end = b.bounds(i)
             pad = b.pads[i]

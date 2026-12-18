@@ -643,15 +643,24 @@ The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
 #### Shared Key Mode and sample controls
 
 1. Play a pad or select it with the arrows, a numpad or **CC16**.
-2. Press **C** or tap **CC21** on any controller. Every enabled MIDI note
-   input now plays that sample chromatically, including notes in the loop range.
-3. Select another pad to change the instrument for new notes. Press **C**
-   or tap **CC21** on any controller to return to pads.
+2. Press **C**, calculator **/** or **CC21** to lock that sample across all
+   controllers. Trim, volume, mute and pitch edits stay on the locked slot.
+3. Play the instrument. **F1–F12** play the first twelve semitones. The
+   default grid shortcuts **1–4** play semitones 12–15 above the root.
+   CrowPi2 and desktop pads 1–16 start at the root and rise by semitones.
+   In the desktop window, **K** toggles Key Mode because **C** is a pad.
+   Grid **P**, **Space** and GPIO Play trigger the root.
+4. On a calculator, **1–9** play nine ascending semitones. **0** (Switch page)
+   alternates the base octave and one octave higher across numpads. Custom
+   pad assignments use their assigned pad numbers. With terminal input, tap
+   a gate key again to release it. Isolated numpads release on key-up.
+5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
+   Arrows and **CC16** cannot change the instrument while locked.
 
-USB and Bluetooth use the same note and CC assignments by default. You can play
-a sample on one controller and trim or mute it from another. Disconnecting one
-keyboard removes its pitched voices and leaves the other keyboards playing.
-The recording pedal and note releases stay paired with the input that sent them.
+All enabled MIDI note inputs play the full note range, including loop notes.
+The record pedal cannot turn notes into recording commands in Key Mode.
+Dedicated record controls still record into the selected slot. Disconnecting
+one controller releases its pitched voices while other controllers keep playing.
 
 **MIDI CC buttons** default to **toggle**. A press (64–127) flips the switch
 once. Release (0–63) prepares the next press. For example, sending 127 then

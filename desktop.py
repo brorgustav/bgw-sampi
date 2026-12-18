@@ -27,7 +27,7 @@ def run(bank, rate, active, glitches, project=None):
         screen.blit(fonts[size].render(str(value), True, color), (x,y))
 
     def press(i, key):
-        if bank.readonly:
+        if bank.readonly or bank.chromatic is not None:
             bank.trigger(i, key=('desktop', key))
         elif pg.key.get_mods() & pg.KMOD_SHIFT or held.intersection((pg.K_LSHIFT, pg.K_RSHIFT)):
             bank.record(i, key)
@@ -69,6 +69,9 @@ def run(bank, rate, active, glitches, project=None):
                                 until = pg.time.get_ticks() + 2500
                             else:
                                 pending = worker.submit(storage.save, bank, rate, project)
+                    elif e.key == pg.K_k and not command:
+                        notice = bank.key_mode(bank.chromatic is None)
+                        until = pg.time.get_ticks() + 1800
                     elif e.key == pg.K_t and not command:
                         if not bank.set_sync(not bank.sync):
                             notice = 'Stop loops to change sync'
@@ -80,7 +83,7 @@ def run(bank, rate, active, glitches, project=None):
                     elif e.key == pg.K_ESCAPE:
                         bank.stop()
                     elif e.key == pg.K_SPACE:
-                        bank.trigger(bank.selected, key=('desktop', e.key))
+                        bank.play_selected(('desktop', e.key))
                     elif e.key in map(ord, KEYS):
                         press(KEYS.index(chr(e.key)), e.key)
                 if e.type == pg.KEYUP:
@@ -167,12 +170,15 @@ def run(bank, rate, active, glitches, project=None):
                     pg.draw.rect(screen,ink,(x+12,y+68,0 if queued[i] else int(130*positions[i]/lengths[i]),3))
                 label(f'{i+1:02}',x+120,y+13,ink)
                 label(bank.pads[i].name[:13] or (bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty'),x+13,y+49,ink)
-            if bank.readonly:
-                label('PAD   Play    /    L or right-click   Loop    /    SPACE   Replay    /    ESC   Stop all', 28, 583)
+            if bank.chromatic is not None:
+                label(bank.key_status(), 28, 583)
+                label('Pads play semitones   /   Space plays root   /   K returns to pads', 28, 611, MUTED)
+            elif bank.readonly:
+                label('K   Keys    /    PAD   Play    /    L or right-click   Loop    /    SPACE   Replay    /    ESC   Stop all', 28, 583)
                 first = bank.first_play_note(bank.last_note_channel)
                 label(f"Play only    /    MIDI {first}–{first+15}    /    Recording and saving disabled",28,611,MUTED)
             else:
-                label('SHIFT + PAD   Record   /   PAD   Play   /   L   Loop   /   SPACE   Replay   /   ESC   Stop',28,583)
+                label('K   Keys   /   SHIFT + PAD   Record   /   PAD   Play   /   L   Loop   /   SPACE   Replay   /   ESC   Stop',28,583)
                 label(f'Cmd/Ctrl + S   Save    /    Z   Undo    /    U   Raw take    /    Audio warnings  {sum(glitches)}',28,611,MUTED)
             pg.display.flip()
             clock.tick(90)

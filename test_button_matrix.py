@@ -36,15 +36,16 @@ class ButtonMatrix(unittest.TestCase):
         self.assertEqual(self.b.positions[1], 100)
 
     def test_loop_and_other_inputs(self):
-        self.b.pads[3] = replace(self.b.pads[3], mode='loop')
+        self.b.pads[0] = replace(self.b.pads[0], mode='loop')
         self.b.key_mode(True)
         self.send(None)
         self.send(3)
         self.send(None)
-        self.assertTrue(self.b.looping[3])
-        self.assertEqual(self.b.chromatic, 3)
+        self.assertFalse(any(self.b.looping))
+        self.assertEqual(self.b.chromatic, 0)
+        self.assertEqual(self.b.voices[matrix.SOURCE, 3][:3], (0, 0., 2**(3/12)))
         self.send(3)
-        self.assertFalse(self.b.looping[3])
+        self.assertFalse(self.b.voices)
 
     def test_default_and_calibration(self):
         decode = matrix.decoder()
