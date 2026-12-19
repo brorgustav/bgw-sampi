@@ -27,6 +27,8 @@ class Bank:
         self.history_pos = 0
         self.processing = None
         self.pending_take = [None]*16
+        self.trigger_count = self.rejected = self.active_voices = 0
+        self.max_wait = self.max_fx = 0.
         self.input_offline = False
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
@@ -107,7 +109,7 @@ class Bank:
         self.bus = Bus(FX(), self.sample_rate)
 
     def set_effects(self, fx):
-        bus = Bus(fx, self.sample_rate)
+        bus = Bus(fx, self.sample_rate, len(self.mix))
         with self.lock:
             self.bus = bus
             if not self.readonly:
@@ -193,10 +195,17 @@ class Bank:
                 self.version += 1
             return ''
 
+    def _count_trigger(self, slot):
+        # Called under the bank lock, after MIDI mapping and before allocation.
+        self.trigger_count += 1
+        if slot == self.target or not self.lengths[slot]:
+            self.rejected += 1
+
     def _pitch(self, offset, velocity, key):
         """Start a voice in semitones relative to the locked sample, under lock."""
         self.last_source = str(key[0])
         i = self.chromatic
+        self._count_trigger(i)
         if self.lengths[i] and self.target != i:
             if self.pads[i].mode == 'loop' and key in self.voices and self.voices[key][0] == i:
                 del self.voices[key]
@@ -223,6 +232,7 @@ class Bank:
         with self.lock:
             if self.chromatic is not None:
                 return self._pitch(i, velocity, key or ('internal', i))
+            self._count_trigger(i)
             if key:
                 self.last_source = str(key[0])
             self.seq.capture(self, i, velocity)
@@ -563,7 +573,7 @@ class Bank:
             self.seq.stop()
             self.voices.clear()
             self.gates[:] = [None]*16
-            self.bus = Bus(self.bus.fx, self.sample_rate)
+            self.bus = Bus(self.bus.fx, self.sample_rate, len(self.mix))
 
     @property
     def pedal(self):
@@ -703,6 +713,7 @@ class Bank:
                 self._pitch(msg.note - mapping['root'], msg.velocity, key)
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
+                self._count_trigger(i)
                 if self.pads[i].velocity:
                     self.toggle_loop(i, msg.velocity)
                 else:
@@ -846,11 +857,15 @@ class Bank:
             return
         total = self.mix[:len(out)]
         total.fill(0)
+        waiting = time.monotonic()
         with self.lock:
+            self.max_wait = max(self.max_wait, time.monotonic()-waiting)
+            active = 0
             for i, pos in enumerate(self.positions):
                 size = self.lengths[i]
                 if pos == size and not self.looping[i]:
                     continue
+                active += 1
                 full = size
                 start, end = self.auditions[i] or self.bounds(i)
                 if self.looping[i] and self.starts[i] is None:
@@ -926,7 +941,10 @@ class Bank:
                 self.seq.render(self, total, channels == 2)
             if self.cycle:
                 self.clock += len(out)
+            self.active_voices = active + len(self.voices) + len(self.seq.voices)
             bus = self.bus
+        started = time.monotonic()
         bus.process(total)
+        self.max_fx = max(self.max_fx, time.monotonic()-started)
         np.clip(total, -32768, 32767, out=total)
         out[:] = total[:, :channels]

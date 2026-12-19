@@ -13,7 +13,10 @@ class StreamStats:
     """One writer per stream. Replace the whole object when resetting."""
     def __init__(self):
         self.total = 0
-        self.callbacks = 0
+        self.callbacks = self.exceptions = 0
+        self.last_error = ''
+        self.durations = deque(maxlen=1024)
+        self.elapsed = 0.
         self.longest = 0.
         self.over_budget = 0
         self.counts = [0] * len(FLAGS)
@@ -24,10 +27,23 @@ class StreamStats:
 
     def timed(self, elapsed, frames, rate):
         self.callbacks += 1
+        self.elapsed += elapsed
+        self.durations.append(elapsed)
         if elapsed > self.longest:
             self.longest = elapsed
         if frames and elapsed * rate > frames:
             self.over_budget += 1
+
+    def timing_line(self, label):
+        # Copy under the GIL, then sort only in the reporting thread.
+        recent = tuple(self.durations)
+        if not recent:
+            return f'{label} timing unavailable'
+        ordered = sorted(recent)
+        p95 = ordered[(95*len(ordered)-1)//100]
+        p99 = ordered[(99*len(ordered)-1)//100]
+        return (f'{label} ms now {recent[-1]*1000:.3f} avg {1000*self.elapsed/self.callbacks:.3f}'
+                f' p95 {1000*p95:.3f} p99 {1000*p99:.3f}')
 
     def record(self, status, now):
         flags = tuple(i for i, key in enumerate(FLAGS) if getattr(status, key, False))
@@ -137,6 +153,15 @@ class WarningMonitor:
             f'Other {a.unknown+b.unknown}  |  Priming (info) {a.priming+b.priming}',
             'In   ' + self.names[0], 'Out  ' + self.names[1],
         ])
+        lines.extend([b.timing_line('Out'), a.timing_line('In'),
+                      f'Callback errors In {a.exceptions} {a.last_error} Out {b.exceptions} {b.last_error}'])
+        bank = getattr(self, 'bank', None)
+        if bank is not None:
+            total, rejected = bank.trigger_count, bank.rejected
+            lines.extend([
+                f'Session triggers {total} accepted {total-rejected} rejected {rejected} voices {bank.active_voices}',
+                f'Session max ms lock wait {bank.max_wait*1000:.3f} FX {bank.max_fx*1000:.3f}',
+            ])
         if self.vitals:
             lines.append(self.vitals)
         events = [(t, side, flags) for side, stat in zip(('IN', 'OUT'), (a,b))

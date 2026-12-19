@@ -144,7 +144,7 @@ def _load(bank, rate, path, switching=False):
         bank.taps.clear()
         bank.audio = audio
         bank.sample_rate = rate
-        bank.pads, bank.bus = pads, Bus(fx, rate)
+        bank.pads, bank.bus = pads, Bus(fx, rate, len(bank.mix))
         bank.selected = 0
         bank.mute.clear()
         bank.solo.clear()

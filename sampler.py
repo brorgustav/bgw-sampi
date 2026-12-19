@@ -272,6 +272,8 @@ def main():
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')
     from warning_monitor import WarningMonitor
     glitches = WarningMonitor(args.rate, args.block)
+    if args.bank:
+        glitches.bank = sampler
     gain = OutputLevel()
 
     inputs = None

@@ -362,6 +362,27 @@ To make this the default, open `sampi-config`, choose **Sound and devices → Re
 
 The installer includes the client tools in `pulseaudio-utils`. If `pactl info` fails, check that PipeWire with PulseAudio support or PulseAudio is running in your user session. A bare Pi OS Lite installation may lack that server. Apps using exclusive ALSA devices bypass the picker. If playback is busy, check `sampi --list` and use `--output` with a shared output device.
 
+### Check intermittent triggers with reverb
+
+Run `sampi-benchmark --reverb-test` for five offline comparisons at 48 kHz.
+Each case sends 600 mapped MIDI and simulated button triggers across four pads.
+The cases cover 0%, 1% and 50% wet at 512 frames and 50% at 1024 and 2048.
+**Missed** counts unexpected playhead positions or silent output blocks.
+**Late** counts render calls over the frame budget. This test leaves the audio
+devices, bank and latency settings alone. It cannot detect physical input loss
+or actual PortAudio underruns.
+
+For live measurements run `sampi --audio-report --block 512`. Try the same
+pattern with reverb off, at 1% and at 50%. Press **W** then **V** after each
+case to export a report. **Z** resets stream statistics. Percentiles use the
+latest 1024 callbacks per stream. Average and worst cover the full interval.
+Session totals for mapped triggers, bank lock wait and FX time persist until exit.
+Rejected means an empty slot or a slot currently recording. Accepted includes
+loop toggles, muted pads and retriggers that replace an earlier voice before the
+next block. It does not prove a sound reached the speakers. Compare with output
+underflows and callback errors. Check `vcgencmd get_throttled` and
+`vcgencmd measure_temp` during playback on a Pi.
+
 ### Run a reliability session
 
 Launch `sampi --audio-report` for the TUI or add `--audio-report` to your

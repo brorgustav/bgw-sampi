@@ -107,15 +107,55 @@ def sustained(rate, block, voices, seconds):
     print(f'{total} blocks, {late} over {budget*1000:.2f} ms, worst {peak*1000:.2f} ms')
 
 
+def reverb_probe(rate, block, amount, iterations):
+    """Time render after each mapped note. Isolate dry onsets from reverb tails."""
+    from bank import Bank
+    from effects import FX
+    bank = Bank(block*4, block, rate)
+    bank.set_effects(FX(reverb=amount))
+    for i in range(4):
+        bank.audio[i] = 1000
+        bank.positions[i] = bank.lengths[i] = block*4
+    out = np.empty((block, 2), np.int16)
+    timings = np.empty(iterations)
+    missed = 0
+    for j in range(iterations):
+        i = j % 4
+        if j % 8 < 4:
+            bank.midi(SimpleNamespace(type='note_on', channel=0, note=48+i, velocity=100))
+        else:
+            bank.trigger(i, key=('GPIO', i))
+        start = time.perf_counter_ns()
+        bank.render(out, 2)
+        timings[j] = (time.perf_counter_ns()-start)/1e6
+        missed += bank.positions[i] != block or not out.any()
+    return missed, timings
+
+
 def main():
     import hardware
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--reverb-test', action='store_true', help='Offline A–E trigger and render comparison')
     parser.add_argument('--voices', type=int, choices=range(1,17), default=8)
     parser.add_argument('--rate', type=int, choices=(44100,48000,96000), default=48000)
     parser.add_argument('--seconds', type=int, help='Paced offline test duration')
     parser.add_argument('--block', type=int, choices=(64,128,256,512,1024), default=512)
     args = parser.parse_args()
     print(hardware.model(), vitals())
+    if args.reverb_test:
+        from doctor import throttle
+        print('Offline | frames wet% missed mean p95 p99 max budget(ms) late')
+        for block, wet in ((512,0),(512,1),(512,50),(1024,50),(2048,50)):
+            thermal = Path('/sys/class/thermal/thermal_zone0/temp')
+            if thermal.exists() and int(thermal.read_text()) >= 84000:
+                raise SystemExit('Stopped at 84 C. Cool the board before retesting.')
+            missed, times = reverb_probe(args.rate, block, wet, 600)
+            budget = block*1000/args.rate
+            p95, p99 = np.percentile(times, [95,99])
+            print(block, wet, missed, *(f'{x:.3f}' for x in
+                  (times.mean(), p95, p99, times.max(), budget)), int(sum(times > budget)),
+                  vitals(), throttle(), flush=True)
+        return
     print(f'15 pads + {args.voices} keys + recording, {args.rate} Hz. Offline timing in ms.')
     if args.seconds is not None:
         if args.seconds < 1:
