@@ -59,6 +59,7 @@ class Controls:
         self.colors = {}
         self.view = 'auto'
         self.shortcuts = grid_keys.DEFAULTS.copy()
+        self.help_page = self.help_top = 0
         self.context_help = False
         self.show_notes = False
         self.connections = self.take = self.adjustment = None
@@ -238,7 +239,13 @@ class Controls:
             self.mode, self.monitor = '', False
             self.menu.open, self.menu.parent = True, False
             return
-        if key == chr(27) and self.mode in ('quit','delete','help'):
+        if self.mode == 'help':
+            if key in ('h', 'H', 'q', 'Q', chr(27)):
+                self.mode = ''
+                return
+            if grid_keys.help_key(self, key):
+                return
+        if key == chr(27) and self.mode in ('quit','delete'):
             self.mode = ''
             return
         if key == chr(9) and self.mode == 'trim':
@@ -405,6 +412,7 @@ class Controls:
             else:
                 self.say(f'{bank.tempo} BPM' if len(bank.taps) > 1 else 'Tap B again')
         elif key == 'h':
+            self.help_page = self.help_top = 0
             self.mode = '' if prior == 'help' else 'help'
         elif key == 'q':
             if bank.version == self.saved or bank.autosave or prior == 'quit':
@@ -532,6 +540,10 @@ def draw(win, controls, rate, glitches, midi, saving):
         screen(win, 'Duplicate sample', [f'Pad {src+1:02} to empty pad {dest+1:02}'],
                footer='Enter copy  Esc cancel')
         return
+    if controls.mode == 'help':
+        grid_keys.draw_help(controls, line, height, width)
+        win.refresh()
+        return
     if controls.context_help:
         if controls.monitor:
             hints = ['Audio warnings', 'Z reset counts   V save report', 'W return to grid']
@@ -613,37 +625,6 @@ def draw(win, controls, rate, glitches, midi, saving):
         dirty = 'SAVE ERROR'
     if (width < 60 or height < 16 or controls.view == 'compact') and controls.mode != 'help':
         interface.compact(line, controls, pads, selected, dirty, width, height)
-        win.refresh()
-        return
-    if controls.mode == 'help' and controls.calculator:
-        line(0, 0, 'Calculator controls | H return | J disable', curses.A_BOLD)
-        line(1, 0, 'F1-F16 select silently | ? search all actions')
-        pairs = list(controls.keymap.items())
-        for y in range(8):
-            for col in range(2):
-                k, action = pairs[y + col*8]
-                line(3+y, col*29, f'{k:>5} {action}')
-        line(12, 0, 'Page 1: slots 1-9  |  Page 2: slots 10-16')
-        line(13, 0, 'Change assignments in sampi-config > Numpad layout & keys')
-        win.refresh()
-        return
-    if controls.mode == 'help':
-        for y, text in enumerate((
-            'Sampi / H to return | F1-F16 select | J calculator',
-            'Arrows select   R record/finish   P/Space play   S stop',
-            "V settings | : quick | O inputs | ' monitor on/off",
-            'W audio warnings | Z reset and V report in monitor',
-            'D twice delete   U undo   I raw   K save   X reverse',
-            '[ ] slot volume  , . mic gain   +/- master volume',
-            'N auto normalize   F normalize selected   C Key Mode',
-            'B tap tempo   T sync   L loop   Esc stop all   Q quit',
-            'E sample editor | Y master effects | G bank menu',
-            'A audio devices (next launch) | M MIDI mappings / learn',
-            f'Gain {controls.bank.input_gain}%   Normalize {controls.bank.normalize}',
-            '? search all actions | F13-F16 select pads 13-16',
-            *(' | '.join(k+' '+controls.shortcuts[k] for k in group)
-              for group in ('123','456','789','0')))):
-            line(y,0,text)
         win.refresh()
         return
     b = controls.bank

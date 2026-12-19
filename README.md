@@ -515,7 +515,7 @@ sampi --demo --calculator
 ```
 
 Turn on Num Lock. Press **J** to toggle calculator mode for this session
-and **H** to see your current assignments. With calculator mode off, normal
+and **H → Left** to see your current calculator assignments. With calculator mode off, normal
 shortcuts still work. Use `sampi --no-calculator` to override a saved default.
 
 | Default key | Action |
@@ -730,7 +730,7 @@ without using a microphone. For startup, put
 
 ### Editing and settings
 
-Press **H** for shortcuts. Use **U** to undo the last take or sample edit.
+Press **H** for settings and shortcuts, including in calculator mode. Use **Left/Right** or **Tab** to change pages, **Up/Down** to scroll and **H** or **Esc** to return. Use **U** to undo the last take or sample edit.
 
 | Keys | Action |
 |---|---|
