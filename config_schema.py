@@ -1,0 +1,125 @@
+"""Renderer-independent menu structure backed by the existing preferences."""
+from dataclasses import dataclass
+import preferences as prefs
+
+MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled')
+INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only')
+MODE = prefs.Field('Input mode', MODES[0], MODES)
+MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record only'))
+FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
+              gain=prefs.number('Input gain %', 100, 0, 400))
+LIVE = frozenset(('volume','gain','normalize','trigger_db','trim_db','preroll_ms',
+                  'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
+                  'monitoring','sync', *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
+
+
+@dataclass(frozen=True)
+class Page:
+    title: str
+    keys: tuple = ()
+    action: str = ''
+
+    def visible(self, values):
+        return [k for k in self.keys if visible(k, values)]
+
+
+def section(label, name):
+    return Page(label, tuple(prefs.SECTIONS[name]))
+
+
+def tool(name):
+    return Page(name, action=name)
+
+
+MENU = {
+    'Audio': (
+        Page('Input', ('input_mode','input','in_channels','gain','monitoring')),
+        Page('Output', ('output','audio','volume','out_channels')),
+        Page('Engine', ('rate','performance','block')),
+        tool('Audio setup'), tool('List audio and MIDI devices'),
+        tool('Measure latency (plays a short pulse)'), tool('Optimize buffer (saves best result)')),
+    'Sampler': (
+        Page('Recording', ('gain','seconds','normalize','raw','preroll_ms','trigger_db','trim_db')),
+        Page('Playback', ('sync','chromatic','performance','voices')),
+        tool('Open sampler for pad settings, FX and MIDI Learn')),
+    'MIDI & Controllers': (
+        section('MIDI input', 'Controllers and Bluetooth'),
+        section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
+        tool('Scan and connect Bluetooth MIDI'), tool('Stop nanoKEY bridge'),
+        tool('Start BLE receiver until Ctrl+C'), tool('Connect Bluetooth numpad')),
+    'Hardware': (
+        Page('Buttons and GPIO', ('button_matrix','gpio')),
+        Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
+        Page('LCD display', ('lcd',)), tool('Install RGB matrix helper (sudo)'),
+        tool('Test RGB matrix (close sampler first)'), tool('Test CrowPi2 LCD (close sampler first)')),
+    'Interface': (
+        section('Display', 'Interface'), section('Calculator controls','Calculator controls'),
+        section('Numpad navigation','Numpad navigation'), section('Grid shortcuts','Grid shortcuts')),
+    'Storage': (Page('Bank and autosave', ('project','autosave')), tool('Configuration profiles')),
+    'Connectivity': (tool('Bluetooth audio receiver'), tool('Bluetooth status'),
+                     tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
+    'Performance': (
+        Page('Profile and limits', ('performance','block','voices','tui_fps','rgb_fps','lcd_fps')),
+        tool('Audio diagnostics'), tool('Run benchmark'), tool('Reverb benchmark')),
+    'System': (tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
+               tool('System diagnostics'), tool('Review changes'), tool('Reset settings to defaults')),
+}
+
+
+def input_mode(values):
+    if values['play_only']:
+        return 'Disabled'
+    if values['bluetooth_audio']:
+        return 'Bluetooth + apps'
+    return 'Application' if values['virtual_input'] else 'Microphone'
+
+
+def read(values, key):
+    return input_mode(values) if key == 'input_mode' else values[key]
+
+
+def set_value(values, key, value):
+    FIELDS[key].check(value)
+    if key == 'input_mode':
+        values.update(virtual_input=value in ('Application','Bluetooth + apps'),
+                      bluetooth_audio=value == 'Bluetooth + apps', play_only=value == 'Disabled')
+    else:
+        if key == 'keypad_device' and values[key] != value:
+            values['exclusive_numpad'] = False
+        values[key] = value
+
+
+def visible(key, v):
+    if key in ('input','in_channels'):
+        return input_mode(v) == 'Microphone'
+    if key in ('gain','monitoring','trigger_db') and v['play_only']:
+        return False
+    if key in ('trim_db','preroll_ms') and v['raw']:
+        return False
+    if key in ('block','voices','tui_fps','rgb_fps','lcd_fps') and v['performance'] != 'custom':
+        return False
+    if key.startswith('rgb_'):
+        return v['rgb']
+    if key == 'lcd_fps':
+        return v['lcd']
+    if key == 'port':
+        return v['route'] == 'named'
+    if key == 'usb_filter':
+        return v['route'] == 'usb'
+    return True
+
+
+def path_for(key):
+    return next((category, page) for category, pages in MENU.items() for page in pages if key in page.keys)
+
+
+def pending(original, values):
+    changes = [k for k in (*prefs.FIELDS, 'monitoring') if k in values and values[k] != original.get(k)]
+    if original and input_mode(values) == input_mode(original):
+        changes = [k for k in changes if k not in INPUT_KEYS]
+    return changes
+
+
+def dirty(keys, changes):
+    return bool(set(keys).intersection(changes) or
+                ('input_mode' in keys and set(INPUT_KEYS).intersection(changes)))

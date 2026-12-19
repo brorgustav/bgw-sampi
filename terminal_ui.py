@@ -254,7 +254,7 @@ class Controls:
                 return self.pad(key)
             return self.trim_key(key)
         if self.mode == 'live':
-            if key in ('v', 'V', 'q', 'Q', chr(27)):
+            if key in (':', 'v', 'V', 'q', 'Q', chr(27)):
                 self.mode = ''
                 return
             if key == chr(9):
@@ -356,6 +356,8 @@ class Controls:
         elif key == 'z':
             self.mode = 'trim'
         elif key == 'v':
+            return 'settings'
+        elif key == ':':
             self.mode = 'live'
             bank.live_notice = ''
         elif key == 'o':
@@ -627,7 +629,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         for y, text in enumerate((
             'Sampi / H to return | F1-F16 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
-            "V live settings | O inputs | ' monitor on/off",
+            "V settings | : quick | O inputs | ' monitor on/off",
             'W audio warnings | Z reset and V report in monitor',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
@@ -779,7 +781,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     else:
         line(footer_y+1, 0, 'Arrows/F1-F16 | ? actions | P play S stop L loop J calc')
     if not controls.bank.readonly:
-        line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V live settings')
+        line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V settings : quick')
     footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'
     if width >= 76:
         footer = footer.replace('G banks', 'G banks  ; steps  E edit')
@@ -788,8 +790,6 @@ def draw(win, controls, rate, glitches, midi, saving):
 
 
 def configure(win, action, bank, controls):
-    if action == 'audio':
-        return _configure(win, action, bank, controls)
     from midi_settings import Editor
     try:
         with Editor(bank) as editor:
@@ -801,20 +801,9 @@ def configure(win, action, bank, controls):
 def _configure(win, action, bank, controls, editor=None):
     import midi_settings
     import audio_settings as settings
-    if action == 'audio':
-        import sounddevice as sd
-        devices = sd.query_devices()
-        fields = ['input','output']
-        options = {k:['']+list(dict.fromkeys(d['name'] for d in devices
-                                        if d[f'max_{k}_channels'])) for k in fields}
-        values = {k:settings.read(k,'') for k in fields}
-        for k in fields:
-            if values[k] not in options[k]:
-                options[k].append(values[k])
-    else:
-        fields = list(midi_settings.DEFAULTS)
-        options = {k:list(range(113 if k in ('play','loop') else 128)) for k in fields}
-        values = bank.mapping.copy()
+    fields = list(midi_settings.DEFAULTS)
+    options = {k:list(range(113 if k in ('play','loop') else 128)) for k in fields}
+    values = bank.mapping.copy()
     row, warning = 0, ''
     while True:
         if editor:
@@ -873,20 +862,15 @@ def _configure(win, action, bank, controls, editor=None):
             values[key] = opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)]
         if code in (10,13,curses.KEY_ENTER):
             try:
-                if action == 'audio':
-                    for k,v in values.items():
-                        settings.save(k,v)
-                    controls.say('Audio saved. Relaunch Sampi to apply.')
-                else:
-                    import json
-                    midi_settings.validate(values)
-                    with bank.lock:
-                        if bank.recording or bank.pedal:
-                            raise ValueError('Release pedals and finish recording')
-                    settings.save('midi.json',json.dumps(values))
-                    with bank.lock:
-                        bank.mapping = values
-                    controls.say('MIDI mapping saved')
+                import json
+                midi_settings.validate(values)
+                with bank.lock:
+                    if bank.recording or bank.pedal:
+                        raise ValueError('Release pedals and finish recording')
+                settings.save('midi.json',json.dumps(values))
+                with bank.lock:
+                    bank.mapping = values
+                controls.say('MIDI mapping saved')
                 return
             except (ValueError,OSError) as exc:
                 warning = str(exc)
@@ -896,6 +880,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
     controls.virtual = virtual
+    controls.saved_launch_keys = set()
     opts = interface_settings or {}
     controls.view = opts.get('view', 'auto')
     controls.shortcuts.update(opts.get('shortcuts', {}))
@@ -979,9 +964,21 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 menu = action in ('audio','midi','sample','effects','banks','routes','settings')
                 dialog = Window(win, router, active) if router and controls.calculator else win
                 try:
-                    if action == 'settings':
+                    if action in ('settings','audio'):
                         import sampi_config
-                        sampi_config.menu(dialog, running=True)
+                        from runtime_config import Runtime
+                        if pending:
+                            controls.say('Waiting for bank save')
+                            continue
+                        request = sampi_config.menu(dialog, running=True, runtime=Runtime(controls, glitches),
+                                                   category='Audio' if action == 'audio' else None)
+                        if request:
+                            with bank.lock:
+                                if (bank.recording or bank.pedal or any(bank.pending_take)
+                                        or (not bank.readonly and bank.version != bank.saved_version)):
+                                    controls.say('Settings saved. Bank changed. Save it before relaunching.')
+                                    continue
+                            return request
                     if action == 'routes':
                         import virtual_input
                         try:
@@ -997,7 +994,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             controls.monitor_notice = 'Saved ~/Sampi/' + path.name
                         except OSError as exc:
                             controls.monitor_notice = f'Report failed: {exc}'
-                    elif action in ('midi','audio'):
+                    elif action == 'midi':
                         configure(dialog, action, bank, controls)
                     elif action in ('sample', 'effects', 'banks'):
                         import sampler_menu
@@ -1037,7 +1034,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
             raise RuntimeError('Audio stream stopped')
 
     try:
-        curses.wrapper(session)
+        return curses.wrapper(session)
     finally:
         if local:
             local.close()

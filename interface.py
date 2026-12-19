@@ -5,7 +5,7 @@ from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
     ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Slot mixer', 'mixer'),
-    ('Recording controls', 'v'), ('Key Mode', 'c'), ('Effects', 'y'),
+    ('Recording controls', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
     ('Banks', 'g'), ('Controllers', 'devices'), ('Audio devices', 'a'),
     ('MIDI mapping', 'm'), ('Input routing & monitor', 'o'), ('Settings', 'settings'),
     ('Diagnostics', 'w'), ('Help', 'h'), ('Save project', 'k'),
@@ -114,7 +114,7 @@ class Menu:
             c.live_row = 0
             self.parent = True
         else:
-            if action == 'v':
+            if action == ':':
                 c.slot_page, c.live_row = False, 0
             result = c.press(action, physical=False)
             self.parent = c.mode in ('live', 'trim', 'help', 'seq', 'inputs') or c.monitor

@@ -190,16 +190,44 @@ def validate(values):
             raise ValueError('Choose two different BCM pins from 0 to 27')
 
 
+def backup():
+    """Private, byte-for-byte recovery copy of the files this editor owns."""
+    import tempfile
+    paths = [settings.ROOT/name for name in (*LEGACY, 'defaults.json', 'midi.json')]
+    files = [path for path in paths if path.is_file()]
+    if not files:
+        return None
+    target = Path(tempfile.mkdtemp(prefix='backup-', dir=settings.ROOT))
+    for path in files:
+        (target/path.name).write_bytes(path.read_bytes())
+    return target
+
+
 def save(values, original):
     validate(values)
+    options_changed = any(values[k] != original.get(k) for k in OPTIONS)
+    existing = {}
+    if options_changed:
+        try:
+            existing = json.loads(settings.read('defaults.json', '{}'))
+        except ValueError:
+            if original:
+                raise
+        if not isinstance(existing, dict):
+            if original:
+                raise ValueError('Invalid defaults file')
+            existing = {}
+    if not original or any(k.startswith('keypad_') and v == 'Chromatic' for k,v in existing.items()):
+        backup()
     for k in LEGACY:
         if values[k] != original.get(k):
             settings.save(k, values[k])
     mapping = {k: values['midi_' + k] for k in midi_settings.DEFAULTS}
     if any(v != original.get('midi_' + k) for k, v in mapping.items()):
         settings.save('midi.json', json.dumps(mapping))
-    if any(values[k] != original.get(k) for k in OPTIONS):
-        saved = {k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default}
+    if options_changed:
+        saved = {k:v for k,v in existing.items() if k not in OPTIONS}
+        saved.update({k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default})
         if 'project' in saved:
             saved['project'] = str(Path(saved['project']).expanduser().absolute())
         settings.save('defaults.json', json.dumps(saved, sort_keys=True))
@@ -212,6 +240,7 @@ def apply(args):
     validate(v)
     import performance, hardware
     v['block'] = int(settings.read('block', '256'))
+    args.effective_profile = args.performance or v['performance']
     performance.tune(args, v, hardware.model() if 'auto' in (args.performance, v['performance']) else '')
     if args.demo or args.latency or args.optimize:
         for k in ('play_only', 'autosave', 'gpio'):

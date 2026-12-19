@@ -16,7 +16,7 @@ class Navigation(TestCase):
         saved = preferences.defaults()
         self.win.getch.side_effect = [
             ord('/'), *map(ord, 'trim dbfs'), 10, 10, curses.KEY_RIGHT, 27,
-            curses.KEY_END, curses.KEY_UP, curses.KEY_UP, curses.KEY_UP, 10, 27,
+            9, 27,
             27, 10, 27, curses.KEY_DOWN, 10]
         with patch('curses.curs_set'), patch.object(preferences, 'read_all', return_value=saved), \
                 patch.object(preferences, 'save') as save:

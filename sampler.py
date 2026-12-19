@@ -253,6 +253,13 @@ def main():
     if args.bank:
         if args.play_only:
             sampler.readonly = True
+        # Display effective CLI values without writing them back on unrelated saves.
+        sampler.launch_settings = {k:getattr(args, k) for k in (
+            'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
+            'button_matrix','rgb_rotation','rgb_zigzag','calculator')}
+        sampler.launch_settings['performance'] = args.effective_profile
+        if args.effective_profile == 'custom':
+            sampler.launch_settings.update(block=args.block, voices=args.voices)
         sampler.midi_devices = args.midi_devices
         sampler.device_maps = args.device_maps
         sampler.max_voices = args.voices
@@ -526,6 +533,11 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
+        request = main()
+        # The ExitStack has now closed audio streams, MIDI, GPIO and virtual routes.
+        if request is not None:
+            from runtime_config import Restart, relaunch
+            if isinstance(request, Restart):
+                relaunch(request)
     except KeyboardInterrupt:
         pass
