@@ -5,10 +5,10 @@ from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
     ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Slot mixer', 'mixer'),
-    ('Recording controls', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
-    ('Banks', 'g'), ('Controllers', 'devices'), ('Audio devices', 'a'),
-    ('MIDI mapping', 'm'), ('Input routing & monitor', 'o'), ('Settings', 'settings'),
-    ('Diagnostics', 'w'), ('Help', 'h'), ('Save project', 'k'),
+    ('Quick recording settings', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
+    ('Banks', 'g'), ('Controllers', 'devices'), ('Audio settings', 'a'),
+    ('MIDI settings and Learn', 'm'), ('Input and monitoring', 'o'), ('All settings', 'settings'),
+    ('Diagnostics', 'w'), ('Help', 'h'), ('Save bank', 'k'),
     ('Step sequencer', ';'), ('Stop all sounds', chr(27)), ('Quit', 'q'))
 LABELS = dict((key, label) for label, key in ITEMS)
 
@@ -168,7 +168,10 @@ def compact(line, c, pads, selected, dirty, width, height):
         label = f'{i+1:02}' + ('-' if state == 'EMPTY' else state[:3])
         line(1+cols-row, col*((width-1)//cols), label,
              curses.A_REVERSE if i == selected else c.colors.get(state, 0))
-    info = c.notice if c.until > time.monotonic() else b.pads[selected].mode
+    info = c.notice if c.until > time.monotonic() else (
+        'Recording | release record' if b.recording else
+        'Empty | R record' if not b.lengths[selected] and not b.readonly else
+        'P play E edit K save bank')
     if c.mode == 'quit':
         info = 'Q again discards | K save'
     elif c.mode == 'delete':

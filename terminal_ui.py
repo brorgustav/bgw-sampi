@@ -620,7 +620,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     title = 'APP O route' if controls.virtual else 'LIVE'
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
-    dirty = 'SAVING' if saving else 'UNSAVED' if version != controls.saved else ''
+    dirty = 'SAVING BANK' if saving else 'BANK UNSAVED' if version != controls.saved else ''
     if controls.bank.save_error:
         dirty = 'SAVE ERROR'
     if (width < 60 or height < 16 or controls.view == 'compact') and controls.mode != 'help':
@@ -734,8 +734,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     info = f'{b.pads[selected].mode.upper()}  ' + info
     if controls.view == 'performance':
         info = f'Pad {selected+1:02}  {b.pads[selected].mode.upper()}  {b.pads[selected].name}'
-    if controls.view == 'beginner' and not b.lengths[selected]:
-        info = 'Empty pad. Press R to record, R to finish, then P to play.'
+    if not b.readonly and not b.lengths[selected] and not b.recording:
+        info = 'Empty slot | R record | O input | H help'
+    elif not b.readonly and b.lengths[selected] and not b.recording:
+        info = f'Slot {selected+1:02} {b.pads[selected].mode.upper()} | P play | E edit | K save bank'
+    if b.recording and not b.armed:
+        info = f'Recording slot {b.target+1:02} | Finish with the original record control'
     if key_status:
         info = key_status
     if b.seq.running:
@@ -743,13 +747,13 @@ def draw(win, controls, rate, glitches, midi, saving):
     if b.armed:
         info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
     if any(state == 'REC' for state, _ in pads):
-        info += '  |  Recording'
+        info = f'Recording slot {b.target+1:02} | Finish with the original record control'
     if controls.until > time.monotonic():
         info = controls.notice
     if controls.mode == 'delete':
         info = f'D again to delete slot {selected+1}. Esc cancels.'
     if controls.mode == 'quit':
-        info = 'Unsaved audio - Q again discards it, K saves'
+        info = 'Bank has unsaved changes. Q again discards, K saves bank.'
     if overview:
         import input_view
         input_view.waveform(controls, line, footer_y, width, rate)

@@ -222,13 +222,13 @@ def sample_action(win, bank, i, key):
         samples.edit(bank, i, 'settings', {key: value})
 
 
-SAMPLE = dict(clipboard='Copy slot (C)', paste='Paste slot (V)', paste_audio='Paste audio only',
-              save_sample='Save WAV to library', load_sample='Load WAV from library', name='Name', mode='Mode', velocity='MIDI velocity',
+SAMPLE = dict(clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
+              save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
               attack='Attack ms (0–5000)',
               release='Release ms (0–5000)', pan='Pan (-100 L to 100 R)', trim='Trim start / end',
-              copy='Copy to slot', move='Move to slot', **{'import': 'Import WAV', 'export': 'Export WAV'})
+              copy='Copy directly to empty slot', move='Move to empty slot', **{'import': 'Import WAV by path', 'export': 'Export WAV by path'})
 TABS = {
     'Playback': ('name', 'mode', 'velocity', 'pan'),
     'Envelope': ('attack', 'release'),
@@ -267,7 +267,9 @@ def edit_menu(win, controls, master=False):
         key = list(fields)[index]
         detail = {
             'paste_audio': 'Use copied trim. Keep destination settings and reset ranges.',
-            'paste': 'Include all slot settings and level. U on grid undoes.',
+            'paste': 'Includes audio and slot settings. U on grid undoes.',
+            'save_sample': 'Saves trimmed audio only. K saves settings in the bank.',
+            'load_sample': 'Loads WAV audio into this slot. U on grid undoes.',
             'pitch': 'All triggers. +12 doubles playback speed. P previews.',
             'fine': 'Fine tune this slot. 100 cents = one semitone.',
             'transpose': 'Key Mode notes only. 12 semitones = one octave.',
