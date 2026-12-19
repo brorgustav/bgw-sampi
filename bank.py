@@ -70,6 +70,7 @@ class Bank:
         self.wave_cache = {}
         self.follow_trim = False
         self.last_source = ''
+        self.last_midi_note = None
         self.auditions = [None]*16
         self.trim_history = [deque(maxlen=32) for _ in range(16)]
         self.owner = self.target = None
@@ -683,6 +684,7 @@ class Bank:
                 self.midi_editor.receive(msg)
                 return
             if msg.type == 'note_on':
+                self.last_midi_note = (str(source), getattr(msg, 'channel', 0) + 1, msg.note)
                 self.last_device_map = profile['mapping'] if profile else None
                 self.last_note_channel = getattr(msg, 'channel', 0)
                 first = self.first_play_note(self.last_note_channel, mapping)

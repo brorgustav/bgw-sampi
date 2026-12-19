@@ -45,7 +45,14 @@ def draw(c, line, height, width):
     b = c.bank
     r = b.inputs
     if height < 12 or width < 32:
-        line(0, 0, 'Enlarge to 32 x 12 | Esc back')
+        line(0, 0, f'Input {r.mode} | slot {c.selected+1:02}', curses.A_BOLD)
+        labels = ['Mic', 'Apps', 'Bluetooth', 'Mix', f'Gain {b.input_gain}%', f'Monitor {r.monitor_label}']
+        visible = max(1, height-3)
+        first = min(max(0, c.input_row-visible+1), max(0, len(labels)-visible))
+        for row, i in enumerate(range(first, min(len(labels), first+visible)), 1):
+            line(row, 0, labels[i], curses.A_REVERSE if c.input_row == i else 0)
+        line(height-2, 0, (r.error or '↑↓ select  ←→ adjust'))
+        line(height-1, 0, 'Enter use  Esc back')
         return
     line(0, 0, f'INPUT / {r.mode}   Pad {c.selected+1:02}   ' +
          ('ARM' if b.armed else 'REC' if b.recording else 'Ready'), curses.A_BOLD)
@@ -61,8 +68,9 @@ def draw(c, line, height, width):
         line(9, 0, "' live monitor   T record only   M mute")
         line(10, 0, 'R record/finish   P play   S stop | Use headphones')
     status = r.virtual.bt_status if r.virtual and r.virtual.bluetooth else ''
-    if not status and getattr(c.bank, 'last_source', ''):
-        status = 'Last controller: ' + str(c.bank.last_source)
+    if not status and b.last_midi_note:
+        source, channel, note = b.last_midi_note
+        status = f'MIDI {source} | ch {channel} note {note}'
     if not r.online and r.mode in ('Mic', 'Mix'):
         status = 'Mic disconnected'
     if r.error:

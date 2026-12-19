@@ -89,7 +89,7 @@ class Editor:
             play = q.step if q.running and q.edit == q.pattern else -1
             name = b.pads[self.lane].name
         line(0, 0, head, curses.A_BOLD)
-        line(1, 0, '   1... 5... 9... 13..')
+        line(1, 0, '   01 02 03 04 | 05 06 07 08 | 09 10 11 12 | 13 14 15 16' if width >= 62 else '   1... 5... 9... 13..')
         count = min(16, max(1, height-7))
         first = max(0, min(16-count, self.lane-count//2))
         for y in range(count):
@@ -97,7 +97,7 @@ class Editor:
             line(y+2, 0, f'{i+1:02}', curses.A_BOLD if i == self.lane else 0)
             for x, row in enumerate(bar):
                 attr = curses.A_REVERSE if (i, x) == (self.lane, self.step) else 0
-                line(y+2, x+3+x//4, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
+                line(y+2, 3+x*3+(x//4)*2 if width >= 62 else x+3+x//4, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
         hit = bar[self.step].get(self.lane)
         detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {hit.balance}' if hit else 'Empty'
         line(count+2, 0, f'{self.lane+1:02}/{self.step+1:02} {detail}  {name}')

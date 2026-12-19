@@ -45,8 +45,7 @@ MENU = {
     'MIDI & Controllers': (
         section('MIDI input', 'Controllers and Bluetooth'),
         section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
-        tool('Scan and connect Bluetooth MIDI'), tool('Stop nanoKEY bridge'),
-        tool('Start BLE receiver until Ctrl+C'), tool('Connect Bluetooth numpad')),
+        tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
     'Hardware': (
         Page('Buttons and GPIO', ('button_matrix','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
@@ -57,7 +56,8 @@ MENU = {
         section('Numpad navigation','Numpad navigation'), section('Grid shortcuts','Grid shortcuts')),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)), tool('Configuration profiles')),
     'Connectivity': (tool('Bluetooth audio receiver'), tool('Bluetooth status'),
-                     tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
+                     tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad'),
+                     tool('Stop nanoKEY bridge'), tool('Start BLE receiver until Ctrl+C')),
     'Performance': (
         Page('Profile and limits', ('performance','block','voices','tui_fps','rgb_fps','lcd_fps')),
         tool('Audio diagnostics'), tool('Run benchmark'), tool('Reverb benchmark')),
