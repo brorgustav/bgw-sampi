@@ -423,7 +423,9 @@ class Controls:
                 else:
                     bank.record(self.selected, owner)
         elif key == 'l':
-            if not bank.toggle_loop(self.selected):
+            if bank.chromatic is not None:
+                self.say('Loop disabled in Key Mode')
+            elif not bank.toggle_loop(self.selected):
                 self.say('Choose a recorded slot')
         elif key in ('p', ' '):
             if bank.chromatic is not None:

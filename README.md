@@ -818,6 +818,10 @@ For a controller that already alternates on and off values, choose
 `sampi-config`, save and relaunch. Or run `sampi --cc-mode value` once.
 In this mode 64–127 means on and 0–63 means off.
 
+Entering Key Mode stops the locked slot's loop. Loop pads play as one-shots
+while locked. Gate pads still follow note releases. Other slots keep looping.
+Exiting Key Mode restores the saved mode without restarting the stopped loop.
+
 Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
 

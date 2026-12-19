@@ -215,9 +215,6 @@ class Bank:
         i = self.chromatic
         self._count_trigger(i)
         if self.lengths[i] and self.target != i:
-            if self.pads[i].mode == 'loop' and key in self.voices and self.voices[key][0] == i:
-                del self.voices[key]
-                return
             # Insertion order breaks age ties inside one callback. A
             # retrigger becomes the newest note without stealing another.
             previous = self.voices.pop(key, None)
@@ -550,7 +547,7 @@ class Bank:
         """Latch a playing pad in place or start an idle pad from frame zero."""
         with self.lock:
             i = self.selected if pad is None or self.chromatic is not None else pad
-            if i == self.target or not self.lengths[i]:
+            if i == self.chromatic or i == self.target or not self.lengths[i]:
                 return False
             self.select_slot(i)
             if self.looping[i]:
@@ -604,6 +601,9 @@ class Bank:
                 return 'Select a finished sample for Key Mode'
             if self.chromatic is None:
                 self.key_octave = 0
+            if self.looping[self.selected]:
+                self._remove_loop(self.selected)
+                self.positions[self.selected] = self.lengths[self.selected]
             self.chromatic = self.selected
             if hasattr(self, 'terminal_slot'):
                 self.terminal_slot = self.selected
@@ -954,7 +954,7 @@ class Bank:
                 source = self.audio[i, start:end]
                 size = end-start
                 pad = self.pads[i]
-                loop = pad.mode == 'loop'
+                # Pitched notes never latch, even on a saved Loop pad.
                 if not self.audible(i):
                     # Muted notes keep time and release without resampling.
                     env.age += len(out)
@@ -962,15 +962,15 @@ class Bank:
                     done = (env.release_at is not None and
                             env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
                 else:
-                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, loop)
-                    remaining = None if loop else (size-pos)/step
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, False)
+                    remaining = (size-pos)/step
                     done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
                     pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
                 pos += step*len(out)
-                if done or (not loop and pos >= size):
+                if done or pos >= size:
                     del self.voices[key]
                 else:
-                    self.voices[key] = (i, pos % size, step, env)
+                    self.voices[key] = (i, pos, step, env)
             click = None
             if self.seq.running:
                 if self.seq.metronome:

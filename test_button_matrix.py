@@ -45,6 +45,8 @@ class ButtonMatrix(unittest.TestCase):
         self.assertEqual(self.b.chromatic, 0)
         self.assertEqual(self.b.voices[matrix.SOURCE, 3][:3], (0, 0., 2**(3/12)))
         self.send(3)
+        self.assertIn((matrix.SOURCE, 3), self.b.voices)
+        self.b.render(bytearray(202), 1)
         self.assertFalse(self.b.voices)
 
     def test_default_and_calibration(self):

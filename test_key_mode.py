@@ -23,6 +23,24 @@ class KeyMode(unittest.TestCase):
     def cc(self, source, cc, value):
         self.b.midi(SimpleNamespace(type='control_change', control=cc, value=value), source)
 
+    def test_loop_is_suspended_only_on_locked_pad(self):
+        from dataclasses import replace
+        b = self.b
+        b.pads[0] = replace(b.pads[0], mode='loop')
+        b.set_sync(True)
+        b.toggle_loop(1)
+        b.toggle_loop(0)
+        b.key_mode(True)
+        self.assertEqual(b.looping[:2], [False, True])
+        self.assertIsNone(b.starts[0])
+        self.assertFalse(b.toggle_loop(0))
+        self.note('USB', 60)
+        b.render(bytearray(32), 1)
+        self.assertFalse(b.voices)
+        b.key_mode(False)
+        b.trigger(0)
+        self.assertTrue(b.looping[0])
+
     def test_terminal_locks_to_last_midi_pad(self):
         self.note('BLE', 49)
         self.b.stop()
