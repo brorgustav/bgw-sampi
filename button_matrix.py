@@ -53,11 +53,18 @@ class Buttons:
         self.held = self.candidate = None
         self.count = 0
         self.ready = False
+        self.menu = getattr(bank, 'lcd_menu', None)
+        self.menu_at = None
+        self.menu_press = False
 
     def update(self, pad):
         if pad != self.candidate:
             self.candidate, self.count = pad, 0
         self.count += 1
+        if (pad == 15 and self.held == pad and self.menu_at is not None
+                and time.monotonic() >= self.menu_at):
+            self.menu_at = None
+            self.menu.enter()
         if self.count != 3:
             return
         if pad is None:
@@ -66,10 +73,18 @@ class Buttons:
             return
         b = self.bank
         with b.lock:
-            if self.held is not None:
+            if self.held is not None and not self.menu_press:
                 b.release_gate((SOURCE, self.held))
             self.held = pad
+            self.menu_at = None
+            self.menu_press = False
             if pad is not None:
+                if self.menu and self.menu.open:
+                    self.menu_press = True
+                    self.menu.events.put(pad)
+                    return
+                if self.menu and pad == 15:
+                    self.menu_at = time.monotonic() + 1.2
                 if b.chromatic is None:
                     b.select_slot(pad)
                     if hasattr(b, 'terminal_slot') and b.trim_lock is None:

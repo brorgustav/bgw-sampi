@@ -980,6 +980,44 @@ If the SPI driver or interface is missing, choose **Install support and save**.
 This may ask for your sudo password. Reboot if the SPI device is still missing.
 Use `sampi --no-button-matrix` to bypass the hardware for one session.
 
+#### Standalone LCD menu
+
+Enable **Hardware → LCD display** and **Hardware → Buttons and GPIO → CrowPi2
+4x4 buttons** in `sampi-config`. Save and restart Sampi. For a one-session
+test with both drivers installed, run `sampi --lcd --button-matrix`.
+For standalone startup choose **System → Startup mode → Headless**.
+
+Hold the top-right button (16) for 1.2 seconds, then release. Its normal
+performance action happens immediately, so leave slot 16 empty for silent
+menu entry. While the menu is open the matrix controls the LCD. MIDI can
+still play samples. Count buttons left to right starting on the bottom row.
+
+| Buttons | Menu action |
+|---|---|
+| 1 | Back one level. At the top, return to performance |
+| 2 / 3 | Previous / next, or decrease / increase while editing |
+| 4 | Open a category, edit a setting, or finish editing |
+| 5 | Start or finish recording the selected slot |
+| 6 / 7 | Preview the selected slot / stop all sounds |
+| 8 | Open Save bank. Press 4 twice to confirm |
+| 9 / 10 | Previous / next slot (exit Key Mode first) |
+
+The slot number appears before each setting. In **Sound** choose an input
+with 2/3 and press 4 to connect, or 1 to cancel. Monitoring cycles through
+off, record only and live. Use headphones with a mic. Other adjustments
+take effect immediately. Volume is saved automatically.
+
+**Sample** edits playback, level, pitch, trim, mute and solo.
+**Recording** adjusts the gate threshold, normalization, trigger, pre-roll
+and trim. **Performance** controls Key Mode, loops, sync, tempo, sequencer
+and metronome. **Effects** changes the master FX. **Lights** adjusts RGB.
+
+**Save → Save bank** writes samples, slot settings, patterns and FX to
+the current bank. **Save → Save rec prefs** stores input gain and the
+Recording settings for future launches. Input switching and monitoring
+are session controls. Use the TUI for file browsing, MIDI Learn, hardware
+setup and settings that require restarting.
+
 Start with all buttons released. Check each pad in the tester. Press Ctrl+C
 to exit. If the order differs, run `sampi-buttons-test --calibrate`. Hold
 each requested button while pressing Enter on your keyboard. Work from

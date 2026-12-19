@@ -290,6 +290,10 @@ def main():
     gain = OutputLevel()
 
     inputs = None
+    lcd_menu = None
+    if args.lcd and args.button_matrix:
+        from lcd_menu import Menu
+        lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
     def capture(data, frames, timing, status):
         if status:
@@ -326,7 +330,7 @@ def main():
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
         stopping = False
-        dynamic_inputs = args.tui and not (args.demo or args.play_only)
+        dynamic_inputs = (args.tui or lcd_menu is not None) and not (args.demo or args.play_only)
         if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input or dynamic_inputs:
             import signal
 
@@ -426,6 +430,8 @@ def main():
 
         def active():
             audio.poll()
+            if lcd_menu:
+                lcd_menu.poll()
             if report:
                 report.poll()
             if inputs:
