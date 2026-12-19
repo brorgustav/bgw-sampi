@@ -290,6 +290,8 @@ def main(argv):
     if guided or args.menu:
         if not (wizard if guided else menu)(p, args.plan):
             raise SystemExit('Cancelled. No changes made.')
+    if args.virtual_input is not None or not p['virtual_input']:
+        p['mixed_input'] = False
     if not args.menu:
         summary(p)
     validate(p)

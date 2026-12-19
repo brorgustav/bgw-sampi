@@ -214,6 +214,10 @@ class VirtualInput:
                     self.drop_loop()
                     self.silence_legacy()
                     self.bt_status = ''
+                    # Once cleanup succeeds, sleep until enabled or closed.
+                    if not self.bt_stop.is_set():
+                        self.bt_wake.wait()
+                    continue
             except (RuntimeError, ValueError, OSError) as exc:
                 self.bt_status = f'Bluetooth retrying – {exc}'
             self.bt_wake.wait(2)

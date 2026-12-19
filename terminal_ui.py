@@ -653,7 +653,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             title = ('BT + APPS' if status == 'Bluetooth routed' else
                      'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
         if getattr(b, 'inputs', None):
-            title = b.inputs.mode.upper() + ' [O]'
+            title = 'OFFLINE [O]' if b.inputs.error else b.inputs.mode.upper() + ' [O]'
         if not dirty:
             dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'

@@ -131,6 +131,7 @@ def main():
     parser.add_argument('--raw', action=argparse.BooleanOptionalAction, help='disable bank pre-roll, trim and fades')
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action=argparse.BooleanOptionalAction, help='sync bank loops to the first loop')
+    parser.add_argument('--resume-settings', default='', help=argparse.SUPPRESS)
     parser.add_argument('--no-defaults', action='store_true', help='ignore saved launch defaults')
     args = parser.parse_args()
     import preferences
@@ -195,7 +196,7 @@ def main():
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -293,15 +294,17 @@ def main():
         else:
             sampler.capture(data, args.in_channels)
 
+    if args.tui:
+        import numpy as np
+
     def render(data, frames, timing, status):
         if status:
             glitches.record(1, status)
         sampler.render(data, args.out_channels, silence)
-        if inputs:
+        if inputs and inputs.level:
             inputs.render(data, args.out_channels)
         scale(data, gain.level)
         if args.tui and frames:
-            import numpy as np
             pcm = np.frombuffer(data, dtype=np.int16)
             sampler.out_peak = max(int(pcm.max()), -int(pcm.min()))
 
@@ -379,20 +382,25 @@ def main():
                 glitches.attach(sd, stream, output)
             return stream
 
+        apps_stack = stack.enter_context(contextlib.ExitStack())
+
         def open_apps(bluetooth):
             from virtual_input import VirtualInput
-            return stack.enter_context(VirtualInput(inputs or sampler, args.rate, args.block,
+            apps_stack.close()
+            return apps_stack.enter_context(VirtualInput(inputs or sampler, args.rate, args.block,
                                                     bluetooth=bluetooth))
 
-        if dynamic_inputs:
+        if dynamic_inputs or args.mixed_input:
             from input_router import Inputs
-            mode = 'Bluetooth' if args.bluetooth_audio else 'Apps' if args.virtual_input else 'Mic'
+            mode = 'Mix' if args.mixed_input else 'Bluetooth' if args.bluetooth_audio else 'Apps' if args.virtual_input else 'Mic'
             inputs = Inputs(sampler, args.block, mode, open_mic, open_apps)
             sampler.inputs = inputs
             audio.input_changed = inputs.changed
         if args.virtual_input:
             try:
                 virtual = open_apps(args.bluetooth_audio)
+                if args.mixed_input:
+                    mic = open_mic()
             except (RuntimeError, OSError) as exc:
                 parser.error(f'Virtual input failed: {exc}')
             print('Route an application to Sampi-Input (sampi_input).', flush=True)
@@ -416,7 +424,8 @@ def main():
             if report:
                 report.poll()
             if inputs:
-                return inputs.mode == 'Mic' or inputs.virtual.active
+                inputs.poll()
+                return True
             return virtual is None or virtual.active
         if args.button_matrix:
             from button_matrix import Buttons

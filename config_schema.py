@@ -2,8 +2,8 @@
 from dataclasses import dataclass
 import preferences as prefs
 
-MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled')
-INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only')
+MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled', 'Mixed')
+INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only', 'mixed_input')
 MODE = prefs.Field('Input mode', MODES[0], MODES)
 MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record only'))
 FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
@@ -69,6 +69,8 @@ MENU = {
 def input_mode(values):
     if values['play_only']:
         return 'Disabled'
+    if values.get('mixed_input') and values['virtual_input']:
+        return 'Mixed'
     if values['bluetooth_audio']:
         return 'Bluetooth + apps'
     return 'Application' if values['virtual_input'] else 'Microphone'
@@ -81,8 +83,8 @@ def read(values, key):
 def set_value(values, key, value):
     FIELDS[key].check(value)
     if key == 'input_mode':
-        values.update(virtual_input=value in ('Application','Bluetooth + apps'),
-                      bluetooth_audio=value == 'Bluetooth + apps', play_only=value == 'Disabled')
+        values.update(mixed_input=value == 'Mixed', virtual_input=value in ('Application','Bluetooth + apps','Mixed'),
+                      bluetooth_audio=value == 'Bluetooth + apps' or (value == 'Mixed' and values['bluetooth_audio']), play_only=value == 'Disabled')
     else:
         if key == 'keypad_device' and values[key] != value:
             values['exclusive_numpad'] = False
@@ -91,7 +93,7 @@ def set_value(values, key, value):
 
 def visible(key, v):
     if key in ('input','in_channels'):
-        return input_mode(v) == 'Microphone'
+        return input_mode(v) in ('Microphone','Mixed')
     if key in ('gain','monitoring','trigger_db') and v['play_only']:
         return False
     if key in ('trim_db','preroll_ms') and v['raw']:

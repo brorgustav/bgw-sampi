@@ -149,10 +149,13 @@ pending edits, **S** saves and **Q** offers to save, discard or cancel.
 | 8 | Performance | Profiles, custom limits, live audio diagnostics and benchmarks |
 | 9 | System | Startup, headless restart, update check, diagnostics and reset |
 
-**Audio → Input** offers Microphone, Application, Bluetooth + apps and
+**Audio → Input** offers Microphone, Application, Bluetooth + apps, Mixed and
 Disabled (playback only, requires a saved bank and autosave off). Bluetooth
 already accepts simultaneous application audio through Sampi-Input. For mic
-plus apps use **O → Mix** during a session. Monitoring is session-only.
+plus apps save **Mixed** or use **O → Mix** during a session. Monitoring is session-only.
+If app or Bluetooth capture stops while the TUI is running, Sampi keeps
+the bank open and ends the current take. Press **O → Enter** to retry
+the selected input or choose **Mic**. Save the bank with **K** before quitting.
 Select Custom to edit buffer size, voice count and display refresh rates.
 
 Inside Sampi, **S** applies supported live edits such as input switching,

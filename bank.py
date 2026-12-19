@@ -30,6 +30,7 @@ class Bank:
         self.trigger_count = self.rejected = self.active_voices = 0
         self.max_wait = self.max_fx = 0.
         self.input_offline = False
+        self.take_id = 0
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
         self.sync = False
@@ -364,6 +365,7 @@ class Bank:
                 self._begin_take()
 
     def _begin_take(self):
+        self.take_id += 1
         self.armed = False
         pad = self.target
         self.version += 1
@@ -731,6 +733,7 @@ class Bank:
             return
         size = len(self.capture_buffer)
         gain = self.input_gain
+        captured_take = None
         peak = 0
         for offset in range(0, len(data), size):
             chunk = data[offset:offset+size]
@@ -757,7 +760,9 @@ class Bank:
                         break
                 else:
                     self._remember(chunk)
+                captured_take = self.take_id
         self.peak = peak
+        return captured_take if self.recording else None
 
     def _threshold_hits(self, chunk, threshold):
         # Widen before abs so the full-scale negative sample stays detectable.

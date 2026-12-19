@@ -41,6 +41,7 @@ SECTIONS = {
         'audio': Field('Audio profile', 'auto', settings.PROFILES),
         'input': Field('Microphone', ''),
         'bluetooth_audio': Field('Bluetooth audio input', False),
+        'mixed_input': Field('Mix microphone and apps', False),
         'virtual_input': Field('Record app audio', False),
         'output': Field('Speakers / DAC', ''),
         'volume': number('Master volume %', 100, 0, 100),
@@ -237,6 +238,10 @@ def apply(args):
     """Fill omitted CLI arguments. Explicit controller flags replace the whole saved route."""
     skip = args.no_defaults or args.list or args.devices or args.midi_config or args.line
     v = defaults() if skip else load()
+    resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
+    if resume:
+        saved = load()
+        v.update({k: saved[k] for k in resume})
     validate(v)
     import performance, hardware
     v['block'] = int(settings.read('block', '256'))
@@ -254,6 +259,9 @@ def apply(args):
     for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
+    args.mixed_input = (v.get('mixed_input', False) and v['virtual_input']
+                        and args.virtual_input is None and getattr(args, 'bluetooth_audio', None) is None
+                        and args.input is None and not (args.demo or args.play_only or args.optimize or args.latency))
     if getattr(args, 'bluetooth_audio', None) is None:
         args.bluetooth_audio = v['bluetooth_audio'] and args.virtual_input is not False and not (
             args.input is not None or args.demo or args.play_only or args.optimize or args.latency)
@@ -281,10 +289,12 @@ def apply(args):
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:
         args.gpio = list(map(int, v['gpio'].split(',')))
-    if args.latency or args.optimize or skip:
+    if args.latency or args.optimize or (skip and not resume):
         return
     if not args.demo and not args.project and v['project']:
         args.project = v['project']
+    if skip and not resume.intersection({'route', 'port', 'usb_filter', 'ble', 'reconnect'}):
+        return
     if args.midi is None and args.usb_midi is None and not (args.ble or args.no_midi):
         route = v['route']
         if route == 'off':

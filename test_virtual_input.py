@@ -184,6 +184,15 @@ exec sleep 10
             sd.RawInputStream.assert_called_once()
             self.assertIsNone(ui.run.call_args.kwargs['virtual'])
 
+            saved = dict(preferences.defaults(), mixed_input=True, virtual_input=True)
+            with patch('preferences.load', return_value=saved), patch('sys.argv', argv):
+                sampler.main()
+            self.assertEqual(sd.RawInputStream.call_count, 2)
+            self.assertIsNotNone(ui.run.call_args.kwargs['virtual'])
+            with patch('preferences.load', return_value=saved), patch('sys.argv', argv + ['--virtual-input']):
+                sampler.main()
+            self.assertEqual(sd.RawInputStream.call_count, 2)
+
     def test_open_app_menu(self):
         controls = Controls(self.b, MagicMock())
         self.assertIsNone(controls.press('o'))

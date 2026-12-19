@@ -115,7 +115,17 @@ def reverb_probe(rate, block, amount, iterations):
     bank.set_effects(FX(reverb=amount))
     for i in range(4):
         bank.audio[i] = 1000
+        bank.audio[i, 0] += 4000 + 1000*i
         bank.positions[i] = bank.lengths[i] = block*4
+    # Each pad has a unique first-frame step. Sustained voices and FX
+    # tails must not mask a missing onset.
+    process = bank.bus.process
+    onset = None
+    def measure(signal):
+        nonlocal onset
+        onset = signal[0, 0] - signal[1, 0]
+        process(signal)
+    bank.bus.process = measure
     out = np.empty((block, 2), np.int16)
     timings = np.empty(iterations)
     missed = 0
@@ -128,7 +138,7 @@ def reverb_probe(rate, block, amount, iterations):
         start = time.perf_counter_ns()
         bank.render(out, 2)
         timings[j] = (time.perf_counter_ns()-start)/1e6
-        missed += bank.positions[i] != block or not out.any()
+        missed += int(bank.positions[i] != block or onset != 4000 + 1000*i or not out.any())
     return missed, timings
 
 

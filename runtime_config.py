@@ -25,7 +25,7 @@ def launch_args(argv, request):
         changed.update(('voices','block'))
     if 'keypad_device' in changed:
         changed.add('exclusive_numpad')
-    for group in (set(schema.INPUT_KEYS) | {'input'}, {'route','port','usb_filter','ble','reconnect'}):
+    for group in (set(schema.INPUT_KEYS) | {'input'}, {'route','port','usb_filter'}):
         if changed & group:
             changed.update(group)
     if 'play_only' in request.changed:
@@ -43,7 +43,7 @@ def launch_args(argv, request):
     for word in argv:
         if word.startswith('--'):
             name = word.split('=',1)[0][2:].removeprefix('no-').replace('-', '_')
-            skipping = name in changed or name == 'defaults'
+            skipping = name in changed
         if not skipping:
             out.append(word)
     if request.project:
@@ -53,6 +53,16 @@ def launch_args(argv, request):
 
 def relaunch(request):
     args = launch_args(sys.argv[1:], request)
+    if '--no-defaults' in args:
+        keys = set(request.changed)
+        for word in args.copy():
+            if word.startswith('--resume-settings='):
+                keys.update(word.split('=', 1)[1].split(','))
+                args.remove(word)
+        if keys.intersection(schema.INPUT_KEYS):
+            keys.update(schema.INPUT_KEYS)
+        if keys & preferences.OPTIONS:
+            args.append('--resume-settings=' + ','.join(sorted(keys & preferences.OPTIONS)))
     if os.environ.get('ALSA_CONFIG_PATH') == str(Path(__file__).resolve().with_name('sampi-alsa.conf')):
         os.environ.pop('ALSA_CONFIG_PATH')
     os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name('sampler.py')), *args])
@@ -77,7 +87,9 @@ class Runtime:
                 values.update(rgb_mode=live.MODES[b.rgb_mode], rgb_brightness=b.rgb_brightness)
             inputs = getattr(b, 'inputs', None)
             if inputs:
-                mode = {'Mic':'Microphone','Apps':'Application','Bluetooth':'Bluetooth + apps'}.get(inputs.mode)
+                mode = {'Mic':'Microphone','Apps':'Application','Bluetooth':'Bluetooth + apps','Mix':'Mixed'}.get(inputs.mode)
+                if mode == 'Mixed':
+                    values['bluetooth_audio'] = bool(inputs.virtual and inputs.virtual.bluetooth)
                 if mode:
                     schema.set_value(values, 'input_mode', mode)
                 if inputs.level:
@@ -142,9 +154,11 @@ class Runtime:
         return Restart(frozenset(changes).union(getattr(self.controls, 'saved_launch_keys', ())), path)
 
     def switch(self, values):
-        mode = {'Microphone':'Mic','Application':'Apps','Bluetooth + apps':'Bluetooth'}[schema.input_mode(values)]
+        mode = {'Microphone':'Mic','Application':'Apps','Bluetooth + apps':'Bluetooth','Mixed':'Mix'}[schema.input_mode(values)]
         inputs = self.bank.inputs
         inputs.switch(mode)
+        if mode == 'Mix':
+            inputs.virtual.set_bluetooth(values['bluetooth_audio'])
         self.controls.virtual = inputs.virtual if mode != 'Mic' else None
 
     def apply(self, changes, values):

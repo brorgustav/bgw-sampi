@@ -42,6 +42,38 @@ class Routing(unittest.TestCase):
         self.r.capture(np.full(4, 30000, np.int16), 1)
         self.assertEqual(self.b.peak, 0)
 
+    def test_offline_keeps_take_and_retries(self):
+        self.r.switch('Bluetooth')
+        self.b.record()
+        self.r.capture(np.full(4, 1200, np.int16), 1)
+        self.apps.active = False
+        self.r.poll()
+        self.assertTrue(self.b.input_offline)
+        self.assertFalse(self.b.recording)
+        self.assertEqual(self.b.lengths[0], 4)
+        self.b.play()
+        out = np.zeros((4, 2), np.int16)
+        self.b.render(out, 2)
+        self.assertTrue(out.any())
+        self.apps = Mock(active=True)
+        self.ui.press('o')
+        self.ui.press('Enter')
+        self.assertIs(self.r.virtual, self.apps)
+        self.assertFalse(self.b.input_offline)
+
+    def test_immediate_new_take_discards_monitor_queue(self):
+        self.r.set_monitor(100, True)
+        self.b.record()
+        self.r.feed(0, np.full(4, 1234, np.int16), 1)
+        self.b.release()
+        self.b.record()
+        out = np.zeros(4, np.int16)
+        self.r.render(out, 1)
+        self.assertFalse(out.any())
+        self.r.feed(0, np.full(4, 99, np.int16), 1)
+        self.r.render(out, 1)
+        self.assertEqual(out.tolist(), [99]*4)
+
     def test_short_clip(self):
         self.b.lengths[0] = 1
         self.b.audio[0, 0] = -32768

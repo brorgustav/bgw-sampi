@@ -32,6 +32,8 @@ class Inputs:
         self.open_mic, self.open_apps = open_mic, open_apps
         self.mic = self.virtual = None
         self.online = True
+        self.error = ''
+        self.listen_take = None
         self.peaks = [0, 0]
         self.level = 0
         self.last_level = 25
@@ -39,6 +41,7 @@ class Inputs:
         self.mix, self.listen = Queue(), Queue()
         self.lock = threading.Lock()
         self.sum = np.empty(block, np.int32)
+        self.mono = np.empty(block, np.int16)
         self.output = np.empty(block, np.int32)
         self.monitor = np.empty(block, np.int32)
 
@@ -46,7 +49,29 @@ class Inputs:
         self.online = online
         self.peaks[0] = 0
         if self.mode in ('Mic', 'Mix'):
-            self.bank.input_changed(online)
+            self.bank.input_changed(online and not self.error)
+
+    def poll(self):
+        # Called by the control loop. Never tear down the output or bank
+        # because the separate parec reader stopped.
+        if self.mode == 'Mic' or self.error:
+            return
+        try:
+            if self.virtual and self.virtual.active:
+                return
+            reason = 'Virtual input stopped'
+        except (RuntimeError, OSError) as exc:
+            reason = str(exc)
+        b = self.bank
+        with self.lock, b.lock:
+            self.error = reason or 'Virtual input stopped'
+            self.mix.blocks.clear()
+            self.listen = Queue()
+            self.peaks[1] = 0
+            if b.recording:
+                b.release(b.owner)
+            b.input_changed(False)
+            b.live_notice = 'Input offline. O then Enter to retry.'
 
     def switch(self, mode):
         b = self.bank
@@ -57,16 +82,24 @@ class Inputs:
                 raise ValueError('Finish recording and release the pedal first')
         if mode in ('Mic', 'Mix') and self.mic is None:
             self.mic = self.open_mic()
-        if mode != 'Mic' and self.virtual is None:
-            self.virtual = self.open_apps(mode == 'Bluetooth')
-        if mode != 'Mic' and not self.virtual.active:
-            raise RuntimeError('Virtual input stopped')
+        if mode != 'Mic':
+            try:
+                ready = self.virtual is not None and self.virtual.active
+            except (RuntimeError, OSError):
+                ready = False
+            if not ready:
+                bluetooth = mode == 'Bluetooth' or (mode == 'Mix' and bool(
+                    self.virtual and self.virtual.bluetooth))
+                self.virtual = self.open_apps(bluetooth)
+                if not self.virtual.active:
+                    raise RuntimeError('Virtual input stopped')
         with self.lock, b.lock:
             if b.recording or b.pedal:
                 raise ValueError('Finish recording and release the pedal first')
             if self.virtual is not None and mode != 'Mix':
                 self.virtual.set_bluetooth(mode == 'Bluetooth')
             self.mode = mode
+            self.error = ''
             self.mix.blocks.clear()
             self.listen = Queue()
             b.input_changed(self.online or mode not in ('Mic', 'Mix'))
@@ -102,8 +135,14 @@ class Inputs:
         mono = np.frombuffer(data, np.int16)[::channels]
         if not len(mono):
             return
-        self.peaks[side] = max(int(mono.max()), -int(mono.min()))
         with self.lock:
+            if self.error:
+                return
+            # Reuse the engine meter for an unscaled, single-source block.
+            reuse = (self.mode != 'Mix' and self.bank.input_gain == 100
+                     and side == int(self.mode != 'Mic') and len(mono) <= len(self.sum))
+            if not reuse:
+                self.peaks[side] = max(int(mono.max()), -int(mono.min()))
             if self.mode == 'Mix' and side:
                 self.mix.put(mono)
                 return
@@ -115,15 +154,28 @@ class Inputs:
                     total = self.sum[:len(part)]
                     self.mix.take(total)
                     total += part
-                    part = (total // 2).astype(np.int16)
-                self.bank.capture(np.ascontiguousarray(part), 1)
-                if self.monitoring:
+                    total //= 2
+                    part = self.mono[:len(part)]
+                    part[:] = total
+                elif not part.flags.c_contiguous:
+                    self.mono[:len(part)] = part
+                    part = self.mono[:len(part)]
+                take = self.bank.capture(part, 1)
+                if reuse:
+                    self.peaks[side] = self.bank.peak
+                if self.monitoring and (not self.record_only or take == self.bank.take_id):
+                    if self.record_only and self.listen_take != self.bank.take_id:
+                        self.listen = Queue()
+                        self.listen_take = take
                     self.listen.put(part)
 
     def render(self, data, channels):
         # Only the output callback consumes this deque. The producer only
         # appends, and control changes swap in a fresh queue.
+        take = self.listen_take
         queue = self.listen
+        if self.record_only and take != self.bank.take_id:
+            return
         if not self.monitoring:
             if queue.blocks:
                 queue.blocks.clear()

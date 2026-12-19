@@ -59,9 +59,9 @@ class SharedMenu(unittest.TestCase):
         for mode in schema.MODES:
             schema.set_value(values, 'input_mode', mode)
             self.assertEqual(schema.input_mode(values),mode)
-            self.assertEqual(schema.visible('input',values), mode == 'Microphone')
+            self.assertEqual(schema.visible('input',values), mode in ('Microphone','Mixed'))
             self.assertEqual(values['play_only'], mode == 'Disabled')
-            self.assertEqual(values['virtual_input'],mode in ('Application','Bluetooth + apps'))
+            self.assertEqual(values['virtual_input'],mode in ('Application','Bluetooth + apps','Mixed'))
         values.update(rgb=False, performance='auto')
         self.assertFalse(schema.visible('rgb_rotation',values))
         self.assertFalse(schema.visible('block',values))
@@ -112,6 +112,13 @@ class SharedMenu(unittest.TestCase):
         self.b.record(0)
         with self.assertRaisesRegex(ValueError, 'Finish'):
             self.runtime.prepare(['block'], v, lambda dirty: True)
+
+    def test_restart_preserves_no_defaults_and_midi_override(self):
+        request = runtime_config.Restart(frozenset({'reconnect','voices'}), None)
+        with patch('sys.argv',['sampler.py','--no-defaults','--midi','all','--voices=8']), patch('os.execv') as launch:
+            runtime_config.relaunch(request)
+        self.assertEqual(launch.call_args.args[1][2:],
+                         ['--no-defaults','--midi','all','--resume-settings=reconnect,voices'])
 
     def test_relaunch_arguments(self):
         request = runtime_config.Restart(frozenset({'virtual_input','bluetooth_audio'}), None)

@@ -11,7 +11,7 @@ def press(c, key):
         c.mode = ''
         c.menu.open, c.menu.parent = c.menu.parent, False
     elif key in ('a', 'A'):
-        if r.virtual and r.mode != 'Mic':
+        if r.virtual and not r.error and r.mode != 'Mic':
             return 'routes'
         c.say('Select Apps, Bluetooth or Mix first')
     elif key in ('r', 'R', 'p', 'P', 's', 'S'):
@@ -63,6 +63,8 @@ def draw(c, line, height, width):
     status = r.virtual.bt_status if r.virtual and r.virtual.bluetooth else ''
     if not r.online and r.mode in ('Mic', 'Mix'):
         status = 'Mic disconnected'
+    if r.error:
+        status = 'Enter retries | ' + r.error
     if c.until > time.monotonic():
         status = c.notice
     line(height-3, 0, status or 'Monitor with headphones only', curses.A_BOLD)

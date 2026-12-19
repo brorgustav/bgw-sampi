@@ -12,6 +12,11 @@ from warning_monitor import WarningMonitor
 
 
 class ReverbPlayback(unittest.TestCase):
+    def test_muted_pad_not_masked_by_other_voices_or_tail(self):
+        with unittest.mock.patch.object(Bank, 'audible', lambda bank, i: i != 2):
+            missed, _ = reverb_probe(48000, 512, 50, 16)
+        self.assertEqual(missed, 4)
+
     def test_sizes_and_midi(self):
         for block, wet in ((512, 0), (512, 1), (512, 50), (1024, 50), (2048, 50)):
             with self.subTest(block=block, wet=wet):
