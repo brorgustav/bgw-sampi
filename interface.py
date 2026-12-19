@@ -137,10 +137,28 @@ def update(c, midi):
         c.say(c.adjustment[1])
 
 
+def monitor_button(line, c, top=0, compact=False):
+    router = getattr(c.bank, 'inputs', None)
+    if not router or c.bank.readonly:
+        return 0
+    label = router.monitor_label
+    if compact:
+        label = label.replace('LIVE ', '').replace('REC ', 'R')
+    text = "[' " + ('MON' if compact else 'Monitor') + ' ' + label + ']'
+    line(1, 0, text, curses.A_REVERSE | curses.A_BOLD)
+    c.monitor_button = (top+1, 0, len(text))
+    return len(text)+1
+
+
 def compact(line, c, pads, selected, dirty, width, height):
     b = c.bank
     line(0, 0, f'Sampi {selected+1:02} {dirty}  {c.gain.level}%', curses.A_BOLD)
-    line(1, 0, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
+    x = monitor_button(line, c, compact=True)
+    if width-x < 24:
+        size = min(5, (width-x-8)//2)
+        line(1, x, 'I'+meter(b.peak, size)+' O'+meter(b.out_peak, size))
+    else:
+        line(1, x, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
     cols = 3 if c.calculator else 4
     first = 9 if c.calculator and selected >= 9 else 0
     for i in range(first, min(16, first+cols*cols)):

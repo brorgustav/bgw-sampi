@@ -369,7 +369,8 @@ Bluetooth or Mix (equal parts mic and app audio). Mix keeps Bluetooth routing
 if you came from Bluetooth. Finish recording and release the pedal before switching.
 Use headphones to avoid microphone feedback. Monitoring starts muted.
 
-- **'** (apostrophe) on the grid or input screen toggles live monitoring,
+- Click **Monitor** on the main pad grid in mouse-enabled terminals, or press
+  **'** (apostrophe) on the grid or input screen to toggle live monitoring,
   including while idle. First use is 25%, then it recalls the last level.
 - **O → T** toggles recording-only monitoring. It stays silent while armed.
 - In **O**, select Monitor and use ←/→ for level. **M** mutes either mode.

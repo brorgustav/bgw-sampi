@@ -27,6 +27,8 @@ SS3.update({'j': '*', 'k': '+', 'm': '-', 'n': '.', 'l': '.', 'o': '/', 'M': 'En
 
 def terminal_key(win, enabled):
     code = win.getch()
+    if code == curses.KEY_MOUSE:
+        return code
     if code == curses.KEY_ENTER:
         return 'Enter' if enabled else chr(10)
     if code == curses.KEY_BACKSPACE:
@@ -69,6 +71,7 @@ class Controls:
         self.clip = clip_editor.Editor()
         self.live_row = 0
         self.slot_page = False
+        self.monitor_button = None
         self.monitor = False
         self.monitor_notice = ''
         self.calculator = bank.calculator_mode = calculator_mode
@@ -195,6 +198,17 @@ class Controls:
             self.clip.key(self, key.lower() if isinstance(key, str) else key)
 
     def press(self, key, *, physical=True):
+        if key == curses.KEY_MOUSE:
+            try:
+                _, x, y, _, state = curses.getmouse()
+            except curses.error:
+                return
+            if (self.monitor_button and not self.menu.open and not self.mode and not self.monitor
+                    and state & curses.BUTTON1_PRESSED):
+                row, start, end = self.monitor_button
+                if row == y and start <= x < end:
+                    self.toggle_input()
+            return
         if self.menu.open:
             return self.menu.press(self, chr(10) if key == 'Enter' else key)
         if self.mode == 'inputs':
@@ -492,6 +506,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 pass  # A resize can race with drawing.
 
     controls.win = win
+    controls.monitor_button = None
     if controls.menu.open:
         controls.menu.draw(win, controls, midi)
         return
@@ -637,7 +652,6 @@ def draw(win, controls, rate, glitches, midi, saving):
                      'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
         if getattr(b, 'inputs', None):
             title = b.inputs.mode.upper() + ' [O]'
-            title += " ['] MON " + b.inputs.monitor_label
         if not dirty:
             dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
@@ -653,7 +667,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         status = f'{brand}  {status}'
     line(0, 0, status, curses.A_BOLD)
     loaded = sum(bool(size) for _, size in pads)
-    line(1, 0, f'{title}  |  {loaded}/16 pads  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
+    x = interface.monitor_button(line, controls, top)
+    line(1, x, f'{title}  |  {loaded}/16 pads  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
     if max(peak,b.out_peak) >= 32767:
@@ -898,6 +913,11 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     bank.project = project
 
     def session(win):
+        if getattr(bank, 'inputs', None) and hasattr(curses, 'mousemask'):
+            try:
+                curses.mousemask(curses.BUTTON1_PRESSED)
+            except curses.error:
+                pass
         try:
             curses.curs_set(0)
         except curses.error:
