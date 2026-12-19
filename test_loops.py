@@ -33,6 +33,29 @@ class Loops(unittest.TestCase):
         self.b.toggle_loop()
         self.assertEqual(self.render(3), [0]*3)
 
+    def test_latched_gate_survives_retrigger_and_note_off(self):
+        from samples import Pad
+        for sync in (False, True):
+            for release in (0, 10):
+                with self.subTest(sync=sync, release=release):
+                    b = self.b
+                    b.stop()
+                    b.sample_rate = 1000
+                    b.pads[0] = Pad(mode='gate', release=release)
+                    b.set_sync(sync)
+                    b.toggle_loop(0)
+                    self.render(3)
+                    for velocity in (127, 0):
+                        b.midi(SimpleNamespace(type='note_on', channel=0, note=48,
+                                               velocity=velocity), 'USB')
+                        self.render(2)
+                    # Synced previews rejoin at the next cycle boundary.
+                    if sync:
+                        self.render(3)
+                    self.assertTrue(all(self.render(48)))
+                    b.toggle_loop(0)
+                    self.assertEqual(self.render(8), [0]*8)
+
     def test_layers_and_record(self):
         self.assertFalse(self.b.toggle_loop(1))
         self.b.toggle_loop(0)

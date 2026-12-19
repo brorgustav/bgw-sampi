@@ -525,7 +525,10 @@ class Bank:
                 bounds = self.loop_bounds if self.looping[pad] and self.starts[pad] is None else self.bounds
                 self.positions[pad] = bounds(pad)[0]
                 self.envelopes[pad] = Envelope(velocity, self.envelopes[pad] if active else None)
-                self.gates[pad] = key if self.pads[pad].mode == 'gate' else None
+                # A latched loop owns its envelope until explicitly stopped.
+                # A retrigger must not let note-off silence the shared voice.
+                gated = self.pads[pad].mode == 'gate' and not self.looping[pad]
+                self.gates[pad] = key if gated else None
 
     def set_sync(self, enabled):
         with self.lock:
