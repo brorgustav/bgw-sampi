@@ -273,6 +273,7 @@ def main():
         sampler.normalize = args.normalize
         sampler.sample_rate = args.rate
         sampler.gate_ms = args.gate_ms
+        sampler.sample_dir = args.sample_dir
         try:
             sampler.mapping = midi_settings.load()
         except ValueError as exc:

@@ -46,6 +46,41 @@ class Pad:
                 raise ValueError(f'{field} must be {low} to {high}')
 
 
+DEFAULT_LIBRARY = '~/Sampi/Samples'
+
+
+def library_path(bank):
+    return Path(bank.sample_dir or DEFAULT_LIBRARY).expanduser()
+
+
+def library_files(bank):
+    root = library_path(bank)
+    if not root.exists():
+        return []
+    return sorted((p for p in root.iterdir() if p.suffix.lower() == '.wav' and p.is_file()),
+                  key=lambda p: p.name.casefold())
+
+
+def save_sample(bank, i, name):
+    name = name.strip()
+    if name.lower().endswith('.wav'):
+        name = name[:-4].strip()
+    if not name or not name.isprintable() or name.startswith('.') or '/' in name or chr(92) in name:
+        raise ValueError('Enter a filename without folders')
+    root = library_path(bank)
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / (name + '.wav')
+    export_wav(bank, i, path)
+    return path
+
+
+def copy_slot(bank, i):
+    with bank.lock:
+        if not 0 <= i < len(bank.lengths) or bank.target == i or not bank.lengths[i]:
+            raise ValueError('Choose a finished sample')
+        bank.clipboard = snapshot(bank, i)
+
+
 def read_wav(path, rate, capacity):
     with wave.open(str(path), 'rb') as f:
         n, hz, width, channels = f.getnframes(), f.getframerate(), f.getsampwidth(), f.getnchannels()
@@ -134,7 +169,18 @@ def edit(bank, i, action, value):
         if bank.version != version or bank.recording:
             raise ValueError('Bank changed. Try again')
         size = bank.lengths[i]
-        if action == 'settings':
+        if action in ('paste', 'paste_audio'):
+            if bank.clipboard is None:
+                raise ValueError('Copy a slot first')
+            _, data, pad, level = bank.clipboard
+            if action == 'paste_audio':
+                end = pad.trim_end or len(data)
+                data = data[pad.trim_start:end]
+                pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
+                level = bank.levels[i]
+            bank.previous = [snapshot(bank, i)]
+            put(bank, i, data, pad, level)
+        elif action == 'settings':
             pad = replace(bank.pads[i], **value)
             if pad.mode != bank.pads[i].mode:
                 bank.forget_voices(i)

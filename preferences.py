@@ -61,6 +61,7 @@ SECTIONS = {
         'raw': Field('Raw recording', False),
         'sync': Field('Sync loops', False),
         'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
+        'sample_dir': Field('Sample library folder', ''),
         'project': Field('Bank ZIP path', ''),
         'autosave': Field('Autosave', False),
         'play_only': Field('Playback only', False),
@@ -165,6 +166,10 @@ def validate(values):
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')
+    if values['sample_dir']:
+        folder = Path(values['sample_dir']).expanduser()
+        if not folder.is_absolute() or (folder.exists() and not folder.is_dir()):
+            raise ValueError('Choose a folder starting with / or ~/')
     if values['project'] and Path(values['project']).suffix.lower() != '.zip':
         raise ValueError('Choose a .zip bank path')
     if values['route'] == 'named' and not values['port']:
@@ -260,6 +265,7 @@ def apply(args):
     for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
+    args.sample_dir = v['sample_dir']
     args.mixed_input = (v.get('mixed_input', False) and v['virtual_input']
                         and args.virtual_input is None and getattr(args, 'bluetooth_audio', None) is None
                         and args.input is None and not (args.demo or args.play_only or args.optimize or args.latency))

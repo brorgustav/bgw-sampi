@@ -79,7 +79,7 @@ class Runtime:
         values = defaults.copy()
         values.update(getattr(b, 'launch_settings', {}))
         with b.lock:
-            for key in ('normalize','gate_ms','trigger_db','trim_db','preroll_ms','cc_mode','sync'):
+            for key in ('sample_dir','normalize','gate_ms','trigger_db','trim_db','preroll_ms','cc_mode','sync'):
                 values[key] = getattr(b, key)
             values.update(gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
@@ -180,7 +180,7 @@ class Runtime:
                     c.shortcuts[key[5:]] = value
                 elif key == 'sync':
                     b.set_sync(value)
-                elif key in ('tui_fps','cc_mode','gate_ms'):
+                elif key in ('tui_fps','cc_mode','gate_ms','sample_dir'):
                     setattr(b, key, value)
                 elif key != 'monitoring' and key not in schema.INPUT_KEYS and not key.startswith('midi_'):
                     live.apply(b, 'input_gain' if key == 'gain' else key,

@@ -200,6 +200,7 @@ def profiles(win, values, choose):
     # Profiles exported before grid shortcuts retain their existing key behavior.
     shortcuts = preferences.SECTIONS['Grid shortcuts']
     if isinstance(data, dict):
+        data.setdefault('sample_dir', '')
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
         data.setdefault('button_matrix', False)
         data.setdefault('mixed_input', False)

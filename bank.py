@@ -8,7 +8,7 @@ import numpy as np
 from midi_settings import DEFAULTS
 import live_controls as live
 from effects import Bus, Envelope, FX, pan
-from samples import Pad, put
+from samples import DEFAULT_LIBRARY, Pad, put
 from sequencer import Sequencer
 
 
@@ -17,6 +17,8 @@ KEYS = '1234qwerasdfzxcv'
 
 class Bank:
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
+        self.clipboard = None
+        self.sample_dir = DEFAULT_LIBRARY
         self.audio = Rows(capacity)
         self.spare = np.empty(capacity, np.int16)
         self.original = np.empty(capacity, np.int16)

@@ -825,6 +825,28 @@ Exiting Key Mode restores the saved mode without restarting the stopped loop.
 Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
 
+#### Copy slots and build a WAV library
+
+1. Select the source slot and press **E → C** to copy it. Press **Esc**.
+2. Select a destination and press **E → V**. Type `yes` to replace an occupied slot.
+   The clipboard holds a snapshot of the audio, level, tuning and pad settings.
+   Paste repeatedly until you copy another slot or quit.
+3. For just the trimmed audio, use **E → L → Paste audio only**. This keeps
+   the destination settings and resets its trim and loop points.
+4. **U** on the grid undoes the last paste or import. **K** saves the bank.
+
+Set **Storage → Sample library → Sample library folder** in **V** or
+**sampi-config**. Use an absolute path or a path starting with `~/`.
+Blank uses `~/Sampi/Samples`. Changing folders leaves existing files in place.
+
+- **E → L → Save WAV to library** creates the folder on first save.
+  Enter a filename without a directory. Existing files are never overwritten.
+- **E → L → Load WAV from library** lists WAV files in that folder.
+  Use arrows and **Enter** to load into the selected slot. **Esc** cancels.
+
+Library WAVs contain the trimmed mono audio before tuning, level or FX.
+Use a bank to preserve those settings.
+
 #### Edit a sample with E
 
 Select a slot with the arrows and press **E**. Use **↑/↓** to select a row,
@@ -1555,7 +1577,7 @@ with **E → Playback → Mode**.
 ### Sample settings tabs
 
 Open **E** on the grid, or **Tab** from the waveform. Use Tab or Left/Right
-to move between Playback, Envelope, Pitch and Tools. **Z** returns to the
+to move between Playback, Envelope, Pitch, Tools and Library. **Z** returns to the
 waveform. On the **Pitch** tab, choose **Slot pitch** (±24 semitones) or **Slot cents**
 (±100 cents). Press **Enter**, clear with **Ctrl+U**, type a value and press **Enter** again.
 Press **P** to preview. +12 plays an octave higher at twice the speed.

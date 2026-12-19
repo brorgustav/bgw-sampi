@@ -153,8 +153,44 @@ def trim(win, bank, i):
             samples.edit(bank, i, 'trim', (start, end))
 
 
+def pick_sample(win, bank):
+    files = samples.library_files(bank)
+    if not files:
+        raise ValueError(f'No WAV files in {samples.library_path(bank)}')
+    labels = [p.name for p in files]
+    index = 0
+    while True:
+        screen(win, 'Load sample', labels, index, str(samples.library_path(bank)),
+               footer='Arrows select  Enter load  Esc cancel')
+        code = win.getch()
+        if code in CANCEL:
+            return None
+        if code in ENTER:
+            return files[index]
+        if code in NAV:
+            index = navigate(win, code, index, len(files))
+
+
 def sample_action(win, bank, i, key):
     pad = bank.pads[i]
+    if key == 'clipboard':
+        samples.copy_slot(bank, i)
+        return f'Copied slot {i+1}. Select a destination and use E then V.'
+    if key == 'save_sample':
+        name = prompt(win, 'Save WAV as', pad.name or f'Slot {i+1:02}')
+        if name is not None:
+            return 'Saved ' + str(samples.save_sample(bank, i, name))
+        return
+    if key in ('paste', 'paste_audio', 'load_sample'):
+        if key != 'load_sample' and bank.clipboard is None:
+            raise ValueError('Copy a slot first')
+        path = pick_sample(win, bank) if key == 'load_sample' else None
+        if key == 'load_sample' and path is None:
+            return
+        if bank.lengths[i] and prompt(win, f'Replace slot {i+1}? Type yes') != 'yes':
+            return 'Cancelled'
+        samples.edit(bank, i, 'import' if path else key, path)
+        return f'Updated slot {i+1}. U on grid undoes. K saves bank.'
     if key == 'trim':
         trim(win, bank, i)
     elif key in ('copy', 'move'):
@@ -186,7 +222,8 @@ def sample_action(win, bank, i, key):
         samples.edit(bank, i, 'settings', {key: value})
 
 
-SAMPLE = dict(name='Name', mode='Mode', velocity='MIDI velocity',
+SAMPLE = dict(clipboard='Copy slot (C)', paste='Paste slot (V)', paste_audio='Paste audio only',
+              save_sample='Save WAV to library', load_sample='Load WAV from library', name='Name', mode='Mode', velocity='MIDI velocity',
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
               attack='Attack ms (0–5000)',
@@ -197,6 +234,7 @@ TABS = {
     'Envelope': ('attack', 'release'),
     'Pitch': ('pitch', 'fine', 'transpose', 'cents'),
     'Tools': ('trim','copy','move','import','export'),
+    'Library': ('clipboard','paste','paste_audio','save_sample','load_sample'),
 }
 MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (10–2000)',
               feedback='Feedback % (0–90)', highpass='High-pass Hz (0–20000)',
@@ -220,12 +258,16 @@ def edit_menu(win, controls, master=False):
             if isinstance(value, bool):
                 value = 'on' if value else 'off'
             rows.append(columns(win, label, str(value)))
-        title = 'Master FX | 0 = off' if master else f'Pad {i+1} / {title_tab}  {tab+1}/4  {bank.lengths[i]/bank.sample_rate:.3f}s'
+        title = 'Master FX | 0 = off' if master else f'Pad {i+1} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
         hint = 'Press K on the sampler grid to save edits.'
         if bank.readonly:
             hint = 'Read-only bank. Changes are temporary.'
+        if title_tab == 'Library' and not master:
+            hint = str(samples.library_path(bank))
         key = list(fields)[index]
         detail = {
+            'paste_audio': 'Use copied trim. Keep destination settings and reset ranges.',
+            'paste': 'Include all slot settings and level. U on grid undoes.',
             'pitch': 'All triggers. +12 doubles playback speed. P previews.',
             'fine': 'Fine tune this slot. 100 cents = one semitone.',
             'transpose': 'Key Mode notes only. 12 semitones = one octave.',
@@ -238,9 +280,19 @@ def edit_menu(win, controls, master=False):
         }.get(key, '')
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
-            footer = 'Tab next  Z waveform  Esc back  Enter edit  P play  S stop'
+            footer = 'Tab next  L library  C copy  V paste  Enter edit  P play  Esc back'
         screen(win, title, rows, index, message or detail or hint, footer=footer)
         code = win.getch()
+        if not master and code in (ord('l'), ord('L')):
+            tab, index, message = list(TABS).index('Library'), 0, ''
+            continue
+        if not master and code in (ord('c'), ord('C'), ord('v'), ord('V')):
+            try:
+                action = 'clipboard' if chr(code).lower() == 'c' else 'paste'
+                message = sample_action(win, bank, i, action) or ''
+            except ERRORS as error:
+                message = str(error)
+            continue
         if not master and code in (9, curses.KEY_BTAB, curses.KEY_LEFT, curses.KEY_RIGHT):
             tab = (tab + (1 if code in (9, curses.KEY_RIGHT) else -1)) % len(TABS)
             index, message = 0, ''
@@ -276,7 +328,8 @@ def edit_menu(win, controls, master=False):
                     if value is not None:
                         bank.set_effects(replace(settings, **{key: int(value)}))
             else:
-                sample_action(win, bank, i, key)
+                message = sample_action(win, bank, i, key) or ''
+                continue
             message = ''
         except ERRORS as error:
             message = str(error) or 'Invalid file'

@@ -8,7 +8,7 @@ MODE = prefs.Field('Input mode', MODES[0], MODES)
 MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record only'))
 FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
-LIVE = frozenset(('volume','gain','normalize','gate_ms','trigger_db','trim_db','preroll_ms',
+LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
                   'monitoring','sync', *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -55,7 +55,7 @@ MENU = {
     'Interface': (
         section('Display', 'Interface'), section('Calculator controls','Calculator controls'),
         section('Numpad navigation','Numpad navigation'), section('Grid shortcuts','Grid shortcuts')),
-    'Storage': (Page('Bank and autosave', ('project','autosave')), tool('Configuration profiles')),
+    'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)), tool('Configuration profiles')),
     'Connectivity': (tool('Bluetooth audio receiver'), tool('Bluetooth status'),
                      tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
     'Performance': (
