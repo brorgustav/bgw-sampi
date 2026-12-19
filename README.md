@@ -309,32 +309,73 @@ with R. Esc stops either. Use the headless examples below to run without the gri
 
 ### Sample Bluetooth audio from a phone or computer
 
-On Raspberry Pi OS with a running PipeWire, WirePlumber and PipeWire-Pulse user session,
-enable **Audio → Bluetooth audio input** in the installer or run
-`bash setup-pi.sh --bluetooth-audio` from the project directory.
-Restart the Pi after installing Bluetooth audio support.
+On Trixie, close Sampi and disconnect Bluetooth senders. Use your normal Pi
+login in the project directory. Keep the existing physical output profile.
 
-1. Pair the phone or computer using the Pi's Bluetooth menu. Select the Pi as the playback destination on the sending device.
-2. Run `sampi --bluetooth-audio` and start music. Allow a few seconds for routing.
-3. Press **O** to check the Bluetooth status and **Esc** to return. Press **R** to start and finish a take, then **P** to preview it.
+```bash
+bash setup-pi.sh --bluetooth-audio
+sampi-a2dp status
+sampi-a2dp pair Sampi
+```
 
-In **sampi-config → Sound and devices**, toggle **Bluetooth audio input** and save with **S**.
-This also activates Sampi-Input for apps. Incoming Bluetooth playback streams are routed
-automatically, so disconnect other senders to avoid mixing their audio. Bluetooth adds delay.
-Use `sampi --no-virtual-input` for a microphone session.
+Already have the receiver packages and a working user audio session? After
+updating, use `sampi-a2dp setup` to apply the capture rule separately.
+Ordinary updates leave the receiver policy alone. The full installer requests
+BlueZ, PipeWire, PipeWire-Pulse, WirePlumber, the Bluetooth SPA plugin and
+PulseAudio tools. Resolve any BlueALSA conflict first. Setup checks for
+running competitors and refuses package removals. It does not configure
+ALSA, change the default sink, enable lingering or alter seat monitoring.
 
-If the Pi isn't available as a speaker, check that the audio server supports the
-Bluetooth A2DP receiver role. Run `pactl info` and `wpctl status` as the sampler user.
-Sampi routes existing streams and A2DP sources. It doesn't pair devices, change
-WirePlumber policies or install a full desktop audio session on Pi OS Lite.
+**Pairing** uses one interactive bluetoothctl agent for up to three minutes.
+Omit the name to preserve the current alias. Check that status shows Audio Sink
+advertised. In the pairing terminal enter `default-agent`, `pairable on` and
+`discoverable on` on separate lines. Choose the receiver on your phone.
+Check `devices Paired`, trust only your phone with `trust DEVICE_ADDRESS`,
+then `quit`. The helper turns discoverability and pairing off on exit.
+Use `sampi-config → Tools and startup → Bluetooth audio receiver` for status,
+pairing, connect, disconnect, forget and rule setup. BLE MIDI remains separate.
+
+**Verify silence before relying on it.** Start phone playback with Sampi closed.
+Run `sampi-a2dp status` as the same user. Expect an A2DP capture source and
+no Bluetooth playback warning. Stop playback if you hear it through speakers.
+The [WirePlumber Bluetooth rule](https://pipewire.pages.freedesktop.org/wireplumber/daemon/configuration/bluetooth.html)
+sets the media source role to input for incoming A2DP. It applies to this
+user's WirePlumber 0.5 session. A file on disk cannot prove the live route.
+Another session, an external loopback or a legacy playback stream can still
+send audio to speakers. Legacy routing mutes the phone stream on normal exit
+and never explicitly returns it to speakers. Reconnect after applying the rule.
+
+1. Run `sampi --bluetooth-audio`. Select the Pi on the phone and play audio.
+2. Press **O** to check routing. Allow a few seconds. Use one sender at a time.
+3. Press **R** twice to record and finish. Press **P** to preview after disconnecting.
+4. Reconnect and verify capture, then quit while streaming and check silence again.
+   Repeat after reboot. Use `sampi --no-virtual-input` for a mic session.
+
+**Recovery**. Run `pactl info`, `wpctl status` and `sampi-a2dp status` as the
+sampler user. Check the user session before changing any headless settings.
+The rule lives in `~/.config/wireplumber/wireplumber.conf.d/90-sampi-a2dp.conf`
+(or under `$XDG_CONFIG_HOME`). Setup backs up older managed rules beside it
+and refuses custom files. To roll back, disconnect senders, close Sampi, move
+the managed file outside the directory, restore any previous backup to the
+original filename and run `systemctl --user restart wireplumber.service`.
+This may restore automatic playback. If cleanup failed, inspect
+`pactl list short modules` and only unload confirmed stale Sampi loopbacks
+before their null sink. Never remove unrelated modules.
 
 ### Switch recording sources during a session
 
 Press **O** in the recording TUI. Use ↑/↓ and Enter to select Mic, Apps,
 Bluetooth or Mix (equal parts mic and app audio). Mix keeps Bluetooth routing
 if you came from Bluetooth. Finish recording and release the pedal before switching.
-Select Gain or Monitor and use ←/→. Monitoring starts muted. Use headphones
-to avoid feedback and press **M** here to mute. **R**, **P** and **S** record,
+Use headphones to avoid microphone feedback. Monitoring starts muted.
+
+- **'** (apostrophe) on the grid or input screen toggles live monitoring,
+  including while idle. First use is 25%, then it recalls the last level.
+- **O → T** toggles recording-only monitoring. It stays silent while armed.
+- In **O**, select Monitor and use ←/→ for level. **M** mutes either mode.
+  Input Gain affects the recording. Monitor level affects only what you hear.
+
+ **R**, **P** and **S** record,
 play and stop. **Esc** returns to the pads. Opened sources stay available until exit.
 The main view shows a cached waveform and trim markers when space permits.
 

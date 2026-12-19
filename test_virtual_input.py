@@ -21,7 +21,7 @@ class AppAudio(unittest.TestCase):
         self.b = Bank(128, 16)
         self.source = vi.VirtualInput(self.b, 48000, 16)
 
-    def test_phone_route_and_restore(self):
+    def test_phone_route_and_silence(self):
         rows = [dict(index=5, sink=4, properties={'node.name': 'bluez_input.phone'}),
                 dict(index=6, sink=4, properties={'node.name': 'music'})]
         self.source.module = '9'
@@ -32,7 +32,8 @@ class AppAudio(unittest.TestCase):
             rows[0]['sink'] = 7
             ctl.return_value = json.dumps(rows)
             self.source.close()
-            ctl.assert_any_call('move-sink-input', '5', '4')
+            ctl.assert_any_call('set-sink-input-mute', '5', '1')
+            self.assertFalse(any(c.args == ('move-sink-input', '5', '4') for c in ctl.call_args_list))
             self.assertNotIn('6', self.source.routes)
 
     def test_phone_source_disconnect_and_reconnect(self):

@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 TOOLS = {
     'Open sampler for pad settings, FX and MIDI Learn': ('sampler.py', '--tui'),
     'List audio and MIDI devices': ('sampler.py', '--list'),
+    'Bluetooth audio receiver': ('bluetooth_audio.py',),
     'Bluetooth status': ('ble_midi.py', 'status'),
     'Scan and connect Bluetooth MIDI': ('ble_midi.py', 'scan'),
     'Stop nanoKEY bridge': ('ble_midi.py', 'stop-bridge'),
@@ -394,6 +395,27 @@ def tools_menu(win, label=None):
             return
         label = names[selected]
     args = TOOLS[label]
+    if label == 'Bluetooth audio receiver':
+        actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
+        selection = choose(win, label, ['Status, routes and paired devices', 'Pair phone / set name',
+                           'Connect', 'Disconnect', 'Forget device', 'Apply capture-only rule (requires PipeWire)'])
+        if selection is None:
+            return
+        action = actions[selection]
+        args = (*args, action)
+        if action == 'pair':
+            name = prompt(win, 'Receiver name (blank keeps current name)')
+            if name is None:
+                return
+            if name.strip():
+                args += (name.strip(),)
+        elif action in ('connect', 'disconnect', 'remove'):
+            address = prompt(win, 'Device address from receiver status')
+            if not address:
+                return
+            args += (address.strip(),)
+        elif action == 'setup' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
+            return
     if label == 'Startup mode':
         modes = ['tui', 'headless', 'console']
         labels = ['Terminal UI on local tty1 login', 'Headless MIDI host at boot',

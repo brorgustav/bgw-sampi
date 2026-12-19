@@ -111,6 +111,8 @@ def summary(p):
         print('RGB installs a system service for GPIO 12. Close the standalone LED test.')
     if p['lcd'] and not Path('/dev/i2c-1').exists():
         print('Enable I2C in raspi-config before using the LCD.')
+    if p['bluetooth_audio']:
+        print('Explicit receiver setup installs PipeWire and applies a user capture rule. Disconnect phones first.')
     if p['bluetooth'] != 'off':
         print('Setup enables Bluetooth. Pair controllers later with sampi-ble.')
     if p['exclusive_numpad']:
@@ -235,10 +237,16 @@ def packages(p):
     return apt
 
 
-def install(p, original):
+def install(p, original, receiver=False):
     validate(p)
+    if receiver:
+        run('python3', 'bluetooth_audio.py', 'preflight')
     run('sudo', 'apt-get', 'update')
-    run('sudo', 'apt-get', 'install', '-y', *packages(p))
+    if receiver:
+        run('sudo', 'apt-get', 'install', '--no-remove', '--no-install-recommends', '-y',
+            *packages(p), 'pipewire', 'pipewire-pulse', 'wireplumber')
+    else:
+        run('sudo', 'apt-get', 'install', '-y', *packages(p))
     run('sh', 'prepare-venv.sh')
     pip = ['sounddevice', 'mido']
     if p['drivers'] == 'all' or p['lcd']:
@@ -255,6 +263,8 @@ def install(p, original):
         run('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service')
         if p['bluetooth'] in ('bridge', 'all') and not shutil.which('gatttool'):
             print('Missing gatttool. Native Bluetooth remains available.')
+    if receiver:
+        run(PYTHON, 'bluetooth_audio.py', 'setup')
     if p['button_matrix'] and not Path('/dev/spidev0.1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_spi', '0')
         print('If /dev/spidev0.1 is missing, reboot before starting Sampi.')
@@ -284,7 +294,9 @@ def main(argv):
         summary(p)
     validate(p)
     if not args.plan:
-        install(p, original)
+        # An update should never switch the user's audio session or restart WirePlumber.
+        receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
+        install(p, original, receiver=receiver)
 
 
 if __name__ == '__main__':
