@@ -34,6 +34,8 @@ class Inputs:
         self.online = True
         self.peaks = [0, 0]
         self.level = 0
+        self.last_level = 25
+        self.record_only = False
         self.mix, self.listen = Queue(), Queue()
         self.lock = threading.Lock()
         self.sum = np.empty(block, np.int32)
@@ -66,13 +68,32 @@ class Inputs:
                 self.virtual.set_bluetooth(mode == 'Bluetooth')
             self.mode = mode
             self.mix.blocks.clear()
-            self.listen.blocks.clear()
+            self.listen = Queue()
             b.input_changed(self.online or mode not in ('Mic', 'Mix'))
 
-    def set_monitor(self, level):
+    @property
+    def monitoring(self):
+        return self.level and (not self.record_only or
+                               (self.bank.recording and not self.bank.armed))
+
+    @property
+    def monitor_label(self):
+        if not self.level:
+            return 'OFF'
+        return ('REC ' if self.record_only else 'LIVE ') + f'{self.level}%'
+
+    def toggle_monitor(self, record_only=False):
+        turn_off = self.level and self.record_only == record_only
+        self.set_monitor(0 if turn_off else self.last_level, record_only)
+
+    def set_monitor(self, level, record_only=None):
         with self.lock:
             self.level = max(0, min(100, level))
-            self.listen.blocks.clear()
+            if self.level:
+                self.last_level = self.level
+            if record_only is not None:
+                self.record_only = record_only
+            self.listen = Queue()
 
     def capture(self, data, channels):
         self.feed(1, data, channels)
@@ -96,24 +117,26 @@ class Inputs:
                     total += part
                     part = (total // 2).astype(np.int16)
                 self.bank.capture(np.ascontiguousarray(part), 1)
-                if self.level:
+                if self.monitoring:
                     self.listen.put(part)
 
     def render(self, data, channels):
-        if not self.level or not self.lock.acquire(False):
+        # Only the output callback consumes this deque. The producer only
+        # appends, and control changes swap in a fresh queue.
+        queue = self.listen
+        if not self.monitoring:
+            if queue.blocks:
+                queue.blocks.clear()
             return
-        try:
-            frames = np.frombuffer(data, np.int16).reshape(-1, channels)
-            for pos in range(0, len(frames), len(self.monitor)):
-                part = frames[pos:pos+len(self.monitor)]
-                signal = self.monitor[:len(part)]
-                self.listen.take(signal)
-                signal *= self.level * self.bank.input_gain
-                signal //= 10000
-                work = self.output[:len(part)]
-                for lane in part.T:
-                    np.add(signal, lane, out=work)
-                    np.clip(work, -32768, 32767, out=work)
-                    lane[:] = work
-        finally:
-            self.lock.release()
+        frames = np.frombuffer(data, np.int16).reshape(-1, channels)
+        for pos in range(0, len(frames), len(self.monitor)):
+            part = frames[pos:pos+len(self.monitor)]
+            signal = self.monitor[:len(part)]
+            queue.take(signal)
+            signal *= self.level * self.bank.input_gain
+            signal //= 10000
+            work = self.output[:len(part)]
+            for lane in part.T:
+                np.add(signal, lane, out=work)
+                np.clip(work, -32768, 32767, out=work)
+                lane[:] = work

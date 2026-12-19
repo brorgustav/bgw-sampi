@@ -17,6 +17,10 @@ def press(c, key):
     elif key in ('r', 'R', 'p', 'P', 's', 'S'):
         c.command(key)
         c.mode = 'inputs'
+    elif key == "'":
+        c.toggle_input()
+    elif key in ('t', 'T'):
+        c.toggle_input(recording=True)
     elif key in ('m', 'M'):
         r.set_monitor(0)
     elif key in (curses.KEY_UP, curses.KEY_DOWN):
@@ -47,15 +51,15 @@ def draw(c, line, height, width):
          ('ARM' if b.armed else 'REC' if b.recording else 'Ready'), curses.A_BOLD)
     labels = ['Mic        Microphone', 'Apps       Virtual input',
               'Bluetooth  Auto-route to Apps', 'Mix        Mic + Apps (50/50)',
-              f'Gain       {b.input_gain}%', f'Monitor    {str(r.level)+"%" if r.level else "OFF"}']
+              f'Gain       {b.input_gain}%', f'Monitor    {r.monitor_label}']
     for i, label in enumerate(labels):
         text = ('* ' if i < 4 and r.mode == r.modes[i] else '  ') + label
         line(i+1, 0, text.ljust(32), curses.A_REVERSE if c.input_row == i else 0)
     line(7, 0, 'Mic '+meter(r.peaks[0], 6)+' Apps '+meter(r.peaks[1], 6))
     line(8, 0, 'Input '+meter(b.peak, 12) + (' CLIP' if b.peak >= 32767 else ''))
     if height >= 14:
-        line(9, 0, 'Use headphones before enabling monitoring.')
-        line(10, 0, 'R record/finish   P play   S stop   M mute monitor')
+        line(9, 0, "' live monitor   T record only   M mute")
+        line(10, 0, 'R record/finish   P play   S stop | Use headphones')
     status = r.virtual.bt_status if r.virtual and r.virtual.bluetooth else ''
     if not r.online and r.mode in ('Mic', 'Mix'):
         status = 'Mic disconnected'

@@ -310,6 +310,14 @@ class Controls:
             return grid_keys.run(self, self.shortcuts[key])
         return self.command(key)
 
+    def toggle_input(self, recording=False):
+        router = getattr(self.bank, 'inputs', None)
+        if not router:
+            self.say('Monitoring requires a recording input')
+            return
+        router.toggle_monitor(recording)
+        self.say('Monitor ' + router.monitor_label + (' | Use headphones' if router.level else ''))
+
     def command(self, key):
         bank = self.bank
         owner = 'terminal' if self.source == 'terminal' else (self.source, 'record')
@@ -326,7 +334,9 @@ class Controls:
             self.mode = ''
         self.until = 0
         i = self.selected
-        if key == ';':
+        if key == "'":
+            self.toggle_input()
+        elif key == ';':
             self.mode = 'seq'
             self.sequence.lane = self.selected
         elif key == 'z':
@@ -602,7 +612,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         for y, text in enumerate((
             'Sampi / H to return | F1-F16 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
-            'V live settings | O input routing + monitor',
+            "V live settings | O inputs | ' monitor on/off",
             'W audio warnings | Z reset and V report in monitor',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
@@ -627,8 +637,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                      'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
         if getattr(b, 'inputs', None):
             title = b.inputs.mode.upper() + ' [O]'
-            if b.inputs.level:
-                title += f' MON {b.inputs.level}%'
+            title += " ['] MON " + b.inputs.monitor_label
         if not dirty:
             dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
