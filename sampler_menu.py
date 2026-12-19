@@ -282,9 +282,17 @@ def edit_menu(win, controls, master=False):
         }.get(key, '')
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
-            footer = 'Tab next  L library  C copy  V paste  Enter edit  P play  Esc back'
+            footer = 'Tab next  H help  L library  C copy  V paste  Enter edit  Esc back'
         screen(win, title, rows, index, message or detail or hint, footer=footer)
         code = win.getch()
+        if code in (ord('h'), ord('H'), ord('?')):
+            screen(win, 'Sample editor help' if not master else 'Effects help',
+                   ['Tab / arrows change tab', 'Enter edits the selected item',
+                    'C copy, V paste, L library', 'P preview, S stop',
+                    'Esc returns. K on the grid saves the bank.'],
+                   footer='Any key returns')
+            win.getch()
+            continue
         if not master and code in (ord('l'), ord('L')):
             tab, index, message = list(TABS).index('Library'), 0, ''
             continue

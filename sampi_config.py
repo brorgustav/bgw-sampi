@@ -76,6 +76,8 @@ HINTS = {
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
+    'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
+    'raw': 'Keep the recording without automatic trimming or fades.',
     'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',
     'play_only': 'Requires a saved bank. Microphone stays closed.',

@@ -59,6 +59,7 @@ class Controls:
         self.colors = {}
         self.view = 'auto'
         self.shortcuts = grid_keys.DEFAULTS.copy()
+        self.help_return = ''
         self.help_page = self.help_top = 0
         self.context_help = False
         self.show_notes = False
@@ -241,7 +242,7 @@ class Controls:
             return
         if self.mode == 'help':
             if key in ('h', 'H', 'q', 'Q', chr(27)):
-                self.mode = ''
+                self.mode, self.help_return = self.help_return, ''
                 return
             if grid_keys.help_key(self, key):
                 return
@@ -653,7 +654,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(0, 0, status, curses.A_BOLD)
     loaded = sum(bool(size) for _, size in pads)
     x = interface.monitor_button(line, controls, top)
-    line(1, x, f'{title}  |  {loaded}/16 pads  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
+    line(1, x, f'{title}  |  {loaded}/16 slots  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
     if max(peak,b.out_peak) >= 32767:

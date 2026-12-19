@@ -61,6 +61,8 @@ def draw(c, line, height, width):
         line(9, 0, "' live monitor   T record only   M mute")
         line(10, 0, 'R record/finish   P play   S stop | Use headphones')
     status = r.virtual.bt_status if r.virtual and r.virtual.bluetooth else ''
+    if not status and getattr(c.bank, 'last_source', ''):
+        status = 'Last controller: ' + str(c.bank.last_source)
     if not r.online and r.mode in ('Mic', 'Mix'):
         status = 'Mic disconnected'
     if r.error:

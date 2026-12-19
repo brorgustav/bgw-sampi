@@ -14,7 +14,12 @@ class Editor:
         b = c.bank
         with b.lock:
             q = b.seq
-            if key in (';', 'q', 'Q', chr(27)):
+            if key in ('h', 'H'):
+                c.help_return = 'seq'
+                c.help_page = list(__import__('grid_keys').HELP).index('Sequencer (;)')
+                c.help_top = 0
+                c.mode = 'help'
+            elif key in (';', 'q', 'Q', chr(27)):
                 c.mode = ''
                 c.menu.open, c.menu.parent = c.menu.parent, False
             elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
@@ -84,18 +89,18 @@ class Editor:
             play = q.step if q.running and q.edit == q.pattern else -1
             name = b.pads[self.lane].name
         line(0, 0, head, curses.A_BOLD)
-        line(1, 0, '   123456789ABCDEFG')
-        count = min(16, max(1, height-6))
+        line(1, 0, '   1... 5... 9... 13..')
+        count = min(16, max(1, height-7))
         first = max(0, min(16-count, self.lane-count//2))
         for y in range(count):
             i = first+y
             line(y+2, 0, f'{i+1:02}', curses.A_BOLD if i == self.lane else 0)
             for x, row in enumerate(bar):
                 attr = curses.A_REVERSE if (i, x) == (self.lane, self.step) else 0
-                line(y+2, x+3, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
+                line(y+2, x+3+x//4, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
         hit = bar[self.step].get(self.lane)
         detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {hit.balance}' if hit else 'Empty'
         line(count+2, 0, f'{self.lane+1:02}/{self.step+1:02} {detail}  {name}')
-        line(count+3, 0, 'Arrows move  Enter hit  Space play/stop  R overdub  Esc grid')
+        line(count+3, 0, 'Arrows move  Enter hit  Space play  G click  H help')
         line(count+4, 0, '[] pattern  A append  Backspace pop  +/- tempo  T tap  M clock')
         line(count+5, 0, 'v/V velocity  c/C chance  p/P pitch  b/B pan  s/S swing  K save')
