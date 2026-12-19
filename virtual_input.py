@@ -71,6 +71,8 @@ class VirtualInput:
         self.closing = False
         self.bluetooth = bluetooth
         self.bt_stop = threading.Event()
+        self.bt_wake = threading.Event()
+        self.bt_moved = set()
         self.bt_thread = self.loop = None
         self.bt_status = 'Waiting for Bluetooth playback' if bluetooth else ''
         if bluetooth:
@@ -128,6 +130,7 @@ class VirtualInput:
             for app in streams:
                 if app.output != self.sink_id:
                     self.move(app)
+                    self.bt_moved.add(app.index)
             return 'Bluetooth routed'
         # Other servers expose a capture source instead. Ignore headset mics.
         source = None
@@ -152,13 +155,36 @@ class VirtualInput:
             self.loop = module, source
         return 'Bluetooth routed'
 
+    def set_bluetooth(self, enabled):
+        if enabled == self.bluetooth:
+            return
+        self.bluetooth = enabled
+        self.bt_status = 'Waiting for Bluetooth playback' if enabled else ''
+        if self.bt_thread is None:
+            self.bt_thread = threading.Thread(target=self.watch_bluetooth, daemon=True)
+            self.bt_thread.start()
+        self.bt_wake.set()
+
     def watch_bluetooth(self):
         while not self.bt_stop.is_set():
+            self.bt_wake.clear()
             try:
-                self.bt_status = self.route_bluetooth()
+                if self.bluetooth:
+                    self.bt_status = self.route_bluetooth()
+                else:
+                    self.drop_loop()
+                    if self.bt_moved:
+                        for app in applications():
+                            original = self.routes.get(app.index)
+                            if (app.index in self.bt_moved and original and app.output == self.sink_id
+                                    and (app.pid, app.client, app.name) ==
+                                    (original.pid, original.client, original.name)):
+                                self.move(app)
+                        self.bt_moved.clear()
+                    self.bt_status = ''
             except (RuntimeError, ValueError, OSError) as exc:
                 self.bt_status = f'Bluetooth retrying – {exc}'
-            self.bt_stop.wait(2)
+            self.bt_wake.wait(2)
 
     def read(self):
         try:
@@ -197,6 +223,7 @@ class VirtualInput:
     def close(self):
         self.closing = True
         self.bt_stop.set()
+        self.bt_wake.set()
         if self.bt_thread and self.bt_thread.ident is not None:
             self.bt_thread.join()
         try:

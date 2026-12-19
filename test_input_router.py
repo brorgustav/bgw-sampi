@@ -1,0 +1,49 @@
+import curses
+import unittest
+from unittest.mock import Mock
+import numpy as np
+from bank import Bank
+from input_router import Inputs
+from terminal_ui import Controls
+from input_view import waveform
+
+
+class Routing(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(64, 4)
+        self.apps = Mock(active=True)
+        self.r = self.b.inputs = Inputs(self.b, 4, 'Mic', Mock(), lambda bt: self.apps)
+        self.r.mic = object()
+        self.ui = Controls(self.b, Mock(level=50))
+
+    def test_stereo_and_monitor(self):
+        self.r.set_monitor(100)
+        self.r.feed(0, np.array([30000, 0, -30000, 0], np.int16), 2)
+        out = np.array([4000, 0, -4000, 0], np.int16)
+        self.r.render(out, 2)
+        self.assertEqual(out.tolist(), [32767, 30000, -32768, -30000])
+        self.assertEqual(self.b.peak, 30000)
+
+    def test_switch_and_record(self):
+        for key in ('o', curses.KEY_DOWN, curses.KEY_DOWN, 'Enter'):
+            self.ui.press(key)
+        self.apps.set_bluetooth.assert_called_with(True)
+        self.assertEqual(self.ui.press('a'), 'routes')
+        self.r.switch('Mix')
+        self.b.record(0)
+        with self.assertRaises(ValueError):
+            self.r.switch('Mic')
+        self.r.capture(np.full(4, 30000, np.int16), 1)
+        self.r.feed(0, np.full(4, 20000, np.int16), 1)
+        self.assertEqual(self.b.peak, 25000)
+        self.b.release()
+        self.r.switch('Mic')
+        self.apps.set_bluetooth.assert_called_with(False)
+        self.r.capture(np.full(4, 30000, np.int16), 1)
+        self.assertEqual(self.b.peak, 0)
+
+    def test_short_clip(self):
+        self.b.lengths[0] = 1
+        self.b.audio[0, 0] = -32768
+        waveform(self.ui, Mock(), 12, 80, 48000)
+        self.assertEqual(self.ui.overview[3], '@'*78)

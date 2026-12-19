@@ -1,0 +1,101 @@
+"""Nonblocking input controls and a cached full-clip overview."""
+import curses
+import time
+import numpy as np
+from interface import meter, progress
+
+
+def press(c, key):
+    r = c.bank.inputs
+    if key in (27, chr(27), 'q', 'Q', 'o', 'O'):
+        c.mode = ''
+        c.menu.open, c.menu.parent = c.menu.parent, False
+    elif key in ('a', 'A'):
+        if r.virtual and r.mode != 'Mic':
+            return 'routes'
+        c.say('Select Apps, Bluetooth or Mix first')
+    elif key in ('r', 'R', 'p', 'P', 's', 'S'):
+        c.command(key)
+        c.mode = 'inputs'
+    elif key in ('m', 'M'):
+        r.set_monitor(0)
+    elif key in (curses.KEY_UP, curses.KEY_DOWN):
+        c.input_row = (c.input_row + (1 if key == curses.KEY_DOWN else -1)) % 6
+    elif key in (curses.KEY_LEFT, curses.KEY_RIGHT, '-', '+', '='):
+        step = -5 if key in (curses.KEY_LEFT, '-') else 5
+        if c.input_row == 4:
+            with c.bank.lock:
+                c.bank.input_gain = min(400, max(0, c.bank.input_gain + step))
+        elif c.input_row == 5:
+            r.set_monitor(r.level + step)
+    elif key in ('Enter', chr(10), chr(13), curses.KEY_ENTER) and c.input_row < 4:
+        try:
+            r.switch(r.modes[c.input_row])
+            c.virtual = r.virtual if r.mode != 'Mic' else None
+            c.say('Input: ' + r.mode)
+        except (ValueError, RuntimeError, OSError) as exc:
+            c.say(str(exc))
+
+
+def draw(c, line, height, width):
+    b = c.bank
+    r = b.inputs
+    if height < 12 or width < 32:
+        line(0, 0, 'Enlarge to 32 x 12 | Esc back')
+        return
+    line(0, 0, f'INPUT / {r.mode}   Pad {c.selected+1:02}   ' +
+         ('ARM' if b.armed else 'REC' if b.recording else 'Ready'), curses.A_BOLD)
+    labels = ['Mic        Microphone', 'Apps       Virtual input',
+              'Bluetooth  Auto-route to Apps', 'Mix        Mic + Apps (50/50)',
+              f'Gain       {b.input_gain}%', f'Monitor    {str(r.level)+"%" if r.level else "OFF"}']
+    for i, label in enumerate(labels):
+        text = ('* ' if i < 4 and r.mode == r.modes[i] else '  ') + label
+        line(i+1, 0, text.ljust(32), curses.A_REVERSE if c.input_row == i else 0)
+    line(7, 0, 'Mic '+meter(r.peaks[0], 6)+' Apps '+meter(r.peaks[1], 6))
+    line(8, 0, 'Input '+meter(b.peak, 12) + (' CLIP' if b.peak >= 32767 else ''))
+    if height >= 14:
+        line(9, 0, 'Use headphones before enabling monitoring.')
+        line(10, 0, 'R record/finish   P play   S stop   M mute monitor')
+    status = r.virtual.bt_status if r.virtual and r.virtual.bluetooth else ''
+    if not r.online and r.mode in ('Mic', 'Mix'):
+        status = 'Mic disconnected'
+    if c.until > time.monotonic():
+        status = c.notice
+    line(height-3, 0, status or 'Monitor with headphones only', curses.A_BOLD)
+    line(height-2, 0, 'Up/down select  Left/right adjust')
+    line(height-1, 0, 'Enter use  A apps  Esc back')
+
+
+def waveform(c, line, y, width, rate):
+    b, slot = c.bank, c.selected
+    with b.lock:
+        n = b.lengths[slot]
+        if not n or slot == b.target:
+            return
+        start, end = b.bounds(slot)
+        data = b.audio.clips[slot]
+        playing = (b.positions[slot] < n or b.looping[slot] or
+                   any(v[0] == slot for v in b.voices.values()))
+        pos = start + progress(b, slot)*(end-start) if playing else None
+        if pos is None and slot in b.seq.voices:
+            pos = b.seq.voices[slot][0]
+    cols = min(180, width-2)
+    cache = getattr(c, 'overview', None)
+    if not cache or cache[0] is not data or cache[1:3] != (n, cols):
+        bins = np.arange(cols)*n//cols
+        samples = data[:n]
+        peaks = np.maximum(np.maximum.reduceat(samples, bins).astype(np.int32),
+                           -np.minimum.reduceat(samples, bins).astype(np.int32))
+        chars = ' .:-=+*#%@'
+        wave = ''.join(chars[i] for i in peaks*9//max(1, int(peaks.max())))
+        c.overview = data, n, cols, wave
+    wave = c.overview[3]
+    left, right = start*cols//n, (end-1)*cols//n
+    line(y, 0, f'Pad {slot+1:02}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim')
+    line(y+1, 0, wave, curses.A_DIM)
+    line(y+1, left, wave[left:right+1], curses.A_REVERSE)
+    line(y+1, left, '[' if left != right else '|', curses.A_BOLD)
+    if left != right:
+        line(y+1, right, ']', curses.A_BOLD)
+    if pos is not None:
+        line(y+1, min(right, max(left, int(pos*cols/n))), '|', curses.A_BOLD)

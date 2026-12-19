@@ -274,15 +274,22 @@ def main():
     glitches = WarningMonitor(args.rate, args.block)
     gain = OutputLevel()
 
+    inputs = None
+
     def capture(data, frames, timing, status):
         if status:
             glitches.record(0, status)
-        sampler.capture(data, args.in_channels)
+        if inputs:
+            inputs.feed(0, data, args.in_channels)
+        else:
+            sampler.capture(data, args.in_channels)
 
     def render(data, frames, timing, status):
         if status:
             glitches.record(1, status)
         sampler.render(data, args.out_channels, silence)
+        if inputs:
+            inputs.render(data, args.out_channels)
         scale(data, gain.level)
         if args.tui and frames:
             import numpy as np
@@ -302,17 +309,18 @@ def main():
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
         stopping = False
-        if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input:
+        dynamic_inputs = args.tui and not (args.demo or args.play_only)
+        if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input or dynamic_inputs:
             import signal
 
             def request_stop(signum, frame):
                 nonlocal stopping
-                if args.virtual_input:
+                if args.virtual_input or dynamic_inputs:
                     raise KeyboardInterrupt
                 stopping = True
 
             signals = [signal.SIGTERM]
-            if args.virtual_input and hasattr(signal, 'SIGHUP'):
+            if (args.virtual_input or dynamic_inputs) and hasattr(signal, 'SIGHUP'):
                 signals.append(signal.SIGHUP)
             for sig in signals:
                 previous_handler = signal.signal(sig, request_stop)
@@ -346,18 +354,43 @@ def main():
             audio.input_changed = sampler.input_changed
         output = audio.start('output', sd.RawOutputStream, device=args.output,
             channels=args.out_channels, callback=render, **options)
-        mic = None
-        virtual = None
-        if args.virtual_input:
-            from virtual_input import VirtualInput
+        mic = virtual = None
+
+        def open_mic():
             try:
-                virtual = stack.enter_context(VirtualInput(sampler, args.rate, args.block, bluetooth=args.bluetooth_audio))
+                device = hardware.select(sd, 'input', None, profile) if args.virtual_input else args.input
+                stream = audio.start('input', sd.RawInputStream, device=device,
+                                     channels=args.in_channels, callback=capture, **options)
+            except (SystemExit, ValueError, OSError, sd.PortAudioError) as exc:
+                audio.specs.pop('input', None)
+                if inputs is None or not args.virtual_input:
+                    raise
+                raise RuntimeError(str(exc).splitlines()[0]) from exc
+            if inputs:
+                glitches.attach(sd, stream, output)
+            return stream
+
+        def open_apps(bluetooth):
+            from virtual_input import VirtualInput
+            return stack.enter_context(VirtualInput(inputs or sampler, args.rate, args.block,
+                                                    bluetooth=bluetooth))
+
+        if dynamic_inputs:
+            from input_router import Inputs
+            mode = 'Bluetooth' if args.bluetooth_audio else 'Apps' if args.virtual_input else 'Mic'
+            inputs = Inputs(sampler, args.block, mode, open_mic, open_apps)
+            sampler.inputs = inputs
+            audio.input_changed = inputs.changed
+        if args.virtual_input:
+            try:
+                virtual = open_apps(args.bluetooth_audio)
             except (RuntimeError, OSError) as exc:
                 parser.error(f'Virtual input failed: {exc}')
             print('Route an application to Sampi-Input (sampi_input).', flush=True)
         elif not args.demo and not args.play_only:
-            mic = audio.start('input', sd.RawInputStream, device=args.input,
-                channels=args.in_channels, callback=capture, **options)
+            mic = open_mic()
+        if inputs:
+            inputs.mic, inputs.virtual = mic, virtual
 
         report = None
         if args.tui or args.audio_report:
@@ -373,6 +406,8 @@ def main():
             audio.poll()
             if report:
                 report.poll()
+            if inputs:
+                return inputs.mode == 'Mic' or inputs.virtual.active
             return virtual is None or virtual.active
         if args.button_matrix:
             from button_matrix import Buttons

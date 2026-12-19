@@ -197,6 +197,9 @@ class Controls:
     def press(self, key, *, physical=True):
         if self.menu.open:
             return self.menu.press(self, chr(10) if key == 'Enter' else key)
+        if self.mode == 'inputs':
+            import input_view
+            return input_view.press(self, key)
         if self.mode == 'duplicate':
             return grid_keys.confirm_copy(self, key)
         if self.mode == 'search':
@@ -332,6 +335,10 @@ class Controls:
             self.mode = 'live'
             bank.live_notice = ''
         elif key == 'o':
+            if getattr(bank, 'inputs', None):
+                self.input_row = bank.inputs.modes.index(bank.inputs.mode)
+                self.mode = 'inputs'
+                return
             if self.virtual:
                 return 'routes'
             self.say('Start with sampi --virtual-input to route apps')
@@ -478,6 +485,11 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.menu.open:
         controls.menu.draw(win, controls, midi)
         return
+    if controls.mode == 'inputs':
+        import input_view
+        input_view.draw(controls, line, height, width)
+        win.refresh()
+        return
     if controls.mode == 'seq':
         controls.sequence.draw(controls, line, height, width)
         win.refresh()
@@ -590,7 +602,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         for y, text in enumerate((
             'Sampi / H to return | F1-F16 select | J calculator',
             'Arrows select   R record/finish   P/Space play   S stop',
-            'V live settings | O route apps with --virtual-input',
+            'V live settings | O input routing + monitor',
             'W audio warnings | Z reset and V report in monitor',
             'D twice delete   U undo   I raw   K save   X reverse',
             '[ ] slot volume  , . mic gain   +/- master volume',
@@ -613,10 +625,16 @@ def draw(win, controls, rate, glitches, midi, saving):
             status = controls.virtual.bt_status
             title = ('BT + APPS' if status == 'Bluetooth routed' else
                      'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
+        if getattr(b, 'inputs', None):
+            title = b.inputs.mode.upper() + ' [O]'
+            if b.inputs.level:
+                title += f' MON {b.inputs.level}%'
         if not dirty:
             dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
-    if controls.view != 'performance' and height >= 16 + len(LOGO):
+    overview = bool(pads[selected][1] and selected != b.target and
+                    controls.view != 'performance' and height >= 18)
+    if controls.view != 'performance' and height >= 16 + len(LOGO) + 2*overview:
         left = (width - max(map(len, LOGO))) // 2
         for row, text in enumerate(LOGO):
             line(row, left, text, curses.A_BOLD)
@@ -723,6 +741,10 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = f'D again to delete slot {selected+1}. Esc cancels.'
     if controls.mode == 'quit':
         info = 'Unsaved audio - Q again discards it, K saves'
+    if overview:
+        import input_view
+        input_view.waveform(controls, line, footer_y, width, rate)
+        footer_y += 2
     line(footer_y, 0, info, curses.A_BOLD)
     if controls.calculator:
         page = '1/2 (1-9)' if selected < 9 else '2/2 (10-16)'
@@ -934,7 +956,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     if action == 'routes':
                         import virtual_input
                         try:
-                            virtual_input.choose(dialog, virtual)
+                            virtual_input.choose(dialog, controls.virtual)
                         except (RuntimeError, ValueError, OSError) as exc:
                             controls.say(str(exc))
                     elif action == 'reset_warnings':

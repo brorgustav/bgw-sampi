@@ -328,6 +328,16 @@ Bluetooth A2DP receiver role. Run `pactl info` and `wpctl status` as the sampler
 Sampi routes existing streams and A2DP sources. It doesn't pair devices, change
 WirePlumber policies or install a full desktop audio session on Pi OS Lite.
 
+### Switch recording sources during a session
+
+Press **O** in the recording TUI. Use ↑/↓ and Enter to select Mic, Apps,
+Bluetooth or Mix (equal parts mic and app audio). Mix keeps Bluetooth routing
+if you came from Bluetooth. Finish recording and release the pedal before switching.
+Select Gain or Monitor and use ←/→. Monitoring starts muted. Use headphones
+to avoid feedback and press **M** here to mute. **R**, **P** and **S** record,
+play and stop. **Esc** returns to the pads. Opened sources stay available until exit.
+The main view shows a cached waveform and trim markers when space permits.
+
 ### Record audio from another Pi application
 
 Run these commands as the same user who runs the desktop apps, including over SSH.
@@ -337,10 +347,10 @@ pactl info
 sampi --virtual-input
 ```
 
-1. Start playback in the other app. In Sampi press **O** to list playing streams. **R** refreshes this list.
+1. Start playback in the other app. In Sampi press **O** then **A** to list playing streams. **R** refreshes this list.
 2. Select a stream with the arrows and press **Enter**. Each **[IN]** stream goes to Sampi instead of its speakers. Multiple streams mix into one mono recording.
-3. Press **Esc**, choose a slot, press **R** to record and **R** again to stop. Use **P** to play and **K** to save.
-4. Use **O** and **Enter** again to return an app to its output. On normal exit Sampi restores routes it moved and removes the temporary input.
+3. Press **Esc** twice, choose a slot, press **R** to record and **R** again to stop. Use **P** to play and **K** to save.
+4. Use **O**, **A** and **Enter** again to return an app to its output. On normal exit Sampi restores routes it moved and removes the temporary input.
 
 You can also send a WAV file directly from a second terminal while Sampi is running.
 
