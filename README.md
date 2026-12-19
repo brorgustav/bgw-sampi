@@ -770,6 +770,7 @@ Each column is a sixteenth note. Esc returns to the pads while playback continue
 | p / P and b / B | Lower / raise pitch in semitones and pan for this hit |
 | [ / ] | Choose pattern 1–4. Without a chain it switches at the next bar |
 | A / Backspace | Append the displayed pattern to the chain (max 16) / remove last entry |
+| G | Toggle the metronome for this session. It clicks on steps 1, 5, 9 and 13 and accents step 1. It follows internal or MIDI clock and bypasses FX and input capture. |
 | M | Stop and switch between internal and incoming MIDI clock |
 | K | Save patterns, chain, tempo and swing in the bank |
 
@@ -1537,12 +1538,25 @@ other pads keep playing.
 - Change bindings and idle timeout under **Numpad navigation**. The timeout
   returns to performance outside nested dialogs.
 
+### Automatic playback mode
+
+New recordings shorter than one second play through on a tap. At one second
+or longer, hold the pad or MIDI note to play and release to stop. Sampi uses
+the duration after automatic trimming, before pitch changes. Change **Sampler →
+Recording → Gate from ms** in **V** or **sampi-config**, or launch with
+`sampi --gate-ms 1500`. Set **0** to keep the current slot mode on re-recording.
+Changing the threshold leaves existing clips alone. Override individual takes
+with **E → Playback → Mode**.
+
 ### Sample settings tabs
 
 Open **E** on the grid, or **Tab** from the waveform. Use Tab or Left/Right
 to move between Playback, Envelope, Pitch and Tools. **Z** returns to the
-waveform. The Pitch tab transposes new Key Mode notes by up to two octaves
-and fine tunes by up to 100 cents. Pad playback stays at its original pitch.
+waveform. On the **Pitch** tab, choose **Slot pitch** (±24 semitones) or **Slot cents**
+(±100 cents). Press **Enter**, clear with **Ctrl+U**, type a value and press **Enter** again.
+Press **P** to preview. +12 plays an octave higher at twice the speed.
+Both values default to zero and leave the recorded WAV untouched.
+Key Mode offsets and individual sequencer hit pitches add to the slot tuning.
 Save with **K** from the grid.
 
 ### MIDI Learn in sampi-config

@@ -58,7 +58,8 @@ def _save(bank, rate, path):
             pad_data = [asdict(pad) for pad in pads]
             loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
-            metadata = dict(pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
+            slot_pitch = [[p.pop('pitch'), p.pop('fine')] for p in pad_data]
+            metadata = dict(slot_pitch=slot_pitch, pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version:
@@ -106,10 +107,11 @@ def _load(bank, rate, path, switching=False):
                 obj = json.loads(metadata[len(b'Sampi-v2:'):])
                 loops = obj.get('loop_ranges', [[0, 0]]*16)
                 tuning = obj.get('tuning', [[0, 0]]*16)
-                if len(loops) != 16 or len(obj['pads']) != 16 or len(tuning) != 16:
+                slot_pitch = obj.get('slot_pitch', [[0, 0]]*16)
+                if len(slot_pitch) != 16 or len(loops) != 16 or len(obj['pads']) != 16 or len(tuning) != 16:
                     raise ValueError('Expected 16 loop ranges')
-                pads = [Pad(**item, loop_start=a, loop_end=b, transpose=t, cents=c)
-                        for item, (a, b), (t, c) in zip(obj['pads'], loops, tuning)]
+                pads = [Pad(**item, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
+                        for item, (a, b), (t, c), (p, f) in zip(obj['pads'], loops, tuning, slot_pitch)]
                 fx = FX(**obj['fx'])
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')

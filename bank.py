@@ -1,6 +1,7 @@
 from dataclasses import replace
 from collections import deque
 from recording import Rows, Interpolator
+from math import ceil
 import threading
 import time
 import numpy as np
@@ -30,6 +31,7 @@ class Bank:
         self.trigger_count = self.rejected = self.active_voices = 0
         self.max_wait = self.max_fx = 0.
         self.input_offline = False
+        self.gate_ms = 1000
         self.take_id = 0
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
@@ -97,6 +99,11 @@ class Bank:
         self.tempo = 0
         self.seq = Sequencer()
         self.sample_rate = rate or 48000
+        # Prepare both metronome tones outside the callback.
+        t = np.arange(max(1, round(self.sample_rate*.025))) / self.sample_rate
+        self.clicks = tuple((level * np.exp(-220*t) * np.cos(2*np.pi*hz*t)).astype(np.float32)
+                            for level, hz in ((3500, 1000), (5500, 1500)))
+        self.click_mix = np.empty(block, np.float32)
         self.midi_devices = {}
         self.device_maps = False
         self.mapping = DEFAULTS.copy()
@@ -186,7 +193,7 @@ class Bank:
             if pos != n and not start <= pos < end and not (self.looping[i] and self.pads[i].loop_end):
                 self.positions[i] = start
             if self.starts[i] is not None and pos != n and self.starts[i] > self.clock:
-                self.starts[i] = self.period(self.clock + end - self.positions[i])
+                self.starts[i] = self.period(self.clock + self.duration(i, end - self.positions[i]))
             for key, (slot, pos, step, env) in self.voices.items():
                 if slot == i:
                     absolute = old + pos
@@ -223,7 +230,7 @@ class Bank:
             pad = self.pads[i]
             self.seq.capture(self, i, velocity, offset)
             pitch = offset + pad.transpose + pad.cents/100
-            self.voices[key] = (i, 0., 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
+            self.voices[key] = (i, 0., pad.speed * 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
 
     def play_selected(self, key):
         with self.lock:
@@ -247,7 +254,7 @@ class Bank:
             if self.starts[i] is not None and i != self.target:
                 # Replay alone, then rejoin the shared grid after the clip.
                 start, end = self.bounds(i)
-                self.starts[i] = self.period(self.clock + end - start)
+                self.starts[i] = self.period(self.clock + self.duration(i, end - start))
             if not self.pads[i].velocity and self.pads[i].mode == 'one-shot':
                 self.play(i)
             else:
@@ -414,6 +421,9 @@ class Bank:
                         take[:f] = take[:f] * ramp
                         take[-f:] = take[-f:] * ramp[::-1]
                     self.positions[i] = self.lengths[i] = len(take)
+                if n and self.gate_ms:
+                    long_take = self.lengths[i] * 1000 >= self.gate_ms * self.sample_rate
+                    self.pads[i] = replace(self.pads[i], mode='gate' if long_take else 'one-shot')
                 if n and self.normalize:
                     data = self.audio[i, :self.lengths[i]]
                     if self.processing is None or len(data) <= 8192:
@@ -530,6 +540,9 @@ class Bank:
         if not any(self.looping):
             self.clock = self.cycle = 0
 
+    def duration(self, i, size):
+        return ceil(size / self.pads[i].speed)
+
     def period(self, size):
         return ((size + self.cycle - 1) // self.cycle) * self.cycle
 
@@ -552,7 +565,7 @@ class Bank:
             start, end = self.loop_bounds(i)
             if self.sync:
                 if not self.cycle:
-                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else end-start
+                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else self.duration(i, end-start)
                 self.starts[i] = self.clock + (-self.clock % self.cycle)
                 # Positions remain available for independent one-shot triggers.
                 self.positions[i] = self.lengths[i]
@@ -820,9 +833,14 @@ class Bank:
         if skip >= len(mix):
             return
         dest = mix[skip:]
-        period = self.period(size)
+        speed = self.pads[i].speed
+        period = self.period(self.duration(i, size))
         pos = (elapsed + skip) % period
         fade = min(self.edge_frames, size // 4)
+        if speed != 1:
+            dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
+                                             False, period=period, fade=fade)
+            return
         if pos >= fade and pos + len(dest) <= size - fade:
             dest += source[pos:pos+len(dest)]
             return
@@ -882,8 +900,11 @@ class Bank:
                 pos = size if pos == full else pos-start
                 pad = self.pads[i]
                 env = self.envelopes[i]
+                speed = pad.speed
+                if speed == 1:
+                    pos = int(pos)
                 # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
-                if (self.starts[i] is None and pos+len(out) < size and not pad.attack
+                if (speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
                         and not pad.release and not pad.velocity and env.release_at is None
                         and env.transition is None and self.levels[i] == 100 and not pad.pan):
                     chunk = source[pos:pos+len(out)]
@@ -899,7 +920,15 @@ class Bank:
                 if self.starts[i] is not None:
                     a, b = self.loop_bounds(i)
                     self._mix_synced(i, self.audio[i, a:b], mix)
-                if self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
+                if speed != 1 and pos < size:
+                    loop = self.starts[i] is None and self.looping[i]
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop)
+                    mix[:len(wave)] += wave
+                    following = pos + speed*len(out)
+                    if loop:
+                        following %= size
+                    self.positions[i] = full if following >= size else start + following
+                elif self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
                     idx = self.indices[:len(out)]
                     np.add(self.frames[:len(out)], pos, out=idx)
                     wrapped = self.wrapped[:len(out)]
@@ -910,7 +939,7 @@ class Bank:
                     n = min(len(out), size-pos)
                     mix[:n] += source[pos:pos+n]
                     self.positions[i] = full if pos+n == size else start+pos+n
-                remaining = None if self.looping[i] else size-pos
+                remaining = None if self.looping[i] else (size-pos)/speed
                 skip = 0 if self.starts[i] is None or pos < size else min(len(out), max(0, self.starts[i]-self.clock))
                 if self.envelopes[i].apply(mix[skip:], self.frames[:len(out)-skip], pad,
                                            self.sample_rate, remaining):
@@ -942,8 +971,12 @@ class Bank:
                     del self.voices[key]
                 else:
                     self.voices[key] = (i, pos % size, step, env)
+            click = None
             if self.seq.running:
-                self.seq.render(self, total, channels == 2)
+                if self.seq.metronome:
+                    click = self.click_mix[:len(out)]
+                    click.fill(0)
+                self.seq.render(self, total, channels == 2, click)
             if self.cycle:
                 self.clock += len(out)
             self.active_voices = active + len(self.voices) + len(self.seq.voices)
@@ -951,5 +984,9 @@ class Bank:
         started = time.monotonic()
         bus.process(total)
         self.max_fx = max(self.max_fx, time.monotonic()-started)
+        if click is not None:
+            total[:, 0] += click
+            if channels == 2:
+                total[:, 1] += click
         np.clip(total, -32768, 32767, out=total)
         out[:] = total[:, :channels]

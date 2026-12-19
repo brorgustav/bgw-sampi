@@ -26,6 +26,8 @@ class Sequencer:
         self.chain = ()
         self.running = self.overdub = self.external = False
         self.source = None
+        self.metronome = False
+        self.click_pos = None
         self.step = -1
         self.left = self.period = self.silent = 0
         self.voices = {}
@@ -72,6 +74,7 @@ class Sequencer:
         self.source = None
 
     def start(self):
+        self.click_pos = None
         self.running = True
         self.step = -1
         self.left = self.period = self.silent = self.link = 0
@@ -105,6 +108,9 @@ class Sequencer:
             if self.chain:
                 self.link = (self.link+1) % len(self.chain)
         self.step = (self.step+1) % 16
+        if self.metronome and self.step % 4 == 0:
+            self.click_pos = 0
+            self.accent = self.step == 0
         for i, hit in self.bars[self.pattern][self.step].items():
             if i in self.monitored or not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
                 continue
@@ -114,7 +120,7 @@ class Sequencer:
             start, end = bank.bounds(i)
             prior = self.voices.get(i)
             env = Envelope(127, prior[-1] if prior else None)
-            self.voices[i] = (start, end, 2**(hit.pitch/12), hit.velocity, pad, env)
+            self.voices[i] = (start, end, pad.speed * 2**(hit.pitch/12), hit.velocity, pad, env)
         self.monitored.clear()
         sign = -1 if self.step % 2 else 1
         if self.external:
@@ -132,6 +138,7 @@ class Sequencer:
             self.source = source
             if kind == 'start' or self.step < 0:
                 self.start()
+            self.click_pos = None
             self.running = True
             self.silent = 0
         elif kind == 'clock' and self.running:
@@ -141,7 +148,7 @@ class Sequencer:
                 self.advance(bank)
             self.left -= 1
 
-    def render(self, bank, total, stereo):
+    def render(self, bank, total, stereo, click=None):
         if self.external and self.source is not None:
             self.silent += len(total)
             if self.silent > bank.sample_rate:
@@ -155,6 +162,13 @@ class Sequencer:
                     self.advance(bank)
                 n = min(n, int(self.left+.5))
                 self.left -= n
+            if click is not None and self.click_pos is not None:
+                tone = bank.clicks[self.accent]
+                part = tone[self.click_pos:self.click_pos+n]
+                click[offset:offset+len(part)] = part
+                self.click_pos += len(part)
+                if self.click_pos >= len(tone):
+                    self.click_pos = None
             for i, (pos, end, speed, velocity, pad, env) in list(self.voices.items()):
                 if bank.audible(i):
                     wave = bank.interpolator.render(bank.audio[i, :end], bank.frames[:n], pos, speed, False)

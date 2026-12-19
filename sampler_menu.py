@@ -187,6 +187,7 @@ def sample_action(win, bank, i, key):
 
 
 SAMPLE = dict(name='Name', mode='Mode', velocity='MIDI velocity',
+              pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
               attack='Attack ms (0–5000)',
               release='Release ms (0–5000)', pan='Pan (-100 L to 100 R)', trim='Trim start / end',
@@ -194,7 +195,7 @@ SAMPLE = dict(name='Name', mode='Mode', velocity='MIDI velocity',
 TABS = {
     'Playback': ('name', 'mode', 'velocity', 'pan'),
     'Envelope': ('attack', 'release'),
-    'Pitch': ('transpose', 'cents'),
+    'Pitch': ('pitch', 'fine', 'transpose', 'cents'),
     'Tools': ('trim','copy','move','import','export'),
 }
 MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (10–2000)',
@@ -225,6 +226,8 @@ def edit_menu(win, controls, master=False):
             hint = 'Read-only bank. Changes are temporary.'
         key = list(fields)[index]
         detail = {
+            'pitch': 'All triggers. +12 doubles playback speed. P previews.',
+            'fine': 'Fine tune this slot. 100 cents = one semitone.',
             'transpose': 'Key Mode notes only. 12 semitones = one octave.',
             'cents': 'Fine tune Key Mode. 100 cents = one semitone.',
             'mode': 'Enter cycles One Shot (play through), Gate (hold) and Loop (toggle).',

@@ -39,7 +39,7 @@ class Interpolator:
         self.left = np.empty(block, np.float32)
         self.wave = np.empty(block, np.float64)
 
-    def render(self, source, frames, pos, step, loop):
+    def render(self, source, frames, pos, step, loop, period=None, fade=0):
         n = len(frames)
         if not n:
             return self.wave[:0]
@@ -49,7 +49,14 @@ class Interpolator:
         points = self.points[:n]
         np.multiply(frames, step, out=points)
         points += pos
-        if loop:
+        if period is not None:
+            np.add(frames, pos, out=points)
+            np.remainder(points, period, out=points)
+            points *= step
+            silent = points >= len(source)
+            if fade >= 2:
+                gain = np.clip(np.minimum(points, len(source)-1-points)/(fade-1), 0, 1)
+        elif loop:
             np.remainder(points, len(source), out=points)
         elif points[-1] >= len(source):
             n = int(points.searchsorted(len(source)))
@@ -65,4 +72,8 @@ class Interpolator:
         np.subtract(samples, left, out=wave)
         wave *= points
         wave += left
+        if period is not None:
+            wave[silent] = 0
+            if fade >= 2:
+                wave *= gain
         return wave

@@ -23,6 +23,9 @@ class Editor:
                 self.lane = (self.lane + (1 if key == curses.KEY_DOWN else -1)) % 16
             elif key == ' ':
                 q.stop() if q.running else q.start()
+            elif key in ('g', 'G'):
+                q.metronome = not q.metronome
+                q.click_pos = None
             elif key in ('m', 'M'):
                 q.stop()
                 q.external = not q.external
@@ -77,7 +80,7 @@ class Editor:
             state = 'REC' if q.overdub else 'PLAY' if q.running else 'STOP'
             clock = 'MIDI' if q.external else f'{b.tempo or 120:g} BPM'
             chain = ''.join(str(p+1) for p in q.chain) or '-'
-            head = f'SQ {q.edit+1}  {state}  {clock}  Swing {q.swing}%  Chain {chain}'
+            head = f'SQ {q.edit+1}  {state}  G Click {"ON" if q.metronome else "off"}  {clock}  Swing {q.swing}%  Chain {chain}'
             play = q.step if q.running and q.edit == q.pattern else -1
             name = b.pads[self.lane].name
         line(0, 0, head, curses.A_BOLD)

@@ -8,7 +8,7 @@ MODE = prefs.Field('Input mode', MODES[0], MODES)
 MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record only'))
 FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
-LIVE = frozenset(('volume','gain','normalize','trigger_db','trim_db','preroll_ms',
+LIVE = frozenset(('volume','gain','normalize','gate_ms','trigger_db','trim_db','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
                   'monitoring','sync', *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -39,7 +39,7 @@ MENU = {
         tool('Audio setup'), tool('List audio and MIDI devices'),
         tool('Measure latency (plays a short pulse)'), tool('Optimize buffer (saves best result)')),
     'Sampler': (
-        Page('Recording', ('gain','seconds','normalize','raw','preroll_ms','trigger_db','trim_db')),
+        Page('Recording', ('gain','seconds','normalize','raw','gate_ms','preroll_ms','trigger_db','trim_db')),
         Page('Playback', ('sync','chromatic','performance','voices')),
         tool('Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (

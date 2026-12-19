@@ -54,6 +54,7 @@ SECTIONS = {
         'gain': number('Mic gain %', 100, 0, 400),
         'seconds': number('Seconds per pad', 30, 1, 300),
         'normalize': Field('Normalize takes', False),
+        'gate_ms': number('Gate from ms (0 off)', 1000, 0, 60000),
         'preroll_ms': number('Pre-roll ms', 50, 0, 250),
         'trigger_db': number('Trigger dBFS (0 off)', 0, -90, 0),
         'trim_db': number('Trim dBFS (0 off)', -42, -90, 0),
@@ -251,7 +252,7 @@ def apply(args):
         for k in ('play_only', 'autosave', 'gpio'):
             v[k] = FIELDS[k].default
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
-              'button_matrix', 'cc_mode', 'normalize', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
+              'button_matrix', 'cc_mode', 'normalize', 'gate_ms', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
     if args.rgb is None:

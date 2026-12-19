@@ -1,3 +1,4 @@
+import curses
 import unittest
 import tempfile
 from pathlib import Path
@@ -75,7 +76,7 @@ class Clips(unittest.TestCase):
         from sampler_menu import edit_menu
         win = MagicMock()
         win.getmaxyx.return_value = (24, 80)
-        win.getch.side_effect = [9, 9, 10, 21, ord('1'),ord('2'),10,ord('z')]
+        win.getch.side_effect = [9, 9, curses.KEY_DOWN, curses.KEY_DOWN, 10, 21, ord('1'),ord('2'),10,ord('z')]
         self.assertEqual(edit_menu(win, self.c), 'waveform')
         self.assertEqual(self.b.pads[0].transpose, 12)
         self.assertEqual(self.c.press(chr(9)), 'sample')
@@ -86,3 +87,45 @@ class Clips(unittest.TestCase):
         self.b.chromatic = 0
         self.b.midi(SimpleNamespace(type='note_on', note=60, velocity=127))
         self.assertEqual(self.audio(3), [1,3,5])
+
+    def test_take_mode_threshold(self):
+        b = self.b
+        for n, mode in ((16, 'gate'), (15, 'one-shot')):
+            b.record()
+            b.capture(np.ones(n, 'i2'), 1)
+            b.release()
+            self.assertEqual(b.pads[0].mode, mode)
+        b.gate_ms = 0
+        b.record()
+        b.capture(np.ones(32, 'i2'), 1)
+        b.release()
+        self.assertEqual(b.pads[0].mode, 'one-shot')
+
+    def test_take_mode_after_trim(self):
+        b = Bank(2048, 64, 1000, preroll_ms=0)
+        b.record()
+        b.capture(np.pad(np.full(200, 4000, 'i2'), (600, 600)), 1)
+        b.release()
+        self.assertLess(b.lengths[0], 1000)
+        self.assertEqual(b.pads[0].mode, 'one-shot')
+
+    def test_slot_tuning(self):
+        from samples import edit
+        edit(self.b, 0, 'settings', dict(pitch=11, fine=100))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'a.zip'
+            storage.save(self.b, 48000, path)
+            storage.load(self.b, 48000, path)
+        self.b.play(0)
+        self.assertEqual(self.audio(9), [1,3,5,7,9,11,13,15,0])
+        self.b.play(1)
+        self.assertEqual(self.audio(3), [1,2,3])
+
+    def test_tuned_loops(self):
+        from samples import edit
+        edit(self.b, 0, 'settings', dict(pitch=12))
+        for sync in (False, True):
+            self.b.sync = sync
+            self.b.toggle_loop(0)
+            self.assertEqual(self.audio(5)+self.audio(11), [1,3,5,7,9,11,13,15]*2)
+            self.b.toggle_loop(0)

@@ -119,7 +119,7 @@ def run(bank, rate, active, glitches, project=None):
             with bank.lock:
                 target = bank.target
                 selected = bank.selected if target is None else target
-                lengths, positions = bank.lengths[:], bank.positions[:]
+                lengths, positions = bank.lengths[:], list(map(int, bank.positions))
                 loops = bank.looping[:]
                 sync, cycle, frame = bank.sync, bank.cycle, bank.clock
                 queued = [False]*16
@@ -127,7 +127,7 @@ def run(bank, rate, active, glitches, project=None):
                     if start is not None:
                         queued[i] = frame < start
                         if not queued[i]:
-                            positions[i] = min(lengths[i], (frame-start) % bank.period(lengths[i]))
+                            positions[i] = min(lengths[i], int(((frame-start) % bank.period(bank.duration(i, lengths[i]))) * bank.pads[i].speed))
             n = lengths[selected]
             color = RED if target is not None else MINT
             pg.draw.rect(screen, '#1c242c', (28,70,646,130), border_radius=10)

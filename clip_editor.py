@@ -103,10 +103,10 @@ class Editor:
             n = b.lengths[i] if b.target != i else 0
             start, end = b.bounds(i)
             pad = b.pads[i]
-            pos = b.positions[i]
+            pos = int(b.positions[i])
             if n and b.starts[i] is not None and b.clock >= b.starts[i] and pos == n:
                 a, z = b.loop_bounds(i)
-                phase = (b.clock-b.starts[i]) % b.period(z-a)
+                phase = int(((b.clock-b.starts[i]) % b.period(b.duration(i, z-a))) * pad.speed)
                 if phase < z-a:
                     pos = a + phase
             if pos == n:

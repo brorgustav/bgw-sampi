@@ -51,6 +51,7 @@ def progress(bank, slot):
             return (pos-start)/size
         if bank.starts[slot] is not None:
             elapsed = bank.clock - bank.starts[slot]
+            size = bank.duration(slot, size)
             return min(1, max(0, elapsed) % bank.period(size)/size)
         return next((v[1]/size for v in bank.voices.values() if v[0] == slot), 0)
 

@@ -22,6 +22,31 @@ class SequenceTests(unittest.TestCase):
         self.b.render(out, 1)
         return np.flatnonzero(out).tolist()
 
+    def test_metronome_accent_swing_and_toggle(self):
+        from sequence_ui import Editor
+        c = Controls(self.b, None)
+        editor = Editor()
+        self.q.swing = 35
+        editor.key(c, 'g')
+        self.q.start()
+        out = np.empty((1601, 2), 'i2')
+        self.b.render(out, 2)
+        np.testing.assert_array_equal(out[:,0], out[:,1])
+        self.assertEqual(out[::400,0].tolist(), [5500,3500,3500,3500,5500])
+        self.assertFalse(out[20:400].any())
+        editor.key(c, 'G')
+        self.assertEqual(self.hits(500), [])
+
+    def test_metronome_external_clock(self):
+        q = self.q
+        q.external = q.metronome = True
+        q.midi(self.b, 'usb', 'start')
+        self.assertEqual(self.hits(10), [])
+        q.midi(self.b, 'usb', 'clock')
+        self.assertEqual(self.hits(1), [0])
+        q.midi(self.b, 'usb', 'stop')
+        self.assertEqual(self.hits(30), [])
+
     def test_tap_during_playback(self):
         from unittest.mock import patch
         c = Controls(self.b, None)
