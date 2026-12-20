@@ -892,7 +892,8 @@ def _configure(win, action, bank, controls, editor=None):
 def run(bank, rate, active, glitches, project, gain, midi, *,
         calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
-    stick = getattr(bank, 'joystick', None)
+    # The control loop owns joystick events whenever the LCD menu is enabled.
+    stick = None if getattr(bank, 'lcd_menu', None) else getattr(bank, 'joystick', None)
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}
@@ -933,6 +934,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         next_draw = 0
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
+                if getattr(bank, 'lcd_menu', None) and getattr(bank, 'inputs', None):
+                    controls.virtual = bank.inputs.virtual if bank.inputs.mode != 'Mic' else None
                 if bank.saved_version == bank.version:
                     controls.saved = bank.version
                 if pending and pending.done():

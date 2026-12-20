@@ -439,7 +439,7 @@ def main():
         def active():
             audio.poll()
             if lcd_menu:
-                if stick and not args.tui:
+                if stick:
                     stick.lcd(lcd_menu)
                 lcd_menu.poll()
             if report:

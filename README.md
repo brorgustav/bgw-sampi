@@ -993,7 +993,11 @@ The joystick shares SPI0 CE1 with the button matrix, using channels 1 and 0
 for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
 Center it during startup and return to center between gestures.
 
-- **Terminal** — Run `sampi --joystick`. Flick to send an arrow key.
+- **Terminal with LCD** — Run `sampi --lcd --joystick`. The joystick controls
+  the LCD exactly as in headless mode. Move Right to open, Up/Down to browse,
+  Right to select and Left to return. The keyboard still controls the TUI.
+  Add `--button-matrix` for the physical sample buttons.
+- **Terminal without LCD** — Run `sampi --no-lcd --joystick`. Flick to send an arrow key.
   Hold Right for about half a second to open the main menu or confirm.
   Hold Left to go back. Use the keyboard for text and shortcuts.
 - **Standalone** — Run `sampi --headless --lcd --joystick --button-matrix`.

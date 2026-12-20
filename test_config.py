@@ -34,6 +34,26 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_tui_joystick_drives_lcd(self):
+        def navigate(bank, rate, active, *args, **kwargs):
+            bank.terminal_slot = 0
+            bank.joystick.events.extend(['right', 'down', 'right', 'right', 'up'])
+            self.assertTrue(active())
+            self.assertTrue(bank.lcd_menu.open)
+            self.assertEqual(bank.control_slot, 1)
+            self.assertEqual(bank.terminal_slot, 1)
+            self.assertIsNone(bank.joystick.key())
+
+        with patch('hardware.LCD'), patch('button_matrix.Buttons'), patch.dict(
+                'sys.modules', terminal_ui=MagicMock(run=navigate), sounddevice=MagicMock()), patch(
+                'sys.argv', ['sampler.py', '--tui', '--lcd', '--joystick', '--no-midi']), patch(
+                'pathlib.Path.home', return_value=self.root):
+            import sys
+            sd = sys.modules['sounddevice']
+            for stream in (sd.RawInputStream, sd.RawOutputStream):
+                stream.return_value.__enter__.return_value.latency = .01
+            sampler.main()
+
     def test_button_matrix_override(self):
         self.save(button_matrix=True)
         with patch('button_matrix.Buttons') as driver:
