@@ -13,7 +13,19 @@ def axes(points):
             any(not isinstance(p, list) or len(p) != 2 or
                 any(type(v) is not int or not 0 <= v <= 1023 for v in p) for p in points)):
         raise ValueError('Expected five pairs of joystick readings')
-    center, left, right, up, down = points
+    released, left, right, up, down = points
+    center = released.copy()
+    # Some sticks report a rail voltage at rest. Infer the active midpoint
+    # only when both perpendicular readings corroborate the opposite pair.
+    for i in range(2):
+        if 45 < released[i] < 978:
+            continue
+        ordered = sorted(p[i] for p in (left, right, up, down))
+        lo, mid1, mid2, hi = ordered
+        if (mid2-mid1 <= 45 and abs((mid1+mid2)-(lo+hi)) <= 90
+                and min(mid1-lo, hi-mid2) >= 100
+                and min(abs(released[i]-v) for v in ordered) >= 100):
+            center[i] = (mid1+mid2)//2
     result = []
     for low, high in ((left, right), (up, down)):
         axis = max(range(2), key=lambda i: abs(high[i]-low[i]))
@@ -78,6 +90,7 @@ class Stick:
             points = json.loads(audio_settings.read(FILE, 'null'))
             if points is not None:
                 self.axes = axes(points)
+                self.released = points[0]
         except (ValueError, OSError) as exc:
             print(f'Using default joystick settings ({exc}). Run sampi-joystick-calibrate.', file=sys.stderr)
         self.events = deque(maxlen=8)
@@ -88,7 +101,10 @@ class Stick:
     def update(self, x, y, now):
         if self.axes:
             raw = (x, y)
-            dx, dy = normalized(raw, self.axes[0]), normalized(raw, self.axes[1])
+            if abs(x-self.released[0]) <= 45 and abs(y-self.released[1]) <= 45:
+                dx = dy = 0
+            else:
+                dx, dy = normalized(raw, self.axes[0]), normalized(raw, self.axes[1])
         else:
             dx, dy = x-512, y-512
         magnitude = max(abs(dx), abs(dy))

@@ -70,3 +70,24 @@ class Calibration(unittest.TestCase):
     def test_settles_without_reprompt(self):
         windows = [self.noisy] + [[p]*25 for p in self.points]
         self.assertEqual(self.calibrate_windows(windows, ['']*5), (5, self.points))
+
+
+class OffsetRelease(unittest.TestCase):
+    def test_crowpi_release_and_four_directions(self):
+        import json
+        from unittest.mock import patch
+        points = [[509, 3], [774, 516], [249, 516], [508, 768], [509, 255]]
+        with patch('joystick.audio_settings.read', return_value=json.dumps(points)):
+            stick = Stick()
+        stick.update(509, 3, 0)
+        for t, point in enumerate(points[1:], 1):
+            stick.update(*point, t)
+            stick.update(*point, t+.05)
+            stick.update(508, 8, t+.1)
+            stick.update(509, 3, t+.8)
+        self.assertEqual(list(stick.events), ['left', 'right', 'up', 'down'])
+
+    def test_released_instead_of_right_is_rejected(self):
+        from joystick import axes
+        with self.assertRaises(ValueError):
+            axes([[509, 3], [773, 516], [508, 8], [508, 768], [509, 255]])
