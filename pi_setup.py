@@ -90,7 +90,7 @@ def validate(p):
     preferences.validate(p)
     has_pad = p['calculator'] and (p['keypad_device'] or any(
         item['enabled'] for item in p['extra_pads']))
-    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or (p['joystick'] and p['lcd']) or has_pad):
+    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or p['joystick'] or has_pad):
         raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
     if p['lcd'] and p['gpio'] and {2,3}.intersection(map(int, p['gpio'].split(','))):
         raise ValueError('LCD uses GPIO 2 and 3 for I2C. Choose other button pins.')
@@ -152,7 +152,7 @@ HELP = {
     'joystick': 'Navigate menus with the CrowPi2 joystick? Uses SPI0.',
     'button_matrix': 'Use the 16 sample buttons? Enables SPI0 and reserves GPIO 7-11.',
     'rgb': 'Show pad states, meters and waveforms? Installs the GPIO 12 service.',
-    'lcd': 'Use the 16x2 status display? Requires I2C bus 1.',
+    'lcd': 'Use the 16x2 LCD menu? Requires I2C bus 1.',
     'gpio': 'External record and play buttons. Enter two BCM pins such as 17,27 or clear to disable.',
     'calculator': 'Use a number pad for sampling and navigation?',
     'keypad_device': 'Select a dedicated keypad or use terminal keys. Pair new Bluetooth devices later in sampi-config.',

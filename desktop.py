@@ -36,6 +36,10 @@ def run(bank, rate, active, glitches, project=None):
 
     try:
         while active():
+            if getattr(bank, 'stick_on_lcd', False):
+                title = 'Sampi   /   ' + '   |   '.join(bank.lcd_menu.display)
+                if pg.display.get_caption()[0] != title:
+                    pg.display.set_caption(title)
             if bank.saved_version == bank.version:
                 saved = bank.version
             if pending and pending.done():

@@ -56,7 +56,8 @@ def calibrate(read):
 
 
 class Stick:
-    def __init__(self):
+    def __init__(self, menu_mode=False):
+        self.menu_mode = menu_mode
         self.axes = None
         try:
             points = json.loads(audio_settings.read(FILE, 'null'))
@@ -89,11 +90,12 @@ class Stick:
                 'down' if dy > 0 else 'up')
             self.start = now
             self.sent = False
-            self.next = now + (.55 if self.direction in ('left','right') else .035)
+            horizontal = self.direction in ('left', 'right')
+            self.next = now + (.55 if horizontal and not self.menu_mode else .035)
         elif now >= self.next:
             if self.direction in ('left', 'right'):
                 if not self.sent:
-                    self.events.append('ok' if self.direction == 'right' else 'back')
+                    self.events.append(self.direction if self.menu_mode else ('ok' if self.direction == 'right' else 'back'))
             else:
                 self.events.append(self.direction)
                 self.next = now + (.15 if self.sent else .45)
@@ -110,8 +112,11 @@ class Stick:
         while self.events:
             direction = self.events.popleft()
             if not menu.open:
-                if direction in ('right', 'ok'):
+                if direction in ('right', 'ok', 'up', 'down'):
                     menu.enter()
+                    if direction in ('up', 'down'):
+                        menu.press(1 if direction == 'up' else 2)
+                        menu.poll()
             else:
                 previous = 'down' if menu.edit else 'up'
                 menu.events.put(0 if direction in ('left','back') else

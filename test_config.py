@@ -54,6 +54,26 @@ class Config(unittest.TestCase):
             self.assertEqual(bank.lcd_hold_ms, 800)
             self.assertTrue(preferences.read_all()['audio_report'])
 
+    def test_headless_joystick_without_lcd(self):
+        self.save(joystick=True, lcd=False)
+        sd = MagicMock()
+        for stream in (sd.RawInputStream, sd.RawOutputStream):
+            stream.return_value.__enter__.return_value.latency = .01
+
+        def start(bank, matrix):
+            self.assertFalse(matrix)
+            self.assertIn('Sampi Menu', bank.lcd_menu.display[0])
+            for t, x in [(0, 512), (.1, 1023), (.15, 1023)]:
+                bank.joystick.update(x, 512, t)
+            return MagicMock()
+
+        with patch('button_matrix.Buttons', side_effect=start) as buttons, patch.dict(
+                'sys.modules', sounddevice=sd), patch('sys.argv', ['sampler.py', '--headless', '--no-midi']), patch(
+                'pathlib.Path.home', return_value=self.root), patch('sampler.time.sleep', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                sampler.main()
+            self.assertTrue(buttons.call_args.args[0].lcd_menu.open)
+
     def test_tui_joystick_drives_lcd(self):
         def navigate(bank, rate, active, *args, **kwargs):
             bank.terminal_slot = 0

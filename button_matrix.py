@@ -95,13 +95,19 @@ class Buttons:
 
     def poll(self):
         try:
+            warn_at = time.monotonic() + 3
             while not self.done.wait(.003):
                 if self.matrix:
                     self.update(self.decode(self.read()))
                 if self.stick:
-                    self.stick.update(self.read(1), self.read(0), time.monotonic())
+                    x, y = self.read(1), self.read(0)
+                    now = time.monotonic()
+                    self.stick.update(x, y, now)
+                    if not self.stick.ready and now >= warn_at:
+                        warn_at = float('inf')
+                        print(f'Joystick not centered (X {x}, Y {y}). Release it or run sampi-joystick-calibrate.', file=sys.stderr)
         except OSError as exc:
-            print(f'CrowPi2 buttons offline: {exc}', file=sys.stderr)
+            print(f'CrowPi2 SPI controls offline: {exc}', file=sys.stderr)
         finally:
             self.bank.disconnect(SOURCE)
 

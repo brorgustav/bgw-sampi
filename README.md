@@ -996,6 +996,12 @@ Save and restart Sampi. The installer also supports `bash setup-pi.sh --joystick
 The joystick shares SPI0 CE1 with the button matrix, using channels 1 and 0
 for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
 Center it during startup and return to center between gestures.
+Once enabled, the reader runs in terminal, headless, desktop and line modes.
+The LCD starts on **Sampi Menu** with the current slot and an opening hint.
+Back returns here and releases the matrix for sample playback. Without a physical
+LCD, desktop shows the menu in its title bar and headless or line mode prints
+changes to the console. The terminal grid uses its own navigation without an LCD.
+If the stick never centers, check the raw X/Y warning and run the test below.
 
 In `sampi-config`, open **Hardware** to test or calibrate the joystick and
 4×4 buttons, or reset joystick calibration. Stop Sampi before using these tools.

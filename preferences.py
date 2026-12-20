@@ -250,6 +250,10 @@ def apply(args):
     """Fill omitted CLI arguments. Explicit controller flags replace the whole saved route."""
     skip = args.no_defaults or args.list or args.devices or args.midi_config or args.line
     v = defaults() if skip else load()
+    if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
+        saved = load()
+        for key in ('joystick', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+            v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:
         saved = load()

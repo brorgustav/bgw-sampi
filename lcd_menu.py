@@ -27,8 +27,21 @@ class Menu:
         self.b, self.gain, self.project = bank, gain, project
         self.events = SimpleQueue()
         self.open = False
-        self.display = None
+        self.home()
         self.until = 0
+
+    def home(self):
+        # Display the menu without taking the matrix away from performance.
+        b = self.b
+        if getattr(b, 'stick_on_lcd', False):
+            hint = 'Right > Open'
+        elif getattr(b, 'matrix_enabled', False):
+            hint = 'Hold 16 > Open'
+        elif getattr(b, 'joystick', None):
+            hint = 'Stick > Terminal'
+        else:
+            hint = 'Enable controls'
+        self.display = (f'Sampi Menu    {b.control_slot+1:02}', hint)
 
     def enter(self):
         self.group = self.row = 0
@@ -43,6 +56,7 @@ class Menu:
 
     def poll(self):
         if not self.open:
+            self.home()
             return
         try:
             while not self.events.empty():
@@ -118,7 +132,7 @@ class Menu:
                 self.inside = False
             else:
                 self.open = False
-                self.display = None
+                self.home()
                 while not self.events.empty():
                     self.events.get_nowait()
             return

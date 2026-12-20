@@ -194,12 +194,12 @@ def main():
         args.gui = not (args.headless or args.tui)
     headless_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
-    if standalone or headless_pads or args.button_matrix:
+    if standalone or headless_pads or args.button_matrix or args.joystick:
         args.bank = True
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (standalone or headless_pads or args.button_matrix or (args.joystick and args.lcd) or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (standalone or headless_pads or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -235,8 +235,8 @@ def main():
             return hardware.measure(sd,args)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.headless and not (headless_pads or args.button_matrix or (args.joystick and args.lcd) or args.gpio or args.midi or args.ble):
-        parser.error('Headless mode needs a numpad, --button-matrix, --gpio, --midi or --ble')
+    if args.headless and not (headless_pads or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
+        parser.error('Headless mode needs a numpad, --joystick, --button-matrix, --gpio, --midi or --ble')
 
     if args.demo:
         from demo import kit
@@ -253,7 +253,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (standalone or headless_pads or args.button_matrix or (args.joystick and args.lcd) or args.gui or args.tui or args.autosave):
+            elif args.play_only or not (standalone or headless_pads or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -297,12 +297,13 @@ def main():
     inputs = None
     lcd_menu = None
     stick = None
-    if args.joystick and (args.tui or args.lcd):
+    sampler.stick_on_lcd = args.joystick and (not args.tui or (args.lcd and args.joystick_target == 'LCD'))
+    if args.joystick:
         from joystick import Stick
-        stick = sampler.joystick = Stick()
+        stick = sampler.joystick = Stick(menu_mode=sampler.stick_on_lcd)
+    sampler.matrix_enabled = args.button_matrix
     sampler.lcd_hold_ms = args.lcd_hold_ms
-    sampler.stick_on_lcd = bool(stick and args.lcd and (not args.tui or args.joystick_target == 'LCD'))
-    if args.lcd and (args.button_matrix or sampler.stick_on_lcd):
+    if args.lcd or sampler.stick_on_lcd:
         from lcd_menu import Menu
         lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
@@ -441,12 +442,18 @@ def main():
             report = SessionReport(glitches)
             stack.callback(report.close)
 
+        last_menu = None
+
         def active():
+            nonlocal last_menu
             audio.poll()
             if lcd_menu:
                 if sampler.stick_on_lcd:
                     stick.lcd(lcd_menu)
                 lcd_menu.poll()
+                if not args.lcd and not args.gui and lcd_menu.display != last_menu:
+                    last_menu = lcd_menu.display
+                    print(' | '.join(last_menu), flush=True)
             if report:
                 report.poll()
             if inputs:
@@ -458,7 +465,8 @@ def main():
             try:
                 stack.enter_context(Buttons(sampler) if args.button_matrix else Buttons(sampler, matrix=False))
             except (ImportError, OSError, ValueError) as exc:
-                parser.error(f'CrowPi2 buttons: {exc}. Check sampi-buttons-test or use --no-button-matrix.')
+                tool = 'sampi-joystick-calibrate --test' if stick else 'sampi-buttons-test'
+                parser.error(f'CrowPi2 SPI controls: {exc}. Check SPI0 CE1 with {tool}.')
         if args.gpio:
             from gpiozero import Button
             rec, play = [stack.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
@@ -496,7 +504,7 @@ def main():
               round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1), flush=True)
         if standalone:
             print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
-            if lcd_menu:
+            if lcd_menu and (stick or args.button_matrix):
                 print('LCD menu: move joystick right' if sampler.stick_on_lcd else f'LCD menu: hold button 16 for {args.lcd_hold_ms} ms', flush=True)
         if args.tui:
             from terminal_ui import run
