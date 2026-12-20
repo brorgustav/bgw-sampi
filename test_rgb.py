@@ -22,19 +22,31 @@ class MatrixTest(unittest.TestCase):
     def pixels(self):
         return rgb.draw(self.b, 0)[0]
 
+    def test_static_selection(self):
+        self.b.lengths[:2] = self.b.positions[:2] = [100, 100]
+        self.b.pad_colors = rgb.palette({'color_selected': 'Orange', 'color_loaded': 'Red'})
+        frame = self.pixels()
+        self.assertEqual(frame, rgb.draw(self.b, 1.5)[0])
+        self.assertEqual([frame[i] for i in (48,49,56,57)], [rgb.COLORS['Orange']]*4)
+        self.assertEqual(frame[50], 0xd80000)
+        self.b.pad_colors = rgb.palette({'color_selected': 'Default', 'color_loaded': 'Red'})
+        self.assertEqual(self.pixels()[48], rgb.RED)
+        self.b.pad_colors['selected'] = 0
+        self.assertEqual(self.pixels()[50], rgb.RED)
+
     def test_pads(self):
         self.ui.press('2')
         self.assertEqual(self.pixels()[48], 0)
         self.assertNotEqual(self.pixels()[50], 0)
         self.b.lengths[4] = self.b.positions[4] = 100
         for index in (32, 33, 40, 41):
-            self.assertEqual(self.pixels()[index], rgb.BLUE)
+            self.assertEqual(self.pixels()[index], rgb.dim(rgb.BLUE))
         self.b.play(4)
-        self.assertEqual(self.pixels()[32], rgb.GREEN)
+        self.assertEqual(self.pixels()[32], rgb.dim(rgb.GREEN))
         self.b.toggle_loop(4)
-        self.assertEqual(self.pixels()[32], rgb.PURPLE)
+        self.assertEqual(self.pixels()[32], rgb.dim(rgb.PURPLE))
         self.b.starts[4] = 200
-        self.assertEqual(self.pixels()[32], rgb.CYAN)
+        self.assertEqual(self.pixels()[32], rgb.dim(rgb.CYAN))
 
     def test_recording_overrides_pads_until_release(self):
         self.b.record(15)
@@ -43,7 +55,7 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(self.pixels()[56:], [rgb.GREEN]*8)
         self.assertEqual(self.b.rgb_mode, 0)
         self.b.release()
-        self.assertEqual(self.pixels()[15], rgb.BLUE)
+        self.assertEqual(self.pixels()[15], rgb.dim(rgb.BLUE))
 
     def test_arm_cancel_and_auto_finish(self):
         before = self.pixels()
@@ -111,7 +123,7 @@ class MatrixTest(unittest.TestCase):
         self.b.lengths[9] = self.b.positions[9] = 100
         self.ui.press('0')
         start = pad_layout.grid(self.b).pixel(9)
-        self.assertEqual(self.pixels()[start], rgb.COLORS['Pink'])
+        self.assertEqual(self.pixels()[start], rgb.dim(rgb.COLORS['Pink']))
         self.ui.press('2')
         self.assertEqual(self.pixels()[start+1], rgb.COLORS['Mint'])
         for grid in pad_layout.LAYOUTS.values():
@@ -126,7 +138,7 @@ class MatrixTest(unittest.TestCase):
         self.ui.press('3')
         self.assertNotEqual(self.pixels()[54], 0)
         self.b.lengths[0] = self.b.positions[0] = 100
-        self.assertEqual(self.pixels()[48], rgb.BLUE)
+        self.assertEqual(self.pixels()[48], rgb.dim(rgb.BLUE))
         self.ui.press('0')
         self.assertEqual(self.ui.selected, 11)
         self.assertEqual(self.pixels()[48], rgb.BLACK)
@@ -148,7 +160,7 @@ class MatrixTest(unittest.TestCase):
                 self.assertTrue(sent.wait(2))
             thread.join(2)
             self.assertFalse(thread.is_alive())
-            strip.setPixelColor.assert_any_call(52, rgb.GREEN)
+            strip.setPixelColor.assert_any_call(52, rgb.dim(rgb.GREEN))
             self.assertEqual(strip.setPixelColor.call_args.args, (63, 0))
 
     def test_driver_roundtrip(self):

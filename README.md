@@ -1122,8 +1122,11 @@ idle color. **Default** follows the loaded color. These settings apply across
 banks. Press **V** in the TUI to change colors live and save with **S**.
 
 Each 2×2 square represents one sample. By default, empty slots are dark, loaded slots blue,
-playing slots green, loops purple and queued loops cyan. A pulsing white
-corner marks the selected slot.
+playing slots green, loops purple and queued loops cyan. The selected pad stays steady at full configured brightness.
+Other pads use 85% of that brightness. **Selected → Default** keeps the
+pad's state color and shows a dim gray for an otherwise dark pad. Choose
+**Orange** or another color for a solid selection, or **Off** to disable
+highlighting. Mute and solo retain their corner indicators.
 The TUI follows number keys, function keys and calculator page changes. Headless
 mode uses the bank selection.
 

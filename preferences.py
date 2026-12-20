@@ -116,7 +116,8 @@ SECTIONS['Grid shortcuts'] = {
     for key, action in grid_keys.DEFAULTS.items()
 }
 SECTIONS['Pad state colors'] = {
-    'color_'+state: Field(state.title(), default, tuple(COLORS))
+    'color_'+state: Field(state.title(), default,
+                          ('Default', *COLORS) if state == 'selected' else tuple(COLORS))
     for state, default in STATES.items()
 }
 SECTIONS['Loaded pad colors'] = {

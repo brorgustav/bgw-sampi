@@ -17,8 +17,13 @@ COLORS = {'Off': BLACK, 'Blue': BLUE, 'Green': GREEN, 'Purple': PURPLE,
           'Red': RED, 'Yellow': YELLOW, 'Cyan': CYAN, 'White': 0xffffff,
           'Orange': 0xff5000, 'Pink': 0xff0080, 'Mint': 0x00ff88}
 STATES = {'empty': 'Off', 'loaded': 'Blue', 'playing': 'Green', 'loop': 'Purple',
-          'queued': 'Cyan', 'selected': 'White', 'muted': 'Orange', 'solo': 'White',
+          'queued': 'Cyan', 'selected': 'Default', 'muted': 'Orange', 'solo': 'White',
           'armed': 'Yellow', 'recording': 'Red'}
+
+
+def dim(color):
+    # Leave headroom for selection without exceeding the user's brightness.
+    return sum((((color >> shift) & 255)*85//100) << shift for shift in (0, 8, 16))
 
 
 def palette(values):
@@ -78,7 +83,6 @@ def draw(bank, now):
         peak, clock, cycle = bank.peak, bank.clock, bank.cycle
         rate, tempo, capacity = bank.sample_rate, bank.tempo, bank.audio.shape[1]
     pixels = [BLACK]*64
-    pulse = int(130 + 100*math.sin(5*now))
     # Override only this frame so mode changes during a take survive release.
     if mode == 1 or target is not None:
         bars = max(0, min(8, math.ceil(8 + 20*math.log10(max(1, peak)/32768)/6)))
@@ -106,6 +110,12 @@ def draw(bank, now):
                 color = colors.get(f'pad_{i+1}', colors.get('loaded', BLUE))
             else:
                 color = colors.get('empty', BLACK)
+            highlight = colors.get('selected')
+            if highlight != BLACK:
+                if i == selected:
+                    color = highlight if highlight is not None else (color or 0x303030)
+                else:
+                    color = dim(color)
             start = grid.pixel(i)
             for offset in (0, 1, 8, 9):
                 pixels[start+offset] = color
@@ -116,11 +126,6 @@ def draw(bank, now):
             elif solo:
                 for offset in (0, 1, 8, 9):
                     pixels[start+offset] = (color >> 2) & 0x3f3f3f
-            if i == selected:
-                highlight = colors.get('selected', 0xffffff)
-                if highlight:
-                    pixels[start] = sum((((highlight >> shift) & 255)*pulse//255) << shift
-                                        for shift in (0, 8, 16))
     return pixels, brightness
 
 

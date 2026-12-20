@@ -237,7 +237,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') + fields[k].title,
                         display(schema.read(values,k))) for k in keys]
         hint = HINTS.get(key, '')
-        if key.startswith('color_pad_'):
+        if key == 'color_selected':
+            hint = 'Default brightens the pad in its own color. Choose a fixed color or Off.'
+        elif key.startswith('color_pad_'):
             hint = 'Idle loaded pad. Default follows the Loaded state color.'
         elif key.startswith('color_'):
             hint = 'RGB pad colors. Enable the RGB matrix to see changes.'
