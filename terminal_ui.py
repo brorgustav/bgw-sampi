@@ -166,9 +166,9 @@ class Controls:
                 return self.play_key(index, ('pad', index))
             self.select(index)
             if b.lengths[index]:
-                # Pad hits always retrigger Gate. Only the transport toggles it.
+                # Replay latched loops without toggling them off.
                 identity = index if self.physical_key is None else self.physical_key
-                b.trigger(index, key=(self.source, identity))
+                b.trigger(index, key=(self.source, identity), replay_loop=True)
 
     def pad_key(self, index):
         if self.bank.chromatic is not None:

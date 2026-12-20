@@ -21,6 +21,31 @@ class Loops(unittest.TestCase):
         self.assertEqual(out[:,0].tolist(), out[:,1].tolist())
         return out[:,0].tolist()
 
+    def test_terminal_loop_replay(self):
+        import curses
+        from samples import Pad
+        from terminal_ui import Controls
+        b = self.b
+        b.pads[0] = Pad(mode='loop')
+        c = Controls(b, SimpleNamespace(level=80))
+        c.select(0)
+        for sync in (False, True):
+            self.assertTrue(b.set_sync(sync))
+            for calc, key in [(False, '1'), (False, curses.KEY_F1), (True, '1')]:
+                c.calculator = calc
+                c.press(key)
+                self.assertEqual(self.render(3), [1, 2, 3])
+                self.assertTrue(b.looping[0])
+            # A synchronized replay rejoins at the next grid boundary.
+            if sync:
+                self.render(6)
+            else:
+                self.render(2)
+            for _ in range(100):
+                self.assertEqual(self.render(15), [1, 2, 3, 4, 5]*3)
+            c.press('l')
+            self.assertEqual(self.render(5), [0]*5)
+
     def test_continuity(self):
         self.b.play(0)
         self.assertEqual(self.render(2), [1,2])

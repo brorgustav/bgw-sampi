@@ -544,7 +544,8 @@ and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
 Changing pages moves the highlight silently.
 **F1–F12** select and immediately play slots 1–12, including in calculator mode. Terminals supporting **F13–F16** can play the remaining slots. An empty slot is ready for **R**.
 In pad mode, pressing a number or function key again restarts a Gate sample.
-Use **P** or **Space** to release it in the terminal. Loop pads still toggle on each hit.
+Use **P** or **Space** to release it in the terminal. Hit a running Loop pad to replay it. Press **L** to stop it.
+Synced replays rejoin the grid after the clip.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
 Start with slot level, then move right for pitch, fine tuning, pan, playback
@@ -924,7 +925,7 @@ banks. Existing loops can keep playing.
   numpad key, GPIO Play button or desktop key/mouse. Set **Release** to 0
   for an immediate stop. Use an isolated Pi numpad to avoid duplicate terminal
   presses. Ordinary terminal input (including SSH) has no key-up events.
-  Tap **P** again to release. Loop toggles with each trigger.
+  Tap **P** again to release. MIDI notes toggle Loop pads. Terminal pad hits replay them.
 - **MIDI velocity** scales the sound with key strength. **Attack** and
   **Release** set fades in milliseconds. **Pan** ranges from −100 (left)
   to +100 (right) on stereo output.

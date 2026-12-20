@@ -249,7 +249,7 @@ class Bank:
                 self._remove_loop(other)
                 self.positions[other] = self.lengths[other]
 
-    def trigger(self, i, velocity=127, key=None):
+    def trigger(self, i, velocity=127, key=None, *, replay_loop=False):
         with self.lock:
             if self.chromatic is not None:
                 return self._pitch(i, velocity, key or ('internal', i))
@@ -259,7 +259,7 @@ class Bank:
             if key:
                 self.last_source = str(key[0])
             self.seq.capture(self, i, velocity)
-            if self.pads[i].mode == 'loop':
+            if self.pads[i].mode == 'loop' and not (replay_loop and self.looping[i]):
                 self.toggle_loop(i, velocity)
                 return
             self.preview(i, velocity, key)
