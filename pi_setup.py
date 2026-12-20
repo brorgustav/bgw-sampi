@@ -32,6 +32,7 @@ FIELDS = {
     'startup': ('Startup mode', STARTUP),
     'tests': ('Installation checks', CHECKS),
     'drivers': ('Standard drivers', ('all', 'selected')),
+    'joystick': ('CrowPi2 joystick (SPI0)', None),
     'button_matrix': ('CrowPi2 4x4 buttons (enable SPI0)', None),
     'bluetooth_audio': ('Bluetooth audio input via Sampi-Input', None),
 }
@@ -53,7 +54,7 @@ def parse(argv):
     parser.add_argument('--drivers', choices=FIELDS['drivers'][1])
     for name in ('rgb', 'lcd'):
         parser.add_argument('--'+name, nargs='?', const='crowpi2', choices=('crowpi2','on','off'))
-    for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix'):
+    for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix', 'joystick'):
         parser.add_argument('--'+name, action=argparse.BooleanOptionalAction)
     parser.add_argument('--gpio', help='BCM record,play pair, e.g. 17,27 or off')
     parser.add_argument('--numpad', dest='keypad_device', help='USB input path, bt:ADDRESS or off')
@@ -89,7 +90,7 @@ def validate(p):
     preferences.validate(p)
     has_pad = p['calculator'] and (p['keypad_device'] or any(
         item['enabled'] for item in p['extra_pads']))
-    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or has_pad):
+    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or (p['joystick'] and p['lcd']) or has_pad):
         raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
     if p['lcd'] and p['gpio'] and {2,3}.intersection(map(int, p['gpio'].split(','))):
         raise ValueError('LCD uses GPIO 2 and 3 for I2C. Choose other button pins.')
@@ -137,7 +138,7 @@ def pick(items, current):
 STEPS = (
     ('Audio', ('audio', 'virtual_input', 'bluetooth_audio')),
     ('MIDI and Bluetooth', ('route', 'bluetooth')),
-    ('CrowPi2 and GPIO', ('button_matrix', 'rgb', 'lcd', 'gpio')),
+    ('CrowPi2 and GPIO', ('button_matrix', 'joystick', 'rgb', 'lcd', 'gpio')),
     ('Numpad', ('calculator', 'keypad_device', 'exclusive_numpad')),
     ('Startup and installation', ('startup', 'drivers', 'tests')),
 )
@@ -148,6 +149,7 @@ HELP = {
     'virtual_input': 'Record audio from other apps instead of the microphone?',
     'route': 'Default follows launch mode. All listens to every keyboard. Auto uses the first.',
     'bluetooth': 'Native for BLE MIDI keyboards, bridge for legacy devices, peripheral to receive as a BLE device.',
+    'joystick': 'Navigate menus with the CrowPi2 joystick? Uses SPI0.',
     'button_matrix': 'Use the 16 sample buttons? Enables SPI0 and reserves GPIO 7-11.',
     'rgb': 'Show pad states, meters and waveforms? Installs the GPIO 12 service.',
     'lcd': 'Use the 16x2 status display? Requires I2C bus 1.',
@@ -220,7 +222,7 @@ def packages(p):
     apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
-        if p['drivers'] == 'all' or p[key] or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
+        if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
             apt.append(package)
     if p['bluetooth_audio']:
         apt.append('libspa-0.2-bluetooth')
@@ -265,7 +267,7 @@ def install(p, original, receiver=False):
             print('Missing gatttool. Native Bluetooth remains available.')
     if receiver:
         run(PYTHON, 'bluetooth_audio.py', 'setup')
-    if p['button_matrix'] and not Path('/dev/spidev0.1').exists():
+    if (p['button_matrix'] or p['joystick']) and not Path('/dev/spidev0.1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_spi', '0')
         print('If /dev/spidev0.1 is missing, reboot before starting Sampi.')
     if p['rgb']:

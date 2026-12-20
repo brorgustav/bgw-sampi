@@ -202,6 +202,7 @@ def profiles(win, values, choose):
     if isinstance(data, dict):
         data.setdefault('sample_dir', '')
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
+        data.setdefault('joystick', False)
         data.setdefault('button_matrix', False)
         data.setdefault('mixed_input', False)
     if isinstance(data, dict) and set(data) == set(preferences.FIELDS) - set(shortcuts):

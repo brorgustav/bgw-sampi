@@ -985,6 +985,26 @@ If the SPI driver or interface is missing, choose **Install support and save**.
 This may ask for your sudo password. Reboot if the SPI device is still missing.
 Use `sampi --no-button-matrix` to bypass the hardware for one session.
 
+#### CrowPi2 joystick
+
+Enable **Hardware → Buttons and GPIO → CrowPi2 joystick** in `sampi-config`.
+Save and restart Sampi. The installer also supports `bash setup-pi.sh --joystick`.
+The joystick shares SPI0 CE1 with the button matrix, using channels 1 and 0
+for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
+Center it during startup and return to center between gestures.
+
+- **Terminal** — Run `sampi --joystick`. Flick to send an arrow key.
+  Hold Right for about half a second to open the main menu or confirm.
+  Hold Left to go back. Use the keyboard for text and shortcuts.
+- **Standalone** — Run `sampi --headless --lcd --joystick --button-matrix`.
+  Move Right to enter the LCD menu silently, even when slot 16 is loaded.
+  Up/Down browses, Right selects, Up increases and Down decreases.
+  Left backs out. The matrix still handles recording, preview and save.
+- **Check the axes** — With Sampi stopped, run
+  `.venv/bin/python joystick.py` from the project directory.
+  Center should be near 512 on both axes. Flick and release to see each direction.
+  Press Ctrl+C to exit. Use `--no-joystick` to skip the joystick for one launch.
+
 #### Standalone LCD menu
 
 Enable **Hardware → LCD display** and **Hardware → Buttons and GPIO → CrowPi2

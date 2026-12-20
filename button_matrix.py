@@ -38,8 +38,8 @@ def reader():
     try:
         spi.max_speed_hz = 1000000
 
-        def read():
-            _, hi, lo = spi.xfer2([1, 192, 0])
+        def read(channel=4):
+            _, hi, lo = spi.xfer2([1, (8+channel)<<4, 0])
             return ((hi & 3) << 8) | lo
         yield read
     finally:
@@ -47,7 +47,9 @@ def reader():
 
 
 class Buttons:
-    def __init__(self, bank):
+    def __init__(self, bank, matrix=True):
+        self.matrix = matrix
+        self.stick = getattr(bank, "joystick", None)
         self.bank = bank
         self.done = threading.Event()
         self.held = self.candidate = None
@@ -94,14 +96,18 @@ class Buttons:
     def poll(self):
         try:
             while not self.done.wait(.003):
-                self.update(self.decode(self.read()))
+                if self.matrix:
+                    self.update(self.decode(self.read()))
+                if self.stick:
+                    self.stick.update(self.read(1), self.read(0), time.monotonic())
         except OSError as exc:
             print(f'CrowPi2 buttons offline: {exc}', file=sys.stderr)
         finally:
             self.bank.disconnect(SOURCE)
 
     def __enter__(self):
-        self.decode = decoder(json.loads(audio_settings.read(FILE, 'null')))
+        if self.matrix:
+            self.decode = decoder(json.loads(audio_settings.read(FILE, 'null')))
         self.device = reader()
         self.read = self.device.__enter__()
         self.thread = threading.Thread(target=self.poll, daemon=True, name='Sampi buttons')

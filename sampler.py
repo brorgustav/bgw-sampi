@@ -102,6 +102,7 @@ def main():
     parser.add_argument('--seconds', type=int, default=None)
     parser.add_argument('--in-channels', type=int, choices=[1, 2], default=None)
     parser.add_argument('--out-channels', type=int, choices=[1, 2], default=None)
+    parser.add_argument('--joystick', action=argparse.BooleanOptionalAction, help='CrowPi2 joystick navigation')
     parser.add_argument('--button-matrix', action=argparse.BooleanOptionalAction, help='CrowPi2 4x4 sample pads')
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
     parser.add_argument('--ble', help='follow a unique Bluetooth MIDI port name fragment')
@@ -140,7 +141,7 @@ def main():
         preferences.apply(args)
     except ValueError as exc:
         parser.error(f'{exc}. Use sampi-config to repair saved defaults.')
-    if args.button_matrix and args.gpio and set(args.gpio).intersection(range(7, 12)):
+    if (args.button_matrix or args.joystick) and args.gpio and set(args.gpio).intersection(range(7, 12)):
         parser.error('CrowPi2 buttons use SPI0. Keep GPIO 7-11 free.')
     if args.rgb and args.gpio and 12 in args.gpio:
         parser.error('GPIO 12 is reserved for the RGB matrix')
@@ -198,7 +199,7 @@ def main():
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (standalone or headless_pads or args.button_matrix or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (standalone or headless_pads or args.button_matrix or (args.joystick and args.lcd) or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -233,7 +234,7 @@ def main():
             return hardware.measure(sd,args)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.headless and not (headless_pads or args.button_matrix or args.gpio or args.midi or args.ble):
+    if args.headless and not (headless_pads or args.button_matrix or (args.joystick and args.lcd) or args.gpio or args.midi or args.ble):
         parser.error('Headless mode needs a numpad, --button-matrix, --gpio, --midi or --ble')
 
     if args.demo:
@@ -251,7 +252,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (standalone or headless_pads or args.button_matrix or args.gui or args.tui or args.autosave):
+            elif args.play_only or not (standalone or headless_pads or args.button_matrix or (args.joystick and args.lcd) or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -263,7 +264,7 @@ def main():
         # Display effective CLI values without writing them back on unrelated saves.
         sampler.launch_settings = {k:getattr(args, k) for k in (
             'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
-            'button_matrix','rgb_rotation','rgb_zigzag','calculator')}
+            'button_matrix','joystick','rgb_rotation','rgb_zigzag','calculator')}
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
             sampler.launch_settings.update(block=args.block, voices=args.voices)
@@ -294,7 +295,11 @@ def main():
 
     inputs = None
     lcd_menu = None
-    if args.lcd and args.button_matrix:
+    stick = None
+    if args.joystick and (args.tui or args.lcd):
+        from joystick import Stick
+        stick = sampler.joystick = Stick()
+    if args.lcd and (args.button_matrix or stick):
         from lcd_menu import Menu
         lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
@@ -434,6 +439,8 @@ def main():
         def active():
             audio.poll()
             if lcd_menu:
+                if stick and not args.tui:
+                    stick.lcd(lcd_menu)
                 lcd_menu.poll()
             if report:
                 report.poll()
@@ -441,10 +448,10 @@ def main():
                 inputs.poll()
                 return True
             return virtual is None or virtual.active
-        if args.button_matrix:
+        if args.button_matrix or stick:
             from button_matrix import Buttons
             try:
-                stack.enter_context(Buttons(sampler))
+                stack.enter_context(Buttons(sampler) if args.button_matrix else Buttons(sampler, matrix=False))
             except (ImportError, OSError, ValueError) as exc:
                 parser.error(f'CrowPi2 buttons: {exc}. Check sampi-buttons-test or use --no-button-matrix.')
         if args.gpio:
@@ -485,7 +492,7 @@ def main():
         if standalone:
             print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
             if lcd_menu:
-                print('LCD menu: hold button 16 for 1.2 seconds', flush=True)
+                print('LCD menu: move joystick right' if stick else 'LCD menu: hold button 16 for 1.2 seconds', flush=True)
         if args.tui:
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,

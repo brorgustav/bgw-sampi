@@ -74,6 +74,7 @@ HINTS = {
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
+    'joystick': 'SPI0 joystick. Tap for arrows. Hold right for OK or left for Back.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
     'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
@@ -521,7 +522,7 @@ def save_with_hardware(win, values, original):
     if problem:
         raise ValueError(problem)
     prefs.validate(values)
-    if values['button_matrix']:
+    if values['button_matrix'] or values['joystick']:
         import importlib.util
         missing_driver = importlib.util.find_spec('spidev') is None
         missing_spi = not Path('/dev/spidev0.1').exists()
@@ -531,7 +532,7 @@ def save_with_hardware(win, values, original):
         if missing_spi:
             tasks.append('enable SPI0')
         if tasks:
-            if choose(win, 'CrowPi2 button support', ['Keep editing', 'Install support and save'],
+            if choose(win, 'CrowPi2 SPI support', ['Keep editing', 'Install support and save'],
                       message='Use sudo to ' + ' and '.join(tasks) + '? A reboot may be needed.') != 1:
                 return False
             curses.def_prog_mode()
@@ -714,7 +715,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
                 category = None
-                message = 'Saved. Reboot for SPI.' if values['button_matrix'] and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
+                message = 'Saved. Reboot for SPI.' if (values['button_matrix'] or values['joystick']) and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
             elif action == 'Configuration profiles':
                 profile = {k:values[k] for k in prefs.FIELDS}
                 message = setup_ui.profiles(win, profile, choose)

@@ -47,7 +47,7 @@ MENU = {
         section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
         tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
     'Hardware': (
-        Page('Buttons and GPIO', ('button_matrix','gpio')),
+        Page('Buttons and GPIO', ('button_matrix','joystick','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
         Page('LCD display', ('lcd',)), tool('Install RGB matrix helper (sudo)'),
         tool('Test RGB matrix (close sampler first)'), tool('Test CrowPi2 LCD (close sampler first)')),

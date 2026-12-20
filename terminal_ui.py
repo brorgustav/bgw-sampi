@@ -892,6 +892,7 @@ def _configure(win, action, bank, controls, editor=None):
 def run(bank, rate, active, glitches, project, gain, midi, *,
         calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
+    stick = getattr(bank, 'joystick', None)
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}
@@ -966,16 +967,29 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 else:
                     action = router.handle(event, time.monotonic()) if router and controls.calculator else None
                     if not event and action is None:
-                        key = terminal_key(win, controls.calculator and not exclusive)
+                        code = stick.key() if stick else None
+                        if code is None:
+                            key = terminal_key(win, controls.calculator and not exclusive)
+                        elif code == 10:
+                            key = '\n' if controls.mode or controls.menu.open or controls.monitor else '\t'
+                        elif code == 27:
+                            key = '\x1b' if controls.mode or controls.menu.open or controls.monitor else None
+                        else:
+                            key = code
                         if key is None:
                             continue
-                        action = controls.press(key, physical=not exclusive)
+                        action = controls.press(key, physical=code is None and not exclusive)
                         if local and not controls.calculator and key in ('j', 'J'):
                             router.reset()
                             local.close()
                 next_draw = 0
                 menu = action in ('audio','midi','sample','effects','banks','routes','settings')
-                dialog = Window(win, router, active) if router and controls.calculator else win
+                dialog = win
+                if stick:
+                    from joystick import Dialog
+                    dialog = Dialog(win, stick)
+                if router and controls.calculator:
+                    dialog = Window(dialog, router, active)
                 try:
                     if action in ('settings','audio'):
                         import sampi_config
