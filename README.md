@@ -1000,9 +1000,13 @@ Center it during startup and return to center between gestures.
   Move Right to enter the LCD menu silently, even when slot 16 is loaded.
   Up/Down browses, Right selects, Up increases and Down decreases.
   Left backs out. The matrix still handles recording, preview and save.
-- **Check the axes** — With Sampi stopped, run
-  `.venv/bin/python joystick.py` from the project directory.
-  Center should be near 512 on both axes. Flick and release to see each direction.
+- **Calibrate** — Stop Sampi and run `sampi-joystick-calibrate`. Press Enter
+  with the stick centered, then hold Left, Right, Up and Down as prompted.
+  Hold still until each reading appears. The command learns swapped or inverted
+  axes and saves valid readings to `~/.config/sampi/joystick.json`.
+  Run `sampi-joystick-calibrate --reset` to restore defaults.
+- **Check the axes** — Run `sampi-joystick-calibrate --test`.
+  Flick and release to see each direction.
   Press Ctrl+C to exit. Use `--no-joystick` to skip the joystick for one launch.
 
 #### Standalone LCD menu

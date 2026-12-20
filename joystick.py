@@ -1,16 +1,80 @@
 """CrowPi2 analog navigation. Neutral must be observed before any action."""
 from collections import deque
+import json
+import sys
+import audio_settings
+
+FILE = 'joystick.json'
+STEPS = ('center', 'left', 'right', 'up', 'down')
+
+
+def axes(points):
+    if (not isinstance(points, list) or len(points) != 5 or
+            any(not isinstance(p, list) or len(p) != 2 or
+                any(type(v) is not int or not 0 <= v <= 1023 for v in p) for p in points)):
+        raise ValueError('Expected five pairs of joystick readings')
+    center, left, right, up, down = points
+    result = []
+    for low, high in ((left, right), (up, down)):
+        axis = max(range(2), key=lambda i: abs(high[i]-low[i]))
+        a, b = low[axis]-center[axis], high[axis]-center[axis]
+        if a*b >= 0 or min(abs(a), abs(b)) < 100:
+            raise ValueError('Hold each direction fully, with the stick released for center')
+        if any(abs(p[1-axis]-center[1-axis]) >= abs(p[axis]-center[axis]) for p in (low, high)):
+            raise ValueError('Move straight along each axis, avoiding diagonals')
+        result.append((axis, center[axis], a, b))
+    if result[0][0] == result[1][0]:
+        raise ValueError('Horizontal and vertical readings overlap')
+    return result
+
+
+def normalized(raw, calibration):
+    axis, center, low, high = calibration
+    delta = raw[axis]-center
+    return delta*512/high if delta*high > 0 else -delta*512/low
+
+
+def calibrate(read):
+    from statistics import median
+    import time
+    points = []
+    for direction in STEPS:
+        prompt = 'Release the stick' if direction == 'center' else 'Hold fully ' + direction.upper()
+        input(prompt + ' and press Enter. Keep still until the reading appears. ')
+        readings = []
+        for _ in range(25):
+            readings.append((read(1), read(0)))
+            time.sleep(.01)
+        if any(max(values)-min(values) > 65 for values in zip(*readings)):
+            raise ValueError('Unstable reading. Keep the stick still and retry')
+        point = [median(values) for values in zip(*readings)]
+        print(direction, *point)
+        points.append(point)
+    axes(points)
+    audio_settings.save(FILE, json.dumps(points))
+    print('Calibration saved. Restart Sampi to apply it.')
 
 
 class Stick:
     def __init__(self):
+        self.axes = None
+        try:
+            points = json.loads(audio_settings.read(FILE, 'null'))
+            if points is not None:
+                self.axes = axes(points)
+        except (ValueError, OSError) as exc:
+            print(f'Using default joystick settings ({exc}). Run sampi-joystick-calibrate.', file=sys.stderr)
         self.events = deque(maxlen=8)
         self.ready = False
         self.direction = None
         self.sent = False
 
     def update(self, x, y, now):
-        dx, dy = x-512, y-512
+        if self.axes:
+            raw = (x, y)
+            dx, dy = normalized(raw, self.axes[0]), normalized(raw, self.axes[1])
+        else:
+            dx, dy = x-512, y-512
         magnitude = max(abs(dx), abs(dy))
         if magnitude < 170:
             if self.direction and not self.sent and now-self.start >= .025:
@@ -83,8 +147,29 @@ def test_stick():
             time.sleep(.02)
 
 
-if __name__ == '__main__':
+def main():
+    import argparse
+    from button_matrix import reader
+    parser = argparse.ArgumentParser(description='Calibrate the CrowPi2 joystick')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--calibrate', action='store_true', help='learn center and four directions')
+    modes.add_argument('--reset', action='store_true', help='restore default calibration')
+    modes.add_argument('--test', action='store_true', help='display raw readings and gestures')
+    args = parser.parse_args()
     try:
-        test_stick()
+        if args.reset:
+            audio_settings.save(FILE, 'null')
+            print('Default joystick calibration restored. Restart Sampi.')
+        elif args.calibrate:
+            with reader() as read:
+                calibrate(read)
+        else:
+            test_stick()
+    except (ImportError, OSError, ValueError, EOFError) as exc:
+        parser.error(f'{exc}. Check SPI0 and the joystick setting in sampi-config.')
     except KeyboardInterrupt:
         print()
+
+
+if __name__ == '__main__':
+    main()
