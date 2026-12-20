@@ -155,7 +155,7 @@ class Controls:
             self.bank.key_octave ^= 1
             self.say(self.bank.key_status())
         else:
-            self.select(pad_layout.turn(self.selected))
+            self.select(pad_layout.grid(self.bank).turn(self.selected))
 
     def hit_slot(self, index):
         if self.bank.chromatic is not None:
@@ -182,16 +182,17 @@ class Controls:
                 offset = int(action.split()[-1]) - 1 + 12*self.bank.key_octave
                 return self.play_key(offset, ('numpad', key))
         if action == 'Switch page':
-            self.select(pad_layout.turn(i))
+            self.select(pad_layout.grid(self.bank).turn(i))
         elif action in ('Next slot', 'Previous slot'):
             self.select((i + (1 if action == 'Next slot' else -1)) % 16)
         elif action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
             index = int(action.split()[-1]) - 1
             if action.startswith('Page pad '):
-                index += 9 * pad_layout.page(i)
-                if index >= 16:
-                    self.say('No pad here. Page 2 has slots 10-16.')
+                slots = pad_layout.grid(self.bank).slots(i)
+                if index >= len(slots):
+                    self.say(f'No pad here. Page has {len(slots)} slots.')
                     return
+                index = slots[index]
             self.select(index)
             if not action.startswith('Select slot '):
                 return self.command('p')
@@ -336,7 +337,7 @@ class Controls:
             grid_keys.move_strip(self, dx, dy)
             return
         if key in FUNCTIONS:
-            if not self.calculator and not self.mode:
+            if not self.mode:
                 return self.hit_slot(FUNCTIONS[key])
             self.pad_key(FUNCTIONS[key])
             return
@@ -368,8 +369,7 @@ class Controls:
             self.mode = ''
             self.until = 0
             dy, dx = ARROWS[key]
-            move = pad_layout.calculator_move if self.calculator else pad_layout.move
-            self.selected = move(self.selected, dy, dx)
+            self.selected = pad_layout.grid(bank).move(self.selected, dy, dx)
             return
         key = key.lower()
         prior = self.mode
@@ -482,7 +482,8 @@ class Controls:
                 self.say('Stop loops before switching sync')
         elif key in ('+', '=', '-'):
             try:
-                self.gain.level = adjust('-' if key == '-' else '+')
+                self.gain.level = adjust('-' if key == '-' else '+', step=1)
+                self.say(f'Master volume {self.gain.level}%')
             except OSError as error:
                 self.say(str(error))
         elif key in ('u', 'i'):
@@ -638,7 +639,6 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(height-1, 0, footer, curses.A_BOLD)
         win.refresh()
         return
-    cell = (width-1)//4
     title = 'APP O route' if controls.virtual else 'LIVE'
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
@@ -700,19 +700,19 @@ def draw(win, controls, rate, glitches, midi, saving):
         pitch = f'CC pad {b.control_slot+1:02} ' + pitch
     tempo = f'{b.tempo:g} BPM' if b.tempo else 'Free'
     line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
-    visible = pad_layout.page_slots(selected) if controls.calculator else range(16)
+    layout = pad_layout.grid(b)
+    visible = layout.slots(selected)
+    cell = (width-1)//layout.cols
     performing = controls.view == 'performance'
     stride = 2
     footer_y = 12
     if performing:
-        rows = 3 if controls.calculator else 4
+        rows = layout.rows
         stride = (height-8)//rows
         footer_y = height-4
-    if controls.calculator:
-        cell = (width-1)//3
     for i in visible:
         state, size = pads[i]
-        row, col = pad_layout.calculator_cell(i) if controls.calculator else pad_layout.cell(i)
+        row, col = layout.cell(i)
         y, x = 4+stride*row, cell*col
         attr = controls.colors.get(state, 0)
         if i == selected:
@@ -782,9 +782,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         footer_y += 2
     line(footer_y, 0, info, curses.A_BOLD)
     if controls.calculator:
-        page = '1/2 (1-9)' if selected < 9 else '2/2 (10-16)'
+        page = f'{b.pad_layout} ({visible.start+1}-{visible.stop})'
         switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
-        if switch and not performing:
+        if switch and layout.size < 16 and not performing:
             line(11, 0, f'{switch} switch page | Esc stop all')
         line(footer_y+1, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
     else:

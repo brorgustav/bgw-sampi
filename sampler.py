@@ -272,6 +272,8 @@ def main():
         sampler.midi_devices = args.midi_devices
         sampler.device_maps = args.device_maps
         sampler.max_voices = args.voices
+        sampler.pad_layout = args.interface['pad_layout']
+        sampler.pad_colors = args.pad_colors
         sampler.tui_fps, sampler.rgb_fps, sampler.lcd_fps = args.tui_fps, args.rgb_fps, args.lcd_fps
         sampler.input_gain = args.gain
         sampler.cc_mode = args.cc_mode
@@ -557,8 +559,8 @@ def main():
                 else:
                     time.sleep(0.01)
             elif args.headless:
-                time.sleep(0.1)
-            elif select.select([sys.stdin], [], [], 0.1)[0]:
+                time.sleep(.01 if stick else .1)
+            elif select.select([sys.stdin], [], [], .01 if stick else .1)[0]:
                 line = sys.stdin.readline()
                 if not line or line.strip() == 'q':
                     return

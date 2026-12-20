@@ -4,9 +4,14 @@ import pygame as pg
 import numpy as np
 
 from bank import KEYS
-from pad_layout import cell
+import pad_layout
 MINT, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
-PADS = [pg.Rect(28+cell(i)[1]*164, 220+cell(i)[0]*88, 154, 78) for i in range(16)]
+
+def pad_rects(bank):
+    grid = pad_layout.grid(bank)
+    for i in grid.slots(bank.selected):
+        row, col = grid.cell(i)
+        yield i, pg.Rect(28 + (4-grid.cols)*82 + col*164, 220 + (4-grid.rows)*44 + row*88, 154, 78)
 
 
 def run(bank, rate, active, glitches, project=None):
@@ -84,6 +89,11 @@ def run(bank, rate, active, glitches, project=None):
                         if not bank.toggle_loop():
                             notice = 'Select a recorded pad'
                             until = pg.time.get_ticks() + 1800
+                    elif pg.K_F1 <= e.key <= pg.K_F12:
+                        press(e.key-pg.K_F1, e.key)
+                    elif e.key == pg.K_0 and bank.chromatic is None:
+                        with bank.lock:
+                            bank.select_slot(pad_layout.grid(bank).turn(bank.selected))
                     elif e.key == pg.K_ESCAPE:
                         bank.stop()
                     elif e.key == pg.K_SPACE:
@@ -99,7 +109,7 @@ def run(bank, rate, active, glitches, project=None):
                     else:
                         bank.release(e.key)
                 if e.type == pg.MOUSEBUTTONDOWN and e.button in (1, 3):
-                    for i, rect in enumerate(PADS):
+                    for i, rect in pad_rects(bank):
                         if rect.collidepoint(e.pos):
                             if e.button == 3:
                                 bank.toggle_loop(i)
@@ -158,7 +168,9 @@ def run(bank, rate, active, glitches, project=None):
                 if positions[selected]<n:
                     x = 44+614*positions[selected]//n
                     pg.draw.line(screen,WHITE,(x,110),(x,188),2)
-            for i, rect in enumerate(PADS):
+            if bank.pad_layout != '4x4':
+                label('0   Switch page', 28, 202, MUTED)
+            for i, rect in pad_rects(bank):
                 playing = positions[i]<lengths[i]
                 bg = RED if i == target else MINT if playing else '#253e3b' if lengths[i] else '#232b34'
                 if queued[i]:

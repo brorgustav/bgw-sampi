@@ -160,13 +160,13 @@ def compact(line, c, pads, selected, dirty, width, height):
         line(1, x, 'I'+meter(b.peak, size)+' O'+meter(b.out_peak, size))
     else:
         line(1, x, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
-    cols = 3 if c.calculator else 4
-    first = 9 if c.calculator and selected >= 9 else 0
-    for i in range(first, min(16, first+cols*cols)):
-        row, col = divmod(i-first, cols)
+    import pad_layout
+    grid = pad_layout.grid(b)
+    for i in grid.slots(selected):
+        row, col = grid.cell(i)
         state = pads[i][0]
         label = f'{i+1:02}' + ('-' if state == 'EMPTY' else state[:3])
-        line(1+cols-row, col*((width-1)//cols), label,
+        line(2+row, col*((width-1)//grid.cols), label,
              curses.A_REVERSE if i == selected else c.colors.get(state, 0))
     info = c.notice if c.until > time.monotonic() else (
         'Recording | release record' if b.recording else

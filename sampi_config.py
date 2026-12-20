@@ -79,6 +79,7 @@ HINTS = {
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
+    'pad_layout': '3x3 and 4x2 use two pages. 4x4 shows all 16. J changes keypad controls only.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'audio_report': 'Save audio statistics after 30 minutes or on earlier exit.',
@@ -236,6 +237,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') + fields[k].title,
                         display(schema.read(values,k))) for k in keys]
         hint = HINTS.get(key, '')
+        if key.startswith('color_pad_'):
+            hint = 'Idle loaded pad. Default follows the Loaded state color.'
+        elif key.startswith('color_'):
+            hint = 'RGB pad colors. Enable the RGB matrix to see changes.'
         if field.limits:
             hint = hint or f'Range {field.limits[0]} to {field.limits[1]}. Left/Right adjusts by 1.'
         elif field.choices:

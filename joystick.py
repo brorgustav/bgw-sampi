@@ -131,12 +131,12 @@ class Stick:
         if self.direction != direction:
             if not self.sent:
                 self.direction = direction
-                self.next = now + .045
+                self.next = now + .018
             return
         if now >= self.next:
             if not self.sent or direction in ('up', 'down'):
                 self.events.append(direction)
-                self.next = now + (.15 if self.sent else .45)
+                self.next = now + (.095 if self.sent else .28)
                 self.sent = True
 
     def lcd(self, menu):

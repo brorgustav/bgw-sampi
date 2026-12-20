@@ -51,6 +51,8 @@ class Menu:
         self.until = 0
         grid_keys.move_strip(self, dx, dy)
         self.poll()
+        if hasattr(self.b, 'lcd_wake'):
+            self.b.lcd_wake.set()
 
     def enter(self):
         self.group = self.row = 0

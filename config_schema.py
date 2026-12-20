@@ -10,7 +10,8 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
 LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
-                  'monitoring','sync', *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
+                  'monitoring','sync','pad_layout', *prefs.SECTIONS['Pad state colors'],
+                  *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,8 @@ MENU = {
     'Hardware': (
         Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
+        section('Pad state colors', 'Pad state colors'),
+        section('Loaded pad colors', 'Loaded pad colors'),
         Page('LCD display', ('lcd','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
         tool('Test joystick (close sampler first)'),
         tool('Calibrate joystick (close sampler first)'),

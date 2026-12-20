@@ -13,6 +13,19 @@ BLACK, BLUE, GREEN = 0, 0x0040ff, 0x00ff28
 PURPLE, RED, YELLOW, CYAN = 0xb000ff, 0xff0000, 0xffb000, 0x00ffff
 
 
+COLORS = {'Off': BLACK, 'Blue': BLUE, 'Green': GREEN, 'Purple': PURPLE,
+          'Red': RED, 'Yellow': YELLOW, 'Cyan': CYAN, 'White': 0xffffff,
+          'Orange': 0xff5000, 'Pink': 0xff0080, 'Mint': 0x00ff88}
+STATES = {'empty': 'Off', 'loaded': 'Blue', 'playing': 'Green', 'loop': 'Purple',
+          'queued': 'Cyan', 'selected': 'White', 'muted': 'Orange', 'solo': 'White',
+          'armed': 'Yellow', 'recording': 'Red'}
+
+
+def palette(values):
+    return {key[6:]: COLORS[name] for key, name in values.items()
+            if key.startswith('color_') and name != 'Default'}
+
+
 def layout(rotation, zigzag):
     indices = []
     for i in range(64):
@@ -54,7 +67,8 @@ def draw(bank, now):
         return waveform(wave), bank.rgb_brightness
     with bank.lock:
         selected = getattr(bank, 'terminal_slot', bank.control_slot)
-        calc = getattr(bank, "calculator_mode", False)
+        grid = pad_layout.grid(bank)
+        colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness
         target, armed = bank.target, bank.armed
@@ -72,36 +86,41 @@ def draw(bank, now):
             color = RED if row == 7 else YELLOW if row >= 5 else GREEN
             pixels[(7-row)*8:(8-row)*8] = [color]*8
         if target is not None:
-            pixels[0] = YELLOW if armed else RED
+            pixels[0] = colors.get('armed', YELLOW) if armed else colors.get('recording', RED)
             if mode == 2 and not armed:
                 rows = math.ceil(8 * lengths[target] / capacity)
                 for row in range(8):
-                    pixels[63 - 8*row] = RED if row < rows else BLACK
+                    pixels[63 - 8*row] = colors.get('recording', RED) if row < rows else BLACK
     elif mode == 3 and (cycle or tempo):
         phase = clock % cycle / cycle if cycle else (now * tempo / 60) % 1
         for y in range(8):
             pixels[8*y + int(phase*8)] = CYAN if phase < .125 else PURPLE
     else:
-        visible = pad_layout.page_slots(selected) if calc else range(16)
-        for i in visible:
+        for i in grid.slots(selected):
             if loops[i]:
-                color = CYAN if starts[i] is not None and starts[i] > clock else PURPLE
+                queued = starts[i] is not None and starts[i] > clock
+                color = colors.get('queued', CYAN) if queued else colors.get('loop', PURPLE)
             elif pos[i] < lengths[i] or i in voices:
-                color = GREEN
+                color = colors.get('playing', GREEN)
+            elif lengths[i]:
+                color = colors.get(f'pad_{i+1}', colors.get('loaded', BLUE))
             else:
-                color = BLUE if lengths[i] else BLACK
-            start = (pad_layout.calculator_pixels(i) if calc else pad_layout.pixels(i))[0]
+                color = colors.get('empty', BLACK)
+            start = grid.pixel(i)
             for offset in (0, 1, 8, 9):
                 pixels[start+offset] = color
             if i in muted:
-                pixels[start+9] = 0xff5000
+                pixels[start+9] = colors.get('muted', 0xff5000)
             elif i in solo:
-                pixels[start+9] = 0xffffff
+                pixels[start+9] = colors.get('solo', 0xffffff)
             elif solo:
                 for offset in (0, 1, 8, 9):
                     pixels[start+offset] = (color >> 2) & 0x3f3f3f
             if i == selected:
-                pixels[start] = pulse * 0x010101
+                highlight = colors.get('selected', 0xffffff)
+                if highlight:
+                    pixels[start] = sum((((highlight >> shift) & 255)*pulse//255) << shift
+                                        for shift in (0, 8, 16))
     return pixels, brightness
 
 

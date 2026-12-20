@@ -64,6 +64,8 @@ class Bank:
         self.save_error = ""
         self.selected = 0
         self.strip_index = 0
+        self.pad_layout = '3x3'
+        self.pad_colors = {}
         self.trim_lock = None
         self.trim_edge = 0
         self.trim_zoom = 1

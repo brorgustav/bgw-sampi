@@ -81,7 +81,7 @@ class Runtime:
         with b.lock:
             for key in ('sample_dir','normalize','gate_ms','trigger_db','trim_db','preroll_ms','cc_mode','sync'):
                 values[key] = getattr(b, key)
-            values.update(gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
+            values.update(pad_layout=b.pad_layout, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
             if values['rgb']:
                 values.update(rgb_mode=live.MODES[b.rgb_mode], rgb_brightness=b.rgb_brightness)
@@ -171,6 +171,10 @@ class Runtime:
                 value = values[key]
                 if key == 'volume':
                     c.gain.level = value
+                elif key == 'pad_layout':
+                    b.pad_layout = value
+                elif key.startswith('color_'):
+                    b.pad_colors = preferences.palette(values)
                 elif key in ('view','show_notes'):
                     setattr(c, key, value)
                 elif key == 'theme':

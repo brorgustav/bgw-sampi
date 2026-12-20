@@ -1,5 +1,6 @@
 """Extra grid bindings leave the original keyboard and numpad maps intact."""
 import curses
+import pad_layout
 
 DEFAULTS = {str(i): f'Page slot {i}' for i in range(1, 10)}
 DEFAULTS['0'] = 'Switch page'
@@ -24,10 +25,10 @@ def run(c, action):
         index = int(action.split()[-1])-1
         if c.bank.chromatic is not None:
             return c.play_key(index + 12*c.bank.key_octave, ('digit', index))
-        index += 9*(c.selected//9)
-        if index >= 16:
-            return c.say('Page 2 uses 1-7 for slots 10-16')
-        return c.hit_slot(index)
+        slots = pad_layout.grid(c.bank).slots(c.selected)
+        if index >= len(slots):
+            return c.say(f'Use 1-{len(slots)} on this page')
+        return c.hit_slot(slots[index])
     if action.startswith('Play slot '):
         return c.hit_slot(int(action.split()[-1])-1)
     if action.startswith('Select pad '):
@@ -145,8 +146,8 @@ HELP = {
         'Q       Exit settings',
     ),
     'Play and record': (
-        '1-9      Play current page (1-7 on page 2)',
-        '0        Switch pages 1-9 / 10-16',
+        '1-9      Play pads on current page',
+        '0        Switch page in 3x3 or 4x2',
         'F1-F16   Select and play any slot',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
@@ -272,7 +273,7 @@ def strip_parts(c):
             raw = b.levels[i] if key == 'level' else getattr(owner, key)
             value = live.CONTROLS[key].format(raw)
     label = LABELS[key] if key in LABELS else live.CONTROLS[key].label
-    page = b.key_octave if b.chromatic is not None else i//9
+    page = b.key_octave if b.chromatic is not None else i//pad_layout.grid(b).size
     tag = ('Oct' if b.chromatic is not None else 'Pg') + str(page+1)
     return tag, i+1, label, value
 

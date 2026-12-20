@@ -33,6 +33,24 @@ class Calculator(unittest.TestCase):
         self.controls.press('r')
         self.assertFalse(self.bank.recording)
 
+    def test_layout_function_play(self):
+        c, b = self.controls, self.bank
+        for calc in (False, True):
+            c.calculator = calc
+            for layout, start in [('3x3',9), ('4x2',8), ('4x4',0)]:
+                b.pad_layout = layout
+                c.select(0)
+                c.press('0')
+                self.assertEqual(c.selected, start)
+                c.press('2')
+                self.assertEqual(c.selected, start+1)
+                b.stop()
+                for n in range(12):
+                    c.press(curses.KEY_F1+n)
+                    self.assertEqual(c.selected, n)
+                    self.assertEqual(b.positions[n], 0)
+                    b.stop()
+
     def test_pages(self):
         press = self.controls.press
         press('4')

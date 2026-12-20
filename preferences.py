@@ -11,7 +11,8 @@ import calculator
 import grid_keys
 import controllers
 import pad_navigation as nav
-from rgb_matrix import MODES
+from rgb_matrix import MODES, COLORS, STATES, palette
+from pad_layout import LAYOUTS
 
 
 @dataclass(frozen=True)
@@ -114,9 +115,18 @@ SECTIONS['Grid shortcuts'] = {
     'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS)
     for key, action in grid_keys.DEFAULTS.items()
 }
+SECTIONS['Pad state colors'] = {
+    'color_'+state: Field(state.title(), default, tuple(COLORS))
+    for state, default in STATES.items()
+}
+SECTIONS['Loaded pad colors'] = {
+    f'color_pad_{slot}': Field(f'Pad {slot:02}', 'Default', ('Default', *COLORS))
+    for slot in range(1, 17)
+}
 SECTIONS['Interface'] = {
+    'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS)),
     'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
-    'view': Field('Grid layout', 'auto', ('auto', 'compact', 'performance', 'beginner')),
+    'view': Field('Grid view', 'auto', ('auto', 'compact', 'performance', 'beginner')),
     'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim')),
     'show_notes': Field('Pad MIDI labels', False),
 }
@@ -306,6 +316,7 @@ def apply(args):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
     args.midi_devices = v['midi_devices']
     args.device_maps = v['device_maps']
+    args.pad_colors = palette(v)
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
     args.interface['shortcuts'] = {key:v['grid_'+key] for key in grid_keys.DEFAULTS}

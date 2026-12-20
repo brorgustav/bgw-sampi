@@ -115,7 +115,7 @@ existing ALSA_CONFIG_PATH override intact.
 ### Playback volume
 
 From the shell run `sampi-volume 30` to set playback to 30%, or `sampi-volume`
-to check it. In the terminal grid use + and - immediately. In the legacy line prompt press Enter after each command.
+to check it. In the terminal grid use **+** and **−** for one-point master volume steps. In the legacy line prompt press Enter after each command.
 Use `v 30` to set 30%, `v` to check, or `+` and `-` for five-point steps.
 Zero mutes playback. The initial 100% passes audio through unchanged.
 Volume applies to the demos and sampler, including running instances, without
@@ -240,24 +240,23 @@ sampi
 ```
 
 Use a terminal at least 60 columns wide and 16 lines tall.
-Try `sampi --demo` without a microphone. The arrow keys move the bracketed
-selection across 16 slots. MIDI notes 48–63 follow pad numbers and never move
-your cursor. No Enter required.
+Try `sampi --demo` without a microphone. Use **Interface → Display → Pad layout**
+in `sampi-config` or press **V** in Sampi. Layout changes keep MIDI notes,
+sample slots and controller assignments intact. Pad 1 is at bottom left.
 
-Outside calculator mode, pad 1 sits at the bottom left on the terminal grid, desktop and RGB matrix.
-Up from pad 1 selects pad 5. Existing notes, samples and key assignments stay
-on their original pad numbers.
+| Layout | Page 1 | Page 2 |
+|---|---|---|
+| 3×3 (default) | 1–9 | 10–16 |
+| 4×2 | 1–8 | 9–16 |
+| 4×4 | 1–16 | All visible on one page |
 
-```text
-13  14  15  16
- 9  10  11  12
- 5   6   7   8
- 1   2   3   4
-```
+Use **0** to change pages. In 4×4, use function keys, mapped Play slot
+actions, MIDI or the button matrix for pads above 9. Desktop also supports
+clicking a pad. **J** toggles calculator mappings independently of layout.
 
 1. Press **R**, make a sound and press **R** again to finish.
-2. Tap **P** or **Space** to play. Move right and record another take.
-3. Press **L** to loop the selected sound. Move left and play over it.
+2. Tap **P** or **Space** to play. Pick another pad and record another take.
+3. Press **L** to loop the selected sound. Select another pad and play over it.
 4. **S** stops the selected slot. **Esc** stops all. **T** toggles sync while idle.
 5. Press **K** to save to `~/Sampi/bank.zip` or the file given by
    `--project`. Wait for Saved. The same file loads on the next launch.
@@ -493,10 +492,10 @@ test. Larger buffers can reduce dropouts at the cost of more latency.
 
 ### Function keys and calculator mode
 
-On the main grid, **0** switches between **Pg1** (1–9 play slots 1–9)
+On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9)
 and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
 Changing pages moves the highlight silently.
-**F1–F16** do the same for all 16 slots. An empty slot is ready for **R**.
+**F1–F12** select and immediately play slots 1–12, including in calculator mode. Terminals supporting **F13–F16** can play the remaining slots. An empty slot is ready for **R**.
 Tap again to release a Gate sample or toggle a Loop sample.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
@@ -535,7 +534,7 @@ shortcuts still work. Use `sampi --no-calculator` to override a saved default.
 | Esc (terminal) | Stop all sounds and finish any recording |
 | K (terminal) | Save the bank |
 
-The terminal and RGB matrix use three columns in calculator mode.
+With the default 3×3 layout, the terminal and RGB matrix use three columns.
 The page follows the selected slot. **F12** followed by **1** plays slot 10.
 The grid shows the slots on each page. Key **9** always jumps to slot 9.
 Your saved key overrides take priority.
@@ -1002,7 +1001,7 @@ for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
 Center it during startup and return to center between gestures.
 In **Hardware → Buttons and GPIO → Stick threshold %**, set how far you
 must move either axis (default 82%, range 50–95%). Save and restart.
-Hold a direction for at least 45 ms. Brief spikes and diagonals are ignored.
+Hold a direction for at least 18 ms. Brief spikes and diagonals are ignored.
 Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshold.
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
 The LCD mirrors the grid's 15 settings for the highlighted slot. Move left
@@ -1116,7 +1115,13 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
    press **S**. The LCD has its own switch and can stay off. Start `sampi`
    or restart the headless service after saving recordings.
 
-Each 2×2 square represents one sample. Empty slots are dark, loaded slots blue,
+In **Hardware → Pad state colors**, choose colors for empty, loaded,
+playing, looped, queued, selected, muted, solo, armed and recording states.
+Under **Hardware → Loaded pad colors**, assign any of the 16 slots its own
+idle color. **Default** follows the loaded color. These settings apply across
+banks. Press **V** in the TUI to change colors live and save with **S**.
+
+Each 2×2 square represents one sample. By default, empty slots are dark, loaded slots blue,
 playing slots green, loops purple and queued loops cyan. A pulsing white
 corner marks the selected slot.
 The TUI follows number keys, function keys and calculator page changes. Headless

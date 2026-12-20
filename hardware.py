@@ -182,6 +182,9 @@ class LCD:
         self.screen = crowpi_lcd()
         self.bank, self.gain = bank, gain
         self.done = threading.Event()
+        self.wake = threading.Event()
+        if bank is not None:
+            bank.lcd_wake = self.wake
         self.thread = threading.Thread(target=self.refresh,daemon=True)
 
     def lines(self, now):
@@ -207,7 +210,14 @@ class LCD:
         for height in range(1, 8):
             self.screen.create_char(height, (0,)*(8-height) + (31,)*height)
         previous = (None, None)
-        while not self.done.wait(1 / self.bank.lcd_fps):
+        while True:
+            if hasattr(self.bank, 'lcd_menu'):
+                self.wake.wait(1 / self.bank.lcd_fps)
+                self.wake.clear()
+                if self.done.is_set():
+                    break
+            elif self.done.wait(1 / self.bank.lcd_fps):
+                break
             lines = self.lines(time.monotonic())
             for row, line in enumerate(lines):
                 if line == previous[row]:
@@ -227,5 +237,6 @@ class LCD:
 
     def __exit__(self,*exc):
         self.done.set()
+        self.wake.set()
         self.thread.join()
         self.screen.close(clear=True)

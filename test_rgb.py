@@ -16,6 +16,7 @@ from terminal_ui import Controls
 class MatrixTest(unittest.TestCase):
     def setUp(self):
         self.b = Bank(1000, 64, 1000)
+        self.b.pad_layout = "4x4"
         self.ui = Controls(self.b, SimpleNamespace(level=25))
 
     def pixels(self):
@@ -99,7 +100,28 @@ class MatrixTest(unittest.TestCase):
         self.ui.press(curses.KEY_LEFT)
         self.assertEqual(self.b.rgb_brightness, 19)
 
+    def test_layout_colors(self):
+        import preferences
+        import pad_layout
+        import runtime_config
+        values = dict(preferences.defaults(), pad_layout='4x2', color_loaded='Yellow',
+                      color_pad_10='Pink', color_playing='Mint')
+        runtime_config.Runtime(self.ui, MagicMock()).apply(
+            ['pad_layout','color_loaded','color_pad_10','color_playing'], values)
+        self.b.lengths[9] = self.b.positions[9] = 100
+        self.ui.press('0')
+        start = pad_layout.grid(self.b).pixel(9)
+        self.assertEqual(self.pixels()[start], rgb.COLORS['Pink'])
+        self.ui.press('2')
+        self.assertEqual(self.pixels()[start+1], rgb.COLORS['Mint'])
+        for grid in pad_layout.LAYOUTS.values():
+            for page in range(0, 16, grid.size):
+                leds = [grid.pixel(i)+d for i in grid.slots(page) for d in (0,1,8,9)]
+                self.assertEqual(len(set(leds)), len(leds))
+                self.assertTrue(all(0 <= n < 64 for n in leds))
+
     def test_calculator_pages(self):
+        self.b.pad_layout = '3x3'
         self.ui.press('j')
         self.ui.press('3')
         self.assertNotEqual(self.pixels()[54], 0)

@@ -19,35 +19,39 @@ def pixels(slot):
     return first, first+1, first+8, first+9
 
 
-def page(slot):
-    return slot // 9
+class Layout:
+    def __init__(self, cols, rows):
+        self.cols, self.rows = cols, rows
+        self.size = cols * rows
+
+    def slots(self, slot):
+        start = slot // self.size * self.size
+        return range(start, min(start + self.size, 16))
+
+    def turn(self, slot):
+        if self.size == 16:
+            return slot
+        return slot - self.size if slot >= self.size else min(slot + self.size, 15)
+
+    def cell(self, slot):
+        row, col = divmod(slot % self.size, self.cols)
+        return self.rows - 1 - row, col
+
+    def move(self, slot, dy, dx):
+        row, col = self.cell(slot)
+        if not (0 <= row+dy < self.rows and 0 <= col+dx < self.cols):
+            return slot
+        candidate = slot - dy*self.cols + dx
+        return candidate if candidate < 16 else slot
+
+    def pixel(self, slot):
+        row, col = self.cell(slot)
+        y = 1+4*row if self.rows == 2 else row*(3 if self.rows == 3 else 2)
+        return 8*y + col*(3 if self.cols == 3 else 2)
 
 
-def page_slots(slot):
-    start = page(slot)*9
-    return range(start, min(start+9, 16))
+LAYOUTS = {'3x3': Layout(3, 3), '4x2': Layout(4, 2), '4x4': Layout(4, 4)}
 
 
-def turn(slot):
-    # Keep the same physical key when possible. Page two ends at key 7.
-    return slot-9 if page(slot) else min(slot+9, 15)
-
-
-def calculator_cell(slot):
-    row, col = divmod(slot % 9, 3)
-    return 2-row, col
-
-
-def calculator_move(slot, dy, dx):
-    row, col = calculator_cell(slot)
-    row, col = row+dy, col+dx
-    if not (0 <= row < 3 and 0 <= col < 3):
-        return slot
-    candidate = page(slot)*9 + (2-row)*3 + col
-    return candidate if candidate < 16 else slot
-
-
-def calculator_pixels(slot):
-    row, col = calculator_cell(slot)
-    first = row*24 + col*3
-    return first, first+1, first+8, first+9
+def grid(bank):
+    return LAYOUTS[bank.pad_layout]

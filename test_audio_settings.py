@@ -16,6 +16,16 @@ class Settings(unittest.TestCase):
         root.start()
         self.addCleanup(root.stop)
 
+    def test_grid_master(self):
+        from bank import Bank
+        from terminal_ui import Controls
+        audio.adjust('v 99')
+        c = Controls(Bank(16, 8), MagicMock())
+        for key, level in [('-', 98), ('=', 99), ('+', 100), ('+', 100)]:
+            c.press(key)
+            self.assertEqual((c.gain.level, audio.volume()), (level, level))
+        self.assertEqual(c.bank.levels[0], 100)
+
     def test_gain(self):
         source = np.array([-30000, 0, 10000], dtype=np.int16).tobytes()
         self.assertEqual(audio.adjust('v 30'), 30)

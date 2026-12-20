@@ -205,6 +205,10 @@ def profiles(win, values, choose):
         data.pop('joystick_target', None)  # Legacy routing is now always the strip.
         for key in ('joystick_threshold', 'lcd_hold_ms', 'audio_report', 'monitor_default', 'monitor_level'):
             data.setdefault(key, preferences.FIELDS[key].default)
+        data.setdefault('pad_layout', '3x3')
+        for section in ('Pad state colors', 'Loaded pad colors'):
+            for key, field in preferences.SECTIONS[section].items():
+                data.setdefault(key, field.default)
         data.setdefault('joystick', False)
         data.setdefault('button_matrix', False)
         data.setdefault('mixed_input', False)

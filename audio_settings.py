@@ -60,9 +60,9 @@ def volume():
     return level
 
 
-def adjust(line):
+def adjust(line, *, step=5):
     if line in ('+', '-'):
-        level = max(0, min(100, volume() + (5 if line == '+' else -5)))
+        level = max(0, min(100, volume() + (step if line == '+' else -step)))
     elif line == 'v':
         return volume()
     else:
