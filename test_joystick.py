@@ -42,3 +42,31 @@ class Navigation(unittest.TestCase):
         self.stick.lcd(m)
         self.assertFalse(m.inside)
         self.assertEqual(m.group, 0)
+
+
+class Calibration(unittest.TestCase):
+    def calibrate_windows(self, windows, prompts):
+        import joystick
+        import json
+        from unittest.mock import patch
+        raw = iter(value for window in windows for pair in window for value in pair)
+        with patch('time.sleep'), patch('builtins.input', side_effect=prompts) as ask, patch(
+                'joystick.audio_settings.save') as save, patch('builtins.print'):
+            joystick.calibrate(lambda channel: next(raw))
+        return ask.call_count, json.loads(save.call_args.args[1])
+
+    points = [[510, 512], [30, 512], [980, 512], [510, 20], [510, 980]]
+    noisy = [[0, 0], [1023, 1023]] * 12 + [[512, 512]]
+
+    def test_isolated_spikes(self):
+        windows = [[p]*21 + [[0, 1023]]*4 for p in self.points]
+        self.assertEqual(self.calibrate_windows(windows, ['']*5), (5, self.points))
+
+    def test_retry_current_direction(self):
+        windows = [[p]*25 for p in self.points]
+        windows[2:2] = [self.noisy]*3
+        self.assertEqual(self.calibrate_windows(windows, ['']*6), (6, self.points))
+
+    def test_settles_without_reprompt(self):
+        windows = [self.noisy] + [[p]*25 for p in self.points]
+        self.assertEqual(self.calibrate_windows(windows, ['']*5), (5, self.points))

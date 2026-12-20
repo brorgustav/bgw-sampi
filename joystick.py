@@ -34,20 +34,36 @@ def normalized(raw, calibration):
     return delta*512/high if delta*high > 0 else -delta*512/low
 
 
-def calibrate(read):
+def read_point(read):
+    """Wait for a stable cluster of paired readings, ignoring isolated spikes."""
     from statistics import median
     import time
-    points = []
-    for direction in STEPS:
-        prompt = 'Release the stick' if direction == 'center' else 'Hold fully ' + direction.upper()
-        input(prompt + ' and press Enter. Keep still until the reading appears. ')
+    time.sleep(.2)
+    for _ in range(3):
         readings = []
         for _ in range(25):
             readings.append((read(1), read(0)))
             time.sleep(.01)
-        if any(max(values)-min(values) > 65 for values in zip(*readings)):
-            raise ValueError('Unstable reading. Keep the stick still and retry')
-        point = [median(values) for values in zip(*readings)]
+        xs, ys = zip(*readings)
+        x, y = median(xs), median(ys)
+        stable = sum(abs(a-x) <= 45 and abs(b-y) <= 45 for a, b in readings)
+        if stable >= 21:
+            return [x, y]
+    print(f'Last window: X {min(xs)}..{max(xs)}, Y {min(ys)}..{max(ys)}, '
+          f'{stable}/25 steady pairs. Need 21. Check the axes with sampi-joystick-calibrate --test.')
+    return None
+
+
+def calibrate(read):
+    points = []
+    for direction in STEPS:
+        prompt = 'Release the stick' if direction == 'center' else 'Hold fully ' + direction.upper()
+        while True:
+            input(prompt + ' and press Enter. Keep still until the reading appears. ')
+            point = read_point(read)
+            if point is not None:
+                break
+            print(f'Retrying {direction} only. Ctrl+C cancels without saving.')
         print(direction, *point)
         points.append(point)
     axes(points)

@@ -1019,6 +1019,9 @@ the delay for the separate matrix menu. The joystick pauses in that menu.
   with the stick centered, then hold Left, Right, Up and Down as prompted.
   Hold still until each reading appears. The command learns swapped or inverted
   axes and saves valid readings to `~/.config/sampi/joystick.json`.
+  Brief spikes are ignored. If readings stay noisy, only the current direction
+  repeats. Keep holding until the coordinates appear. Ctrl+C cancels without
+  replacing the previous calibration.
   Run `sampi-joystick-calibrate --reset` to restore defaults.
 - **Check the axes** — Run `sampi-joystick-calibrate --test`.
   Flick and release to see each direction.
