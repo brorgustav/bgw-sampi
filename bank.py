@@ -1,13 +1,15 @@
 from dataclasses import replace
 from collections import deque
 from recording import Rows, Interpolator
+from math import ceil
 import threading
 import time
 import numpy as np
 from midi_settings import DEFAULTS
 import live_controls as live
 from effects import Bus, Envelope, FX, pan
-from samples import Pad, put
+from samples import DEFAULT_LIBRARY, Pad, put
+from sequencer import Sequencer
 
 
 KEYS = '1234qwerasdfzxcv'
@@ -15,6 +17,8 @@ KEYS = '1234qwerasdfzxcv'
 
 class Bank:
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
+        self.clipboard = None
+        self.sample_dir = DEFAULT_LIBRARY
         self.audio = Rows(capacity)
         self.spare = np.empty(capacity, np.int16)
         self.original = np.empty(capacity, np.int16)
@@ -26,7 +30,11 @@ class Bank:
         self.history_pos = 0
         self.processing = None
         self.pending_take = [None]*16
+        self.trigger_count = self.rejected = self.active_voices = 0
+        self.max_wait = self.max_fx = 0.
         self.input_offline = False
+        self.gate_ms = 1000
+        self.take_id = 0
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
         self.sync = False
@@ -59,9 +67,10 @@ class Bank:
         self.trim_edge = 0
         self.trim_zoom = 1
         self.trim_flash = None
-        self.wave_cache = None
+        self.wave_cache = {}
         self.follow_trim = False
         self.last_source = ''
+        self.last_midi_note = None
         self.auditions = [None]*16
         self.trim_history = [deque(maxlen=32) for _ in range(16)]
         self.owner = self.target = None
@@ -83,6 +92,7 @@ class Bank:
         self.input_gain = 100
         self.autosave = False
         self.normalize = False
+        self.key_octave = 0
         self.chromatic = None
         self.voices = {}
         self.max_voices = 16
@@ -90,7 +100,13 @@ class Bank:
         self.lcd_fps = 5
         self.taps = []
         self.tempo = 0
+        self.seq = Sequencer()
         self.sample_rate = rate or 48000
+        # Prepare both metronome tones outside the callback.
+        t = np.arange(max(1, round(self.sample_rate*.025))) / self.sample_rate
+        self.clicks = tuple((level * np.exp(-220*t) * np.cos(2*np.pi*hz*t)).astype(np.float32)
+                            for level, hz in ((3500, 1000), (5500, 1500)))
+        self.click_mix = np.empty(block, np.float32)
         self.midi_devices = {}
         self.device_maps = False
         self.mapping = DEFAULTS.copy()
@@ -104,7 +120,7 @@ class Bank:
         self.bus = Bus(FX(), self.sample_rate)
 
     def set_effects(self, fx):
-        bus = Bus(fx, self.sample_rate)
+        bus = Bus(fx, self.sample_rate, len(self.mix))
         with self.lock:
             self.bus = bus
             if not self.readonly:
@@ -180,7 +196,7 @@ class Bank:
             if pos != n and not start <= pos < end and not (self.looping[i] and self.pads[i].loop_end):
                 self.positions[i] = start
             if self.starts[i] is not None and pos != n and self.starts[i] > self.clock:
-                self.starts[i] = self.period(self.clock + end - self.positions[i])
+                self.starts[i] = self.period(self.clock + self.duration(i, end - self.positions[i]))
             for key, (slot, pos, step, env) in self.voices.items():
                 if slot == i:
                     absolute = old + pos
@@ -190,10 +206,44 @@ class Bank:
                 self.version += 1
             return ''
 
+    def _count_trigger(self, slot):
+        # Called under the bank lock, after MIDI mapping and before allocation.
+        self.trigger_count += 1
+        if slot == self.target or not self.lengths[slot]:
+            self.rejected += 1
+
+    def _pitch(self, offset, velocity, key):
+        """Start a voice in semitones relative to the locked sample, under lock."""
+        self.last_source = str(key[0])
+        i = self.chromatic
+        self._count_trigger(i)
+        if self.lengths[i] and self.target != i:
+            # Insertion order breaks age ties inside one callback. A
+            # retrigger becomes the newest note without stealing another.
+            previous = self.voices.pop(key, None)
+            if len(self.voices) >= self.max_voices:
+                def priority(k):
+                    slot, _, _, env = self.voices[k]
+                    return self.audible(slot), env.release_at is None, -env.age
+                self.voices.pop(min(self.voices, key=priority))
+            self._follow_clip(i)
+            pad = self.pads[i]
+            self.seq.capture(self, i, velocity, offset)
+            pitch = offset + pad.transpose + pad.cents/100
+            self.voices[key] = (i, 0., pad.speed * 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
+
+    def play_selected(self, key):
+        with self.lock:
+            self.trigger(0 if self.chromatic is not None else self.control_slot, key=key)
+
     def trigger(self, i, velocity=127, key=None):
         with self.lock:
+            if self.chromatic is not None:
+                return self._pitch(i, velocity, key or ('internal', i))
+            self._count_trigger(i)
             if key:
                 self.last_source = str(key[0])
+            self.seq.capture(self, i, velocity)
             if self.pads[i].mode == 'loop':
                 self.toggle_loop(i, velocity)
                 return
@@ -204,7 +254,7 @@ class Bank:
             if self.starts[i] is not None and i != self.target:
                 # Replay alone, then rejoin the shared grid after the clip.
                 start, end = self.bounds(i)
-                self.starts[i] = self.period(self.clock + end - start)
+                self.starts[i] = self.period(self.clock + self.duration(i, end - start))
             if not self.pads[i].velocity and self.pads[i].mode == 'one-shot':
                 self.play(i)
             else:
@@ -237,14 +287,17 @@ class Bank:
             now = time.monotonic() if now is None else now
             if self.taps and not .2 <= now-self.taps[-1] <= 2:
                 self.taps.clear()
-                self.tempo = 0
             self.taps = (self.taps+[now])[-6:]
             if len(self.taps) > 1:
-                self.tempo = round(60*(len(self.taps)-1)/(now-self.taps[0]), 1)
+                tempo = round(60*(len(self.taps)-1)/(now-self.taps[0]), 1)
+                if self.tempo != tempo:
+                    self.tempo = tempo
+                    self.version += 1
                 self.sync = True
             return True
 
     def forget_voices(self, i):
+        self.seq.voices.pop(i, None)
         self.auditions[i] = None
         self.gates[i] = None
         for key in list(self.voices):
@@ -311,13 +364,15 @@ class Bank:
         with self.lock:
             if self.readonly or self.recording or self.input_offline:
                 return
-            self.selected = self.target = pad
+            self.select_slot(pad)
+            self.target = pad
             self.owner = owner
             self.armed = bool(self.trigger_level)
             if not self.armed:
                 self._begin_take()
 
     def _begin_take(self):
+        self.take_id += 1
         self.armed = False
         pad = self.target
         self.version += 1
@@ -366,8 +421,9 @@ class Bank:
                         take[:f] = take[:f] * ramp
                         take[-f:] = take[-f:] * ramp[::-1]
                     self.positions[i] = self.lengths[i] = len(take)
-                if n and self.chromatic is not None and self.selected == i:
-                    self.chromatic = i
+                if n and self.gate_ms:
+                    long_take = self.lengths[i] * 1000 >= self.gate_ms * self.sample_rate
+                    self.pads[i] = replace(self.pads[i], mode='gate' if long_take else 'one-shot')
                 if n and self.normalize:
                     data = self.audio[i, :self.lengths[i]]
                     if self.processing is None or len(data) <= 8192:
@@ -449,9 +505,8 @@ class Bank:
     def select_slot(self, slot):
         """Share one sample target across controllers, including future pitched notes."""
         with self.lock:
-            self.selected = slot
-            if self.chromatic is not None:
-                self.chromatic = slot
+            if self.chromatic is None:
+                self.selected = slot
 
     def _follow_clip(self, slot):
         if self.follow_trim and self.lengths[slot]:
@@ -470,7 +525,10 @@ class Bank:
                 bounds = self.loop_bounds if self.looping[pad] and self.starts[pad] is None else self.bounds
                 self.positions[pad] = bounds(pad)[0]
                 self.envelopes[pad] = Envelope(velocity, self.envelopes[pad] if active else None)
-                self.gates[pad] = key if self.pads[pad].mode == 'gate' else None
+                # A latched loop owns its envelope until explicitly stopped.
+                # A retrigger must not let note-off silence the shared voice.
+                gated = self.pads[pad].mode == 'gate' and not self.looping[pad]
+                self.gates[pad] = key if gated else None
 
     def set_sync(self, enabled):
         with self.lock:
@@ -485,14 +543,17 @@ class Bank:
         if not any(self.looping):
             self.clock = self.cycle = 0
 
+    def duration(self, i, size):
+        return ceil(size / self.pads[i].speed)
+
     def period(self, size):
         return ((size + self.cycle - 1) // self.cycle) * self.cycle
 
     def toggle_loop(self, pad=None, velocity=127):
         """Latch a playing pad in place or start an idle pad from frame zero."""
         with self.lock:
-            i = self.selected if pad is None else pad
-            if i == self.target or not self.lengths[i]:
+            i = self.selected if pad is None or self.chromatic is not None else pad
+            if i == self.chromatic or i == self.target or not self.lengths[i]:
                 return False
             self.select_slot(i)
             if self.looping[i]:
@@ -507,7 +568,7 @@ class Bank:
             start, end = self.loop_bounds(i)
             if self.sync:
                 if not self.cycle:
-                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else end-start
+                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else self.duration(i, end-start)
                 self.starts[i] = self.clock + (-self.clock % self.cycle)
                 # Positions remain available for independent one-shot triggers.
                 self.positions[i] = self.lengths[i]
@@ -527,9 +588,10 @@ class Bank:
             self.owner = self.target = None
             self.pedals.clear()
             self.held_cc.clear()
+            self.seq.stop()
             self.voices.clear()
             self.gates[:] = [None]*16
-            self.bus = Bus(self.bus.fx, self.sample_rate)
+            self.bus = Bus(self.bus.fx, self.sample_rate, len(self.mix))
 
     @property
     def pedal(self):
@@ -543,17 +605,26 @@ class Bank:
                 return 'Pad mode'
             if not self.lengths[self.selected] or self.selected == self.target:
                 return 'Select a finished sample for Key Mode'
+            if self.chromatic is None:
+                self.key_octave = 0
+            if self.looping[self.selected]:
+                self._remove_loop(self.selected)
+                self.positions[self.selected] = self.lengths[self.selected]
             self.chromatic = self.selected
+            if hasattr(self, 'terminal_slot'):
+                self.terminal_slot = self.selected
             return self.key_status()
 
     def key_status(self):
         with self.lock:
             if self.chromatic is None:
                 return ''
-            return f'Key Mode | Slot {self.chromatic+1:02} | All MIDI inputs'
+            return f'Key Mode | Slot {self.chromatic+1:02} | All inputs | Numpad +{self.key_octave} oct'
 
     def disconnect(self, source):
         with self.lock:
+            if self.seq.source == source:
+                self.seq.stop()
             for key in list(self.voices):
                 if key[0] == source:
                     del self.voices[key]
@@ -585,6 +656,10 @@ class Bank:
         mapping = self.mapping
         if profile and profile['role'] == 'Disabled':
             return
+        if msg.type in ('start', 'continue', 'stop', 'clock'):
+            with self.lock:
+                self.seq.midi(self, source, msg.type)
+            return
         if not self.device_maps:
             profile = None
         if profile:
@@ -612,6 +687,7 @@ class Bank:
                 self.midi_editor.receive(msg)
                 return
             if msg.type == 'note_on':
+                self.last_midi_note = (str(source), getattr(msg, 'channel', 0) + 1, msg.note)
                 self.last_device_map = profile['mapping'] if profile else None
                 self.last_note_channel = getattr(msg, 'channel', 0)
                 first = self.first_play_note(self.last_note_channel, mapping)
@@ -626,6 +702,16 @@ class Bank:
                     self.pedals.discard(source)
                     if isinstance(self.owner, tuple) and self.owner[0] == source:
                         self.release(self.owner)
+            elif msg.type == 'control_change' and msg.control == mapping['seq_play']:
+                enabled = self._cc_switch(button, msg.value, self.seq.running)
+                if enabled is not None and enabled != self.seq.running:
+                    self.seq.start() if enabled else self.seq.stop()
+            elif msg.type == 'control_change' and msg.control == mapping['seq_record']:
+                enabled = self._cc_switch(button, msg.value, self.seq.overdub)
+                if enabled is not None and not self.readonly:
+                    if enabled and not self.seq.running:
+                        self.seq.start()
+                    self.seq.overdub = enabled
             elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
                 enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
                 if enabled is not None:
@@ -644,29 +730,12 @@ class Bank:
                             self.last_adjustment = (time.monotonic(), self.live_notice or
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
                         break
-            elif (msg.type == 'note_on' and self.chromatic is not None and msg.velocity
-                  and source not in self.pedals):
-                i = self.chromatic
-                if self.lengths[i] and self.target != i:
-                    self.last_source = source
-                    key = (source, getattr(msg, 'channel', 0), msg.note)
-                    if self.pads[i].mode == 'loop' and key in self.voices and self.voices[key][0] == i:
-                        del self.voices[key]
-                        return
-                    # Insertion order breaks age ties inside one callback. A
-                    # retrigger becomes the newest note without stealing another.
-                    previous = self.voices.pop(key, None)
-                    if len(self.voices) >= self.max_voices:
-                        def priority(k):
-                            slot, _, _, env = self.voices[k]
-                            return self.audible(slot), env.release_at is None, -env.age
-                        self.voices.pop(min(self.voices, key=priority))
-                    self._follow_clip(i)
-                    pad = self.pads[i]
-                    pitch = msg.note - mapping['root'] + pad.transpose + pad.cents/100
-                    self.voices[key] = (i, 0., 2**(pitch/12), Envelope(msg.velocity, previous[3] if previous else None))
+            elif msg.type == 'note_on' and self.chromatic is not None:
+                key = (source, getattr(msg, 'channel', 0), msg.note)
+                self._pitch(msg.note - mapping['root'], msg.velocity, key)
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
+                self._count_trigger(i)
                 if self.pads[i].velocity:
                     self.toggle_loop(i, msg.velocity)
                 else:
@@ -684,6 +753,7 @@ class Bank:
             return
         size = len(self.capture_buffer)
         gain = self.input_gain
+        captured_take = None
         peak = 0
         for offset in range(0, len(data), size):
             chunk = data[offset:offset+size]
@@ -710,7 +780,9 @@ class Bank:
                         break
                 else:
                     self._remember(chunk)
+                captured_take = self.take_id
         self.peak = peak
+        return captured_take if self.recording else None
 
     def _threshold_hits(self, chunk, threshold):
         # Widen before abs so the full-scale negative sample stays detectable.
@@ -768,9 +840,14 @@ class Bank:
         if skip >= len(mix):
             return
         dest = mix[skip:]
-        period = self.period(size)
+        speed = self.pads[i].speed
+        period = self.period(self.duration(i, size))
         pos = (elapsed + skip) % period
         fade = min(self.edge_frames, size // 4)
+        if speed != 1:
+            dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
+                                             False, period=period, fade=fade)
+            return
         if pos >= fade and pos + len(dest) <= size - fade:
             dest += source[pos:pos+len(dest)]
             return
@@ -790,7 +867,11 @@ class Bank:
 
     @property
     def control_slot(self):
-        return self.selected
+        return self.selected if self.chromatic is None else self.chromatic
+
+    @property
+    def trim_slot(self):
+        return self.control_slot if self.chromatic is not None or self.trim_lock is None else self.trim_lock
 
     def audible(self, i):
         return i not in self.mute and (not self.solo or i in self.solo)
@@ -806,11 +887,15 @@ class Bank:
             return
         total = self.mix[:len(out)]
         total.fill(0)
+        waiting = time.monotonic()
         with self.lock:
+            self.max_wait = max(self.max_wait, time.monotonic()-waiting)
+            active = 0
             for i, pos in enumerate(self.positions):
                 size = self.lengths[i]
                 if pos == size and not self.looping[i]:
                     continue
+                active += 1
                 full = size
                 start, end = self.auditions[i] or self.bounds(i)
                 if self.looping[i] and self.starts[i] is None:
@@ -822,8 +907,11 @@ class Bank:
                 pos = size if pos == full else pos-start
                 pad = self.pads[i]
                 env = self.envelopes[i]
+                speed = pad.speed
+                if speed == 1:
+                    pos = int(pos)
                 # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
-                if (self.starts[i] is None and pos+len(out) < size and not pad.attack
+                if (speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
                         and not pad.release and not pad.velocity and env.release_at is None
                         and env.transition is None and self.levels[i] == 100 and not pad.pan):
                     chunk = source[pos:pos+len(out)]
@@ -839,7 +927,15 @@ class Bank:
                 if self.starts[i] is not None:
                     a, b = self.loop_bounds(i)
                     self._mix_synced(i, self.audio[i, a:b], mix)
-                if self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
+                if speed != 1 and pos < size:
+                    loop = self.starts[i] is None and self.looping[i]
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop)
+                    mix[:len(wave)] += wave
+                    following = pos + speed*len(out)
+                    if loop:
+                        following %= size
+                    self.positions[i] = full if following >= size else start + following
+                elif self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
                     idx = self.indices[:len(out)]
                     np.add(self.frames[:len(out)], pos, out=idx)
                     wrapped = self.wrapped[:len(out)]
@@ -850,7 +946,7 @@ class Bank:
                     n = min(len(out), size-pos)
                     mix[:n] += source[pos:pos+n]
                     self.positions[i] = full if pos+n == size else start+pos+n
-                remaining = None if self.looping[i] else size-pos
+                remaining = None if self.looping[i] else (size-pos)/speed
                 skip = 0 if self.starts[i] is None or pos < size else min(len(out), max(0, self.starts[i]-self.clock))
                 if self.envelopes[i].apply(mix[skip:], self.frames[:len(out)-skip], pad,
                                            self.sample_rate, remaining):
@@ -865,7 +961,7 @@ class Bank:
                 source = self.audio[i, start:end]
                 size = end-start
                 pad = self.pads[i]
-                loop = pad.mode == 'loop'
+                # Pitched notes never latch, even on a saved Loop pad.
                 if not self.audible(i):
                     # Muted notes keep time and release without resampling.
                     env.age += len(out)
@@ -873,18 +969,31 @@ class Bank:
                     done = (env.release_at is not None and
                             env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
                 else:
-                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, loop)
-                    remaining = None if loop else (size-pos)/step
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, False)
+                    remaining = (size-pos)/step
                     done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
                     pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
                 pos += step*len(out)
-                if done or (not loop and pos >= size):
+                if done or pos >= size:
                     del self.voices[key]
                 else:
-                    self.voices[key] = (i, pos % size, step, env)
+                    self.voices[key] = (i, pos, step, env)
+            click = None
+            if self.seq.running:
+                if self.seq.metronome:
+                    click = self.click_mix[:len(out)]
+                    click.fill(0)
+                self.seq.render(self, total, channels == 2, click)
             if self.cycle:
                 self.clock += len(out)
+            self.active_voices = active + len(self.voices) + len(self.seq.voices)
             bus = self.bus
+        started = time.monotonic()
         bus.process(total)
+        self.max_fx = max(self.max_fx, time.monotonic()-started)
+        if click is not None:
+            total[:, 0] += click
+            if channels == 2:
+                total[:, 1] += click
         np.clip(total, -32768, 32767, out=total)
         out[:] = total[:, :channels]

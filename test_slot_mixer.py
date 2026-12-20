@@ -71,7 +71,7 @@ class SlotMixer(unittest.TestCase):
 
     def test_ui_and_cc(self):
         c = Controls(self.b, SimpleNamespace(level=50))
-        c.press('v')
+        c.press(':')
         c.press('\t')
         c.press(curses.KEY_RIGHT)
         self.assertEqual(c.selected, 1)

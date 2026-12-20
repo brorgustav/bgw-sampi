@@ -33,6 +33,22 @@ class Interface(unittest.TestCase):
         self.assertIn('16-', text)
         self.assertIn('01-', text)
 
+    def test_main_monitor_button(self):
+        from input_router import Inputs
+        router = self.b.inputs = Inputs(self.b, 16, 'Mic', None, None)
+        for size in ((8,25), (16,60), (30,90)):
+            self.c.win.getmaxyx.return_value = size
+            self.c.win.reset_mock()
+            ui.draw(self.c.win, self.c, 48000, (0,0), None, False)
+            y, x, end = self.c.monitor_button
+            self.assertTrue(any(a.args[:2] == (y,x) and 'OFF]' in a.args[2] for a in self.c.win.addnstr.call_args_list))
+            with unittest.mock.patch('curses.getmouse', return_value=(0,end-1,y,0,curses.BUTTON1_PRESSED)):
+                self.c.press(curses.KEY_MOUSE)
+            self.assertEqual(router.level,25)
+            self.c.press("'")
+            self.assertEqual(router.level,0)
+            self.assertEqual(self.c.mode,'')
+
     def test_cc_notice(self):
         self.b.meter_enabled = True
         self.b.midi(SimpleNamespace(type='control_change', control=16, value=0))

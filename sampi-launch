@@ -10,6 +10,7 @@ case "${0##*/}" in
     sampi-buttons-test) exec "$root/.venv/bin/python" "$root/button_matrix.py" "$@" ;;
     sampi-lcd-test) exec "$root/.venv/bin/python" "$root/lcd_test.py" "$@" ;;
     sampi-config) exec "$root/.venv/bin/python" "$root/sampi_config.py" "$@" ;;
+    sampi-a2dp) exec "$root/.venv/bin/python" "$root/bluetooth_audio.py" "$@" ;;
     sampi-ble) exec "$root/.venv/bin/python" "$root/ble_midi.py" "$@" ;;
     sampi-volume|sampi-audio) exec "$root/.venv/bin/python" "$root/audio_settings.py" "${0##*/}" "$@" ;;
 esac

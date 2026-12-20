@@ -83,10 +83,10 @@ CONTROLS = {**SESSION, **SLOTS, **TRIM, **FINE}
 
 def read(bank, key):
     if key in FINE:
-        i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
+        i = bank.trim_slot
         return bank.bounds(i)[int(key == 'fine_end')]
     if key in TRIM:
-        i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
+        i = bank.trim_slot
         offset = int(key == 'trim_end')
         return round(127 * (bank.bounds(i)[offset]-offset) / max(1, bank.lengths[i]-1)) if bank.lengths[i] else 0
     if key not in SLOTS:
@@ -104,6 +104,8 @@ def read(bank, key):
 def apply_slot(bank, key, value):
     i = bank.control_slot
     if key == 'slot':
+        if bank.chromatic is not None:
+            return 'Exit Key Mode to select another sample'
         bank.select_slot(value-1)
         if hasattr(bank, 'terminal_slot'):
             bank.terminal_slot = value-1
@@ -133,7 +135,7 @@ def apply(bank, key, value):
     """Caller holds bank.lock. Return a short reason when a change is blocked."""
     if key in TRIM or key in FINE:
         import time
-        i = bank.control_slot if bank.trim_lock is None else bank.trim_lock
+        i = bank.trim_slot
         edge = int(key.endswith('_end'))
         if key in FINE:
             # Relative two's complement encoders: 1 forward, 127 backward.

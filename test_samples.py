@@ -36,6 +36,64 @@ class Samples(unittest.TestCase):
     def settings(self, **kw):
         samples.edit(self.b, 0, 'settings', kw)
 
+    def test_clipboard_snapshot_repeat_and_undo(self):
+        b = self.b
+        self.settings(name='Kick', pitch=-5, fine=12, trim_start=2, trim_end=7)
+        b.levels[0] = 65
+        samples.copy_slot(b, 0)
+        b.audio[0, 2] = 999
+        self.settings(pitch=4)
+        samples.edit(b, 1, 'paste', None)
+        self.assertEqual((b.pads[1].pitch, b.pads[1].fine, b.levels[1]), (-5,12,65))
+        self.assertEqual(b.audio[1, 2], 300)
+        samples.edit(b, 0, 'paste_audio', None)
+        self.assertEqual(b.audio[0,:5].tolist(), [300,400,500,600,700])
+        self.assertEqual(b.bounds(0), (0,5))
+        self.assertEqual(b.pads[0].pitch, 4)
+        self.assertTrue(b.restore())
+        self.assertEqual(b.audio[0,2], 999)
+        self.assertEqual(b.bounds(0), (2,7))
+
+    def test_library_wav_and_overwrite_guard(self):
+        b = self.b
+        b.sample_dir = str(self.root / 'Drum hits')
+        self.settings(trim_start=1, trim_end=5)
+        self.assertEqual(samples.library_files(b), [])
+        path = samples.save_sample(b, 0, 'Kick.WAV')
+        self.assertEqual(samples.library_files(b), [self.root/'Drum hits'/'Kick.wav'])
+        with self.assertRaises(FileExistsError):
+            samples.save_sample(b, 0, 'Kick')
+        for bad in ('../escape', '/tmp/escape', '.wav', ''):
+            with self.assertRaises(ValueError):
+                samples.save_sample(b, 0, bad)
+        samples.edit(b, 2, 'import', path)
+        self.assertEqual(b.audio[2,:4].tolist(), [200,300,400,500])
+
+    def test_editor_clipboard_and_library(self):
+        from unittest.mock import MagicMock
+        from terminal_ui import Controls
+        import sampler_menu
+        import curses
+        b = self.b
+        b.sample_dir = str(self.root)
+        c = Controls(b, SimpleNamespace(level=50))
+        win = MagicMock()
+        win.getmaxyx.return_value = (16, 60)
+        def run(keys):
+            win.getch.side_effect = keys + [27]
+            sampler_menu.edit_menu(win, c)
+        run([ord('c'), ord('l'), curses.KEY_END, curses.KEY_UP, 10, 10])
+        self.assertTrue((self.root/'Slot 01.wav').exists())
+        c.selected = 1
+        run([ord('v')])
+        self.assertEqual(b.lengths[1],64)
+        b.audio[1,0] = 20
+        run([ord('v'),27])
+        self.assertEqual(b.audio[1,0],20)
+        c.selected = 2
+        run([ord('l'), curses.KEY_END, 10, 10])
+        self.assertEqual(b.lengths[2],64)
+
     def test_move_and_copy_restore(self):
         self.settings(name='Keys', pan=25, velocity=True, mode='gate')
         self.b.change_level(0, -25)

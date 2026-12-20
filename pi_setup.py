@@ -33,6 +33,7 @@ FIELDS = {
     'tests': ('Installation checks', CHECKS),
     'drivers': ('Standard drivers', ('all', 'selected')),
     'button_matrix': ('CrowPi2 4x4 buttons (enable SPI0)', None),
+    'bluetooth_audio': ('Bluetooth audio input via Sampi-Input', None),
 }
 LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
 
@@ -52,7 +53,7 @@ def parse(argv):
     parser.add_argument('--drivers', choices=FIELDS['drivers'][1])
     for name in ('rgb', 'lcd'):
         parser.add_argument('--'+name, nargs='?', const='crowpi2', choices=('crowpi2','on','off'))
-    for name in ('virtual-input', 'calculator', 'exclusive-numpad', 'button-matrix'):
+    for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix'):
         parser.add_argument('--'+name, action=argparse.BooleanOptionalAction)
     parser.add_argument('--gpio', help='BCM record,play pair, e.g. 17,27 or off')
     parser.add_argument('--numpad', dest='keypad_device', help='USB input path, bt:ADDRESS or off')
@@ -110,6 +111,8 @@ def summary(p):
         print('RGB installs a system service for GPIO 12. Close the standalone LED test.')
     if p['lcd'] and not Path('/dev/i2c-1').exists():
         print('Enable I2C in raspi-config before using the LCD.')
+    if p['bluetooth_audio']:
+        print('Explicit receiver setup installs PipeWire and applies a user capture rule. Disconnect phones first.')
     if p['bluetooth'] != 'off':
         print('Setup enables Bluetooth. Pair controllers later with sampi-ble.')
     if p['exclusive_numpad']:
@@ -132,7 +135,7 @@ def pick(items, current):
 
 
 STEPS = (
-    ('Audio', ('audio', 'virtual_input')),
+    ('Audio', ('audio', 'virtual_input', 'bluetooth_audio')),
     ('MIDI and Bluetooth', ('route', 'bluetooth')),
     ('CrowPi2 and GPIO', ('button_matrix', 'rgb', 'lcd', 'gpio')),
     ('Numpad', ('calculator', 'keypad_device', 'exclusive_numpad')),
@@ -141,6 +144,7 @@ STEPS = (
 
 HELP = {
     'audio': 'Auto works for most systems. Choose HDMI for the CrowPi2 speakers.',
+    'bluetooth_audio': 'Receive phone audio via Sampi-Input? Requires a running PipeWire user session.',
     'virtual_input': 'Record audio from other apps instead of the microphone?',
     'route': 'Default follows launch mode. All listens to every keyboard. Auto uses the first.',
     'bluetooth': 'Native for BLE MIDI keyboards, bridge for legacy devices, peripheral to receive as a BLE device.',
@@ -207,7 +211,7 @@ def run(*cmd, **kw):
 
 
 def bluetooth_required(p):
-    return (p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device'])
+    return (p['bluetooth_audio'] or p['bluetooth'] != 'off' or calculator.bluetooth_id(p['keypad_device'])
             or any(item['enabled'] and calculator.bluetooth_id(item['path'])
                    for item in p['extra_pads']))
 
@@ -218,6 +222,10 @@ def packages(p):
                          ('virtual_input', 'pulseaudio-utils')]:
         if p['drivers'] == 'all' or p[key] or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
             apt.append(package)
+    if p['bluetooth_audio']:
+        apt.append('libspa-0.2-bluetooth')
+        if 'pulseaudio-utils' not in apt:
+            apt.append('pulseaudio-utils')
     if bluetooth_required(p) or p['drivers'] == 'all' or p['calculator']:
         apt.append('bluez')
     if p['bluetooth'] in ('peripheral', 'all'):
@@ -229,10 +237,16 @@ def packages(p):
     return apt
 
 
-def install(p, original):
+def install(p, original, receiver=False):
     validate(p)
+    if receiver:
+        run('python3', 'bluetooth_audio.py', 'preflight')
     run('sudo', 'apt-get', 'update')
-    run('sudo', 'apt-get', 'install', '-y', *packages(p))
+    if receiver:
+        run('sudo', 'apt-get', 'install', '--no-remove', '--no-install-recommends', '-y',
+            *packages(p), 'pipewire', 'pipewire-pulse', 'wireplumber')
+    else:
+        run('sudo', 'apt-get', 'install', '-y', *packages(p))
     run('sh', 'prepare-venv.sh')
     pip = ['sounddevice', 'mido']
     if p['drivers'] == 'all' or p['lcd']:
@@ -249,6 +263,8 @@ def install(p, original):
         run('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service')
         if p['bluetooth'] in ('bridge', 'all') and not shutil.which('gatttool'):
             print('Missing gatttool. Native Bluetooth remains available.')
+    if receiver:
+        run(PYTHON, 'bluetooth_audio.py', 'setup')
     if p['button_matrix'] and not Path('/dev/spidev0.1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_spi', '0')
         print('If /dev/spidev0.1 is missing, reboot before starting Sampi.')
@@ -274,11 +290,15 @@ def main(argv):
     if guided or args.menu:
         if not (wizard if guided else menu)(p, args.plan):
             raise SystemExit('Cancelled. No changes made.')
+    if args.virtual_input is not None or not p['virtual_input']:
+        p['mixed_input'] = False
     if not args.menu:
         summary(p)
     validate(p)
     if not args.plan:
-        install(p, original)
+        # An update should never switch the user's audio session or restart WirePlumber.
+        receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
+        install(p, original, receiver=receiver)
 
 
 if __name__ == '__main__':

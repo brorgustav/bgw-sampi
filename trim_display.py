@@ -12,14 +12,14 @@ class Wave:
     peaks: tuple
 
 
-def snapshot(bank, now):
+def snapshot(bank, now, *, matrix=False):
     with bank.lock:
         if bank.recording:
             return None
         editing = bank.follow_trim or bank.trim_lock is not None
         flash = bank.trim_flash
         if editing:
-            i = bank.terminal_slot if bank.trim_lock is None else bank.trim_lock
+            i = bank.terminal_slot if bank.trim_lock is None else bank.trim_slot
         elif flash and now < flash[1] and flash[0] == bank.control_slot:
             i = flash[0]
         else:
@@ -33,9 +33,11 @@ def snapshot(bank, now):
         span = min(n, max(16, n // bank.trim_zoom)) if editing else n
         if not editing and flash[2]:
             span = min(span, 1024)
+        if matrix:
+            span = min(n, span * 4)
         first = min(n-span, max(0, frame-edge-span//2))
         source = bank.audio.clips[i]
-        cache = bank.wave_cache
+        cache = bank.wave_cache.get(matrix)
     # Scan only on a new view. Never hold the audio lock while finding peaks.
     if cache and cache[0] is source and cache[1:3] == (first, span):
         peaks = cache[3]
@@ -48,7 +50,7 @@ def snapshot(bank, now):
             peaks.append(max(int(part.max()), -int(part.min())))
         scale = max(1, max(peaks))
         peaks = tuple((v*7 + scale-1)//scale for v in peaks)
-        bank.wave_cache = (source, first, span, peaks)
+        bank.wave_cache[matrix] = (source, first, span, peaks)
     return Wave(i, edge, frame, (start-first)*16//span, (end-1-first)*16//span, peaks)
 
 

@@ -10,7 +10,7 @@ COMMANDS = {
     'Record / finish': 'r', 'Play': 'p', 'Stop': 's', 'Loop': 'l', 'Key Mode': 'c',
     'Trim waveform': 'z', 'Undo': 'u', 'Save': 'k', 'Banks': 'g', 'Sample settings': 'e',
     'MIDI Learn': 'm', 'Sync': 't', 'Tap tempo': 'b', 'Normalize': 'f', 'Reverse': 'x',
-    'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
+    'Step sequencer': ';', 'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
 }
 ACTIONS = (*DEFAULTS.values(), *(f'Select pad {i}' for i in range(1, 13)), *COMMANDS, 'Off')
 
@@ -20,7 +20,7 @@ def run(c, action):
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
     if action.startswith('Select pad '):
-        return c.select(int(action.split()[-1])-1)
+        return c.pad_key(int(action.split()[-1])-1)
     if action == 'Performance view':
         if c.view == 'performance':
             c.view = getattr(c, 'previous_view', 'auto')
@@ -101,3 +101,128 @@ def draw_search(win, c):
         rows.append(f'{action:22} {" / ".join(keys)}')
     screen(win, 'Find action > '+c.query+'_', rows or ['No matches'], c.result,
            footer='Type to search  Up/Down  Enter run  Esc back')
+
+
+HELP = {
+    'Settings': (
+        'V       All settings (sampi-config)',
+        ':       Quick recording settings',
+        ': Tab   Slot mixer and MIDI CCs',
+        'O       Input source and monitoring',
+        'A       Audio settings',
+        'M       MIDI mappings and Learn',
+        'E       Sample settings and pitch',
+        'Y       Master effects',
+        'G       Banks',
+        'W       Warnings and diagnostics',
+        'W Z/V   Reset warnings / save report',
+        'J       Toggle calculator mode',
+        'Tab     Main menu',
+        '?       Search grid actions',
+        'Inside V settings',
+        '↑/↓     Select row',
+        '←/→     Adjust value',
+        'Enter   Open or edit',
+        '/       Search settings',
+        'H       Help for selected setting',
+        'D       Restore selected default',
+        'Ctrl+U  Clear text field',
+        'Tab     Review pending changes',
+        'R       Revert pending changes',
+        'S       Save settings',
+        'Esc     Back',
+        'Q       Exit settings',
+    ),
+    'Play and record': (
+        'Arrows   Select slot',
+        'F1-F16   Select slot silently',
+        'R        Record / finish',
+        'P Space  Play selected pad',
+        'S        Stop selected pad',
+        'L        Toggle loop',
+        'C        Toggle Key Mode',
+        'B        Tap tempo',
+        'T        Toggle loop sync',
+        ';        Step sequencer',
+        'Esc      Stop all from grid',
+        'Q        Quit from grid',
+    ),
+    'Sound and input': (
+        '+ / -    Master volume',
+        '[ / ]    Slot volume',
+        ', / .    Input gain',
+        "'        Toggle live monitoring",
+        'O Enter  Use selected input / retry',
+        'O T      Monitor during recording',
+        'O M      Turn monitoring off',
+        'O A      Route app audio',
+        'N        Normalize new recordings',
+        'F        Normalize selected sample',
+        'W H      Warning monitor help',
+    ),
+    'Sample editing': (
+        'E Tab   Next settings tab',
+        'E C     Copy slot',
+        'E V     Paste slot',
+        'E L     WAV library / paste audio',
+        'E P/S   Preview / stop',
+        'Z       Trim waveform',
+        'Z H     Waveform help',
+        'X       Reverse sample',
+        'D D     Delete sample',
+        'U       Undo last take or edit',
+        'I       Restore untrimmed take',
+        'K       Save bank',
+    ),
+    'Sequencer (;)': (
+        'Arrows   Move cursor',
+        'Enter    Toggle hit',
+        'Space    Play / stop',
+        'R        Overdub',
+        'G        Metronome',
+        'M        MIDI / internal clock',
+        '+/- T    Tempo / tap tempo',
+        's/S      Swing',
+        'v/V c/C  Velocity / chance',
+        'p/P b/B  Pitch / pan',
+        '[ / ]    Previous / next pattern',
+        'A        Append pattern to chain',
+        'Bksp     Remove last pattern',
+        'K        Save bank',
+        'Esc      Return to pads',
+    ),
+    'Grid digits': (),
+    'Calculator': (),
+}
+
+
+def help_key(c, key):
+    if key in (curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_BTAB, '\t'):
+        delta = -1 if key in (curses.KEY_LEFT, curses.KEY_BTAB) else 1
+        c.help_page = (c.help_page + delta) % len(HELP)
+        c.help_top = 0
+    elif key in (curses.KEY_DOWN, curses.KEY_UP, curses.KEY_NPAGE, curses.KEY_PPAGE):
+        step = 1 if key in (curses.KEY_DOWN, curses.KEY_UP) else max(1, c.win.getmaxyx()[0]-2)
+        c.help_top = max(0, c.help_top + (step if key in (curses.KEY_DOWN, curses.KEY_NPAGE) else -step))
+    else:
+        return False
+    return True
+
+
+def draw_help(c, line, height, width):
+    import textwrap
+    title = tuple(HELP)[c.help_page]
+    rows = HELP[title]
+    if title in ('Grid digits', 'Calculator'):
+        calc = title == 'Calculator'
+        mapping = c.keymap if calc else c.shortcuts
+        rows = ['J toggles calculator mode', *[f'{k:6}  {v}' for k, v in mapping.items()]]
+        title += ' (active)' if calc == c.calculator else ' (inactive)'
+    lines = [part for row in rows for part in textwrap.wrap(row, max(1, width-1))]
+    count = max(1, height-2)
+    c.help_top = min(c.help_top, max(0, len(lines)-count))
+    line(0, 0, f'Help {c.help_page+1}/{len(HELP)}  {title}', curses.A_BOLD)
+    for y, row in enumerate(lines[c.help_top:c.help_top+count], 1):
+        line(y, 0, row)
+    footer = 'H back  ←/→ page  ↑/↓ scroll  Tab next  ? search'
+    line(height-1, 0, footer if width >= 30 else 'H back  ←→ page ↑↓ move', curses.A_BOLD)

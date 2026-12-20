@@ -3,6 +3,7 @@ import io
 import json
 from dataclasses import asdict
 from samples import Pad
+from sequencer import Sequencer
 from effects import FX, Bus
 import threading
 import sys
@@ -32,6 +33,7 @@ def _save(bank, rate, path):
         if any(bank.pending_take):
             raise ValueError("Finishing recording, retry shortly")
         version = bank.version
+        sequence = bank.seq.snapshot(bank.tempo)
         lengths = bank.lengths.copy()
         levels = bytes(bank.levels)
         pads, fx = bank.pads.copy(), bank.bus.fx
@@ -51,10 +53,13 @@ def _save(bank, rate, path):
                     wav.writeframes(raw)
                 archive.writestr(name(i), buffer.getvalue())
             # Older builds still see their 16 WAV files and original level comment.
+            archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
+                sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
             loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
-            metadata = dict(pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
+            slot_pitch = [[p.pop('pitch'), p.pop('fine')] for p in pad_data]
+            metadata = dict(slot_pitch=slot_pitch, pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version:
@@ -92,6 +97,9 @@ def _load(bank, rate, path, switching=False):
                 raise ValueError('Invalid pad levels')
         if sorted(archive.namelist()) != [name(i) for i in range(16)]:
             raise ValueError('Expected 16 pad files')
+        data = archive.getinfo(name(1)).comment
+        seq, tempo = Sequencer.load(json.loads(data.split(b':', 1)[1])
+                                    if data.startswith(b'Sampi-seq-1:') else None)
         metadata = archive.getinfo(name(0)).comment
         pads, fx = [Pad() for _ in range(16)], FX()
         if metadata.startswith(b'Sampi-v2:'):
@@ -99,10 +107,11 @@ def _load(bank, rate, path, switching=False):
                 obj = json.loads(metadata[len(b'Sampi-v2:'):])
                 loops = obj.get('loop_ranges', [[0, 0]]*16)
                 tuning = obj.get('tuning', [[0, 0]]*16)
-                if len(loops) != 16 or len(obj['pads']) != 16 or len(tuning) != 16:
+                slot_pitch = obj.get('slot_pitch', [[0, 0]]*16)
+                if len(slot_pitch) != 16 or len(loops) != 16 or len(obj['pads']) != 16 or len(tuning) != 16:
                     raise ValueError('Expected 16 loop ranges')
-                pads = [Pad(**item, loop_start=a, loop_end=b, transpose=t, cents=c)
-                        for item, (a, b), (t, c) in zip(obj['pads'], loops, tuning)]
+                pads = [Pad(**item, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
+                        for item, (a, b), (t, c), (p, f) in zip(obj['pads'], loops, tuning, slot_pitch)]
                 fx = FX(**obj['fx'])
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')
@@ -131,10 +140,13 @@ def _load(bank, rate, path, switching=False):
         bank.pending_take = [None]*16
         for history in bank.trim_history:
             history.clear()
-        bank.wave_cache = bank.trim_flash = None
+        bank.wave_cache = {}
+        bank.trim_flash = None
+        bank.seq, bank.tempo = seq, tempo
+        bank.taps.clear()
         bank.audio = audio
         bank.sample_rate = rate
-        bank.pads, bank.bus = pads, Bus(fx, rate)
+        bank.pads, bank.bus = pads, Bus(fx, rate, len(bank.mix))
         bank.selected = 0
         bank.mute.clear()
         bank.solo.clear()

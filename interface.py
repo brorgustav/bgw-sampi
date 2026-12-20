@@ -5,11 +5,11 @@ from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
     ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Slot mixer', 'mixer'),
-    ('Recording controls', 'v'), ('Key Mode', 'c'), ('Effects', 'y'),
-    ('Banks', 'g'), ('Controllers', 'devices'), ('Audio devices', 'a'),
-    ('MIDI mapping', 'm'), ('Route app audio', 'o'), ('Settings', 'settings'),
-    ('Diagnostics', 'w'), ('Help', 'h'), ('Save project', 'k'),
-    ('Stop all sounds', chr(27)), ('Quit', 'q'))
+    ('Quick recording settings', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
+    ('Banks', 'g'), ('Controllers', 'devices'), ('Audio settings', 'a'),
+    ('MIDI settings and Learn', 'm'), ('Input and monitoring', 'o'), ('All settings', 'settings'),
+    ('Diagnostics', 'w'), ('Help', 'h'), ('Save bank', 'k'),
+    ('Step sequencer', ';'), ('Stop all sounds', chr(27)), ('Quit', 'q'))
 LABELS = dict((key, label) for label, key in ITEMS)
 
 
@@ -51,6 +51,7 @@ def progress(bank, slot):
             return (pos-start)/size
         if bank.starts[slot] is not None:
             elapsed = bank.clock - bank.starts[slot]
+            size = bank.duration(slot, size)
             return min(1, max(0, elapsed) % bank.period(size)/size)
         return next((v[1]/size for v in bank.voices.values() if v[0] == slot), 0)
 
@@ -114,10 +115,10 @@ class Menu:
             c.live_row = 0
             self.parent = True
         else:
-            if action == 'v':
+            if action == ':':
                 c.slot_page, c.live_row = False, 0
             result = c.press(action, physical=False)
-            self.parent = c.mode in ('live', 'trim', 'help') or c.monitor
+            self.parent = c.mode in ('live', 'trim', 'help', 'seq', 'inputs') or c.monitor
             return result
 
 
@@ -137,10 +138,28 @@ def update(c, midi):
         c.say(c.adjustment[1])
 
 
+def monitor_button(line, c, top=0, compact=False):
+    router = getattr(c.bank, 'inputs', None)
+    if not router or c.bank.readonly:
+        return 0
+    label = router.monitor_label
+    if compact:
+        label = label.replace('LIVE ', '').replace('REC ', 'R')
+    text = "[' " + ('MON' if compact else 'Monitor') + ' ' + label + ']'
+    line(1, 0, text, curses.A_REVERSE | curses.A_BOLD)
+    c.monitor_button = (top+1, 0, len(text))
+    return len(text)+1
+
+
 def compact(line, c, pads, selected, dirty, width, height):
     b = c.bank
     line(0, 0, f'Sampi {selected+1:02} {dirty}  {c.gain.level}%', curses.A_BOLD)
-    line(1, 0, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
+    x = monitor_button(line, c, compact=True)
+    if width-x < 24:
+        size = min(5, (width-x-8)//2)
+        line(1, x, 'I'+meter(b.peak, size)+' O'+meter(b.out_peak, size))
+    else:
+        line(1, x, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
     cols = 3 if c.calculator else 4
     first = 9 if c.calculator and selected >= 9 else 0
     for i in range(first, min(16, first+cols*cols)):
@@ -149,10 +168,16 @@ def compact(line, c, pads, selected, dirty, width, height):
         label = f'{i+1:02}' + ('-' if state == 'EMPTY' else state[:3])
         line(1+cols-row, col*((width-1)//cols), label,
              curses.A_REVERSE if i == selected else c.colors.get(state, 0))
-    info = c.notice if c.until > time.monotonic() else b.pads[selected].mode
+    info = c.notice if c.until > time.monotonic() else (
+        'Recording | release record' if b.recording else
+        'Empty | R record' if not b.lengths[selected] and not b.readonly else
+        'P play E edit K save bank')
     if c.mode == 'quit':
         info = 'Q again discards | K save'
     elif c.mode == 'delete':
         info = f'D again deletes pad {selected+1}'
     line(height-2, 0, info)
-    line(height-1, 0, 'Tab menu  R rec  P play  Q quit')
+    keys = 'Tab menu  R rec  P play  Q quit' if width >= 32 else 'Tab  R rec  P play  Q quit'
+    if width >= 50:
+        keys = 'Tab menu  R rec  P play  G banks  K save  Q quit'
+    line(height-1, 0, keys)

@@ -67,6 +67,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--input', type=device)
+    parser.add_argument('--bluetooth-audio', action=argparse.BooleanOptionalAction,
+                        help='route incoming Bluetooth audio into Sampi-Input')
     parser.add_argument('--virtual-input', action=argparse.BooleanOptionalAction,
                         help='record the Sampi-Input PipeWire/PulseAudio app output instead of the mic')
     parser.add_argument('--output', type=device)
@@ -94,7 +96,7 @@ def main():
     parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
     parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
     parser.add_argument('--key-mode', dest='chromatic', type=int, metavar='SLOT',
-                        help='start Key Mode on slot 1-16 for the first MIDI input played')
+                        help='start Key Mode on slot 1-16 for all controllers')
     parser.add_argument('--chromatic', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--reconnect', help='Bluetooth address to reconnect with --ble')
     parser.add_argument('--seconds', type=int, default=None)
@@ -125,10 +127,12 @@ def main():
     parser.add_argument('--project', help='Sampi bank ZIP to restore at startup')
     parser.add_argument('--preroll-ms', type=int, help='keep 0-250 ms before recording')
     parser.add_argument('--trigger-db', type=int, help='wait for sound in dBFS (-90 to -1, 0 starts immediately)')
+    parser.add_argument('--gate-ms', type=int, help='gate new takes at this duration in ms (0 keeps slot mode)')
     parser.add_argument('--trim-db', type=int, help='edge threshold in dBFS (-90 to -1, 0 disables)')
     parser.add_argument('--raw', action=argparse.BooleanOptionalAction, help='disable bank pre-roll, trim and fades')
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
     parser.add_argument('--sync', action=argparse.BooleanOptionalAction, help='sync bank loops to the first loop')
+    parser.add_argument('--resume-settings', default='', help=argparse.SUPPRESS)
     parser.add_argument('--no-defaults', action='store_true', help='ignore saved launch defaults')
     args = parser.parse_args()
     import preferences
@@ -140,6 +144,8 @@ def main():
         parser.error('CrowPi2 buttons use SPI0. Keep GPIO 7-11 free.')
     if args.rgb and args.gpio and 12 in args.gpio:
         parser.error('GPIO 12 is reserved for the RGB matrix')
+    if args.bluetooth_audio and not args.virtual_input:
+        parser.error('--bluetooth-audio conflicts with --no-virtual-input')
     if args.virtual_input and (args.demo or args.play_only or args.input is not None
                                or args.latency or args.optimize):
         parser.error('--virtual-input requires recording mode without a mic device or audio probe')
@@ -151,6 +157,8 @@ def main():
             parser.error(str(exc))
     if args.chromatic is not None and not 1 <= args.chromatic <= 16:
         parser.error('Choose slot 1 to 16')
+    if not 0 <= args.gate_ms <= 60000:
+        parser.error('--gate-ms must be 0 to 60000')
     if not -90 <= args.trigger_db <= 0:
         parser.error('Choose trigger from -90 to 0 dBFS')
     if not 0 <= args.preroll_ms <= 250 or not -90 <= args.trim_db <= 0:
@@ -191,7 +199,7 @@ def main():
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -249,6 +257,13 @@ def main():
     if args.bank:
         if args.play_only:
             sampler.readonly = True
+        # Display effective CLI values without writing them back on unrelated saves.
+        sampler.launch_settings = {k:getattr(args, k) for k in (
+            'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
+            'button_matrix','rgb_rotation','rgb_zigzag','calculator')}
+        sampler.launch_settings['performance'] = args.effective_profile
+        if args.effective_profile == 'custom':
+            sampler.launch_settings.update(block=args.block, voices=args.voices)
         sampler.midi_devices = args.midi_devices
         sampler.device_maps = args.device_maps
         sampler.max_voices = args.voices
@@ -257,6 +272,8 @@ def main():
         sampler.cc_mode = args.cc_mode
         sampler.normalize = args.normalize
         sampler.sample_rate = args.rate
+        sampler.gate_ms = args.gate_ms
+        sampler.sample_dir = args.sample_dir
         try:
             sampler.mapping = midi_settings.load()
         except ValueError as exc:
@@ -268,20 +285,35 @@ def main():
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')
     from warning_monitor import WarningMonitor
     glitches = WarningMonitor(args.rate, args.block)
+    if args.bank:
+        glitches.bank = sampler
     gain = OutputLevel()
+
+    inputs = None
+    lcd_menu = None
+    if args.lcd and args.button_matrix:
+        from lcd_menu import Menu
+        lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
     def capture(data, frames, timing, status):
         if status:
             glitches.record(0, status)
-        sampler.capture(data, args.in_channels)
+        if inputs:
+            inputs.feed(0, data, args.in_channels)
+        else:
+            sampler.capture(data, args.in_channels)
+
+    if args.tui:
+        import numpy as np
 
     def render(data, frames, timing, status):
         if status:
             glitches.record(1, status)
         sampler.render(data, args.out_channels, silence)
+        if inputs and inputs.level:
+            inputs.render(data, args.out_channels)
         scale(data, gain.level)
         if args.tui and frames:
-            import numpy as np
             pcm = np.frombuffer(data, dtype=np.int16)
             sampler.out_peak = max(int(pcm.max()), -int(pcm.min()))
 
@@ -298,17 +330,18 @@ def main():
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
         stopping = False
-        if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input:
+        dynamic_inputs = (args.tui or lcd_menu is not None) and not (args.demo or args.play_only)
+        if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input or dynamic_inputs:
             import signal
 
             def request_stop(signum, frame):
                 nonlocal stopping
-                if args.virtual_input:
+                if args.virtual_input or dynamic_inputs:
                     raise KeyboardInterrupt
                 stopping = True
 
             signals = [signal.SIGTERM]
-            if args.virtual_input and hasattr(signal, 'SIGHUP'):
+            if (args.virtual_input or dynamic_inputs) and hasattr(signal, 'SIGHUP'):
                 signals.append(signal.SIGHUP)
             for sig in signals:
                 previous_handler = signal.signal(sig, request_stop)
@@ -342,18 +375,48 @@ def main():
             audio.input_changed = sampler.input_changed
         output = audio.start('output', sd.RawOutputStream, device=args.output,
             channels=args.out_channels, callback=render, **options)
-        mic = None
-        virtual = None
-        if args.virtual_input:
-            from virtual_input import VirtualInput
+        mic = virtual = None
+
+        def open_mic():
             try:
-                virtual = stack.enter_context(VirtualInput(sampler, args.rate, args.block))
+                device = hardware.select(sd, 'input', None, profile) if args.virtual_input else args.input
+                stream = audio.start('input', sd.RawInputStream, device=device,
+                                     channels=args.in_channels, callback=capture, **options)
+            except (SystemExit, ValueError, OSError, sd.PortAudioError) as exc:
+                audio.specs.pop('input', None)
+                if inputs is None or not args.virtual_input:
+                    raise
+                raise RuntimeError(str(exc).splitlines()[0]) from exc
+            if inputs:
+                glitches.attach(sd, stream, output)
+            return stream
+
+        apps_stack = stack.enter_context(contextlib.ExitStack())
+
+        def open_apps(bluetooth):
+            from virtual_input import VirtualInput
+            apps_stack.close()
+            return apps_stack.enter_context(VirtualInput(inputs or sampler, args.rate, args.block,
+                                                    bluetooth=bluetooth))
+
+        if dynamic_inputs or args.mixed_input:
+            from input_router import Inputs
+            mode = 'Mix' if args.mixed_input else 'Bluetooth' if args.bluetooth_audio else 'Apps' if args.virtual_input else 'Mic'
+            inputs = Inputs(sampler, args.block, mode, open_mic, open_apps)
+            sampler.inputs = inputs
+            audio.input_changed = inputs.changed
+        if args.virtual_input:
+            try:
+                virtual = open_apps(args.bluetooth_audio)
+                if args.mixed_input:
+                    mic = open_mic()
             except (RuntimeError, OSError) as exc:
                 parser.error(f'Virtual input failed: {exc}')
             print('Route an application to Sampi-Input (sampi_input).', flush=True)
         elif not args.demo and not args.play_only:
-            mic = audio.start('input', sd.RawInputStream, device=args.input,
-                channels=args.in_channels, callback=capture, **options)
+            mic = open_mic()
+        if inputs:
+            inputs.mic, inputs.virtual = mic, virtual
 
         report = None
         if args.tui or args.audio_report:
@@ -367,8 +430,13 @@ def main():
 
         def active():
             audio.poll()
+            if lcd_menu:
+                lcd_menu.poll()
             if report:
                 report.poll()
+            if inputs:
+                inputs.poll()
+                return True
             return virtual is None or virtual.active
         if args.button_matrix:
             from button_matrix import Buttons
@@ -387,8 +455,10 @@ def main():
                 rec.when_released = lambda: sampler.release()
             if args.bank:
                 gpio_key = ('gpio', 'play')
-                play.when_pressed = lambda: sampler.trigger(
-                    sampler.control_slot if headless_pads or args.button_matrix or args.tui else 0, key=gpio_key)
+                if headless_pads or args.button_matrix or args.tui:
+                    play.when_pressed = lambda: sampler.play_selected(gpio_key)
+                else:
+                    play.when_pressed = lambda: sampler.trigger(0, key=gpio_key)
                 play.when_released = lambda: sampler.release_gate(gpio_key)
             else:
                 play.when_pressed = lambda: sampler.play()
@@ -483,6 +553,11 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
+        request = main()
+        # The ExitStack has now closed audio streams, MIDI, GPIO and virtual routes.
+        if request is not None:
+            from runtime_config import Restart, relaunch
+            if isinstance(request, Restart):
+                relaunch(request)
     except KeyboardInterrupt:
         pass

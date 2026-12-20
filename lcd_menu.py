@@ -1,0 +1,253 @@
+"""CrowPi2 16x2 menu. Button events are consumed by the control loop."""
+from dataclasses import replace
+from queue import SimpleQueue
+import time
+
+import live_controls as live
+
+GROUPS = {
+    'Sound': ('volume', 'input', 'monitor', 'input_gain'),
+    'Sample': (*live.SLOTS, 'mode', 'pitch', 'fine', 'trim_start', 'trim_end'),
+    'Recording': ('gate_ms', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db'),
+    'Performance': ('keys', 'loop', 'sync', 'tempo', 'sequence', 'click'),
+    'Effects': ('reverb', 'delay', 'feedback', 'delay_ms', 'lowpass', 'highpass', 'compressor', 'limiter'),
+    'Lights': ('rgb_mode', 'rgb_brightness'),
+    'Save': ('save_bank', 'save_defaults'),
+}
+LIMITS = {'pitch': (-24, 24, 1), 'fine': (-100, 100, 1), 'gate_ms': (0, 60000, 100),
+          'delay_ms': (10, 2000, 10), 'feedback': (0, 90, 5),
+          'lowpass': (0, 20000, 100), 'highpass': (0, 20000, 100)}
+LABELS = {'gate_ms': 'Gate from ms', 'pitch': 'Semitones', 'fine': 'Cents',
+          'keys': 'Key mode', 'sequence': 'Sequencer', 'click': 'Metronome',
+          'save_defaults': 'Save rec prefs', 'delay_ms': 'Delay ms'}
+
+
+class Menu:
+    def __init__(self, bank, gain, project):
+        self.b, self.gain, self.project = bank, gain, project
+        self.events = SimpleQueue()
+        self.open = False
+        self.display = None
+        self.until = 0
+
+    def enter(self):
+        self.group = self.row = 0
+        self.inside = self.edit = False
+        self.until = 0
+        self.refresh()
+        self.open = True
+
+    def notice(self, text):
+        self.display = (str(text)[:16], str(text)[16:32])
+        self.until = time.monotonic() + 1.6
+
+    def poll(self):
+        if not self.open:
+            return
+        try:
+            while not self.events.empty():
+                self.until = 0
+                self.press(self.events.get_nowait())
+                if not self.open:
+                    return
+            if time.monotonic() >= self.until:
+                self.refresh()
+        except (ValueError, RuntimeError, OSError, ImportError) as exc:
+            self.notice(str(exc) or 'Action failed')
+
+    @property
+    def category(self):
+        return tuple(GROUPS)[self.group]
+
+    @property
+    def key(self):
+        return GROUPS[self.category][self.row]
+
+    def value(self, k):
+        b = self.b
+        i = b.control_slot
+        if k in live.CONTROLS:
+            return live.CONTROLS[k].format(live.read(b, k))
+        if k in ('pitch', 'fine', 'mode'):
+            return str(getattr(b.pads[i], k))
+        if k in GROUPS['Effects']:
+            return str(getattr(b.bus.fx, k))
+        if k in ('monitor', 'input'):
+            r = getattr(b, 'inputs', None)
+            if not r:
+                return 'Disabled'
+            if k == 'monitor':
+                return r.monitor_label
+            if self.edit:
+                return self.input_choice
+            return 'Offline' if r.error else r.mode
+        if k == 'volume':
+            return f'{self.gain.level}%'
+        if k == 'gate_ms':
+            return str(b.gate_ms or 'Off')
+        if k in GROUPS['Save']:
+            return '4 confirm' if self.edit else '4 select'
+        on = dict(keys=b.chromatic is not None, loop=b.looping[i], sync=b.sync,
+                  sequence=b.seq.running, click=b.seq.metronome)
+        return 'On' if on[k] else 'Off'
+
+    def refresh(self):
+        target = self.b.target
+        if target is not None and self.b.owner == 'lcd':
+            state = 'ARM' if self.b.armed else 'REC'
+            self.display = (f'{state} slot {target+1:02}', '5 Finish')
+            return
+        if not self.inside:
+            self.display = (f'{self.group+1}/{len(GROUPS)} {self.category}', '1< 2- 3+ 4Open')
+            return
+        k = self.key
+        label = live.CONTROLS[k].label if k in live.CONTROLS else LABELS.get(k, k.title())
+        with self.b.lock:
+            slot = self.b.control_slot + 1
+            value = self.value(k)
+        self.display = (f'{slot:02} {label}'[:16], (('-+ ' if self.edit else '> ') + value)[:16])
+
+    def press(self, pad):
+        b = self.b
+        if b.recording and b.owner == 'lcd' and pad not in (4, 6):
+            return
+        if pad == 0:
+            if self.edit:
+                self.edit = False
+            elif self.inside:
+                self.inside = False
+            else:
+                self.open = False
+                self.display = None
+                while not self.events.empty():
+                    self.events.get_nowait()
+            return
+        if pad in (1, 2):
+            d = 1 if pad == 2 else -1
+            if self.edit:
+                self.adjust(self.key, d)
+            elif self.inside:
+                self.row = (self.row+d) % len(GROUPS[self.category])
+            else:
+                self.group = (self.group+d) % len(GROUPS)
+            return
+        if pad == 3:
+            if not self.inside:
+                self.inside, self.row = True, 0
+            elif self.key == 'input':
+                r = getattr(b, 'inputs', None)
+                if not r:
+                    raise ValueError('Input disabled')
+                if self.edit:
+                    r.switch(self.input_choice)
+                else:
+                    self.input_choice = r.mode
+                self.edit = not self.edit
+            elif self.edit and self.key in GROUPS['Save']:
+                self.edit = False
+                self.save(self.key)
+            else:
+                self.edit = not self.edit
+            return
+        if pad == 7:
+            self.group = tuple(GROUPS).index('Save')
+            self.inside, self.row, self.edit = True, 0, False
+            return
+        with b.lock:
+            if pad == 4:
+                if b.recording:
+                    if b.owner != 'lcd':
+                        raise ValueError('Other recorder')
+                    b.release('lcd')
+                    self.notice('Take finished')
+                else:
+                    b.record(b.control_slot, 'lcd')
+                    if not b.recording:
+                        raise ValueError('Cannot record')
+            elif pad == 5:
+                b.preview(b.control_slot)
+            elif pad == 6:
+                if b.recording and b.owner != 'lcd':
+                    raise ValueError('Other recorder')
+                b.stop()
+                self.notice('Stopped')
+            elif pad in (8, 9):
+                if b.recording:
+                    raise ValueError('Finish recording')
+                self.adjust('slot', -1 if pad == 8 else 1)
+                self.notice(f'Slot {b.control_slot+1:02}')
+
+    def adjust(self, k, d):
+        b = self.b
+        if k == 'volume':
+            from audio_settings import adjust
+            self.gain.level = adjust('+' if d > 0 else '-')
+            return
+        if k in ('input', 'monitor'):
+            r = getattr(b, 'inputs', None)
+            if not r:
+                raise ValueError('Input disabled')
+            if k == 'input':
+                self.input_choice = r.modes[(r.modes.index(self.input_choice)+d) % len(r.modes)]
+            else:
+                index = 0 if not r.level else 1 if r.record_only else 2
+                mode = (index+d) % 3
+                r.set_monitor(r.last_level if mode else 0, mode == 1)
+            return
+        if k in GROUPS['Effects']:
+            fx = b.bus.fx
+            low, high, step = LIMITS.get(k, (0, 100, 5))
+            b.set_effects(replace(fx, **{k: max(low, min(high, getattr(fx,k)+d*step))}))
+            return
+        with b.lock:
+            i = b.control_slot
+            if k in live.CONTROLS:
+                spec = live.CONTROLS[k]
+                value = spec.step(live.read(b, k), d)
+                error = live.apply(b, k, value)
+                if error:
+                    raise ValueError(error)
+            elif k in ('mode', 'pitch', 'fine'):
+                from samples import edit
+                pad = b.pads[i]
+                if k == 'mode':
+                    modes = ('one-shot', 'gate', 'loop')
+                    value = modes[(modes.index(pad.mode)+d) % 3]
+                else:
+                    low, high, step = LIMITS[k]
+                    value = max(low, min(high, getattr(pad,k)+d*step))
+                edit(b, i, 'settings', {k:value})
+            elif k == 'gate_ms':
+                b.gate_ms = max(0, min(60000, b.gate_ms+d*100))
+            elif k == 'keys':
+                if (b.chromatic is not None) != (d > 0):
+                    self.notice(b.key_mode(d > 0))
+            elif k == 'loop' and b.looping[i] != (d > 0):
+                if not b.toggle_loop(i):
+                    raise ValueError('Loop unavailable')
+            elif k == 'sync' and not b.set_sync(d > 0):
+                raise ValueError('Stop loops first')
+            elif k == 'sequence' and b.seq.running != (d > 0):
+                b.seq.start() if d > 0 else b.seq.stop()
+            elif k == 'click':
+                b.seq.metronome = d > 0
+                b.seq.click_pos = None
+
+    def save(self, k):
+        b = self.b
+        if b.recording:
+            raise ValueError('Finish recording')
+        if k == 'save_bank':
+            import storage
+            path = getattr(b, 'project', None) or self.project
+            if b.readonly or not path:
+                raise ValueError('No writable bank')
+            storage.save(b, b.sample_rate, path)
+            self.notice('Bank saved')
+        else:
+            import preferences
+            old = preferences.read_all()
+            with b.lock:
+                values = dict(old, gain=b.input_gain, **{k:getattr(b,k) for k in GROUPS['Recording']})
+            preferences.save(values, old)
+            self.notice('Rec prefs saved')

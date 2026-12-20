@@ -28,15 +28,15 @@ class Delay:
         self.buffer = np.zeros((max(1, length), 2), dtype=np.float32)
         self.index = 0
 
-    def process(self, signal, feedback):
-        wet = np.empty_like(signal)
+    def process(self, signal, feedback, wet):
         offset = 0
         while offset < len(signal):
             count = min(len(signal)-offset, len(self.buffer)-self.index)
             output = wet[offset:offset+count]
             ring = self.buffer[self.index:self.index+count]
             output[:] = ring
-            ring[:] = signal[offset:offset+count] + feedback * output
+            ring *= feedback
+            ring += signal[offset:offset+count]
             self.index = (self.index + count) % len(self.buffer)
             offset += count
         return wet
@@ -62,15 +62,18 @@ class OnePole:
 
 
 class Bus:
-    def __init__(self, fx, rate):
+    def __init__(self, fx, rate, block=2048):
         self.fx = fx
         if fx.lowpass:
             self.lp = OnePole(fx.lowpass, rate)
         if fx.highpass:
             self.hp = OnePole(fx.highpass, rate)
+        if fx.delay or fx.reverb:
+            self.scratch = np.empty((block, 2), np.float32)
         if fx.delay:
             self.echo = Delay(round(rate * fx.delay_ms / 1000))
         if fx.reverb:
+            self.wet = np.empty_like(self.scratch)
             self.diffusers = [Delay(round(rate * t)) for t in (.0047, .0017)]
             self.room = [Delay(round(rate * t)) for t in (.0297, .0371, .0411, .0437)]
         self.gain = 1.
@@ -82,17 +85,9 @@ class Bus:
             signal -= self.hp.low(signal)
         if fx.lowpass:
             signal[:] = self.lp.low(signal)
-        if fx.delay:
-            signal += self.echo.process(signal, fx.feedback / 100) * (fx.delay / 100)
-        if fx.reverb:
-            wet = np.zeros_like(signal)
-            for i, line in enumerate(self.room):
-                reflected = line.process(signal, .74 - .03*i)
-                wet += reflected if i % 2 == 0 else reflected[:, ::-1]
-            # All-pass diffusion breaks up the individual comb reflections.
-            for diffuser in self.diffusers:
-                wet = .75 * diffuser.process(wet, .5) - .5 * wet
-            signal += wet * (fx.reverb / 400)
+        if fx.delay or fx.reverb:
+            for start in range(0, len(signal), len(self.scratch)):
+                self._spatial(signal[start:start+len(self.scratch)])
         if fx.compressor:
             peak = max(1., float(np.max(np.abs(signal))))
             threshold = 32767 * 10 ** (-fx.compressor * .24 / 20)
@@ -105,6 +100,27 @@ class Bus:
             peak = float(np.max(np.abs(signal)))
             if peak > ceiling:
                 signal *= ceiling / peak
+
+    def _spatial(self, signal):
+        fx = self.fx
+        work = self.scratch[:len(signal)]
+        if fx.delay:
+            self.echo.process(signal, fx.feedback / 100, work)
+            work *= fx.delay / 100
+            signal += work
+        if fx.reverb:
+            wet = self.wet[:len(signal)]
+            self.room[0].process(signal, .74, wet)
+            for i in range(1, 4):
+                self.room[i].process(signal, .74 - .03*i, work)
+                wet += work[:, ::-1] if i % 2 else work
+            for diffuser in self.diffusers:
+                diffuser.process(wet, .5, work)
+                work *= .75
+                wet *= -.5
+                wet += work
+            wet *= fx.reverb / 400
+            signal += wet
 
 
 class Envelope:

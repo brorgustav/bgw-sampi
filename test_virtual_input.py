@@ -21,6 +21,44 @@ class AppAudio(unittest.TestCase):
         self.b = Bank(128, 16)
         self.source = vi.VirtualInput(self.b, 48000, 16)
 
+    def test_phone_route_and_silence(self):
+        rows = [dict(index=5, sink=4, properties={'node.name': 'bluez_input.phone'}),
+                dict(index=6, sink=4, properties={'node.name': 'music'})]
+        self.source.module = '9'
+        self.source.sink_id = '7'
+        with patch.object(vi, 'pactl', return_value=json.dumps(rows)) as ctl:
+            self.source.route_bluetooth()
+            ctl.assert_called_with('move-sink-input', '5', vi.SINK)
+            rows[0]['sink'] = 7
+            ctl.return_value = json.dumps(rows)
+            self.source.close()
+            ctl.assert_any_call('set-sink-input-mute', '5', '1')
+            self.assertFalse(any(c.args == ('move-sink-input', '5', '4') for c in ctl.call_args_list))
+            self.assertNotIn('6', self.source.routes)
+
+    def test_phone_source_disconnect_and_reconnect(self):
+        phone = 'bluez_source.phone.a2dp_source'
+        mic = dict(name='bluez_input.headset')
+        sources = [mic, dict(name=phone)]
+        def ctl(*args):
+            if args[0] == '-f':
+                return json.dumps(sources if args[-1] == 'sources' else [])
+            if args[0] == 'list':
+                return f'9 module-loopback source={phone} sink=sampi_input'
+            return '9'
+        with patch.object(vi, 'pactl', side_effect=ctl) as calls:
+            self.source.route_bluetooth()
+            self.source.route_bluetooth()
+            self.assertEqual(self.source.loop, ('9', phone))
+            self.assertEqual(sum(c.args[0]=='load-module' for c in calls.call_args_list), 1)
+            sources.pop()
+            self.source.route_bluetooth()
+            calls.assert_called_with('unload-module', '9')
+            self.assertIsNone(self.source.loop)
+            sources.append(dict(name=phone))
+            self.source.route_bluetooth()
+            self.assertEqual(self.source.loop, ('9', phone))
+
     def test_select_stream_and_restore(self):
         rows = [
             dict(index=2, client=1, sink=4, properties={'application.process.id': str(os.getpid())}),
@@ -136,12 +174,24 @@ exec sleep 10
             with patch('sys.argv', argv):
                 sampler.main()
             sd.RawInputStream.assert_not_called()
+            with patch('sys.argv', argv + ['--bluetooth-audio']):
+                sampler.main()
+            self.assertTrue(factory.call_args.kwargs['bluetooth'])
             self.assertIs(ui.run.call_args.kwargs['virtual'], factory.return_value.__enter__.return_value)
             sd.RawInputStream.return_value.__enter__.return_value.latency = .01
             with patch('sys.argv', argv + ['--no-virtual-input']):
                 sampler.main()
             sd.RawInputStream.assert_called_once()
             self.assertIsNone(ui.run.call_args.kwargs['virtual'])
+
+            saved = dict(preferences.defaults(), mixed_input=True, virtual_input=True)
+            with patch('preferences.load', return_value=saved), patch('sys.argv', argv):
+                sampler.main()
+            self.assertEqual(sd.RawInputStream.call_count, 2)
+            self.assertIsNotNone(ui.run.call_args.kwargs['virtual'])
+            with patch('preferences.load', return_value=saved), patch('sys.argv', argv + ['--virtual-input']):
+                sampler.main()
+            self.assertEqual(sd.RawInputStream.call_count, 2)
 
     def test_open_app_menu(self):
         controls = Controls(self.b, MagicMock())

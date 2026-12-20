@@ -93,7 +93,7 @@ class MatrixTest(unittest.TestCase):
         for key in ('rgb_mode', 'rgb_brightness'):
             self.b.midi(SimpleNamespace(type='control_change', control=self.b.mapping[key], value=127))
         self.assertEqual((self.b.rgb_mode, self.b.rgb_brightness), (3,20))
-        self.ui.press('v')
+        self.ui.press(':')
         for _ in range(6):
             self.ui.press(curses.KEY_DOWN)
         self.ui.press(curses.KEY_LEFT)

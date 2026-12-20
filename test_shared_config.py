@@ -1,0 +1,167 @@
+import curses
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, MagicMock, patch
+
+import audio_settings
+from bank import Bank
+import config_schema as schema
+from input_router import Inputs
+import preferences
+import runtime_config
+import sampi_config
+import storage
+from terminal_ui import Controls
+
+
+class SharedMenu(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        mock = patch.object(audio_settings, 'ROOT', self.root)
+        mock.start()
+        self.addCleanup(mock.stop)
+        self.win = MagicMock()
+        self.win.getmaxyx.return_value = (10, 36)
+        self.b = Bank(48000, 256, 48000)
+        self.b.project = self.root/'sounds.zip'
+        self.c = Controls(self.b, SimpleNamespace(level=100))
+        self.runtime = runtime_config.Runtime(self.c, Mock())
+        self.b.inputs = Inputs(self.b, 256, 'Mic', Mock(), lambda bt: Mock(active=True))
+        self.b.inputs.mic = object()
+
+    def menu(self, *keys, running=True):
+        self.win.getch.side_effect = [ord(k) if isinstance(k,str) else k for k in keys]
+        with patch('curses.curs_set'):
+            return sampi_config.menu(self.win, running=running, runtime=self.runtime if running else None)
+
+    def test_same_root_and_reachable_fields(self):
+        self.assertEqual(self.c.press('v'), 'settings')
+        self.assertEqual(len(schema.MENU),9)
+        covered = set(schema.INPUT_KEYS) | {'midi_devices','extra_pads'}
+        for pages in schema.MENU.values():
+            for page in pages:
+                covered.update(page.keys)
+        self.assertFalse(set(preferences.FIELDS)-covered)
+        roots = []
+        for running in (True,False):
+            with patch('sampi_config.screen') as screen:
+                self.menu('q', running=running)
+                roots.append(screen.call_args.args[2])
+        self.assertEqual(roots[0], roots[1])
+
+    def test_input_mode_round_trip(self):
+        values = preferences.defaults()
+        for mode in schema.MODES:
+            schema.set_value(values, 'input_mode', mode)
+            self.assertEqual(schema.input_mode(values),mode)
+            self.assertEqual(schema.visible('input',values), mode in ('Microphone','Mixed'))
+            self.assertEqual(values['play_only'], mode == 'Disabled')
+            self.assertEqual(values['virtual_input'],mode in ('Application','Bluetooth + apps','Mixed'))
+        values.update(rgb=False, performance='auto')
+        self.assertFalse(schema.visible('rgb_rotation',values))
+        self.assertFalse(schema.visible('block',values))
+
+    def test_live_input_and_monitor(self):
+        self.menu('1','1',curses.KEY_RIGHT,curses.KEY_RIGHT,curses.KEY_END,curses.KEY_RIGHT,'s')
+        self.assertEqual(self.b.inputs.mode, 'Bluetooth')
+        self.assertEqual(self.b.inputs.level,25)
+        self.assertTrue(preferences.read_all()['bluetooth_audio'])
+        self.assertNotIn('monitoring', json.loads((self.root/'defaults.json').read_text()))
+        self.menu('1','1','d','s')
+        self.assertEqual(self.b.inputs.mode, 'Mic')
+        self.assertFalse(preferences.read_all()['virtual_input'])
+
+    def test_no_runtime_leaks_or_lost_keys(self):
+        audio_settings.save('defaults.json', '{"future_option":{"a":1}}')
+        self.b.input_gain = 154
+        self.menu('2','1',curses.KEY_DOWN,curses.KEY_DOWN,10,'s')
+        self.assertTrue(self.b.normalize)
+        self.assertEqual(self.b.input_gain,154)
+        self.assertEqual(preferences.read_all()['gain'],100)
+        self.assertEqual(json.loads((self.root/'defaults.json').read_text())['future_option'],{'a':1})
+        self.assertFalse(self.b.project.exists())
+
+    def test_revert_and_cancel(self):
+        self.menu('2','1',curses.KEY_RIGHT,'r','q')
+        self.menu('1','2',curses.KEY_DOWN,curses.KEY_RIGHT,'s',27,'q',curses.KEY_END,10)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_dirty_restart_confirm_and_preserve_project(self):
+        self.b.version = 2
+        self.b.audio[0,0] = 1234
+        self.b.lengths[0] = 1
+        request = self.menu('1','3',curses.KEY_END,curses.KEY_RIGHT,'s',curses.KEY_DOWN,10)
+        self.assertIsInstance(request,runtime_config.Restart)
+        self.assertEqual(preferences.read_all()['block'],257)
+        restored = Bank(48000,257,48000)
+        storage.load(restored,48000,self.b.project)
+        self.assertEqual(restored.audio[0,0],1234)
+        args = runtime_config.launch_args(['--tui','--block=128','--midi','all','--project','old.zip'],request)
+        self.assertEqual(args,['--tui','--midi','all','--project',str(self.b.project)])
+
+    def test_reject_incompatible_bank_or_active_recording(self):
+        storage.save(self.b,48000,self.b.project)
+        v = dict(preferences.defaults(), rate=44100)
+        with self.assertRaisesRegex(ValueError, 'original rate'):
+            self.runtime.prepare(['rate'], v, lambda dirty: True)
+        self.b.record(0)
+        with self.assertRaisesRegex(ValueError, 'Finish'):
+            self.runtime.prepare(['block'], v, lambda dirty: True)
+
+    def test_restart_preserves_no_defaults_and_midi_override(self):
+        request = runtime_config.Restart(frozenset({'reconnect','voices'}), None)
+        with patch('sys.argv',['sampler.py','--no-defaults','--midi','all','--voices=8']), patch('os.execv') as launch:
+            runtime_config.relaunch(request)
+        self.assertEqual(launch.call_args.args[1][2:],
+                         ['--no-defaults','--midi','all','--resume-settings=reconnect,voices'])
+
+    def test_relaunch_arguments(self):
+        request = runtime_config.Restart(frozenset({'virtual_input','bluetooth_audio'}), None)
+        with patch('sys.argv',['sampler.py','--tui','--input','2','--no-virtual-input','--output=HDMI']), \
+                patch('os.execv') as launch:
+            runtime_config.relaunch(request)
+        self.assertEqual(launch.call_args.args[1][2:], ['--tui','--output=HDMI'])
+
+    def test_tui_returns_restart_after_closing_audio(self):
+        import sampler
+        sd = MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value.latency = .01
+        sd.RawInputStream.return_value.__enter__.return_value.latency = .01
+        self.win.getmaxyx.return_value = (24,80)
+        self.win.getch.side_effect = [ord('v'),ord('1'),ord('3'),curses.KEY_END,
+                                      curses.KEY_RIGHT,ord('s'),curses.KEY_DOWN,10]
+        with patch.dict('sys.modules',sounddevice=sd), patch('sys.argv',['sampler.py','--tui','--no-midi']), \
+                patch('pathlib.Path.home',return_value=self.root), patch('curses.curs_set'), \
+                patch('curses.wrapper',side_effect=lambda f:f(self.win)):
+            request = sampler.main()
+        self.assertIsInstance(request,runtime_config.Restart)
+        sd.RawInputStream.return_value.__exit__.assert_called_once()
+        sd.RawOutputStream.return_value.__exit__.assert_called_once()
+
+    def test_no_restart_for_midi_mapping(self):
+        self.menu('3','2',curses.KEY_LEFT,'s')
+        self.assertEqual(self.b.mapping['play'],47)
+        self.assertEqual(preferences.read_all()['midi_play'],47)
+
+    def test_explicit_repair_keeps_original(self):
+        audio_settings.save('defaults.json', '{malformed')
+        preferences.save(preferences.defaults(), {})
+        backup, = self.root.glob('backup-*')
+        self.assertEqual((backup/'defaults.json').read_text().strip(), '{malformed')
+        self.assertEqual(preferences.read_all(),preferences.defaults())
+
+    def test_failure_to_switch_input_keeps_mode(self):
+        self.b.inputs.open_apps = Mock(side_effect=RuntimeError('audio unavailable'))
+        self.menu('1','1',curses.KEY_RIGHT,'s','q',curses.KEY_END,10)
+        self.assertEqual(self.b.inputs.mode, 'Mic')
+        self.assertFalse(preferences.read_all()['virtual_input'])
+
+    def test_relaunch_respects_unrelated_overrides(self):
+        request = runtime_config.Restart(frozenset({'voices'}),None)
+        args = runtime_config.launch_args(['--tui','--block','512','--voices','16','--no-midi'],request)
+        self.assertEqual(args,['--tui','--block','512','--no-midi'])

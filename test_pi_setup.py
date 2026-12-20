@@ -109,3 +109,15 @@ class Installer(unittest.TestCase):
         self.launch('--numpad', first, '--exclusive-numpad')
         self.launch('--numpad', second)
         self.assertFalse(preferences.read_all()['exclusive_numpad'])
+
+    def test_receiver_is_explicit(self):
+        self.launch('--bluetooth-audio', '--drivers', 'selected')
+        apt = next(cmd for cmd in self.commands() if 'apt-get' in cmd and 'install' in cmd)
+        for package in ('--no-remove','--no-install-recommends','bluez','pipewire','pipewire-pulse',
+                        'wireplumber','libspa-0.2-bluetooth','pulseaudio-utils'):
+            self.assertIn(package, apt)
+        self.assertNotIn('pipewire-alsa', apt)
+        self.assertTrue(any('bluetooth_audio.py' in cmd and 'setup' in cmd for cmd in self.commands()))
+        self.run.reset_mock()
+        self.launch('--non-interactive')
+        self.assertFalse(any('bluetooth_audio.py' in cmd for cmd in self.commands()))

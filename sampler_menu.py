@@ -153,8 +153,44 @@ def trim(win, bank, i):
             samples.edit(bank, i, 'trim', (start, end))
 
 
+def pick_sample(win, bank):
+    files = samples.library_files(bank)
+    if not files:
+        raise ValueError(f'No WAV files in {samples.library_path(bank)}')
+    labels = [p.name for p in files]
+    index = 0
+    while True:
+        screen(win, 'Load sample', labels, index, str(samples.library_path(bank)),
+               footer='Arrows select  Enter load  Esc cancel')
+        code = win.getch()
+        if code in CANCEL:
+            return None
+        if code in ENTER:
+            return files[index]
+        if code in NAV:
+            index = navigate(win, code, index, len(files))
+
+
 def sample_action(win, bank, i, key):
     pad = bank.pads[i]
+    if key == 'clipboard':
+        samples.copy_slot(bank, i)
+        return f'Copied slot {i+1}. Select a destination and use E then V.'
+    if key == 'save_sample':
+        name = prompt(win, 'Save WAV as', pad.name or f'Slot {i+1:02}')
+        if name is not None:
+            return 'Saved ' + str(samples.save_sample(bank, i, name))
+        return
+    if key in ('paste', 'paste_audio', 'load_sample'):
+        if key != 'load_sample' and bank.clipboard is None:
+            raise ValueError('Copy a slot first')
+        path = pick_sample(win, bank) if key == 'load_sample' else None
+        if key == 'load_sample' and path is None:
+            return
+        if bank.lengths[i] and prompt(win, f'Replace slot {i+1}? Type yes') != 'yes':
+            return 'Cancelled'
+        samples.edit(bank, i, 'import' if path else key, path)
+        return f'Updated slot {i+1}. U on grid undoes. K saves bank.'
     if key == 'trim':
         trim(win, bank, i)
     elif key in ('copy', 'move'):
@@ -186,16 +222,19 @@ def sample_action(win, bank, i, key):
         samples.edit(bank, i, 'settings', {key: value})
 
 
-SAMPLE = dict(name='Name', mode='Mode', velocity='MIDI velocity',
+SAMPLE = dict(clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
+              save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
+              pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
               attack='Attack ms (0–5000)',
               release='Release ms (0–5000)', pan='Pan (-100 L to 100 R)', trim='Trim start / end',
-              copy='Copy to slot', move='Move to slot', **{'import': 'Import WAV', 'export': 'Export WAV'})
+              copy='Copy directly to empty slot', move='Move to empty slot', **{'import': 'Import WAV by path', 'export': 'Export WAV by path'})
 TABS = {
     'Playback': ('name', 'mode', 'velocity', 'pan'),
     'Envelope': ('attack', 'release'),
-    'Pitch': ('transpose', 'cents'),
+    'Pitch': ('pitch', 'fine', 'transpose', 'cents'),
     'Tools': ('trim','copy','move','import','export'),
+    'Library': ('clipboard','paste','paste_audio','save_sample','load_sample'),
 }
 MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (10–2000)',
               feedback='Feedback % (0–90)', highpass='High-pass Hz (0–20000)',
@@ -219,12 +258,20 @@ def edit_menu(win, controls, master=False):
             if isinstance(value, bool):
                 value = 'on' if value else 'off'
             rows.append(columns(win, label, str(value)))
-        title = 'Master FX | 0 = off' if master else f'Pad {i+1} / {title_tab}  {tab+1}/4  {bank.lengths[i]/bank.sample_rate:.3f}s'
+        title = 'Master FX | 0 = off' if master else f'Pad {i+1} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
         hint = 'Press K on the sampler grid to save edits.'
         if bank.readonly:
             hint = 'Read-only bank. Changes are temporary.'
+        if title_tab == 'Library' and not master:
+            hint = str(samples.library_path(bank))
         key = list(fields)[index]
         detail = {
+            'paste_audio': 'Use copied trim. Keep destination settings and reset ranges.',
+            'paste': 'Includes audio and slot settings. U on grid undoes.',
+            'save_sample': 'Saves trimmed audio only. K saves settings in the bank.',
+            'load_sample': 'Loads WAV audio into this slot. U on grid undoes.',
+            'pitch': 'All triggers. +12 doubles playback speed. P previews.',
+            'fine': 'Fine tune this slot. 100 cents = one semitone.',
             'transpose': 'Key Mode notes only. 12 semitones = one octave.',
             'cents': 'Fine tune Key Mode. 100 cents = one semitone.',
             'mode': 'Enter cycles One Shot (play through), Gate (hold) and Loop (toggle).',
@@ -235,9 +282,27 @@ def edit_menu(win, controls, master=False):
         }.get(key, '')
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
-            footer = 'Tab next  Z waveform  Esc back  Enter edit  P play  S stop'
+            footer = 'Tab next  H help  L library  C copy  V paste  Enter edit  Esc back'
         screen(win, title, rows, index, message or detail or hint, footer=footer)
         code = win.getch()
+        if code in (ord('h'), ord('H'), ord('?')):
+            screen(win, 'Sample editor help' if not master else 'Effects help',
+                   ['Tab / arrows change tab', 'Enter edits the selected item',
+                    'C copy, V paste, L library', 'P preview, S stop',
+                    'Esc returns. K on the grid saves the bank.'],
+                   footer='Any key returns')
+            win.getch()
+            continue
+        if not master and code in (ord('l'), ord('L')):
+            tab, index, message = list(TABS).index('Library'), 0, ''
+            continue
+        if not master and code in (ord('c'), ord('C'), ord('v'), ord('V')):
+            try:
+                action = 'clipboard' if chr(code).lower() == 'c' else 'paste'
+                message = sample_action(win, bank, i, action) or ''
+            except ERRORS as error:
+                message = str(error)
+            continue
         if not master and code in (9, curses.KEY_BTAB, curses.KEY_LEFT, curses.KEY_RIGHT):
             tab = (tab + (1 if code in (9, curses.KEY_RIGHT) else -1)) % len(TABS)
             index, message = 0, ''
@@ -273,7 +338,8 @@ def edit_menu(win, controls, master=False):
                     if value is not None:
                         bank.set_effects(replace(settings, **{key: int(value)}))
             else:
-                sample_action(win, bank, i, key)
+                message = sample_action(win, bank, i, key) or ''
+                continue
             message = ''
         except ERRORS as error:
             message = str(error) or 'Invalid file'
@@ -287,7 +353,7 @@ def banks(win, controls, rate):
     while True:
         rows = ['+ New empty bank'] + [path.name for path in choices]
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
-        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or hint)
+        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('U import USB bank   ' + hint))
         code = win.getch()
         if code in CANCEL:
             return
@@ -314,6 +380,34 @@ def banks(win, controls, rate):
                 message = 'Moved to trash: ' + path.name
             except ERRORS as error:
                 message = str(error) or 'Cannot delete bank'
+            continue
+        if code in (ord('u'), ord('U')):
+            import usb_bank
+            try:
+                drives = usb_bank.volumes()
+                if not drives:
+                    raise ValueError('Mount a USB drive with 01.wav to 16.wav first')
+                drive = 0
+                if len(drives) > 1:
+                    from sampi_config import choose
+                    drive = choose(win, 'USB drive', list(map(str, drives)))
+                    if drive is None:
+                        continue
+                name = prompt(win, 'Import 16 WAVs as', 'USB', 'Enter saves and opens a new bank')
+                if not name:
+                    continue
+                if '/' in name or name.startswith('.'):
+                    raise ValueError('Use a filename without folders')
+                path = folder / (name if name.endswith('.zip') else name + '.zip')
+                screen(win, 'Importing USB bank', [path.name], 0, 'Keep the drive connected')
+                usb_bank.import_bank(bank, rate, drives[drive], path)
+                controls.saved, controls.selected = bank.version, 0
+                controls.say('Imported ' + path.name)
+                return
+            except ERRORS as error:
+                message = str(error) or 'Invalid USB bank'
+                choices = sorted(folder.glob('*.zip'))
+                index = min(index, len(choices))
             continue
         if code in ENTER:
             try:

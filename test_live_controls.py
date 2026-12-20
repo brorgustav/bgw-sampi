@@ -15,7 +15,7 @@ class LiveControls(unittest.TestCase):
     def setUp(self):
         self.b = Bank(4000, 64, 1000)
         self.ui = Controls(self.b, SimpleNamespace(level=50))
-        self.ui.press('V')
+        self.ui.press(':')
 
     def cc(self, number, value, source='USB'):
         self.b.midi(SimpleNamespace(type='control_change', control=number, value=value), source)

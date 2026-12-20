@@ -75,6 +75,32 @@ class Shortcuts(unittest.TestCase):
         self.keys('vw?')
         self.assertTrue(self.c.context_help)
 
+    def help_text(self, size=(20, 60)):
+        win = MagicMock()
+        win.getmaxyx.return_value = size
+        draw(win, self.c, 48000, (0,0), '', False)
+        return ' '.join(call.args[2] for call in win.addnstr.call_args_list)
+
+    def test_help_in_calculator_mode(self):
+        self.keys('jh')
+        self.assertIn('All settings', self.help_text())
+        self.c.press(curses.KEY_LEFT)
+        self.assertIn('Calculator (active)', self.help_text())
+        self.keys('\th')
+        self.assertEqual(self.c.mode, '')
+        self.assertTrue(self.c.calculator)
+
+    def test_help_small_screen(self):
+        self.keys('h')
+        self.assertIn('Settings', self.help_text((8, 32)))
+        self.c.press(curses.KEY_DOWN)
+        self.assertNotIn('All settings', self.help_text((8, 32)))
+        self.c.press(curses.KEY_RIGHT)
+        self.assertIn('Play and record', self.help_text((8, 32)))
+        self.assertEqual(self.c.selected, 0)
+        self.keys('\x1b')
+        self.assertEqual(self.c.mode, '')
+
     def test_large_grid(self):
         self.keys('9')
         win = MagicMock()

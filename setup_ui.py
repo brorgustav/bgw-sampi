@@ -12,7 +12,7 @@ import preferences
 from sampler_menu import screen, prompt, CANCEL
 
 AUDIO = ('audio','input','output','rate','block','in_channels','out_channels',
-         'virtual_input','performance','play_only')
+         'virtual_input','mixed_input','bluetooth_audio','performance','play_only')
 LAST = 'tested-audio.json'
 
 
@@ -134,7 +134,7 @@ def probe(win, values, choose, sd):
     if not test_streams(win, sd, mic, speaker, fmt, block):
         return 'Cancelled. Settings unchanged.'
     candidate = dict(values, **fmt, input=devices[mic]['name'], output=devices[speaker]['name'],
-                     block=block, performance='custom', virtual_input=False, play_only=False)
+                     block=block, performance='custom', virtual_input=False, mixed_input=False, bluetooth_audio=False, play_only=False)
     preferences.validate(candidate)
     audio_settings.save(LAST, json.dumps({k:candidate[k] for k in AUDIO}))
     values.update(candidate)
@@ -154,6 +154,9 @@ def guided(win, values, choose):
                 return wizard(win, values, choose)
             if action == 1:
                 data = json.loads(audio_settings.read(LAST,'{}'))
+                if isinstance(data, dict):
+                    data.setdefault('bluetooth_audio', False)
+                    data.setdefault('mixed_input', False)
                 if not isinstance(data, dict) or set(data) != set(AUDIO):
                     return 'No previous audio test. Run the wizard first.'
                 preferences.validate({**values, **data})
@@ -197,7 +200,10 @@ def profiles(win, values, choose):
     # Profiles exported before grid shortcuts retain their existing key behavior.
     shortcuts = preferences.SECTIONS['Grid shortcuts']
     if isinstance(data, dict):
+        data.setdefault('sample_dir', '')
+        data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
         data.setdefault('button_matrix', False)
+        data.setdefault('mixed_input', False)
     if isinstance(data, dict) and set(data) == set(preferences.FIELDS) - set(shortcuts):
         data.update({key: field.default for key, field in shortcuts.items()})
     if not isinstance(data, dict) or set(data) != set(preferences.FIELDS):

@@ -26,6 +26,26 @@ class Controllers(unittest.TestCase):
         self.hub = controllers.Hub(self.controls, USB, False, [self.extra])
         self.usb, self.bt = [item[0] for item in self.hub.queue]
 
+    def test_shared_instrument_independent_key_releases(self):
+        from dataclasses import replace
+        b = self.bank
+        b.pads[3] = replace(b.pads[3], mode='gate')
+        self.controls.select(3)
+        self.controls.press('/')
+        usb, bt = list(self.hub.queue)
+        def send(device, key):
+            self.hub.dispatch((key, device[1], device[2]))
+        send(usb, '0')
+        send(bt, '2')
+        send(usb, '2')
+        self.assertEqual(len(b.voices), 2)
+        send(usb, calculator.KeyUp('2'))
+        self.assertEqual(list(b.voices), [(bt[2], '2')])
+        self.assertEqual(b.voices[bt[2], '2'][:3], (3, 0., 2**(13/12)))
+        send(bt, calculator.KeyUp('2'))
+        self.assertFalse(b.voices)
+        self.assertEqual(b.control_slot, 3)
+
     def test_gate_keyup_and_one_shot(self):
         from dataclasses import replace
         import numpy as np

@@ -38,33 +38,69 @@ class App:
     pid: str
     name: str
     output: str
+    bluetooth: bool = False
+    serial: str = ''
+    muted: bool = False
 
 
-def applications():
+def a2dp(props):
+    profile = props.get('api.bluez5.profile')
+    if profile:
+        return profile in ('a2dp-source', 'a2dp_source')
+    return props.get('factory.name') == 'api.bluez5.a2dp.source'
+
+
+def bluetooth_sources():
+    sources = {}
+    for row in json.loads(pactl('-f', 'json', 'list', 'sources')):
+        props = row.get('properties') or {}
+        name = row.get('name', '')
+        if (name.startswith(('bluez_source.', 'bluez_input.')) and not name.endswith('.monitor')
+                and (a2dp(props) or 'a2dp_source' in name or 'a2dp-source' in name)):
+            sources[name] = props.get('object.serial', row.get('index'))
+    return sources
+
+
+def applications(bluetooth_only=False):
     rows = json.loads(pactl('-f', 'json', 'list', 'sink-inputs'))
     results = []
     for row in rows:
         props = row.get('properties') or {}
+        bt = a2dp(props) or (not props.get('api.bluez5.profile') and
+                             str(props.get('node.name', '')).startswith(('bluez_input.', 'bluez_source.')))
+        if bluetooth_only and not bt:
+            continue
         pid = str(props.get('application.process.id', ''))
         name = str(props.get('application.name') or props.get('application.process.binary')
                    or 'Audio stream')
         if pid == str(os.getpid()) or name.casefold().startswith('sampi'):
             continue
         name = ''.join(c for c in name if c.isprintable())
-        results.append(App(str(row['index']), str(row.get('client', '')), pid, name, str(row['sink'])))
+        results.append(App(str(row['index']), str(row.get('client', '')), pid, name, str(row['sink']),
+                           bt, str(props.get('object.serial', '')), bool(row.get('mute'))))
     return results
 
 
 class VirtualInput:
     virtual_name = 'Sampi Input (app audio)'
 
-    def __init__(self, bank, rate, block):
+    def __init__(self, bank, rate, block, bluetooth=False):
         self.bank, self.rate, self.block = bank, rate, block
         self.module = self.process = self.thread = None
         self.sink_id = None
         self.routes = {}
         self.error = ''
         self.closing = False
+        self.bluetooth = bluetooth
+        self.bt_stop = threading.Event()
+        self.bt_wake = threading.Event()
+        self.bt_muted = set()
+        self.source_serial = None
+        self.legacy = False
+        self.bt_thread = self.loop = None
+        self.bt_status = 'Waiting for Bluetooth playback' if bluetooth else ''
+        if bluetooth:
+            self.virtual_name = 'Sampi Input (Bluetooth + apps)'
 
     def __enter__(self):
         if not shutil.which('parec'):
@@ -91,10 +127,100 @@ class VirtualInput:
                 stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.thread = threading.Thread(target=self.read, name='Sampi input', daemon=True)
             self.thread.start()
+            if self.bluetooth:
+                self.bt_thread = threading.Thread(target=self.watch_bluetooth, daemon=True)
+                self.bt_thread.start()
             return self
         except BaseException:
             self.close()
             raise
+
+    def loop_present(self):
+        module, source = self.loop
+        for line in pactl('list', 'short', 'modules').splitlines():
+            parts = line.split()
+            if (parts[:2] == [module, 'module-loopback'] and
+                    f'source={source}' in parts and f'sink={SINK}' in parts):
+                return True
+        return False
+
+    def drop_loop(self):
+        if self.loop:
+            if self.loop_present():
+                pactl('unload-module', self.loop[0])
+            self.loop = None
+
+    def silence_legacy(self):
+        # A legacy playback stream may migrate to HDMI when the null sink
+        # disappears. Mute only phone streams currently on our sink.
+        if self.legacy:
+            for app in applications(bluetooth_only=True):
+                if app.output == self.sink_id and not app.muted:
+                    pactl('set-sink-input-mute', app.index, '1')
+                    if app.serial:
+                        self.bt_muted.add((app.index, app.serial))
+
+    def route_bluetooth(self):
+        streams = applications(bluetooth_only=True)
+        if streams:
+            self.legacy = True
+            self.drop_loop()
+            for app in streams:
+                if app.output != self.sink_id:
+                    self.move(app)
+                identity = app.index, app.serial
+                if identity in self.bt_muted:
+                    current = applications(bluetooth_only=True)
+                    if any((a.index, a.serial, a.output) == (*identity, self.sink_id) for a in current):
+                        pactl('set-sink-input-mute', app.index, '0')
+                        self.bt_muted.discard(identity)
+            return 'Legacy Bluetooth playback. Check sampi-a2dp status'
+        sources = bluetooth_sources()
+        source = next(iter(sources), None)
+        if self.loop and (self.loop[1] != source or self.source_serial != sources.get(source)):
+            self.drop_loop()
+        if not source:
+            return 'Waiting for Bluetooth playback'
+        if self.loop and not self.loop_present():
+            self.loop = None
+        if not self.loop:
+            module = pactl('load-module', 'module-loopback', f'source={source}',
+                           f'sink={SINK}', 'latency_msec=40', 'source_dont_move=true',
+                           'sink_dont_move=true', 'sink_input_properties=node.dont-fallback=true',
+                           'source_output_properties=node.dont-fallback=true')
+            if not module.isdecimal():
+                raise RuntimeError('Invalid Bluetooth loopback ID')
+            self.loop = module, source
+            self.source_serial = sources[source]
+        return 'Bluetooth routed'
+
+    def set_bluetooth(self, enabled):
+        if enabled == self.bluetooth:
+            return
+        self.bluetooth = enabled
+        self.bt_status = 'Waiting for Bluetooth playback' if enabled else ''
+        if self.bt_thread is None:
+            self.bt_thread = threading.Thread(target=self.watch_bluetooth, daemon=True)
+            self.bt_thread.start()
+        self.bt_wake.set()
+
+    def watch_bluetooth(self):
+        while not self.bt_stop.is_set():
+            self.bt_wake.clear()
+            try:
+                if self.bluetooth:
+                    self.bt_status = self.route_bluetooth()
+                else:
+                    self.drop_loop()
+                    self.silence_legacy()
+                    self.bt_status = ''
+                    # Once cleanup succeeds, sleep until enabled or closed.
+                    if not self.bt_stop.is_set():
+                        self.bt_wake.wait()
+                    continue
+            except (RuntimeError, ValueError, OSError) as exc:
+                self.bt_status = f'Bluetooth retrying – {exc}'
+            self.bt_wake.wait(2)
 
     def read(self):
         try:
@@ -119,6 +245,10 @@ class VirtualInput:
     def move(self, app):
         if app not in applications():
             raise RuntimeError('Stream changed. Refresh the list.')
+        if app.bluetooth:
+            if app.output != self.sink_id:
+                pactl('move-sink-input', app.index, SINK)
+            return
         if app.output == self.sink_id:
             original = self.routes.get(app.index)
             target = original.output if original else '@DEFAULT_SINK@'
@@ -132,6 +262,14 @@ class VirtualInput:
 
     def close(self):
         self.closing = True
+        self.bt_stop.set()
+        self.bt_wake.set()
+        if self.bt_thread and self.bt_thread.ident is not None:
+            self.bt_thread.join()
+        try:
+            self.drop_loop()
+        except RuntimeError as exc:
+            print(exc, file=sys.stderr)
         if self.process is not None:
             if self.process.poll() is None:
                 self.process.terminate()
@@ -146,10 +284,18 @@ class VirtualInput:
         if self.module is None:
             return
         try:
+            self.silence_legacy()
+        except (ValueError, RuntimeError) as exc:
+            print(f'Could not silence Bluetooth. Keeping Sampi-Input until manual cleanup. {exc}', file=sys.stderr)
+            return
+        if self.loop:
+            print('Bluetooth loopback still present. Keeping Sampi-Input until manual cleanup.', file=sys.stderr)
+            return
+        try:
             if self.routes:
                 for app in applications():
                     original = self.routes.get(app.index)
-                    if original and app.output == self.sink_id and (
+                    if original and not app.bluetooth and original.serial == app.serial and app.output == self.sink_id and (
                             app.pid, app.client, app.name) == (original.pid, original.client, original.name):
                         try:
                             pactl('move-sink-input', app.index, original.output)
@@ -180,13 +326,13 @@ def choose(win, source):
     refresh = True
     while True:
         if refresh:
-            apps = applications()
+            apps = [app for app in applications() if not app.bluetooth]
             index = max(0, min(index, len(apps)-1))
             refresh = False
         rows = [f'{"[IN]" if a.output == source.sink_id else "[  ]"} {a.index} {a.name}' for a in apps]
         screen(win, 'Sampi Input | Enter routes or returns an app',
                rows or ['Play audio in another app, then press R.'], index,
-               message or 'R refresh | Routed apps leave their speakers')
+               message or source.bt_status or 'R refresh | Routed apps leave their speakers')
         code = win.getch()
         if code in CANCEL:
             return

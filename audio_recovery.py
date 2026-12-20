@@ -45,6 +45,10 @@ class AudioStreams:
                 start = self.heartbeat[side] = time.monotonic()
                 try:
                     return callback(data, frames, timing, status)
+                except Exception as exc:
+                    stats.exceptions += 1
+                    stats.last_error = type(exc).__name__
+                    raise
                 finally:
                     stats.timed(time.monotonic()-start, frames, self.monitor.rate)
 

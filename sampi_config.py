@@ -7,7 +7,8 @@ import subprocess
 import sys
 
 import audio_settings
-import hardware
+import config_schema as schema
+from copy import deepcopy
 import calculator
 import preferences as prefs
 from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns
@@ -15,8 +16,12 @@ from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns
 
 ROOT = Path(__file__).resolve().parent
 TOOLS = {
+    'Run benchmark': ('performance.py',),
+    'Reverb benchmark': ('performance.py', '--reverb-test'),
+    'System diagnostics': ('doctor.py',),
     'Open sampler for pad settings, FX and MIDI Learn': ('sampler.py', '--tui'),
     'List audio and MIDI devices': ('sampler.py', '--list'),
+    'Bluetooth audio receiver': ('bluetooth_audio.py',),
     'Bluetooth status': ('ble_midi.py', 'status'),
     'Scan and connect Bluetooth MIDI': ('ble_midi.py', 'scan'),
     'Stop nanoKEY bridge': ('ble_midi.py', 'stop-bridge'),
@@ -30,6 +35,9 @@ TOOLS = {
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
+    'input_mode': 'Bluetooth uses Sampi-Input and can mix app audio. Disabled is playback only.',
+    'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
+
     'nav_enabled': 'Isolated Pi pads only. Hold 0 for menus. Tap to turn pages.',
     'nav_hold': 'Use a non-playing key. Hold and press Enter for panic.',
     'nav_double': 'Double tap opens menus. Single tap waits 280 ms.',
@@ -46,6 +54,7 @@ HINTS = {
     'keypad_device': 'Choose the dedicated Pi USB or Bluetooth pad. Blank uses terminal keys.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'Saved devices below override automatic routing.',
+    'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
     'input': 'Enter selects hardware. D clears the override.',
     'output': 'Enter selects hardware. D clears the override.',
@@ -62,64 +71,33 @@ HINTS = {
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
-    'rgb': 'Install RGB under System & startup / Tests first. Uses GPIO 12.',
+    'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
+    'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
+    'raw': 'Keep the recording without automatic trimming or fades.',
+    'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',
     'play_only': 'Requires a saved bank. Microphone stays closed.',
     'autosave': 'Saves completed edits automatically. Off by default.',
 }
 
 
-TITLES = {
-    'Controllers and Bluetooth': 'MIDI inputs & Bluetooth',
-    'Controllers': 'Controller manager',
-    'Calculator controls': 'Numpad layout & keys',
-    'Pi hardware': 'Displays & GPIO',
-}
-GUIDE = {
-    'Numpad navigation': 'Hold 0 on an isolated Pi pad for menus. Configure its navigation layer.',
-    'Interface': 'Change colors, pad labels, opening screen and grid layout.',
-    'Sound and devices': 'Choose a mic, speakers, app audio, volume and buffer size.',
-    'Recording and playback': 'Set gain, trim, trigger, bank location and autosave.',
-    'Controllers and Bluetooth': 'Select USB or BLE MIDI inputs and reconnect options.',
-    'MIDI assignments': 'Map notes and CC numbers. Use M on the grid for MIDI Learn.',
-    'Calculator controls': 'Enable calculator mode, choose a primary pad and map its keys.',
-    'Controllers': 'Manage MIDI profiles, test input, pair, isolate and map numpads.',
-    'Connect Bluetooth numpad': 'Pair a keypad, test a key and choose whether to isolate it.',
-    'Pi hardware': 'Set up the RGB matrix, LCD and physical buttons.',
-    'Performance': 'Balance CPU use, Key Mode voices and display refresh rates.',
-    'Tools and startup': 'Choose boot mode, test hardware or connect Bluetooth MIDI.',
-    'Review changes': 'Compare saved values with pending edits. Esc returns without saving.',
-    'Save changes': 'Save all edits. Restart Sampi to apply launch settings.',
-    'Reset settings to defaults': 'Restore preferences after confirmation. Banks stay intact.',
-    'Exit': 'Return to the terminal.',
-}
+def next_key(win):
+    # The TUI polls controllers on a short timeout. Keep polling without
+    # rebuilding the whole settings screen on every idle tick.
+    while True:
+        key = win.getch()
+        if key != -1:
+            return key
 
 
-GROUPS = {
-    'Controllers': ['Controllers', 'Calculator controls', 'Numpad navigation',
-                    'Connect Bluetooth numpad', 'Controllers and Bluetooth', 'MIDI assignments', 'Grid shortcuts'],
-    'Pi hardware': ['Pi hardware', 'Interface', 'Performance'],
-    'Tools and startup': ['Startup mode', 'Tools and startup', 'Restart headless Sampi',
-                          'Configuration profiles'],
-}
-TITLES.update({'Controllers': 'Controllers & MIDI', 'Pi hardware': 'Hardware & interface',
-               'Tools and startup': 'System & startup'})
-SUBTITLES = {**TITLES, 'Controllers':'Controller manager', 'Pi hardware':'Displays & GPIO',
-             'Tools and startup':'Tests, Bluetooth & maintenance'}
-GUIDE.update({
-    'Audio setup': 'Select devices, test sound or restore a tested audio setup.',
-    'Controllers': 'Connect numpads, configure menu controls and set up MIDI.',
-    'Pi hardware': 'Configure displays, buttons, interface and performance.',
-    'Tools and startup': 'Set startup, test hardware, restart or transfer settings.',
-})
-
-
-def group_for(action):
-    return next((name for name, items in GROUPS.items() if action in items), action)
+def help_page(win, title, text):
+    import textwrap
+    rows = textwrap.wrap(text, max(10, win.getmaxyx()[1]-4))
+    choose(win, title, rows, message='Esc back')
 
 
 def inactive(key, values):
@@ -145,38 +123,9 @@ def conflicts(v):
         return 'Playback only conflicts with autosave.'
     if v['lcd'] and {'2','3'}.intersection(v['gpio'].replace(' ', '').split(',')):
         return 'LCD needs pins 2 and 3. Change the GPIO buttons.'
-    if v['virtual_input'] and v['play_only']:
+    if (v['virtual_input'] or v['bluetooth_audio']) and v['play_only']:
         return 'Turn off playback only to record app audio.'
     return ''
-
-
-def changes(original, values):
-    return [k for k in prefs.FIELDS if values[k] != original.get(k)]
-
-
-def home_rows(win, actions, values, pending):
-    enabled = sum(p['enabled'] for p in values['extra_pads']) + bool(values['keypad_device'])
-    hardware_on = [name for key, name in [('rgb', 'RGB'), ('lcd', 'LCD'), ('button_matrix', 'Pads'), ('gpio', 'GPIO')]
-                   if values[key]]
-    summaries = {
-        'Sound and devices': f"{values['audio']} / {values['volume']}%",
-        'Recording and playback': f"{values['seconds']}s / pad",
-        'Controllers and Bluetooth': values['route'],
-        'Calculator controls': display(values['calculator']),
-        'Controllers': f'{enabled} configured',
-        'Pi hardware': ' + '.join(hardware_on) or 'Off',
-        'Performance': values['performance'],
-        'Review changes': str(len(pending)),
-    }
-    rows = []
-    for action in actions:
-        fields = {k for section in GROUPS.get(action,[action]) for k in prefs.SECTIONS.get(section, {})}
-        if action == 'Controllers':
-            fields.update(('extra_pads','midi_devices'))
-        changed = bool(fields.intersection(pending))
-        label = ('* ' if changed else '') + TITLES.get(action, action)
-        rows.append(columns(win, label, summaries.get(action, '')))
-    return rows
 
 
 def review(win, original, values, pending):
@@ -196,7 +145,7 @@ def review(win, original, values, pending):
                     state = 'Added' if path not in old else 'Removed' if path not in new else 'Edited'
                     labels.append(state + ' numpad  ' + path)
         else:
-            labels.append(f'{prefs.FIELDS[key].title}   {display(before)} -> {display(after)}')
+            labels.append(f'{schema.FIELDS[key].title}   {display(before)} -> {display(after)}')
     choose(win, 'Pending changes', labels, message='Saved -> new   |   Return to the main menu to save.')
     return ''
 
@@ -206,23 +155,25 @@ def find_setting(win):
     if not query:
         return
     matches = []
-    for section, fields in prefs.SECTIONS.items():
-        name = SUBTITLES.get(section, section)
-        for key, field in fields.items():
-            text = f'{field.title} {key} {name} {HINTS.get(key, "")}'.casefold()
-            if all(word in text for word in query.casefold().split()):
-                matches.append((section, key, field.title + '  /  ' + name))
+    for category, pages in schema.MENU.items():
+        for page in pages:
+            for key in page.keys:
+                field = schema.FIELDS[key]
+                name = category + ' > ' + page.title
+                text = f'{field.title} {key} {name} {HINTS.get(key, "")}'.casefold()
+                if all(word in text for word in query.casefold().split()):
+                    matches.append((category, page, key, field.title + ' / ' + name))
     if not matches:
         return False
     pick = choose(win, 'Search results', [m[2] for m in matches])
     if pick is not None:
-        return matches[pick][:2]
+        return matches[pick][:3]
 
 
 def choose(win, title, labels, index=0, message=''):
     while True:
         screen(win, title, labels, index, message or labels[index])
-        key = win.getch()
+        key = next_key(win)
         if key in CANCEL:
             return None
         if key in ENTER:
@@ -249,25 +200,30 @@ def display(value):
 
 
 BASIC = {
-    'Sound and devices': ('audio','input','virtual_input','output','volume'),
+    'Sound and devices': ('audio','input','virtual_input','bluetooth_audio','output','volume'),
     'Recording and playback': ('gain','seconds','normalize','trigger_db','trim_db','project','autosave','play_only'),
     'Pi hardware': ('rgb','rgb_mode','rgb_brightness','lcd','button_matrix','gpio'),
     'Performance': ('performance','voices'),
 }
 
 
-def edit(win, section, values, focus=None, original=None, running=False):
-    fields = prefs.SECTIONS[section]
-    basic = BASIC.get(section)
+def edit(win, section, values, focus=None, original=None, running=False, page=None):
+    fields = prefs.SECTIONS[section] if not page else {k:schema.FIELDS[k] for k in page.keys}
+    basic = None if page else BASIC.get(section)
     keys = list(basic) if basic and (not focus or focus in basic) else list(fields)
     row, warning = keys.index(focus) if focus else 0, ''
     if original is None:
-        original = values.copy()
+        original = deepcopy(values)
     while True:
+        if page:
+            current = keys[row]
+            keys = page.visible(values)
+            row = keys.index(current) if current in keys else 0
         key = keys[row]
         field = fields[key]
-        rows = [columns(win, ('* ' if values[k] != original.get(k) else '') + f.title,
-                        display(values[k])) for k, f in fields.items() if k in keys]
+        changed = schema.pending(original, values)
+        rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') + fields[k].title,
+                        display(schema.read(values,k))) for k in keys]
         hint = HINTS.get(key, '')
         if field.limits:
             hint = hint or f'Range {field.limits[0]} to {field.limits[1]}. Left/Right adjusts by 1.'
@@ -277,32 +233,48 @@ def edit(win, section, values, focus=None, original=None, running=False):
             hint = hint or 'Enter switches this setting on or off.'
         else:
             hint = hint or 'Enter to edit this setting.'
+        if key == 'performance' and values[key] != 'custom':
+            import hardware
+            from performance import PROFILES
+            profile = values[key]
+            if profile == 'auto':
+                profile = 'economy' if 'Zero' in hardware.model() else 'balanced'
+            frames, voices, fps, _, _ = PROFILES[profile]
+            hint = f'{profile.title()} uses {frames} frames, {voices} voices, {fps} FPS. Custom unlocks limits.'
         if key == 'seconds':
             mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
-        extra = '  B Bluetooth' if section == 'Calculator controls' and not running else ''
-        if section == 'Grid shortcuts':
+        extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
+        if 'grid_0' in fields:
             hint = 'Extra grid keys. Calculator mode keeps its numpad layout. D restores this key.'
-        if section == 'MIDI assignments':
+        if 'midi_play' in fields:
             extra = '  L learn'
             hint = 'L learns from a connected MIDI device. Enter edits the number.'
         if basic:
             extra = '  Tab ' + ('advanced' if len(keys) == len(basic) else 'basic')
         hint = inactive(key, values) or hint
-        if key == 'volume':
-            hint = 'Live on save. ' + hint
-        elif key in prefs.OPTIONS:
-            hint = 'Next launch. ' + hint
-        screen(win, SUBTITLES.get(section, section) + extra, rows, row, warning or conflicts(values) or hint,
-               footer='Enter edit  Esc back  S save  D default  R reset section',
+        if key == 'monitoring' and not running:
+            hint = 'Session only. Open V in Sampi or use the grid monitor button.'
+        elif running and key == 'input_mode':
+            hint = 'Switches live between active inputs. Entering or leaving playback only restarts.'
+        elif running:
+            hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
+        title = section + (' > '+page.title if page else extra)
+        screen(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
+               footer='S save  Esc back  D default  R revert  H help  Q exit'+extra,
                dim={n for n,k in enumerate(keys) if inactive(k, values)})
-        code = win.getch()
+        code = next_key(win)
         warning = ''
-        if code in CANCEL:
+        if code == 27:
             return
+        if code in (ord('q'),ord('Q')):
+            return 'exit'
+        if code in (ord('h'),ord('H')):
+            help_page(win, field.title, hint)
+            continue
         if code in (ord('s'), ord('S')):
             return 'save'
-        if section == 'MIDI assignments' and code in (ord('l'), ord('L')):
+        if 'midi_play' in fields and code in (ord('l'), ord('L')):
             import midi_learn
             mapping = {k[5:]:values[k] for k in keys}
             try:
@@ -321,22 +293,23 @@ def edit(win, section, values, focus=None, original=None, running=False):
             row = navigate(win, code, row, len(keys))
             continue
         if code in (ord('r'),ord('R')):
-            if choose(win, 'Reset entire section including advanced settings?', ['Keep current values', 'Restore defaults']) == 1:
-                for k, item in fields.items():
-                    values[k] = item.default
+            values.clear()
+            values.update(deepcopy(original or prefs.defaults()))
+            row = 0
             continue
-        if not running and section == 'Calculator controls' and code in (ord('b'), ord('B')):
+        if key == 'monitoring' and not running:
+            warning = hint
+            continue
+        if not running and 'calculator' in fields and code in (ord('b'), ord('B')):
             from numpad_wizard import wizard
             warning = wizard(win, values, choose)
             continue
         if code in (ord('d'), ord('D')):
-            values[key] = field.default
-            if key == 'keypad_device':
-                values['exclusive_numpad'] = False
+            schema.set_value(values, key, field.default)
             continue
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
             continue
-        old = values[key]
+        old = schema.read(values, key)
         try:
             if type(old) is bool:
                 new = not old
@@ -377,10 +350,7 @@ def edit(win, section, values, focus=None, original=None, running=False):
                         continue
                 else:
                     new = text
-            field.check(new)
-            if key == 'keypad_device' and new != old:
-                values['exclusive_numpad'] = False
-            values[key] = new
+            schema.set_value(values, key, new)
         except (ValueError, RuntimeError, ImportError, OSError) as exc:
             warning = str(exc)
 
@@ -393,6 +363,27 @@ def tools_menu(win, label=None):
             return
         label = names[selected]
     args = TOOLS[label]
+    if label == 'Bluetooth audio receiver':
+        actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
+        selection = choose(win, label, ['Status, routes and paired devices', 'Pair phone / set name',
+                           'Connect', 'Disconnect', 'Forget device', 'Apply capture-only rule (requires PipeWire)'])
+        if selection is None:
+            return
+        action = actions[selection]
+        args = (*args, action)
+        if action == 'pair':
+            name = prompt(win, 'Receiver name (blank keeps current name)')
+            if name is None:
+                return
+            if name.strip():
+                args += (name.strip(),)
+        elif action in ('connect', 'disconnect', 'remove'):
+            address = prompt(win, 'Device address from receiver status')
+            if not address:
+                return
+            args += (address.strip(),)
+        elif action == 'setup' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
+            return
     if label == 'Startup mode':
         modes = ['tui', 'headless', 'console']
         labels = ['Terminal UI on local tty1 login', 'Headless MIDI host at boot',
@@ -502,8 +493,9 @@ def controllers_menu(win, values):
             except (OSError, ValueError, ImportError, RuntimeError) as error:
                 message = str(error)
         elif row == 0:
-            if edit(win, 'Calculator controls', values) == 'save':
-                return 'save'
+            result = edit(win, 'Calculator controls', values)
+            if result:
+                return result
         elif row == 1:
             used = {controllers.identity(p['path']) for p in pads}
             if primary:
@@ -560,7 +552,8 @@ def save_with_hardware(win, values, original):
     return True
 
 
-def menu(win, running=False, setup=False):
+def menu(win, running=False, setup=False, runtime=None, category=None):
+    """The standalone editor and the sampler use the same tree and draft."""
     win.keypad(True)
     try:
         curses.curs_set(0)
@@ -568,136 +561,189 @@ def menu(win, running=False, setup=False):
         pass
     if hasattr(curses, 'set_escdelay'):
         curses.set_escdelay(25)
-    model = hardware.model()
-    sections = list(prefs.SECTIONS)
-    actions = ['Sound and devices', 'Recording and playback', 'Controllers', 'Pi hardware']
-    if not running:
-        actions += ['Audio setup', 'Tools and startup']
-    actions += ['Review changes', 'Save changes', 'Reset settings to defaults', 'Exit']
-    groups = {name: [action for action in items if not running or action in sections]
-              for name, items in GROUPS.items()}
-    last = {}
-    row = 0
-    message = ''
     try:
-        original = prefs.read_all()
-        prefs.validate(original)
+        saved = prefs.read_all()
+        prefs.validate(saved)
     except ValueError as exc:
         if prompt(win, f'{exc}. Type reset to prepare defaults') != 'reset':
             return
-        original = {}
-    values = original.copy() or prefs.defaults()
-    if setup:
-        import setup_ui
-        message = setup_ui.guided(win, values, choose)
+        saved = {}
+    original = runtime.snapshot(saved) if runtime and saved else deepcopy(saved)
+    values = deepcopy(original or prefs.defaults())
+    values.setdefault('monitoring', 'Off')
+    if saved:
+        original.setdefault('monitoring', 'Off')
+    import setup_ui
+    message = setup_ui.guided(win, values, choose) if setup else ''
+    positions = {}
+    resetting = False
     while True:
-        pending = changes(original, values)
-        title = 'Sampi settings' + (f'   * {len(pending)} unsaved' if pending else '')
-        if win.getmaxyx()[1] >= len(title) + len(model) + 13:
-            title += '   /   ' + model
-        screen(win, title, home_rows(win, actions, values, pending), row, message or GUIDE[actions[row]],
-               footer='Enter open  / find  S save  Q exit  PgUp/PgDn jump')
-        focus = None
-        code = win.getch()
+        pending = schema.pending(original, values)
+        pages = schema.MENU.get(category)
+        names = [page.title for page in pages] if pages else list(schema.MENU)
+        row = positions.get(category, 0)
+        rows = []
+        for n, label in enumerate(names):
+            items = [pages[n]] if pages else schema.MENU[label]
+            keys = {k for page in items for k in page.keys}
+            if any(page.action == 'Controllers' for page in items):
+                keys.update(('midi_devices','extra_pads'))
+            mark = '* ' if schema.dirty(keys, pending) else ''
+            rows.append(f'{mark}{n+1}. {label} >')
+        title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
+        hint = 'Enter opens '+names[row]
+        if running and pages and pages[row].action and pages[row].action not in (
+                'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
+                'Reset settings to defaults', 'Open sampler for pad settings, FX and MIDI Learn'):
+            hint = 'Close Sampi and use sampi-config for this tool.'
+        if pending:
+            hint = 'Unsaved changes. ' + hint
+        screen(win, title, rows, row, message or hint,
+               footer='S save  R revert  Q exit  H help  / find  Tab review')
+        code = next_key(win)
         message = ''
         if code in NAV:
-            row = navigate(win, code, row, len(actions))
+            positions[category] = navigate(win, code, row, len(names))
             continue
+        if code == 27 and category:
+            category = None
+            continue
+        if code in (ord('h'), ord('H')):
+            items = [pages[row]] if pages else schema.MENU[names[row]]
+            text = ', '.join(schema.FIELDS[k].title for k in items[0].keys) if pages else ', '.join(p.title for p in items)
+            help_page(win, names[row], text or 'Enter opens the tool. System actions are separate from settings.')
+            continue
+        if code in (ord('r'), ord('R')):
+            values = deepcopy(original or prefs.defaults())
+            values.setdefault('monitoring', 'Off')
+            resetting = False
+            message = 'Edits reverted.'
+            continue
+        focus = page = None
         if code == ord('/'):
             match = find_setting(win)
             if not match:
-                message = 'No settings found. Try a shorter search.' if match is False else ''
+                message = 'No matching settings.' if match is False else ''
                 continue
-            action, focus = match
-            row = actions.index(group_for(action))
+            group, page, focus = match
+        elif code in ENTER or ord('1') <= code <= ord('9'):
+            if code not in ENTER:
+                row = code-ord('1')
+                if row >= len(names):
+                    continue
+                positions[category] = row
+            if not pages:
+                category = names[row]
+                continue
+            group, page = category, pages[row]
         elif code in CANCEL:
-            action = 'Exit'
+            action = 'exit'
         elif code in (ord('s'), ord('S')):
-            action = 'Save changes'
-        elif code in ENTER:
-            action = actions[row]
+            action = 'save'
+        elif code == 9:
+            action = 'Review changes'
         else:
             continue
-        if action in groups and focus is None:
-            choices = groups[action]
-            picked = choose(win, 'Settings / ' + TITLES[action],
-                            [SUBTITLES.get(k,k) for k in choices], last.get(action,0),
-                            'Enter opens a section. Esc returns to settings.')
-            if picked is None:
-                continue
-            last[action] = picked
-            action = choices[picked]
-        if action in ('Audio setup','Configuration profiles','Restart headless Sampi'):
-            import setup_ui
-            try:
-                if action == 'Audio setup':
-                    message = setup_ui.guided(win, values, choose)
-                elif action == 'Configuration profiles':
-                    message = setup_ui.profiles(win, values, choose)
-                elif pending:
-                    if choose(win, 'Apply pending settings before restarting?', ['Keep editing', 'Save and continue'],
-                              message='You will confirm the service restart separately.') == 1:
-                        if not save_with_hardware(win, values, original):
-                            message = 'Setup cancelled. Changes are still pending.'
-                            continue
-                        original = prefs.read_all()
-                        values = original.copy()
-                        message = setup_ui.restart(win, choose) or 'Settings saved.'
-                else:
-                    message = setup_ui.restart(win, choose)
-            except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
-                message = str(error)
+        if page:
+            if page.keys:
+                if focus and not schema.visible(focus, values):
+                    message = inactive(focus, values) or 'Unavailable for the current input or MIDI mode.'
+                    continue
+                action = edit(win, 'SAMPI CONFIG > '+group, values, focus, original, running, page)
+            else:
+                action = page.action
+        if action == 'Controllers':
+            action = controllers_menu(win, values)
+        if not action:
             continue
+        pending = schema.pending(original, values)
         if action == 'Review changes':
             message = review(win, original, values, pending)
             continue
-        if action == 'Controllers':
-            if controllers_menu(win, values) != 'save':
-                continue
-            action = 'Save changes'
-        if action in sections:
-            if edit(win, action, values, focus, original, running) != 'save':
-                continue
-            action = 'Save changes'
-        exit_after_save = action == 'Exit'
-        if exit_after_save:
+        if action == 'Reset settings to defaults':
+            if prompt(win, 'Reset preferences only? Type reset then S to save') == 'reset':
+                values = dict(prefs.defaults(), monitoring='Off')
+                resetting = True
+            continue
+        if action == 'exit':
             if not pending:
                 return
-            decision = choose(win, 'Unsaved settings', [
-                'Keep editing', 'Save changes and exit', 'Discard changes and exit'],
-                message='Saved settings apply the next time you launch Sampi.')
+            decision = choose(win, 'Unsaved changes', ['Cancel', 'Save and exit', 'Discard and exit'])
             if decision == 2:
                 return
             if decision != 1:
                 continue
-            action = 'Save changes'
-        if action == 'Reset settings to defaults':
-            if prompt(win, 'Reset preferences only? Type reset then S to save') == 'reset':
-                values = prefs.defaults()
-        elif action == 'Connect Bluetooth numpad':
-            from numpad_wizard import wizard
-            message = wizard(win, values, choose)
-        elif action in ('Tools and startup', 'Startup mode'):
-            if pending:
-                message = 'Save changes with S before running tools.'
-                continue
-            tools_menu(win, action if action == 'Startup mode' else None)
-            original = prefs.read_all()
-            values = original.copy()
-        elif action == 'Save changes':
-            try:
-                if not save_with_hardware(win, values, original):
-                    message = 'Setup cancelled. Changes are still pending.'
+        try:
+            if action in ('save','exit'):
+                if not pending:
+                    message = 'No changes.'
                     continue
-                if exit_after_save:
+                # Runtime overrides and MIDI movements must never leak into unrelated defaults.
+                draft = dict(saved or prefs.defaults())
+                draft.update({k:values[k] for k in pending if k in prefs.FIELDS})
+                if set(pending).intersection(schema.INPUT_KEYS):
+                    draft.update({k:values[k] for k in schema.INPUT_KEYS})
+                prefs.validate(draft)
+                request = None
+                if runtime:
+                    def confirm(dirty):
+                        label = 'Save bank and settings, then restart' if dirty else 'Save settings and restart'
+                        return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
+                                      message='Stops playback. Session monitoring returns to off.') == 1
+                    request = runtime.prepare(pending, draft, confirm)
+                if resetting and saved:
+                    prefs.backup()
+                    resetting = False
+                switch = runtime and not request and set(pending).intersection(schema.INPUT_KEYS)
+                if switch:
+                    runtime.switch(draft)
+                try:
+                    if pending != ['monitoring'] and not save_with_hardware(win, draft, saved):
+                        raise ValueError('Setup cancelled. Changes are still pending.')
+                except (ValueError, OSError):
+                    if switch:
+                        runtime.switch(original)
+                    raise
+                if request:
+                    return request
+                if runtime:
+                    runtime.apply(pending, values)
+                if action == 'exit' or running:
                     return
-                original = prefs.read_all()
-                values = original.copy()
-                message = ('Saved. Reboot the Pi to activate SPI before launching Sampi.'
-                           if values['button_matrix'] and not Path('/dev/spidev0.1').exists()
-                           else 'Saved. Relaunch Sampi to apply.')
-            except (ValueError, OSError) as exc:
-                message = str(exc)
+                saved = prefs.read_all()
+                original = dict(deepcopy(saved), monitoring='Off')
+                values = deepcopy(original)
+                category = None
+                message = 'Saved. Reboot for SPI.' if values['button_matrix'] and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
+            elif action == 'Configuration profiles':
+                profile = {k:values[k] for k in prefs.FIELDS}
+                message = setup_ui.profiles(win, profile, choose)
+                values.update(profile)
+            elif action == 'Audio diagnostics':
+                if runtime:
+                    choose(win, 'Performance > Audio diagnostics', runtime.glitches.lines())
+                else:
+                    message = 'Open V > Performance in Sampi for live stream counters.'
+            elif running and action == 'Open sampler for pad settings, FX and MIDI Learn':
+                message = 'Return to the grid. E edits pads, Y edits FX and M opens MIDI Learn.'
+            elif running:
+                message = 'Close Sampi and use sampi-config for this tool.'
+            elif action == 'Audio setup':
+                message = setup_ui.guided(win, values, choose)
+            elif action == 'Connect Bluetooth numpad':
+                from numpad_wizard import wizard
+                message = wizard(win, values, choose)
+            elif pending:
+                message = 'Save or revert edits before running system tools.'
+            elif action == 'Restart headless Sampi':
+                message = setup_ui.restart(win, choose)
+            elif action in TOOLS:
+                tools_menu(win, action)
+                saved = prefs.read_all()
+                original = dict(deepcopy(saved), monitoring='Off')
+                values = deepcopy(original)
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
+            message = str(error)
 
 
 def main():

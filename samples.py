@@ -21,6 +21,12 @@ class Pad:
     loop_end: int = 0
     transpose: int = 0
     cents: int = 0
+    pitch: int = 0
+    fine: int = 0
+
+    @property
+    def speed(self):
+        return 2**((self.pitch + self.fine/100)/12) if self.pitch or self.fine else 1
 
     def __post_init__(self):
         if (type(self.loop_start) is not int or type(self.loop_end) is not int
@@ -34,10 +40,45 @@ class Pad:
             raise ValueError('Use up to 32 printable characters')
         if self.mode not in ('one-shot', 'gate', 'loop') or type(self.velocity) is not bool:
             raise ValueError('Invalid playback mode or velocity setting')
-        for field, low, high in [('transpose', -24, 24), ('cents', -100, 100), ('pan', -100, 100), ('attack', 0, 5000), ('release', 0, 5000)]:
+        for field, low, high in [('pitch', -24, 24), ('fine', -100, 100), ('transpose', -24, 24), ('cents', -100, 100), ('pan', -100, 100), ('attack', 0, 5000), ('release', 0, 5000)]:
             v = getattr(self, field)
             if type(v) is not int or not low <= v <= high:
                 raise ValueError(f'{field} must be {low} to {high}')
+
+
+DEFAULT_LIBRARY = '~/Sampi/Samples'
+
+
+def library_path(bank):
+    return Path(bank.sample_dir or DEFAULT_LIBRARY).expanduser()
+
+
+def library_files(bank):
+    root = library_path(bank)
+    if not root.exists():
+        return []
+    return sorted((p for p in root.iterdir() if p.suffix.lower() == '.wav' and p.is_file()),
+                  key=lambda p: p.name.casefold())
+
+
+def save_sample(bank, i, name):
+    name = name.strip()
+    if name.lower().endswith('.wav'):
+        name = name[:-4].strip()
+    if not name or not name.isprintable() or name.startswith('.') or '/' in name or chr(92) in name:
+        raise ValueError('Enter a filename without folders')
+    root = library_path(bank)
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / (name + '.wav')
+    export_wav(bank, i, path)
+    return path
+
+
+def copy_slot(bank, i):
+    with bank.lock:
+        if not 0 <= i < len(bank.lengths) or bank.target == i or not bank.lengths[i]:
+            raise ValueError('Choose a finished sample')
+        bank.clipboard = snapshot(bank, i)
 
 
 def read_wav(path, rate, capacity):
@@ -128,7 +169,18 @@ def edit(bank, i, action, value):
         if bank.version != version or bank.recording:
             raise ValueError('Bank changed. Try again')
         size = bank.lengths[i]
-        if action == 'settings':
+        if action in ('paste', 'paste_audio'):
+            if bank.clipboard is None:
+                raise ValueError('Copy a slot first')
+            _, data, pad, level = bank.clipboard
+            if action == 'paste_audio':
+                end = pad.trim_end or len(data)
+                data = data[pad.trim_start:end]
+                pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
+                level = bank.levels[i]
+            bank.previous = [snapshot(bank, i)]
+            put(bank, i, data, pad, level)
+        elif action == 'settings':
             pad = replace(bank.pads[i], **value)
             if pad.mode != bank.pads[i].mode:
                 bank.forget_voices(i)

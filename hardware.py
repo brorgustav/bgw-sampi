@@ -187,6 +187,11 @@ class LCD:
     def lines(self, now):
         import trim_display
         b = self.bank
+        menu = getattr(b, 'lcd_menu', None)
+        if menu:
+            display = menu.display
+            if display:
+                return display
         wave = trim_display.snapshot(b, now)
         if wave is not None:
             return trim_display.lcd_lines(wave)
