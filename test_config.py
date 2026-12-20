@@ -34,6 +34,15 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_startup_monitor(self):
+        for mode, level in [('Live', 37), ('Record only', 37), ('Off', 0)]:
+            self.save(monitor_default=mode, monitor_level=37)
+            inputs = self.launch('--no-midi')[0].inputs
+            self.assertEqual(inputs.level, level)
+            self.assertEqual(inputs.record_only, mode == 'Record only')
+            inputs.toggle_monitor()
+            self.assertEqual(preferences.read_all()['monitor_default'], mode)
+
     def test_terminal_target_with_matrix_lcd(self):
         self.save(lcd=True, joystick=True, joystick_target='Terminal',
                   button_matrix=True, lcd_hold_ms=800, audio_report=True)

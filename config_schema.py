@@ -33,7 +33,7 @@ def tool(name):
 
 MENU = {
     'Audio': (
-        Page('Input', ('input_mode','input','in_channels','gain','monitoring')),
+        Page('Input', ('input_mode','input','in_channels','gain','monitor_default','monitor_level','monitoring')),
         Page('Output', ('output','audio','volume','out_channels')),
         Page('Engine', ('rate','performance','block')),
         tool('Audio setup'), tool('List audio and MIDI devices'),
@@ -99,7 +99,9 @@ def set_value(values, key, value):
 def visible(key, v):
     if key in ('input','in_channels'):
         return input_mode(v) in ('Microphone','Mixed')
-    if key in ('gain','monitoring','trigger_db') and v['play_only']:
+    if key == 'monitor_level':
+        return not v['play_only'] and v['monitor_default'] != 'Off'
+    if key in ('gain','monitor_default','monitoring','trigger_db') and v['play_only']:
         return False
     if key in ('trim_db','preroll_ms') and v['raw']:
         return False

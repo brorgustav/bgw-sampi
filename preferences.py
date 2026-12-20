@@ -51,6 +51,8 @@ SECTIONS = {
         'out_channels': Field('Output channels', 2, (1, 2)),
     },
     'Recording and playback': {
+        'monitor_default': Field('Monitoring at startup', 'Off', ('Off', 'Live', 'Record only')),
+        'monitor_level': number('Startup monitor %', 25, 1, 100),
         'gain': number('Mic gain %', 100, 0, 400),
         'seconds': number('Seconds per pad', 30, 1, 300),
         'normalize': Field('Normalize takes', False),
@@ -273,6 +275,8 @@ def apply(args):
     args.lcd_hold_ms = v['lcd_hold_ms']
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']
+    args.monitor_default = v['monitor_default']
+    args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']
     args.mixed_input = (v.get('mixed_input', False) and v['virtual_input']
                         and args.virtual_input is None and getattr(args, 'bluetooth_audio', None) is None

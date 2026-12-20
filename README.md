@@ -164,7 +164,11 @@ such as the output device or buffer size, confirm **Save and restart**.
 Finish recording and release pedals first. If your bank has unsaved edits,
 the confirmation includes saving the bank. Cancel keeps your draft.
 Sampi closes its streams and reopens the current bank unless you chose
-another path. Monitoring starts muted. Check compatibility before changing
+another path. In **sampi-config → Audio → Input**, set **Monitoring at startup** to
+**Off** (default), **Record only** or **Live**. For either enabled mode,
+choose **Startup monitor %** (default 25%) and save. This applies on launch
+in terminal and headless modes, including Bluetooth and microphone input.
+The following session controls leave the saved default unchanged. Check compatibility before changing
 sample rates. Some system tools require closing Sampi first.
 
 Use **:** on the grid for quick recording controls and **Tab** there for the

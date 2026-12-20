@@ -41,6 +41,8 @@ TOOLS = {
 }
 HINTS = {
     'input_mode': 'Bluetooth uses Sampi-Input and can mix app audio. Disabled is playback only.',
+    'monitor_default': 'Use headphones to avoid feedback. Live also monitors when idle.',
+    'monitor_level': 'Startup listening level only. Does not change recording gain.',
     'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
 
     'nav_enabled': 'Isolated Pi pads only. Hold 0 for menus. Tap to turn pages.',
@@ -226,7 +228,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
     while True:
         if page:
             current = keys[row]
-            keys = page.visible(values)
+            keys = [k for k in page.visible(values) if running or k != 'monitoring']
             row = keys.index(current) if current in keys else 0
         key = keys[row]
         field = fields[key]
@@ -262,9 +264,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if basic:
             extra = '  Tab ' + ('advanced' if len(keys) == len(basic) else 'basic')
         hint = inactive(key, values) or hint
-        if key == 'monitoring' and not running:
-            hint = 'Session only. Open V in Sampi or use the grid monitor button.'
-        elif running and key == 'input_mode':
+        if running and key == 'input_mode':
             hint = 'Switches live between active inputs. Entering or leaving playback only restarts.'
         elif running:
             hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
@@ -305,9 +305,6 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             values.clear()
             values.update(deepcopy(original or prefs.defaults()))
             row = 0
-            continue
-        if key == 'monitoring' and not running:
-            warning = hint
             continue
         if not running and 'calculator' in fields and code in (ord('b'), ord('B')):
             from numpad_wizard import wizard
@@ -700,7 +697,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                     def confirm(dirty):
                         label = 'Save bank and settings, then restart' if dirty else 'Save settings and restart'
                         return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
-                                      message='Stops playback. Session monitoring returns to off.') == 1
+                                      message='Stops playback. Uses startup monitoring.') == 1
                     request = runtime.prepare(pending, draft, confirm)
                 if resetting and saved:
                     prefs.backup()

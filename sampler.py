@@ -203,7 +203,8 @@ def main():
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
-    args.bank = args.bank or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
+    monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
+    args.bank = args.bank or monitor_start or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -340,7 +341,7 @@ def main():
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
     with contextlib.ExitStack() as stack:
         stopping = False
-        dynamic_inputs = (args.tui or lcd_menu is not None) and not (args.demo or args.play_only)
+        dynamic_inputs = (args.tui or lcd_menu is not None or monitor_start) and not (args.demo or args.play_only)
         if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input or dynamic_inputs:
             import signal
 
@@ -427,6 +428,8 @@ def main():
             mic = open_mic()
         if inputs:
             inputs.mic, inputs.virtual = mic, virtual
+            if monitor_start:
+                inputs.set_monitor(args.monitor_level, args.monitor_default == 'Record only')
 
         report = None
         if args.tui or args.audio_report:
