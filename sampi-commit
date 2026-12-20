@@ -10,12 +10,6 @@ if [[ ! -e .git || $(git branch --show-current) != development ]]; then
     exit 1
 fi
 
-confirm() {
-    local answer
-    read -r -p "$1 [y/N] " answer || exit 1
-    case "$answer" in y|Y|yes|YES) ;; *) echo "Cancelled."; exit 0 ;; esac
-}
-
 case "${1:-}" in
     --install)
         mkdir -p "$HOME/.local/bin"
@@ -27,7 +21,7 @@ case "${1:-}" in
         exit 0 ;;
     -h|--help)
         echo 'Usage: sampi-commit [--no-push] ["Commit message"]'
-        echo 'Commit staged files, or all changes if none are staged. Confirm a push by default. Use --no-push for local commits.'
+        echo 'Commit staged files, or all changes if none are staged. Push automatically by default. Use --no-push for local commits.'
         exit 0 ;;
 esac
 push=yes
@@ -44,13 +38,10 @@ for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; 
 done
 git status --short --branch --untracked-files=all
 if [[ -n $(git status --porcelain) ]]; then
-    scope='staged files only'
-    if git diff --cached --quiet; then scope='all listed changes, including new files'; fi
     message=${1:-}
     if [[ -z "$message" ]]; then read -r -p 'Commit message: ' message; fi
     [[ "$message" =~ [^[:space:]] ]] || { echo 'A message is required.' >&2; exit 1; }
-    confirm "Commit $scope to development?"
-    if [[ $scope == all* ]]; then git add -A -- .; fi
+    if git diff --cached --quiet; then git add -A -- .; fi
     git diff --cached --check
     git commit -m "$message"
 else
@@ -58,6 +49,5 @@ else
 fi
 if [[ $push == yes ]]; then
     git log --oneline origin/development..development
-    confirm 'Push development to origin?'
     git push origin development
 fi

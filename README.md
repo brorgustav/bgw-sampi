@@ -1340,17 +1340,17 @@ In the root of your **development** checkout, run `./sampi-commit --install`.
 This links the command into `~/.local/bin`. With that directory on your PATH,
 run these commands from any folder.
 
-- `sampi-commit` reviews changes, commits after confirmation and then asks
-  before pushing development to origin. It also offers to push existing
-  commits when the working tree is clean.
+- `sampi-commit` asks for a commit message when there are changes, then
+  commits and pushes development to origin without confirmation. With a
+  clean checkout it pushes existing commits.
 - `sampi-commit "Adjust trim controls"` supplies the message up front.
-- `sampi-commit --no-push` keeps the commit local and skips the push prompt.
+- `sampi-commit --no-push` keeps the commit local.
   The older `--push` flag still works.
 
 If files are staged, only those staged changes are committed. Otherwise,
-review the full list carefully. Confirming includes all changes and new
-unignored files in the development checkout. The command leaves other
-worktrees alone.
+the command includes all changes and new unignored files in the development
+checkout. Review `git status` in that checkout beforehand. Other worktrees
+are unaffected.
 
 ## Try it on a Mac
 
