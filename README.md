@@ -993,6 +993,19 @@ The joystick shares SPI0 CE1 with the button matrix, using channels 1 and 0
 for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
 Center it during startup and return to center between gestures.
 
+In `sampi-config`, open **Hardware** to test or calibrate the joystick and
+4×4 buttons, or reset joystick calibration. Stop Sampi before using these tools.
+With the LCD and joystick enabled, **Buttons and GPIO → Joystick with LCD in TUI**
+defaults to **LCD**. Choose **Terminal** to navigate the TUI with the stick
+and use the optional button matrix for the LCD. Headless mode always uses
+the LCD when enabled. With both the matrix and LCD enabled, **LCD display →
+Button 16 hold (ms)** sets the menu delay from 300 to 3000 ms (default 1200).
+Save and restart to apply these preferences.
+
+For troubleshooting, **Performance → Profile and limits → Save audio report**
+writes statistics after 30 minutes or on earlier exit. Override for one run
+with `--audio-report` or `--no-audio-report`.
+
 - **Terminal with LCD** — Run `sampi --lcd --joystick`. The joystick controls
   the LCD exactly as in headless mode. Move Right to open, Up/Down to browse,
   Right to select and Left to return. The keyboard still controls the TUI.

@@ -113,7 +113,7 @@ def main():
                         help='load a saved bank read-only without opening a microphone')
     midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI')
     midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
-    parser.add_argument('--audio-report', action='store_true',
+    parser.add_argument('--audio-report', action=argparse.BooleanOptionalAction,
                         help='save audio statistics at 30 minutes or earlier on exit')
     parser.add_argument('--headless', action='store_true', help='run without a screen in the foreground (Ctrl+C to exit)')
     parser.add_argument('--calculator', action=argparse.BooleanOptionalAction,
@@ -264,7 +264,7 @@ def main():
         # Display effective CLI values without writing them back on unrelated saves.
         sampler.launch_settings = {k:getattr(args, k) for k in (
             'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
-            'button_matrix','joystick','rgb_rotation','rgb_zigzag','calculator')}
+            'button_matrix','joystick','joystick_target','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
             sampler.launch_settings.update(block=args.block, voices=args.voices)
@@ -299,7 +299,9 @@ def main():
     if args.joystick and (args.tui or args.lcd):
         from joystick import Stick
         stick = sampler.joystick = Stick()
-    if args.lcd and (args.button_matrix or stick):
+    sampler.lcd_hold_ms = args.lcd_hold_ms
+    sampler.stick_on_lcd = bool(stick and args.lcd and (not args.tui or args.joystick_target == 'LCD'))
+    if args.lcd and (args.button_matrix or sampler.stick_on_lcd):
         from lcd_menu import Menu
         lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
@@ -439,7 +441,7 @@ def main():
         def active():
             audio.poll()
             if lcd_menu:
-                if stick:
+                if sampler.stick_on_lcd:
                     stick.lcd(lcd_menu)
                 lcd_menu.poll()
             if report:
@@ -492,7 +494,7 @@ def main():
         if standalone:
             print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
             if lcd_menu:
-                print('LCD menu: move joystick right' if stick else 'LCD menu: hold button 16 for 1.2 seconds', flush=True)
+                print('LCD menu: move joystick right' if sampler.stick_on_lcd else f'LCD menu: hold button 16 for {args.lcd_hold_ms} ms', flush=True)
         if args.tui:
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,

@@ -892,8 +892,8 @@ def _configure(win, action, bank, controls, editor=None):
 def run(bank, rate, active, glitches, project, gain, midi, *,
         calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
-    # The control loop owns joystick events whenever the LCD menu is enabled.
-    stick = None if getattr(bank, 'lcd_menu', None) else getattr(bank, 'joystick', None)
+    # The control loop owns joystick events when assigned to the LCD.
+    stick = None if getattr(bank, 'stick_on_lcd', False) else getattr(bank, 'joystick', None)
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}

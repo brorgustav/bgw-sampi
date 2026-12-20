@@ -34,6 +34,17 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_terminal_target_with_matrix_lcd(self):
+        self.save(lcd=True, joystick=True, joystick_target='Terminal',
+                  button_matrix=True, lcd_hold_ms=800, audio_report=True)
+        with patch('hardware.LCD'), patch('button_matrix.Buttons'), patch('warning_monitor.SessionReport') as report:
+            bank = self.launch('--no-midi', '--no-audio-report')[0]
+            report.assert_not_called()
+            self.assertFalse(bank.stick_on_lcd)
+            self.assertIsNotNone(bank.lcd_menu)
+            self.assertEqual(bank.lcd_hold_ms, 800)
+            self.assertTrue(preferences.read_all()['audio_report'])
+
     def test_tui_joystick_drives_lcd(self):
         def navigate(bank, rate, active, *args, **kwargs):
             bank.terminal_slot = 0

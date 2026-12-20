@@ -202,6 +202,8 @@ def profiles(win, values, choose):
     if isinstance(data, dict):
         data.setdefault('sample_dir', '')
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
+        for key in ('joystick_target', 'lcd_hold_ms', 'audio_report'):
+            data.setdefault(key, preferences.FIELDS[key].default)
         data.setdefault('joystick', False)
         data.setdefault('button_matrix', False)
         data.setdefault('mixed_input', False)

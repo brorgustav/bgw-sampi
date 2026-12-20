@@ -86,7 +86,7 @@ class Buttons:
                     self.menu.events.put(pad)
                     return
                 if self.menu and pad == 15:
-                    self.menu_at = time.monotonic() + 1.2
+                    self.menu_at = time.monotonic() + getattr(b, 'lcd_hold_ms', 1200) / 1000
                 if b.chromatic is None:
                     b.select_slot(pad)
                     if hasattr(b, 'terminal_slot') and b.trim_lock is None:

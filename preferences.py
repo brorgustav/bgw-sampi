@@ -93,6 +93,8 @@ SECTIONS = {
         'rgb_rotation': Field('RGB rotation', 0, (0, 90, 180, 270)),
         'rgb_zigzag': Field('RGB zigzag wiring', False),
         'lcd': Field('CrowPi2 LCD', False),
+        'joystick_target': Field('Joystick with LCD in TUI', 'LCD', ('LCD', 'Terminal')),
+        'lcd_hold_ms': number('Button 16 hold (ms)', 1200, 300, 3000),
         'joystick': Field('CrowPi2 joystick', False),
         'button_matrix': Field('CrowPi2 4x4 buttons', False),
         'gpio': Field('BCM record,play pins', ''),
@@ -102,6 +104,7 @@ SECTIONS = {
         'voices': number('Key Mode voices', 16, 1, 16),
         'tui_fps': number('Terminal FPS', 20, 4, 40),
         'rgb_fps': number('Matrix FPS', 20, 2, 30),
+        'audio_report': Field('Save audio report', False),
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
 }
@@ -266,6 +269,10 @@ def apply(args):
     for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
+    args.joystick_target = v['joystick_target']
+    args.lcd_hold_ms = v['lcd_hold_ms']
+    if getattr(args, 'audio_report', None) is None:
+        args.audio_report = v['audio_report']
     args.sample_dir = v['sample_dir']
     args.mixed_input = (v.get('mixed_input', False) and v['virtual_input']
                         and args.virtual_input is None and getattr(args, 'bluetooth_audio', None) is None

@@ -47,9 +47,14 @@ MENU = {
         section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
         tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
     'Hardware': (
-        Page('Buttons and GPIO', ('button_matrix','joystick','gpio')),
+        Page('Buttons and GPIO', ('button_matrix','joystick','joystick_target','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
-        Page('LCD display', ('lcd',)), tool('Install RGB matrix helper (sudo)'),
+        Page('LCD display', ('lcd','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
+        tool('Test joystick (close sampler first)'),
+        tool('Calibrate joystick (close sampler first)'),
+        tool('Reset joystick calibration (close sampler first)'),
+        tool('Test 4x4 buttons (close sampler first)'),
+        tool('Calibrate 4x4 buttons (close sampler first)'),
         tool('Test RGB matrix (close sampler first)'), tool('Test CrowPi2 LCD (close sampler first)')),
     'Interface': (
         section('Display', 'Interface'), section('Calculator controls','Calculator controls'),
@@ -59,7 +64,7 @@ MENU = {
                      tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad'),
                      tool('Stop nanoKEY bridge'), tool('Start BLE receiver until Ctrl+C')),
     'Performance': (
-        Page('Profile and limits', ('performance','block','voices','tui_fps','rgb_fps','lcd_fps')),
+        Page('Profile and limits', ('performance','block','voices','tui_fps','rgb_fps','lcd_fps','audio_report')),
         tool('Audio diagnostics'), tool('Run benchmark'), tool('Reverb benchmark')),
     'System': (tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
                tool('System diagnostics'), tool('Review changes'), tool('Reset settings to defaults')),
@@ -102,6 +107,10 @@ def visible(key, v):
         return False
     if key.startswith('rgb_'):
         return v['rgb']
+    if key == 'joystick_target':
+        return v['lcd'] and v['joystick']
+    if key == 'lcd_hold_ms':
+        return v['lcd'] and v['button_matrix']
     if key == 'lcd_fps':
         return v['lcd']
     if key == 'port':

@@ -16,6 +16,11 @@ from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns
 
 ROOT = Path(__file__).resolve().parent
 TOOLS = {
+    'Test joystick (close sampler first)': ('joystick.py', '--test'),
+    'Calibrate joystick (close sampler first)': ('joystick.py', '--calibrate'),
+    'Reset joystick calibration (close sampler first)': ('joystick.py', '--reset'),
+    'Test 4x4 buttons (close sampler first)': ('button_matrix.py',),
+    'Calibrate 4x4 buttons (close sampler first)': ('button_matrix.py', '--calibrate'),
     'Run benchmark': ('performance.py',),
     'Reverb benchmark': ('performance.py', '--reverb-test'),
     'System diagnostics': ('doctor.py',),
@@ -74,6 +79,9 @@ HINTS = {
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
+    'audio_report': 'Save audio statistics after 30 minutes or on earlier exit.',
+    'lcd_hold_ms': 'Hold button 16 for this long to open the LCD menu.',
+    'joystick_target': 'Choose what the stick drives with both displays. Headless always uses LCD.',
     'joystick': 'SPI0 joystick. Tap for arrows. Hold right for OK or left for Back.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
@@ -364,6 +372,8 @@ def tools_menu(win, label=None):
             return
         label = names[selected]
     args = TOOLS[label]
+    if args == ('joystick.py', '--reset') and prompt(win, 'Type yes to erase joystick calibration') != 'yes':
+        return
     if label == 'Bluetooth audio receiver':
         actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
         selection = choose(win, label, ['Status, routes and paired devices', 'Pair phone / set name',
