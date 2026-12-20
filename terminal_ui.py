@@ -151,6 +151,13 @@ class Controls:
             else:
                 b.trigger(offset, key=gate)
 
+    def turn_page(self):
+        if self.bank.chromatic is not None:
+            self.bank.key_octave ^= 1
+            self.say(self.bank.key_status())
+        else:
+            self.select(pad_layout.turn(self.selected))
+
     def hit_slot(self, index):
         if self.bank.chromatic is not None:
             return self.play_key(index, ('pad', index))
@@ -347,9 +354,6 @@ class Controls:
             if mapped in self.keymap:
                 return self.pad(mapped)
         if not self.calculator and key in self.shortcuts and not self.mode:
-            if (self.bank.chromatic is not None and key in '1234'
-                    and self.shortcuts[key] == grid_keys.DEFAULTS[key]):
-                return self.pad_key(11 + int(key))
             return grid_keys.run(self, self.shortcuts[key])
         return self.command(key)
 
@@ -788,7 +792,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             line(11, 0, f'{switch} switch page | Esc stop all')
         line(footer_y+1, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
     else:
-        line(footer_y+1, 0, grid_keys.strip_text(controls) + '  ←→ browse  ↑↓ adjust  1-9 play', curses.A_BOLD)
+        line(footer_y+1, 0, grid_keys.strip_text(controls) + '  ←→ browse  ↑↓ adjust', curses.A_BOLD)
     if not controls.bank.readonly:
         line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V settings : quick')
     footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'

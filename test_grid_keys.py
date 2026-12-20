@@ -38,6 +38,15 @@ class Shortcuts(unittest.TestCase):
         self.assertEqual(self.c.selected, 0)
         self.assertEqual(self.b.mute, {8})
 
+    def test_digit_pages(self):
+        self.b.lengths[15] = self.b.positions[15] = 8
+        self.keys('0789')
+        self.assertEqual(self.c.selected, 15)
+        self.assertEqual(self.b.positions[15], 0)
+        self.keys('01')
+        self.assertEqual(self.c.selected, 0)
+        self.assertEqual(self.b.positions[0], 0)
+
     def test_strip_targets_highlighted_slot(self):
         import grid_keys
         self.keys('1')
@@ -85,7 +94,7 @@ class Shortcuts(unittest.TestCase):
     def test_search_and_mixer_help(self):
         self.keys('?muTe\r')
         self.assertEqual(self.b.mute, {0})
-        self.keys('0h')
+        self.keys(':\th')
         self.assertTrue(self.c.context_help)
         self.keys('h')
         self.assertFalse(self.c.context_help)

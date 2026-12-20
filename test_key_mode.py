@@ -61,7 +61,8 @@ class KeyMode(unittest.TestCase):
         self.ui.select(2)
         self.ui.press('c')
         self.ui.press(curses.KEY_F1)
-        self.ui.press('1')  # default shortcut for pad 13
+        self.ui.press('0')
+        self.ui.press('1')  # second octave
         self.ui.press(curses.KEY_LEFT)
         self.cc('USB', 16, 0)
         self.cc('USB', 17, 64)

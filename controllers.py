@@ -59,6 +59,7 @@ class Hub:
         for p in profiles:
             if p['enabled']:
                 pad = calculator.LocalPad(p['path'], p['isolated'])
+                pad.auto_connect = True
                 pad.releases = True
                 self.queue.append((pad, p, 'pad:' + p['path']))
         self.exclusive = any(pad.exclusive for pad, _, _ in self.queue)

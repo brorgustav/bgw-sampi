@@ -36,7 +36,7 @@ class TerminalPads(unittest.TestCase):
         out = np.empty(3, dtype=np.int16)
         self.b.render(out, 1)
         self.assertEqual(out.tolist(), [136]*3)
-        self.keys(['8','l'])
+        self.keys(['0','8','l'])
         self.assertTrue(self.b.looping[7])
         self.note(71)
         self.assertFalse(self.b.looping[7])

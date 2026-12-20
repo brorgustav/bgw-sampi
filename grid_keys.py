@@ -1,15 +1,15 @@
 """Extra grid bindings leave the original keyboard and numpad maps intact."""
 import curses
 
-DEFAULTS = {str(i): f'Play slot {i}' for i in range(1, 10)}
-DEFAULTS['0'] = 'Slot mixer'
+DEFAULTS = {str(i): f'Page slot {i}' for i in range(1, 10)}
+DEFAULTS['0'] = 'Switch page'
 COMMANDS = {
     'Record / finish': 'r', 'Play': 'p', 'Stop': 's', 'Loop': 'l', 'Key Mode': 'c',
     'Trim waveform': 'z', 'Undo': 'u', 'Save': 'k', 'Banks': 'g', 'Sample settings': 'e',
     'MIDI Learn': 'm', 'Sync': 't', 'Tap tempo': 'b', 'Normalize': 'f', 'Reverse': 'x',
     'Step sequencer': ';', 'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
 }
-ACTIONS = (*(f'Play slot {i}' for i in range(1, 17)),
+ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
            *(f'Select pad {i}' for i in range(1, 17)), 'Mute', 'Solo', 'Playback mode',
            'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Off')
 
@@ -18,6 +18,16 @@ def run(c, action):
     import samples
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
+    if action == 'Switch page':
+        return c.pad('0') if c.calculator and c.keymap.get('0') == action else c.turn_page()
+    if action.startswith('Page slot '):
+        index = int(action.split()[-1])-1
+        if c.bank.chromatic is not None:
+            return c.play_key(index + 12*c.bank.key_octave, ('digit', index))
+        index += 9*(c.selected//9)
+        if index >= 16:
+            return c.say('Page 2 uses 1-7 for slots 10-16')
+        return c.hit_slot(index)
     if action.startswith('Play slot '):
         return c.hit_slot(int(action.split()[-1])-1)
     if action.startswith('Select pad '):
@@ -135,7 +145,8 @@ HELP = {
         'Q       Exit settings',
     ),
     'Play and record': (
-        '1-9      Select and play slots 1-9',
+        '1-9      Play current page (1-7 on page 2)',
+        '0        Switch pages 1-9 / 10-16',
         'F1-F16   Select and play any slot',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
@@ -253,7 +264,9 @@ def strip_text(c):
             raw = b.levels[i] if key == 'level' else getattr(owner, key)
             value = live.CONTROLS[key].format(raw)
     label = LABELS[key] if key in LABELS else live.CONTROLS[key].label
-    return f'{i+1:02} <{label}> {value}'
+    page = b.key_octave if b.chromatic is not None else i//9
+    tag = ('Oct' if b.chromatic is not None else 'Pg') + str(page+1)
+    return f'{tag} {i+1:02} <{label}> {value}'
 
 
 def adjust_strip(c, direction):

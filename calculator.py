@@ -2,6 +2,8 @@
 from collections import deque, namedtuple
 
 import errno
+import subprocess
+import threading
 from pathlib import Path
 import re
 import time
@@ -95,6 +97,26 @@ def devices():
     return paths
 
 
+def reconnect_pad(identity, cancelled):
+    """Only reconnect the explicitly selected, trusted HID device."""
+    from ble_picker import ctl
+    if not bluetooth_id(identity):
+        return 'Invalid Bluetooth pad'
+    address = identity[3:]
+    try:
+        info = ctl('info', address, seconds=4)
+        flags = {line.strip() for line in info.splitlines()}
+        if 'Connected: yes' in flags:
+            return 'Waiting for keypad input'
+        if 'Paired: yes' not in flags or 'Trusted: yes' not in flags:
+            return 'Check numpad pairing and trust'
+        if 'Connected: no' in flags and not cancelled.is_set():
+            ctl('connect', address, seconds=10)
+        return 'Waiting for Bluetooth pad'
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return 'Wake Bluetooth pad, retrying'
+
+
 class LocalPad:
     """Only grab an explicitly selected stable input interface."""
     def __init__(self, path, exclusive=False):
@@ -108,8 +130,33 @@ class LocalPad:
         self.pending = deque()
         self.releases = False
         self.status = ''
+        self.auto_connect = False
+        self.next_connect = 0
+        self.worker = None
+        self.cancelled = threading.Event()
+        self.bt_status = 'Waiting for Bluetooth pad'
+
+    def retry_bluetooth(self):
+        now = time.monotonic()
+        if now < self.next_connect or (self.worker and self.worker.is_alive()):
+            return
+        self.next_connect = now + 15
+        self.cancelled = threading.Event()
+
+        def run(cancelled):
+            status = reconnect_pad(self.path, cancelled)
+            if not cancelled.is_set():
+                self.bt_status = status
+
+        self.worker = threading.Thread(target=run, args=(self.cancelled,), daemon=True)
+        self.worker.start()
 
     def close(self):
+        self.cancelled.set()
+
+        self.close_device()
+
+    def close_device(self):
         if self.device is not None:
             if self.grabbed:
                 try:
@@ -156,6 +203,8 @@ class LocalPad:
                 if self.exclusive:
                     self.device.grab()
                     self.grabbed = True
+                self.cancelled.set()
+                self.next_connect = 0
                 label = 'Bluetooth' if self.bluetooth else 'USB'
                 self.status = label + (' isolated' if self.grabbed else ' keypad')
             for event in self.device.read():
@@ -169,7 +218,7 @@ class LocalPad:
         except BlockingIOError:
             pass
         except (OSError, ImportError, ValueError) as error:
-            self.close()
+            self.close_device()
             self.retry = time.monotonic() + 0.5
             if isinstance(error, OSError) and error.errno == errno.EBUSY:
                 self.status = 'Keypad busy, retrying'
@@ -180,5 +229,7 @@ class LocalPad:
             elif isinstance(error, ImportError):
                 self.status = 'Install python3-evdev'
             else:
-                self.status = 'Waiting for Bluetooth pad' if self.bluetooth else 'Waiting for Pi keypad'
+                if self.auto_connect and self.bluetooth and isinstance(error, FileNotFoundError):
+                    self.retry_bluetooth()
+                self.status = self.bt_status if self.bluetooth else 'Waiting for Pi keypad'
         return self.pending.popleft() if self.pending else None

@@ -489,7 +489,9 @@ test. Larger buffers can reduce dropouts at the cost of more latency.
 
 ### Function keys and calculator mode
 
-On the main grid, **1–9** select and immediately play slots 1–9.
+On the main grid, **0** switches between **Pg1** (1–9 play slots 1–9)
+and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
+Changing pages moves the highlight silently.
 **F1–F16** do the same for all 16 slots. An empty slot is ready for **R**.
 Tap again to release a Gate sample or toggle a Loop sample.
 
@@ -497,7 +499,7 @@ Tap again to release a Gate sample or toggle a Loop sample.
 Start with slot level, then move right for pitch, fine tuning, pan, playback
 mode, attack, release, velocity, mute, solo, loop, clip start and clip end.
 Trim moves in 10 ms steps. Input gain and automatic normalization at the
-end of the strip affect new recordings across slots. **0** opens the mixer.
+end of the strip affect new recordings across slots. **:** then **Tab** opens the mixer.
 **?** finds actions like Duplicate and Performance view. **H** opens help.
 
 Reassign the ten digit keys in **sampi-config → Interface → Grid
@@ -631,6 +633,12 @@ when Linux makes the device available again. **Stop all** affects everyone.
 9. Press **S** to save. Start `sampi --demo`, enable calculator mode with
    **J** if needed, and press **1** to play the bottom-left pad. Your key
    assignments are preserved.
+
+After reboot, start Sampi with calculator mode enabled and wake the numpad
+by pressing a key. While its input device is missing, Sampi retries the
+saved paired and trusted Bluetooth address every 15 seconds. Check
+**Tab → Controllers** for status. If the device is missing from
+`bluetoothctl devices Paired`, repeat pairing.
 
 Pairing and trust apply to the Pi immediately. Cancelling leaves the Sampi
 settings unchanged but does not remove a Bluetooth bond. To return to USB,
@@ -788,7 +796,7 @@ Clock mode and transport reset when loading a bank.
 2. Press **C**, calculator **/** or **CC21** to lock that sample across all
    controllers. Trim, volume, mute and pitch edits stay on the locked slot.
 3. Play the instrument. **F1–F12** play the first twelve semitones. The
-   default grid shortcuts **1–4** play semitones 12–15 above the root.
+   grid digits **1–9** play ascending semitones. **0** switches octaves.
    CrowPi2 and desktop pads 1–16 start at the root and rise by semitones.
    In the desktop window, **K** toggles Key Mode because **C** is a pad.
    Grid **P**, **Space** and GPIO Play trigger the root.

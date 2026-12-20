@@ -188,6 +188,21 @@ class Calculator(unittest.TestCase):
         with self.assertRaises(ValueError):
             preferences.validate(dict(preferences.defaults(), exclusive_numpad=True))
 
+    def test_trusted_pad_retry(self):
+        import threading
+        identity = 'bt:AA:BB:CC:DD:EE:FF'
+        stop = threading.Event()
+        with patch('ble_picker.ctl') as ctl:
+            ctl.return_value = 'Paired: yes\nTrusted: no\nConnected: no'
+            calculator.reconnect_pad(identity, stop)
+            ctl.assert_called_once_with('info', identity[3:], seconds=4)
+            ctl.return_value = 'Paired: yes\nTrusted: yes\nConnected: no'
+            calculator.reconnect_pad(identity, stop)
+            ctl.assert_called_with('connect', identity[3:], seconds=10)
+            stop.set()
+            calculator.reconnect_pad(identity, stop)
+            self.assertEqual(ctl.call_count, 4)
+
     def test_bluetooth_reconnect_by_identity(self):
         identity = 'bt:AA:BB:CC:DD:EE:FF'
         preferences.validate(dict(preferences.defaults(), keypad_device=identity, exclusive_numpad=True))
