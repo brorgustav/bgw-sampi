@@ -83,6 +83,7 @@ HINTS = {
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'audio_report': 'Save audio statistics after 30 minutes or on earlier exit.',
     'lcd_hold_ms': 'Hold button 16 for this long to open the LCD menu.',
+    'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',
     'joystick': 'Settings strip only. Left/right browse, up/down adjust.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',

@@ -1000,6 +1000,10 @@ Save and restart Sampi. The installer also supports `bash setup-pi.sh --joystick
 The joystick shares SPI0 CE1 with the button matrix, using channels 1 and 0
 for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
 Center it during startup and return to center between gestures.
+In **Hardware → Buttons and GPIO → Stick threshold %**, set how far you
+must move either axis (default 82%, range 50–95%). Save and restart.
+Hold a direction for at least 45 ms. Brief spikes and diagonals are ignored.
+Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshold.
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
 The LCD mirrors the grid's 15 settings for the highlighted slot. Move left
 or right to browse and up or down to adjust. The keyboard arrows and joystick

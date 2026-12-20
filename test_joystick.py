@@ -18,6 +18,23 @@ class Navigation(unittest.TestCase):
         self.stick.update(512, 512, 4)
         self.assertEqual(list(self.stick.events), ['right'])
 
+    def test_noise_and_bounce(self):
+        s = self.stick
+        for t, x, y in [(1, 900, 512), (1.1, 900, 512), (2, 1023, 512),
+                        (2.03, 512, 512), (3, 1023, 990), (3.1, 1023, 990)]:
+            s.update(x, y, t)
+        self.assertFalse(s.events)
+        for t, x in [(4, 1023), (4.06, 1023), (4.07, 512), (4.08, 1023), (4.2, 1023)]:
+            s.update(x, 512, t)
+        self.assertEqual(list(s.events), ['right'])
+
+    def test_custom_threshold(self):
+        s = Stick(90)
+        for t, x in [(0, 512), (1, 950), (1.1, 950), (2, 1000), (2.1, 1000)]:
+            s.update(x, 512, t)
+        self.assertEqual(list(s.events), ['right'])
+        self.assertAlmostEqual(s.threshold, 460.8)
+
     def test_shared_strip(self):
         import grid_keys
         from terminal_ui import Controls

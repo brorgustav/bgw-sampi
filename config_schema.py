@@ -47,7 +47,7 @@ MENU = {
         section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
         tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
     'Hardware': (
-        Page('Buttons and GPIO', ('button_matrix','joystick','gpio')),
+        Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
         Page('LCD display', ('lcd','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
         tool('Test joystick (close sampler first)'),
@@ -109,6 +109,8 @@ def visible(key, v):
         return False
     if key.startswith('rgb_'):
         return v['rgb']
+    if key == 'joystick_threshold':
+        return v['joystick']
     if key == 'lcd_hold_ms':
         return v['lcd'] and v['button_matrix']
     if key == 'lcd_fps':

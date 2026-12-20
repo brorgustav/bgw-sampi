@@ -96,6 +96,7 @@ SECTIONS = {
         'rgb_zigzag': Field('RGB zigzag wiring', False),
         'lcd': Field('CrowPi2 LCD', False),
         'lcd_hold_ms': number('Button 16 hold (ms)', 1200, 300, 3000),
+        'joystick_threshold': number('Stick threshold %', 82, 50, 95),
         'joystick': Field('CrowPi2 joystick', False),
         'button_matrix': Field('CrowPi2 4x4 buttons', False),
         'gpio': Field('BCM record,play pins', ''),
@@ -251,7 +252,7 @@ def apply(args):
     v = defaults() if skip else load()
     if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
         saved = load()
-        for key in ('joystick', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+        for key in ('joystick', 'joystick_threshold', 'lcd', 'button_matrix', 'lcd_hold_ms'):
             v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:
@@ -274,6 +275,7 @@ def apply(args):
     for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
+    args.joystick_threshold = v['joystick_threshold']
     args.lcd_hold_ms = v['lcd_hold_ms']
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']

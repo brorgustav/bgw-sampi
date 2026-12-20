@@ -84,7 +84,9 @@ def calibrate(read):
 
 
 class Stick:
-    def __init__(self):
+    def __init__(self, threshold=82):
+        self.threshold = threshold * 512 / 100
+        self.neutral_since = None
         self.axes = None
         try:
             points = json.loads(audio_settings.read(FILE, 'null'))
@@ -109,27 +111,33 @@ class Stick:
             dx, dy = x-512, y-512
         magnitude = max(abs(dx), abs(dy))
         if magnitude < 170:
-            if self.direction and not self.sent and now-self.start >= .025:
-                self.events.append(self.direction)
-            self.ready = True
-            self.direction = None
+            if self.neutral_since is None:
+                self.neutral_since = now
+            if not self.sent or now - self.neutral_since >= .035:
+                self.ready = True
+                self.direction = None
+                self.sent = False
             return
-        if not self.ready or magnitude < 310:
+        self.neutral_since = None
+        # Reject diagonals and implausible excursions beyond calibrated travel.
+        valid = (self.threshold <= magnitude <= 1.35 * 512
+                 and min(abs(dx), abs(dy)) < magnitude * .65)
+        direction = ('right' if dx > 0 else 'left') if abs(dx) > abs(dy) else (
+            'down' if dy > 0 else 'up')
+        if not self.ready or not valid:
+            if not self.sent:
+                self.direction = None
             return
-        if self.direction is None:
-            self.direction = ('right' if dx > 0 else 'left') if abs(dx) > abs(dy) else (
-                'down' if dy > 0 else 'up')
-            self.start = now
-            self.sent = False
-            self.next = now + .035
-        elif now >= self.next:
-            if self.direction in ('left', 'right'):
-                if not self.sent:
-                    self.events.append(self.direction)
-            else:
-                self.events.append(self.direction)
+        if self.direction != direction:
+            if not self.sent:
+                self.direction = direction
+                self.next = now + .045
+            return
+        if now >= self.next:
+            if not self.sent or direction in ('up', 'down'):
+                self.events.append(direction)
                 self.next = now + (.15 if self.sent else .45)
-            self.sent = True
+                self.sent = True
 
     def lcd(self, menu):
         while self.events:
@@ -143,7 +151,10 @@ def test_stick():
     import time
     from button_matrix import reader
 
-    stick = Stick()
+    import preferences
+    threshold = preferences.load()['joystick_threshold']
+    print(f'Stick threshold: {threshold}%')
+    stick = Stick(threshold)
     print('Center the stick, then move in each direction and release. Ctrl+C exits.')
     with reader() as read:
         while True:

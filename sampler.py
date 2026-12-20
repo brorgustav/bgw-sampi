@@ -265,7 +265,7 @@ def main():
         # Display effective CLI values without writing them back on unrelated saves.
         sampler.launch_settings = {k:getattr(args, k) for k in (
             'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
-            'button_matrix','joystick','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
+            'button_matrix','joystick','joystick_threshold','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
             sampler.launch_settings.update(block=args.block, voices=args.voices)
@@ -299,7 +299,7 @@ def main():
     stick = None
     if args.joystick:
         from joystick import Stick
-        stick = sampler.joystick = Stick()
+        stick = sampler.joystick = Stick(args.joystick_threshold)
     sampler.lcd_hold_ms = args.lcd_hold_ms
     if args.lcd or stick:
         from lcd_menu import Menu
