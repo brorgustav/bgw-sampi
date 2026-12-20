@@ -56,8 +56,7 @@ def calibrate(read):
 
 
 class Stick:
-    def __init__(self, menu_mode=False):
-        self.menu_mode = menu_mode
+    def __init__(self):
         self.axes = None
         try:
             points = json.loads(audio_settings.read(FILE, 'null'))
@@ -90,51 +89,22 @@ class Stick:
                 'down' if dy > 0 else 'up')
             self.start = now
             self.sent = False
-            horizontal = self.direction in ('left', 'right')
-            self.next = now + (.55 if horizontal and not self.menu_mode else .035)
+            self.next = now + .035
         elif now >= self.next:
             if self.direction in ('left', 'right'):
                 if not self.sent:
-                    self.events.append(self.direction if self.menu_mode else ('ok' if self.direction == 'right' else 'back'))
+                    self.events.append(self.direction)
             else:
                 self.events.append(self.direction)
                 self.next = now + (.15 if self.sent else .45)
             self.sent = True
 
-    def key(self):
-        import curses
-        if self.events:
-            return {'left': curses.KEY_LEFT, 'right': curses.KEY_RIGHT,
-                    'up': curses.KEY_UP, 'down': curses.KEY_DOWN,
-                    'ok': 10, 'back': 27}[self.events.popleft()]
-
     def lcd(self, menu):
         while self.events:
-            direction = self.events.popleft()
-            if not menu.open:
-                if direction in ('right', 'ok', 'up', 'down'):
-                    menu.enter()
-                    if direction in ('up', 'down'):
-                        menu.press(1 if direction == 'up' else 2)
-                        menu.poll()
-            else:
-                previous = 'down' if menu.edit else 'up'
-                menu.events.put(0 if direction in ('left','back') else
-                                3 if direction in ('right','ok') else
-                                1 if direction == previous else 2)
-                menu.poll()
+            menu.move(*DIRECTIONS[self.events.popleft()])
 
 
-class Dialog:
-    def __init__(self, win, stick):
-        self.win, self.stick = win, stick
-
-    def __getattr__(self, name):
-        return getattr(self.win, name)
-
-    def getch(self):
-        code = self.stick.key()
-        return self.win.getch() if code is None else code
+DIRECTIONS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, -1), 'down': (0, 1)}
 
 
 def test_stick():

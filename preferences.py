@@ -95,7 +95,6 @@ SECTIONS = {
         'rgb_rotation': Field('RGB rotation', 0, (0, 90, 180, 270)),
         'rgb_zigzag': Field('RGB zigzag wiring', False),
         'lcd': Field('CrowPi2 LCD', False),
-        'joystick_target': Field('Joystick with LCD in TUI', 'LCD', ('LCD', 'Terminal')),
         'lcd_hold_ms': number('Button 16 hold (ms)', 1200, 300, 3000),
         'joystick': Field('CrowPi2 joystick', False),
         'button_matrix': Field('CrowPi2 4x4 buttons', False),
@@ -275,7 +274,6 @@ def apply(args):
     for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
-    args.joystick_target = v['joystick_target']
     args.lcd_hold_ms = v['lcd_hold_ms']
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']

@@ -247,9 +247,17 @@ STRIP = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity
 LABELS = {'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
 
 
-def strip_text(c):
+def move_strip(c, dx, dy):
+    if dx:
+        c.bank.strip_index = (c.bank.strip_index + dx) % len(STRIP)
+    else:
+        adjust_strip(c, -dy)
+
+
+def strip_parts(c):
     import live_controls as live
-    b, i, key = c.bank, c.selected, STRIP[c.strip_index]
+    b, i = c.bank, c.selected
+    key = STRIP[b.strip_index]
     with b.lock:
         pad = b.pads[i]
         if key in ('mute', 'solo', 'loop'):
@@ -266,13 +274,19 @@ def strip_text(c):
     label = LABELS[key] if key in LABELS else live.CONTROLS[key].label
     page = b.key_octave if b.chromatic is not None else i//9
     tag = ('Oct' if b.chromatic is not None else 'Pg') + str(page+1)
-    return f'{tag} {i+1:02} <{label}> {value}'
+    return tag, i+1, label, value
+
+
+def strip_text(c):
+    tag, slot, label, value = strip_parts(c)
+    return f'{tag} {slot:02} <{label}> {value}'
 
 
 def adjust_strip(c, direction):
     import live_controls as live
     import samples
-    b, i, key = c.bank, c.selected, STRIP[c.strip_index]
+    b, i = c.bank, c.selected
+    key = STRIP[b.strip_index]
     with b.lock:
         pad = b.pads[i]
         if key in ('mute', 'solo'):

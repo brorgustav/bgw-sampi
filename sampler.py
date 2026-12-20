@@ -265,7 +265,7 @@ def main():
         # Display effective CLI values without writing them back on unrelated saves.
         sampler.launch_settings = {k:getattr(args, k) for k in (
             'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
-            'button_matrix','joystick','joystick_target','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
+            'button_matrix','joystick','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
             sampler.launch_settings.update(block=args.block, voices=args.voices)
@@ -297,13 +297,11 @@ def main():
     inputs = None
     lcd_menu = None
     stick = None
-    sampler.stick_on_lcd = args.joystick and (not args.tui or (args.lcd and args.joystick_target == 'LCD'))
     if args.joystick:
         from joystick import Stick
-        stick = sampler.joystick = Stick(menu_mode=sampler.stick_on_lcd)
-    sampler.matrix_enabled = args.button_matrix
+        stick = sampler.joystick = Stick()
     sampler.lcd_hold_ms = args.lcd_hold_ms
-    if args.lcd or sampler.stick_on_lcd:
+    if args.lcd or stick:
         from lcd_menu import Menu
         lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
@@ -448,10 +446,10 @@ def main():
             nonlocal last_menu
             audio.poll()
             if lcd_menu:
-                if sampler.stick_on_lcd:
+                if stick:
                     stick.lcd(lcd_menu)
                 lcd_menu.poll()
-                if not args.lcd and not args.gui and lcd_menu.display != last_menu:
+                if not (args.lcd or args.gui or args.tui) and lcd_menu.display != last_menu:
                     last_menu = lcd_menu.display
                     print(' | '.join(last_menu), flush=True)
             if report:
@@ -505,7 +503,7 @@ def main():
         if standalone:
             print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
             if lcd_menu and (stick or args.button_matrix):
-                print('LCD menu: move joystick right' if sampler.stick_on_lcd else f'LCD menu: hold button 16 for {args.lcd_hold_ms} ms', flush=True)
+                print('Settings strip: left/right browse, up/down adjust' if stick else f'LCD menu: hold button 16 for {args.lcd_hold_ms} ms', flush=True)
         if args.tui:
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,

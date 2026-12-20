@@ -989,6 +989,10 @@ If the SPI driver or interface is missing, choose **Install support and save**.
 This may ask for your sudo password. Reboot if the SPI device is still missing.
 Use `sampi --no-button-matrix` to bypass the hardware for one session.
 
+For troubleshooting, **Performance → Profile and limits → Save audio report**
+writes statistics after 30 minutes or on earlier exit. Override for one run
+with `--audio-report` or `--no-audio-report`.
+
 #### CrowPi2 joystick
 
 Enable **Hardware → Buttons and GPIO → CrowPi2 joystick** in `sampi-config`.
@@ -997,36 +1001,20 @@ The joystick shares SPI0 CE1 with the button matrix, using channels 1 and 0
 for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
 Center it during startup and return to center between gestures.
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
-The LCD starts on **Sampi Menu** with the current slot and an opening hint.
-Back returns here and releases the matrix for sample playback. Without a physical
-LCD, desktop shows the menu in its title bar and headless or line mode prints
-changes to the console. The terminal grid uses its own navigation without an LCD.
-If the stick never centers, check the raw X/Y warning and run the test below.
+The LCD mirrors the grid's 15 settings for the highlighted slot. Move left
+or right to browse and up or down to adjust. The keyboard arrows and joystick
+share the same position. The stick only operates this strip, even without
+an LCD. It never sends Enter, Back or navigation keys to other menus.
+Desktop shows the strip in its title bar. Without an LCD, headless and line
+modes print changes to the console.
 
 In `sampi-config`, open **Hardware** to test or calibrate the joystick and
 4×4 buttons, or reset joystick calibration. Stop Sampi before using these tools.
-With the LCD and joystick enabled, **Buttons and GPIO → Joystick with LCD in TUI**
-defaults to **LCD**. Choose **Terminal** to navigate the TUI with the stick
-and use the optional button matrix for the LCD. Headless mode always uses
-the LCD when enabled. With both the matrix and LCD enabled, **LCD display →
-Button 16 hold (ms)** sets the menu delay from 300 to 3000 ms (default 1200).
-Save and restart to apply these preferences.
+With the matrix and LCD enabled, **LCD display → Button 16 hold (ms)** sets
+the delay for the separate matrix menu. The joystick pauses in that menu.
 
-For troubleshooting, **Performance → Profile and limits → Save audio report**
-writes statistics after 30 minutes or on earlier exit. Override for one run
-with `--audio-report` or `--no-audio-report`.
-
-- **Terminal with LCD** — Run `sampi --lcd --joystick`. The joystick controls
-  the LCD exactly as in headless mode. Move Right to open, Up/Down to browse,
-  Right to select and Left to return. The keyboard still controls the TUI.
-  Add `--button-matrix` for the physical sample buttons.
-- **Terminal without LCD** — Run `sampi --no-lcd --joystick`. Flick to send an arrow key.
-  Hold Right for about half a second to open the main menu or confirm.
-  Hold Left to go back. Use the keyboard for text and shortcuts.
+- **Terminal** — Run `sampi --lcd --joystick` or `sampi --no-lcd --joystick`.
 - **Standalone** — Run `sampi --headless --lcd --joystick --button-matrix`.
-  Move Right to enter the LCD menu silently, even when slot 16 is loaded.
-  Up/Down browses, Right selects, Up increases and Down decreases.
-  Left backs out. The matrix still handles recording, preview and save.
 - **Calibrate** — Stop Sampi and run `sampi-joystick-calibrate`. Press Enter
   with the stick centered, then hold Left, Right, Up and Down as prompted.
   Hold still until each reading appears. The command learns swapped or inverted
@@ -1036,7 +1024,7 @@ with `--audio-report` or `--no-audio-report`.
   Flick and release to see each direction.
   Press Ctrl+C to exit. Use `--no-joystick` to skip the joystick for one launch.
 
-#### Standalone LCD menu
+#### Additional LCD actions with the button matrix
 
 Enable **Hardware → LCD display** and **Hardware → Buttons and GPIO → CrowPi2
 4x4 buttons** in `sampi-config`. Save and restart Sampi. For a one-session

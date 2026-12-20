@@ -63,6 +63,7 @@ class Bank:
         self.version = self.saved_version = 0
         self.save_error = ""
         self.selected = 0
+        self.strip_index = 0
         self.trim_lock = None
         self.trim_edge = 0
         self.trim_zoom = 1

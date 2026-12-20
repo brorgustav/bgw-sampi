@@ -36,7 +36,7 @@ def run(bank, rate, active, glitches, project=None):
 
     try:
         while active():
-            if getattr(bank, 'stick_on_lcd', False):
+            if getattr(bank, 'joystick', None):
                 title = 'Sampi   /   ' + '   |   '.join(bank.lcd_menu.display)
                 if pg.display.get_caption()[0] != title:
                     pg.display.set_caption(title)

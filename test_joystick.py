@@ -12,25 +12,33 @@ class Navigation(unittest.TestCase):
         self.stick = Stick()
         self.stick.update(512, 512, 0)
 
-    def test_tap_and_hold_are_distinct(self):
-        s = self.stick
-        s.update(1023, 512, 1)
-        s.update(512, 512, 1.15)
-        self.assertEqual(s.key(), curses.KEY_RIGHT)
-        s.update(1023, 512, 2)
-        s.update(1023, 512, 2.7)
-        s.update(1023, 512, 3)
-        s.update(512, 512, 4)
-        self.assertEqual(s.key(), 10)
-        self.assertIsNone(s.key())
+    def test_hold_browses_once_without_confirming(self):
+        for t in (1, 1.1, 2, 3):
+            self.stick.update(1023, 512, t)
+        self.stick.update(512, 512, 4)
+        self.assertEqual(list(self.stick.events), ['right'])
 
-    def test_lcd_slot_without_matrix(self):
+    def test_shared_strip(self):
+        import grid_keys
+        from terminal_ui import Controls
         b = Bank(64, 16)
-        m = Menu(b, SimpleNamespace(level=50), None)
-        for t, (x, y) in enumerate([(1023,512),(512,1023),(1023,512),(1023,512),(512,0)]):
-            self.stick.update(x, y, t)
-            self.stick.update(512,512,t+.1)
+        c = Controls(b, SimpleNamespace(level=50))
+        m = Menu(b, c.gain, None)
+        c.selected = 3
+        b.select_slot(6)
+        for key in grid_keys.STRIP:
+            m.poll()
+            _, slot, label, value = grid_keys.strip_parts(c)
+            self.assertEqual(m.display, (f'{slot:02} {label}', f'< >  {value}'))
+            self.stick.events.append('right')
             self.stick.lcd(m)
-        self.assertEqual(b.selected, 1)
-        self.assertFalse(any(b.lengths))
-        self.assertIn('Slot', m.display[0])
+        c.press(curses.KEY_RIGHT)
+        self.stick.events.append('up')
+        self.stick.lcd(m)
+        self.assertEqual(b.pads[3].pitch, 1)
+        self.assertIn('1 st', m.display[1])
+        m.enter()
+        self.stick.events.extend(['right', 'down'])
+        self.stick.lcd(m)
+        self.assertFalse(m.inside)
+        self.assertEqual(m.group, 0)

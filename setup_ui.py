@@ -202,7 +202,8 @@ def profiles(win, values, choose):
     if isinstance(data, dict):
         data.setdefault('sample_dir', '')
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
-        for key in ('joystick_target', 'lcd_hold_ms', 'audio_report', 'monitor_default', 'monitor_level'):
+        data.pop('joystick_target', None)  # Legacy routing is now always the strip.
+        for key in ('lcd_hold_ms', 'audio_report', 'monitor_default', 'monitor_level'):
             data.setdefault(key, preferences.FIELDS[key].default)
         data.setdefault('joystick', False)
         data.setdefault('button_matrix', False)

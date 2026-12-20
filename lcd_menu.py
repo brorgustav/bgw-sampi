@@ -4,6 +4,7 @@ from queue import SimpleQueue
 import time
 
 import live_controls as live
+import grid_keys
 
 GROUPS = {
     'Sound': ('volume', 'input', 'monitor', 'input_gain'),
@@ -27,21 +28,29 @@ class Menu:
         self.b, self.gain, self.project = bank, gain, project
         self.events = SimpleQueue()
         self.open = False
-        self.home()
+        self.bank = bank
         self.until = 0
+        self.home()
+
+    @property
+    def selected(self):
+        if self.b.chromatic is not None:
+            return self.b.chromatic
+        return getattr(self.b, 'terminal_slot', self.b.control_slot)
 
     def home(self):
-        # Display the menu without taking the matrix away from performance.
-        b = self.b
-        if getattr(b, 'stick_on_lcd', False):
-            hint = 'Right > Open'
-        elif getattr(b, 'matrix_enabled', False):
-            hint = 'Hold 16 > Open'
-        elif getattr(b, 'joystick', None):
-            hint = 'Stick > Terminal'
-        else:
-            hint = 'Enable controls'
-        self.display = (f'Sampi Menu    {b.control_slot+1:02}', hint)
+        _, slot, label, value = grid_keys.strip_parts(self)
+        self.display = (f'{slot:02} {label}'[:16], f'< >  {value}'[:16])
+
+    def say(self, text):
+        self.notice(text)
+
+    def move(self, dx, dy):
+        if self.open:
+            return  # Matrix-only actions cannot be driven by the stick.
+        self.until = 0
+        grid_keys.move_strip(self, dx, dy)
+        self.poll()
 
     def enter(self):
         self.group = self.row = 0
@@ -56,7 +65,8 @@ class Menu:
 
     def poll(self):
         if not self.open:
-            self.home()
+            if time.monotonic() >= self.until:
+                self.home()
             return
         try:
             while not self.events.empty():

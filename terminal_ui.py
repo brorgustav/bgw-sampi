@@ -58,7 +58,6 @@ class Controls:
         self.menu = interface.Menu()
         self.colors = {}
         self.view = 'auto'
-        self.strip_index = 0
         self.shortcuts = grid_keys.DEFAULTS.copy()
         self.help_return = ''
         self.help_page = self.help_top = 0
@@ -334,10 +333,7 @@ class Controls:
         if key in ARROWS and not self.mode and not self.calculator and not self.monitor:
             dy, dx = ARROWS[key]
             self.until = 0
-            if dx:
-                self.strip_index = (self.strip_index + dx) % len(grid_keys.STRIP)
-            else:
-                grid_keys.adjust_strip(self, -dy)
+            grid_keys.move_strip(self, dx, dy)
             return
         if key in FUNCTIONS:
             if not self.calculator and not self.mode:
@@ -892,8 +888,7 @@ def _configure(win, action, bank, controls, editor=None):
 def run(bank, rate, active, glitches, project, gain, midi, *,
         calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
-    # The control loop owns joystick events when assigned to the LCD.
-    stick = None if getattr(bank, 'stick_on_lcd', False) else getattr(bank, 'joystick', None)
+
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}
@@ -970,27 +965,16 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 else:
                     action = router.handle(event, time.monotonic()) if router and controls.calculator else None
                     if not event and action is None:
-                        code = stick.key() if stick else None
-                        if code is None:
-                            key = terminal_key(win, controls.calculator and not exclusive)
-                        elif code == 10:
-                            key = '\n' if controls.mode or controls.menu.open or controls.monitor else '\t'
-                        elif code == 27:
-                            key = '\x1b' if controls.mode or controls.menu.open or controls.monitor else None
-                        else:
-                            key = code
+                        key = terminal_key(win, controls.calculator and not exclusive)
                         if key is None:
                             continue
-                        action = controls.press(key, physical=code is None and not exclusive)
+                        action = controls.press(key, physical=not exclusive)
                         if local and not controls.calculator and key in ('j', 'J'):
                             router.reset()
                             local.close()
                 next_draw = 0
                 menu = action in ('audio','midi','sample','effects','banks','routes','settings')
                 dialog = win
-                if stick:
-                    from joystick import Dialog
-                    dialog = Dialog(win, stick)
                 if router and controls.calculator:
                     dialog = Window(dialog, router, active)
                 try:
@@ -1052,6 +1036,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 except NavigationLost:
                     router.lost = False
                     continue
+                finally:
+                    if menu and getattr(bank, 'joystick', None):
+                        bank.joystick.events.clear()
                 if from_menu and menu:
                     controls.menu.open = True
                 if router and router.owner and not (controls.menu.open or controls.mode or controls.monitor):

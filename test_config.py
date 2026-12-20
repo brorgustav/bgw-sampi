@@ -43,13 +43,13 @@ class Config(unittest.TestCase):
             inputs.toggle_monitor()
             self.assertEqual(preferences.read_all()['monitor_default'], mode)
 
-    def test_terminal_target_with_matrix_lcd(self):
-        self.save(lcd=True, joystick=True, joystick_target='Terminal',
+    def test_strip_with_matrix_lcd(self):
+        self.save(lcd=True, joystick=True,
                   button_matrix=True, lcd_hold_ms=800, audio_report=True)
         with patch('hardware.LCD'), patch('button_matrix.Buttons'), patch('warning_monitor.SessionReport') as report:
             bank = self.launch('--no-midi', '--no-audio-report')[0]
             report.assert_not_called()
-            self.assertFalse(bank.stick_on_lcd)
+            self.assertIsNotNone(bank.joystick)
             self.assertIsNotNone(bank.lcd_menu)
             self.assertEqual(bank.lcd_hold_ms, 800)
             self.assertTrue(preferences.read_all()['audio_report'])
@@ -62,7 +62,7 @@ class Config(unittest.TestCase):
 
         def start(bank, matrix):
             self.assertFalse(matrix)
-            self.assertIn('Sampi Menu', bank.lcd_menu.display[0])
+            self.assertIn('Slot level', bank.lcd_menu.display[0])
             for t, x in [(0, 512), (.1, 1023), (.15, 1023)]:
                 bank.joystick.update(x, 512, t)
             return MagicMock()
@@ -72,17 +72,17 @@ class Config(unittest.TestCase):
                 'pathlib.Path.home', return_value=self.root), patch('sampler.time.sleep', side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 sampler.main()
-            self.assertTrue(buttons.call_args.args[0].lcd_menu.open)
+            self.assertIn('Pitch', buttons.call_args.args[0].lcd_menu.display[0])
 
     def test_tui_joystick_drives_lcd(self):
         def navigate(bank, rate, active, *args, **kwargs):
-            bank.terminal_slot = 0
-            bank.joystick.events.extend(['right', 'down', 'right', 'right', 'up'])
+            bank.terminal_slot = 2
+            bank.joystick.events.extend(['up', 'right'])
             self.assertTrue(active())
-            self.assertTrue(bank.lcd_menu.open)
-            self.assertEqual(bank.control_slot, 1)
-            self.assertEqual(bank.terminal_slot, 1)
-            self.assertIsNone(bank.joystick.key())
+            self.assertFalse(bank.lcd_menu.open)
+            self.assertEqual(bank.levels[2], 105)
+            self.assertIn('03 Pitch', bank.lcd_menu.display[0])
+            self.assertFalse(bank.joystick.events)
 
         with patch('hardware.LCD'), patch('button_matrix.Buttons'), patch.dict(
                 'sys.modules', terminal_ui=MagicMock(run=navigate), sounddevice=MagicMock()), patch(
