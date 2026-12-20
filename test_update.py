@@ -74,7 +74,7 @@ test -e "$HOME/active"
 
     def test_force_cancel_without_service(self):
         (self.pi/'version').write_text('my edits')
-        self.update('dev', '--force', success=False, reply='\n')
+        self.update('stable', '--force', success=False, reply='\n')
         self.assertEqual((self.pi/'version').read_text(), 'my edits')
         self.assertEqual(self.git('branch','--show-current'), 'main')
         self.assertFalse(self.git('stash','list'))
@@ -135,13 +135,13 @@ test -e "$HOME/active"
         self.assertEqual(self.git('branch', '--show-current'), 'main')
         self.assertFalse((self.root / 'service').exists())
         self.assertFalse((self.root / 'installed').exists())
-        self.update('dev')
+        self.assertNotIn('Install Sampi', self.update('dev', reply=''))
         self.assertEqual(self.git('branch', '--show-current'), 'development')
         self.assertEqual(self.git('rev-parse', self.git('branch', '--list', 'sampi-backup-*')), old)
         self.commit('second')
         self.assertIn('second', self.update('--check'))
         self.assertEqual((self.pi / 'version').read_text(), 'first')
-        self.update()
+        self.update(reply='')
         self.assertEqual((self.pi / 'version').read_text(), 'second')
         self.update('stable')
         self.assertEqual(self.git('rev-parse', 'HEAD'), old)
@@ -185,7 +185,8 @@ test -e "$HOME/active"
 
     def test_cancel_restart(self):
         (self.root / 'active').touch()
-        self.update('dev', success=False, reply='n\n')
+        self.commit('later')
+        self.update('stable', success=False, reply='n\n')
         self.assertEqual(self.git('branch', '--show-current'), 'main')
         self.assertFalse((self.root / 'installed').exists())
 

@@ -87,10 +87,12 @@ update_sampi() {
     if $reboot; then
         echo 'A successful installation will reboot the Pi and disconnect SSH.'
     fi
-    printf 'Install Sampi %s at %s now? [y/N] ' "$target" "${new:0:10}"
-    if ! read -r reply || [[ ! $reply =~ ^[Yy]([Ee][Ss])?$ ]]; then
-        echo 'Update cancelled. No installation changes made.'
-        return 1
+    if [[ $target != development ]]; then
+        printf 'Install Sampi %s at %s now? [y/N] ' "$target" "${new:0:10}"
+        if ! read -r reply || [[ ! $reply =~ ^[Yy]([Ee][Ss])?$ ]]; then
+            echo 'Update cancelled. No installation changes made.'
+            return 1
+        fi
     fi
     if [[ -n $changes ]]; then
         # A playback-only Pi may have no Git author configured.

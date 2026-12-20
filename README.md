@@ -1464,8 +1464,9 @@ the previous commit on a local backup branch. This covers source code only.
 Recordings, settings and the Python environment are separate.
 
 A branch switch runs setup even when both branches point to the same commit.
-If the service is running, the updater asks before proceeding and restarts it
-only after successful setup. If setup fails, fix the error and rerun
+Development installs skip the install prompt, including plain `sampi-update`
+on development. Main still requires confirmation. Save recordings first.
+A running service restarts after successful setup. If setup fails, fix the error and rerun
 `sampi-update` to retry.
 
 If `sampi-update --help` only lists `--check`, the installed updater still
