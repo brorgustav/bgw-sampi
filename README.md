@@ -543,7 +543,8 @@ On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9
 and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
 Changing pages moves the highlight silently.
 **F1–F12** select and immediately play slots 1–12, including in calculator mode. Terminals supporting **F13–F16** can play the remaining slots. An empty slot is ready for **R**.
-Tap again to release a Gate sample or toggle a Loop sample.
+In pad mode, pressing a number or function key again restarts a Gate sample.
+Use **P** or **Space** to release it in the terminal. Loop pads still toggle on each hit.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
 Start with slot level, then move right for pitch, fine tuning, pan, playback

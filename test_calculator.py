@@ -20,6 +20,25 @@ class Calculator(unittest.TestCase):
         self.bank.positions[:] = [8]*16
         self.controls = ui.Controls(self.bank, SimpleNamespace(level=50))
 
+    def test_gate_pad_retriggers(self):
+        import numpy as np
+        from samples import Pad
+        c, b = self.controls, self.bank
+        b.pads[0] = Pad(mode='gate')
+        b.audio[0, :8] = 2000
+        out = np.empty(2, dtype='i2')
+        for calc, key in [(False, '1'), (False, curses.KEY_F1), (True, '1')]:
+            c.calculator = calc
+            for _ in range(6):
+                c.press(key)
+                b.render(out, 1)
+                self.assertTrue(out.any(), (calc, key))
+                self.assertEqual(b.positions[0], 2)
+            c.press('p')
+            b.render(out, 1)
+            self.assertFalse(out.any())
+        self.assertEqual(b.trigger_count, 18)
+
     def test_function_selection(self):
         for i in range(12):
             self.controls.press('d')

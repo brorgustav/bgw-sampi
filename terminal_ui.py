@@ -160,11 +160,15 @@ class Controls:
             self.select(pad_layout.grid(self.bank).turn(self.selected))
 
     def hit_slot(self, index):
-        if self.bank.chromatic is not None:
-            return self.play_key(index, ('pad', index))
-        self.select(index)
-        if self.bank.lengths[index]:
-            self.command('p')
+        b = self.bank
+        with b.lock:
+            if b.chromatic is not None:
+                return self.play_key(index, ('pad', index))
+            self.select(index)
+            if b.lengths[index]:
+                # Pad hits always retrigger Gate. Only the transport toggles it.
+                identity = index if self.physical_key is None else self.physical_key
+                b.trigger(index, key=(self.source, identity))
 
     def pad_key(self, index):
         if self.bank.chromatic is not None:
@@ -195,8 +199,7 @@ class Controls:
                     self.say(f'No pad here. Page has {len(slots)} slots.')
                     return
                 index = slots[index]
-            self.select(index)
-            return self.command('p')
+            return self.hit_slot(index)
         elif action in calculator.COMMANDS:
             return self.command(calculator.COMMANDS[action])
 
