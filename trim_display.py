@@ -19,7 +19,7 @@ def snapshot(bank, now, *, matrix=False):
         editing = bank.follow_trim or bank.trim_lock is not None
         flash = bank.trim_flash
         if editing:
-            i = bank.terminal_slot if bank.trim_lock is None else bank.trim_slot
+            i = bank.trim_slot
         elif flash and now < flash[1] and flash[0] == bank.control_slot:
             i = flash[0]
         else:

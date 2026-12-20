@@ -14,7 +14,7 @@ class Clips(unittest.TestCase):
     def setUp(self):
         self.b = Bank(128, 64)
         self.b.sample_rate = 16
-        for i in (0, 1):
+        for i in (1, 0):  # Leave the first clip active for editing.
             self.b.record(i)
             self.b.capture(np.arange(1, 17, dtype='i2'), 1)
             self.b.release()
@@ -61,7 +61,8 @@ class Clips(unittest.TestCase):
 
     def test_lock(self):
         self.c.press('t')
-        self.c.select(1)
+        self.b.trigger(1)
+        self.assertEqual(self.b.control_slot, 1)
         self.b.midi(SimpleNamespace(type='control_change', control=17, value=127))
         self.assertEqual(self.b.bounds(0), (15,16))
         self.assertEqual(self.b.bounds(1), (0,16))

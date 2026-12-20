@@ -150,11 +150,29 @@ def defaults():
     return {key: deepcopy(field.default) for key, field in FIELDS.items()}
 
 
+def upgrade_pad_actions(values):
+    # Old shortcuts retain their slot number and now trigger the pad.
+    def upgrade(action):
+        if isinstance(action, str) and re.fullmatch(r'Select (pad|slot) ([1-9]|1[0-6])', action):
+            return 'Play slot ' + action.split()[-1]
+        return action
+
+    keys = set(SECTIONS['Grid shortcuts']) | {calculator.field(k) for k in calculator.DEFAULTS}
+    for key in keys.intersection(values):
+        values[key] = upgrade(values[key])
+    pads = values.get('extra_pads')
+    if isinstance(pads, list):
+        for pad in pads:
+            if isinstance(pad, dict) and isinstance(pad.get('keys'), dict):
+                pad['keys'] = {k: upgrade(v) for k, v in pad['keys'].items()}
+
+
 def load():
     values = defaults()
     saved = json.loads(settings.read('defaults.json', '{}'))
     if not isinstance(saved, dict):
         raise ValueError('Invalid defaults file')
+    upgrade_pad_actions(saved)
     for key in OPTIONS.intersection(saved):
         values[key] = saved[key]
         if key.startswith('keypad_') and saved[key] == 'Chromatic':

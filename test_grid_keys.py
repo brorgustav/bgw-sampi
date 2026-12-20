@@ -50,11 +50,12 @@ class Shortcuts(unittest.TestCase):
     def test_strip_targets_highlighted_slot(self):
         import grid_keys
         self.keys('1')
-        self.b.select_slot(4)
+        self.b.lengths[4] = 8
+        self.b.trigger(4)
         self.keys([curses.KEY_UP, curses.KEY_RIGHT, curses.KEY_DOWN])
-        self.assertEqual(self.b.levels[0], 105)
-        self.assertEqual(self.b.pads[0].pitch, -1)
-        self.assertEqual(self.b.pads[4].pitch, 0)
+        self.assertEqual(self.b.levels[4], 105)
+        self.assertEqual(self.b.pads[4].pitch, -1)
+        self.assertEqual(self.b.pads[0].pitch, 0)
         self.assertIn('-1 st', grid_keys.strip_text(self.c))
         for _ in grid_keys.STRIP:
             self.c.press(curses.KEY_RIGHT)

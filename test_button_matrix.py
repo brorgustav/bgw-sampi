@@ -19,7 +19,6 @@ class ButtonMatrix(unittest.TestCase):
 
     def test_idle_debounce_and_release(self):
         self.b.pads[1] = replace(self.b.pads[1], mode='gate')
-        self.b.terminal_slot = 0
         self.send(1)
         self.assertEqual(self.b.positions[1], 100)
         self.send(None)
@@ -28,7 +27,7 @@ class ButtonMatrix(unittest.TestCase):
         self.send(1)
         self.assertEqual(self.b.positions[2], 100)
         self.assertEqual(self.b.positions[1], 0)
-        self.assertEqual(self.b.terminal_slot, 1)
+        self.assertEqual(self.b.control_slot, 1)
         self.b.render(bytearray(8), 1)
         self.send(1)
         self.assertEqual(self.b.positions[1], 4)

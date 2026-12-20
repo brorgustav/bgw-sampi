@@ -24,8 +24,7 @@ COMMANDS = {
 }
 ACTIONS = ('Disabled', 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
            *(f'Page pad {n}' for n in range(1, 10)),
-           *(f'Play slot {n}' for n in range(1, 17)),
-           *(f'Select slot {n}' for n in range(1, 17)))
+           *(f'Play slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}
 KEYS = {str(n): f'KEY_KP{n}' for n in range(10)}
 KEYS.update({'.': 'KEY_KPDOT', '/': 'KEY_KPSLASH', '*': 'KEY_KPASTERISK',

@@ -97,7 +97,7 @@ class Hub:
             if config['independent']:
                 c.private_slot = self.slots.get(source, 0)
             if isinstance(key, int):
-                c.pad_key(key - 1)
+                c.hit_slot(key - 1)
             else:
                 return c.pad(key)
         finally:

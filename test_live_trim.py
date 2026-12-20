@@ -54,11 +54,13 @@ class LiveTrim(unittest.TestCase):
         self.assertTrue(b.restore(raw=True))
         self.assertEqual(b.audio[0, :len(raw)].tolist(), raw.tolist())
 
-    def test_follow_midi_only_while_trimming(self):
+    def test_follow_midi_inside_and_outside_trim(self):
         b = self.b
         b.record(1)
         b.capture(np.arange(21, 29, dtype='i2'), 1)
         b.release()
+        self.assertEqual(self.ui.selected, 1)
+        self.ui.press('1')
         self.ui.press('z')
         self.ui.press('.')
         def note(n):
@@ -83,7 +85,7 @@ class LiveTrim(unittest.TestCase):
         self.assertEqual(b.bounds(1), (2, 8))
         self.ui.press(chr(27))
         note(1)
-        self.assertEqual(self.ui.selected, 0)
+        self.assertEqual(self.ui.selected, 1)
 
     def test_calculator_keys_keep_trim_open(self):
         self.ui.press('j')

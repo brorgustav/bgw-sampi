@@ -70,6 +70,7 @@ SLOTS = {
     'mute': Control('Mute', 30, 0, 1),
     'solo': Control('Solo', 31, 0, 1),
 }
+MIXER = {key: spec for key, spec in SLOTS.items() if key != 'slot'}
 TRIM = {
     'trim_start': Control('Clip start', 17, 0, 127),
     'trim_end': Control('Clip end', 18, 0, 127),
@@ -107,8 +108,6 @@ def apply_slot(bank, key, value):
         if bank.chromatic is not None:
             return 'Exit Key Mode to select another sample'
         bank.select_slot(value-1)
-        if hasattr(bank, 'terminal_slot'):
-            bank.terminal_slot = value-1
     elif key in ('mute', 'solo'):
         slots = getattr(bank, key)
         if value:
@@ -148,8 +147,6 @@ def apply(bank, key, value):
         if not error:
             bank.trim_edge = edge
             bank.trim_flash = (i, time.monotonic()+3, key in FINE)
-            if bank.follow_trim:
-                bank.terminal_slot = i
         return error
     if key in SLOTS:
         return apply_slot(bank, key, value)

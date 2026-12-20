@@ -8,7 +8,7 @@ import grid_keys
 
 GROUPS = {
     'Sound': ('volume', 'input', 'monitor', 'input_gain'),
-    'Sample': (*live.SLOTS, 'mode', 'pitch', 'fine', 'trim_start', 'trim_end'),
+    'Sample': (*live.MIXER, 'mode', 'pitch', 'fine', 'trim_start', 'trim_end'),
     'Recording': ('gate_ms', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db'),
     'Performance': ('keys', 'loop', 'sync', 'tempo', 'sequence', 'click'),
     'Effects': ('reverb', 'delay', 'feedback', 'delay_ms', 'lowpass', 'highpass', 'compressor', 'limiter'),
@@ -34,9 +34,7 @@ class Menu:
 
     @property
     def selected(self):
-        if self.b.chromatic is not None:
-            return self.b.chromatic
-        return getattr(self.b, 'terminal_slot', self.b.control_slot)
+        return self.b.control_slot
 
     def home(self):
         _, slot, label, value = grid_keys.strip_parts(self)
@@ -197,11 +195,6 @@ class Menu:
                     raise ValueError('Other recorder')
                 b.stop()
                 self.notice('Stopped')
-            elif pad in (8, 9):
-                if b.recording:
-                    raise ValueError('Finish recording')
-                self.adjust('slot', -1 if pad == 8 else 1)
-                self.notice(f'Slot {b.control_slot+1:02}')
 
     def adjust(self, k, d):
         b = self.b

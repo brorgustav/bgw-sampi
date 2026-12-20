@@ -11,7 +11,7 @@ COMMANDS = {
     'Step sequencer': ';', 'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
 }
 ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
-           *(f'Select pad {i}' for i in range(1, 17)), 'Mute', 'Solo', 'Playback mode',
+           'Mute', 'Solo', 'Playback mode',
            'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Off')
 
 
@@ -31,8 +31,6 @@ def run(c, action):
         return c.hit_slot(slots[index])
     if action.startswith('Play slot '):
         return c.hit_slot(int(action.split()[-1])-1)
-    if action.startswith('Select pad '):
-        return c.pad_key(int(action.split()[-1])-1)
     if action == 'Performance view':
         if c.view == 'performance':
             c.view = getattr(c, 'previous_view', 'auto')

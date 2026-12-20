@@ -34,6 +34,14 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_old_pad_actions(self):
+        values = {'grid_1': 'Select pad 4', 'keypad_1': 'Select slot 8',
+                  'extra_pads': [{'keys': {'1': 'Select slot 12'}}]}
+        preferences.upgrade_pad_actions(values)
+        self.assertEqual(values['grid_1'], 'Play slot 4')
+        self.assertEqual(values['keypad_1'], 'Play slot 8')
+        self.assertEqual(values['extra_pads'][0]['keys']['1'], 'Play slot 12')
+
     def test_startup_monitor(self):
         for mode, level in [('Live', 37), ('Record only', 37), ('Off', 0)]:
             self.save(monitor_default=mode, monitor_level=37)
@@ -76,7 +84,7 @@ class Config(unittest.TestCase):
 
     def test_tui_joystick_drives_lcd(self):
         def navigate(bank, rate, active, *args, **kwargs):
-            bank.terminal_slot = 2
+            bank.select_slot(2)
             bank.joystick.events.extend(['up', 'right'])
             self.assertTrue(active())
             self.assertFalse(bank.lcd_menu.open)

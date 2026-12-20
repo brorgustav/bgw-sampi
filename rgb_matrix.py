@@ -71,7 +71,7 @@ def draw(bank, now):
     if wave is not None:
         return waveform(wave), bank.rgb_brightness
     with bank.lock:
-        selected = getattr(bank, 'terminal_slot', bank.control_slot)
+        selected = bank.control_slot
         grid = pad_layout.grid(bank)
         colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()

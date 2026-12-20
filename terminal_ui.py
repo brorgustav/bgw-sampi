@@ -80,7 +80,6 @@ class Controls:
         self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
         self.pad_status = ''
         self.bank = bank
-        bank.terminal_slot = bank.chromatic or 0
         self.gain = gain
         self.mode = ''
         self.saved = bank.version
@@ -114,18 +113,19 @@ class Controls:
     def selected(self):
         if self.bank.chromatic is not None:
             return self.bank.chromatic
-        return self.bank.terminal_slot if self.private_slot is None else self.private_slot
+        if self.private_slot is not None:
+            return self.private_slot
+        return self.bank.trim_slot if self.mode == 'trim' else self.bank.control_slot
 
     @selected.setter
     def selected(self, value):
         with self.bank.lock:
             if self.bank.chromatic is not None:
                 return
-            if self.private_slot is None:
-                self.bank.terminal_slot = value
-            else:
+            if self.private_slot is not None:
                 self.private_slot = value
-            self.bank.select_slot(value)
+            else:
+                self.bank.select_slot(value)
 
     def say(self, text):
         self.notice = text
@@ -178,14 +178,14 @@ class Controls:
                     self.bank.key_octave ^= 1
                     self.say(self.bank.key_status())
                 return
-            if action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
+            if action.startswith(('Page pad ', 'Play slot ')):
                 offset = int(action.split()[-1]) - 1 + 12*self.bank.key_octave
                 return self.play_key(offset, ('numpad', key))
         if action == 'Switch page':
             self.select(pad_layout.grid(self.bank).turn(i))
         elif action in ('Next slot', 'Previous slot'):
             self.select((i + (1 if action == 'Next slot' else -1)) % 16)
-        elif action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
+        elif action.startswith(('Page pad ', 'Play slot ')):
             index = int(action.split()[-1]) - 1
             if action.startswith('Page pad '):
                 slots = pad_layout.grid(self.bank).slots(i)
@@ -194,8 +194,7 @@ class Controls:
                     return
                 index = slots[index]
             self.select(index)
-            if not action.startswith('Select slot '):
-                return self.command('p')
+            return self.command('p')
         elif action in calculator.COMMANDS:
             return self.command(calculator.COMMANDS[action])
 
@@ -294,7 +293,7 @@ class Controls:
                     self.bank.solo.clear()
                 return
             if key in ARROWS:
-                fields = live.SLOTS if self.slot_page else live.SESSION
+                fields = live.MIXER if self.slot_page else live.SESSION
                 dy, dx = ARROWS[key]
                 self.live_row = (self.live_row + dy) % len(fields)
                 with self.bank.lock:
@@ -596,7 +595,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         return
     if controls.mode == 'live':
         b = controls.bank
-        fields = live.SLOTS if controls.slot_page else live.SESSION
+        fields = live.MIXER if controls.slot_page else live.SESSION
         title = 'Slot mixer | Tab recording' if controls.slot_page else 'Live settings | Tab slot mixer'
         line(0, 0, title + ' | V or Esc returns', curses.A_BOLD)
         with b.lock:
@@ -696,8 +695,6 @@ def draw(win, controls, rate, glitches, midi, saving):
     first = b.first_play_note(channel, mapping)
     key_status = b.key_status()
     pitch = 'C Keys' if key_status else 'C Key Mode'
-    if b.control_slot != selected:
-        pitch = f'CC pad {b.control_slot+1:02} ' + pitch
     tempo = f'{b.tempo:g} BPM' if b.tempo else 'Free'
     line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
     layout = pad_layout.grid(b)

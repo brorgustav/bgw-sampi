@@ -229,7 +229,6 @@ class Bank:
                     slot, _, _, env = self.voices[k]
                     return self.audible(slot), env.release_at is None, -env.age
                 self.voices.pop(min(self.voices, key=priority))
-            self._follow_clip(i)
             pad = self.pads[i]
             self.seq.capture(self, i, velocity, offset)
             pitch = offset + pad.transpose + pad.cents/100
@@ -243,6 +242,8 @@ class Bank:
         with self.lock:
             if self.chromatic is not None:
                 return self._pitch(i, velocity, key or ('internal', i))
+            if self.lengths[i] or not self.follow_trim:
+                self.select_slot(i)
             self._count_trigger(i)
             if key:
                 self.last_source = str(key[0])
@@ -511,10 +512,6 @@ class Bank:
             if self.chromatic is None:
                 self.selected = slot
 
-    def _follow_clip(self, slot):
-        if self.follow_trim and self.lengths[slot]:
-            self.terminal_slot = slot
-
     def play(self, pad=0, velocity=127, key=None):
         with self.lock:
             if pad != self.target:
@@ -523,7 +520,6 @@ class Bank:
                 self.auditions[pad] = None
                 if key:
                     self.last_source = str(key[0])
-                self._follow_clip(pad)
                 active = self.positions[pad] < self.lengths[pad] or self.looping[pad]
                 bounds = self.loop_bounds if self.looping[pad] and self.starts[pad] is None else self.bounds
                 self.positions[pad] = bounds(pad)[0]
@@ -565,7 +561,6 @@ class Bank:
                 return True
             self.gates[i] = None
             self.envelopes[i] = Envelope(velocity)
-            self._follow_clip(i)
             self.looping[i] = True
             self.auditions[i] = None
             start, end = self.loop_bounds(i)
@@ -614,8 +609,6 @@ class Bank:
                 self._remove_loop(self.selected)
                 self.positions[self.selected] = self.lengths[self.selected]
             self.chromatic = self.selected
-            if hasattr(self, 'terminal_slot'):
-                self.terminal_slot = self.selected
             return self.key_status()
 
     def key_status(self):

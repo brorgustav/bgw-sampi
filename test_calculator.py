@@ -128,12 +128,12 @@ class Calculator(unittest.TestCase):
     def test_custom_map(self):
         press = self.controls.press
         press('J')
-        self.controls.keymap.update({'0': 'Select slot 16', '1': 'Play slot 3',
+        self.controls.keymap.update({'0': 'Play slot 16', '1': 'Play slot 3',
                                      'Enter': 'Next slot', '/': 'Disabled',
                                      '2': 'Gain up', '.': 'Record / finish'})
         press('0')
         self.assertEqual(self.controls.selected, 15)
-        self.assertEqual(self.bank.positions[15], 8)
+        self.assertEqual(self.bank.positions[15], 0)
         press(chr(10))
         self.assertEqual(self.controls.selected, 0)
         press('1')

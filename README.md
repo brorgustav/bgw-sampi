@@ -273,8 +273,9 @@ Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
 Press **P** to replay from the start marker or **L** to loop. **S** stops the slot.
 The waveform stays open when you retrigger a pad. Play a different sample
 from MIDI or a numpad to edit that clip immediately. Each slot keeps its own
-markers. **F1–F16** selects a slot silently. Outside the trim view, MIDI
-playback leaves the grid selection alone.
+markers. **F1–F16** selects a slot silently. The grid, LCD, RGB matrix and mixer
+follow the last pad you hit, including MIDI notes. Releasing a note leaves
+that pad active. Key Mode keeps its root sample.
 
 - **Up / Down** selects the start or end marker. The highlighted waveform is the audible region.
 - **Left / Right** moves by 1% of the clip. **, / .** moves one frame.
@@ -556,13 +557,12 @@ Recording replaces the selected take. Test your layout in demo mode first.
 1. Run `sampi-config` and open **Interface → Calculator controls**.
 2. Turn **Calculator mode** on. Highlight a key and press **Enter**.
 3. Pick an action. **Page pad** follows the current group of nine.
-   **Play slot** always triggers a specific slot. **Select slot** moves
-   the selection silently. All 16 slots are available. Choose **Disabled**
+   **Play slot** always triggers a specific slot. Old select-only mappings now play their original slots. All 16 slots are available. Choose **Disabled**
    to ignore a key or press **D** on the key row to restore its default.
 4. Press **S** to save, exit settings and launch `sampi`. Press **H** to
    check the layout. MIDI assignments and F1–F16 are independent.
 
-Example: map **1** to **Select slot 1**, **Enter** to **Play selected**,
+Example: map **1** to **Play slot 1**, **Enter** to **Play selected**,
 **0** to **Record / finish** and **Decimal** to **Stop all**. Keep an
 accessible stop key. Esc always stops playback on the grid.
 
@@ -600,8 +600,8 @@ accessible stop key. Esc always stops playback on the grid.
    pads on the local console to prevent duplicate keystrokes.
 3. Enable **Independent selection** on a second pad to give it its own
    selected slot and page. For example, press **0** on that pad to reach
-   slots 10–16 while the primary pad stays on page one. The grid and GPIO
-   buttons follow the shared selection. Both pads use the same bank.
+   slots 10–16 without moving the grid. Playing a pad then updates the
+   grid and GPIO target. Both pads use the same bank.
 4. Save with **S** on the main screen and relaunch. Try
    `sampi --demo --midi all` with both pads and a MIDI keyboard. The grid
    shows how many configured pads are open. Press **J** to release all
@@ -1054,7 +1054,6 @@ still play samples. Count buttons left to right starting on the bottom row.
 | 5 | Start or finish recording the selected slot |
 | 6 / 7 | Preview the selected slot / stop all sounds |
 | 8 | Open Save bank. Press 4 twice to confirm |
-| 9 / 10 | Previous / next slot (exit Key Mode first) |
 
 The slot number appears before each setting. In **Sound** choose an input
 with 2/3 and press 4 to connect, or 1 to cancel. Monitoring cycles through
@@ -1285,9 +1284,8 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Velocity response | 29 | Press to toggle |
 | Mute / solo | 30 / 31 | Press to toggle |
 
-Sample CCs follow the last played or selected pad. CC16 selects it until
-the next pad hit or selection. The grid shows **CC pad** when it differs from
-the terminal cursor. An explicit **T** lock in the trim editor still pins
+Sample CCs follow the shared active pad. Existing MIDI CC16 mappings
+can still target a slot until the next pad hit. An explicit **T** lock in the trim editor still pins
 CC17 and CC18. Use **M** and **L** on the main screen to remap CCs.
 
 Muted slots keep their timing. Solo several slots to hear them together.

@@ -66,16 +66,16 @@ class TerminalPads(unittest.TestCase):
         self.assertFalse(self.b.sync)
         self.assertFalse(any(self.b.looping))
 
-    def test_cursor_independent_of_midi(self):
+    def test_cursor_follows_last_midi_hit(self):
         self.keys(['1','r','2'])
         self.assertEqual(self.b.target,0)
         self.b.capture(bytes(10),1)
         self.keys('r')
         self.note(48)
-        self.assertEqual(self.ui.snapshot()[1],1)
+        self.assertEqual(self.ui.snapshot()[1],0)
+        self.note(48, 0)
+        self.assertEqual(self.ui.selected, 0)
         self.keys('s')
-        self.assertEqual(self.b.positions[0],0)
-        self.keys(['1','s'])
         self.assertEqual(self.b.positions[0],5)
 
     def test_quit_and_demo(self):

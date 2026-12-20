@@ -52,7 +52,7 @@ class Navigation(unittest.TestCase):
         c.press(curses.KEY_RIGHT)
         self.stick.events.append('up')
         self.stick.lcd(m)
-        self.assertEqual(b.pads[3].pitch, 1)
+        self.assertEqual(b.pads[6].pitch, 1)
         self.assertIn('1 st', m.display[1])
         m.enter()
         self.stick.events.extend(['right', 'down'])
