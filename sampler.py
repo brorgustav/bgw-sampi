@@ -114,7 +114,7 @@ def main():
     midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
     parser.add_argument('--audio-report', action='store_true',
                         help='save audio statistics at 30 minutes or earlier on exit')
-    parser.add_argument('--headless', action='store_true')
+    parser.add_argument('--headless', action='store_true', help='run without a screen in the foreground (Ctrl+C to exit)')
     parser.add_argument('--calculator', action=argparse.BooleanOptionalAction,
                         help='enable mapped numpad controls in the terminal grid')
     parser.add_argument('--exclusive-numpad', action=argparse.BooleanOptionalAction,
@@ -179,10 +179,13 @@ def main():
         if not args.ble.strip():
             parser.error('Supply a BLE MIDI port name')
         args.bank = True
+    # sampi-launch supplies --tui. Keep its bank and MIDI defaults when
+    # testing standalone controls without opening the terminal grid.
+    standalone = args.tui and args.headless
     args.tui = args.tui and not (args.headless or args.gui or args.line)
     if args.no_midi and args.ble:
         parser.error('--no-midi cannot be combined with --ble')
-    if args.tui and not (args.no_midi or args.midi or args.ble):
+    if (args.tui or standalone) and not (args.no_midi or args.midi or args.ble):
         args.midi = 'all'
     if args.demo:
         if args.project or args.input is not None:
@@ -190,12 +193,12 @@ def main():
         args.gui = not (args.headless or args.tui)
     headless_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
-    if headless_pads or args.button_matrix:
+    if standalone or headless_pads or args.button_matrix:
         args.bank = True
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (headless_pads or args.button_matrix or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (standalone or headless_pads or args.button_matrix or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = Path.home() / 'Sampi' / 'bank.zip'
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -248,7 +251,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (headless_pads or args.button_matrix or args.gui or args.tui or args.autosave):
+            elif args.play_only or not (standalone or headless_pads or args.button_matrix or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -479,6 +482,10 @@ def main():
             print('MIDI', name)
         print('Ready. Reported input/output latency (ms)',
               round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1), flush=True)
+        if standalone:
+            print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
+            if lcd_menu:
+                print('LCD menu: hold button 16 for 1.2 seconds', flush=True)
         if args.tui:
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,

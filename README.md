@@ -985,7 +985,11 @@ Use `sampi --no-button-matrix` to bypass the hardware for one session.
 Enable **Hardware → LCD display** and **Hardware → Buttons and GPIO → CrowPi2
 4x4 buttons** in `sampi-config`. Save and restart Sampi. For a one-session
 test with both drivers installed, run `sampi --lcd --button-matrix`.
-For standalone startup choose **System → Startup mode → Headless**.
+To test standalone operation in the foreground, run `sampi --headless`.
+This uses your usual bank and saved controls without changing startup.
+For a one-time LCD and button test use `sampi --headless --lcd --button-matrix`.
+Save your recordings before pressing **Ctrl+C** to exit. Normal `sampi` opens
+the grid again. For standalone startup choose **System → Startup mode → Headless**.
 
 Hold the top-right button (16) for 1.2 seconds, then release. Its normal
 performance action happens immediately, so leave slot 16 empty for silent
