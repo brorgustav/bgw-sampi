@@ -935,7 +935,7 @@ banks. Existing loops can keep playing.
 Press **K** and wait for the save to finish. Press **G** to open a bank
 or create an empty one next to the current ZIP. This switches all 16 pads
 and effects together. Autosave follows the bank you opened. On the next
-launch use `sampi --project ~/Sampi/Second.zip` to reopen a named bank.
+launch Sampi recalls the bank open at quit. An explicit project or configured startup bank takes priority.
 Plain `sampi` starts with `~/Sampi/bank.zip`.
 
 #### Import a USB bank with G then U

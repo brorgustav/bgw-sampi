@@ -6,6 +6,7 @@ import threading
 import time
 
 
+import audio_settings
 from audio_settings import OutputLevel, adjust, output_device, prepare_audio, scale
 
 
@@ -61,6 +62,21 @@ class Sampler:
 
 def device(value):
     return int(value) if value.isdecimal() else value
+
+
+def startup_bank():
+    saved = audio_settings.read('last-bank', '')
+    if saved and Path(saved).is_file():
+        return Path(saved)
+    return Path.home() / 'Sampi' / 'bank.zip'
+
+
+def remember_bank(bank, initial):
+    path = Path(bank.project or initial).absolute()
+    try:
+        audio_settings.save('last-bank', path)
+    except OSError as error:
+        print(f'Could not remember bank {path}: {error}', flush=True)
 
 
 def main():
@@ -200,7 +216,7 @@ def main():
         args.bank = True
         args.project = Path(args.project).expanduser()
     elif (standalone or headless_pads or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
-        args.project = Path.home() / 'Sampi' / 'bank.zip'
+        args.project = startup_bank()
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
     monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
@@ -501,6 +517,8 @@ def main():
                     raise RuntimeError('No MIDI input detected')
             stack.enter_context(mido.open_input(name, callback=sampler.midi if args.bank else midi))
             print('MIDI', name)
+        if args.project and args.bank and not args.demo:
+            stack.callback(remember_bank, sampler, args.project)
         print('Ready. Reported input/output latency (ms)',
               round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1), flush=True)
         if standalone:
