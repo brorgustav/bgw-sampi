@@ -114,6 +114,7 @@ class Sequencer:
         for i, hit in self.bars[self.pattern][self.step].items():
             if i in self.monitored or not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
                 continue
+            bank.choke(i)
             pad = bank.pads[i]
             if hit.balance is not None:
                 pad = replace(pad, pan=hit.balance)

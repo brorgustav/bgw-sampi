@@ -25,6 +25,8 @@ class Control:
         return self.low + round((value-offset)*(self.high-self.low)/(127-offset))
 
     def step(self, current, direction):
+        if self.label == "RGB mode":
+            return max(0, min(len(MODES)-1, current+direction))
         if self.low == 1 and self.high == 16:
             return max(1, min(16, current + direction))
         if self.high == 5000:

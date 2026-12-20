@@ -8,7 +8,7 @@ import threading
 import time
 
 SOCKET = '/run/sampi-rgb.sock'
-MODES = ('pads', 'meter', 'progress', 'beat')
+MODES = ('pads', 'meter', 'progress', 'beat', 'sequencer')
 BLACK, BLUE, GREEN = 0, 0x0040ff, 0x00ff28
 PURPLE, RED, YELLOW, CYAN = 0xb000ff, 0xff0000, 0xffb000, 0x00ffff
 
@@ -76,6 +76,11 @@ def draw(bank, now):
         colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness
+        if mode == 4:
+            seq = bank.seq
+            bar = seq.bars[seq.pattern if seq.running else seq.edit]
+            steps = [(bool(row), selected in row) for row in bar]
+            cursor = seq.step if seq.running else -1
         target, armed = bank.target, bank.armed
         lengths, pos = bank.lengths[:], bank.positions[:]
         loops, starts = bank.looping[:], bank.starts[:]
@@ -95,6 +100,13 @@ def draw(bank, now):
                 rows = math.ceil(8 * lengths[target] / capacity)
                 for row in range(8):
                     pixels[63 - 8*row] = colors.get('recording', RED) if row < rows else BLACK
+    elif mode == 4:
+        for step, (used, hit) in enumerate(steps):
+            color = GREEN if hit else BLUE if used else BLACK
+            if step == cursor:
+                color = YELLOW if hit else CYAN
+            for index in pad_layout.pixels(step):
+                pixels[index] = color
     elif mode == 3 and (cycle or tempo):
         phase = clock % cycle / cycle if cycle else (now * tempo / 60) % 1
         for y in range(8):

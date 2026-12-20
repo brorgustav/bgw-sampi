@@ -18,6 +18,7 @@ KEYS = '1234qwerasdfzxcv'
 class Bank:
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
         self.clipboard = None
+        self.resample_buffer = np.empty(block, np.int16)
         self.sample_dir = DEFAULT_LIBRARY
         self.audio = Rows(capacity)
         self.spare = np.empty(capacity, np.int16)
@@ -238,6 +239,16 @@ class Bank:
         with self.lock:
             self.trigger(0 if self.chromatic is not None else self.control_slot, key=key)
 
+    def choke(self, slot):
+        group = self.pads[slot].choke
+        if not group or not self.lengths[slot]:
+            return
+        for other, pad in enumerate(self.pads):
+            if other != slot and pad.choke == group and other != self.target:
+                self.forget_voices(other)
+                self._remove_loop(other)
+                self.positions[other] = self.lengths[other]
+
     def trigger(self, i, velocity=127, key=None):
         with self.lock:
             if self.chromatic is not None:
@@ -364,6 +375,25 @@ class Bank:
     def recording(self):
         return self.target is not None
 
+    def record_empty(self, owner, after):
+        with self.lock:
+            if self.readonly or self.recording or self.chromatic is not None:
+                raise ValueError('Use a writable bank, finish recording and exit Key Mode')
+            for offset in range(1, 17):
+                i = (after + offset) % 16
+                if not self.lengths[i]:
+                    if owner == 'resample':
+                        self.available = 0
+                        self.target, self.owner = i, owner
+                        self.select_slot(i)
+                        self._begin_take()
+                    else:
+                        self.record(i, owner)
+                    if self.target != i:
+                        raise ValueError('Input unavailable')
+                    return i
+            raise ValueError('No empty pads')
+
     def record(self, pad=0, owner='manual'):
         with self.lock:
             if self.readonly or self.recording or self.input_offline:
@@ -467,7 +497,7 @@ class Bank:
         with self.lock:
             self.input_offline = not online
             self.available = self.peak = 0
-            if not online and self.recording:
+            if not online and self.recording and self.owner != 'resample':
                 armed = self.armed
                 self.armed = False
                 self.target = self.owner = None
@@ -515,6 +545,7 @@ class Bank:
     def play(self, pad=0, velocity=127, key=None):
         with self.lock:
             if pad != self.target:
+                self.choke(pad)
                 if self.lengths[pad]:
                     self.select_slot(pad)
                 self.auditions[pad] = None
@@ -559,6 +590,7 @@ class Bank:
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
                 return True
+            self.choke(i)
             self.gates[i] = None
             self.envelopes[i] = Envelope(velocity)
             self.looping[i] = True
@@ -762,6 +794,8 @@ class Bank:
             level = max(int(chunk.max()), -int(chunk.min()))
             peak = max(peak, level)
             with self.lock:
+                if self.owner == 'resample':
+                    return None
                 if self.armed and level >= self.trigger_level:
                     first = int(self._threshold_hits(chunk, self.trigger_level).argmax())
                     self._remember(chunk[:first])
@@ -840,6 +874,11 @@ class Bank:
         period = self.period(self.duration(i, size))
         pos = (elapsed + skip) % period
         fade = min(self.edge_frames, size // 4)
+        width = min(size//2, self.pads[i].crossfade*self.sample_rate//1000)
+        if width and period == self.duration(i, size):
+            dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
+                                             True, period=period, crossfade=width)
+            return
         if speed != 1:
             dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
                                              False, period=period, fade=fade)
@@ -907,7 +946,11 @@ class Bank:
                 if speed == 1:
                     pos = int(pos)
                 # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
-                if (speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
+                width = (min(size//2, pad.crossfade*self.sample_rate//1000)
+                         if self.looping[i] and self.starts[i] is None else 0)
+                if width and speed == 1 and width <= pos and pos+len(out) <= size-width:
+                    width = 0
+                if (not width and speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
                         and not pad.release and not pad.velocity and env.release_at is None
                         and env.transition is None and self.levels[i] == 100 and not pad.pan):
                     chunk = source[pos:pos+len(out)]
@@ -923,9 +966,9 @@ class Bank:
                 if self.starts[i] is not None:
                     a, b = self.loop_bounds(i)
                     self._mix_synced(i, self.audio[i, a:b], mix)
-                if speed != 1 and pos < size:
+                if (width or speed != 1) and pos < size:
                     loop = self.starts[i] is None and self.looping[i]
-                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop)
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop, crossfade=width)
                     mix[:len(wave)] += wave
                     following = pos + speed*len(out)
                     if loop:
@@ -983,10 +1026,24 @@ class Bank:
             if self.cycle:
                 self.clock += len(out)
             self.active_voices = active + len(self.voices) + len(self.seq.voices)
+            resample = self.take_id if self.owner == 'resample' else None
             bus = self.bus
         started = time.monotonic()
         bus.process(total)
         self.max_fx = max(self.max_fx, time.monotonic()-started)
+        if resample is not None:
+            mono = self.voice_mix[:len(out)]
+            if channels == 2:
+                np.add(total[:, 0], total[:, 1], out=mono)
+                mono *= .5
+            else:
+                mono[:] = total[:, 0]
+            np.clip(mono, -32768, 32767, out=mono)
+            take = self.resample_buffer[:len(out)]
+            take[:] = mono
+            with self.lock:
+                if self.owner == 'resample' and resample == self.take_id:
+                    self._append(take)
         if click is not None:
             total[:, 0] += click
             if channels == 2:

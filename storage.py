@@ -10,6 +10,8 @@ import sys
 import os
 from pathlib import Path
 import tempfile
+import shutil
+from datetime import datetime
 import wave
 import zipfile
 
@@ -18,6 +20,62 @@ import numpy as np
 
 def name(i):
     return f'pad-{i+1:02}.wav'
+
+
+def history(path):
+    path = Path(path)
+    folder = path.parent / '.sampi-history' / path.name
+    if folder.is_symlink() or folder.parent.is_symlink():
+        raise ValueError('Bank history cannot be a shortcut')
+    return sorted((entry for entry in folder.glob('save-????????-??????-??????.zip')
+                   if entry.is_file() and not entry.is_symlink()), reverse=True)
+
+
+def backup(path):
+    if not path.is_file():
+        return None, []
+    if path.is_symlink():
+        raise ValueError('Choose a bank file instead of a shortcut')
+    older = history(path)
+    folder = path.parent / '.sampi-history' / path.name
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / datetime.now().strftime('save-%Y%m%d-%H%M%S-%f.zip')
+    try:
+        # Bank saves replace files atomically, so a link keeps the old contents.
+        os.link(path, dest)
+    except OSError:
+        with path.open('rb') as src, dest.open('xb') as dst:
+            try:
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+            except OSError:
+                dest.unlink(missing_ok=True)
+                raise
+    return dest, older[4:]
+
+
+def restore_copy(bank, rate, source):
+    current = Path(bank.project)
+    if source not in history(current) or source.is_symlink():
+        raise ValueError('Choose a saved bank version')
+    with tempfile.NamedTemporaryFile(dir=current.parent, prefix=current.stem+'-restored-',
+                                     suffix='.zip', delete=False) as out:
+        dest = Path(out.name)
+    try:
+        shutil.copyfile(source, dest)
+        switch(bank, rate, dest)
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+
+
+def adjacent(bank, rate, direction):
+    current = Path(bank.project)
+    paths = sorted({current} | {p for p in current.parent.glob('*.zip')
+                               if p.is_file() and not p.is_symlink()}, key=lambda p:p.name.casefold())
+    if len(paths) < 2:
+        raise ValueError('No other banks in this folder')
+    switch(bank, rate, paths[(paths.index(current)+direction) % len(paths)])
 
 
 def save(bank, rate, path):
@@ -59,12 +117,29 @@ def _save(bank, rate, path):
             loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
             slot_pitch = [[p.pop('pitch'), p.pop('fine')] for p in pad_data]
-            metadata = dict(slot_pitch=slot_pitch, pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
+            performance = [[p.pop('choke'), p.pop('crossfade')] for p in pad_data]
+            metadata = dict(performance=performance, slot_pitch=slot_pitch, pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version:
                 raise ValueError('Bank changed during save. Try again')
-        os.replace(temp, path)
+        previous, expired = backup(path)
+        try:
+            os.replace(temp, path)
+        except OSError:
+            if previous is not None:
+                previous.unlink(missing_ok=True)
+                for folder in (previous.parent, previous.parent.parent):
+                    try:
+                        folder.rmdir()
+                    except OSError:
+                        break  # Other saves still use this directory.
+            raise
+        for old in expired:
+            try:
+                old.unlink(missing_ok=True)
+            except OSError as error:
+                print(f'Could not prune bank history: {error}', file=sys.stderr)
         with bank.lock:
             # Edits during replacement remain dirty for the next save.
             bank.saved_version = version
@@ -110,8 +185,11 @@ def _load(bank, rate, path, switching=False):
                 slot_pitch = obj.get('slot_pitch', [[0, 0]]*16)
                 if len(slot_pitch) != 16 or len(loops) != 16 or len(obj['pads']) != 16 or len(tuning) != 16:
                     raise ValueError('Expected 16 loop ranges')
-                pads = [Pad(**item, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
-                        for item, (a, b), (t, c), (p, f) in zip(obj['pads'], loops, tuning, slot_pitch)]
+                performance = obj.get('performance', [[0, 0]]*16)
+                if len(performance) != 16:
+                    raise ValueError('Expected 16 performance settings')
+                pads = [Pad(**item, choke=g, crossfade=w, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
+                        for item, (a, b), (t, c), (p, f), (g, w) in zip(obj['pads'], loops, tuning, slot_pitch, performance)]
                 fx = FX(**obj['fx'])
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')

@@ -273,6 +273,7 @@ def main():
         sampler.device_maps = args.device_maps
         sampler.max_voices = args.voices
         sampler.pad_layout = args.interface['pad_layout']
+        sampler.strip = args.strip
         sampler.pad_colors = args.pad_colors
         sampler.tui_fps, sampler.rgb_fps, sampler.lcd_fps = args.tui_fps, args.rgb_fps, args.lcd_fps
         sampler.input_gain = args.gain

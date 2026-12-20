@@ -33,6 +33,8 @@ def terminal_key(win, enabled):
         return 'Enter' if enabled else chr(10)
     if code == curses.KEY_BACKSPACE:
         return chr(127)
+    if code in (getattr(curses,'KEY_SR',-9), getattr(curses,'KEY_SF',-9)):
+        return '>' if code == curses.KEY_SR else '<'
     if code in ARROWS or code in FUNCTIONS:
         return code
     if enabled and code in PAD_CODES:
@@ -213,7 +215,55 @@ class Controls:
                 return 'sample'
             self.clip.key(self, key.lower() if isinstance(key, str) else key)
 
+    def paste(self, dest, kind):
+        import samples
+        try:
+            samples.edit(self.bank, dest, kind, None)
+            self.say(f'Pasted to pad {dest+1:02}. U undoes.')
+        except ValueError as exc:
+            self.say(str(exc))
+
+    def shortcut(self, key):
+        import samples
+        b, i = self.bank, self.selected
+        try:
+            if key == chr(25):
+                samples.copy_slot(b, i)
+                self.say(f'Copied pad {i+1:02}. Ctrl+P pad / Ctrl+A sound')
+            elif key in (chr(16), chr(1)):
+                if not b.clipboard:
+                    return self.say('Copy a pad with Ctrl+Y first')
+                kind = 'paste' if key == chr(16) else 'paste_audio'
+                if b.lengths[i]:
+                    self.paste_request = i, kind, b.version
+                    self.mode = 'paste'
+                else:
+                    self.paste(i, kind)
+            elif key in (chr(14), chr(18)):
+                owner = 'resample' if key == chr(18) else 'terminal'
+                if b.recording and b.owner == owner:
+                    b.release(owner)
+                    return
+                slot = b.record_empty(owner, i)
+                label = 'Resampling' if owner == 'resample' else 'Recording'
+                self.say(f'{label} pad {slot+1:02}. R finishes.')
+            else:
+                return 'next_bank' if key == '}' else 'previous_bank'
+        except (ValueError, OSError) as exc:
+            self.say(str(exc))
+
     def press(self, key, *, physical=True):
+        if self.mode == 'paste':
+            dest, kind, version = self.paste_request
+            self.mode = ''
+            if key not in ('Enter', chr(10), chr(13)):
+                return self.say('Paste cancelled')
+            if version != self.bank.version:
+                return self.say('Bank changed. Paste again.')
+            return self.paste(dest, kind)
+        if not (self.mode or self.menu.open or self.monitor) and key in (
+                chr(25), chr(16), chr(1), chr(14), chr(18), '{', '}'):
+            return self.shortcut(key)
         if key == curses.KEY_MOUSE:
             try:
                 _, x, y, _, state = curses.getmouse()
@@ -330,6 +380,8 @@ class Controls:
             if key not in ('p', 'P', ' ', 's', 'S', 'l', 'L', 'r', 'R', '+', '-',
                            chr(27)) and not (self.calculator and key in self.keymap):
                 self.monitor = False
+        if not self.mode and not self.monitor and key in ('<','>'):
+            return grid_keys.adjust_strip(self, 1 if key == '>' else -1, fine=True)
         if key in ARROWS and not self.mode and not self.calculator and not self.monitor:
             dy, dx = ARROWS[key]
             self.until = 0
@@ -445,6 +497,8 @@ class Controls:
             with bank.lock:
                 if bank.readonly:
                     self.say('Read-only bank')
+                elif bank.owner == 'resample' and owner == 'terminal':
+                    bank.release('resample')
                 elif bank.owner == owner:
                     bank.release(owner)
                 elif bank.recording:
@@ -555,6 +609,12 @@ def draw(win, controls, rate, glitches, midi, saving):
         return
     if controls.mode == 'search':
         grid_keys.draw_search(win, controls)
+        return
+    if controls.mode == 'paste':
+        from sampler_menu import screen
+        dest, kind, _ = controls.paste_request
+        screen(win, f'Replace pad {dest+1:02}?', ['Audio only' if kind == 'paste_audio' else 'Audio and settings'],
+               0, footer='Enter paste  Esc cancel')
         return
     if controls.mode == 'duplicate':
         from sampler_menu import screen
@@ -765,8 +825,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = f'SQ {"REC" if b.seq.overdub else "PLAY"} {b.seq.pattern+1}:{b.seq.step+1:02}  |  ' + info
     if b.armed:
         info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
-    if any(state == 'REC' for state, _ in pads):
-        info = f'Recording slot {b.target+1:02} | Finish with the original record control'
+    if target is not None and not b.armed:
+        info = (f'Resampling mix to pad {target+1:02} | R finishes' if b.owner == 'resample'
+                else f'Recording slot {target+1:02} | Finish with the original record control')
     if controls.until > time.monotonic():
         info = controls.notice
     if controls.mode == 'delete':
@@ -975,6 +1036,18 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 if router and controls.calculator:
                     dialog = Window(dialog, router, active)
                 try:
+                    if action in ('previous_bank', 'next_bank'):
+                        import sampler_menu
+                        if pending or not bank.project:
+                            controls.say('Wait for a saved bank')
+                            continue
+                        try:
+                            storage.adjacent(bank, rate, 1 if action == 'next_bank' else -1)
+                            controls.saved = bank.version
+                            controls.say('Opened ' + bank.project.name)
+                        except sampler_menu.ERRORS as exc:
+                            controls.say(str(exc))
+                        continue
                     if action in ('settings','audio'):
                         import sampi_config
                         from runtime_config import Runtime

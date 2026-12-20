@@ -491,6 +491,52 @@ If warnings keep climbing, finish recording, save and quit. Try
 `sampi --block 512` if you currently use 256 frames, then repeat the same
 test. Larger buffers can reduce dropouts at the cost of more latency.
 
+### Fast sampling and pad editing
+
+On the main grid, use the following shortcuts. The first five actions also
+appear under **Tab**. Press **H** for the shortcut list.
+
+| Keys | Action |
+|---|---|
+| Ctrl+Y | Copy the active pad, including its audio, settings and level |
+| Ctrl+P | Paste the copied pad into the active slot |
+| Ctrl+A | Paste the trimmed sound only, keeping destination settings and resetting ranges |
+| Ctrl+N | Record the input into the next empty slot, wrapping after 16. Press again or R to finish |
+| Ctrl+R | Resample the mix into the next empty slot. Press again or R to finish |
+| { / } | Open the previous or next bank ZIP in this folder. Save with K first |
+| < / > | Fine decrease or increase on the settings strip. Shift+Down/Up also works in supported terminals |
+
+To duplicate a sound, hit its pad, press **Ctrl+Y**, hit an empty pad, then
+press **Ctrl+P**. An occupied destination requires Enter to replace it.
+Esc cancels and **U** undoes a paste. Copy works across bank switches.
+Resampling captures mono after master effects and before metronome, monitoring
+and output volume. It ignores the mic and input trigger threshold. Finish
+recording and leave Key Mode before starting either next-empty action.
+
+In **Interface → Settings strip**, give each control a priority from 1 to 99.
+Lower numbers come first, ties follow the original order and zero hides a
+control. Keep at least one visible. The LCD follows the same order. Master
+volume, tempo, monitoring level, choke and loop crossfade are included.
+Use headphones before raising monitoring. Fine adjustment uses one frame
+for trim, one millisecond for envelopes and one point for pad level or gain.
+
+Under **E → Playback**, assign matching choke groups (1–16) to pads that
+should cut each other off, such as open and closed hi-hats. Zero disables
+choking. For audible loop seams, start with a 5 ms crossfade. It blends the
+two edges without changing loop length and is limited to half the clip.
+Both options start off and are stored in the bank.
+
+**Hardware → RGB matrix → RGB mode → sequencer** shows 16 steps from the
+bottom left. Green marks the active pad, blue marks other hits and the cursor
+is cyan or yellow on an active hit. Recording temporarily shows the meter.
+MIDI CC27 keeps its previous four-mode mapping.
+
+**Bank history** keeps the previous five saved versions per bank in
+`.sampi-history/<bank filename>/` beside the bank. This includes autosaves.
+Save current edits, press **G**, then **H** and select a version to open a
+separate restored copy. The current file stays intact. Allow disk space
+for up to five extra bank files. Keep separate backups for storage failure.
+
 ### Function keys and calculator mode
 
 On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9)
@@ -502,8 +548,7 @@ Tap again to release a Gate sample or toggle a Loop sample.
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
 Start with slot level, then move right for pitch, fine tuning, pan, playback
 mode, attack, release, velocity, mute, solo, loop, clip start and clip end.
-Trim moves in 10 ms steps. Input gain and automatic normalization at the
-end of the strip affect new recordings across slots. **:** then **Tab** opens the mixer.
+Trim moves in 10 ms steps. Input gain and automatic normalization affect new recordings across slots. **:** then **Tab** opens the mixer.
 **?** finds actions like Duplicate and Performance view. **H** opens help.
 
 Reassign the ten digit keys in **sampi-config → Interface → Grid
@@ -1423,7 +1468,7 @@ Finish any recording first. Restarting the sampler discards unsaved takes.
 Run these commands from any terminal on the Pi. Save your recordings
 with **K** and quit the grid before installing an update.
 
-After previewing changes, the updater asks **Install Sampi … now? [y/N]**.
+For main only, the updater asks **Install Sampi … now? [y/N]**.
 Enter **y** or **yes** to continue. Enter alone cancels before stashing
 edits, switching branches, installing or rebooting. This also applies to
 `--force` and `--reboot`. Preview and already-current runs skip the prompt.

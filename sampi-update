@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     echo 'Usage: sampi-update [dev|stable] [--check] [--force] [--reboot]'
-    echo 'Confirm with y or yes before installing. Enter cancels. --check only previews.'
+    echo 'Development installs automatically. Main asks for confirmation. --check only previews.'
     echo '--reboot runs sudo reboot after a successful installation without asking.'
     echo '--force backs up local edits and untracked files in a Git stash before updating.'
     echo 'Without a branch, update the current main or development checkout.'

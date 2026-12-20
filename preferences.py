@@ -124,6 +124,10 @@ SECTIONS['Loaded pad colors'] = {
     f'color_pad_{slot}': Field(f'Pad {slot:02}', 'Default', ('Default', *COLORS))
     for slot in range(1, 17)
 }
+SECTIONS['Settings strip'] = {
+    'strip_'+key: number(key.replace('_',' ').title(), index, 0, 99)
+    for index,key in enumerate(grid_keys.STRIP, 1)
+}
 SECTIONS['Interface'] = {
     'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS)),
     'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
@@ -191,6 +195,7 @@ def read_all():
 def validate(values):
     for k, field in FIELDS.items():
         field.check(values[k])
+    grid_keys.strip_order(values)
     if values['nav_enabled']:
         assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
         if not {'OK','Back','Up','Down'} <= assigned:
@@ -336,6 +341,7 @@ def apply(args):
     args.midi_devices = v['midi_devices']
     args.device_maps = v['device_maps']
     args.pad_colors = palette(v)
+    args.strip = grid_keys.strip_order(v)
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
     args.interface['shortcuts'] = {key:v['grid_'+key] for key in grid_keys.DEFAULTS}

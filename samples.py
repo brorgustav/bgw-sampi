@@ -23,6 +23,8 @@ class Pad:
     cents: int = 0
     pitch: int = 0
     fine: int = 0
+    choke: int = 0
+    crossfade: int = 0
 
     @property
     def speed(self):
@@ -40,7 +42,7 @@ class Pad:
             raise ValueError('Use up to 32 printable characters')
         if self.mode not in ('one-shot', 'gate', 'loop') or type(self.velocity) is not bool:
             raise ValueError('Invalid playback mode or velocity setting')
-        for field, low, high in [('pitch', -24, 24), ('fine', -100, 100), ('transpose', -24, 24), ('cents', -100, 100), ('pan', -100, 100), ('attack', 0, 5000), ('release', 0, 5000)]:
+        for field, low, high in [('choke', 0, 16), ('crossfade', 0, 100), ('pitch', -24, 24), ('fine', -100, 100), ('transpose', -24, 24), ('cents', -100, 100), ('pan', -100, 100), ('attack', 0, 5000), ('release', 0, 5000)]:
             v = getattr(self, field)
             if type(v) is not int or not low <= v <= high:
                 raise ValueError(f'{field} must be {low} to {high}')

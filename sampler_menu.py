@@ -226,11 +226,12 @@ SAMPLE = dict(clipboard='Copy slot to clipboard (C)', paste='Paste slot from cli
               save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
+              choke='Choke group (0 off, 1–16)', crossfade='Loop crossfade ms (0–100)',
               attack='Attack ms (0–5000)',
               release='Release ms (0–5000)', pan='Pan (-100 L to 100 R)', trim='Trim start / end',
               copy='Copy directly to empty slot', move='Move to empty slot', **{'import': 'Import WAV by path', 'export': 'Export WAV by path'})
 TABS = {
-    'Playback': ('name', 'mode', 'velocity', 'pan'),
+    'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade'),
     'Envelope': ('attack', 'release'),
     'Pitch': ('pitch', 'fine', 'transpose', 'cents'),
     'Tools': ('trim','copy','move','import','export'),
@@ -270,6 +271,8 @@ def edit_menu(win, controls, master=False):
             'paste': 'Includes audio and slot settings. U on grid undoes.',
             'save_sample': 'Saves trimmed audio only. K saves settings in the bank.',
             'load_sample': 'Loads WAV audio into this slot. U on grid undoes.',
+            'choke': 'A hit stops other pads in the same group. 0 disables it.',
+            'crossfade': 'Blend loop edges without changing duration. Try 5 ms.',
             'pitch': 'All triggers. +12 doubles playback speed. P previews.',
             'fine': 'Fine tune this slot. 100 cents = one semitone.',
             'transpose': 'Key Mode notes only. 12 semitones = one octave.',
@@ -353,13 +356,30 @@ def banks(win, controls, rate):
     while True:
         rows = ['+ New empty bank'] + [path.name for path in choices]
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
-        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('U import USB bank   ' + hint))
+        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('H history   U import USB   ' + hint))
         code = win.getch()
         if code in CANCEL:
             return
         if code in NAV:
             index = navigate(win, code, index, len(rows))
             message = ''
+        if code in (ord('h'), ord('H')):
+            from sampi_config import choose
+            try:
+                versions = storage.history(bank.project)
+                if not versions:
+                    message = 'No previous saves for this bank'
+                    continue
+                pick = choose(win, 'Open previous save as a new bank',
+                              [p.stem[5:] for p in versions])
+                if pick is not None:
+                    storage.restore_copy(bank, rate, versions[pick])
+                    controls.saved = bank.version
+                    controls.say('Restored copy: ' + bank.project.name)
+                    return
+            except ERRORS as error:
+                message = str(error)
+            continue
         if index and code in (ord('d'), ord('D')):
             path = choices[index-1]
             if path == Path(bank.project):

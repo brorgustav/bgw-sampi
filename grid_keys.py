@@ -8,6 +8,8 @@ COMMANDS = {
     'Record / finish': 'r', 'Play': 'p', 'Stop': 's', 'Loop': 'l', 'Key Mode': 'c',
     'Trim waveform': 'z', 'Undo': 'u', 'Save': 'k', 'Banks': 'g', 'Sample settings': 'e',
     'MIDI Learn': 'm', 'Sync': 't', 'Tap tempo': 'b', 'Normalize': 'f', 'Reverse': 'x',
+    'Copy pad': chr(25), 'Paste pad': chr(16), 'Paste sound': chr(1),
+    'Record next empty': chr(14), 'Resample mix': chr(18),
     'Step sequencer': ';', 'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
 }
 ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
@@ -105,7 +107,8 @@ def draw_search(win, c):
     from sampler_menu import screen
     rows = []
     for action in matches(c):
-        keys = [COMMANDS[action].upper()] if action in COMMANDS else []
+        code = COMMANDS.get(action)
+        keys = [('Ctrl+' + chr(64+ord(code))) if ord(code) < 27 else code.upper()] if code else []
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         rows.append(f'{action:22} {" / ".join(keys)}')
@@ -123,7 +126,12 @@ HELP = {
         'M       MIDI mappings and Learn',
         'E       Sample settings and pitch',
         'Y       Master effects',
-        'G       Banks',
+        'G       Banks   { / } previous / next',
+        'Ctrl+Y  Copy pad   Ctrl+P paste pad',
+        'Ctrl+A  Paste sound only   U undo',
+        'Ctrl+N  Next empty pad / finish recording',
+        'Ctrl+R  Resample mix to empty pad / end',
+        '< / >   Fine adjust strip (Shift+arrows too)',
         'W       Warnings and diagnostics',
         'W Z/V   Reset warnings / save report',
         'J       Toggle calculator mode',
@@ -242,13 +250,21 @@ def draw_help(c, line, height, width):
 
 
 STRIP = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
-         'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'input_gain', 'normalize')
-LABELS = {'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
+         'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'input_gain', 'normalize',
+         'master', 'tempo', 'monitor', 'choke', 'crossfade')
+LABELS = {'master':'Master', 'monitor':'Monitor', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
+
+
+def strip_order(values):
+    keys = [k for k in STRIP if values['strip_'+k]]
+    if not keys:
+        raise ValueError('Keep at least one setting on the strip')
+    return tuple(sorted(keys, key=lambda k: values['strip_'+k]))
 
 
 def move_strip(c, dx, dy):
     if dx:
-        c.bank.strip_index = (c.bank.strip_index + dx) % len(STRIP)
+        c.bank.strip_index = (c.bank.strip_index + dx) % len(getattr(c.bank, 'strip', STRIP))
     else:
         adjust_strip(c, -dy)
 
@@ -256,10 +272,18 @@ def move_strip(c, dx, dy):
 def strip_parts(c):
     import live_controls as live
     b, i = c.bank, c.selected
-    key = STRIP[b.strip_index]
+    key = getattr(b, 'strip', STRIP)[b.strip_index]
     with b.lock:
         pad = b.pads[i]
-        if key in ('mute', 'solo', 'loop'):
+        if key == 'master':
+            value = f'{c.gain.level}%'
+        elif key == 'monitor':
+            value = b.inputs.monitor_label if getattr(b, 'inputs', None) else 'Disabled'
+        elif key in ('choke','crossfade'):
+            value = str(getattr(pad, key) or 'Off')
+            if key == 'crossfade' and pad.crossfade:
+                value += ' ms'
+        elif key in ('mute', 'solo', 'loop'):
             enabled = b.looping[i] if key == 'loop' else i in getattr(b, key)
             value = 'On' if enabled else 'Off'
         elif key in ('trim_start', 'trim_end'):
@@ -281,11 +305,24 @@ def strip_text(c):
     return f'{tag} {slot:02} <{label}> {value}'
 
 
-def adjust_strip(c, direction):
+def adjust_strip(c, direction, fine=False):
     import live_controls as live
     import samples
     b, i = c.bank, c.selected
-    key = STRIP[b.strip_index]
+    key = getattr(b, 'strip', STRIP)[b.strip_index]
+    if key == 'master':
+        from audio_settings import adjust
+        try:
+            c.gain.level = adjust('+' if direction > 0 else '-', step=1)
+        except (ValueError, OSError) as exc:
+            c.say(str(exc))
+        return
+    if key == 'monitor':
+        r = getattr(b, 'inputs', None)
+        if not r:
+            return c.say('Input disabled')
+        r.set_monitor(r.level + direction*(1 if fine else 5))
+        return
     with b.lock:
         pad = b.pads[i]
         if key in ('mute', 'solo'):
@@ -297,20 +334,24 @@ def adjust_strip(c, direction):
             if b.looping[i] != (direction > 0) and not b.toggle_loop(i):
                 c.say('Choose a recorded slot')
         elif key == 'level':
-            b.change_level(i, 5*direction)
+            b.change_level(i, (1 if fine else 5)*direction)
         elif key in live.SESSION:
             spec = live.SESSION[key]
-            amount = 5 if key == 'input_gain' else 1
+            amount = 5 if key == 'input_gain' and not fine else 1
             error = live.apply(b, key, spec.step(live.read(b,key), direction*amount))
             if error:
                 c.say(error)
         elif key in ('trim_start','trim_end'):
-            frame = b.bounds(i)[int(key == 'trim_end')] + direction*max(1,b.sample_rate//100)
+            frame = b.bounds(i)[int(key == 'trim_end')] + direction*(1 if fine else max(1,b.sample_rate//100))
             error = b.trim(i, key, frame)
             if error:
                 c.say(error)
         else:
-            if key == 'mode':
+            if key in ('choke','crossfade','attack','release'):
+                cap = {'choke':16,'crossfade':100}.get(key,5000)
+                step = 1 if fine or key == 'choke' else 5 if key == 'crossfade' else 10
+                value = max(0, min(cap, getattr(pad,key)+direction*step))
+            elif key == 'mode':
                 modes = ('one-shot','gate','loop')
                 value = modes[(modes.index(pad.mode)+direction)%3]
             elif key in ('pitch','fine'):

@@ -5,6 +5,8 @@ from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
     ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Slot mixer', 'mixer'),
+    ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
+    ('Next empty recording', chr(14)), ('Resample mix', chr(18)),
     ('Quick recording settings', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
     ('Banks', 'g'), ('Controllers', 'devices'), ('Audio settings', 'a'),
     ('MIDI settings and Learn', 'm'), ('Input and monitoring', 'o'), ('All settings', 'settings'),
@@ -76,6 +78,8 @@ class Menu:
         rows = []
         for name, key in self.entries():
             tag = 'Esc' if key == chr(27) else key.upper() if len(key) == 1 else ''
+            if len(key) == 1 and ord(key) < 27:
+                tag = 'Ctrl+' + chr(64+ord(key))
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(22) + tag)
         hint = 'F pins a favorite for this session. Audio stays live.'
         if controls.navigator:

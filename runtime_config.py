@@ -171,6 +171,11 @@ class Runtime:
                 value = values[key]
                 if key == 'volume':
                     c.gain.level = value
+                elif key.startswith('strip_'):
+                    import grid_keys
+                    current = getattr(b, 'strip', grid_keys.STRIP)[b.strip_index]
+                    b.strip = grid_keys.strip_order(values)
+                    b.strip_index = b.strip.index(current) if current in b.strip else 0
                 elif key == 'pad_layout':
                     b.pad_layout = value
                 elif key.startswith('color_'):
