@@ -58,6 +58,7 @@ class Controls:
         self.menu = interface.Menu()
         self.colors = {}
         self.view = 'auto'
+        self.strip_index = 0
         self.shortcuts = grid_keys.DEFAULTS.copy()
         self.help_return = ''
         self.help_page = self.help_top = 0
@@ -149,6 +150,13 @@ class Controls:
                 b.release_gate(gate)
             else:
                 b.trigger(offset, key=gate)
+
+    def hit_slot(self, index):
+        if self.bank.chromatic is not None:
+            return self.play_key(index, ('pad', index))
+        self.select(index)
+        if self.bank.lengths[index]:
+            self.command('p')
 
     def pad_key(self, index):
         if self.bank.chromatic is not None:
@@ -316,7 +324,17 @@ class Controls:
             if key not in ('p', 'P', ' ', 's', 'S', 'l', 'L', 'r', 'R', '+', '-',
                            chr(27)) and not (self.calculator and key in self.keymap):
                 self.monitor = False
+        if key in ARROWS and not self.mode and not self.calculator and not self.monitor:
+            dy, dx = ARROWS[key]
+            self.until = 0
+            if dx:
+                self.strip_index = (self.strip_index + dx) % len(grid_keys.STRIP)
+            else:
+                grid_keys.adjust_strip(self, -dy)
+            return
         if key in FUNCTIONS:
+            if not self.calculator and not self.mode:
+                return self.hit_slot(FUNCTIONS[key])
             self.pad_key(FUNCTIONS[key])
             return
         if key in ('j', 'J'):
@@ -329,6 +347,9 @@ class Controls:
             if mapped in self.keymap:
                 return self.pad(mapped)
         if not self.calculator and key in self.shortcuts and not self.mode:
+            if (self.bank.chromatic is not None and key in '1234'
+                    and self.shortcuts[key] == grid_keys.DEFAULTS[key]):
+                return self.pad_key(11 + int(key))
             return grid_keys.run(self, self.shortcuts[key])
         return self.command(key)
 
@@ -767,7 +788,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             line(11, 0, f'{switch} switch page | Esc stop all')
         line(footer_y+1, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
     else:
-        line(footer_y+1, 0, 'Arrows/F1-F16 | ? actions | P play S stop L loop J calc')
+        line(footer_y+1, 0, grid_keys.strip_text(controls) + '  ←→ browse  ↑↓ adjust  1-9 play', curses.A_BOLD)
     if not controls.bank.readonly:
         line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V settings : quick')
     footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'

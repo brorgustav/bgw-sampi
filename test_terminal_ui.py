@@ -26,8 +26,7 @@ class TerminalPads(unittest.TestCase):
 
     def test_all_pads(self):
         for i, key in enumerate(KEYS):
-            if i:
-                self.keys([c.KEY_RIGHT] if i%4 else [c.KEY_UP]+[c.KEY_LEFT]*3)
+            self.keys([c.KEY_F1+i])
             self.keys('R')
             self.assertEqual(self.b.target, i)
             self.b.capture(np.array([i+1]*5, dtype=np.int16), 1)
@@ -37,7 +36,7 @@ class TerminalPads(unittest.TestCase):
         out = np.empty(3, dtype=np.int16)
         self.b.render(out, 1)
         self.assertEqual(out.tolist(), [136]*3)
-        self.keys([c.KEY_DOWN]*2+['l'])
+        self.keys(['8','l'])
         self.assertTrue(self.b.looping[7])
         self.note(71)
         self.assertFalse(self.b.looping[7])
@@ -49,15 +48,15 @@ class TerminalPads(unittest.TestCase):
         self.assertEqual(self.b.owner, ('MIDI',0,63))
         self.b.capture(bytes(10),1)
         self.note(63,0)
-        self.keys([c.KEY_UP,c.KEY_RIGHT]*3+['p'])
+        self.keys([c.KEY_F1+15])
         self.assertEqual(self.b.positions[15], 0)
-        self.keys([c.KEY_DOWN,c.KEY_LEFT]*3+['r'])
+        self.keys(['1','r'])
         self.cc(64,0)
         self.assertEqual(self.b.owner,'terminal')
         self.b.capture(bytes(10),1)
         self.keys('r')
         self.cc(80,127)
-        self.keys([c.KEY_UP,c.KEY_RIGHT]*3+['l'])
+        self.keys([c.KEY_F1+15,'l'])
         self.b.render(bytearray(2),1)
         self.note(64)
         self.assertEqual(self.ui.snapshot()[0][0][0], 'WAIT')
@@ -68,7 +67,7 @@ class TerminalPads(unittest.TestCase):
         self.assertFalse(any(self.b.looping))
 
     def test_cursor_independent_of_midi(self):
-        self.keys([c.KEY_DOWN,c.KEY_LEFT,'r',c.KEY_RIGHT])
+        self.keys(['1','r','2'])
         self.assertEqual(self.b.target,0)
         self.b.capture(bytes(10),1)
         self.keys('r')
@@ -76,7 +75,7 @@ class TerminalPads(unittest.TestCase):
         self.assertEqual(self.ui.snapshot()[1],1)
         self.keys('s')
         self.assertEqual(self.b.positions[0],0)
-        self.keys([c.KEY_LEFT,'s'])
+        self.keys(['1','s'])
         self.assertEqual(self.b.positions[0],5)
 
     def test_quit_and_demo(self):

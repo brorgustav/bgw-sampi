@@ -22,7 +22,7 @@ class MatrixTest(unittest.TestCase):
         return rgb.draw(self.b, 0)[0]
 
     def test_pads(self):
-        self.ui.press(curses.KEY_RIGHT)
+        self.ui.press('2')
         self.assertEqual(self.pixels()[48], 0)
         self.assertNotEqual(self.pixels()[50], 0)
         self.b.lengths[4] = self.b.positions[4] = 100

@@ -23,20 +23,36 @@ class Shortcuts(unittest.TestCase):
         for k in range(16):
             self.c.press(curses.KEY_F1+k)
             self.assertEqual(self.c.selected, k)
-        for k in range(1, 5):
+        for k in range(1, 10):
+            self.b.lengths[k-1] = self.b.positions[k-1] = 8
             self.c.press(str(k))
-            self.assertEqual(self.c.selected, k+11)
+            self.assertEqual(self.c.selected, k-1)
+            self.assertEqual(self.b.positions[k-1], 0)
         values = preferences.defaults()
         values['grid_1'] = 'Mute'
         preferences.validate(values)
         self.c.shortcuts['1'] = values['grid_1']
         self.keys('1')
-        self.assertEqual(self.b.mute, {15})
+        self.assertEqual(self.b.mute, {8})
         self.keys('j1')
-        self.assertEqual(self.c.selected, 9)
-        self.assertEqual(self.b.mute, {15})
+        self.assertEqual(self.c.selected, 0)
+        self.assertEqual(self.b.mute, {8})
+
+    def test_strip_targets_highlighted_slot(self):
+        import grid_keys
+        self.keys('1')
+        self.b.select_slot(4)
+        self.keys([curses.KEY_UP, curses.KEY_RIGHT, curses.KEY_DOWN])
+        self.assertEqual(self.b.levels[0], 105)
+        self.assertEqual(self.b.pads[0].pitch, -1)
+        self.assertEqual(self.b.pads[4].pitch, 0)
+        self.assertIn('-1 st', grid_keys.strip_text(self.c))
+        for _ in grid_keys.STRIP:
+            self.c.press(curses.KEY_RIGHT)
+            self.assertTrue(grid_keys.strip_text(self.c))
 
     def test_switches(self):
+        self.c.shortcuts.update({'5':'Mute','6':'Solo','7':'Playback mode'})
         self.keys('567')
         self.assertEqual(self.b.mute, {0})
         self.assertEqual(self.b.solo, {0})
@@ -47,6 +63,7 @@ class Shortcuts(unittest.TestCase):
 
     def test_duplicate_and_undo(self):
         self.b.lengths[1] = self.b.positions[1] = 4
+        self.c.shortcuts['8'] = 'Duplicate'
         self.keys('8\x1b')
         self.assertEqual(self.b.lengths[2], 0)
         self.keys('8\n')
@@ -59,6 +76,7 @@ class Shortcuts(unittest.TestCase):
         self.assertNotEqual(self.c.mode, 'duplicate')
 
     def test_bank_changed_during_confirmation(self):
+        self.c.shortcuts['8'] = 'Duplicate'
         self.keys('8')
         self.b.change_level(0, -5)
         self.keys('\r')
@@ -102,6 +120,7 @@ class Shortcuts(unittest.TestCase):
         self.assertEqual(self.c.mode, '')
 
     def test_large_grid(self):
+        self.c.shortcuts['9'] = 'Performance view'
         self.keys('9')
         win = MagicMock()
         win.getmaxyx.return_value = (32, 100)

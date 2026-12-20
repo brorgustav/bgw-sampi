@@ -489,19 +489,16 @@ test. Larger buffers can reduce dropouts at the cost of more latency.
 
 ### Function keys and calculator mode
 
-**F1–F16** select pads silently when your terminal sends those keys. The
-arrows reach every pad. Press **?** on the grid to search actions by name.
-Use Up/Down and Enter to run a match, or Esc to close. Press **H** for help
-on the grid, in the trim editor, in live settings or in the warning monitor.
+On the main grid, **1–9** select and immediately play slots 1–9.
+**F1–F16** do the same for all 16 slots. An empty slot is ready for **R**.
+Tap again to release a Gate sample or toggle a Loop sample.
 
-| Grid key | Default action |
-|---|---|
-| 1–4 | Select pads 13–16 |
-| 5 / 6 | Toggle mute / solo on the highlighted pad |
-| 7 | Cycle one-shot, gate and loop. This stops playback on that pad. |
-| 8 | Duplicate to the next empty pad. Enter confirms, Esc cancels and U undoes. |
-| 9 | Toggle the larger performance grid |
-| 0 | Open the slot mixer |
+**←/→** browses the control strip. **↑/↓** adjusts the displayed value.
+Start with slot level, then move right for pitch, fine tuning, pan, playback
+mode, attack, release, velocity, mute, solo, loop, clip start and clip end.
+Trim moves in 10 ms steps. Input gain and automatic normalization at the
+end of the strip affect new recordings across slots. **0** opens the mixer.
+**?** finds actions like Duplicate and Performance view. **H** opens help.
 
 Reassign the ten digit keys in **sampi-config → Interface → Grid
 shortcuts**. Press **D** to restore one key or **R** to revert unsaved edits.
@@ -787,7 +784,7 @@ Clock mode and transport reset when loading a bank.
 
 #### Shared Key Mode and sample controls
 
-1. Play a pad or select it with the arrows, a numpad or **CC16**.
+1. Play a slot with a number key, function key or numpad, or select via **CC16**.
 2. Press **C**, calculator **/** or **CC21** to lock that sample across all
    controllers. Trim, volume, mute and pitch edits stay on the locked slot.
 3. Play the instrument. **F1–F12** play the first twelve semitones. The
@@ -849,7 +846,7 @@ Use a bank to preserve those settings.
 
 #### Edit a sample with E
 
-Select a slot with the arrows and press **E**. Use **↑/↓** to select a row,
+Press a slot number and then **E**. Use **↑/↓** to select a row,
 **Enter** to change it, **Ctrl+U** to clear a text field and **Esc** to go
 back. **P** previews the sound and **S** stops the pad. Exit the menu and
 press **K** to save. MIDI triggers pause while editing a sample or switching
@@ -1068,7 +1065,7 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 Each 2×2 square represents one sample. Empty slots are dark, loaded slots blue,
 playing slots green, loops purple and queued loops cyan. A pulsing white
 corner marks the selected slot.
-The TUI follows arrows, function keys and calculator page changes. Headless
+The TUI follows number keys, function keys and calculator page changes. Headless
 mode uses the bank selection.
 
 Arming or recording any pad temporarily shows the live input meter. The top

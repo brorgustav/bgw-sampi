@@ -1,24 +1,25 @@
 """Extra grid bindings leave the original keyboard and numpad maps intact."""
 import curses
 
-DEFAULTS = {
-    '1': 'Select pad 13', '2': 'Select pad 14', '3': 'Select pad 15', '4': 'Select pad 16',
-    '5': 'Mute', '6': 'Solo', '7': 'Playback mode', '8': 'Duplicate',
-    '9': 'Performance view', '0': 'Slot mixer',
-}
+DEFAULTS = {str(i): f'Play slot {i}' for i in range(1, 10)}
+DEFAULTS['0'] = 'Slot mixer'
 COMMANDS = {
     'Record / finish': 'r', 'Play': 'p', 'Stop': 's', 'Loop': 'l', 'Key Mode': 'c',
     'Trim waveform': 'z', 'Undo': 'u', 'Save': 'k', 'Banks': 'g', 'Sample settings': 'e',
     'MIDI Learn': 'm', 'Sync': 't', 'Tap tempo': 'b', 'Normalize': 'f', 'Reverse': 'x',
     'Step sequencer': ';', 'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
 }
-ACTIONS = (*DEFAULTS.values(), *(f'Select pad {i}' for i in range(1, 13)), *COMMANDS, 'Off')
+ACTIONS = (*(f'Play slot {i}' for i in range(1, 17)),
+           *(f'Select pad {i}' for i in range(1, 17)), 'Mute', 'Solo', 'Playback mode',
+           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Off')
 
 
 def run(c, action):
     import samples
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
+    if action.startswith('Play slot '):
+        return c.hit_slot(int(action.split()[-1])-1)
     if action.startswith('Select pad '):
         return c.pad_key(int(action.split()[-1])-1)
     if action == 'Performance view':
@@ -134,8 +135,10 @@ HELP = {
         'Q       Exit settings',
     ),
     'Play and record': (
-        'Arrows   Select slot',
-        'F1-F16   Select slot silently',
+        '1-9      Select and play slots 1-9',
+        'F1-F16   Select and play any slot',
+        'Left/right  Browse slot settings',
+        'Up/down     Adjust selected setting',
         'R        Record / finish',
         'P Space  Play selected pad',
         'S        Stop selected pad',
@@ -226,3 +229,73 @@ def draw_help(c, line, height, width):
         line(y, 0, row)
     footer = 'H back  ←/→ page  ↑/↓ scroll  Tab next  ? search'
     line(height-1, 0, footer if width >= 30 else 'H back  ←→ page ↑↓ move', curses.A_BOLD)
+
+
+STRIP = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
+         'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'input_gain', 'normalize')
+LABELS = {'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
+
+
+def strip_text(c):
+    import live_controls as live
+    b, i, key = c.bank, c.selected, STRIP[c.strip_index]
+    with b.lock:
+        pad = b.pads[i]
+        if key in ('mute', 'solo', 'loop'):
+            enabled = b.looping[i] if key == 'loop' else i in getattr(b, key)
+            value = 'On' if enabled else 'Off'
+        elif key in ('trim_start', 'trim_end'):
+            value = f'{b.bounds(i)[int(key == "trim_end")]/b.sample_rate:.3f}s'
+        elif key in LABELS:
+            value = str(getattr(pad, key)) + {'fine':' ct', 'pitch':' st', 'mode':''}[key]
+        else:
+            owner = b if key in live.SESSION else pad
+            raw = b.levels[i] if key == 'level' else getattr(owner, key)
+            value = live.CONTROLS[key].format(raw)
+    label = LABELS[key] if key in LABELS else live.CONTROLS[key].label
+    return f'{i+1:02} <{label}> {value}'
+
+
+def adjust_strip(c, direction):
+    import live_controls as live
+    import samples
+    b, i, key = c.bank, c.selected, STRIP[c.strip_index]
+    with b.lock:
+        pad = b.pads[i]
+        if key in ('mute', 'solo'):
+            slots = getattr(b, key)
+            slots.add(i) if direction > 0 else slots.discard(i)
+        elif key == 'loop':
+            if b.chromatic is not None:
+                return c.say('Exit Key Mode to loop')
+            if b.looping[i] != (direction > 0) and not b.toggle_loop(i):
+                c.say('Choose a recorded slot')
+        elif key == 'level':
+            b.change_level(i, 5*direction)
+        elif key in live.SESSION:
+            spec = live.SESSION[key]
+            amount = 5 if key == 'input_gain' else 1
+            error = live.apply(b, key, spec.step(live.read(b,key), direction*amount))
+            if error:
+                c.say(error)
+        elif key in ('trim_start','trim_end'):
+            frame = b.bounds(i)[int(key == 'trim_end')] + direction*max(1,b.sample_rate//100)
+            error = b.trim(i, key, frame)
+            if error:
+                c.say(error)
+        else:
+            if key == 'mode':
+                modes = ('one-shot','gate','loop')
+                value = modes[(modes.index(pad.mode)+direction)%3]
+            elif key in ('pitch','fine'):
+                limit = 24 if key == 'pitch' else 100
+                value = max(-limit,min(limit,getattr(pad,key)+direction))
+            else:
+                value = live.SLOTS[key].step(getattr(pad,key), direction)
+                if key == 'velocity':
+                    value = bool(value)
+            if value != getattr(pad,key):
+                try:
+                    samples.edit(b, i, 'settings', {key:value})
+                except ValueError as exc:
+                    c.say(str(exc))

@@ -180,4 +180,7 @@ def compact(line, c, pads, selected, dirty, width, height):
     keys = 'Tab menu  R rec  P play  Q quit' if width >= 32 else 'Tab  R rec  P play  Q quit'
     if width >= 50:
         keys = 'Tab menu  R rec  P play  G banks  K save  Q quit'
+    if not c.calculator:
+        import grid_keys
+        keys = grid_keys.strip_text(c) + '  ←→ browse ↑↓ adjust'
     line(height-1, 0, keys)

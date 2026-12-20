@@ -93,7 +93,7 @@ class KeyMode(unittest.TestCase):
         self.assertEqual(self.b.positions[2], 0)
 
     def test_disconnect_only_drops_that_inputs_notes(self):
-        self.ui.press(curses.KEY_RIGHT)
+        self.ui.press('2')
         self.ui.press('c')
         self.note('BLE', 60)
         self.note('USB', 66)
