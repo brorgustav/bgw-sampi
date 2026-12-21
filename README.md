@@ -545,8 +545,7 @@ On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9
 and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
 Changing pages moves the highlight silently.
 **F1–F12** select and immediately play slots 1–12, including in calculator mode. Terminals supporting **F13–F16** can play the remaining slots. An empty slot is ready for **R**.
-In pad mode, pressing a number or function key again restarts a Gate sample.
-Use **P** or **Space** to release it in the terminal. Hit a running Loop pad to replay it. Press **L** to stop it.
+On the terminal number row, **1–9** restart One Shots, start/release Gates on successive taps, and toggle Loops. Function keys retrigger playing pads. **L** stops a selected loop.
 Synced replays rejoin the grid after the clip.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
@@ -927,7 +926,7 @@ banks. Existing loops can keep playing.
   numpad key, GPIO Play button or desktop key/mouse. Set **Release** to 0
   for an immediate stop. Use an isolated Pi numpad to avoid duplicate terminal
   presses. Ordinary terminal input (including SSH) has no key-up events.
-  Tap **P** again to release. MIDI notes toggle Loop pads. Terminal pad hits replay them.
+  Tap **P** again to release. MIDI notes and terminal number keys toggle Loop pads. Function keys replay them.
 - **MIDI velocity** scales the sound with key strength. **Attack** and
   **Release** set fades in milliseconds. **Pan** ranges from −100 (left)
   to +100 (right) on stereo output.

@@ -23,6 +23,7 @@ class Shortcuts(unittest.TestCase):
         for k in range(16):
             self.c.press(curses.KEY_F1+k)
             self.assertEqual(self.c.selected, k)
+        self.c.press(curses.KEY_F1)  # Test the first page after visiting F16.
         for k in range(1, 10):
             self.b.lengths[k-1] = self.b.positions[k-1] = 8
             self.c.press(str(k))

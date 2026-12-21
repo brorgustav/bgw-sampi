@@ -33,8 +33,14 @@ class Calculator(unittest.TestCase):
                 c.press(key)
                 b.render(out, 1)
                 self.assertTrue(out.any(), (calc, key))
+                if key == '1':
+                    c.press(key)
+                    b.render(out, 1)
+                    self.assertFalse(out.any())
+                    continue
                 self.assertEqual(b.positions[0], 2)
-            c.press('p')
+            if key != '1':
+                c.press('p')
             b.render(out, 1)
             self.assertFalse(out.any())
         self.assertEqual(b.trigger_count, 18)

@@ -159,16 +159,19 @@ class Controls:
         else:
             self.select(pad_layout.grid(self.bank).turn(self.selected))
 
-    def hit_slot(self, index):
+    def hit_slot(self, index, *, terminal_digit=False):
         b = self.bank
         with b.lock:
             if b.chromatic is not None:
                 return self.play_key(index, ('pad', index))
             self.select(index)
             if b.lengths[index]:
-                # Replay latched loops without toggling them off.
                 identity = index if self.physical_key is None else self.physical_key
-                b.trigger(index, key=(self.source, identity), replay_loop=True)
+                gate = (self.source, identity)
+                if terminal_digit and b.pads[index].mode == 'gate' and b.gates[index] == gate:
+                    b.release_gate(gate)
+                else:
+                    b.trigger(index, key=gate, replay_loop=not terminal_digit)
 
     def pad_key(self, index):
         if self.bank.chromatic is not None:
@@ -199,7 +202,7 @@ class Controls:
                     self.say(f'No pad here. Page has {len(slots)} slots.')
                     return
                 index = slots[index]
-            return self.hit_slot(index)
+            return self.hit_slot(index, terminal_digit=self.physical_key is None and key in "123456789")
         elif action in calculator.COMMANDS:
             return self.command(calculator.COMMANDS[action])
 
@@ -405,7 +408,7 @@ class Controls:
             if mapped in self.keymap:
                 return self.pad(mapped)
         if (not self.calculator or not physical) and key in self.shortcuts and not self.mode:
-            return grid_keys.run(self, self.shortcuts[key])
+            return grid_keys.run(self, self.shortcuts[key], terminal_digit=key in "123456789")
         return self.command(key)
 
     def toggle_input(self, recording=False):

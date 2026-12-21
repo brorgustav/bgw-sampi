@@ -17,7 +17,7 @@ ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
            'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Off')
 
 
-def run(c, action):
+def run(c, action, *, terminal_digit=False):
     import samples
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
@@ -30,9 +30,9 @@ def run(c, action):
         slots = pad_layout.grid(c.bank).slots(c.selected)
         if index >= len(slots):
             return c.say(f'Use 1-{len(slots)} on this page')
-        return c.hit_slot(slots[index])
+        return c.hit_slot(slots[index], terminal_digit=terminal_digit)
     if action.startswith('Play slot '):
-        return c.hit_slot(int(action.split()[-1])-1)
+        return c.hit_slot(int(action.split()[-1])-1, terminal_digit=terminal_digit)
     if action == 'Performance view':
         if c.view == 'performance':
             c.view = getattr(c, 'previous_view', 'auto')
