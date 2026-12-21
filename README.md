@@ -1319,8 +1319,8 @@ Tap a pad to play immediately over the loops. Stopping the first loop leaves the
 ### MIDI settings strip arrows
 
 CC98 browses left, CC99 browses right, CC100 increases and CC101 decreases the
-displayed setting. Set each controller button to momentary, sending 127 on press
-and 0 on release. Each press moves one step in both toggle and value modes.
+displayed setting. Set each controller button to momentary, sending any value from 2–127 on press
+and 0 or 1 on release. Each press moves one step in both toggle and value modes.
 The arrows control the shared pad settings strip in the TUI and headless sampler.
 Saved MIDI mappings take precedence over the new defaults.
 

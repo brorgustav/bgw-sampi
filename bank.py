@@ -710,7 +710,8 @@ class Bank:
             if msg.type == 'control_change':
                 button = (source, getattr(msg, 'channel', 0), msg.control)
                 # Releases also rearm buttons while MIDI Learn owns the input.
-                if msg.value < 64:
+                arrow = next((key for key in ARROWS if mapping[key] == msg.control), None)
+                if msg.value < (2 if arrow else 64):
                     self.held_cc.discard(button)
             if self.midi_editor is not None:
                 self.midi_editor.receive(msg)
@@ -746,12 +747,11 @@ class Bank:
                 if enabled is not None:
                     self.live_notice = self.key_mode(enabled)
             elif msg.type == 'control_change':
-                for direction, move in ARROWS.items():
-                    if msg.control == mapping[direction]:
-                        if msg.value >= 64 and button not in self.held_cc:
-                            self.held_cc.add(button)
-                            self.strip_moves.append(move)
-                        return
+                if arrow:
+                    if msg.value > 1 and button not in self.held_cc:
+                        self.held_cc.add(button)
+                        self.strip_moves.append(ARROWS[arrow])
+                    return
                 for key, spec in live.CONTROLS.items():
                     if msg.control == mapping[key]:
                         if spec.low == 0 and spec.high == 1:

@@ -404,7 +404,7 @@ class Controls:
             mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
             if mapped in self.keymap:
                 return self.pad(mapped)
-        if not self.calculator and key in self.shortcuts and not self.mode:
+        if (not self.calculator or not physical) and key in self.shortcuts and not self.mode:
             return grid_keys.run(self, self.shortcuts[key])
         return self.command(key)
 
