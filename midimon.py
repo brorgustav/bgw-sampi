@@ -1,6 +1,7 @@
 """Show incoming MIDI events without starting Sampi or opening audio devices."""
 import argparse
-from contextlib import ExitStack
+from collections import Counter
+from queue import Empty, Full, Queue
 from datetime import datetime
 import sys
 import time
@@ -14,47 +15,75 @@ def main():
     args = parser.parse_args()
     import mido
 
-    names = mido.get_input_names()
     if args.list:
-        for name in names:
+        for name in mido.get_input_names() or ['No MIDI inputs available.']:
             print(name)
-        if not names:
-            print('No MIDI inputs available.')
         return
-    names = [name for name in names if (args.port.casefold() in name.casefold()
-             if args.port else not name.startswith('Midi Through'))]
-    if not names:
-        raise SystemExit('No matching MIDI input. Connect the controller and run midimon.py --list.')
+    try:
+        monitor(mido, args.port, args.clock)
+    except KeyboardInterrupt:
+        pass
 
-    def show(name, msg):
-        if not args.clock and msg.type in ('clock', 'active_sensing'):
+
+def monitor(mido, fragment, clock):
+    events = Queue(maxsize=1024)
+    dropped = Counter()
+    ports = {}
+    next_scan = next_status = 0
+    received = 0
+
+    def receive(name, msg):
+        if not clock and msg.type in ('clock', 'active_sensing'):
             return
-        fields = msg.dict()
-        fields.pop('time')
-        kind = fields.pop('type')
-        if 'channel' in fields:
-            fields['channel'] += 1
-        details = ' '.join(f'{key}={value}' for key, value in fields.items())
-        stamp = datetime.now().strftime('%H:%M:%S.%f')[:-3]
-        print(f'{stamp}  {name}  {kind}  {details}', flush=True)
-
-    with ExitStack() as stack:
-        opened = 0
-        for name in names:
-            try:
-                stack.enter_context(mido.open_input(name, callback=lambda msg, src=name: show(src, msg)))
-            except (OSError, RuntimeError) as exc:
-                print(f'Could not open {name}: {exc}', file=sys.stderr)
-                continue
-            opened += 1
-            print(f'Listening on {name}', flush=True)
-        if not opened:
-            raise SystemExit('No MIDI inputs could be opened.')
         try:
-            while True:
-                time.sleep(1)
-        except KeyboardInterrupt:
-            pass
+            events.put_nowait((datetime.now(), name, msg))
+        except Full:
+            dropped[name] += 1
+
+    print('Watching MIDI inputs. Ctrl+C exits.', flush=True)
+    try:
+        while True:
+            now = time.monotonic()
+            if now >= next_scan:
+                next_scan = now + 2
+                try:
+                    names = mido.get_input_names()
+                except (RuntimeError, OSError) as exc:
+                    print(f'MIDI scan failed: {exc}. Retrying.', file=sys.stderr, flush=True)
+                else:
+                    for name in list(ports):
+                        if name not in names:
+                            ports.pop(name).close()
+                            print(f'Disconnected: {name}', flush=True)
+                    for name in names:
+                        matches = fragment.casefold() in name.casefold() if fragment else not name.startswith('Midi Through')
+                        if not matches or name in ports:
+                            continue
+                        try:
+                            ports[name] = mido.open_input(name, callback=lambda msg, src=name: receive(src, msg))
+                        except (OSError, RuntimeError) as exc:
+                            print(f'Could not open {name}: {exc}. Retrying.', file=sys.stderr, flush=True)
+                        else:
+                            print(f'Listening on {name}', flush=True)
+            if now >= next_status:
+                next_status = now + 5
+                print(f'Monitor active | {len(ports)} inputs | {received} events displayed | '
+                      f'{sum(dropped.values())} dropped', flush=True)
+            try:
+                stamp, name, msg = events.get(timeout=.25)
+            except Empty:
+                continue
+            fields = msg.dict()
+            fields.pop('time')
+            kind = fields.pop('type')
+            if 'channel' in fields:
+                fields['channel'] += 1
+            details = ' '.join(f'{key}={value}' for key, value in fields.items())
+            print(f'{stamp:%H:%M:%S}.{stamp.microsecond//1000:03d}  {name}  {kind}  {details}', flush=True)
+            received += 1
+    finally:
+        for port in ports.values():
+            port.close()
 
 
 if __name__ == '__main__':
