@@ -324,6 +324,11 @@ def main():
         from lcd_menu import Menu
         lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
+    strip_menu = lcd_menu
+    if args.bank and strip_menu is None:
+        from lcd_menu import Menu
+        strip_menu = Menu(sampler, gain, args.project)
+
     def capture(data, frames, timing, status):
         if status:
             glitches.record(0, status)
@@ -464,6 +469,9 @@ def main():
         def active():
             nonlocal last_menu
             audio.poll()
+            if strip_menu:
+                while sampler.strip_moves:
+                    strip_menu.move(*sampler.strip_moves.popleft())
             if lcd_menu:
                 if stick:
                     stick.lcd(lcd_menu)

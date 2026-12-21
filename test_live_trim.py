@@ -148,29 +148,29 @@ class LiveTrim(unittest.TestCase):
         self.assertEqual(self.ui.mode, '')
 
     def test_midi_chromatic_and_clamps(self):
-        self.cc(17, 36)
-        self.cc(18, 91)
+        self.cc(82, 36)
+        self.cc(83, 91)
         self.assertEqual(self.b.bounds(0), (2, 6))
         self.b.chromatic = 0
         self.b.midi(SimpleNamespace(type='note_on', note=60, velocity=127))
         self.assertEqual(self.render(2), [3, 4])
-        self.cc(17, 127)
+        self.cc(82, 127)
         self.assertEqual(self.render(3), [6, 0, 0])
-        self.cc(18, 0)
+        self.cc(83, 0)
         self.assertEqual(self.b.bounds(0), (5, 6))
-        self.cc(16, 8)
-        self.cc(17, 0)
+        self.cc(77, 8)
+        self.cc(82, 0)
         self.assertEqual(self.b.bounds(0), (0, 6))
         self.b.key_mode(False)
-        self.cc(16, 8)
-        self.cc(17, 127)
+        self.cc(77, 8)
+        self.cc(82, 127)
         self.assertEqual(self.b.control_slot, 1)
         self.assertEqual(self.b.bounds(0), (0, 6))
 
     def test_save_export_record_undo(self):
         b = self.b
-        self.cc(17, 36)
-        self.cc(18, 91)
+        self.cc(82, 36)
+        self.cc(83, 91)
         with TemporaryDirectory() as tmp:
             path = Path(tmp)/'test.zip'
             storage.save(b, 48000, path)

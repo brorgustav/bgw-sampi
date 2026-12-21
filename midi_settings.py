@@ -3,8 +3,11 @@ import audio_settings as settings
 
 from live_controls import CONTROLS
 
-BASE = dict(play=48, loop=64, pedal=64, sync=80, root=60)
-CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 21, 'seq_play': 81, 'seq_record': 82}
+ARROWS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+
+BASE = dict(play=48, loop=64, pedal=64, sync=90, root=60)
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 91, 'seq_play': 96, 'seq_record': 97,
+               **dict(zip(ARROWS, range(98, 102)))}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
 
@@ -30,7 +33,7 @@ def upgrade(mapping):
     if isinstance(mapping, dict) and BASE.keys() <= mapping.keys() <= DEFAULTS.keys():
         # Keep custom pedals and reserve the other controls' defaults.
         used = [mapping[k] for k in CC_KEYS if k in mapping]
-        spare = (n for n in range(102, 120) if n not in used)
+        spare = (n for n in range(102, 120) if n not in used and n not in CC_DEFAULTS.values())
         for key, cc in CC_DEFAULTS.items():
             if key not in mapping:
                 mapping[key] = next(spare) if cc in used else cc
@@ -54,6 +57,7 @@ def configure(mido):
 
 
 LABELS = {
+    **{key: f'Strip {key} CC' for key in ARROWS},
     'seq_play': 'Sequence play CC', 'seq_record': 'Sequence overdub CC',
     'play': 'First play note', 'loop': 'First loop note',
     'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Key Mode root', 'key_mode': 'Key Mode CC',

@@ -5,7 +5,7 @@ from math import ceil
 import threading
 import time
 import numpy as np
-from midi_settings import DEFAULTS
+from midi_settings import ARROWS, DEFAULTS
 import live_controls as live
 from effects import Bus, Envelope, FX, pan
 from samples import DEFAULT_LIBRARY, Pad, put
@@ -80,6 +80,7 @@ class Bank:
         self.owner = self.target = None
         self.pedals = set()
         self.cc_mode = 'toggle'
+        self.strip_moves = deque()
         self.held_cc = set()
         self.peak = self.out_peak = 0
         self.last_adjustment = None
@@ -745,6 +746,12 @@ class Bank:
                 if enabled is not None:
                     self.live_notice = self.key_mode(enabled)
             elif msg.type == 'control_change':
+                for direction, move in ARROWS.items():
+                    if msg.control == mapping[direction]:
+                        if msg.value >= 64 and button not in self.held_cc:
+                            self.held_cc.add(button)
+                            self.strip_moves.append(move)
+                        return
                 for key, spec in live.CONTROLS.items():
                     if msg.control == mapping[key]:
                         if spec.low == 0 and spec.high == 1:

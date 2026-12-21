@@ -279,13 +279,13 @@ that pad active. Key Mode keeps its root sample.
 
 - **Up / Down** selects the start or end marker. The highlighted waveform is the audible region.
 - **Left / Right** moves by 1% of the clip. **, / .** moves one frame.
-- **CC16** selects a slot. **CC17** moves the start and **CC18** moves the end.
+- **CC77** selects a slot. **CC82** moves the start and **CC83** moves the end.
   The markers stay at least one frame apart. Use **M** to change assignments.
-- **CC22** nudges the start and **CC23** nudges the end. Use relative
+- **CC84** nudges the start and **CC85** nudges the end. Use relative
   two's complement encoders. Send **1** to advance one frame or **127** to
   go back one frame. Values 1–63 move forward, 65–127 move back by 128 minus
   the value, and 0 and 64 do nothing. At 48 kHz one frame is about 21 µs.
-  Keep ordinary absolute knobs on CC17 and CC18.
+  Keep ordinary absolute knobs on CC82 and CC83.
 - **Backspace** restores the whole clip. **0** also resets it outside calculator
   mode. In calculator mode digit keys keep their pad mappings, including page
   switching. **Z** or **Esc** returns to the grid. **K** there
@@ -311,7 +311,7 @@ Moving a marker past the playhead restarts playback at the new start.
 Replaying a synchronized loop with **P** in the trim view plays the clip once
 from its start and rejoins the shared beat after it finishes. Other slots keep time.
 The sample editor's trim command cuts the recording itself. The recording
-threshold (CC13) affects new takes only.
+threshold (CC71) affects new takes only.
 
 **Run `sampi` to use the grid and your MIDI keyboard together.** Sampi checks
 for MIDI inputs every two seconds, including USB and connected Bluetooth
@@ -529,7 +529,7 @@ Both options start off and are stored in the bank.
 **Hardware → RGB matrix → RGB mode → sequencer** shows 16 steps from the
 bottom left. Green marks the active pad, blue marks other hits and the cursor
 is cyan or yellow on an active hit. Recording temporarily shows the meter.
-MIDI CC27 keeps its previous four-mode mapping.
+MIDI CC74 keeps its previous four-mode mapping.
 
 **Bank history** keeps the previous five saved versions per bank in
 `.sampi-history/<bank filename>/` beside the bank. This includes autosaves.
@@ -817,7 +817,7 @@ Each column is a sixteenth note. Esc returns to the pads while playback continue
 | Key | Action |
 |---|---|
 | Arrows / Enter | Move through 16 pads × 16 steps / toggle a hit |
-| Space / R | Start or stop / toggle live overdub (also CC81 / CC82) |
+| Space / R | Start or stop / toggle live overdub (also CC96 / CC97) |
 | + / - | Tempo, default 120 BPM. Stop synced loops before changing it |
 | T | Tap twice or more to set internal tempo and enable loop sync. Stop loops first. After a pause longer than two seconds, the first tap keeps the current BPM. |
 | s / S | Decrease / increase swing (0–50%) |
@@ -842,8 +842,8 @@ Clock mode and transport reset when loading a bank.
 
 #### Shared Key Mode and sample controls
 
-1. Play a slot with a number key, function key or numpad, or select via **CC16**.
-2. Press **C**, calculator **/** or **CC21** to lock that sample across all
+1. Play a slot with a number key, function key or numpad, or select via **CC77**.
+2. Press **C**, calculator **/** or **CC91** to lock that sample across all
    controllers. Trim, volume, mute and pitch edits stay on the locked slot.
 3. Play the instrument. **F1–F12** play the first twelve semitones. The
    grid digits **1–9** play ascending semitones. **0** switches octaves.
@@ -855,7 +855,7 @@ Clock mode and transport reset when loading a bank.
    pad assignments use their assigned pad numbers. With terminal input, tap
    a gate key again to release it. Isolated numpads release on key-up.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
-   Arrows and **CC16** cannot change the instrument while locked.
+   Arrows and **CC77** cannot change the instrument while locked.
 
 All enabled MIDI note inputs play the full note range, including loop notes.
 The record pedal cannot turn notes into recording commands in Key Mode.
@@ -1183,9 +1183,9 @@ cancelling the take restores the selected display, including changes made
 during recording.
 
 Press **:** to adjust the mode and brightness live with arrows or MIDI Learn.
-CC 27 selects pads (0–21), input meter (22–63), recording progress (64–105),
+CC 74 selects pads (0–21), input meter (22–63), recording progress (64–105),
 or beat (106–127). Progress returns to pads between takes. Beat follows the
-sync cycle or uses the set tempo when there is no cycle. CC 28 adjusts
+sync cycle or uses the set tempo when there is no cycle. CC 75 adjusts
 brightness from 0 to 20, capped at the standalone test brightness (20/255).
 These are the default CCs. Existing custom assignments take priority.
 
@@ -1304,7 +1304,7 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 | Replace a recording | Hold CC64 and a note | Hold Shift and a pad |
 | Finish recording | Release pedal or note | Release Shift or pad |
 | Toggle a loop | Notes 64–79 | Right-click a pad or press L |
-| Change sync while loops are stopped | CC80, press to toggle | T |
+| Change sync while loops are stopped | CC90, press to toggle | T |
 | Replay selected pad | Tap its note | Space |
 | Stop all sounds | Toggle active loops off individually | Esc |
 
@@ -1316,6 +1316,14 @@ Tap a pad to play immediately over the loops. Stopping the first loop leaves the
 
 ### Recording tips
 
+### MIDI settings strip arrows
+
+CC98 browses left, CC99 browses right, CC100 increases and CC101 decreases the
+displayed setting. Set each controller button to momentary, sending 127 on press
+and 0 on release. Each press moves one step in both toggle and value modes.
+The arrows control the shared pad settings strip in the TUI and headless sampler.
+Saved MIDI mappings take precedence over the new defaults.
+
 ### Mix individual slots live
 
 Press **:**, then **Tab** to switch between the recording controls and the
@@ -1324,16 +1332,16 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 
 | Slot control | Default MIDI CC | Values |
 |---|---:|---|
-| Select slot | 16 | 0–7 selects slot 1, 8–15 slot 2, up to 120–127 for slot 16 |
-| Level | 11 | 0–150% |
-| Pan | 10 | Left to right, 64 centered |
-| Attack / release | 19 / 20 | 0–5000 ms |
-| Velocity response | 29 | Press to toggle |
-| Mute / solo | 30 / 31 | Press to toggle |
+| Select slot | 77 | 0–7 selects slot 1, 8–15 slot 2, up to 120–127 for slot 16 |
+| Level | 78 | 0–150% |
+| Pan | 79 | Left to right, 64 centered |
+| Attack / release | 80 / 81 | 0–5000 ms |
+| Velocity response | 93 | Press to toggle |
+| Mute / solo | 94 / 95 | Press to toggle |
 
-Sample CCs follow the shared active pad. Existing MIDI CC16 mappings
+Sample CCs follow the shared active pad. Existing MIDI CC77 mappings
 can still target a slot until the next pad hit. An explicit **T** lock in the trim editor still pins
-CC17 and CC18. Use **M** and **L** on the main screen to remap CCs.
+CC82 and CC83. Use **M** and **L** on the main screen to remap CCs.
 
 Muted slots keep their timing. Solo several slots to hear them together.
 Mute takes priority. The grid marks muted slots **M**, soloed slots **S** and
@@ -1350,14 +1358,14 @@ warning monitor V still exports a report.
 
 | Parameter | Default CC | MIDI values |
 |---|---:|---|
-| Input gain | 12 | 0–127 maps to 0–400% |
-| Silence trim | 13 | 0 off, 1–127 maps to −90 through −1 dBFS |
-| Pre-roll | 14 | 0–127 maps to 0–250 ms |
-| Sound trigger | 15 | 0 off, 1–127 maps to −90 through −1 dBFS |
-| Normalize new takes | 24 | Press to toggle |
-| RGB display mode | 27 | Pads, meter, progress, beat |
-| RGB brightness | 28 | 0–127 maps to 0–20 |
-| Tempo | 26 | 0 free, 1–127 maps to 30–300 BPM |
+| Input gain | 70 | 0–127 maps to 0–400% |
+| Silence trim | 71 | 0 off, 1–127 maps to −90 through −1 dBFS |
+| Pre-roll | 72 | 0–127 maps to 0–250 ms |
+| Sound trigger | 73 | 0 off, 1–127 maps to −90 through −1 dBFS |
+| Normalize new takes | 92 | Press to toggle |
+| RGB display mode | 74 | Pads, meter, progress, beat |
+| RGB brightness | 75 | 0–127 maps to 0–20 |
+| Tempo | 76 | 0 free, 1–127 maps to 30–300 BPM |
 
 Stop loops before changing tempo. Setting a BPM enables sync. Free tempo lets
 the first loop set the cycle length. Input gain affects incoming audio immediately.
