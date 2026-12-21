@@ -539,6 +539,8 @@ for up to five extra bank files. Keep separate backups for storage failure.
 
 ### Function keys and calculator mode
 
+In **sampi-config → Interface → Display → First pad corner**, choose Bottom left (default) or Top left. This applies to each page in the TUI, desktop and RGB pad views. Pad numbers and MIDI assignments stay the same.
+
 On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9)
 and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
 Changing pages moves the highlight silently.

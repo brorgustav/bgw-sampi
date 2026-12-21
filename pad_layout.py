@@ -20,7 +20,8 @@ def pixels(slot):
 
 
 class Layout:
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, origin="Bottom left"):
+        self.origin = origin
         self.cols, self.rows = cols, rows
         self.size = cols * rows
 
@@ -35,13 +36,16 @@ class Layout:
 
     def cell(self, slot):
         row, col = divmod(slot % self.size, self.cols)
-        return self.rows - 1 - row, col
+        if self.origin == "Bottom left":
+            row = self.rows - 1 - row
+        return row, col
 
     def move(self, slot, dy, dx):
         row, col = self.cell(slot)
         if not (0 <= row+dy < self.rows and 0 <= col+dx < self.cols):
             return slot
-        candidate = slot - dy*self.cols + dx
+        row_step = -dy if self.origin == "Bottom left" else dy
+        candidate = slot + row_step*self.cols + dx
         return candidate if candidate < 16 else slot
 
     def pixel(self, slot):
@@ -53,5 +57,10 @@ class Layout:
 LAYOUTS = {'3x3': Layout(3, 3), '4x2': Layout(4, 2), '4x4': Layout(4, 4)}
 
 
+ORIGINS = ('Bottom left', 'Top left')
+GRIDS = {(name, origin): Layout(layout.cols, layout.rows, origin)
+         for name, layout in LAYOUTS.items() for origin in ORIGINS}
+
+
 def grid(bank):
-    return LAYOUTS[bank.pad_layout]
+    return GRIDS[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]

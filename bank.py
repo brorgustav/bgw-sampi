@@ -69,6 +69,7 @@ class Bank:
         self.selected = 0
         self.strip_index = 0
         self.pad_layout = '3x3'
+        self.pad_origin = 'Bottom left'
         self.pad_colors = {}
         self.trim_lock = None
         self.trim_edge = 0

@@ -12,7 +12,7 @@ import grid_keys
 import controllers
 import pad_navigation as nav
 from rgb_matrix import MODES, COLORS, STATES, palette
-from pad_layout import LAYOUTS
+from pad_layout import LAYOUTS, ORIGINS
 
 
 @dataclass(frozen=True)
@@ -129,6 +129,7 @@ SECTIONS['Settings strip'] = {
     for index,key in enumerate(grid_keys.STRIP, 1)
 }
 SECTIONS['Interface'] = {
+    'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
     'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS)),
     'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
     'view': Field('Grid view', 'auto', ('auto', 'compact', 'performance', 'beginner')),
