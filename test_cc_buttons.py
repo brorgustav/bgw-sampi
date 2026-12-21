@@ -28,7 +28,7 @@ class ButtonTests(unittest.TestCase):
                     self.assertEqual(self.state(key), expected, value)
 
     def test_independent_inputs_and_reconnect(self):
-        self.b.mapping = dict(self.b.mapping, mute=89)
+        self.b.mapping = dict(self.b.mapping, mute=55)
         self.send('mute', 127)
         self.send('mute', 127, 'BLE')
         self.assertFalse(self.b.mute)

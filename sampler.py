@@ -471,6 +471,8 @@ def main():
             nonlocal last_menu
             audio.poll()
             if strip_menu:
+                import performance_cc
+                performance_cc.flush(sampler, gain)
                 while sampler.strip_moves:
                     strip_menu.move(*sampler.strip_moves.popleft())
             if lcd_menu:

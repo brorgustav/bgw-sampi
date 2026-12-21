@@ -7,6 +7,7 @@ import time
 import numpy as np
 from midi_settings import ARROWS, DEFAULTS
 import live_controls as live
+import performance_cc
 from effects import Bus, Envelope, FX, pan
 from samples import DEFAULT_LIBRARY, Pad, put
 from sequencer import Sequencer
@@ -84,6 +85,7 @@ class Bank:
         self.owner = self.target = None
         self.pedals = set()
         self.cc_mode = 'toggle'
+        self.pending_cc = {}
         self.strip_moves = deque()
         self.held_cc = set()
         self.peak = self.out_peak = 0
@@ -770,6 +772,10 @@ class Bank:
                         self.held_cc.add(button)
                         self.strip_moves.append(ARROWS[arrow])
                     return
+                for key in performance_cc.FIELDS:
+                    if msg.control == mapping[key]:
+                        self.live_notice = performance_cc.apply(self, key, button, msg.value)
+                        return
                 for key, spec in live.CONTROLS.items():
                     if msg.control == mapping[key]:
                         if spec.low == 0 and spec.high == 1:

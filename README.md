@@ -1793,3 +1793,32 @@ Run `sampi-midimon` from any directory and play a note.
 Each line shows the time, input port, event and MIDI channel (1–16 where applicable).
 Use `--list` to see port names, or `--port iphone` to monitor matching inputs.
 The monitor checks for connected controllers every two seconds and prints status every five seconds, including dropped events. Press Ctrl+C to exit.
+
+### Additional live MIDI controls
+
+Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI value 64.
+
+| Default CC | Control | Range |
+|---:|---|---|
+| 86 | Pad pitch (semitones) | -24 to 24 |
+| 87 | Pad fine tune (cents) | -100 to 100 |
+| 88 | Master volume | 0 to 100 |
+| 89 | Monitor level | 0 to 100 |
+| 102 | Playback mode | One Shot / Gate / Loop |
+| 103 | Choke group | 0 to 16 |
+| 104 | Loop crossfade (ms) | 0 to 100 |
+| 105 | Key Mode transpose | -24 to 24 |
+| 106 | Key Mode fine tune | -100 to 100 |
+| 107 | Reverb | 0 to 100 |
+| 108 | Delay | 0 to 100 |
+| 109 | Delay time | 10 to 2000 |
+| 110 | Delay feedback | 0 to 90 |
+| 111 | Low-pass | 0 to 20000 |
+| 112 | High-pass | 0 to 20000 |
+| 113 | Compressor | 0 to 100 |
+| 114 | Limiter | 0 to 100 |
+| 115 | Loop latch | 0 to 1 |
+| 116 | Metronome | 0 to 1 |
+| 117 | Swing | 0 to 50 |
+| 118 | Gate duration threshold | 0 to 60000 |
+| 119 | Monitor mode | Off / Record only / Live |
