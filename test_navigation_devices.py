@@ -51,6 +51,16 @@ class Devices(unittest.TestCase):
         self.assertFalse(self.c.menu.open)
         self.assertEqual(self.c.selected, 0)
 
+    def test_navigation_play_key_triggers_on_press(self):
+        self.b.positions[0] = self.b.lengths[0] = 8
+        self.router.options.update(nav_hold='1', nav_double=True)
+        self.send('1', 1)
+        self.assertEqual(self.b.trigger_count, 1)
+        self.assertEqual(self.b.positions[0], 0)
+        self.send(calculator.KeyUp('1'), 1.1)
+        self.router.tick(1.5)
+        self.assertEqual(self.b.trigger_count, 1)
+
     def test_panic(self):
         self.b.lengths[0] = 8
         self.b.toggle_loop(0)

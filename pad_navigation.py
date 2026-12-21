@@ -71,6 +71,11 @@ class Router:
         self.c.mode, self.c.monitor = '', False
         self.c.menu.open, self.c.menu.parent = True, False
 
+    def plays_sample(self, event):
+        key, config, _ = event
+        action = config['keys'].get(key, self.c.keymap.get(key, ''))
+        return action.startswith(('Page pad ', 'Play slot ')) or action == 'Play selected'
+
     def handle(self, event, now, nested=False, typing=False):
         if not event:
             return self.tick(now, nested)
@@ -92,7 +97,7 @@ class Router:
                         self.open(src, now)
                     else:
                         self.last_tap = (src, down, now)
-                else:
+                elif not self.plays_sample(down):
                     self.hub.dispatch(down)
                     self.c.bank.release_gate((src,key.key))
             if self.owner == src and self.binding(key.key) == 'Fine':
@@ -114,6 +119,8 @@ class Router:
             return self.send(code, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)
+            if self.plays_sample(event):
+                return self.hub.dispatch(event)
             return
         if self.held and src == self.held[0] and key in SHIFT:
             self.held = None
@@ -146,8 +153,9 @@ class Router:
         if self.last_tap and now-self.last_tap[2] > .28:
             src, down, _ = self.last_tap
             self.last_tap = None
-            self.hub.dispatch(down)
-            self.c.bank.release_gate((src,down[0]))
+            if not self.plays_sample(down):
+                self.hub.dispatch(down)
+                self.c.bank.release_gate((src,down[0]))
         if self.owner:
             timeout = self.options.get('nav_timeout', 60)
             if timeout and now-self.last > timeout and not nested:
