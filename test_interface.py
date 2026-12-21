@@ -51,7 +51,7 @@ class Interface(unittest.TestCase):
 
     def test_cc_notice(self):
         self.b.meter_enabled = True
-        self.b.midi(SimpleNamespace(type='control_change', control=77, value=0))
+        self.b.midi(SimpleNamespace(type='control_change', control=83, value=0))
         interface.update(self.c, None)
         self.assertTrue(self.c.notice)
 

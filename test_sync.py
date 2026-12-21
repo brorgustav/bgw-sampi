@@ -50,7 +50,7 @@ class Sync(unittest.TestCase):
     def test_cc_and_cancel(self):
         self.b.cc_mode = 'value'
         b = self.b
-        off = SimpleNamespace(type='control_change', control=90, value=0)
+        off = SimpleNamespace(type='control_change', control=94, value=0)
         b.toggle_loop(0)
         self.render(1)
         b.toggle_loop(1)

@@ -22,16 +22,16 @@ class TrimDisplay(unittest.TestCase):
         self.b.midi(SimpleNamespace(type='control_change', control=number, value=value))
 
     def test_coarse_and_frame_nudges(self):
-        self.cc(82, 64)
+        self.cc(72, 64)
         start = round(64*47999/127)
-        for cc, value, delta in [(84,1,1), (84,127,0), (84,0,0), (84,64,0), (84,3,3)]:
+        for cc, value, delta in [(81,1,1), (81,127,0), (81,0,0), (81,64,0), (81,3,3)]:
             self.cc(cc, value)
             self.assertEqual(self.b.bounds(0), (start+delta, 48000))
-        self.cc(85, 127)
+        self.cc(82, 127)
         self.assertEqual(self.b.bounds(0), (start+3, 47999))
         self.assertEqual(self.ui.trim_edge, 1)
-        self.cc(82, 127)
-        self.cc(85, 126)
+        self.cc(72, 127)
+        self.cc(82, 126)
         self.assertEqual(self.b.bounds(0), (47998, 47999))
 
     def test_waveform_and_record_priority(self):
@@ -57,11 +57,11 @@ class TrimDisplay(unittest.TestCase):
         self.assertEqual(rgb.draw(self.b, 0)[0][0], rgb.RED)
 
     def test_headless_timeout_and_zoom(self):
-        self.cc(82, 64)
+        self.cc(72, 64)
         expiry = self.b.trim_flash[1]
         self.assertEqual(trim_display.snapshot(self.b, expiry-1).end, 15)
         self.assertIsNone(trim_display.snapshot(self.b, expiry))
-        self.cc(84, 1)
+        self.cc(81, 1)
         self.assertGreater(trim_display.snapshot(self.b, expiry-1).end, 15)
         self.ui.press('z')
         self.ui.press('+')
@@ -81,7 +81,7 @@ class TrimDisplay(unittest.TestCase):
         self.b.trim_zoom = 8
         self.assertEqual(trim_display.snapshot(self.b, 0, matrix=True).end, 31)
         self.ui.press('z')
-        self.cc(84, 1)
+        self.cc(81, 1)
         wave = trim_display.snapshot(self.b, self.b.trim_flash[1]-1, matrix=True)
         self.assertEqual(wave.end, 47999*16//4096)
 
@@ -100,7 +100,7 @@ class TrimDisplay(unittest.TestCase):
         self.assertEqual(self.b.trim_zoom, 1024)
         self.ui.press('t')
         self.ui.select(1)
-        self.cc(84, 1)
+        self.cc(81, 1)
         self.assertEqual(self.b.bounds(0), (1, 48000))
         self.ui.press(curses.KEY_DOWN)
         wave = trim_display.snapshot(self.b, 0)

@@ -51,35 +51,35 @@ class Control:
 
 
 SESSION = {
-    'input_gain': Control('Input gain', 70, 0, 400, '%'),
-    'trim_db': Control('Trim', 71, -90, 0, ' dBFS'),
-    'preroll_ms': Control('Pre-roll', 72, 0, 250, ' ms'),
-    'trigger_db': Control('Trigger', 73, -90, 0, ' dBFS'),
-    'normalize': Control('Normalize', 92, 0, 1),
-    'rgb_mode': Control('RGB mode', 74, 0, 3),
-    'rgb_brightness': Control('RGB light', 75, 0, 20),
+    'input_gain': Control('Input gain', 77, 0, 400, '%'),
+    'trim_db': Control('Trim', 79, -90, 0, ' dBFS'),
+    'preroll_ms': Control('Pre-roll', 80, 0, 250, ' ms'),
+    'trigger_db': Control('Trigger', 78, -90, 0, ' dBFS'),
+    'normalize': Control('Normalize', 95, 0, 1),
+    'rgb_mode': Control('RGB mode', 84, 0, 3),
+    'rgb_brightness': Control('RGB light', 85, 0, 20),
     'tempo': Control('Tempo', 76, 30, 300, ' BPM'),
 }
 
 
 SLOTS = {
-    'slot': Control('Slot', 77, 1, 16),
-    'level': Control('Slot level', 78, 0, 150, '%'),
-    'pan': Control('Pan', 79, -100, 100),
-    'attack': Control('Attack', 80, 0, 5000, ' ms'),
-    'release': Control('Release', 81, 0, 5000, ' ms'),
+    'slot': Control('Slot', 83, 1, 16),
+    'level': Control('Slot level', 70, 0, 150, '%'),
+    'pan': Control('Pan', 71, -100, 100),
+    'attack': Control('Attack', 74, 0, 5000, ' ms'),
+    'release': Control('Release', 75, 0, 5000, ' ms'),
     'velocity': Control('Velocity', 93, 0, 1),
-    'mute': Control('Mute', 94, 0, 1),
-    'solo': Control('Solo', 95, 0, 1),
+    'mute': Control('Mute', 92, 0, 1),
+    'solo': Control('Solo', 91, 0, 1),
 }
 MIXER = {key: spec for key, spec in SLOTS.items() if key != 'slot'}
 TRIM = {
-    'trim_start': Control('Clip start', 82, 0, 127),
-    'trim_end': Control('Clip end', 83, 0, 127),
+    'trim_start': Control('Clip start', 72, 0, 127),
+    'trim_end': Control('Clip end', 73, 0, 127),
 }
 FINE = {
-    'fine_start': Control('Nudge start', 84, 0, 127, ' fr'),
-    'fine_end': Control('Nudge end', 85, 0, 127, ' fr'),
+    'fine_start': Control('Nudge start', 81, 0, 127, ' fr'),
+    'fine_end': Control('Nudge end', 82, 0, 127, ' fr'),
 }
 CONTROLS = {**SESSION, **SLOTS, **TRIM, **FINE}
 

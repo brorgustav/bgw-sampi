@@ -3,10 +3,10 @@ import audio_settings as settings
 
 from live_controls import CONTROLS
 
-ARROWS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+ARROWS = {"left": (-1, 0), "right": (1, 0), "down": (0, 1), "up": (0, -1)}
 
-BASE = dict(play=48, loop=64, pedal=64, sync=90, root=60)
-CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 91, 'seq_play': 96, 'seq_record': 97,
+BASE = dict(play=48, loop=64, pedal=64, sync=94, root=60)
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 90, 'seq_play': 96, 'seq_record': 97,
                **dict(zip(ARROWS, range(98, 102)))}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)

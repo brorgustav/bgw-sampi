@@ -30,33 +30,33 @@ class SlotMixer(unittest.TestCase):
         self.b.cc_mode = 'value'
         self.b.toggle_loop(0)
         self.b.toggle_loop(1)
-        self.cc(77, 0)
-        self.cc(95, 127)
+        self.cc(83, 0)
+        self.cc(91, 127)
         self.assertEqual(self.render()[0].tolist(), [100,100])
-        self.cc(94, 64)
+        self.cc(92, 64)
         self.assertFalse(self.render().any())
-        self.cc(77, 8)
-        self.cc(95, 127)
+        self.cc(83, 8)
+        self.cc(91, 127)
         self.assertEqual(self.render()[0,0], 1000)
-        self.cc(77, 0)
-        self.cc(94, 63)
+        self.cc(83, 0)
+        self.cc(92, 63)
         self.assertEqual(self.render()[0,0], 1112)
         self.assertEqual(self.b.version, 0)
 
     def test_chromatic_and_rgb(self):
         self.b.cc_mode = 'value'
         self.b.chromatic = 0
-        self.cc(94, 127)
+        self.cc(92, 127)
         self.b.midi(SimpleNamespace(type='note_on', note=60, channel=0, velocity=127))
         self.assertFalse(self.render().any())
         self.assertEqual(rgb_matrix.draw(self.b, 0)[0][57], 0xff5000)
-        self.cc(94, 0)
+        self.cc(92, 0)
         self.assertEqual(self.render()[0,0], 104)
 
     def test_headless_selection_and_storage(self):
         self.b.play(0)
-        self.cc(77, 8)
-        for key in (79,78,80,81,93,94,95):
+        self.cc(83, 8)
+        for key in (71,70,74,75,93,92,91):
             self.cc(key, 127)
         self.assertEqual(self.b.pads[0].pan, 0)
         with tempfile.TemporaryDirectory() as folder:
@@ -76,13 +76,13 @@ class SlotMixer(unittest.TestCase):
         c.press(curses.KEY_RIGHT)
         self.assertEqual(c.selected, 0)
         self.assertEqual(self.b.levels[0], 101)
-        self.cc(77, 127)
+        self.cc(83, 127)
         self.assertEqual(c.selected, 15)
         c.press(curses.KEY_RIGHT)
         self.assertEqual(self.b.levels[15], 101)
-        self.cc(94, 127)
-        self.cc(95, 127)
+        self.cc(92, 127)
+        self.cc(91, 127)
         c.press('z')
         self.assertFalse(self.b.mute or self.b.solo)
-        self.cc(79, 64)
+        self.cc(71, 64)
         self.assertEqual(self.b.pads[15].pan, 0)

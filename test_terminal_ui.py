@@ -55,7 +55,7 @@ class TerminalPads(unittest.TestCase):
         self.assertEqual(self.b.owner,'terminal')
         self.b.capture(bytes(10),1)
         self.keys('r')
-        self.cc(90,127)
+        self.cc(94,127)
         self.keys([c.KEY_F1+15,'l'])
         self.b.render(bytearray(2),1)
         self.note(64)
