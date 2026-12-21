@@ -145,7 +145,7 @@ pending edits, **S** saves and **Q** offers to save, discard or cancel.
 | 4 | Hardware | GPIO, SPI buttons, RGB matrix, LCD and tests |
 | 5 | Interface | Display, opening screen, calculator, navigation and grid keys |
 | 6 | Storage | Bank ZIP path, autosave and configuration profiles |
-| 7 | Connectivity | Bluetooth audio receiver, BLE MIDI and keyboard pairing |
+| 7 | Bluetooth | Audio receiver, BLE MIDI, numpad pairing and paired devices |
 | 8 | Performance | Profiles, custom limits, live audio diagnostics and benchmarks |
 | 9 | System | Startup, headless restart, update check, diagnostics and reset |
 
@@ -355,8 +355,8 @@ advertised. In the pairing terminal enter `default-agent`, `pairable on` and
 `discoverable on` on separate lines. Choose the receiver on your phone.
 Check `devices Paired`, trust only your phone with `trust DEVICE_ADDRESS`,
 then `quit`. The helper turns discoverability and pairing off on exit.
-Use `sampi-config → Connectivity → Bluetooth audio receiver` for status,
-pairing, connect, disconnect, forget and rule setup. BLE MIDI remains separate.
+Use `sampi-config → Bluetooth → Bluetooth audio receiver` for status,
+pairing, connect, disconnect, forget and rule setup. To unpair a phone, MIDI controller or numpad, choose **Bluetooth → Forget paired device**, select its name and confirm.
 
 **Verify silence before relying on it.** Start phone playback with Sampi closed.
 Run `sampi-a2dp status` as the same user. Expect an A2DP capture source and

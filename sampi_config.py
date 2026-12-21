@@ -27,6 +27,7 @@ TOOLS = {
     'Open sampler for pad settings, FX and MIDI Learn': ('sampler.py', '--tui'),
     'List audio and MIDI devices': ('sampler.py', '--list'),
     'Bluetooth audio receiver': ('bluetooth_audio.py',),
+    'Forget paired device': ('bluetooth_audio.py', 'remove'),
     'Bluetooth status': ('ble_midi.py', 'status'),
     'Scan and connect Bluetooth MIDI': ('ble_midi.py', 'scan'),
     'Stop nanoKEY bridge': ('ble_midi.py', 'stop-bridge'),
@@ -370,6 +371,23 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             warning = str(exc)
 
 
+def pick_paired_device(win):
+    result = subprocess.run(['bluetoothctl', 'devices', 'Paired'], capture_output=True,
+                            text=True, timeout=8, check=True)
+    devices = []
+    for line in result.stdout.splitlines():
+        parts = line.split(maxsplit=2)
+        if len(parts) >= 2 and parts[0] == 'Device':
+            address = parts[1]
+            name = parts[2] if len(parts) == 3 else 'Unnamed device'
+            devices.append((address, f'{name} ({address})'))
+    if not devices:
+        choose(win, 'Bluetooth', ['No paired devices'])
+        return None
+    index = choose(win, 'Choose paired Bluetooth device', [label for _, label in devices])
+    return devices[index][0] if index is not None else None
+
+
 def tools_menu(win, label=None):
     if label is None:
         names = list(TOOLS)
@@ -380,6 +398,11 @@ def tools_menu(win, label=None):
     args = TOOLS[label]
     if args == ('joystick.py', '--reset') and prompt(win, 'Type yes to erase joystick calibration') != 'yes':
         return
+    if label == 'Forget paired device':
+        address = pick_paired_device(win)
+        if address is None:
+            return
+        args += (address,)
     if label == 'Bluetooth audio receiver':
         actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
         selection = choose(win, label, ['Status, routes and paired devices', 'Pair phone / set name',
@@ -395,7 +418,7 @@ def tools_menu(win, label=None):
             if name.strip():
                 args += (name.strip(),)
         elif action in ('connect', 'disconnect', 'remove'):
-            address = prompt(win, 'Device address from receiver status')
+            address = pick_paired_device(win)
             if not address:
                 return
             args += (address.strip(),)

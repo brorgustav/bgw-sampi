@@ -44,9 +44,8 @@ MENU = {
         Page('Playback', ('sync','chromatic','performance','voices')),
         tool('Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
-        section('MIDI input', 'Controllers and Bluetooth'),
-        section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
-        tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
+        Page('MIDI input', ('route','device_maps','cc_mode','port','usb_filter')),
+        section('MIDI assignments', 'MIDI assignments'), tool('Controllers')),
     'Hardware': (
         Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
@@ -63,7 +62,8 @@ MENU = {
         section('Display', 'Interface'), section('Settings strip','Settings strip'), section('Calculator controls','Calculator controls'),
         section('Numpad navigation','Numpad navigation'), section('Grid shortcuts','Grid shortcuts')),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)), tool('Configuration profiles')),
-    'Connectivity': (tool('Bluetooth audio receiver'), tool('Bluetooth status'),
+    'Bluetooth': (tool('Bluetooth status'), tool('Forget paired device'), tool('Bluetooth audio receiver'),
+                     Page('BLE MIDI settings', ('ble','reconnect')),
                      tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad'),
                      tool('Stop nanoKEY bridge'), tool('Start BLE receiver until Ctrl+C')),
     'Performance': (

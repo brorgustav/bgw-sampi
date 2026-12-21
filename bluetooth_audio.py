@@ -187,7 +187,7 @@ def main():
     else:
         if not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', args.device or ''):
             parser.error('Specify one Bluetooth device address from status.')
-        if args.action == 'remove' and input('Forget this device? Type yes to confirm ') != 'yes':
+        if args.action == 'remove' and input(f'Forget {args.device}? Type yes to confirm ') != 'yes':
             return 1
         subprocess.run(['bluetoothctl', args.action, args.device], check=True, timeout=30)
     return 0
