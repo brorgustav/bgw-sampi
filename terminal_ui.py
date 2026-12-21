@@ -385,7 +385,7 @@ class Controls:
                 self.monitor = False
         if not self.mode and not self.monitor and key in ('<','>'):
             return grid_keys.adjust_strip(self, 1 if key == '>' else -1, fine=True)
-        if key in ARROWS and not self.mode and not self.calculator and not self.monitor:
+        if key in ARROWS and not self.mode and not self.monitor:
             dy, dx = ARROWS[key]
             self.until = 0
             grid_keys.move_strip(self, dx, dy)
@@ -847,11 +847,11 @@ def draw(win, controls, rate, glitches, midi, saving):
         switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
         if switch and layout.size < 16 and not performing:
             line(11, 0, f'{switch} switch page | Esc stop all')
-        line(footer_y+1, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
-    else:
-        line(footer_y+1, 0, grid_keys.strip_text(controls) + '  ←→ browse  ↑↓ adjust', curses.A_BOLD)
-    if not controls.bank.readonly:
-        line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V settings : quick')
+    interface.draw_strip(line, controls, footer_y+1, width)
+    guide = '← →  Browse setting     ↑ ↓  Adjust'
+    if controls.calculator:
+        guide += f'   CALC {page}  {controls.pad_status}'
+    line(footer_y+2, 0, guide, curses.A_BOLD)
     footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'
     if width >= 76:
         footer = footer.replace('G banks', 'G banks  ; steps  E edit')

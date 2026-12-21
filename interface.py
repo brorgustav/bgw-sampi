@@ -155,6 +155,12 @@ def monitor_button(line, c, top=0, compact=False):
     return len(text)+1
 
 
+def draw_strip(line, controls, row, width):
+    import grid_keys
+    text = grid_keys.strip_text(controls)
+    line(row, 0, text.center(width-1), curses.A_REVERSE | curses.A_BOLD)
+
+
 def compact(line, c, pads, selected, dirty, width, height):
     b = c.bank
     line(0, 0, f'Sampi {selected+1:02} {dirty}  {c.gain.level}%', curses.A_BOLD)
@@ -180,11 +186,7 @@ def compact(line, c, pads, selected, dirty, width, height):
         info = 'Q again discards | K save'
     elif c.mode == 'delete':
         info = f'D again deletes pad {selected+1}'
-    line(height-2, 0, info)
-    keys = 'Tab menu  R rec  P play  Q quit' if width >= 32 else 'Tab  R rec  P play  Q quit'
-    if width >= 50:
-        keys = 'Tab menu  R rec  P play  G banks  K save  Q quit'
-    if not c.calculator:
-        import grid_keys
-        keys = grid_keys.strip_text(c) + '  ←→ browse ↑↓ adjust'
-    line(height-1, 0, keys)
+    if height >= grid.rows + 5:
+        line(height-3, 0, info)
+    draw_strip(line, c, height-2, width)
+    line(height-1, 0, '←→ Browse  ↑↓ Adjust  H Help', curses.A_BOLD)
