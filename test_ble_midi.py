@@ -19,6 +19,18 @@ class BluetoothInputs(unittest.TestCase):
         self.m.get_input_names.return_value = ['Midi Through:0', *names]
         self.inputs.poll()
 
+    def test_advertiser_alongside_usb(self):
+        from unittest.mock import patch
+        self.inputs.usb, self.inputs.usb_filter = 'all', ''
+        name = 'RtMidi Output Client:Sampi BLE 129:0'
+        with patch('usb_midi.inputs', return_value=['Keyboard']):
+            self.poll(name, 'Keyboard')
+        self.assertEqual(self.m.open_input.call_count, 2)
+        callback = next(call.kwargs['callback'] for call in self.m.open_input.call_args_list
+                        if call.args == (name,))
+        callback(self.note)
+        self.assertEqual(self.inputs.last_note, 48)
+
     def test_disconnect_and_return(self):
         self.poll('USB')
         self.assertIn('waiting', self.inputs.status)

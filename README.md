@@ -1269,7 +1269,11 @@ Check `journalctl --user -u sampi-nanokey -n 20` if no port appears.
 For experimental BLE receiver mode, install with
 `bash setup-pi.sh --ble peripheral`, run `sampi-ble advertise`, and start
 `sampi` in another terminal. Connect to Sampi from a BLE MIDI central.
-Stop advertising with Ctrl+C.
+For MIDI and phone audio together, leave the advertiser running and start
+`sampi --bluetooth-audio` in the second terminal. In the sending MIDI app,
+connect to **Sampi** in its Bluetooth MIDI device picker. Select the Pi's audio
+receiver separately in the phone's sound output picker. On the Pi,
+`aconnect -i` should list **Sampi BLE**. Stop advertising with Ctrl+C.
 
 For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in sampi.env.
 

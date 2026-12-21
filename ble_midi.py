@@ -61,7 +61,12 @@ class Inputs:
         desired = {}
         if self.ble:
             desired['BLE'] = matches[0] if len(matches) == 1 else None
-        available = [n for n in names if n not in matches]
+        # Our advertising helper publishes an ALSA user port. Keep it alongside
+        # physical controllers even when their discovery is restricted to USB.
+        peripheral = [n for n in names if n not in matches and
+                      re.fullmatch(r'(?:[^:]+:)?Sampi BLE(?: [0-9]+:[0-9]+)?', n)]
+        desired.update({f'peripheral:{n}': n for n in peripheral})
+        available = [n for n in names if n not in matches and n not in peripheral]
         usb_error = ''
         if self.usb_filter is not None:
             import usb_midi
@@ -98,11 +103,11 @@ class Inputs:
                         state = 'retrying'
                 if source in self.ports:
                     state = name.split(':')[0][:20]
-            if self.usb != 'all' or source == 'BLE':
-                label = 'USB/MIDI' if source == 'MIDI' else source
+            if self.usb != 'all' or source == 'BLE' or source.startswith('peripheral:'):
+                label = 'BLE receiver' if source.startswith('peripheral:') else 'USB/MIDI' if source == 'MIDI' else source
                 states.append(f'{label} {state}')
         if self.usb == 'all':
-            ports = [p.name.split(':')[0] for k, p in self.ports.items() if k != 'BLE']
+            ports = [p.name.split(':')[0] for k, p in self.ports.items() if k.startswith('port:')]
             prefix = 'USB ' if self.usb_filter is not None else ''
             if usb_error:
                 states.append(usb_error)
