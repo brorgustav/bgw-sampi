@@ -5,6 +5,7 @@ case "${0##*/}" in
     sampi) exec "$root/.venv/bin/python" "$root/sampler.py" --tui "$@" ;;
     sampi-quit|sampti-quit) exec "$root/.venv/bin/python" "$root/sampi_quit.py" "$@" ;;
     sampi-benchmark) exec "$root/.venv/bin/python" "$root/performance.py" "$@" ;;
+    sampi-midimon) exec "$root/.venv/bin/python" "$root/midimon.py" "$@" ;;
     sampi-doctor) exec "$root/.venv/bin/python" "$root/doctor.py" "$@" ;;
     sampi-rgb-test) exec "$root/.venv/bin/python" "$root/rgb_matrix.py" "$@" ;;
     sampi-joystick-calibrate)

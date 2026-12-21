@@ -1788,7 +1788,7 @@ shifting the trim marker. A pinned free loop retriggers at its loop start.
 
 ### Watch incoming MIDI
 
-From the Sampi directory run `.venv/bin/python midimon.py` and play a note.
+Run `sampi-midimon` from any directory and play a note.
 Each line shows the time, input port, event and MIDI channel (1–16 where applicable).
 Use `--list` to see port names, or `--port iphone` to monitor matching inputs.
 Connect the controller before starting the monitor. Press Ctrl+C to exit.

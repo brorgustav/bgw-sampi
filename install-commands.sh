@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 bin="$HOME/.local/bin"
 mkdir -p "$bin"
 chmod +x sampi-launch sampi-update
-for cmd in sampi sampi-quit sampti-quit sampi-benchmark sampi-doctor sampi-rgb-test sampi-buttons-test sampi-joystick-calibrate sampi-lcd-test sampi-config sampi-ble sampi-a2dp sampi-demo sampi-demo-full sampi-volume sampi-audio sampi-update; do
+for cmd in sampi sampi-quit sampti-quit sampi-benchmark sampi-midimon sampi-doctor sampi-rgb-test sampi-buttons-test sampi-joystick-calibrate sampi-lcd-test sampi-config sampi-ble sampi-a2dp sampi-demo sampi-demo-full sampi-volume sampi-audio sampi-update; do
     target="$PWD/sampi-launch"
     if [ "$cmd" = sampi-update ]; then target="$PWD/sampi-update"; fi
     dest="$bin/$cmd"
@@ -17,7 +17,7 @@ for cmd in sampi sampi-quit sampti-quit sampi-benchmark sampi-doctor sampi-rgb-t
         ln -s "$target" "$dest"
     fi
 done
-echo "Installed sampi, sampi-quit, sampti-quit, sampi-benchmark, sampi-doctor, sampi-rgb-test, sampi-buttons-test, sampi-joystick-calibrate, sampi-lcd-test, sampi-config, sampi-ble, sampi-a2dp, sampi-demo, sampi-demo-full, sampi-volume, sampi-audio and sampi-update in $bin"
+echo "Installed sampi, sampi-quit, sampti-quit, sampi-benchmark, sampi-midimon, sampi-doctor, sampi-rgb-test, sampi-buttons-test, sampi-joystick-calibrate, sampi-lcd-test, sampi-config, sampi-ble, sampi-a2dp, sampi-demo, sampi-demo-full, sampi-volume, sampi-audio and sampi-update in $bin"
 case ":$PATH:" in
     *":$bin:"*) ;;
     *) echo 'For this terminal run: export PATH="$HOME/.local/bin:$PATH"' ;;
