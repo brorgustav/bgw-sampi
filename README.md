@@ -1769,3 +1769,19 @@ time, stops at 84°C when the Pi temperature sensor is available and leaves
 your devices and projects alone. Test live USB and Bluetooth separately.
 Retriggering an active voice smooths large jumps over 0.5 ms without
 shifting the trim marker. A pinned free loop retriggers at its loop start.
+
+
+### Count in, slice and audition
+
+- In the sequencer (**;**), select an empty pad lane. **N** cycles through 1, 2,
+  4, 8 bars and manual length. **Y** arms a one-bar audible count-in on the
+  internal clock. Recording starts at the following downbeat. Press **Y**
+  again to cancel or finish early. Longer takes require sufficient recording
+  capacity at the selected tempo.
+- Open **E → Tools → Play as slices**, then enter **4**, **8** or **16**.
+  Each consecutive pad or MIDI note from the configured Key Mode root plays
+  one equal portion of the trimmed recording. Hits restart the shared slice
+  voice. **C** exits. Adjust trim and reopen slices to change the boundaries.
+- Open **E → Library → Load sample from library**. Browse with arrows to
+  audition through Sampi's output, **P** to replay, **Enter** to choose the
+  WAV for the pad, or **Esc** to cancel.

@@ -185,7 +185,7 @@ class Controls:
                     self.say(self.bank.key_status())
                 return
             if action.startswith(('Page pad ', 'Play slot ')):
-                offset = int(action.split()[-1]) - 1 + 12*self.bank.key_octave
+                offset = int(action.split()[-1]) - 1 + (pad_layout.grid(self.bank).size if self.bank.slice_count else 12)*self.bank.key_octave
                 return self.play_key(offset, ('numpad', key))
         if action == 'Switch page':
             self.select(pad_layout.grid(self.bank).turn(i))

@@ -154,17 +154,39 @@ def trim(win, bank, i):
 
 
 def pick_sample(win, bank):
+    try:
+        return browse_sample(win, bank)
+    finally:
+        with bank.lock:
+            bank.library_preview = None
+
+
+def browse_sample(win, bank):
     files = samples.library_files(bank)
     if not files:
         raise ValueError(f'No WAV files in {samples.library_path(bank)}')
     labels = [p.name for p in files]
     index = 0
+    previous = None
     while True:
-        screen(win, 'Load sample', labels, index, str(samples.library_path(bank)),
-               footer='Arrows select  Enter load  Esc cancel')
+        if index != previous:
+            error = ''
+            try:
+                audio = samples.read_wav(files[index], bank.sample_rate, bank.audio.shape[1])
+            except ERRORS as exc:
+                audio = None
+                error = str(exc)
+            with bank.lock:
+                bank.library_preview = audio
+                bank.library_position = 0
+            previous = index
+        screen(win, 'Load sample', labels, index, error or str(samples.library_path(bank)),
+               footer='Arrows audition  P replay  Enter load  Esc cancel')
         code = win.getch()
         if code in CANCEL:
             return None
+        if code in (ord('p'), ord('P')):
+            previous = None
         if code in ENTER:
             return files[index]
         if code in NAV:
@@ -173,6 +195,20 @@ def pick_sample(win, bank):
 
 def sample_action(win, bank, i, key):
     pad = bank.pads[i]
+    if key == 'slices':
+        value = prompt(win, 'Slices (4, 8 or 16)', bank.slice_count or 8)
+        if value is None:
+            return
+        count = int(value)
+        with bank.lock:
+            start, end = bank.bounds(i)
+            if count not in (4, 8, 16) or end-start < count or bank.target == i:
+                raise ValueError('Choose a finished sample and 4, 8 or 16 slices')
+            bank.key_mode(False)
+            bank.select_slot(i)
+            bank.key_mode(True)
+            bank.slice_count = count
+        return bank.key_status()
     if key == 'clipboard':
         samples.copy_slot(bank, i)
         return f'Copied slot {i+1}. Select a destination and use E then V.'
@@ -222,7 +258,7 @@ def sample_action(win, bank, i, key):
         samples.edit(bank, i, 'settings', {key: value})
 
 
-SAMPLE = dict(clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
+SAMPLE = dict(slices='Play as slices', clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
               save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
@@ -234,7 +270,7 @@ TABS = {
     'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade'),
     'Envelope': ('attack', 'release'),
     'Pitch': ('pitch', 'fine', 'transpose', 'cents'),
-    'Tools': ('trim','copy','move','import','export'),
+    'Tools': ('trim','slices','copy','move','import','export'),
     'Library': ('clipboard','paste','paste_audio','save_sample','load_sample'),
 }
 MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (10–2000)',

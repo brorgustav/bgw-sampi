@@ -26,6 +26,7 @@ class Sequencer:
         self.chain = ()
         self.running = self.overdub = self.external = False
         self.source = None
+        self.bar_take = None
         self.metronome = False
         self.click_pos = None
         self.step = -1
@@ -68,6 +69,7 @@ class Sequencer:
         return seq, bpm
 
     def stop(self):
+        self.bar_take = None
         self.running = self.overdub = False
         self.voices.clear()
         self.monitored.clear()
@@ -108,7 +110,19 @@ class Sequencer:
             if self.chain:
                 self.link = (self.link+1) % len(self.chain)
         self.step = (self.step+1) % 16
-        if self.metronome and self.step % 4 == 0:
+        if self.step == 0 and self.bar_take:
+            slot, length, counting = self.bar_take
+            if counting:
+                self.bar_take = (slot, length, False)
+            else:
+                self.bar_take = None
+                if not bank.recording and not bank.input_offline and not bank.lengths[slot]:
+                    bank.available = 0
+                    bank.record(slot, ('bar-take', length))
+                    if bank.armed:
+                        bank._begin_take()
+                    bank.take_threshold = 0
+        if (self.metronome or self.bar_take) and self.step % 4 == 0:
             self.click_pos = 0
             self.accent = self.step == 0
         for i, hit in self.bars[self.pattern][self.step].items():

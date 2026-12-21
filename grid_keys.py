@@ -26,7 +26,7 @@ def run(c, action):
     if action.startswith('Page slot '):
         index = int(action.split()[-1])-1
         if c.bank.chromatic is not None:
-            return c.play_key(index + 12*c.bank.key_octave, ('digit', index))
+            return c.play_key(index + (pad_layout.grid(c.bank).size if c.bank.slice_count else 12)*c.bank.key_octave, ('digit', index))
         slots = pad_layout.grid(c.bank).slots(c.selected)
         if index >= len(slots):
             return c.say(f'Use 1-{len(slots)} on this page')

@@ -17,6 +17,9 @@ KEYS = '1234qwerasdfzxcv'
 
 class Bank:
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
+        self.slice_count = 0
+        self.library_preview = None
+        self.library_position = 0
         self.clipboard = None
         self.resample_buffer = np.empty(block, np.int16)
         self.sample_dir = DEFAULT_LIBRARY
@@ -222,6 +225,17 @@ class Bank:
         self.last_source = str(key[0])
         i = self.chromatic
         self._count_trigger(i)
+        if self.slice_count and self.lengths[i] and self.target != i:
+            if not 0 <= offset < self.slice_count:
+                return
+            start, end = self.bounds(i)
+            a = start + (end-start)*offset//self.slice_count
+            b = start + (end-start)*(offset+1)//self.slice_count
+            if a < b:
+                self.play(i, velocity, key)
+                self.auditions[i] = (a, b)
+                self.positions[i] = a
+            return
         if self.lengths[i] and self.target != i:
             # Insertion order breaks age ties inside one callback. A
             # retrigger becomes the newest note without stealing another.
@@ -630,6 +644,7 @@ class Bank:
 
     def key_mode(self, enabled):
         with self.lock:
+            self.slice_count = 0
             if not enabled:
                 self.voices.clear()
                 self.chromatic = None
@@ -648,6 +663,8 @@ class Bank:
         with self.lock:
             if self.chromatic is None:
                 return ''
+            if self.slice_count:
+                return f'{self.slice_count} slices | Slot {self.chromatic+1:02} | C exits'
             return f'Key Mode | Slot {self.chromatic+1:02} | All inputs | Numpad +{self.key_octave} oct'
 
     def disconnect(self, source):
@@ -851,7 +868,8 @@ class Bank:
     def _append(self, data):
         i = self.target
         start = self.lengths[i]
-        end = min(start + len(data), self.audio.shape[1])
+        limit = self.owner[1] if isinstance(self.owner, tuple) and self.owner[0] == 'bar-take' else self.audio.shape[1]
+        end = min(start + len(data), limit)
         chunk = data[:end-start]
         self.audio[i, start:end] = chunk
         if self.rate:
@@ -866,7 +884,7 @@ class Bank:
                         self.first = start + offset + int(hits.argmax())
                     self.last = start + offset + len(hits) - int(hits[::-1].argmax())
         self.positions[i] = self.lengths[i] = end
-        if end == self.audio.shape[1]:
+        if end == limit:
             self.release(self.owner)
 
     def _mix_synced(self, i, source, mix):
@@ -1024,9 +1042,16 @@ class Bank:
                     del self.voices[key]
                 else:
                     self.voices[key] = (i, pos, step, env)
+            if self.library_preview is not None:
+                pos = self.library_position
+                chunk = self.library_preview[pos:pos+len(out)]
+                total[:len(chunk)] += chunk[:, None]
+                self.library_position += len(chunk)
+                if self.library_position >= len(self.library_preview):
+                    self.library_preview = None
             click = None
             if self.seq.running:
-                if self.seq.metronome:
+                if self.seq.metronome or self.seq.bar_take:
                     click = self.click_mix[:len(out)]
                     click.fill(0)
                 self.seq.render(self, total, channels == 2, click)
