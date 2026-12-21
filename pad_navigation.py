@@ -84,6 +84,7 @@ class Router:
         if not self.options.get('nav_enabled') or not config['isolated']:
             return self.perform(event, nested)
         if isinstance(key, calculator.KeyUp):
+            self.c.bank.record_button.release(self.c.bank, (src, key.key))
             self.c.bank.release_gate((src, key.key))
             if self.repeat and self.repeat[:2] == (src, key.key):
                 self.repeat = None
@@ -117,6 +118,8 @@ class Router:
             if code in ARROWS:
                 self.repeat = (src, key, code, now+.43)
             return self.send(code, nested)
+        if not self.owner and not nested and config['keys'].get(key, self.c.keymap.get(key)) == 'Record / finish':
+            return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)
             if self.plays_sample(event):

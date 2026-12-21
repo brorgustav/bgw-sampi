@@ -75,6 +75,8 @@ class Buttons:
             return
         b = self.bank
         with b.lock:
+            if self.menu_press and self.held == 4:
+                b.record_button.release(b, 'lcd')
             if self.held is not None and not self.menu_press:
                 b.release_gate((SOURCE, self.held))
             self.held = pad
@@ -83,7 +85,12 @@ class Buttons:
             if pad is not None:
                 if self.menu and self.menu.open:
                     self.menu_press = True
-                    self.menu.events.put(pad)
+                    if pad == 4:
+                        b.live_notice = b.record_button.press(b, 'lcd')
+                    elif b.record_button.source == 'lcd' and not b.record_button.used:
+                        b.trigger(pad, key=(SOURCE, pad))
+                    else:
+                        self.menu.events.put(pad)
                     return
                 if self.menu and pad == 15:
                     self.menu_at = time.monotonic() + getattr(b, 'lcd_hold_ms', 1200) / 1000

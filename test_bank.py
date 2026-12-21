@@ -44,7 +44,7 @@ class BankTest(unittest.TestCase):
         self.assertTrue(self.b.recording)
         note.velocity = 0
         self.b.midi(note)
-        self.assertFalse(self.b.recording)
+        self.assertTrue(self.b.recording)
         self.b.midi(SimpleNamespace(type='control_change',control=64,value=0))
         note.velocity = 90
         self.b.midi(note)

@@ -210,7 +210,7 @@ def main():
         args.gui = not (args.headless or args.tui)
     headless_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
-    if standalone or headless_pads or args.button_matrix or args.joystick:
+    if standalone or headless_pads or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
     if args.project:
         args.bank = True
@@ -499,8 +499,8 @@ def main():
             from gpiozero import Button
             rec, play = [stack.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
             if args.bank and (headless_pads or args.button_matrix or args.tui):
-                rec.when_pressed = lambda: sampler.record(sampler.control_slot, 'gpio')
-                rec.when_released = lambda: sampler.release('gpio')
+                rec.when_pressed = lambda: sampler.record_button.press(sampler, 'gpio')
+                rec.when_released = lambda: sampler.record_button.release(sampler, 'gpio')
             else:
                 rec.when_pressed = lambda: sampler.record()
                 rec.when_released = lambda: sampler.release()

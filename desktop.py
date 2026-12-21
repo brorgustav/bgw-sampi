@@ -32,12 +32,7 @@ def run(bank, rate, active, glitches, project=None):
         screen.blit(fonts[size].render(str(value), True, color), (x,y))
 
     def press(i, key):
-        if bank.readonly or bank.chromatic is not None:
-            bank.trigger(i, key=('desktop', key))
-        elif pg.key.get_mods() & pg.KMOD_SHIFT or held.intersection((pg.K_LSHIFT, pg.K_RSHIFT)):
-            bank.record(i, key)
-        else:
-            bank.trigger(i, key=('desktop', key))
+        bank.trigger(i, key=('desktop', key))
 
     try:
         while active():
@@ -65,7 +60,9 @@ def run(bank, rate, active, glitches, project=None):
                 if e.type == pg.KEYDOWN and e.key not in held:
                     held.add(e.key)
                     command = getattr(e, 'mod', 0) & (pg.KMOD_GUI | pg.KMOD_CTRL)
-                    if command and e.key in (pg.K_z, pg.K_u):
+                    if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
+                        bank.record_button.press(bank, ('desktop', e.key))
+                    elif command and e.key in (pg.K_z, pg.K_u):
                         raw = e.key == pg.K_u
                         notice = 'Nothing to restore'
                         if bank.restore(raw):
@@ -104,8 +101,7 @@ def run(bank, rate, active, glitches, project=None):
                     held.discard(e.key)
                     bank.release_gate(('desktop', e.key))
                     if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
-                        if isinstance(bank.owner, int) or bank.owner == 'mouse':
-                            bank.release(bank.owner)
+                        bank.record_button.release(bank, ('desktop', e.key))
                     else:
                         bank.release(e.key)
                 if e.type == pg.MOUSEBUTTONDOWN and e.button in (1, 3):

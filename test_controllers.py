@@ -129,7 +129,9 @@ class Controllers(unittest.TestCase):
         self.bt.pending.append('Enter')
         for _ in range(2):
             self.hub.dispatch(self.hub.poll())
-        self.assertEqual(self.bank.owner, ('pad:' + USB, 'record'))
+        self.assertFalse(self.bank.recording)
+        self.bank.trigger(1)
+        self.assertEqual(self.bank.owner, ('record-button', ('pad:' + USB, 'Enter')))
         self.bt.device.read.side_effect = OSError()
         self.assertIsNone(self.hub.poll())
         self.assertTrue(self.bank.recording)

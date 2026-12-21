@@ -157,7 +157,7 @@ HELP = {
         'F1-F16   Select and play any slot',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
-        'R        Record / finish',
+        'R        Arm, then play destination pad / finish',
         'P Space  Play selected pad',
         'S        Stop selected pad',
         'L        Toggle loop',
@@ -252,7 +252,7 @@ def draw_help(c, line, height, width):
 STRIP = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'input_gain', 'normalize',
          'master', 'tempo', 'monitor', 'choke', 'crossfade')
-LABELS = {'master':'Master', 'monitor':'Monitor', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
+LABELS = {'input_source':'Input', 'master':'Master', 'monitor':'Monitor', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
 
 
 def strip_order(values):
@@ -262,8 +262,20 @@ def strip_order(values):
     return tuple(sorted(keys, key=lambda k: values['strip_'+k]))
 
 
+RECORD_STRIP = ('input_source', 'input_gain', 'monitor', 'trigger_db', 'preroll_ms', 'trim_db', 'normalize')
+
+
+def strip_key(bank):
+    if bank.record_button.strip:
+        return RECORD_STRIP[bank.record_button.index]
+    return getattr(bank, 'strip', STRIP)[bank.strip_index]
+
+
 def move_strip(c, dx, dy):
-    if dx:
+    if dx and c.bank.record_button.strip:
+        button = c.bank.record_button
+        button.index = (button.index + dx) % len(RECORD_STRIP)
+    elif dx:
         c.bank.strip_index = (c.bank.strip_index + dx) % len(getattr(c.bank, 'strip', STRIP))
     else:
         adjust_strip(c, -dy)
@@ -272,10 +284,12 @@ def move_strip(c, dx, dy):
 def strip_parts(c):
     import live_controls as live
     b, i = c.bank, c.selected
-    key = getattr(b, 'strip', STRIP)[b.strip_index]
+    key = strip_key(b)
     with b.lock:
         pad = b.pads[i]
-        if key == 'master':
+        if key == 'input_source':
+            value = b.inputs.mode if getattr(b, 'inputs', None) else 'Default'
+        elif key == 'master':
             value = f'{c.gain.level}%'
         elif key == 'monitor':
             value = b.inputs.monitor_label if getattr(b, 'inputs', None) else 'Disabled'
@@ -297,7 +311,7 @@ def strip_parts(c):
     label = LABELS[key] if key in LABELS else live.CONTROLS[key].label
     page = b.key_octave if b.chromatic is not None else i//pad_layout.grid(b).size
     tag = ('Oct' if b.chromatic is not None else 'Pg') + str(page+1)
-    return tag, i+1, label, value
+    return ('REC' if b.record_button.strip else tag), i+1, label, value
 
 
 def strip_text(c):
@@ -309,7 +323,16 @@ def adjust_strip(c, direction, fine=False):
     import live_controls as live
     import samples
     b, i = c.bank, c.selected
-    key = getattr(b, 'strip', STRIP)[b.strip_index]
+    key = strip_key(b)
+    if key == 'input_source':
+        router = getattr(b, 'inputs', None)
+        if not router:
+            return c.say('Input selection unavailable')
+        try:
+            router.switch(router.modes[(router.modes.index(router.mode)+direction) % len(router.modes)])
+        except (ValueError, RuntimeError, OSError) as exc:
+            c.say(str(exc))
+        return
     if key == 'master':
         from audio_settings import adjust
         try:

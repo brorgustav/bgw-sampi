@@ -27,7 +27,7 @@ class TerminalPads(unittest.TestCase):
     def test_all_pads(self):
         for i, key in enumerate(KEYS):
             self.keys([c.KEY_F1+i])
-            self.keys('R')
+            self.keys(['R', c.KEY_F1+i])
             self.assertEqual(self.b.target, i)
             self.b.capture(np.array([i+1]*5, dtype=np.int16), 1)
             self.keys('r')
@@ -45,14 +45,16 @@ class TerminalPads(unittest.TestCase):
         self.cc(64,127)
         self.note(63)
         self.keys('r')
-        self.assertEqual(self.b.owner, ('MIDI',0,63))
+        self.assertEqual(self.b.owner, self.b.record_button.owner)
         self.b.capture(bytes(10),1)
         self.note(63,0)
+        self.assertTrue(self.b.recording)
+        self.cc(64,0)
         self.keys([c.KEY_F1+15])
         self.assertEqual(self.b.positions[15], 0)
-        self.keys(['1','r'])
+        self.keys(['r',c.KEY_F1])
         self.cc(64,0)
-        self.assertEqual(self.b.owner,'terminal')
+        self.assertEqual(self.b.owner,self.b.record_button.owner)
         self.b.capture(bytes(10),1)
         self.keys('r')
         self.cc(94,127)
@@ -68,18 +70,18 @@ class TerminalPads(unittest.TestCase):
 
     def test_cursor_follows_last_midi_hit(self):
         self.keys(['1','r','2'])
-        self.assertEqual(self.b.target,0)
+        self.assertEqual(self.b.target,1)
         self.b.capture(bytes(10),1)
         self.keys('r')
-        self.note(48)
-        self.assertEqual(self.ui.snapshot()[1],0)
-        self.note(48, 0)
-        self.assertEqual(self.ui.selected, 0)
+        self.note(49)
+        self.assertEqual(self.ui.snapshot()[1],1)
+        self.note(49, 0)
+        self.assertEqual(self.ui.selected, 1)
         self.keys('s')
-        self.assertEqual(self.b.positions[0],5)
+        self.assertEqual(self.b.positions[1],5)
 
     def test_quit_and_demo(self):
-        self.keys('r')
+        self.keys('r1')
         self.b.capture(bytes(8),1)
         self.keys('r')
         self.assertIsNone(self.ui.press('q'))
@@ -157,7 +159,7 @@ class GridLayout(unittest.TestCase):
             draw(win, ui, 48000, (0, 0), 'Keys', False)
             rows = [call.args for call in win.addnstr.call_args_list]
             text = '\n'.join(t[:n] for y, x, t, n, style in rows)
-            for label in ('BT WAIT', '0/16 pads', '[01]', 'G banks', 'Q quit'):
+            for label in ('BT WAIT', '0/16 slots', '[01]', 'G banks', 'Q quit'):
                 self.assertIn(label, text)
             self.assertTrue(all(0 <= y < height for y, *_ in rows))
             self.assertTrue(any(x >= width//2 and 'EMPTY' in t for _, x, t, *_ in rows))

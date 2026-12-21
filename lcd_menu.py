@@ -117,7 +117,7 @@ class Menu:
 
     def refresh(self):
         target = self.b.target
-        if target is not None and self.b.owner == 'lcd':
+        if target is not None and self.b.owner == ('record-button', 'lcd'):
             state = 'ARM' if self.b.armed else 'REC'
             self.display = (f'{state} slot {target+1:02}', '5 Finish')
             return
@@ -133,7 +133,7 @@ class Menu:
 
     def press(self, pad):
         b = self.b
-        if b.recording and b.owner == 'lcd' and pad not in (4, 6):
+        if b.recording and b.owner == ('record-button', 'lcd') and pad not in (4, 6):
             return
         if pad == 0:
             if self.edit:
@@ -179,19 +179,11 @@ class Menu:
             return
         with b.lock:
             if pad == 4:
-                if b.recording:
-                    if b.owner != 'lcd':
-                        raise ValueError('Other recorder')
-                    b.release('lcd')
-                    self.notice('Take finished')
-                else:
-                    b.record(b.control_slot, 'lcd')
-                    if not b.recording:
-                        raise ValueError('Cannot record')
+                self.notice(b.record_button.press(b, 'lcd', release_events=False))
             elif pad == 5:
                 b.preview(b.control_slot)
             elif pad == 6:
-                if b.recording and b.owner != 'lcd':
+                if b.recording and b.owner != ('record-button', 'lcd'):
                     raise ValueError('Other recorder')
                 b.stop()
                 self.notice('Stopped')

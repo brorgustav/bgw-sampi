@@ -87,6 +87,7 @@ class Hub:
         key, config, source = event
         c = self.controls
         if isinstance(key, calculator.KeyUp):
+            c.bank.record_button.release(c.bank, (source, key.key))
             c.bank.release_gate((source, key.key))
             return
         c.physical_key = key

@@ -1319,6 +1319,20 @@ With `--sync`, the first loop sets the cycle. Other loops wait for the next boun
 
 Tap a pad to play immediately over the loops. Stopping the first loop leaves the others in time. Stop every loop to reset the clock. Omit `--sync` for independent loops.
 
+### Record button and recording strip
+
+Press **R**, then play the destination pad. Arming alone leaves the pad intact.
+On a controller with release events, hold Record, hit a pad and release Record
+to finish. Double-tap Record within 400 ms for a latched take. Press Record
+again to finish. Hold Record alone for three seconds and release to swap the
+single- and double-press gestures for this session. With the gestures swapped,
+hold the second press for a gated take. An ordinary terminal sends presses:
+use **R → pad → R**. Escape cancels an arm or stops playback.
+
+The recording strip shows input source, gain, monitoring, recording threshold,
+pre-roll, silence trim and normalization. Left/right browses and up/down adjusts.
+It stays visible after recording until you trigger a loaded pad for playback.
+
 ### Recording tips
 
 ### MIDI settings strip arrows

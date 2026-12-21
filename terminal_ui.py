@@ -145,6 +145,8 @@ class Controls:
         with b.lock:
             if b.chromatic is None:
                 return
+            if b.record_button.source is not None and 0 <= offset < 16:
+                return b.trigger(offset, key=gate)
             voice = b.voices.get(gate)
             if (self.physical_key is None and voice and b.pads[voice[0]].mode == 'gate'
                     and voice[3].release_at is None):
@@ -165,10 +167,10 @@ class Controls:
             if b.chromatic is not None:
                 return self.play_key(index, ('pad', index))
             self.select(index)
-            if b.lengths[index]:
+            if b.lengths[index] or b.record_button.source is not None:
                 identity = index if self.physical_key is None else self.physical_key
                 gate = (self.source, identity)
-                if terminal_digit and b.pads[index].mode == 'gate' and b.gates[index] == gate:
+                if terminal_digit and b.record_button.source is None and b.pads[index].mode == 'gate' and b.gates[index] == gate:
                     b.release_gate(gate)
                 else:
                     b.trigger(index, key=gate, replay_loop=not terminal_digit)
@@ -505,12 +507,9 @@ class Controls:
                     self.say('Read-only bank')
                 elif bank.owner == 'resample' and owner == 'terminal':
                     bank.release('resample')
-                elif bank.owner == owner:
-                    bank.release(owner)
-                elif bank.recording:
-                    self.say('Release the recording control first')
                 else:
-                    bank.record(self.selected, owner)
+                    source = (self.source, self.physical_key)
+                    self.say(bank.record_button.press(bank, source, self.physical_key is not None))
         elif key == 'l':
             if bank.chromatic is not None:
                 self.say('Loop disabled in Key Mode')
@@ -834,6 +833,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     if target is not None and not b.armed:
         info = (f'Resampling mix to pad {target+1:02} | R finishes' if b.owner == 'resample'
                 else f'Recording slot {target+1:02} | Finish with the original record control')
+    if b.record_button.source is not None and not b.record_button.used:
+        info = 'Record armed | Play the destination pad'
     if controls.until > time.monotonic():
         info = controls.notice
     if controls.mode == 'delete':

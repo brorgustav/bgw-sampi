@@ -54,7 +54,7 @@ class Calculator(unittest.TestCase):
         self.assertEqual(self.bank.positions, self.bank.lengths)
         self.controls.press('r')
         self.controls.press(curses.KEY_F1)
-        self.assertEqual(self.bank.target, 11)
+        self.assertEqual(self.bank.target, 0)
         self.controls.press('r')
         self.assertFalse(self.bank.recording)
 
@@ -122,6 +122,7 @@ class Calculator(unittest.TestCase):
         press('-')
         self.assertEqual(self.bank.audio[9,:8].tolist(), list(reversed(range(8))))
         press(chr(10))
+        press('1')
         self.assertEqual(self.bank.target, 9)
         press(chr(13))
         self.assertFalse(self.bank.recording)

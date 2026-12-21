@@ -68,6 +68,8 @@ class Bank:
         self.version = self.saved_version = 0
         self.save_error = ""
         self.selected = 0
+        from record_button import RecordButton
+        self.record_button = RecordButton()
         self.strip_index = 0
         self.pad_layout = '3x3'
         self.pad_origin = 'Bottom left'
@@ -269,6 +271,10 @@ class Bank:
 
     def trigger(self, i, velocity=127, key=None, *, replay_loop=False):
         with self.lock:
+            if 0 <= i < 16 and self.record_button.slot(self, i):
+                return
+            if self.lengths[self.control_slot if self.chromatic is not None else i]:
+                self.record_button.strip = False
             if self.chromatic is not None:
                 return self._pitch(i, velocity, key or ('internal', i))
             if self.lengths[i] or not self.follow_trim:
@@ -634,6 +640,7 @@ class Bank:
             self.clock = self.cycle = 0
             self.positions[:] = self.lengths
             self.owner = self.target = None
+            self.record_button.reset()
             self.pedals.clear()
             self.held_cc.clear()
             self.seq.stop()
@@ -681,6 +688,9 @@ class Bank:
                 if key is not None and key[0] == source:
                     self.release_gate(key)
             self.held_cc = {key for key in self.held_cc if key[0] != source}
+            if self.record_button.source == source or (isinstance(self.record_button.source, tuple) and self.record_button.source[0] == source):
+                self.release(self.record_button.owner)
+                self.record_button.reset()
             self.pedals.discard(source)
             if isinstance(self.owner, tuple) and self.owner[0] == source:
                 self.release(self.owner)
@@ -748,10 +758,10 @@ class Bank:
             elif msg.type == 'control_change' and msg.control == mapping['pedal']:
                 if msg.value >= 64:
                     self.pedals.add(source)
+                    self.live_notice = self.record_button.press(self, button)
                 else:
                     self.pedals.discard(source)
-                    if isinstance(self.owner, tuple) and self.owner[0] == source:
-                        self.release(self.owner)
+                    self.record_button.release(self, button)
             elif msg.type == 'control_change' and msg.control == mapping['seq_play']:
                 enabled = self._cc_switch(button, msg.value, self.seq.running)
                 if enabled is not None and enabled != self.seq.running:
@@ -791,7 +801,7 @@ class Bank:
                         break
             elif msg.type == 'note_on' and self.chromatic is not None:
                 key = (source, getattr(msg, 'channel', 0), msg.note)
-                self._pitch(msg.note - mapping['root'], msg.velocity, key)
+                self.trigger(msg.note - mapping['root'], msg.velocity, key)
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
                 self._count_trigger(i)
@@ -801,10 +811,7 @@ class Bank:
                     self.toggle_loop(i)
             elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
                 key = (source, getattr(msg, 'channel', 0), msg.note)
-                if source in self.pedals:
-                    self.record(msg.note - first, key)
-                else:
-                    self.trigger(msg.note - first, msg.velocity, key)
+                self.trigger(msg.note - first, msg.velocity, key)
 
     def capture(self, block, channels):
         data = np.frombuffer(block, dtype=np.int16)[::channels]
