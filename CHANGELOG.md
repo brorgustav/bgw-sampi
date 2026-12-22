@@ -1,7 +1,157 @@
-# Sampi 1.1.0-dev
+# SAMPI — Changelog
+
+Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
+
+Development period: 14–17 December 2026. 67 commits retrieved. Latest commit: [`faa15d7`](https://github.com/brorgustav/bgw-sampi/commit/faa15d737588348c1a571688eff031fd7ecf932a).
+
+## Sampi 1.1.0-dev
 
 - Save interrupted performance WAVs on the next recording, using complete frames.
 - Protect preference and bank replacements with filesystem sync.
 - Track digital silence, show CPU use and reuse filter buffers.
 - Add grouped strip browsing, session favorites, pad history and Bluetooth roles.
 - Add offline simulation, Git object recovery, backups and a Pi OS Lite image builder.
+
+## 2026-12-17 — Reliability, recovery and MIDI improvements
+
+### Added
+- Recoverable sample bank deletion.
+- Responsive SAMPI v100 ASCII logo and slanted terminal header.
+- Global and device-specific MIDI Learn for notes and CC messages.
+- Audio callback timing measurements and session recovery reporting.
+
+### Improved
+- Reuse of audio buffers for raw recording restoration and pad-edit undo.
+- Interrupted recording recovery through buffer swapping.
+- Variable audio callback block sizes and Key Mode retrigger handling.
+- Protection against callbacks from retired audio streams.
+
+### Safety
+- Installation confirmation before changing the checkout or restarting services.
+
+## 2026-12-16 — Performance, controllers and sample editing
+
+### Sample editing
+- Live non-destructive waveform trimming, zoom and playback position indicator.
+- Sample boundary audition, trim undo, clip locking and persistent loop markers.
+- Independent synchronized pad retriggering.
+- Automatic waveform selection when triggering another sample.
+- Tabbed sample settings linked to the waveform editor.
+- Persistent per-pad Key Mode tuning.
+- Immediate publication of trimmed recordings when recording finishes.
+- Correct Gate release on numpad and GPIO key-up events.
+
+### MIDI and controllers
+- Multiple USB and Bluetooth numpads alongside MIDI in terminal and headless modes.
+- Individual MIDI device profiles, input tests and optional multi-controller menu navigation.
+- Dedicated MIDI device routing for Key Mode.
+- Bluetooth numpad pairing and testing through `sampi-config`.
+- Confirmation before selecting a paired Bluetooth numpad.
+- Safe handling of controller disconnection.
+
+### Calculator mode
+- Verified physical calculator layout as default mapping.
+- Three-column layout, two-page navigation and bottom-left pad numbering.
+- Independent calculator mode and exclusive Bluetooth numpad capture settings.
+
+```text
+Page 1        Page 2
+7  8  9       16  -  -
+4  5  6       13 14 15
+1  2  3       10 11 12
+```
+
+0 switches pages; 9 always triggers pad 9.
+
+### Terminal interface
+- Performance navigation, compact grid, themes, audio meters and contextual feedback.
+- Searchable, grouped settings and change review before saving.
+- Private configuration profile import and export.
+- Guided audio setup and hardware recommendations.
+
+### Audio engine
+- Restored recording buffer optimizations, background gain processing and reusable voice scratch buffers.
+- Audio stream watchdog and automatic recovery of inactive streams.
+- Retry handling for transient ALSA startup errors.
+- Performance profiles, hardware checks and offline stress benchmarking.
+
+### Hardware and maintenance
+- Live RGB input levels while arming and recording.
+- Raspberry Pi hardware, MIDI and installation test selection.
+- Emergency `sampi-quit` and `sampti-quit` commands.
+- Optional reboot following successful updates, including `--reboot`.
+- Improved navigator disconnection recovery and audio/service recovery feedback.
+- Standalone hardware workflow documentation.
+
+## 2026-12-15 — Sampler expansion and hardware integration
+
+### Sampling and playback
+- Sample bank switching, individual sample editing, expressive playback and stereo master effects.
+- Individual slot mixing, mute and solo through MIDI and the terminal interface.
+- Playback-only mode.
+- Configurable recording pre-roll and automatic silence trimming threshold.
+- Sound-triggered recording.
+- Application audio capture through a temporary virtual input.
+
+### MIDI
+- USB and Bluetooth MIDI enabled by default in the terminal sampler.
+- USB MIDI host selection and MIDI Learn for notes and control changes.
+- Shared recording and tempo settings between MIDI CCs and the terminal interface.
+- Improved Bluetooth pairing, filtered BlueZ chatter and Bluetooth MIDI management tools.
+- Updated default MIDI note and channel assignments.
+
+### Terminal interface
+- F1–F12 sample selection and configurable keyboard/numpad controls.
+- Dedicated USB numpad isolation in calculator mode.
+- Interactive `sampi-config` utility and persistent per-user settings.
+- Live audio warning monitor, stream load monitoring and exportable diagnostic reports.
+
+### CrowPi2 integration
+- RGB matrix visualization of sample pads, recording progress, input levels and beats.
+- MCP23008 I²C LCD driver and two-line display test.
+- LCD driver installation during Pi setup and persistent LCD settings in demo mode.
+
+### Installation and startup
+- Configurable terminal sampler, headless MIDI host and normal console startup modes.
+- Development/stable branch switching, update previews and setup retries.
+- Local modification backups with `sampi-update --force`.
+- Initial terminal demo testing and project rename to SAMPI.
+
+## 2026-12-14 — Initial development
+
+- Initial repository creation and foundational development commits.
+
+## Current feature overview
+
+| Category | Features |
+|---|---|
+| Sampler | 16 pads, RAM-based recording |
+| Recording | Default 30 seconds per pad, pre-roll, threshold triggering |
+| Playback | Layering, looping, reverse, synchronized playback |
+| Editing | Waveform, zoom, trim, undo, loop markers |
+| Mixing | Slot mixing, mute, solo, stereo master effects |
+| MIDI | USB, BLE-MIDI, MIDI Learn, device profiles |
+| Controllers | Keyboard, USB/Bluetooth numpad, GPIO |
+| Key Mode | Dedicated MIDI routing and per-pad tuning |
+| Storage | Persistent banks and recoverable deletion |
+| Audio routing | Microphone and application capture |
+| Interface | TUI, headless operation, themes, ASCII logo |
+| Hardware | Raspberry Pi, CrowPi2 LCD and RGB matrix |
+| Diagnostics | Callback timing, latency, load, warning reports |
+| Recovery | Interrupted recordings, stream recovery, watchdog |
+| Configuration | Searchable settings, profiles, guided audio setup |
+| Maintenance | Installer, updater, backups, emergency quit |
+
+## Known limitations
+
+- CrowPi2 built-in button matrix is not yet supported.
+- CrowPi2 audio routing and latency require further hardware testing.
+- Application audio capture requires PulseAudio or compatible PipeWire support.
+- Exclusive ALSA applications bypass the virtual input picker.
+
+## Sources and scope
+
+- [Commit history](https://github.com/brorgustav/bgw-sampi/commits/)
+- [Repository README](https://github.com/brorgustav/bgw-sampi#readme)
+
+Compiled from 67 retrieved commits and the README. Date-based entries are used instead of unverified release versions. Individual commit diffs and hardware behavior have not been independently verified. Non-descriptive early commits are not assigned invented functionality.
