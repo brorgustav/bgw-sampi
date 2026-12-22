@@ -1877,3 +1877,36 @@ The updater checks Git objects and syncs data before setup. Rerun the same
 update after interrupted setup. Rollback restores source code only and needs
 an intact Git repository. Older releases ignore new bank fields and may drop
 them when saving.
+
+### Development build and recovery
+
+Use `sampi --version` and `sampi --simulate` for a hardware-free check.
+For custom input on a Mac with NumPy, run `python3 simulation.py r 1 r 1 right up`.
+The simulator prints LCD lines and audio peaks. It uses synthetic input.
+
+In Tab → Pads → Control strip, use left/right to jump between groups,
+F to pin a setting for the session, and * to visit pinned items. Edit history
+shows the next undo and redo. Older undo entries share a 16 MiB budget.
+The W screen counts digital silence with active voices. Muting and silent
+samples can also cause this. Interrupted performance WAVs are repaired when
+the next performance recording begins. The last unflushed frames can be lost.
+
+Close Sampi before backup or restore. Run `sampi-backup ~/sampi.zip` and
+`sampi-backup --restore ~/sampi.zip` using an archive you created. Existing
+directories move to dated siblings. The archive includes ~/Sampi, Sampi
+preferences, external library WAVs and the configured external project.
+Bluetooth system pairing keys are managed separately by the OS.
+
+An update can restore empty loose Git objects that are still available
+on origin. The repair preserves the empty files for inspection. Local-only
+objects and damaged references can still require manual recovery.
+
+### Raspberry Pi image
+
+From a clean checkout with a local development branch, run
+`bash pi-image/build.sh base.img sampi.img` with a verified Raspberry Pi OS
+Lite 64-bit Trixie image, Git, Python 3 and debugfs from e2fsprogs.
+Flash the resulting image with Raspberry Pi Imager using a custom image.
+Set your account and network during provisioning. Log in as the first user
+and accept the Sampi install prompt. The source ships on the image. Internet
+and sudo are needed for packages. Run sampi-config before starting sampi.

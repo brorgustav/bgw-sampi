@@ -36,6 +36,9 @@ update_sampi() {
         echo 'No Git checkout. Follow the README section on switching from SFTP.' >&2
         return 1
     fi
+    if ! $check && [[ -f repair_git.py ]]; then
+        python3 repair_git.py
+    fi
     current=$(git branch --show-current)
     if [[ $current != main && $current != development ]]; then
         echo 'Start on main or development. Backup branches and detached checkouts are protected.' >&2

@@ -3,6 +3,7 @@ set -eu
 root=$(dirname "$(readlink -f "$0")")
 case "${0##*/}" in
     sampi) exec "$root/.venv/bin/python" "$root/sampler.py" --tui "$@" ;;
+    sampi-backup) exec "$root/.venv/bin/python" "$root/sampi_backup.py" "$@" ;;
     sampi-quit|sampti-quit) exec "$root/.venv/bin/python" "$root/sampi_quit.py" "$@" ;;
     sampi-benchmark) exec "$root/.venv/bin/python" "$root/performance.py" "$@" ;;
     sampi-midimon) exec "$root/.venv/bin/python" "$root/midimon.py" "$@" ;;
