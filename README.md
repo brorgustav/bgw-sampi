@@ -351,10 +351,10 @@ ALSA, change the default sink, enable lingering or alter seat monitoring.
 
 **Pairing** uses one interactive bluetoothctl agent for up to three minutes.
 Omit the name to preserve the current alias. Check that status shows Audio Sink
-advertised. In the pairing terminal enter `default-agent`, `pairable on` and
-`discoverable on` on separate lines. Choose the receiver on your phone.
-Check `devices Paired`, trust only your phone with `trust DEVICE_ADDRESS`,
-then `quit`. The helper turns discoverability and pairing off on exit.
+advertised. Choose **Pair phone**, then select the receiver in the phone's Bluetooth settings.
+Sampi starts the pairing agent, opens discovery for up to three minutes and
+closes discovery after pairing. Confirm the displayed device to trust it for
+reconnection. For an already paired phone, choose **Connect**.
 Use `sampi-config → Bluetooth → Audio receiver` for status,
 pairing, connect, disconnect, forget and rule setup. To unpair a phone, MIDI controller or numpad, choose **Bluetooth → Forget device**, select its name and confirm.
 

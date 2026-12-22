@@ -1,8 +1,11 @@
 """Manage the receiver outside Sampi's audio process, as the login user."""
 import argparse
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
+import pty
+import select
 import shutil
 import signal
 import subprocess
@@ -136,6 +139,50 @@ def status():
     return ok and advertised and installed and 'pipewire' in info.lower()
 
 
+@contextmanager
+def phone_agent():
+    """Keep BlueZ's interactive agent registered throughout phone pairing."""
+    master, slave = pty.openpty()
+    try:
+        proc = subprocess.Popen(['bluetoothctl', '--agent', 'NoInputNoOutput'],
+                                stdin=slave, stdout=slave, stderr=slave,
+                                env=dict(os.environ, LC_ALL='C'))
+        try:
+            def wait_for(marker):
+                deadline = time.monotonic() + 8
+                output = b''
+                while time.monotonic() < deadline and proc.poll() is None:
+                    if select.select([master], [], [], .25)[0]:
+                        output = (output + os.read(master, 4096))[-8192:]
+                        if marker in output:
+                            return
+                raise RuntimeError('Bluetooth pairing agent did not become ready.')
+            wait_for(b'Agent registered')
+            os.write(master, b'default-agent\n')
+            wait_for(b'Default agent request successful')
+            yield proc
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+    finally:
+        os.close(slave)
+        os.close(master)
+
+
+def paired_devices():
+    rows = query('bluetoothctl', 'devices', 'Paired').splitlines()
+    devices = {}
+    for row in rows:
+        match = re.fullmatch(r'Device ((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})(?: (.*))?', row)
+        if match:
+            devices[match[1]] = match[2] or 'Unnamed device'
+    return devices
+
+
 def pair(alias):
     if not sys.stdin.isatty():
         raise RuntimeError('Pairing requires an interactive terminal.')
@@ -146,21 +193,26 @@ def pair(alias):
         if not alias.isprintable() or alias.startswith('-'):
             raise ValueError('Choose a printable receiver name.')
         query('bluetoothctl', 'system-alias', alias)
-    print("""Keep this session open. In bluetoothctl enter
-  default-agent
-  pairable on
-  discoverable on
-Pair the phone now. Nearby devices can request pairing during this window.
-Then enter
-  devices Paired
-  trust YOUR_PHONE_ADDRESS
-  quit
-Only trust the intended device. The window closes after 180 seconds.""", flush=True)
+    known = set(paired_devices())
     def stop(*args):
         raise KeyboardInterrupt
     previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGHUP)}
     try:
-        subprocess.run(['bluetoothctl', '--agent', 'NoInputNoOutput'], check=True, timeout=180)
+        with phone_agent() as agent:
+            query('bluetoothctl', 'pairable', 'on')
+            query('bluetoothctl', 'discoverable', 'on')
+            print('Select this receiver in your phone’s Bluetooth settings. Ctrl+C cancels.', flush=True)
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                if agent.poll() is not None:
+                    raise RuntimeError('Bluetooth pairing agent stopped.')
+                devices = paired_devices()
+                new = devices.keys() - known
+                if new:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError('No new device paired within three minutes.')
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
@@ -168,6 +220,12 @@ Only trust the intended device. The window closes after 180 seconds.""", flush=T
             query('bluetoothctl', 'discoverable', 'off')
         finally:
             query('bluetoothctl', 'pairable', 'off')
+
+    for address in sorted(new):
+        if input(f'Trust {devices[address]} ({address}) for reconnection? [y/N] ').lower() == 'y':
+            query('bluetoothctl', 'trust', address)
+            print('Trusted', devices[address])
+
 
 
 def main():

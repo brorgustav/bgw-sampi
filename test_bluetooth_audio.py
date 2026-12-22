@@ -34,13 +34,22 @@ class Receiver(unittest.TestCase):
 
     @patch('sys.stdin.isatty', return_value=True)
     def test_pair_timeout(self, tty):
-        with patch.object(bt, 'query', return_value=bt.UUID) as cmd, \
-                patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('bt',180)) as run:
-            with self.assertRaises(subprocess.TimeoutExpired):
+        with patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch.object(bt, 'phone_agent'), \
+                patch.object(bt, 'paired_devices', return_value={}), \
+                patch.object(bt.time, 'monotonic', side_effect=[0,181]):
+            with self.assertRaisesRegex(RuntimeError, 'three minutes'):
                 bt.pair('Sampi')
-            run.assert_called_once_with(['bluetoothctl','--agent','NoInputNoOutput'],check=True,timeout=180)
             self.assertEqual(cmd.call_args_list[-2:], [call('bluetoothctl','discoverable','off'),
                                                       call('bluetoothctl','pairable','off')])
+
+    def test_phone_pair_trust_after_window_closes(self):
+        with patch('sys.stdin.isatty', return_value=True), patch.object(bt, 'phone_agent') as agent, \
+                patch.object(bt, 'paired_devices', side_effect=[{'A':'Old'}, {'A':'Old','B':'Phone'}]), \
+                patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch('builtins.input', return_value='y'):
+            agent.return_value.__enter__.return_value.poll.return_value = None
+            bt.pair(None)
+            self.assertEqual(cmd.call_args_list[-2:], [call('bluetoothctl','pairable','off'),
+                                                       call('bluetoothctl','trust','B')])
 
     def test_stale_loop_reused_id_and_new_source(self):
         source = vi.VirtualInput(None, 48000, 512)
