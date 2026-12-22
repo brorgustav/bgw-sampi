@@ -1,6 +1,7 @@
 """Per-user audio settings shared by the terminal, desktop and service."""
 import argparse
 import os
+from durable import publish
 from pathlib import Path
 import tempfile
 import threading
@@ -20,7 +21,7 @@ def save(key, value):
     ROOT.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=ROOT, mode='w', delete=False) as f:
         f.write(str(value) + '\n')
-    os.replace(f.name, ROOT / key)
+    publish(f.name, ROOT / key)
 
 
 def prepare_audio():

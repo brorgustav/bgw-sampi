@@ -236,7 +236,7 @@ def edit(bank, i, action, value):
         elif action == 'settings':
             pad = replace(bank.pads[i], **value)
             if 'locked' not in value and not bank.pads[i].locked:
-                bank.remember_edit([snapshot(bank, i)])
+                bank.remember_edit([(i, None, bank.pads[i], bank.levels[i])])
             if pad.mode != bank.pads[i].mode:
                 bank.forget_voices(i)
                 bank._remove_loop(i)

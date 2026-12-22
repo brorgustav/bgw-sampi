@@ -342,7 +342,7 @@ def main():
         else:
             sampler.capture(data, args.in_channels)
 
-    if args.tui:
+    if args.tui or args.audio_report:
         import numpy as np
 
     def render(data, frames, timing, status):
@@ -354,9 +354,10 @@ def main():
         scale(data, gain.level)
         if mix_writer.active:
             mix_writer.capture(data)
-        if args.tui and frames:
+        if (args.tui or args.audio_report) and frames:
             pcm = np.frombuffer(data, dtype=np.int16)
             sampler.out_peak = max(int(pcm.max()), -int(pcm.min()))
+            glitches.observe_output(frames, sampler.out_peak)
 
     def midi(message):
         if message.type == 'note_on' and message.velocity:

@@ -362,9 +362,32 @@ class Bank:
         self.redo_stack.clear()
         if isinstance(self.previous, list):
             # The spare row will be reused on the next take.
-            self.undo_stack.append([(i, data.copy() if data.base is self.spare else data, pad, level)
+            self.undo_stack.append([(i, data.copy() if data is not None and data.base is self.spare else data, pad, level)
                                     for i, data, pad, level in self.previous])
         self.previous = entries
+        # Always keep the latest edit, including an atomic two-pad move.
+        budget = 16 * 1024 * 1024
+        for group in reversed(self.undo_stack):
+            budget -= sum(row[1].nbytes for row in group if row[1] is not None)
+        while budget < 0 and self.undo_stack:
+            budget += sum(row[1].nbytes for row in self.undo_stack.popleft() if row[1] is not None)
+
+    def _inverse(self, row):
+        i = row[0]
+        if row[1] is None:
+            return i, None, self.pads[i], self.levels[i]
+        return snapshot(self, i)
+
+    def _apply_edit(self, entry):
+        i, data, pad, level = entry
+        if data is None:
+            if self.pads[i].mode != pad.mode:
+                self.forget_voices(i)
+                self._remove_loop(i)
+                self.positions[i] = self.lengths[i]
+            self.pads[i] = pad
+        else:
+            put(self, *entry)
 
     def redo(self):
         with self.lock:
@@ -375,9 +398,9 @@ class Bank:
                 return False
             if isinstance(self.previous, list):
                 self.undo_stack.append(self.previous)
-            self.previous = [snapshot(self, row[0]) for row in entries]
+            self.previous = [self._inverse(row) for row in entries]
             for entry in self.redo_stack.pop():
-                put(self, *entry)
+                self._apply_edit(entry)
             self.raw = None
             self.version += 1
             return True
@@ -579,9 +602,9 @@ class Bank:
             if isinstance(item, list):
                 if any(self.pads[row[0]].locked for row in item):
                     return False
-                self.redo_stack.append([snapshot(self, row[0]) for row in item])
+                self.redo_stack.append([self._inverse(row) for row in item])
                 for entry in item:
-                    put(self, *entry)
+                    self._apply_edit(entry)
                 self.previous = self.undo_stack.pop() if self.undo_stack else None
                 self.raw = None
                 self.version += 1

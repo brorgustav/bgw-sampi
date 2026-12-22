@@ -8,6 +8,7 @@ from effects import FX, Bus
 import threading
 import sys
 import os
+from durable import publish
 from pathlib import Path
 import tempfile
 import shutil
@@ -130,7 +131,7 @@ def _save(bank, rate, path):
                 raise ValueError('Bank changed during save. Try again')
         previous, expired = backup(path)
         try:
-            os.replace(temp, path)
+            publish(temp, path)
         except OSError:
             if previous is not None:
                 previous.unlink(missing_ok=True)

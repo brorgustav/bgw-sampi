@@ -80,6 +80,7 @@ class WarningMonitor:
         self.stats = (StreamStats(), StreamStats())
         self.losses = [0, 0]
         self.restored = [0, 0]
+        self.zero_frames = self.silent_runs = 0
         self.dropouts = deque(maxlen=32)
         self.recovery = deque(maxlen=32)
         self.refresh = 0
@@ -110,6 +111,15 @@ class WarningMonitor:
             self.dropouts.append((now-self.start, bank.control_slot+1, bank.trigger_count,
                                   bank.rejected, len(bank.voices), bank.bus.fx.reverb,
                                   stats.durations[-1] if stats.durations else 0))
+
+    def observe_output(self, frames, peak):
+        bank = getattr(self, 'bank', None)
+        if peak or bank is None or not bank.active_voices:
+            self.zero_frames = 0
+            return
+        self.zero_frames += frames
+        if self.zero_frames-frames < self.rate <= self.zero_frames:
+            self.silent_runs += 1
 
     def transition(self, idx, state, detail=''):
         if state == 'lost':
@@ -150,6 +160,7 @@ class WarningMonitor:
                 lines.append(f'{label:<10} {stat.total:8} {stat.recent(now):6}   '
                              f'{self.loads[i]:5.0%} / {self.peaks[i]:4.0%}    {stream.latency*1000:6.1f} ms')
         lines.extend([
+            f'Active voices with zero output for 1s: {self.silent_runs}',
             f'Worst callback ms  In {a.longest*1000:.3f}  Out {b.longest*1000:.3f}',
             f'Over budget In {a.over_budget}/{a.callbacks}  Out {b.over_budget}/{b.callbacks}',
             f'Recovered/lost In {self.restored[0]}/{self.losses[0]}  Out {self.restored[1]}/{self.losses[1]}',

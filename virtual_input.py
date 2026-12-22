@@ -92,6 +92,7 @@ class VirtualInput:
         self.error = ''
         self.closing = False
         self.bluetooth = bluetooth
+        self.connector = None
         self.next_connect = 0
         self.connection_status = ""
         self.bt_stop = threading.Event()
@@ -206,6 +207,14 @@ class VirtualInput:
             self.bt_thread.start()
         self.bt_wake.set()
 
+    def connect_peer(self):
+        import bluetooth_audio
+        try:
+            self.connection_status = bluetooth_audio.reconnect_audio()
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            self.connection_status = str(exc)
+        self.bt_wake.set()
+
     def watch_bluetooth(self):
         while not self.bt_stop.is_set():
             self.bt_wake.clear()
@@ -217,10 +226,10 @@ class VirtualInput:
                         import time
                         if time.monotonic() >= self.next_connect:
                             self.next_connect = time.monotonic() + 60
-                            try:
-                                self.connection_status = bluetooth_audio.reconnect_audio()
-                            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
-                                self.connection_status = str(exc)
+                            if bluetooth_audio.reconnect_path().exists() and not (
+                                    self.connector and self.connector.is_alive()):
+                                self.connector = threading.Thread(target=self.connect_peer, daemon=True)
+                                self.connector.start()
                         status = self.connection_status or status
                     else:
                         self.next_connect = 0
