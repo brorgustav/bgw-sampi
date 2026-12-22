@@ -5,13 +5,14 @@ import time
 
 import live_controls as live
 import grid_keys
+import performance_cc
 
 GROUPS = {
     'Sound': ('volume', 'input', 'monitor', 'input_gain'),
     'Sample': (*live.MIXER, 'mode', 'pitch', 'fine', 'trim_start', 'trim_end'),
     'Recording': ('gate_ms', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db'),
     'Performance': ('keys', 'loop', 'sync', 'tempo', 'sequence', 'click'),
-    'Effects': ('reverb', 'delay', 'feedback', 'delay_ms', 'lowpass', 'highpass', 'compressor', 'limiter'),
+    'Effects': (*performance_cc.FX, 'crusher', 'saturation'),
     'Lights': ('rgb_mode', 'rgb_brightness'),
     'Save': ('save_bank', 'save_defaults'),
 }

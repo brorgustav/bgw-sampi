@@ -13,7 +13,7 @@ import storage
 
 ENTER = (10, 13, curses.KEY_ENTER)
 CANCEL = (27, ord('q'), ord('Q'))
-ERRORS = (ValueError, OSError, EOFError, wave.Error, zipfile.BadZipFile, RuntimeError)
+from ui_errors import ERRORS, explain
 
 
 NAV = (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_HOME, curses.KEY_END,
@@ -389,7 +389,7 @@ def edit_menu(win, controls, master=False):
                 continue
             message = ''
         except ERRORS as error:
-            message = str(error) or 'Invalid file'
+            message = explain(error)
 
 
 def banks(win, controls, rate):

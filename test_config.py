@@ -139,7 +139,7 @@ class Config(unittest.TestCase):
         self.assertEqual(values['block'], 128)
         self.assertEqual(values['input'], 'Mic')
         self.assertTrue(values['sync'])
-        self.assertEqual(values['midi_sync'], 80)
+        self.assertEqual(values['midi_sync'], midi_settings.DEFAULTS['sync'])
 
     def test_reject_before_write(self):
         for changes in (dict(sync=1), dict(volume=101), dict(midi_play=63),

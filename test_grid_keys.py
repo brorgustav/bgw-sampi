@@ -131,6 +131,7 @@ class Shortcuts(unittest.TestCase):
         self.assertEqual(self.c.mode, '')
 
     def test_large_grid(self):
+        self.b.pad_layout = "4x4"
         self.c.shortcuts['9'] = 'Performance view'
         self.keys('9')
         win = MagicMock()

@@ -172,11 +172,21 @@ def upgrade_pad_actions(values):
                 pad['keys'] = {k: upgrade(v) for k, v in pad['keys'].items()}
 
 
+SCHEMA_VERSION = 1
+
+
+def check_version(saved):
+    version = saved.get('schema_version', 0)
+    if type(version) is not int or not 0 <= version <= SCHEMA_VERSION:
+        raise ValueError('Unsupported settings version. Update Sampi before editing.')
+
+
 def load():
     values = defaults()
     saved = json.loads(settings.read('defaults.json', '{}'))
     if not isinstance(saved, dict):
         raise ValueError('Invalid defaults file')
+    check_version(saved)
     upgrade_pad_actions(saved)
     for key in OPTIONS.intersection(saved):
         values[key] = saved[key]
@@ -265,7 +275,8 @@ def save(values, original):
             if original:
                 raise ValueError('Invalid defaults file')
             existing = {}
-    if not original or any(k.startswith('keypad_') and v == 'Chromatic' for k,v in existing.items()):
+    check_version(existing)
+    if not original or (existing and 'schema_version' not in existing) or any(k.startswith('keypad_') and v == 'Chromatic' for k,v in existing.items()):
         backup()
     for k in LEGACY:
         if values[k] != original.get(k):
@@ -276,6 +287,7 @@ def save(values, original):
     if options_changed:
         saved = {k:v for k,v in existing.items() if k not in OPTIONS}
         saved.update({k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default})
+        saved['schema_version'] = SCHEMA_VERSION
         if 'project' in saved:
             saved['project'] = str(Path(saved['project']).expanduser().absolute())
         settings.save('defaults.json', json.dumps(saved, sort_keys=True))

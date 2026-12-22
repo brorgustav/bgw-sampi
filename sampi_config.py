@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import audio_settings
+from ui_errors import explain
 import config_schema as schema
 from copy import deepcopy
 import calculator
@@ -588,7 +589,7 @@ def controllers_menu(win, values):
                 tool = controller_setup.learn_pad if row == len(labels)-1 else controller_setup.midi_menu
                 message = tool(win, values, choose)
             except (OSError, ValueError, ImportError, RuntimeError) as error:
-                message = str(error)
+                message = explain(error)
         elif row == 0:
             result = edit(win, 'Calculator controls', values)
             if result:
@@ -842,7 +843,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
-            message = str(error)
+            message = explain(error)
 
 
 def main():

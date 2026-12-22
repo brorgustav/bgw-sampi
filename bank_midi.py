@@ -1,0 +1,145 @@
+"""MIDI event routing and controller lifetime for Bank."""
+import time
+import live_controls as live
+import performance_cc
+from midi_settings import ARROWS, DEFAULTS
+
+KEYS = '1234qwerasdfzxcv'
+
+
+class MidiRouting:
+    def disconnect(self, source):
+        with self.lock:
+            if self.seq.source == source:
+                self.seq.stop()
+            for key in list(self.voices):
+                if key[0] == source:
+                    del self.voices[key]
+            for key in self.gates.copy():
+                if key is not None and key[0] == source:
+                    self.release_gate(key)
+            self.held_cc = {key for key in self.held_cc if key[0] != source}
+            if self.record_button.source == source or (isinstance(self.record_button.source, tuple) and self.record_button.source[0] == source):
+                self.release(self.record_button.owner)
+                self.record_button.reset()
+            self.pedals.discard(source)
+            if isinstance(self.owner, tuple) and self.owner[0] == source:
+                self.release(self.owner)
+
+    def first_play_note(self, channel, mapping=None):
+        mapping = mapping or self.mapping
+        # Mido numbers channels 0–15. Keep explicit mappings and loop ranges usable.
+        if (channel == 9 and mapping['play'] == DEFAULTS['play']
+                and abs(mapping['loop'] - 36) >= len(KEYS)):
+            return 36
+        return mapping['play']
+
+    def _cc_switch(self, button, value, current):
+        if self.cc_mode == 'value':
+            return value >= 64
+        if value < 64 or button in self.held_cc:
+            return None
+        self.held_cc.add(button)
+        return not current
+
+    def midi(self, msg, source='MIDI', profile=None):
+        mapping = self.mapping
+        if profile and profile['role'] == 'Disabled':
+            return
+        if msg.type in ('start', 'continue', 'stop', 'clock'):
+            with self.lock:
+                self.seq.midi(self, source, msg.type)
+            return
+        if not self.device_maps:
+            profile = None
+        if profile:
+            role = profile['role']
+            channel = profile['channel']
+            if channel and getattr(msg, 'channel', -1) != channel-1:
+                return
+            if role == 'Controls only' and msg.type != 'control_change':
+                return
+            if role == 'Notes only' and msg.type not in ('note_on','note_off'):
+                return
+            mapping = profile['mapping'] or mapping
+        with self.lock:
+            if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
+                key = (source, getattr(msg, 'channel', 0), msg.note)
+                self.release_gate(key)
+                self.release(key)
+                return
+            if msg.type == 'control_change':
+                button = (source, getattr(msg, 'channel', 0), msg.control)
+                # Releases also rearm buttons while MIDI Learn owns the input.
+                arrow = next((key for key in ARROWS if mapping[key] == msg.control), None)
+                if msg.value < (2 if arrow else 64):
+                    self.held_cc.discard(button)
+            if self.midi_editor is not None:
+                self.midi_editor.receive(msg)
+                return
+            if msg.type == 'note_on':
+                self.last_midi_note = (str(source), getattr(msg, 'channel', 0) + 1, msg.note)
+                self.last_device_map = profile['mapping'] if profile else None
+                self.last_note_channel = getattr(msg, 'channel', 0)
+                first = self.first_play_note(self.last_note_channel, mapping)
+            if msg.type == 'control_change' and msg.control == mapping['sync']:
+                enabled = self._cc_switch(button, msg.value, self.sync)
+                if enabled is not None:
+                    self.set_sync(enabled)
+            elif msg.type == 'control_change' and msg.control == mapping['pedal']:
+                if msg.value >= 64:
+                    self.pedals.add(source)
+                    self.live_notice = self.record_button.press(self, button)
+                else:
+                    self.pedals.discard(source)
+                    self.record_button.release(self, button)
+            elif msg.type == 'control_change' and msg.control == mapping['seq_play']:
+                enabled = self._cc_switch(button, msg.value, self.seq.running)
+                if enabled is not None and enabled != self.seq.running:
+                    self.seq.start() if enabled else self.seq.stop()
+            elif msg.type == 'control_change' and msg.control == mapping['seq_record']:
+                enabled = self._cc_switch(button, msg.value, self.seq.overdub)
+                if enabled is not None and not self.readonly:
+                    if enabled and not self.seq.running:
+                        self.seq.start()
+                    self.seq.overdub = enabled
+            elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
+                enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
+                if enabled is not None:
+                    self.live_notice = self.key_mode(enabled)
+            elif msg.type == 'control_change':
+                if arrow:
+                    if msg.value > 1 and button not in self.held_cc:
+                        self.held_cc.add(button)
+                        self.strip_moves.append(ARROWS[arrow])
+                    return
+                for key in performance_cc.FIELDS:
+                    if msg.control == mapping[key]:
+                        self.live_notice = performance_cc.apply(self, key, button, msg.value)
+                        return
+                for key, spec in live.CONTROLS.items():
+                    if msg.control == mapping[key]:
+                        if spec.low == 0 and spec.high == 1:
+                            value = self._cc_switch(button, msg.value, live.read(self, key))
+                            if value is None:
+                                return
+                        else:
+                            value = spec.decode(msg.value)
+                        self.live_notice = live.apply(self, key, value)
+                        if self.meter_enabled:
+                            self.last_adjustment = (time.monotonic(), self.live_notice or
+                                                    f'{spec.label}  {spec.format(live.read(self, key))}')
+                        break
+            elif msg.type == 'note_on' and self.chromatic is not None:
+                key = (source, getattr(msg, 'channel', 0), msg.note)
+                self.trigger(msg.note - mapping['root'], msg.velocity, key)
+            elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
+                i = msg.note - mapping['loop']
+                self._count_trigger(i)
+                if self.pads[i].velocity:
+                    self.toggle_loop(i, msg.velocity)
+                else:
+                    self.toggle_loop(i)
+            elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
+                key = (source, getattr(msg, 'channel', 0), msg.note)
+                self.trigger(msg.note - first, msg.velocity, key)

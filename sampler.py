@@ -81,6 +81,9 @@ def remember_bank(bank, initial):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    from version import VERSION
+    parser.add_argument('--version', action='version', version='Sampi ' + VERSION)
+    parser.add_argument('--simulate', action='store_true', help='run an offline pad and LCD demo')
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--input', type=device)
     parser.add_argument('--bluetooth-audio', action=argparse.BooleanOptionalAction,
@@ -152,6 +155,10 @@ def main():
     parser.add_argument('--resume-settings', default='', help=argparse.SUPPRESS)
     parser.add_argument('--no-defaults', action='store_true', help='ignore saved launch defaults')
     args = parser.parse_args()
+    if args.simulate:
+        from simulation import run
+        run(['r', '1', 'r', '1', 'right', 'up'])
+        return
     import preferences
     try:
         preferences.apply(args)

@@ -45,7 +45,7 @@ class Standalone(unittest.TestCase):
 
     def test_record_tune_save(self):
         self.menu.enter()
-        self.tap(5)
+        self.tap(5, 5, 1)
         self.b.capture(np.full(16, 2000, 'i2'), 1)
         self.tap(5)
         self.assertEqual(self.b.lengths[0], 16)
