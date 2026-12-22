@@ -5,7 +5,7 @@ from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
     ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
-    ('Undo', 'u'), ('Redo', 'redo'), ('Lock / unlock pad', 'lock'),
+    ('Edit history', 'history'), ('Undo', 'u'), ('Redo', 'redo'), ('Lock / unlock pad', 'lock'),
     ('Record performance', 'mix_wave'),
     ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
     ('Next empty recording', chr(14)), ('Resample mix', chr(18)),
@@ -17,7 +17,7 @@ ITEMS = (
 LABELS = dict((key, label) for label, key in ITEMS)
 
 GROUPS = {
-    'Pads': ('redo', 'u', 'lock', 'z', 'e', 'strip', 'mixer', chr(25), chr(16), chr(1), 'c'),
+    'Pads': ('history', 'redo', 'u', 'lock', 'z', 'e', 'strip', 'mixer', chr(25), chr(16), chr(1), 'c'),
     'Record': ('mix_wave', chr(14), chr(18), ':', 'o'),
     'Banks': ('g', 'k'),
     'Sequencer': (';',),
@@ -79,19 +79,35 @@ class Menu:
         self.parent = False
         self.group = None
         self.group_row = 0
+        self.pinned = set()
 
     def entries(self):
         items = tuple(item for item in ITEMS if self.group is None or item[1] in GROUPS[self.group])
         return sorted(items, key=lambda item: item[1] != self.favorite) if self.favorite else items
 
     def draw(self, win, controls, midi):
+        if self.open == 'history':
+            bank = controls.bank
+            with bank.lock:
+                undo = list(bank.undo_stack) + ([bank.previous] if isinstance(bank.previous, list) else [])
+                rows = []
+                for action, groups in [('Undo', undo), ('Redo', bank.redo_stack)]:
+                    for n, entries in enumerate(reversed(groups), 1):
+                        for i, data, pad, level in entries:
+                            what = 'settings' if data is None else f'{len(data)/bank.sample_rate:.2f}s'
+                            rows.append(f'{action} {n}  Pad {i+1:02}  {what}  {pad.name}')
+            self.history_size = max(1, len(rows))
+            self.history_row = min(self.history_row, self.history_size-1)
+            screen(win, 'Pads / History', rows or ['No edits yet'], self.history_row,
+                   '1 is the next edit. Paired rows move together.', footer='Up/Down scroll  Esc back')
+            return
         if self.open == 'strip':
             import grid_keys
             bank = controls.bank
             keys = grid_keys.strip_items(bank)
             name, position, _ = grid_keys.strip_heading(bank)
-            screen(win, 'Main menu / ' + name + ' strip', [grid_keys.strip_label(k) for k in keys],
-                   position-1, 'Choose a setting to adjust on the grid.', footer='Enter select  Esc back')
+            screen(win, 'Main menu / ' + name + ' strip', [('* ' if k in self.pinned else '  ') + grid_keys.strip_group(k) + ' / ' + grid_keys.strip_label(k) for k in keys],
+                   position-1, 'F pin  * next pin  Left/right jump group  Up/down browse', footer='Enter select  Esc back')
             return
         if self.open == 'devices':
             rows = ['MIDI  ' + str(midi or 'Off'), controls.pad_status or 'Terminal keyboard']
@@ -119,6 +135,12 @@ class Menu:
             source, _, pad, _ = controls.bank.clipboard
             hint = f'Copied pad {source+1:02} {pad.name or ""} | destination {controls.selected+1:02}'
 
+        if self.group == 'Record':
+            hint = 'R arms a take. Press a pad to start. Record performance saves the full output.'
+        elif self.group == 'Connections':
+            hint = 'Pair and reconnect devices in sampi-config > Bluetooth.'
+        elif self.group == 'Banks':
+            hint = 'K saves your bank. G opens the bank browser.'
         if controls.navigator:
             hint = 'Keypad navigation active. Use your menu bindings. Other pads play.'
         screen(win, 'Sampi / Main menu / ' + self.group, rows, self.row, hint,
@@ -126,10 +148,31 @@ class Menu:
 
     def press(self, c, key):
         code = ord(key) if isinstance(key, str) and len(key) == 1 else key
+        if code == 9:
+            self.open = self.parent = False
+            self.group = None
+            return
+        if self.open == 'history':
+            if code in CANCEL:
+                self.open = True
+            elif code in NAV:
+                self.history_row = navigate(c.win, code, self.history_row, self.history_size)
+            return
         if self.open == 'strip':
             import grid_keys
             bank = c.bank
-            if code in CANCEL:
+            keys = grid_keys.strip_items(bank)
+            current = grid_keys.strip_key(bank)
+            if key in ('f', 'F'):
+                self.pinned.symmetric_difference_update([current])
+            elif key in ('*', curses.KEY_LEFT, curses.KEY_RIGHT):
+                direction = -1 if key == curses.KEY_LEFT else 1
+                for step in range(1, len(keys)):
+                    other = keys[(keys.index(current)+step*direction) % len(keys)]
+                    if (other in self.pinned if key == '*' else grid_keys.strip_group(other) != grid_keys.strip_group(current)):
+                        grid_keys.move_strip(c, step*direction, 0)
+                        break
+            elif code in CANCEL:
                 self.open = True
             elif code in ENTER:
                 self.open = self.parent = False
@@ -146,7 +189,7 @@ class Menu:
                 self.device_row = navigate(c.win, code, self.device_row, 2+len(c.device_rows))
             return
         if self.group is None:
-            if code in CANCEL or key == chr(9):
+            if code in CANCEL:
                 self.open = self.parent = False
             elif code in NAV:
                 self.group_row = navigate(c.win, code, self.group_row, len(GROUPS))
@@ -157,10 +200,6 @@ class Menu:
         if code in CANCEL:
             self.group = None
             self.row = 0
-            return
-        if key == chr(9):
-            self.open = self.parent = False
-            self.group = None
             return
         if code in NAV:
             self.row = navigate(c.win, code, self.row, len(self.entries()))
@@ -173,7 +212,10 @@ class Menu:
         if code not in ENTER:
             return
         self.open = False
-        if action == 'redo':
+        if action == 'history':
+            self.history_row, self.history_size = 0, 1
+            self.open = 'history'
+        elif action == 'redo':
             c.say('Redone' if c.bank.redo() else 'No available redo')
         elif action == 'lock':
             import samples

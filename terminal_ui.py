@@ -740,7 +740,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(0, 0, status, curses.A_BOLD)
     loaded = sum(bool(size) for _, size in pads)
     x = interface.monitor_button(line, controls, top)
-    line(1, x, f'{title}  |  {loaded}/16 slots  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
+    line(1, x, f'{title}  |  {loaded}/16 pads  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
     if max(peak,b.out_peak) >= 32767:
@@ -762,7 +762,21 @@ def draw(win, controls, rate, glitches, midi, saving):
     key_status = b.key_status()
     pitch = 'C Keys' if key_status else 'C Key Mode'
     tempo = f'{b.tempo:g} BPM' if b.tempo else 'Free'
-    line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
+    if target is not None and not b.armed:
+        import numpy as np
+        n = b.lengths[target]
+        cols = max(1, min(72, width-13))
+        recent = b.audio[target, max(0, n-cols*64):n]
+        bars = ''
+        if len(recent) >= cols:
+            bins = recent[-(len(recent)//cols)*cols:].reshape(cols, -1)
+            peaks = np.abs(bins.astype(np.int32)).max(axis=1)
+            bars = ''.join(' .:-=+*#%@'[min(9, int(v)//3277)] for v in peaks)
+        line(3, 0, f'REC {100*n/b.audio.shape[1]:3.0f}%  {bars}')
+    elif b.seq.bar_take:
+        line(3, 0, f'Count-in  {4 - b.seq.step//4} beats to recording')
+    else:
+        line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
     layout = pad_layout.grid(b)
     visible = layout.slots(selected)
     cell = (width-1)//layout.cols
@@ -820,14 +834,14 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.view == 'performance':
         info = f'Pad {selected+1:02}  {b.pads[selected].mode.upper()}  {b.pads[selected].name}'
     if not b.readonly and not b.lengths[selected] and not b.recording:
-        info = 'Empty slot | R record | O input | H help'
+        info = 'Empty pad | R record | O input | H help'
     elif not b.readonly and b.lengths[selected] and not b.recording:
         pad = b.pads[selected]
         name = pad.name or (b.names[selected] if b.names else 'Sample')
         loop = ' LOOP' if b.looping[selected] else ''
         info = f'{selected+1:02} {name} {b.lengths[selected]/rate:.2f}s {pad.mode.upper()}{loop} {pad.pitch:+}st'
     if b.recording and not b.armed:
-        info = f'Recording slot {b.target+1:02} | Finish with the original record control'
+        info = f'Recording pad {b.target+1:02} | Finish with the original record control'
     if key_status:
         info = key_status
     if b.seq.running:
@@ -836,7 +850,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
     if target is not None and not b.armed:
         info = (f'Resampling mix to pad {target+1:02} | R finishes' if b.owner == 'resample'
-                else f'Recording slot {target+1:02} | Finish with the original record control')
+                else f'Recording pad {target+1:02} | Finish with the original record control')
     if b.record_button.source is not None and not b.record_button.used:
         info = 'ARMED — press a destination pad to record'
     if controls.until > time.monotonic():

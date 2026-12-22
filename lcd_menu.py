@@ -38,15 +38,16 @@ class Menu:
 
     def home(self):
         button = self.bank.record_button
-        if button.source is not None and not button.used:
-            self.display = ('ARMED', 'Press a pad')
-            return
-        if self.bank.recording and self.bank.target is not None:
-            self.display = (f'REC pad {self.bank.target+1:02}', 'Finish recording')
-            return
+        target = self.bank.target
         _, slot, label, value = grid_keys.strip_parts(self)
         name, position, count = grid_keys.strip_heading(self.bank)
-        self.display = (f'{slot:02} {label}'[:16], f'{name[0]}{position}/{count} {value}'[:16])
+        heading = f'{slot:02} {label}'
+        if button.source is not None and not button.used:
+            heading = 'ARM ' + label
+        elif target is not None:
+            prefix = 'WAIT' if self.bank.armed else f'{100*self.bank.lengths[target]/self.bank.audio.shape[1]:.0f}%'
+            heading = f'R{target+1:02} {prefix} {label}'
+        self.display = (heading[:16], f'{name[0]}{position}/{count} {value}'[:16])
 
     def say(self, text):
         self.notice(text)

@@ -402,14 +402,17 @@ def bluetooth_devices(win):
         try:
             state = bluetooth_audio.query('bluetoothctl', 'info', address)
             connected = 'Connected: yes' in state
-            labels.append(f"{devices[address]}  {'Connected' if connected else 'Offline'}")
+            roles = [label for uuid, label in (('0000110a-', 'Audio'), ('03b80e5a-', 'MIDI'),
+                     ('00001812-', 'Keyboard'), ('00001124-', 'HID')) if uuid in state.lower()]
+            role = '/'.join(roles) or 'Device'
+            labels.append(f"{role}  {devices[address]}  {'Connected' if connected else 'Offline'}")
         except (OSError, RuntimeError, subprocess.SubprocessError):
             labels.append(devices[address] + '  Unknown')
     selected = choose(win, 'Bluetooth devices', labels)
     if selected is None:
         return
     address = addresses[selected]
-    action = choose(win, devices[address], ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect', 'Back'])
+    action = choose(win, devices[address] + ' ' + address, ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect', 'Back'])
     if action is None or action == 5:
         return
     path = bluetooth_audio.reconnect_path()

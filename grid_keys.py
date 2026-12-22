@@ -314,6 +314,19 @@ def strip_parts(c):
     return ('REC' if b.record_button.strip else tag), i+1, label, value
 
 
+STRIP_GROUPS = {
+    'Mix': ('level', 'pan', 'velocity', 'mute', 'solo', 'master'),
+    'Pitch': ('pitch', 'fine'),
+    'Playback': ('mode', 'loop', 'choke', 'crossfade', 'tempo'),
+    'Shape': ('attack', 'release', 'trim_start', 'trim_end'),
+    'Input': ('input_source', 'input_gain', 'monitor', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db'),
+}
+
+
+def strip_group(key):
+    return next(group for group, keys in STRIP_GROUPS.items() if key in keys)
+
+
 def strip_items(bank):
     return RECORD_STRIP if bank.record_button.strip else getattr(bank, 'strip', STRIP)
 
