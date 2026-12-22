@@ -57,6 +57,7 @@ class MonitorTests(unittest.TestCase):
         bank = Bank(16, 8)
         controls = terminal_ui.Controls(bank, SimpleNamespace(level=50))
         controls.press('r')
+        controls.press('1')
         controls.press('W')
         self.assertTrue(controls.monitor)
         self.assertEqual(controls.press('z'), 'reset_warnings')

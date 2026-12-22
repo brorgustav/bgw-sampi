@@ -14,6 +14,8 @@ class FX:
     highpass: int = 0
     compressor: int = 0
     limiter: int = 0
+    crusher: int = 0
+    saturation: int = 0
 
     def __post_init__(self):
         for name, value in vars(self).items():
@@ -81,6 +83,16 @@ class Bus:
 
     def process(self, signal):
         fx = self.fx
+        if fx.saturation:
+            drive = 1 + fx.saturation * .09
+            signal *= drive / 32768
+            np.tanh(signal, out=signal)
+            signal *= 32768 / math.tanh(drive)
+        if fx.crusher:
+            step = 2 ** (1 + round(fx.crusher * .13))
+            signal /= step
+            np.rint(signal, out=signal)
+            signal *= step
         if fx.highpass:
             signal -= self.hp.low(signal)
         if fx.lowpass:
@@ -132,7 +144,7 @@ class Envelope:
         self.release_at = None
 
     def apply(self, data, frames, pad, rate, remaining=None):
-        if pad.velocity and self.velocity != 127:
+        if (pad.velocity or pad.random_velocity) and self.velocity != 127:
             data *= self.velocity / 127
         attack = round(pad.attack * rate / 1000) if pad.attack else 0
         release = round(pad.release * rate / 1000) if pad.release else 0

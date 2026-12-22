@@ -1841,3 +1841,39 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 | 117 | Swing | 0 to 50 |
 | 118 | Gate duration threshold | 0 to 60000 |
 | 119 | Monitor mode | Off / Record only / Live |
+
+### Live performance tools
+
+- **Tab → Pads → Lock / unlock pad** protects the audio against recording,
+  replacement and deletion. Playback controls remain editable. Save with K.
+- **U** undoes a take or sample edit. **Tab → Pads → Redo** reapplies it.
+  The last eight edits are kept in memory until a bank change. Live mixer
+  adjustments are outside this history.
+- **Tab → Record → Record performance** starts a stereo WAV in
+  `~/Sampi/Performances`. Choose the same item to finish. This captures the
+  output including monitoring, click and volume. Mono output duplicates
+  the channel. The writer stops if storage falls behind.
+- **Y** opens master FX including bitcrusher and saturation. Zero bypasses each.
+- **E → Pitch** sets per-trigger random pitch in cents and velocity reduction
+  in percent. Both default to zero.
+- **E → Tools → Time stretch** replaces the trimmed sound with 50–200% of
+  its duration and resets its loop and trim points. Processing happens offline.
+  U undoes the edit.
+
+### Reconnection and recovery
+
+In **sampi-config → Bluetooth → Devices**, select a trusted audio source and
+choose **Auto-connect audio**. Sampi tries the saved device while Bluetooth
+input is enabled and no audio source is available. O shows routing status.
+Disconnect or forget the saved peer here to stop automatic reconnection.
+
+**W → V** exports recent output underruns with trigger, pad and reverb
+information. Enable **Performance → Profile and limits → Save audio report**
+to capture reports automatically, at most once per minute for underruns.
+
+Run `sampi-update --rollback --check` to preview the previous revision and
+`sampi-update --rollback` to restore it and rerun setup from a clean checkout.
+The updater checks Git objects and syncs data before setup. Rerun the same
+update after interrupted setup. Rollback restores source code only and needs
+an intact Git repository. Older releases ignore new bank fields and may drop
+them when saving.

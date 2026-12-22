@@ -506,8 +506,8 @@ class Controls:
             with bank.lock:
                 if bank.readonly:
                     self.say('Read-only bank')
-                elif bank.owner == 'resample' and owner == 'terminal':
-                    bank.release('resample')
+                elif bank.owner in ('terminal', 'resample') and owner == 'terminal':
+                    bank.release(bank.owner)
                 else:
                     source = (self.source, self.physical_key)
                     self.say(bank.record_button.press(bank, source, self.physical_key is not None))
@@ -849,6 +849,11 @@ def draw(win, controls, rate, glitches, midi, saving):
         import input_view
         input_view.waveform(controls, line, footer_y, width, rate)
         footer_y += 2
+    writer = getattr(b, 'mix_writer', None)
+    if writer and writer.worker:
+        info = (writer.error or 'WAV REC') + ' | ' + info
+    if b.pads[selected].locked:
+        info = 'LOCK | ' + info
     line(footer_y, 0, info, curses.A_BOLD)
     if controls.calculator:
         page = f'{b.pad_layout} ({visible.start+1}-{visible.stop})'

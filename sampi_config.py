@@ -408,9 +408,20 @@ def bluetooth_devices(win):
     if selected is None:
         return
     address = addresses[selected]
-    action = choose(win, devices[address], ['Connect', 'Disconnect', 'Forget', 'Back'])
-    if action is None or action == 3:
+    action = choose(win, devices[address], ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect', 'Back'])
+    if action is None or action == 5:
         return
+    path = bluetooth_audio.reconnect_path()
+    if action == 3:
+        state = bluetooth_audio.query('bluetoothctl', 'info', address)
+        if '0000110a-' not in state.lower() or 'Trusted: yes' not in state:
+            return 'Choose a trusted phone or tablet with Audio Source support.'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(address)
+        return 'Auto-connect enabled for ' + devices[address]
+    if action == 4:
+        path.unlink(missing_ok=True)
+        return 'Audio auto-connect disabled.'
     if action == 2 and choose(win, 'Forget ' + devices[address] + '?',
                               ['Cancel', 'Forget device']) != 1:
         return
@@ -421,7 +432,13 @@ def bluetooth_devices(win):
             if choose(win, 'Allow reconnection?', ['Cancel', 'Trust and connect']) != 1:
                 return
             bluetooth_audio.query('bluetoothctl', 'trust', address)
-    bluetooth_audio.query('bluetoothctl', operation, address)
+    if operation == 'connect' and '0000110a-' in state.lower():
+        bluetooth_audio.request_audio_profile(address)
+    else:
+        bluetooth_audio.query('bluetoothctl', operation, address)
+    if action in (1, 2) and path.exists() and path.read_text().strip() == address:
+        path.unlink(missing_ok=True)
+    return devices[address] + ' — ' + ('Connected', 'Disconnected', 'Forgotten')[action]
 
 
 def tools_menu(win, label=None):
@@ -805,8 +822,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             elif running:
                 message = 'Close Sampi and use sampi-config for this tool.'
             elif action == 'Bluetooth devices':
-                bluetooth_devices(win)
-                message = 'Bluetooth device action complete.'
+                message = bluetooth_devices(win) or ''
             elif action == 'Audio setup':
                 message = setup_ui.guided(win, values, choose)
             elif action == 'Connect Bluetooth numpad':

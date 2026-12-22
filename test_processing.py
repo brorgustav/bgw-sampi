@@ -29,6 +29,8 @@ class Processing(unittest.TestCase):
         self.assertTrue(np.all(b.audio[4, :100] == 1000))
         self.assertTrue(b.restore())
         self.assertEqual(b.audio[4, 30], -32768)
+        self.assertTrue(b.restore())
+        self.assertEqual(b.lengths[4], 0)
         self.assertFalse(b.restore())
 
     def test_quiet_and_empty(self):

@@ -92,6 +92,8 @@ class VirtualInput:
         self.error = ''
         self.closing = False
         self.bluetooth = bluetooth
+        self.next_connect = 0
+        self.connection_status = ""
         self.bt_stop = threading.Event()
         self.bt_wake = threading.Event()
         self.bt_muted = set()
@@ -209,7 +211,21 @@ class VirtualInput:
             self.bt_wake.clear()
             try:
                 if self.bluetooth:
-                    self.bt_status = self.route_bluetooth()
+                    status = self.route_bluetooth()
+                    if status == 'Waiting for Bluetooth playback':
+                        import bluetooth_audio
+                        import time
+                        if time.monotonic() >= self.next_connect:
+                            self.next_connect = time.monotonic() + 60
+                            try:
+                                self.connection_status = bluetooth_audio.reconnect_audio()
+                            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+                                self.connection_status = str(exc)
+                        status = self.connection_status or status
+                    else:
+                        self.next_connect = 0
+                        self.connection_status = ""
+                    self.bt_status = status
                 else:
                     self.drop_loop()
                     self.silence_legacy()

@@ -1,7 +1,7 @@
 """Portable bank format: 16 mono PCM WAV files, including empty pads."""
 import io
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from samples import Pad
 from sequencer import Sequencer
 from effects import FX, Bus
@@ -118,7 +118,12 @@ def _save(bank, rate, path):
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
             slot_pitch = [[p.pop('pitch'), p.pop('fine')] for p in pad_data]
             performance = [[p.pop('choke'), p.pop('crossfade')] for p in pad_data]
-            metadata = dict(performance=performance, slot_pitch=slot_pitch, pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
+            variation = [[p.pop('locked'), p.pop('random_pitch'), p.pop('random_velocity')]
+                         for p in pad_data]
+            master = asdict(fx)
+            color = {key: master.pop(key) for key in ('crusher', 'saturation')}
+            metadata = dict(performance=performance, slot_pitch=slot_pitch, pads=pad_data,
+                            fx=master, loop_ranges=loops, tuning=tuning, variation=variation, color=color)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version:
@@ -190,7 +195,12 @@ def _load(bank, rate, path, switching=False):
                     raise ValueError('Expected 16 performance settings')
                 pads = [Pad(**item, choke=g, crossfade=w, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
                         for item, (a, b), (t, c), (p, f), (g, w) in zip(obj['pads'], loops, tuning, slot_pitch, performance)]
-                fx = FX(**obj['fx'])
+                variation = obj.get('variation', [[False, 0, 0]]*16)
+                if len(variation) != 16:
+                    raise ValueError('Expected 16 variation settings')
+                pads = [replace(pad, locked=locked, random_pitch=pitch, random_velocity=velocity)
+                        for pad, (locked, pitch, velocity) in zip(pads, variation)]
+                fx = FX(**obj['fx'], **obj.get('color', {}))
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')
             except (TypeError, KeyError, ValueError, RecursionError) as exc:
@@ -213,6 +223,8 @@ def _load(bank, rate, path, switching=False):
         if version != bank.version or bank.recording:
             raise ValueError('Bank changed during load')
         bank.stop()
+        bank.undo_stack.clear()
+        bank.redo_stack.clear()
         bank.previous = bank.raw = None
         bank.available = 0
         bank.pending_take = [None]*16
@@ -223,6 +235,7 @@ def _load(bank, rate, path, switching=False):
         bank.seq, bank.tempo = seq, tempo
         bank.taps.clear()
         bank.audio = audio
+        bank.variation = [1.0]*16
         bank.sample_rate = rate
         bank.pads, bank.bus = pads, Bus(fx, rate, len(bank.mix))
         bank.selected = 0

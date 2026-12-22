@@ -5,6 +5,8 @@ from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
     ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
+    ('Undo', 'u'), ('Redo', 'redo'), ('Lock / unlock pad', 'lock'),
+    ('Record performance', 'mix_wave'),
     ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
     ('Next empty recording', chr(14)), ('Resample mix', chr(18)),
     ('Quick recording settings', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
@@ -15,8 +17,8 @@ ITEMS = (
 LABELS = dict((key, label) for label, key in ITEMS)
 
 GROUPS = {
-    'Pads': ('z', 'e', 'strip', 'mixer', chr(25), chr(16), chr(1), 'c'),
-    'Record': (chr(14), chr(18), ':', 'o'),
+    'Pads': ('redo', 'u', 'lock', 'z', 'e', 'strip', 'mixer', chr(25), chr(16), chr(1), 'c'),
+    'Record': ('mix_wave', chr(14), chr(18), ':', 'o'),
     'Banks': ('g', 'k'),
     'Sequencer': (';',),
     'Sound': ('y', 'a'),
@@ -107,6 +109,8 @@ class Menu:
             tag = 'Esc' if key == chr(27) else key.upper() if len(key) == 1 else ''
             if len(key) == 1 and ord(key) < 27:
                 tag = 'Ctrl+' + chr(64+ord(key))
+            if key == 'mix_wave' and getattr(controls.bank, 'mix_writer', None) and controls.bank.mix_writer.active:
+                name = 'Stop performance WAV'
             if key == 'strip' and controls.bank.record_button.strip:
                 name = 'Record strip'
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(22) + tag)
@@ -169,7 +173,28 @@ class Menu:
         if code not in ENTER:
             return
         self.open = False
-        if action == 'strip':
+        if action == 'redo':
+            c.say('Redone' if c.bank.redo() else 'No available redo')
+        elif action == 'lock':
+            import samples
+            i = c.selected
+            try:
+                samples.edit(c.bank, i, 'settings', {'locked': not c.bank.pads[i].locked})
+                c.say('Pad locked' if c.bank.pads[i].locked else 'Pad unlocked')
+            except ValueError as exc:
+                c.say(str(exc))
+        elif action == 'mix_wave':
+            writer = c.bank.mix_writer
+            if writer.worker:
+                writer.close()
+                c.say(writer.error or f'Saved {writer.path}')
+            else:
+                try:
+                    writer.start()
+                    c.say('Recording performance to WAV')
+                except OSError as exc:
+                    c.say(str(exc))
+        elif action == 'strip':
             self.open = 'strip'
         elif action == 'devices':
             self.device_row = 0
@@ -225,7 +250,11 @@ def draw_strip(line, controls, row, width):
 
 def compact(line, c, pads, selected, dirty, width, height):
     b = c.bank
-    line(0, 0, f'Sampi {selected+1:02} {dirty}  {c.gain.level}%', curses.A_BOLD)
+    writer = getattr(b, 'mix_writer', None)
+    title = 'WAV REC' if writer and writer.active else 'Sampi'
+    if b.pads[selected].locked:
+        title += ' LOCK'
+    line(0, 0, f'{title} {selected+1:02} {dirty}  {c.gain.level}%', curses.A_BOLD)
     x = monitor_button(line, c, compact=True)
     if width-x < 24:
         size = min(5, (width-x-8)//2)

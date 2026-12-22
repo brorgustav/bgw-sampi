@@ -23,6 +23,9 @@ class Pad:
     cents: int = 0
     pitch: int = 0
     fine: int = 0
+    locked: bool = False
+    random_pitch: int = 0
+    random_velocity: int = 0
     choke: int = 0
     crossfade: int = 0
 
@@ -31,6 +34,8 @@ class Pad:
         return 2**((self.pitch + self.fine/100)/12) if self.pitch or self.fine else 1
 
     def __post_init__(self):
+        if type(self.locked) is not bool:
+            raise ValueError('Invalid pad lock')
         if (type(self.loop_start) is not int or type(self.loop_end) is not int
                 or self.loop_start < 0 or self.loop_end < 0
                 or ((self.loop_start or self.loop_end) and self.loop_end <= self.loop_start)):
@@ -42,7 +47,7 @@ class Pad:
             raise ValueError('Use up to 32 printable characters')
         if self.mode not in ('one-shot', 'gate', 'loop') or type(self.velocity) is not bool:
             raise ValueError('Invalid playback mode or velocity setting')
-        for field, low, high in [('choke', 0, 16), ('crossfade', 0, 100), ('pitch', -24, 24), ('fine', -100, 100), ('transpose', -24, 24), ('cents', -100, 100), ('pan', -100, 100), ('attack', 0, 5000), ('release', 0, 5000)]:
+        for field, low, high in [('random_pitch', 0, 100), ('random_velocity', 0, 100), ('choke', 0, 16), ('crossfade', 0, 100), ('pitch', -24, 24), ('fine', -100, 100), ('transpose', -24, 24), ('cents', -100, 100), ('pan', -100, 100), ('attack', 0, 5000), ('release', 0, 5000)]:
             v = getattr(self, field)
             if type(v) is not int or not low <= v <= high:
                 raise ValueError(f'{field} must be {low} to {high}')
@@ -153,25 +158,71 @@ def put(bank, i, data, pad, level):
         bank.audio.publish(i)
         bank.audio[i, :len(data)] = data
     bank.lengths[i] = bank.positions[i] = len(data)
+    bank.variation[i] = 1.0
     bank.pads[i], bank.levels[i] = pad, level
 
 
+def time_stretch(data, rate, length):
+    """Overlap waveform-matched grains without resampling their contents."""
+    if length == len(data):
+        return data.copy()
+    hop = min(rate // 50, len(data) // 4, length // 4)
+    if hop < 16:
+        raise ValueError('Sample too short to stretch')
+    source = data.astype(np.float32)
+    result = np.empty(length, np.float32)
+    result[:2*hop] = source[:2*hop]
+    fade = np.linspace(0, 1, hop, dtype=np.float32)
+    for pos in range(hop, length-hop, hop):
+        count = min(2*hop, length-pos)
+        center = round(pos * (len(data)-count) / (length-count))
+        first = max(0, center-hop//2)
+        last = min(len(data)-count, center+hop//2)
+        tail = result[pos:pos+hop]
+        window = source[first:last+hop]
+        correlation = np.correlate(window, tail, 'valid')
+        power = np.cumsum(np.r_[0., window*window], dtype=np.float64)
+        offset = first + int(np.argmax(correlation / np.sqrt(1+power[hop:]-power[:-hop])))
+        grain = source[offset:offset+count]
+        tail += fade * (grain[:hop]-tail)
+        result[pos+hop:pos+count] = grain[hop:]
+    return np.rint(result).astype(np.int16)
+
+
 def edit(bank, i, action, value):
-    """Destructive operations retain one undo, including both ends of a move."""
+    """Destructive operations retain undo history, including both ends of a move."""
     if not 0 <= i < 16:
         raise ValueError('Invalid slot')
     with bank.lock:
         version = bank.version
         if bank.readonly or bank.recording:
             raise ValueError('Use a writable bank and finish recording')
+        if action == 'stretch':
+            if bank.pads[i].locked or not bank.lengths[i] or not 50 <= value <= 200:
+                raise ValueError('Choose an unlocked sample and 50–200% duration')
+            start, end = bank.bounds(i)
+            length = round((end-start)*value/100)
+            if length > bank.audio.shape[1]:
+                raise ValueError('Result exceeds pad capacity')
+            source = bank.audio[i, start:end].copy()
+    if action == 'stretch':
+        stretched = time_stretch(source, bank.sample_rate, length)
     if action == 'import':
         path = Path(value).expanduser()
         data = read_wav(path, bank.sample_rate, bank.audio.shape[1])
     with bank.lock:
         if bank.version != version or bank.recording:
             raise ValueError('Bank changed. Try again')
+        if bank.pads[i].locked and action != 'settings':
+            raise ValueError('Unlock this pad in the Pads menu')
+        if action in ('copy', 'move') and 0 <= value < 16 and bank.pads[value].locked:
+            raise ValueError('Destination pad locked')
         size = bank.lengths[i]
-        if action in ('paste', 'paste_audio'):
+        if action == 'stretch':
+            bank.remember_edit([snapshot(bank, i)])
+            pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
+            put(bank, i, stretched, pad, bank.levels[i])
+        elif action in ('paste', 'paste_audio'):
             if bank.clipboard is None:
                 raise ValueError('Copy a slot first')
             _, data, pad, level = bank.clipboard
@@ -180,10 +231,12 @@ def edit(bank, i, action, value):
                 data = data[pad.trim_start:end]
                 pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
                 level = bank.levels[i]
-            bank.previous = [snapshot(bank, i)]
-            put(bank, i, data, pad, level)
+            bank.remember_edit([snapshot(bank, i)])
+            put(bank, i, data, replace(pad, locked=False), level)
         elif action == 'settings':
             pad = replace(bank.pads[i], **value)
+            if 'locked' not in value and not bank.pads[i].locked:
+                bank.remember_edit([snapshot(bank, i)])
             if pad.mode != bank.pads[i].mode:
                 bank.forget_voices(i)
                 bank._remove_loop(i)
@@ -191,7 +244,7 @@ def edit(bank, i, action, value):
             bank.pads[i] = pad
         elif action == 'import':
             pad = Pad(name=path.stem[:32])
-            bank.previous = [snapshot(bank, i)]
+            bank.remember_edit([snapshot(bank, i)])
             put(bank, i, data, pad, 100)
         elif not size:
             raise ValueError('Choose a recorded slot')
@@ -200,14 +253,14 @@ def edit(bank, i, action, value):
             if not 0 <= start < end <= size:
                 raise ValueError('Require 0 <= start < end <= sample length')
             original = snapshot(bank, i)
-            bank.previous = [original]
+            bank.remember_edit([original])
             put(bank, i, original[1][start:end], replace(original[2], trim_start=0, trim_end=0, loop_start=0, loop_end=0), original[3])
         elif action in ('copy', 'move'):
             if not 0 <= value < 16 or value == i:
                 raise ValueError('Choose a different destination slot')
             if bank.lengths[value]:
                 raise ValueError('Destination occupied. Choose an empty slot')
-            bank.previous = [snapshot(bank, value)]
+            bank.remember_edit([snapshot(bank, value)])
             original = snapshot(bank, i)
             put(bank, value, *original[1:])
             if action == 'move':

@@ -312,6 +312,10 @@ def main():
     glitches = WarningMonitor(args.rate, args.block)
     if args.bank:
         glitches.bank = sampler
+    from performance_wave import PerformanceWave
+    mix_writer = PerformanceWave(args.rate, args.out_channels)
+    if args.bank:
+        sampler.mix_writer = mix_writer
     gain = OutputLevel()
 
     inputs = None
@@ -348,6 +352,8 @@ def main():
         if inputs and inputs.level:
             inputs.render(data, args.out_channels)
         scale(data, gain.level)
+        if mix_writer.active:
+            mix_writer.capture(data)
         if args.tui and frames:
             pcm = np.frombuffer(data, dtype=np.int16)
             sampler.out_peak = max(int(pcm.max()), -int(pcm.min()))
@@ -405,6 +411,7 @@ def main():
         stack.callback(gain.done.set)
         from audio_recovery import AudioStreams
         audio = AudioStreams(sd, glitches)
+        stack.callback(mix_writer.close)
         stack.callback(audio.close)
         if args.bank:
             audio.input_changed = sampler.input_changed

@@ -58,6 +58,13 @@ test -e "$HOME/active"
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    def test_recover_previous_build(self):
+        old = self.git('rev-parse', 'HEAD')
+        self.commit('later')
+        self.update()
+        self.update('--rollback')
+        self.assertEqual(self.git('rev-parse', 'HEAD'), old)
+
     def test_confirmation_before_changes(self):
         old = self.git('rev-parse', 'HEAD')
         self.commit('later')

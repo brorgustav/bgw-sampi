@@ -242,6 +242,26 @@ def request_audio_profile(address):
         raise RuntimeError(output.strip() or 'Audio connection failed.')
 
 
+def reconnect_path():
+    return policy().parents[2] / 'sampi' / 'audio-peer'
+
+
+def reconnect_audio():
+    path = reconnect_path()
+    if not path.exists():
+        return 'Waiting for Bluetooth playback'
+    address = path.read_text().strip()
+    if not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', address):
+        raise ValueError('Invalid saved Bluetooth address')
+    state = query('bluetoothctl', 'info', address)
+    if 'Trusted: yes' not in state or 'Paired: yes' not in state:
+        return 'Pair and trust the saved device in sampi-config'
+    if 'Connected: yes' in state and 'ServicesResolved: yes' in state:
+        return 'Connected. Start audio playback'
+    request_audio_profile(address)
+    return 'Connected. Start audio playback'
+
+
 def connect_audio(address):
     state = query('bluetoothctl', 'info', address)
     if re.search(r'^\s*Paired: yes$', state, re.M) and re.search(r'^\s*Trusted: no$', state, re.M):

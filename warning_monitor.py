@@ -80,6 +80,7 @@ class WarningMonitor:
         self.stats = (StreamStats(), StreamStats())
         self.losses = [0, 0]
         self.restored = [0, 0]
+        self.dropouts = deque(maxlen=32)
         self.recovery = deque(maxlen=32)
         self.refresh = 0
         self.vitals = ""
@@ -101,7 +102,14 @@ class WarningMonitor:
         return iter((self.stats[0].total, self.stats[1].total))
 
     def record(self, direction, status):
-        self.stats[direction].record(status, time.monotonic())
+        now = time.monotonic()
+        stats = self.stats[direction]
+        stats.record(status, now)
+        bank = getattr(self, 'bank', None)
+        if direction and getattr(status, 'output_underflow', False) and bank is not None:
+            self.dropouts.append((now-self.start, bank.control_slot+1, bank.trigger_count,
+                                  bank.rejected, len(bank.voices), bank.bus.fx.reverb,
+                                  stats.durations[-1] if stats.durations else 0))
 
     def transition(self, idx, state, detail=''):
         if state == 'lost':
@@ -178,6 +186,9 @@ class WarningMonitor:
     def report(self):
         from hardware import model
         lines = ['Sampi audio warnings', model(), *self.lines()]
+        for stamp, pad, hits, rejected, voices, reverb, elapsed in tuple(self.dropouts):
+            lines.append(f'Dropout {stamp:.3f}s pad {pad} triggers {hits} rejected {rejected} '
+                         f'pitched voices {voices} reverb {reverb}% prior callback {elapsed*1000:.2f}ms')
         if self.recovery:
             lines.append('Stream recovery history (seconds since reset)')
             for stamp, idx, state, detail in self.recovery:
@@ -206,13 +217,21 @@ class SessionReport:
         self.monitor = monitor
         self.folder = folder
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi report')
+        self.last_capture = -60
         self.pending = None
         self.error = None
 
     def poll(self):
         now = time.monotonic()
         self.monitor.sample_load(now)
-        if self.pending is None and not self.error and now-self.monitor.start >= 1800:
+        events = self.monitor.dropouts
+        event = events[-1][0] if events else None
+        capture = event is not None and event >= self.last_capture+60
+        if capture and self.pending and self.pending.done():
+            self.pending = None
+        if self.pending is None and not self.error and (capture or now-self.monitor.start >= 1800):
+            if capture:
+                self.last_capture = event
             try:
                 self.pending = self.worker.submit(write_report, self.monitor.report(), self.folder)
             except (OSError, RuntimeError, ValueError) as error:

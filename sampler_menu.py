@@ -227,7 +227,12 @@ def sample_action(win, bank, i, key):
             return 'Cancelled'
         samples.edit(bank, i, 'import' if path else key, path)
         return f'Updated slot {i+1}. U on grid undoes. K saves bank.'
-    if key == 'trim':
+    if key == 'stretch':
+        value = prompt(win, 'Duration % (50–200). Replaces audio with stretched trim', 100)
+        if value is not None:
+            samples.edit(bank, i, key, int(value))
+            return 'Stretched. U on grid undoes.'
+    elif key == 'trim':
         trim(win, bank, i)
     elif key in ('copy', 'move'):
         slot = prompt(win, 'Empty destination slot (1–16)')
@@ -258,7 +263,8 @@ def sample_action(win, bank, i, key):
         samples.edit(bank, i, 'settings', {key: value})
 
 
-SAMPLE = dict(slices='Play as slices', clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
+SAMPLE = dict(stretch='Time stretch', random_pitch='Random pitch ± cents (0–100)',
+              random_velocity='Random velocity reduction % (0–100)', slices='Play as slices', clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
               save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
@@ -269,14 +275,14 @@ SAMPLE = dict(slices='Play as slices', clipboard='Copy slot to clipboard (C)', p
 TABS = {
     'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade'),
     'Envelope': ('attack', 'release'),
-    'Pitch': ('pitch', 'fine', 'transpose', 'cents'),
-    'Tools': ('trim','slices','copy','move','import','export'),
+    'Pitch': ('pitch', 'fine', 'transpose', 'cents', 'random_pitch', 'random_velocity'),
+    'Tools': ('trim','stretch','slices','copy','move','import','export'),
     'Library': ('clipboard','paste','paste_audio','save_sample','load_sample'),
 }
 MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (10–2000)',
               feedback='Feedback % (0–90)', highpass='High-pass Hz (0–20000)',
               lowpass='Low-pass Hz (0–20000)', compressor='Compression %',
-              limiter='Limiter ceiling %', reset='Bypass all effects')
+              limiter='Limiter ceiling %', crusher='Bitcrusher %', saturation='Saturation %', reset='Bypass all effects')
 
 
 def edit_menu(win, controls, master=False):

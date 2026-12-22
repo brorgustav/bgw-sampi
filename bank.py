@@ -2,6 +2,7 @@ from dataclasses import replace
 from collections import deque
 from recording import Rows, Interpolator
 from math import ceil
+import random
 import threading
 import time
 import numpy as np
@@ -9,7 +10,7 @@ from midi_settings import ARROWS, DEFAULTS
 import live_controls as live
 import performance_cc
 from effects import Bus, Envelope, FX, pan
-from samples import DEFAULT_LIBRARY, Pad, put
+from samples import DEFAULT_LIBRARY, Pad, put, snapshot
 from sequencer import Sequencer
 
 
@@ -63,6 +64,8 @@ class Bank:
         self.threshold = live.amplitude(trim_db)
         self.history = np.zeros(min(capacity // 4, rate * preroll_ms // 1000), dtype=np.int16)
         self.available = 0
+        self.undo_stack = deque(maxlen=7)
+        self.redo_stack = deque(maxlen=8)
         self.previous = self.raw = None
         self.fade = np.linspace(0, 1, rate // 1000, dtype=np.float32)
         self.version = self.saved_version = 0
@@ -97,6 +100,7 @@ class Bank:
         self.storage_lock = threading.Lock()
         self.mute = set()
         self.solo = set()
+        self.variation = [1.0]*16
         self.levels = [100]*16
         self.voice_mix = np.zeros(block, dtype=np.float32)
         self.rgb_mode = 0
@@ -225,6 +229,16 @@ class Bank:
         if slot == self.target or not self.lengths[slot]:
             self.rejected += 1
 
+    def vary(self, i, velocity):
+        pad = self.pads[i]
+        speed = 1.0
+        if pad.random_pitch:
+            speed = 2 ** (random.uniform(-pad.random_pitch, pad.random_pitch)/1200)
+        if pad.random_velocity:
+            base = velocity if pad.velocity else 127
+            velocity = max(1, round(base * (1-random.random()*pad.random_velocity/100)))
+        return speed, velocity
+
     def _pitch(self, offset, velocity, key):
         """Start a voice in semitones relative to the locked sample, under lock."""
         self.last_source = str(key[0])
@@ -252,8 +266,9 @@ class Bank:
                 self.voices.pop(min(self.voices, key=priority))
             pad = self.pads[i]
             self.seq.capture(self, i, velocity, offset)
+            variation, velocity = self.vary(i, velocity)
             pitch = offset + pad.transpose + pad.cents/100
-            self.voices[key] = (i, 0., pad.speed * 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
+            self.voices[key] = (i, 0., pad.speed * variation * 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
 
     def play_selected(self, key):
         with self.lock:
@@ -343,17 +358,41 @@ class Bank:
             if self.voices[key][0] == i:
                 del self.voices[key]
 
+    def remember_edit(self, entries):
+        self.redo_stack.clear()
+        if isinstance(self.previous, list):
+            # The spare row will be reused on the next take.
+            self.undo_stack.append([(i, data.copy() if data.base is self.spare else data, pad, level)
+                                    for i, data, pad, level in self.previous])
+        self.previous = entries
+
+    def redo(self):
+        with self.lock:
+            if self.recording or self.readonly or not self.redo_stack:
+                return False
+            entries = self.redo_stack[-1]
+            if any(self.pads[row[0]].locked for row in entries):
+                return False
+            if isinstance(self.previous, list):
+                self.undo_stack.append(self.previous)
+            self.previous = [snapshot(self, row[0]) for row in entries]
+            for entry in self.redo_stack.pop():
+                put(self, *entry)
+            self.raw = None
+            self.version += 1
+            return True
+
     def _retain_row(self, i):
         """Keep the current clip for undo and publish writable storage under lock."""
         data = self.audio[i, :self.lengths[i]]
-        self.previous = [(i, data, self.pads[i], self.levels[i])]
+        self.remember_edit([(i, data, self.pads[i], self.levels[i])])
         self.audio.rows[i], self.spare = self.spare, self.audio.rows[i]
         self.audio.publish(i)
         return data
 
     def edit(self, i, action):
         with self.lock:
-            if self.recording or self.readonly or not self.lengths[i]:
+            if self.recording or self.readonly or self.pads[i].locked or not self.lengths[i]:
                 return False
             if action not in ('delete', 'reverse', 'normalize'):
                 raise ValueError(action)
@@ -405,7 +444,7 @@ class Bank:
                 raise ValueError('Use a writable bank, finish recording and exit Key Mode')
             for offset in range(1, 17):
                 i = (after + offset) % 16
-                if not self.lengths[i]:
+                if not self.lengths[i] and not self.pads[i].locked:
                     if owner == 'resample':
                         self.available = 0
                         self.target, self.owner = i, owner
@@ -421,6 +460,9 @@ class Bank:
     def record(self, pad=0, owner='manual'):
         with self.lock:
             if self.readonly or self.recording or self.input_offline:
+                return
+            if self.pads[pad].locked:
+                self.live_notice = 'Pad locked. Unlock in Pads.'
                 return
             self.select_slot(pad)
             self.target = pad
@@ -535,12 +577,18 @@ class Bank:
             if self.recording or item is None:
                 return False
             if isinstance(item, list):
+                if any(self.pads[row[0]].locked for row in item):
+                    return False
+                self.redo_stack.append([snapshot(self, row[0]) for row in item])
                 for entry in item:
                     put(self, *entry)
-                self.previous = self.raw = None
+                self.previous = self.undo_stack.pop() if self.undo_stack else None
+                self.raw = None
                 self.version += 1
                 return True
             i, data = item
+            if self.pads[i].locked:
+                return False
             self.select_slot(i)
             self._remove_loop(i)
             self.forget_voices(i)
@@ -578,6 +626,7 @@ class Bank:
                 active = self.positions[pad] < self.lengths[pad] or self.looping[pad]
                 bounds = self.loop_bounds if self.looping[pad] and self.starts[pad] is None else self.bounds
                 self.positions[pad] = bounds(pad)[0]
+                self.variation[pad], velocity = self.vary(pad, velocity)
                 self.envelopes[pad] = Envelope(velocity, self.envelopes[pad] if active else None)
                 # A latched loop owns its envelope until explicitly stopped.
                 # A retrigger must not let note-off silence the shared voice.
@@ -598,7 +647,7 @@ class Bank:
             self.clock = self.cycle = 0
 
     def duration(self, i, size):
-        return ceil(size / self.pads[i].speed)
+        return ceil(size / (self.pads[i].speed * self.variation[i]))
 
     def period(self, size):
         return ((size + self.cycle - 1) // self.cycle) * self.cycle
@@ -616,6 +665,7 @@ class Bank:
                 return True
             self.choke(i)
             self.gates[i] = None
+            self.variation[i], velocity = self.vary(i, velocity)
             self.envelopes[i] = Envelope(velocity)
             self.looping[i] = True
             self.auditions[i] = None
@@ -909,7 +959,7 @@ class Bank:
         if skip >= len(mix):
             return
         dest = mix[skip:]
-        speed = self.pads[i].speed
+        speed = self.pads[i].speed * self.variation[i]
         period = self.period(self.duration(i, size))
         pos = (elapsed + skip) % period
         fade = min(self.edge_frames, size // 4)
@@ -981,7 +1031,7 @@ class Bank:
                 pos = size if pos == full else pos-start
                 pad = self.pads[i]
                 env = self.envelopes[i]
-                speed = pad.speed
+                speed = pad.speed * self.variation[i]
                 if speed == 1:
                     pos = int(pos)
                 # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
@@ -990,7 +1040,7 @@ class Bank:
                 if width and speed == 1 and width <= pos and pos+len(out) <= size-width:
                     width = 0
                 if (not width and speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
-                        and not pad.release and not pad.velocity and env.release_at is None
+                        and not pad.release and not pad.velocity and not pad.random_velocity and env.release_at is None
                         and env.transition is None and self.levels[i] == 100 and not pad.pan):
                     chunk = source[pos:pos+len(out)]
                     self.positions[i] = start + pos + len(out)
