@@ -388,6 +388,42 @@ def pick_paired_device(win):
     return devices[index][0] if index is not None else None
 
 
+def bluetooth_devices(win):
+    import bluetooth_audio
+    devices = bluetooth_audio.paired_devices()
+    if not devices:
+        choose(win, 'Devices', ['No paired devices'],
+               message='Pair a phone, MIDI controller or numpad first.')
+        return
+    addresses = sorted(devices, key=lambda a: devices[a].casefold())
+    labels = []
+    for address in addresses:
+        try:
+            state = bluetooth_audio.query('bluetoothctl', 'info', address)
+            connected = 'Connected: yes' in state
+            labels.append(f"{devices[address]}  {'Connected' if connected else 'Offline'}")
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            labels.append(devices[address] + '  Unknown')
+    selected = choose(win, 'Bluetooth devices', labels)
+    if selected is None:
+        return
+    address = addresses[selected]
+    action = choose(win, devices[address], ['Connect', 'Disconnect', 'Forget', 'Back'])
+    if action is None or action == 3:
+        return
+    if action == 2 and choose(win, 'Forget ' + devices[address] + '?',
+                              ['Cancel', 'Forget device']) != 1:
+        return
+    operation = ('connect', 'disconnect', 'remove')[action]
+    if operation == 'connect':
+        state = bluetooth_audio.query('bluetoothctl', 'info', address)
+        if 'Trusted: no' in state:
+            if choose(win, 'Allow reconnection?', ['Cancel', 'Trust and connect']) != 1:
+                return
+            bluetooth_audio.query('bluetoothctl', 'trust', address)
+    bluetooth_audio.query('bluetoothctl', operation, address)
+
+
 def tools_menu(win, label=None):
     if label is None:
         names = list(TOOLS)
@@ -768,6 +804,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Return to the grid. E edits pads, Y edits FX and M opens MIDI Learn.'
             elif running:
                 message = 'Close Sampi and use sampi-config for this tool.'
+            elif action == 'Bluetooth devices':
+                bluetooth_devices(win)
+                message = 'Bluetooth device action complete.'
             elif action == 'Audio setup':
                 message = setup_ui.guided(win, values, choose)
             elif action == 'Connect Bluetooth numpad':

@@ -326,6 +326,7 @@ class Controls:
         if key == chr(9) and self.mode != 'live':
             self.mode, self.monitor = '', False
             self.menu.open = True
+            self.menu.group = None
             return
         if self.mode == 'trim':
             if key in FUNCTIONS:
@@ -821,7 +822,10 @@ def draw(win, controls, rate, glitches, midi, saving):
     if not b.readonly and not b.lengths[selected] and not b.recording:
         info = 'Empty slot | R record | O input | H help'
     elif not b.readonly and b.lengths[selected] and not b.recording:
-        info = f'Slot {selected+1:02} {b.pads[selected].mode.upper()} | P play | E edit | K save bank'
+        pad = b.pads[selected]
+        name = pad.name or (b.names[selected] if b.names else 'Sample')
+        loop = ' LOOP' if b.looping[selected] else ''
+        info = f'{selected+1:02} {name} {b.lengths[selected]/rate:.2f}s {pad.mode.upper()}{loop} {pad.pitch:+}st'
     if b.recording and not b.armed:
         info = f'Recording slot {b.target+1:02} | Finish with the original record control'
     if key_status:
@@ -834,7 +838,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = (f'Resampling mix to pad {target+1:02} | R finishes' if b.owner == 'resample'
                 else f'Recording slot {target+1:02} | Finish with the original record control')
     if b.record_button.source is not None and not b.record_button.used:
-        info = 'Record armed | Play the destination pad'
+        info = 'ARMED — press a destination pad to record'
     if controls.until > time.monotonic():
         info = controls.notice
     if controls.mode == 'delete':

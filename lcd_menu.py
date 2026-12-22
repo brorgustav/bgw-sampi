@@ -37,6 +37,13 @@ class Menu:
         return self.b.control_slot
 
     def home(self):
+        button = self.bank.record_button
+        if button.source is not None and not button.used:
+            self.display = ('ARMED', 'Press a pad')
+            return
+        if self.bank.recording and self.bank.target is not None:
+            self.display = (f'REC pad {self.bank.target+1:02}', 'Finish recording')
+            return
         _, slot, label, value = grid_keys.strip_parts(self)
         name, position, count = grid_keys.strip_heading(self.bank)
         self.display = (f'{slot:02} {label}'[:16], f'{name[0]}{position}/{count} {value}'[:16])

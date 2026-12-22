@@ -14,6 +14,17 @@ ITEMS = (
     ('Step sequencer', ';'), ('Stop all sounds', chr(27)), ('Quit', 'q'))
 LABELS = dict((key, label) for label, key in ITEMS)
 
+GROUPS = {
+    'Pads': ('z', 'e', 'strip', 'mixer', chr(25), chr(16), chr(1), 'c'),
+    'Record': (chr(14), chr(18), ':', 'o'),
+    'Banks': ('g', 'k'),
+    'Sequencer': (';',),
+    'Sound': ('y', 'a'),
+    'Connections': ('devices', 'm'),
+    'System': ('settings', 'w', 'h', chr(27), 'q'),
+}
+
+
 
 def palette(theme):
     if theme == 'mono':
@@ -64,9 +75,12 @@ class Menu:
         self.row = 0
         self.favorite = ''
         self.parent = False
+        self.group = None
+        self.group_row = 0
 
     def entries(self):
-        return sorted(ITEMS, key=lambda item: item[1] != self.favorite) if self.favorite else ITEMS
+        items = tuple(item for item in ITEMS if self.group is None or item[1] in GROUPS[self.group])
+        return sorted(items, key=lambda item: item[1] != self.favorite) if self.favorite else items
 
     def draw(self, win, controls, midi):
         if self.open == 'strip':
@@ -83,6 +97,11 @@ class Menu:
             screen(win, 'Sampi / Controllers', rows, min(self.device_row, len(rows)-1),
                    'Use sampi-config to add devices and change mappings.', footer='Esc back  Up/Down scroll')
             return
+        if self.group is None:
+            rows = [name + ' >' for name in GROUPS]
+            screen(win, 'Sampi / Main menu', rows, self.group_row,
+                   'Choose a category. Audio stays live.', footer='Enter open  Tab close  Up/Down move')
+            return
         rows = []
         for name, key in self.entries():
             tag = 'Esc' if key == chr(27) else key.upper() if len(key) == 1 else ''
@@ -92,9 +111,13 @@ class Menu:
                 name = 'Record strip'
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(22) + tag)
         hint = 'F pins a favorite for this session. Audio stays live.'
+        if self.group == 'Pads' and controls.bank.clipboard:
+            source, _, pad, _ = controls.bank.clipboard
+            hint = f'Copied pad {source+1:02} {pad.name or ""} | destination {controls.selected+1:02}'
+
         if controls.navigator:
             hint = 'Keypad navigation active. Use your menu bindings. Other pads play.'
-        screen(win, 'Sampi / Main menu', rows, self.row, hint,
+        screen(win, 'Sampi / Main menu / ' + self.group, rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  Up/Down move')
 
     def press(self, c, key):
@@ -118,11 +141,25 @@ class Menu:
             elif code in NAV:
                 self.device_row = navigate(c.win, code, self.device_row, 2+len(c.device_rows))
             return
-        if code in CANCEL or key == chr(9):
+        if self.group is None:
+            if code in CANCEL or key == chr(9):
+                self.open = self.parent = False
+            elif code in NAV:
+                self.group_row = navigate(c.win, code, self.group_row, len(GROUPS))
+            elif code in ENTER:
+                self.group = tuple(GROUPS)[self.group_row]
+                self.row = 0
+            return
+        if code in CANCEL:
+            self.group = None
+            self.row = 0
+            return
+        if key == chr(9):
             self.open = self.parent = False
+            self.group = None
             return
         if code in NAV:
-            self.row = navigate(c.win, code, self.row, len(ITEMS))
+            self.row = navigate(c.win, code, self.row, len(self.entries()))
             return
         _, action = self.entries()[self.row]
         if key in ('f', 'F'):
@@ -204,7 +241,8 @@ def compact(line, c, pads, selected, dirty, width, height):
         line(2+row, col*((width-1)//grid.cols), label,
              curses.A_REVERSE if i == selected else c.colors.get(state, 0))
     info = c.notice if c.until > time.monotonic() else (
-        'Recording | release record' if b.recording else
+        'ARMED | press a pad' if b.record_button.source is not None and not b.record_button.used else
+        'RECORDING | finish with record' if b.recording else
         'Empty | R record' if not b.lengths[selected] and not b.readonly else
         'P play E edit K save bank')
     if c.mode == 'quit':

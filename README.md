@@ -355,7 +355,8 @@ advertised. Choose **Pair phone**, then select the receiver in the phone's Bluet
 Sampi starts the pairing agent, opens discovery for up to three minutes and
 closes discovery after pairing. Confirm the displayed device to trust it for
 reconnection. For an already paired phone, choose **Connect**.
-Use `sampi-config → Bluetooth → Audio receiver` for status,
+Use **sampi-config → Bluetooth → Devices** to view paired devices and connect,
+disconnect or forget them. Use `sampi-config → Bluetooth → Audio receiver` for status,
 pairing, connect, disconnect, forget and rule setup. To unpair a phone, MIDI controller or numpad, choose **Bluetooth → Forget device**, select its name and confirm.
 
 **Verify silence before relying on it.** Start phone playback with Sampi closed.
@@ -1052,7 +1053,7 @@ must move either axis (default 82%, range 50–95%). Save and restart.
 Hold a direction for at least 18 ms. Brief spikes and diagonals are ignored.
 Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshold.
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
-Tab opens the TUI main menu. Choose **Control strip** (or **Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
+Tab opens the TUI main menu. Choose **Pads → Control strip** (or **Pads → Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
 at a time. Record arms a take and switches to the Record strip. Both show
 the current item number and total. On the LCD, C means Control and R means Record. Move left
 or right to browse and up or down to adjust. The keyboard arrows and joystick
@@ -1694,8 +1695,10 @@ Copyright © 2026 bgw (@brorgustav). Sampi is available under the [MIT License](
 
 ### Performance navigation
 
-Press **Tab** from the grid to open the menu. Use arrows, Enter and Esc.
-**F** pins a favorite for this session. Choose **Settings** for launch
+Press **Tab** from the grid to open the main menu. Choose Pads, Record,
+Banks, Sequencer, Sound, Connections or System with the arrows, then press
+Enter. Escape returns to the previous menu. **F** pins a favorite within its
+category for this session. Choose **Settings** for launch
 preferences. Use standalone **sampi-config** for setup tools and pairing.
 The **Interface** section selects classic, bright or monochrome colors, a
 beginner, performance, compact or automatic grid, MIDI labels and an opening
