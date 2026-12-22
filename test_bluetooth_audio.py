@@ -47,9 +47,22 @@ class Receiver(unittest.TestCase):
                 patch.object(bt, 'paired_devices', side_effect=[{'A':'Old'}, {'A':'Old','B':'Phone'}]), \
                 patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch('builtins.input', return_value='y'):
             agent.return_value.__enter__.return_value.poll.return_value = None
-            bt.pair(None)
+            def while_registered(*args):
+                agent.return_value.__exit__.assert_not_called()
+                return 'y'
+            with patch('builtins.input', side_effect=while_registered):
+                bt.pair(None)
             self.assertEqual(cmd.call_args_list[-2:], [call('bluetoothctl','pairable','off'),
                                                        call('bluetoothctl','trust','B')])
+
+    def test_recover_paired_untrusted_phone(self):
+        with patch.object(bt, 'query', return_value='Paired: yes\nTrusted: no') as cmd, \
+                patch('builtins.input', side_effect=['n','y']), patch.object(subprocess, 'run') as run:
+            self.assertFalse(bt.connect_audio('phone'))
+            run.assert_not_called()
+            self.assertTrue(bt.connect_audio('phone'))
+            cmd.assert_called_with('bluetoothctl','trust','phone')
+            run.assert_called_once()
 
     def test_stale_loop_reused_id_and_new_source(self):
         source = vi.VirtualInput(None, 48000, 512)

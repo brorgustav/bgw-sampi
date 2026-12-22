@@ -199,33 +199,43 @@ def pair(alias):
     previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGHUP)}
     try:
         with phone_agent() as agent:
-            query('bluetoothctl', 'pairable', 'on')
-            query('bluetoothctl', 'discoverable', 'on')
-            print('Select this receiver in your phone’s Bluetooth settings. Ctrl+C cancels.', flush=True)
-            deadline = time.monotonic() + 180
-            while time.monotonic() < deadline:
-                if agent.poll() is not None:
-                    raise RuntimeError('Bluetooth pairing agent stopped.')
-                devices = paired_devices()
-                new = devices.keys() - known
-                if new:
-                    break
-                time.sleep(1)
-            else:
-                raise RuntimeError('No new device paired within three minutes.')
+            try:
+                query('bluetoothctl', 'pairable', 'on')
+                query('bluetoothctl', 'discoverable', 'on')
+                print('Select this receiver in your phone’s Bluetooth settings. Ctrl+C cancels.', flush=True)
+                deadline = time.monotonic() + 180
+                while time.monotonic() < deadline:
+                    if agent.poll() is not None:
+                        raise RuntimeError('Bluetooth pairing agent stopped.')
+                    devices = paired_devices()
+                    new = devices.keys() - known
+                    if new:
+                        break
+                    time.sleep(1)
+                else:
+                    raise RuntimeError('No new device paired within three minutes.')
+            finally:
+                try:
+                    query('bluetoothctl', 'discoverable', 'off')
+                finally:
+                    query('bluetoothctl', 'pairable', 'off')
+            for address in sorted(new):
+                if input(f'Trust {devices[address]} ({address}) for reconnection? [y/N] ').lower() == 'y':
+                    query('bluetoothctl', 'trust', address)
+                    print('Trusted', devices[address])
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
-        try:
-            query('bluetoothctl', 'discoverable', 'off')
-        finally:
-            query('bluetoothctl', 'pairable', 'off')
 
-    for address in sorted(new):
-        if input(f'Trust {devices[address]} ({address}) for reconnection? [y/N] ').lower() == 'y':
-            query('bluetoothctl', 'trust', address)
-            print('Trusted', devices[address])
 
+def connect_audio(address):
+    state = query('bluetoothctl', 'info', address)
+    if re.search(r'^\s*Paired: yes$', state, re.M) and re.search(r'^\s*Trusted: no$', state, re.M):
+        if input(f'Trust paired device {address} for audio reconnection? [y/N] ').strip().lower() != 'y':
+            return False
+        query('bluetoothctl', 'trust', address)
+    subprocess.run(['bluetoothctl', 'connect', address], check=True, timeout=30)
+    return True
 
 
 def main():
@@ -245,6 +255,8 @@ def main():
     else:
         if not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', args.device or ''):
             parser.error('Specify one Bluetooth device address from status.')
+        if args.action == 'connect':
+            return 0 if connect_audio(args.device) else 1
         if args.action == 'remove' and input(f'Forget {args.device}? Type yes to confirm ') != 'yes':
             return 1
         subprocess.run(['bluetoothctl', args.action, args.device], check=True, timeout=30)
