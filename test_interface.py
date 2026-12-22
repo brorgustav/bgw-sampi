@@ -26,6 +26,18 @@ class Interface(unittest.TestCase):
         self.assertEqual(c.menu.entries()[0][1], 'e')
         self.assertEqual(c.press(chr(10)), 'sample')
 
+    def test_strip_picker_follows_record_mode(self):
+        import grid_keys
+        for record, expected in ((False, 'pitch'), (True, 'input_gain')):
+            self.b.record_button.strip = record
+            self.c.press(chr(9))
+            self.c.menu.row = self.c.menu.entries().index(('Control strip', 'strip'))
+            self.c.press(chr(10))
+            self.c.press(curses.KEY_DOWN)
+            self.c.press(chr(10))
+            self.assertFalse(self.c.menu.open)
+            self.assertEqual(grid_keys.strip_key(self.b), expected)
+
     def test_compact(self):
         self.c.win.getmaxyx.return_value = (8, 28)
         ui.draw(self.c.win, self.c, 48000, (0, 0), None, False)

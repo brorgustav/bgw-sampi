@@ -405,8 +405,8 @@ def tools_menu(win, label=None):
         args += (address,)
     if label == 'Bluetooth audio receiver':
         actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
-        selection = choose(win, label, ['Status, routes and paired devices', 'Pair phone / set name',
-                           'Connect', 'Disconnect', 'Forget device', 'Apply capture-only rule (requires PipeWire)'])
+        selection = choose(win, 'Audio receiver', ['Status', 'Pair phone',
+                           'Connect', 'Disconnect', 'Forget device', 'Set up receiver'])
         if selection is None:
             return
         action = actions[selection]

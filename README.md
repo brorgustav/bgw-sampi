@@ -355,8 +355,8 @@ advertised. In the pairing terminal enter `default-agent`, `pairable on` and
 `discoverable on` on separate lines. Choose the receiver on your phone.
 Check `devices Paired`, trust only your phone with `trust DEVICE_ADDRESS`,
 then `quit`. The helper turns discoverability and pairing off on exit.
-Use `sampi-config → Bluetooth → Bluetooth audio receiver` for status,
-pairing, connect, disconnect, forget and rule setup. To unpair a phone, MIDI controller or numpad, choose **Bluetooth → Forget paired device**, select its name and confirm.
+Use `sampi-config → Bluetooth → Audio receiver` for status,
+pairing, connect, disconnect, forget and rule setup. To unpair a phone, MIDI controller or numpad, choose **Bluetooth → Forget device**, select its name and confirm.
 
 **Verify silence before relying on it.** Start phone playback with Sampi closed.
 Run `sampi-a2dp status` as the same user. Expect an A2DP capture source and
@@ -1052,7 +1052,9 @@ must move either axis (default 82%, range 50–95%). Save and restart.
 Hold a direction for at least 18 ms. Brief spikes and diagonals are ignored.
 Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshold.
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
-The LCD mirrors the grid's 15 settings for the highlighted slot. Move left
+Tab opens the TUI main menu. Choose **Control strip** (or **Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
+at a time. Record arms a take and switches to the Record strip. Both show
+the current item number and total. On the LCD, C means Control and R means Record. Move left
 or right to browse and up or down to adjust. The keyboard arrows and joystick
 share the same position. The stick only operates this strip, even without
 an LCD. It never sends Enter, Back or navigation keys to other menus.

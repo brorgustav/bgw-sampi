@@ -38,7 +38,8 @@ class Menu:
 
     def home(self):
         _, slot, label, value = grid_keys.strip_parts(self)
-        self.display = (f'{slot:02} {label}'[:16], f'< >  {value}'[:16])
+        name, position, count = grid_keys.strip_heading(self.bank)
+        self.display = (f'{slot:02} {label}'[:16], f'{name[0]}{position}/{count} {value}'[:16])
 
     def say(self, text):
         self.notice(text)

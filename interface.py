@@ -4,7 +4,7 @@ import time
 from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
-    ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Slot mixer', 'mixer'),
+    ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
     ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
     ('Next empty recording', chr(14)), ('Resample mix', chr(18)),
     ('Quick recording settings', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
@@ -69,6 +69,14 @@ class Menu:
         return sorted(ITEMS, key=lambda item: item[1] != self.favorite) if self.favorite else ITEMS
 
     def draw(self, win, controls, midi):
+        if self.open == 'strip':
+            import grid_keys
+            bank = controls.bank
+            keys = grid_keys.strip_items(bank)
+            name, position, _ = grid_keys.strip_heading(bank)
+            screen(win, 'Main menu / ' + name + ' strip', [grid_keys.strip_label(k) for k in keys],
+                   position-1, 'Choose a setting to adjust on the grid.', footer='Enter select  Esc back')
+            return
         if self.open == 'devices':
             rows = ['MIDI  ' + str(midi or 'Off'), controls.pad_status or 'Terminal keyboard']
             rows.extend(getattr(controls, 'device_rows', []))
@@ -80,15 +88,30 @@ class Menu:
             tag = 'Esc' if key == chr(27) else key.upper() if len(key) == 1 else ''
             if len(key) == 1 and ord(key) < 27:
                 tag = 'Ctrl+' + chr(64+ord(key))
+            if key == 'strip' and controls.bank.record_button.strip:
+                name = 'Record strip'
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(22) + tag)
         hint = 'F pins a favorite for this session. Audio stays live.'
         if controls.navigator:
             hint = 'Keypad navigation active. Use your menu bindings. Other pads play.'
-        screen(win, 'Sampi / Menu', rows, self.row, hint,
+        screen(win, 'Sampi / Main menu', rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  Up/Down move')
 
     def press(self, c, key):
         code = ord(key) if isinstance(key, str) and len(key) == 1 else key
+        if self.open == 'strip':
+            import grid_keys
+            bank = c.bank
+            if code in CANCEL:
+                self.open = True
+            elif code in ENTER:
+                self.open = self.parent = False
+            elif code in NAV:
+                _, position, count = grid_keys.strip_heading(bank)
+                index = navigate(c.win, code, position-1, count)
+                if index != position-1:
+                    grid_keys.move_strip(c, index+1-position, 0)
+            return
         if self.open == 'devices':
             if code in CANCEL:
                 self.open = True
@@ -109,7 +132,9 @@ class Menu:
         if code not in ENTER:
             return
         self.open = False
-        if action == 'devices':
+        if action == 'strip':
+            self.open = 'strip'
+        elif action == 'devices':
             self.device_row = 0
             self.open = 'devices'
         elif action == 'settings':
@@ -157,7 +182,7 @@ def monitor_button(line, c, top=0, compact=False):
 
 def draw_strip(line, controls, row, width):
     import grid_keys
-    text = grid_keys.strip_text(controls)
+    text = grid_keys.strip_text(controls, width)
     line(row, 0, text.center(width-1), curses.A_REVERSE | curses.A_BOLD)
 
 

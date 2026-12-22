@@ -308,15 +308,35 @@ def strip_parts(c):
             owner = b if key in live.SESSION else pad
             raw = b.levels[i] if key == 'level' else getattr(owner, key)
             value = live.CONTROLS[key].format(raw)
-    label = LABELS[key] if key in LABELS else live.CONTROLS[key].label
+    label = strip_label(key)
     page = b.key_octave if b.chromatic is not None else i//pad_layout.grid(b).size
     tag = ('Oct' if b.chromatic is not None else 'Pg') + str(page+1)
     return ('REC' if b.record_button.strip else tag), i+1, label, value
 
 
-def strip_text(c):
-    tag, slot, label, value = strip_parts(c)
-    return f'{tag} {slot:02} <{label}> {value}'
+def strip_items(bank):
+    return RECORD_STRIP if bank.record_button.strip else getattr(bank, 'strip', STRIP)
+
+
+def strip_label(key):
+    import live_controls as live
+    return LABELS[key] if key in LABELS else live.CONTROLS[key].label
+
+
+def strip_heading(bank):
+    if bank.record_button.strip:
+        return 'Record', bank.record_button.index + 1, len(RECORD_STRIP)
+    return 'Control', bank.strip_index + 1, len(getattr(bank, 'strip', STRIP))
+
+
+def strip_text(c, width=None):
+    _, slot, label, value = strip_parts(c)
+    name, position, count = strip_heading(c.bank)
+    short = f'{label}  {value}'
+    full = f'{name} {position}/{count}  |  Pad {slot:02}  |  < {short} >'
+    if width and len(full) >= width:
+        return f'{name[0]} {position}/{count} {short}' if len(short)+8 < width else short
+    return full
 
 
 def adjust_strip(c, direction, fine=False):
