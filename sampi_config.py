@@ -259,7 +259,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             from performance import PROFILES
             profile = values[key]
             if profile == 'auto':
-                profile = 'economy' if 'Zero' in hardware.model() else 'balanced'
+                import performance
+                profile = performance.recommended(hardware.model())
             frames, voices, fps, _, _ = PROFILES[profile]
             hint = f'{profile.title()} uses {frames} frames, {voices} voices, {fps} FPS. Custom unlocks limits.'
         if key == 'seconds':

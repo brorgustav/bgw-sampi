@@ -10,10 +10,16 @@ PROFILES = {'economy': (512, 4, 10, 10, 2), 'balanced': (256, 8, 20, 20, 5),
             'performance': (128, 16, 30, 30, 5)}
 
 
+def recommended(model):
+    if 'Zero' in model:
+        return 'economy'
+    return 'performance' if 'Raspberry Pi 5' in model else 'balanced'
+
+
 def tune(args, settings, model):
     profile = args.performance or settings['performance']
     if profile == 'auto':
-        profile = 'economy' if 'Zero' in model else 'balanced'
+        profile = recommended(model)
     if profile == 'custom':
         values = (settings['block'], settings['voices'], settings['tui_fps'],
                   settings['rgb_fps'], settings['lcd_fps'])
@@ -27,6 +33,15 @@ def tune(args, settings, model):
 
 def vitals():
     result = []
+    try:
+        ticks = [int(x) for x in Path('/proc/stat').read_text().splitlines()[0].split()[1:9]]
+        total, idle = sum(ticks), sum(ticks[3:5])
+        last, rest = getattr(vitals, 'previous', (total, idle))
+        vitals.previous = total, idle
+        if total > last:
+            result.append(f'CPU {1-(idle-rest)/(total-last):.0%}')
+    except (OSError, ValueError, IndexError):
+        pass
     try:
         fields = Path('/proc/meminfo').read_text().splitlines()
         free = next(int(s.split()[1]) for s in fields if s.startswith('MemAvailable:'))

@@ -189,12 +189,14 @@ def time_stretch(data, rate, length):
     return np.rint(result).astype(np.int16)
 
 
-def edit(bank, i, action, value):
+def edit(bank, i, action, value, expected_version=None):
     """Destructive operations retain undo history, including both ends of a move."""
     if not 0 <= i < 16:
         raise ValueError('Invalid slot')
     with bank.lock:
         version = bank.version
+        if expected_version is not None and version != expected_version:
+            raise ValueError("Bank changed. Retry the edit.")
         if bank.readonly or bank.recording:
             raise ValueError('Use a writable bank and finish recording')
         if action == 'stretch':

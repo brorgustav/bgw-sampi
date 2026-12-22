@@ -163,7 +163,8 @@ def guided(win, values, choose):
                 values.update(data)
                 return 'Last tested settings staged. Press S to save.'
             model = hardware.model()
-            recommended = 'economy' if 'Zero' in model else 'balanced'
+            import performance
+            recommended = performance.recommended(model)
             hints = [model, f'{len(calculator.devices())} keypad interfaces',
                      'I2C bus available' if Path('/dev/i2c-1').exists() else 'I2C bus unavailable']
             if choose(win, 'Detected hardware', ['Keep current profile', 'Use '+recommended],

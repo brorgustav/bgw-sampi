@@ -245,7 +245,7 @@ class VirtualInput:
                     continue
             except (RuntimeError, ValueError, OSError) as exc:
                 self.bt_status = f'Bluetooth retrying – {exc}'
-            self.bt_wake.wait(2)
+            self.bt_wake.wait(5 if self.bt_status == 'Bluetooth routed' else 2)
 
     def read(self):
         try:

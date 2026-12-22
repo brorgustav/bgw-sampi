@@ -47,20 +47,28 @@ class Delay:
 class OnePole:
     def __init__(self, hz, rate):
         p = math.exp(-2 * math.pi * min(hz/rate, .49))
-        self.decay = p ** np.arange(1, 257)
-        self.kernel = (1-p) * p ** np.arange(256)
+        # Factor the recursive filter into a scaled prefix sum. Limit the
+        # exponent range so both factors remain finite even near Nyquist.
+        size = min(2048, int(450 / -math.log(p)))
+        self.decay = p ** np.arange(1, size+1, dtype=np.float64)[:, None]
+        self.weights = (1-p) / self.decay
+        self.work = np.empty((size, 2), dtype=np.float64)
         self.state = np.zeros(2)
 
-    def low(self, signal):
-        out = np.empty_like(signal)
-        for start in range(0, len(signal), 256):
-            chunk = signal[start:start+256]
+    def apply(self, signal, high=False):
+        for start in range(0, len(signal), len(self.work)):
+            chunk = signal[start:start+len(self.work)]
             n = len(chunk)
-            for c in range(2):
-                response = np.convolve(chunk[:, c], self.kernel[:n])[:n]
-                out[start:start+n, c] = response + self.state[c] * self.decay[:n]
-            self.state[:] = out[start+n-1]
-        return out
+            work = self.work[:n]
+            np.multiply(chunk, self.weights[:n], out=work)
+            np.cumsum(work, axis=0, out=work)
+            work += self.state
+            work *= self.decay[:n]
+            self.state[:] = work[-1]
+            if high:
+                chunk -= work
+            else:
+                chunk[:] = work
 
 
 class Bus:
@@ -94,9 +102,9 @@ class Bus:
             np.rint(signal, out=signal)
             signal *= step
         if fx.highpass:
-            signal -= self.hp.low(signal)
+            self.hp.apply(signal, high=True)
         if fx.lowpass:
-            signal[:] = self.lp.low(signal)
+            self.lp.apply(signal)
         if fx.delay or fx.reverb:
             for start in range(0, len(signal), len(self.scratch)):
                 self._spatial(signal[start:start+len(self.scratch)])

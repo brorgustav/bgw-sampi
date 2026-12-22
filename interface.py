@@ -215,6 +215,11 @@ class Menu:
 
 def update(c, midi):
     b = c.bank
+    job = getattr(b, 'stretch_job', None)
+    if job is not None and job.done():
+        b.stretch_job = None
+        error = job.exception()
+        c.say(str(error) if error else 'Stretch complete. U undoes.')
     state = (c.pad_status, tuple(getattr(midi, 'ports', {}).copy()))
     if state != c.connections:
         if c.connections is not None:

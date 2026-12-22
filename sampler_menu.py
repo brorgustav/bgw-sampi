@@ -230,8 +230,10 @@ def sample_action(win, bank, i, key):
     if key == 'stretch':
         value = prompt(win, 'Duration % (50–200). Replaces audio with stretched trim', 100)
         if value is not None:
-            samples.edit(bank, i, key, int(value))
-            return 'Stretched. U on grid undoes.'
+            if getattr(bank, 'stretch_job', None) is not None:
+                return 'A stretch is pending. Return to the grid for its result.'
+            bank.stretch_job = bank.processing.submit(samples.edit, bank, i, key, int(value), bank.version)
+            return 'Stretching. Return to the grid for the result.'
     elif key == 'trim':
         trim(win, bank, i)
     elif key in ('copy', 'move'):
