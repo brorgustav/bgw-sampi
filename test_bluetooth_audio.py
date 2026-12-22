@@ -57,12 +57,19 @@ class Receiver(unittest.TestCase):
 
     def test_recover_paired_untrusted_phone(self):
         with patch.object(bt, 'query', return_value='Paired: yes\nTrusted: no') as cmd, \
-                patch('builtins.input', side_effect=['n','y']), patch.object(subprocess, 'run') as run:
+                patch('builtins.input', side_effect=['n','y']), patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:
             self.assertFalse(bt.connect_audio('phone'))
             run.assert_not_called()
             self.assertTrue(bt.connect_audio('phone'))
             cmd.assert_called_with('bluetoothctl','trust','phone')
             run.assert_called_once()
+
+    def test_missing_audio_key(self):
+        failed = subprocess.CompletedProcess([], 1, '', 'br-connection-key-missing')
+        with patch.object(subprocess, 'run', return_value=failed) as command:
+            with self.assertRaisesRegex(RuntimeError, 'Forget the Pi'):
+                bt.request_audio_profile('phone')
+            self.assertIn('0000110a-0000-1000-8000-00805f9b34fb', command.call_args.args[0])
 
     def test_stale_loop_reused_id_and_new_source(self):
         source = vi.VirtualInput(None, 48000, 512)

@@ -228,13 +228,27 @@ def pair(alias):
             signal.signal(sig, handler)
 
 
+def request_audio_profile(address):
+    # A BLE connection can exist even when the Classic audio bond has failed.
+    result = subprocess.run(
+        ['bluetoothctl', '--timeout', '20', 'connect', address,
+         '0000110a-0000-1000-8000-00805f9b34fb'],
+        capture_output=True, text=True, timeout=25)
+    output = result.stdout + result.stderr
+    if 'br-connection-key-missing' in output:
+        raise RuntimeError('Audio pairing key missing. Forget the Pi on the phone or tablet, '
+                           'forget this device in Bluetooth > Devices, then use Pair phone.')
+    if result.returncode or 'Failed to connect' in output:
+        raise RuntimeError(output.strip() or 'Audio connection failed.')
+
+
 def connect_audio(address):
     state = query('bluetoothctl', 'info', address)
     if re.search(r'^\s*Paired: yes$', state, re.M) and re.search(r'^\s*Trusted: no$', state, re.M):
         if input(f'Trust paired device {address} for audio reconnection? [y/N] ').strip().lower() != 'y':
             return False
         query('bluetoothctl', 'trust', address)
-    subprocess.run(['bluetoothctl', 'connect', address], check=True, timeout=30)
+    request_audio_profile(address)
     return True
 
 
