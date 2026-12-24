@@ -81,27 +81,33 @@ class Routing(unittest.TestCase):
         self.assertEqual(self.ui.overview[3], '@'*78)
 
     def test_idle_and_record_only_monitor(self):
-        for mode in ('Mic', 'Bluetooth'):
-            with self.subTest(mode=mode):
-                self.r.switch(mode)
-                self.r.set_monitor(0)
-                def listen(expected):
-                    self.r.feed(int(mode == 'Bluetooth'), np.full(4, 4000, np.int16), 1)
-                    out = np.full(8, 10, np.int16)
-                    self.r.render(out, 2)
-                    self.assertEqual(out.tolist(), [10+expected]*8)
-                listen(0)
-                self.ui.press("'")
-                listen(1000)
-                self.ui.press("'")
-                listen(0)
-                self.ui.press('o')
-                self.ui.press('t')
-                listen(0)
-                self.ui.press('r')
-                listen(1000)
-                self.ui.press('r')
-                listen(0)
-                self.ui.press('m')
-                self.ui.press('o')
-                self.assertEqual(self.b.audio[0,0], 4000)
+        self.check_monitor('Mic')
+
+    def test_bluetooth_record_only_monitor(self):
+        self.check_monitor('Bluetooth')
+
+    def check_monitor(self, mode):
+        self.r.switch(mode)
+        self.r.set_monitor(0)
+        def listen(expected):
+            self.r.feed(int(mode == 'Bluetooth'), np.full(4, 4000, np.int16), 1)
+            out = np.full(8, 10, np.int16)
+            self.r.render(out, 2)
+            self.assertEqual(out.tolist(), [10+expected]*8)
+        listen(0)
+        self.ui.press("'")
+        listen(1000)
+        self.ui.press("'")
+        listen(0)
+        self.ui.press('o')
+        self.ui.press('t')
+        listen(0)
+        self.ui.press('r')
+        listen(0)
+        self.ui.press('1')
+        listen(1000)
+        self.ui.press('r')
+        listen(0)
+        self.ui.press('m')
+        self.ui.press('o')
+        self.assertEqual(self.b.audio[0,0], 4000)

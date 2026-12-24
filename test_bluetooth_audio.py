@@ -55,6 +55,35 @@ class Receiver(unittest.TestCase):
             self.assertEqual(cmd.call_args_list[-2:], [call('bluetoothctl','pairable','off'),
                                                        call('bluetoothctl','trust','B')])
 
+    def test_tui_pairing(self):
+        import input_view
+        from types import SimpleNamespace
+        for key in ('y', 'n', 27):
+            controls = SimpleNamespace(bank=SimpleNamespace(inputs=None))
+            with patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch.object(
+                    bt, 'phone_agent') as agent, patch.object(
+                    bt, 'paired_devices', side_effect=[{}, {'A': 'Phone'}]):
+                agent.return_value.__enter__.return_value.poll.return_value = None
+                input_view.press(controls, 'B')
+                session = controls.pair_session
+                try:
+                    for _ in range(100):
+                        if session.screen[0] == 'Trust for reconnect?':
+                            break
+                        bt.time.sleep(.01)
+                    self.assertEqual(session.screen[1], 'Phone')
+                    cmd.assert_called_with('bluetoothctl', 'pairable', 'off')
+                    input_view.press(controls, key)
+                    session.join(1)
+                    self.assertFalse(session.is_alive())
+                    self.assertEqual(call('bluetoothctl', 'trust', 'A') in cmd.call_args_list,
+                                     key == 'y')
+                    input_view.press(controls, 27)
+                    self.assertIsNone(controls.pair_session)
+                finally:
+                    session.stop()
+                    session.join()
+
     def test_recover_paired_untrusted_phone(self):
         with patch.object(bt, 'query', return_value='Paired: yes\nTrusted: no') as cmd, \
                 patch('builtins.input', side_effect=['n','y']), patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:

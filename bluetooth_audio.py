@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
 
 UUID = '0000110b-0000-1000-8000-00805f9b34fb'
 SERVICES = ('pipewire.socket', 'pipewire-pulse.socket', 'wireplumber.service')
@@ -186,46 +187,101 @@ def paired_devices():
 def pair(alias):
     if not sys.stdin.isatty():
         raise RuntimeError('Pairing requires an interactive terminal.')
+    def stop(*args):
+        raise KeyboardInterrupt
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        _pair(alias)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def _pair(alias, ui=None):
     query('bluetoothctl', 'power', 'on')
-    if UUID not in query('bluetoothctl', 'show').lower():
+    info = query('bluetoothctl', 'show')
+    if UUID not in info.lower():
         raise RuntimeError('Audio Sink is missing. Run sampi-a2dp status first.')
     if alias:
         if not alias.isprintable() or alias.startswith('-'):
             raise ValueError('Choose a printable receiver name.')
         query('bluetoothctl', 'system-alias', alias)
     known = set(paired_devices())
-    def stop(*args):
-        raise KeyboardInterrupt
-    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGHUP)}
-    try:
-        with phone_agent() as agent:
-            try:
-                query('bluetoothctl', 'pairable', 'on')
-                query('bluetoothctl', 'discoverable', 'on')
+    if ui and ui.cancel.is_set():
+        return
+    with phone_agent() as agent:
+        try:
+            if ui and ui.cancel.is_set():
+                return
+            query('bluetoothctl', 'pairable', 'on')
+            query('bluetoothctl', 'discoverable', 'on')
+            if ui:
+                match = re.search(r'Alias: (.+)', info)
+                ui.screen = ('Select on phone', match[1] if match else 'This Pi')
+            else:
                 print('Select this receiver in your phone’s Bluetooth settings. Ctrl+C cancels.', flush=True)
-                deadline = time.monotonic() + 180
-                while time.monotonic() < deadline:
-                    if agent.poll() is not None:
-                        raise RuntimeError('Bluetooth pairing agent stopped.')
-                    devices = paired_devices()
-                    new = devices.keys() - known
-                    if new:
-                        break
-                    time.sleep(1)
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                if agent.poll() is not None:
+                    raise RuntimeError('Bluetooth pairing agent stopped.')
+                devices = paired_devices()
+                new = devices.keys() - known
+                if new:
+                    break
+                if ui:
+                    if ui.cancel.wait(1):
+                        return
                 else:
-                    raise RuntimeError('No new device paired within three minutes.')
+                    time.sleep(1)
+            else:
+                raise RuntimeError('No new device paired within three minutes.')
+        finally:
+            try:
+                query('bluetoothctl', 'discoverable', 'off')
             finally:
-                try:
-                    query('bluetoothctl', 'discoverable', 'off')
-                finally:
-                    query('bluetoothctl', 'pairable', 'off')
-            for address in sorted(new):
-                if input(f'Trust {devices[address]} ({address}) for reconnection? [y/N] ').lower() == 'y':
-                    query('bluetoothctl', 'trust', address)
-                    print('Trusted', devices[address])
-    finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
+                query('bluetoothctl', 'pairable', 'off')
+        for address in sorted(new):
+            name = devices[address]
+            if ui:
+                if ui.cancel.is_set():
+                    return
+                ui.screen = ('Trust for reconnect?', name, address, 'Y trust   N skip')
+                if not ui.answer.wait(60) or ui.cancel.is_set():
+                    return
+                trust = ui.trust
+                ui.screen = ('Finishing...',)
+                ui.answer.clear()
+            else:
+                trust = input(f'Trust {name} ({address}) for reconnection? [y/N] ').lower() == 'y'
+            if trust:
+                query('bluetoothctl', 'trust', address)
+                if not ui:
+                    print('Trusted', name)
+        if ui:
+            ui.screen = ('Paired', 'Select Bluetooth input to record')
+
+
+class PairSession(threading.Thread):
+    """Run BlueZ off the UI thread. Only the UI reads terminal keys."""
+    def __init__(self):
+        super().__init__(daemon=False)
+        self.cancel = threading.Event()
+        self.answer = threading.Event()
+        self.screen = ('Starting receiver...',)
+
+    def stop(self):
+        self.cancel.set()
+        self.answer.set()
+
+    def run(self):
+        try:
+            _pair(None, self)
+            if self.cancel.is_set():
+                self.screen = ('Pairing closed',)
+            elif self.screen[0] == 'Trust for reconnect?':
+                self.screen = ('Trust prompt expired',)
+        except Exception as exc:
+            self.screen = ('Pairing error', str(exc))
 
 
 def request_audio_profile(address):

@@ -838,5 +838,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     try:
         return curses.wrapper(session)
     finally:
+        pairing = getattr(controls, 'pair_session', None)
+        if pairing:
+            pairing.stop()
+            pairing.join()
         if local:
             local.close()

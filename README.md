@@ -360,6 +360,13 @@ disconnect or forget them. Use `sampi-config → Bluetooth → Audio receiver` f
 pairing, connect, disconnect, forget and rule setup. To unpair a phone, MIDI controller or numpad, choose **Bluetooth → Forget device**, select its name and confirm.
 
 **Verify silence before relying on it.** Start phone playback with Sampi closed.
+**Pair inside Sampi** — Press **O** for Inputs, then **B**. Select the displayed
+receiver on your phone within three minutes. Check the device name and address
+before pressing **Y** to trust it for reconnection or **N** to skip trust.
+Esc cancels discovery without removing an existing pairing. Press Esc after
+completion to return to Inputs. Select Bluetooth and press Enter to record
+from it. Pairing alone leaves the current input and monitoring unchanged.
+
 Run `sampi-a2dp status` as the same user. Expect an A2DP capture source and
 no Bluetooth playback warning. Stop playback if you hear it through speakers.
 The [WirePlumber Bluetooth rule](https://pipewire.pages.freedesktop.org/wireplumber/daemon/configuration/bluetooth.html)
