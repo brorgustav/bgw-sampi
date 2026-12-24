@@ -35,7 +35,7 @@ def tool(name):
 MENU = {
     'Audio': (
         Page('Input', ('input_mode','input','in_channels','gain','monitor_default','monitor_level','monitoring')),
-        Page('Output', ('output','audio','volume','out_channels')),
+        Page('Output', ('output','audio','volume','out_channels','alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
         Page('Engine', ('rate','performance','block')),
         tool('Audio setup'), tool('List audio and MIDI devices'),
         tool('Measure latency (plays a short pulse)'), tool('Optimize buffer (saves best result)')),

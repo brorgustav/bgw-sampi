@@ -45,7 +45,11 @@ SECTIONS = {
         'mixed_input': Field('Mix microphone and apps', False),
         'virtual_input': Field('Record app audio', False),
         'output': Field('Speakers / DAC', ''),
-        'volume': number('Master volume %', 100, 0, 100),
+        'volume': number('Sampi master volume %', 100, 0, 100),
+        'alsa_start': Field('Apply ALSA volume at startup', False),
+        'alsa_volume': number('Hardware volume %', 80, 0, 100),
+        'alsa_remember': Field('Remember last hardware volume', False),
+        'alsa_mixer': Field('Mixer name (blank = auto)', ''),
         'rate': number('Sample rate Hz', 48000, 8000, 192000),
         'block': number('Buffer frames', 256, 16, 8192),
         'in_channels': Field('Input channels', 1, (1, 2)),
@@ -299,13 +303,14 @@ def apply(args):
     v = defaults() if skip else load()
     if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
         saved = load()
-        for key in ('joystick', 'joystick_threshold', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+        for key in ('alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'lcd', 'button_matrix', 'lcd_hold_ms'):
             v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:
         saved = load()
         v.update({k: saved[k] for k in resume})
     validate(v)
+    args.alsa_settings = {key: value for key, value in v.items() if key.startswith("alsa_")}
     import performance, hardware
     v['block'] = int(settings.read('block', '256'))
     args.effective_profile = args.performance or v['performance']

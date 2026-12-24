@@ -425,6 +425,8 @@ def main():
             audio.input_changed = sampler.input_changed
         output = audio.start('output', sd.RawOutputStream, device=args.output,
             channels=args.out_channels, callback=render, **options)
+        import hardware_volume
+        hardware_volume.start(stack, sd, output, args.alsa_settings)
         mic = virtual = None
 
         def open_mic():
