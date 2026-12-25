@@ -270,7 +270,59 @@ class Panel(lcd_menu.Menu):
         except ERRORS + (ImportError,) as exc:
             self.notice(exc)
 
-    def wave_press(self,key):
+    def menu_knob(self, raw):
+        """Follow the visible panel. Never synthesize a confirm press."""
+        self.touch()
+        if self.pairing or self.confirm or self.monitor.reconnecting:
+            return
+        self.until = 0
+        try:
+            if self.tool:
+                self.tool.knob(raw)
+            elif self.editor is not None:
+                if self.editor_items[self.wave_index] in ('Start','End','Loop start','Loop end','Zoom','Fine','Snap'):
+                    self.wave_press(None, raw)
+            elif not self.inside:
+                self.group = raw*len(self.groups)//128
+            elif not self.edit:
+                self.row = raw*len(self.groups[self.category])//128
+            else:
+                self.edit_knob(self.key, raw)
+        except ERRORS as exc:
+            self.notice(exc)
+
+    def edit_knob(self, key, raw):
+        from midi_settings import CC_PRESS_MIN
+        import performance_cc
+        b = self.b
+        if key == 'input':
+            modes = b.inputs.modes
+            self.input_choice = modes[raw*len(modes)//128]
+        elif key == 'monitor':
+            with b.lock:
+                performance_cc.apply(b, 'monitor_mode', None, raw)
+        elif key == 'page':
+            self.base = self.page = self.pages[raw*len(self.pages)//128]
+            self.temporary = None
+        elif key == 'screen_light':
+            self.options[key] = 5 + round(raw*95/127)
+        elif key in ('keys','sync','sequence','click','overdub','page_lock','auto_screen','cc_mode'):
+            self.adjust(key, 1 if raw >= CC_PRESS_MIN else -1)
+        elif key in lcd_menu.GROUPS['Effects']:
+            low,high,_ = lcd_menu.LIMITS.get(key,(0,100,1))
+            value = low + round(raw*(high-low)/127)
+            if value != getattr(b.bus.fx,key):
+                b.set_effects(replace(b.bus.fx, **{key:value}))
+        elif key == 'gate_ms':
+            b.gate_ms = round(raw*60000/127)
+        elif key == 'rgb_mode':
+            from rgb_matrix import MODES
+            with b.lock:
+                lcd_menu.live.apply(b, key, raw*len(MODES)//128)
+        elif key in lcd_menu.live.CONTROLS or key in ('pitch','fine','mode','loop','volume'):
+            grid_keys.set_strip_value(self, raw, 'master' if key == 'volume' else key)
+
+    def wave_press(self,key,raw=None):
         b,i = self.b,self.editor
         if key == 'A':
             self.editor = None
@@ -285,6 +337,16 @@ class Panel(lcd_menu.Menu):
                 return
             d = 1 if key == 'X' else -1
             n = b.lengths[i]
+            if raw is not None and op in ('Zoom','Fine','Snap'):
+                if op == 'Zoom':
+                    self.zoom = 1 << (raw*11//128)
+                else:
+                    from midi_settings import CC_PRESS_MIN
+                    if op == 'Fine':
+                        self.fine = raw >= CC_PRESS_MIN
+                    else:
+                        self.trim_snap = raw >= CC_PRESS_MIN
+                return
             if op == 'Done':
                 self.editor = None
             elif op == 'Zoom':
@@ -308,7 +370,13 @@ class Panel(lcd_menu.Menu):
                 low,high = (a+1,n) if edge else (0,z-1)
                 old = (a,z)[edge]
                 step = 1 if self.fine else max(1,n//(100*self.zoom))
-                x = min(high,max(low,old+d*step))
+                if raw is not None:
+                    x = low + round(raw*(high-low)/127)
+                    if x == old:
+                        return
+                    d = 1 if x > old else -1
+                else:
+                    x = min(high,max(low,old+d*step))
                 if self.trim_snap and not self.fine and low < x < high:
                     from clip_editor import snap
                     x = snap(b.audio.clips[i][:n], x, old+1 if d>0 else low, old-1 if d<0 else high)

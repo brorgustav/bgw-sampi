@@ -354,13 +354,13 @@ def strip_text(c, width=None):
     return full
 
 
-def set_strip_value(c, raw):
+def set_strip_value(c, raw, key=None):
     """Absolute MIDI knob for the displayed item. Called on the control thread."""
     import live_controls as live
     import performance_cc
     from midi_settings import CC_PRESS_MIN
     b = c.bank
-    key = strip_key(b)
+    key = key or strip_key(b)
     if key == 'input_source':
         router = getattr(b, 'inputs', None)
         if not router or not router.modes:

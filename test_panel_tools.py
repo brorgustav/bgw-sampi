@@ -147,3 +147,22 @@ class TestPanelTools(unittest.TestCase):
                 t.job.result(timeout=2)
             query.assert_called_once_with('bluetoothctl','remove',addr)
             self.assertFalse(path.exists())
+
+    def test_browser_knob_only_highlights(self):
+        path = Path(self.b.sample_dir)
+        for name in ('a.wav','b.wav'):
+            (path/name).touch()
+        tool = self.open('library')
+        tool.knob(127)
+        self.assertEqual(tool.index,2)
+        self.keys('B')
+        self.assertEqual(tool.path.name,'b.wav')
+        tool.knob(127)
+        self.keys('B')
+        self.assertEqual(tool.kind,'confirm')
+        with patch.object(tools.samples,'edit') as edit:
+            tool.knob(127)
+            self.assertEqual(tool.index,1)
+            edit.assert_not_called()
+            self.keys('A')
+            edit.assert_not_called()

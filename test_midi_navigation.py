@@ -172,3 +172,74 @@ class Navigation(unittest.TestCase):
             self.send(69, value)
             self.poll(0)
             self.assertEqual(b.looping[0], value >= 2)
+
+    def knob(self, raw):
+        self.send(69,raw)
+        self.poll(0)
+        self.panel.poll()
+
+    def test_knob_browse_and_edit(self):
+        p = self.panel
+        self.tap(68)
+        self.knob(127)
+        self.assertEqual(p.category,'System')
+        self.knob(0)
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(p.key,'keys')
+        rows = p.groups['Samples']
+        self.knob((rows.index('pitch')*128+len(rows)-1)//len(rows))
+        self.assertEqual(p.key,'pitch')
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(self.bank.pads[0].pitch,24)
+        self.tap(98)
+        self.knob(0)
+        self.assertEqual(p.key,'slot')
+        self.assertEqual(self.bank.pads[0].pitch,24)
+
+    def test_knob_steps_and_tools(self):
+        p = self.panel
+        self.tap(68)
+        self.knob(40)
+        self.tap(99)
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(p.tool.index,15)
+        self.assertFalse(any(self.bank.seq.bars[0]))
+        self.tap(99)
+        self.assertIn(0,self.bank.seq.bars[0][15])
+        self.knob(64)
+        self.assertEqual(p.tool.index,8)
+        self.tap(98)
+        self.tap(98)
+        self.knob(105)
+        self.tap(99)
+        self.tap(99)
+        self.knob(0)
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(self.bank.pad_layout,'4x4')
+
+    def test_knob_wave_and_confirmation(self):
+        p,b = self.panel,self.bank
+        p.action('Wave editor')
+        p.trim_snap = False
+        self.knob(0)
+        self.assertEqual(b.bounds(0)[0],0)
+        p.wave_index = p.editor_items.index('Loop end')
+        self.knob(127)
+        self.assertEqual(b.loop_bounds(0)[1],b.lengths[0])
+        p.wave_index = p.editor_items.index('Clear loop')
+        before = b.version
+        self.knob(0)
+        self.assertEqual(b.version,before)
+        self.tap(98)
+        p.action('Copy')
+        b.select_slot(6)
+        p.action('Paste')
+        self.knob(127)
+        self.assertTrue(p.confirm)
+        self.assertFalse(b.lengths[6])
+        self.tap(98)
+        self.assertFalse(b.lengths[6])

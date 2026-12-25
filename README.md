@@ -1358,7 +1358,16 @@ Assign an absolute 0–127 knob to **CC69**. Tap CC98 or CC99 to select a
 setting, then turn the knob to set its value. It follows the active pad and
 the recording strip. Pitch and pan centre at 64. Switches use 0–1 for off
 and 2–127 for on, even in toggle mode. Input source selects Mic, Apps,
-Bluetooth or Mix in four equal ranges. The knob pauses in the panel menu.
+Bluetooth or Mix in four equal ranges.
+
+In the standalone menu, turn CC69 to highlight a category, setting or file.
+Tap CC99 to open it, then turn CC69 to edit the value. Tap CC98 to go back.
+The knob never presses Confirm. In Edit steps, CC69 selects steps 1–16
+(eight MIDI values per step). Tap CC99 to toggle the highlighted hit.
+Use the arrows to reach the pad, pattern and transport rows. In Wave editor,
+CC69 moves the active marker across its valid range or changes Zoom, Fine
+or Snap. Use the up/down buttons for fine marker nudges or editor actions.
+
 To reassign, use **MIDI & Controllers → MIDI assignments → Strip knob CC**
 or MIDI Learn. If CC69 was already assigned, check that screen for the
 automatically allocated number.

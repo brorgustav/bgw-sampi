@@ -71,8 +71,10 @@ class MidiRouting:
         for move in moves:
             if isinstance(move, StripValue):
                 # Respect arrow/knob order even when both arrived in one tick.
-                if (not getattr(menu, 'modal', menu.open) and move.slot == self.control_slot
-                        and move.recording_strip == self.record_button.strip):
+                if getattr(menu, 'modal', False):
+                    menu.menu_knob(move.raw)
+                elif (not menu.open and move.slot == self.control_slot
+                      and move.recording_strip == self.record_button.strip):
                     import grid_keys
                     grid_keys.set_strip_value(menu, move.raw)
             elif isinstance(move, tuple):

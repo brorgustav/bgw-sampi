@@ -182,6 +182,31 @@ class Tools:
         self.question,self.execute = question,fn
         self.push('confirm')
 
+    def knob(self, raw):
+        """Move the highlight without executing the highlighted action."""
+        if self.job:
+            return
+        if self.field is None:
+            count = 16 if self.kind == 'steps' else len(self.screen()[1])
+            self.index = min(count-1, raw*count//128)
+            return
+        if self.kind == 'steps':
+            current, count = (self.slot,16) if self.field == 16 else (self.b.seq.edit,4)
+        elif self.kind == 'slices':
+            current, count = ((self.count-2,14), (self.first,17-self.count),
+                              (self.part,self.count))[self.field]
+        elif self.field == 2:
+            colors = (None,*rgb_matrix.COLORS.values())
+            current = colors.index(self.b.pad_colors.get(f'pad_{self.slot+1}'))
+            count = len(colors)
+        else:
+            choices = tuple(pad_layout.LAYOUTS if self.field == 0 else pad_layout.ORIGINS)
+            current = choices.index(self.b.pad_layout if self.field == 0 else self.b.pad_origin)
+            count = len(choices)
+        delta = raw*count//128-current
+        if delta:
+            self.adjust(delta)
+
     def adjust(self,d):
         b,i = self.b,self.slot
         if self.kind=='steps':
