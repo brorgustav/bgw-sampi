@@ -49,5 +49,15 @@ else
 fi
 if [[ $push == yes ]]; then
     git log --oneline origin/development..development
-    git push origin development
+    # Keep Git's diagnostics visible and retry only a local mmap failure.
+    log=$(mktemp "${TMPDIR:-/tmp}/sampi-push.XXXXXXXX")
+    trap 'rm -f "$log"' EXIT
+    set -o pipefail
+    if ! git push origin development 2>&1 | tee "$log"; then
+        codes=("${PIPESTATUS[@]}")
+        if (( codes[0] == 0 )); then exit "${codes[1]}"; fi
+        if ! grep -Fq 'fatal: mmap failed:' "$log"; then exit "${codes[0]}"; fi
+        echo 'Git mmap failed. Retrying once without delta search or thin packs...' >&2
+        git -c pack.window=0 push --no-thin origin development
+    fi
 fi
