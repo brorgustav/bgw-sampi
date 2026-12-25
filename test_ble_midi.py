@@ -86,3 +86,31 @@ class BluetoothInputs(unittest.TestCase):
         self.assertIn('Note 48', str(self.inputs))
         self.poll()
         self.assertFalse(self.inputs.ports)
+
+    def test_scan_race_keeps_working_inputs_and_recovers(self):
+        self.poll('Keys')
+        usb = self.inputs.ports['MIDI']
+        self.m.get_input_names.side_effect = [
+            ValueError('MidiOutAlsa::getPortName'), ['Keys', 'nanoKEY']]
+        self.inputs.poll()
+        self.assertIn('retrying', self.inputs.status)
+        usb.close.assert_not_called()
+        usb.callback(self.note)
+        self.assertEqual(self.inputs.last_note, 48)
+        self.inputs.poll()
+        self.assertIs(self.inputs.ports['MIDI'], usb)
+        self.assertIn('BLE', self.inputs.ports)
+
+    def test_invalid_port_on_open_and_close(self):
+        create = self.m.open_input.side_effect
+        self.m.open_input.side_effect = ValueError('Invalid port')
+        self.poll('Keys')
+        self.assertFalse(self.inputs.connections)
+        self.m.open_input.side_effect = create
+        self.poll('Keys')
+        port = self.inputs.ports['MIDI']
+        port.callback(self.pedal)
+        port.close.side_effect = ValueError('Invalid port')
+        self.poll('New keys')
+        self.assertFalse(self.b.pedal)
+        self.assertEqual(self.inputs.ports['MIDI'].name, 'New keys')

@@ -50,13 +50,19 @@ class Inputs:
         port = self.ports.pop(source)
         try:
             port.close()
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, ValueError):
             pass  # The kernel may have already removed the controller.
         finally:
             self.bank.disconnect(source)
 
     def poll(self):
-        names = [n for n in self.mido.get_input_names() if not n.startswith('Midi Through')]
+        try:
+            names = [n for n in self.mido.get_input_names() if not n.startswith('Midi Through')]
+        except (OSError, RuntimeError, ValueError):
+            # RtMidi InvalidPortError is a ValueError. Mido also enumerates
+            # outputs here, so one disappearing port need not affect our inputs.
+            self.status = 'MIDI scan failed, retrying'
+            return
         matches = [n for n in names if self.ble and self.ble in n.casefold()]
         desired = {}
         if self.ble:
@@ -98,7 +104,7 @@ class Inputs:
 
                     try:
                         self.ports[source] = self.mido.open_input(name, callback=receive)
-                    except (OSError, RuntimeError):
+                    except (OSError, RuntimeError, ValueError):
                         self.connections.pop(source, None)
                         state = 'retrying'
                 if source in self.ports:

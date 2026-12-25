@@ -7,6 +7,16 @@ import sys
 import time
 
 
+PORT_ERRORS = (OSError, RuntimeError, ValueError)
+
+
+def close_port(port):
+    try:
+        port.close()
+    except PORT_ERRORS as exc:
+        print(f'MIDI close failed: {exc}', file=sys.stderr, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--list', action='store_true', help='list available MIDI inputs and exit')
@@ -16,7 +26,11 @@ def main():
     import mido
 
     if args.list:
-        for name in mido.get_input_names() or ['No MIDI inputs available.']:
+        try:
+            names = mido.get_input_names()
+        except PORT_ERRORS as exc:
+            parser.exit(1, f'MIDI scan failed: {exc}. Try again.\n')
+        for name in names or ['No MIDI inputs available.']:
             print(name)
         return
     try:
@@ -48,12 +62,12 @@ def monitor(mido, fragment, clock):
                 next_scan = now + 2
                 try:
                     names = mido.get_input_names()
-                except (RuntimeError, OSError) as exc:
+                except PORT_ERRORS as exc:
                     print(f'MIDI scan failed: {exc}. Retrying.', file=sys.stderr, flush=True)
                 else:
                     for name in list(ports):
                         if name not in names:
-                            ports.pop(name).close()
+                            close_port(ports.pop(name))
                             print(f'Disconnected: {name}', flush=True)
                     for name in names:
                         matches = fragment.casefold() in name.casefold() if fragment else not name.startswith('Midi Through')
@@ -61,7 +75,7 @@ def monitor(mido, fragment, clock):
                             continue
                         try:
                             ports[name] = mido.open_input(name, callback=lambda msg, src=name: receive(src, msg))
-                        except (OSError, RuntimeError) as exc:
+                        except PORT_ERRORS as exc:
                             print(f'Could not open {name}: {exc}. Retrying.', file=sys.stderr, flush=True)
                         else:
                             print(f'Listening on {name}', flush=True)
@@ -83,7 +97,7 @@ def monitor(mido, fragment, clock):
             received += 1
     finally:
         for port in ports.values():
-            port.close()
+            close_port(port)
 
 
 if __name__ == '__main__':
