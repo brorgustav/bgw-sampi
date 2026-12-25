@@ -871,16 +871,17 @@ The record pedal cannot turn notes into recording commands in Key Mode.
 Dedicated record controls still record into the selected slot. Disconnecting
 one controller releases its pitched voices while other controllers keep playing.
 
-**MIDI CC buttons** default to **toggle**. A press (64–127) flips the switch
-once. Release (0–63) prepares the next press. For example, sending 127 then
+**MIDI CC buttons** default to **toggle**. A press (2–127) flips the switch
+once. Release (0–1) prepares the next press. For example, sending 127 then
 0 twice turns mute on and back off. This applies to Key Mode, sync, normalize,
-velocity, mute and solo, including remapped CCs. The record pedal stays
+velocity, mute, solo, sequencer play and overdub, loop latch and metronome,
+including remapped CCs. The record pedal stays
 hold-to-record and knobs keep their continuous ranges.
 
 For a controller that already alternates on and off values, choose
 **MIDI & Controllers → MIDI input → CC buttons → value** in
 `sampi-config`, save and relaunch. Or run `sampi --cc-mode value` once.
-In this mode 64–127 means on and 0–63 means off.
+In this mode 2–127 means on and 0–1 means off.
 
 Entering Key Mode stops the locked slot's loop. Loop pads play as one-shots
 while locked. Gate pads still follow note releases. Other slots keep looping.

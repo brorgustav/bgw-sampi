@@ -2,7 +2,7 @@
 import time
 import live_controls as live
 import performance_cc
-from midi_settings import ARROWS, DEFAULTS
+from midi_settings import ARROWS, CC_PRESS_MIN, DEFAULTS
 
 KEYS = '1234qwerasdfzxcv'
 
@@ -36,8 +36,8 @@ class MidiRouting:
 
     def _cc_switch(self, button, value, current):
         if self.cc_mode == 'value':
-            return value >= 64
-        if value < 64 or button in self.held_cc:
+            return value >= CC_PRESS_MIN
+        if value < CC_PRESS_MIN or button in self.held_cc:
             return None
         self.held_cc.add(button)
         return not current
@@ -75,7 +75,7 @@ class MidiRouting:
                 arrow = next((key for key in ARROWS if mapping[key] == msg.control), None)
                 if msg.control == mapping.get('panel_menu'):
                     arrow = 'panel_menu'
-                if msg.value < (2 if arrow else 64):
+                if msg.value < CC_PRESS_MIN:
                     self.held_cc.discard(button)
             if self.midi_editor is not None:
                 self.midi_editor.receive(msg)
@@ -90,7 +90,7 @@ class MidiRouting:
                 if enabled is not None:
                     self.set_sync(enabled)
             elif msg.type == 'control_change' and msg.control == mapping['pedal']:
-                if msg.value >= 64:
+                if msg.value >= CC_PRESS_MIN:
                     self.pedals.add(source)
                     self.live_notice = self.record_button.press(self, button)
                 else:
@@ -112,7 +112,7 @@ class MidiRouting:
                     self.live_notice = self.key_mode(enabled)
             elif msg.type == 'control_change':
                 if arrow:
-                    if msg.value > 1 and button not in self.held_cc:
+                    if msg.value >= CC_PRESS_MIN and button not in self.held_cc:
                         self.held_cc.add(button)
                         self.strip_moves.append(ARROWS.get(arrow,(0,0)))
                     return

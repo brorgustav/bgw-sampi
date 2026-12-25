@@ -29,9 +29,9 @@ class LiveControls(unittest.TestCase):
         self.assertEqual(self.b.trim_db, -41)
         self.cc(79, 0, 'BLE')
         self.assertEqual(self.b.threshold, 0)
-        self.cc(95, 63)
+        self.cc(95, 1)
         self.assertFalse(self.b.normalize)
-        self.cc(95, 64)
+        self.cc(95, 2)
         self.assertTrue(self.b.normalize)
         win = MagicMock()
         win.getmaxyx.return_value = (16, 60)
@@ -54,6 +54,7 @@ class LiveControls(unittest.TestCase):
     def test_trigger_while_armed_and_trim_during_take(self):
         self.cc(78, 127)
         self.ui.press('r')
+        self.b.trigger(0)
         self.assertTrue(self.b.armed)
         self.b.capture(np.full(4, 500, dtype=np.int16), 1)
         self.assertTrue(self.b.armed)
@@ -65,8 +66,9 @@ class LiveControls(unittest.TestCase):
         self.assertEqual(self.b.lengths[0], 68)
         self.assertEqual(self.ui.mode, 'live')
         self.ui.press('r')
+        self.b.trigger(0)
         self.assertEqual(self.b.take_threshold, self.b.threshold)
-        self.ui.press('s')
+        self.ui.press('r')
         self.assertFalse(self.b.recording)
 
     def test_tempo_guard(self):

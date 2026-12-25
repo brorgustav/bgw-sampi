@@ -39,7 +39,7 @@ class SlotMixer(unittest.TestCase):
         self.cc(91, 127)
         self.assertEqual(self.render()[0,0], 1000)
         self.cc(83, 0)
-        self.cc(92, 63)
+        self.cc(92, 1)
         self.assertEqual(self.render()[0,0], 1112)
         self.assertEqual(self.b.version, 0)
 

@@ -4,6 +4,7 @@ import audio_settings as settings
 
 from live_controls import CONTROLS
 
+CC_PRESS_MIN = 2
 ARROWS = {"left": (-1, 0), "right": (1, 0), "down": (0, 1), "up": (0, -1)}
 
 BASE = dict(play=48, loop=64, pedal=64, sync=94, root=60)

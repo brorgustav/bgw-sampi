@@ -402,7 +402,7 @@ def main():
         if message.type == 'note_on' and message.velocity:
             sampler.play()
         elif message.type == 'control_change' and message.control == 64:
-            if message.value >= 64:
+            if message.value >= midi_settings.CC_PRESS_MIN:
                 if not sampler.recording:
                     sampler.record()
             else:
