@@ -51,7 +51,7 @@ MENU = {
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
-        Page('LCD display', ('lcd','pirate_audio','oled','oled_address','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
+        Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','oled_address','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
         tool('Test joystick (close sampler first)'),
         tool('Calibrate joystick (close sampler first)'),
         tool('Reset joystick calibration (close sampler first)'),
@@ -119,6 +119,8 @@ def visible(key, v):
         return v['rgb']
     if key == 'joystick_threshold':
         return v['joystick']
+    if key == 'pirate_buttons':
+        return v['pirate_audio']
     if key == 'oled_address':
         return v['oled']
     if key == 'lcd_hold_ms':

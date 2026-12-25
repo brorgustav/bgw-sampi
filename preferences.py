@@ -99,6 +99,7 @@ SECTIONS = {
         'rgb_brightness': number('RGB brightness', 20, 0, 20),
         'rgb_rotation': Field('RGB rotation', 0, (0, 90, 180, 270)),
         'rgb_zigzag': Field('RGB zigzag wiring', False),
+        'pirate_buttons': Field('Pirate buttons', 'standard', ('standard', 'legacy', 'off')),
         'pirate_audio': Field('Pirate Audio Speaker LCD', False),
         'oled': Field('SSD1306 OLED 128x64', False),
         'oled_address': Field('OLED address', '0x3c', ('0x3c', '0x3d')),
@@ -310,7 +311,7 @@ def apply(args):
     v = defaults() if skip else load()
     if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
         saved = load()
-        for key in ('alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'oled', 'oled_address', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+        for key in ('alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd', 'button_matrix', 'lcd_hold_ms'):
             v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:
@@ -329,7 +330,7 @@ def apply(args):
               'button_matrix', 'joystick', 'cc_mode', 'normalize', 'gate_ms', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
-    for key in ('pirate_audio', 'oled', 'oled_address'):
+    for key in ('pirate_audio', 'pirate_buttons', 'oled', 'oled_address'):
         if getattr(args, key, None) is None:
             setattr(args, key, v[key])
     if args.rgb is None:

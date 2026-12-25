@@ -93,6 +93,7 @@ HINTS = {
     'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',
     'joystick': 'Settings strip only. Left/right browse, up/down adjust.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
+    'pirate_buttons': 'A/B browse, X/Y increase/decrease. Legacy uses GPIO 20 for Y instead of 24.',
     'pirate_audio': 'SPI0 CE1 colour screen. Run bash setup-pi.sh --pirate-audio first.',
     'oled': 'I2C SSD1306 128x64. Run bash setup-pi.sh --oled first.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',

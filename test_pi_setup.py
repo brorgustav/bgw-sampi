@@ -30,8 +30,10 @@ class Installer(unittest.TestCase):
     def commands(self):
         return [c.args for c in self.run.call_args_list]
 
-    def test_displays(self):
+    @patch('pi_setup.pirate_overlay')
+    def test_displays(self, overlay):
         self.launch('--pirate-audio', '--oled', '--drivers', 'selected')
+        overlay.assert_called_once()
         settings = preferences.read_all()
         self.assertTrue(settings['pirate_audio'] and settings['oled'])
         self.assertFalse(settings['lcd'])

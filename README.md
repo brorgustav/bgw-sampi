@@ -1923,7 +1923,11 @@ and sudo are needed for packages. Run sampi-config before starting sampi.
 Both optional screens mirror the same menu as the control and recording strips,
 including in headless mode. The [Pirate Audio Speaker](https://pinout.xyz/pinout/pirate_audio_speaker)
 uses a 240×240 ST7789 on SPI0 CE1. A separate 128×64 SSD1306 uses I²C bus 1.
-These options only configure displays. They leave the speaker DAC and HAT buttons alone.
+Pirate Audio also enables its four buttons. Speaker DAC routing is unchanged.
+Explicit Pirate Audio setup backs up the Pi boot config before adding
+`dtoverlay=spi0-2cs,no_miso` to release GPIO 9. This disables SPI0 readback.
+To restore readback when removing the HAT, disable Pirate Audio, remove that
+Sampi overlay line from `/boot/firmware/config.txt` and reboot.
 
 1. Close Sampi. From the project folder run the command below. Omit either flag
    if you only have one display. Disable CrowPi2 joystick and button matrix
@@ -1945,3 +1949,11 @@ These options only configure displays. They leave the speaker DAC and HAT button
 
 4. Run `sampi` or `sampi --headless`. To bypass both displays for one session,
    use `sampi --no-pirate-audio --no-oled`.
+
+**Pirate Audio buttons** work in TUI and headless mode. A/B browse previous/next
+on the active control or record strip. X increases and Y decreases. Hold to
+repeat. Release the buttons once after startup. For older boards choose
+**Hardware → LCD display → Pirate buttons → legacy** (Y on GPIO 20 instead
+of 24) or pass `--pirate-buttons legacy`. Use `--pirate-buttons off` for display only.
+With Sampi stopped, run `.venv/bin/python pirate_buttons.py` to check presses
+(add `--legacy` for older boards). Ctrl+C exits.

@@ -92,7 +92,7 @@ def validate(p):
     preferences.validate(p)
     has_pad = p['calculator'] and (p['keypad_device'] or any(
         item['enabled'] for item in p['extra_pads']))
-    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or p['joystick'] or has_pad):
+    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or p['joystick'] or (p['pirate_audio'] and p['pirate_buttons'] != 'off') or has_pad):
         raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
     if p['lcd'] and p['gpio'] and {2,3}.intersection(map(int, p['gpio'].split(','))):
         raise ValueError('LCD uses GPIO 2 and 3 for I2C. Choose other button pins.')
@@ -154,7 +154,7 @@ HELP = {
     'joystick': 'Navigate menus with the CrowPi2 joystick? Uses SPI0.',
     'button_matrix': 'Use the 16 sample buttons? Enables SPI0 and reserves GPIO 7-11.',
     'rgb': 'Show pad states, meters and waveforms? Installs the GPIO 12 service.',
-    'pirate_audio': 'Install 240x240 Pirate Audio Speaker display support and enable SPI0.',
+    'pirate_audio': 'Enable LCD and buttons. Frees GPIO 9 by disabling SPI0 MISO (readback).',
     'oled': 'Install SSD1306 128x64 support and enable I2C. Set address in sampi-config.',
     'lcd': 'Use the 16x2 LCD menu? Requires I2C bus 1.',
     'gpio': 'External record and play buttons. Enter two BCM pins such as 17,27 or clear to disable.',
@@ -249,7 +249,23 @@ def packages(p):
     return apt
 
 
-def install(p, original, receiver=False):
+def pirate_overlay(path=Path('/boot/firmware/config.txt')):
+    """Release the display D/C line only on explicit Pirate Audio setup."""
+    import time
+    rule = 'dtoverlay=spi0-2cs,no_miso'
+    if any(line.partition('#')[0].strip() == rule for line in path.read_text().splitlines()):
+        return
+    if not (path.parent / 'overlays/spi0-2cs.dtbo').exists():
+        raise ValueError('Missing spi0-2cs overlay. Check Raspberry Pi firmware.')
+    backup = str(path) + '.sampi-' + time.strftime('%Y%m%d-%H%M%S')
+    run('sudo', 'cp', str(path), backup)
+    print('Boot backup:', backup)
+    text = '\n[all]\n# Sampi Pirate Audio Speaker - release GPIO9\n' + rule + '\n'
+    run('sudo', 'tee', '-a', str(path), input=text, text=True)
+    print('Reboot before use. SPI0 readback disabled for Pirate Audio.')
+
+
+def install(p, original, receiver=False, configure_hat=False):
     validate(p)
     if receiver:
         run('python3', 'bluetooth_audio.py', 'preflight')
@@ -281,6 +297,8 @@ def install(p, original, receiver=False):
             print('Missing gatttool. Native Bluetooth remains available.')
     if receiver:
         run(PYTHON, 'bluetooth_audio.py', 'setup')
+    if configure_hat:
+        pirate_overlay()
     if p['oled'] and not Path('/dev/i2c-1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_i2c', '0')
     if (p['button_matrix'] or p['joystick'] or p['pirate_audio']) and not Path('/dev/spidev0.1').exists():
@@ -316,7 +334,8 @@ def main(argv):
     if not args.plan:
         # An update should never switch the user's audio session or restart WirePlumber.
         receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
-        install(p, original, receiver=receiver)
+        configure_hat = p['pirate_audio'] and (args.pirate_audio or not original['pirate_audio'])
+        install(p, original, receiver=receiver, configure_hat=configure_hat)
 
 
 if __name__ == '__main__':

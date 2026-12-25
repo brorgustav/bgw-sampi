@@ -108,6 +108,7 @@ def main():
     parser.add_argument('--rgb-brightness', type=int, choices=range(21))
     parser.add_argument('--rgb-rotation', type=int, choices=(0, 90, 180, 270))
     parser.add_argument('--rgb-zigzag', action=argparse.BooleanOptionalAction)
+    parser.add_argument('--pirate-buttons', choices=('standard', 'legacy', 'off'))
     parser.add_argument('--pirate-audio', action=argparse.BooleanOptionalAction)
     parser.add_argument('--oled', action=argparse.BooleanOptionalAction)
     parser.add_argument('--oled-address', choices=('0x3c', '0x3d'))
@@ -167,6 +168,7 @@ def main():
         preferences.apply(args)
         import graphic_display
         graphic_display.validate(args.pirate_audio, args.oled, args.button_matrix, args.joystick, args.gpio)
+        hat_keys = args.pirate_audio and args.pirate_buttons != 'off'
         graphics = args.pirate_audio or args.oled
     except ValueError as exc:
         parser.error(f'{exc}. Use sampi-config to repair saved defaults.')
@@ -223,12 +225,12 @@ def main():
         args.gui = not (args.headless or args.tui)
     headless_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
-    if standalone or headless_pads or args.button_matrix or args.joystick or args.gpio:
+    if standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (standalone or headless_pads or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = startup_bank()
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -264,7 +266,7 @@ def main():
             return hardware.measure(sd,args)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.headless and not (headless_pads or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
+    if args.headless and not (headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
         parser.error('Headless mode needs a numpad, --joystick, --button-matrix, --gpio, --midi or --ble')
 
     if args.demo:
@@ -282,7 +284,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (standalone or headless_pads or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
+            elif args.play_only or not (standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -408,6 +410,13 @@ def main():
             from concurrent.futures import ThreadPoolExecutor
             sampler.processing = stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi take'))
             stack.callback(setattr, sampler, 'processing', None)
+        hat_poll = None
+        if hat_keys:
+            from pirate_buttons import buttons
+            try:
+                hat_poll = stack.enter_context(buttons(args.pirate_buttons))
+            except Exception as exc:
+                parser.error(f'Pirate Audio buttons: {exc}. Check GPIO pins or use --pirate-buttons off.')
         mirror = None
         if graphics:
             try:
@@ -506,6 +515,8 @@ def main():
                 while sampler.strip_moves:
                     strip_menu.move(*sampler.strip_moves.popleft())
             if lcd_menu:
+                if hat_poll:
+                    hat_poll(lcd_menu.move)
                 if stick:
                     stick.lcd(lcd_menu)
                 lcd_menu.poll()
@@ -619,8 +630,8 @@ def main():
                 else:
                     time.sleep(0.01)
             elif args.headless:
-                time.sleep(.01 if stick else .1)
-            elif select.select([sys.stdin], [], [], .01 if stick else .1)[0]:
+                time.sleep(.01 if stick or hat_poll else .1)
+            elif select.select([sys.stdin], [], [], .01 if stick or hat_poll else .1)[0]:
                 line = sys.stdin.readline()
                 if not line or line.strip() == 'q':
                     return
