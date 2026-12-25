@@ -178,13 +178,23 @@ def guided(win, values, choose):
 
 
 def profiles(win, values, choose):
-    action = choose(win, 'Configuration profiles', ['Export current settings', 'Import settings'],
-                    message='Includes device names and paths. Keep the file private.')
-    if action is None:
-        return ''
-    text = prompt(win, 'Profile JSON file', '~/Sampi/settings.json')
-    if not text:
-        return ''
+    action = 0
+    while True:
+        action = choose(win, 'Configuration profiles', ['Export current settings', 'Import settings'],
+                        action, 'Includes device names and paths. Keep the file private.')
+        if action is None:
+            return ''
+        text = '~/Sampi/settings.json'
+        while True:
+            text = prompt(win, 'Profile JSON file', text)
+            if not text:
+                break
+            result = profile_file(win, values, choose, action, text)
+            if result is not None:
+                return result
+
+
+def profile_file(win, values, choose, action, text):
     path = Path(text).expanduser()
     if path.suffix.lower() != '.json':
         return 'Use a .json filename.'
@@ -223,7 +233,7 @@ def profiles(win, values, choose):
               message='Check keypad isolation and bank paths before saving.') == 1:
         values.update(data)
         return 'Imported. Review changes before saving.'
-    return ''
+    return None
 
 
 def restart(win, choose):

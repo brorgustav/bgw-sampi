@@ -57,7 +57,7 @@ class Learn(unittest.TestCase):
         self.device.poll.side_effect = [SimpleNamespace(type='control_change',control=n,channel=c)
                                         for n,c in [(4,0),(121,1),(3,1)]]
         index = list(midi.LABELS).index('pedal')
-        choose = MagicMock(side_effect=[0,2,2,6,index,0,None])
+        choose = MagicMock(side_effect=[0,2,2,6,index,0,None,None])
         controller_setup.midi_menu(self.win,self.v,choose)
         profile = next(iter(self.v['midi_devices'].values()))
         self.assertEqual(profile['mapping']['pedal'],3)

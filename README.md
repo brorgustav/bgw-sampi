@@ -129,32 +129,27 @@ Run this as the same user who runs the sampler, without sudo.
 sampi-config
 ```
 
-The first screen shows your input, gain, startup monitoring, output, volume,
-MIDI input, pad layout and autosave. Use ↑/↓ to select a row and ←/→ to
-change it, or press **Enter** to choose a device or type a value. **S** saves.
+The category menu opens directly in `sampi-config` and with **V** in Sampi.
+Use **1–9** for the usual categories or **0** for **Advanced settings**.
+Use ↑/↓ to select, Enter to open and ←/→ to adjust. **Esc** goes back
+one level. **/** finds a setting and **H** shows help.
 
-Press **0** for **All settings**, or jump straight to any category with
-**1–9**. Both views share your unsaved edits. **Esc** returns to the
-previous screen. The same quick settings open from the sampler with **V**
-or **Tab → Settings**.
-**A** opens Audio directly. Use digits or ↑/↓ and Enter to open a page.
-←/→ adjusts a value. Enter opens a list or text editor. **H** shows help,
-**/** searches from the menu, **D** restores the highlighted default and
-**Esc** goes back. Use **Ctrl+U** to clear a text field. An asterisk marks
-pending edits. **Tab** on a category list reviews them. **R** reverts all
-pending edits, **S** saves and **Q** offers to save, discard or cancel.
+An asterisk marks edits. **Tab** on a category list reviews them. **D**
+restores a field's default, **R** reverts all edits, **S** saves and **Q**
+exits. In text fields use **Ctrl+U** to clear the value.
 
-| # | Category | What you can change or inspect |
+| Key | Category | Settings |
 |---|---|---|
-| 1 | Audio | Input mode, devices, channels, gain, volume, profile, engine and setup |
+| 1 | Audio | Input, gain, monitoring, output, startup volume and setup |
 | 2 | Sampler | Recording, trim, trigger, playback, sync and Key Mode |
-| 3 | MIDI & Controllers | Inputs, assignments, Learn, device profiles and numpads |
-| 4 | Hardware | GPIO, SPI buttons, RGB matrix, LCD and tests |
-| 5 | Interface | Display, opening screen, calculator, navigation and grid keys |
-| 6 | Storage | Bank ZIP path, autosave and configuration profiles |
-| 7 | Bluetooth | Audio receiver, BLE MIDI, numpad pairing and paired devices |
-| 8 | Performance | Profiles, custom limits, live audio diagnostics and benchmarks |
-| 9 | System | Startup, headless restart, update check, diagnostics and reset |
+| 3 | MIDI & Controllers | MIDI input, Learn, profiles, calculator and numpad keys |
+| 4 | Hardware | LCD, screen pages, display power, Pirate buttons, GPIO and RGB |
+| 5 | Interface | Terminal view, pad layout, colours, strip and grid shortcuts |
+| 6 | Storage | Banks, autosave, sample library and configuration profiles |
+| 7 | Bluetooth | Paired devices, audio receiver, BLE MIDI and numpad pairing |
+| 8 | Performance | Profile, voice limit, buffer size and live diagnostics |
+| 9 | System | Startup, restart, updates and pending changes |
+| 0 | Advanced settings | Audio engine, display timing and wiring, terminal size, hardware tests, calibration, benchmarks, diagnostics and reset |
 
 **Audio → Input** offers Microphone, Application, Bluetooth + apps, Mixed and
 Disabled (playback only, requires a saved bank and autosave off). Bluetooth
@@ -163,7 +158,7 @@ plus apps save **Mixed** or use **O → Mix** during a session. Monitoring is se
 If app or Bluetooth capture stops while the TUI is running, Sampi keeps
 the bank open and ends the current take. Press **O → Enter** to retry
 the selected input or choose **Mic**. Save the bank with **K** before quitting.
-Select Custom to edit buffer size, voice count and display refresh rates.
+Select Custom in **Performance** to edit buffer size and voice count. Adjust refresh rates under **Advanced settings → Display timing**.
 The FPS settings control background animation. The panel requests a fresh
 frame as soon as it processes a control change. Rapid inputs can share one
 frame while the screen is busy. Hold and double-tap detection still apply.
@@ -196,7 +191,7 @@ test settings. Use **Storage → Configuration profiles** to transfer
 preferences in a private JSON file between matching builds. Check device
 identities, isolation and bank paths before saving an imported profile.
 
-Use **Sampler → Open sampler** for settings stored with a bank.
+Use **Sampler → Pad settings and FX** for settings stored with a bank.
 Press **E** for individual pads, **Y** for effects, **G** for banks or
 **M** for MIDI Learn. Press **K** to save bank edits. Close other sampler
 instances before opening audio tools. Standard Pi setup includes the LCD drivers.
@@ -250,7 +245,7 @@ sampi
 ```
 
 Use a terminal at least 60 columns wide and 16 lines tall.
-Try `sampi --demo` without a microphone. Use **Interface → Display → Pad layout**
+Try `sampi --demo` without a microphone. Use **Interface → Pad layout**
 in `sampi-config` or press **V** in Sampi. Layout changes keep MIDI notes,
 sample slots and controller assignments intact. Pad 1 is at bottom left.
 
@@ -557,7 +552,7 @@ for up to five extra bank files. Keep separate backups for storage failure.
 
 ### Function keys and calculator mode
 
-In **sampi-config → Interface → Display → First pad corner**, choose Bottom left (default) or Top left. This applies to each page in the TUI, desktop and RGB pad views. Pad numbers and MIDI assignments stay the same.
+In **sampi-config → Interface → Pad layout → First pad corner**, choose Bottom left (default) or Top left. This applies to each page in the TUI, desktop and RGB pad views. Pad numbers and MIDI assignments stay the same.
 
 On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9)
 and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
@@ -620,8 +615,8 @@ Recording replaces the selected take. Test your layout in demo mode first.
 
 #### Map your own keypad
 
-1. Run `sampi-config` and open **Interface → Calculator controls**.
-2. Turn **Calculator mode** on. Highlight a key and press **Enter**.
+1. Run `sampi-config` and open **MIDI & Controllers → Calculator controls**.
+2. Turn **Calculator mode** on. Press **Esc**, open **Keypad mappings** and select a key.
 3. Pick an action. **Page pad** follows the current group of nine.
    **Play slot** always triggers a specific slot. Old select-only mappings now play their original slots. All 16 slots are available. Choose **Disabled**
    to ignore a key or press **D** on the key row to restore its default.
@@ -638,7 +633,7 @@ accessible stop key. Esc always stops playback on the grid.
   **Pi keypad (SSH)** blank. This works over SSH. Terminals often send
   the same characters for number-row and numpad keys. Both use the map,
   including Return and either decimal separator. Tap keys to avoid repeat.
-- **Keypad attached directly to the Pi while using SSH:** in **Interface → Calculator controls**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
+- **Keypad attached directly to the Pi while using SSH:** in **MIDI & Controllers → Calculator controls**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
   needs read access to that input device. The installer includes
   `python3-evdev`. For one session, list devices with
   `ls /dev/input/by-id/*-event-kbd` and pass the chosen path to
@@ -646,7 +641,7 @@ accessible stop key. Esc always stops playback on the grid.
   mode and retries the selected path after unplugging. Only keypad and
   function key presses are mapped. Other keys and repeats are ignored.
   To block typing and double triggers, select the dedicated USB numpad by ID
-  and turn on **Isolate keypad** in **Interface → Calculator controls**. Save with S
+  and turn on **Isolate keypad** in **MIDI & Controllers → Calculator controls**. Save with S
   and relaunch. Check for **USB isolated** on the grid. This grabs every key
   from that one input interface while calculator mode is active, including
   during menus. A separate keyboard and SSH remain available. Never choose
@@ -662,7 +657,7 @@ accessible stop key. Esc always stops playback on the grid.
    Each needs a distinct stable ID. Two identical USB devices that expose
    the same ID cannot be assigned separately.
 2. Select an additional pad to name, enable, isolate or remap it. Keys inherit
-   **Interface → Calculator controls** until overridden. Use isolation for dedicated
+   **MIDI & Controllers → Calculator controls** until overridden. Use isolation for dedicated
    pads on the local console to prevent duplicate keystrokes.
 3. Enable **Independent selection** on a second pad to give it its own
    selected slot and page. For example, press **0** on that pad to reach
@@ -683,8 +678,8 @@ when Linux makes the device available again. **Stop all** affects everyone.
 #### Bluetooth numpad on the Pi
 
 1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
-2. Run `sampi-config` and select **MIDI & Controllers → Connect Bluetooth numpad**. You can also
-   press **B** under **Interface → Calculator controls**.
+2. Run `sampi-config` and select **Bluetooth → Pair numpad**. You can also
+   press **B** under **MIDI & Controllers → Calculator controls**.
 3. Choose **Scan for numpads** or **Show known devices**. The list includes
    other Bluetooth devices. Check the name and address before connecting.
 4. Confirm pairing and trust. If shown a passkey, type it on the numpad and
@@ -711,7 +706,7 @@ saved paired and trusted Bluetooth address every 15 seconds. Check
 
 Pairing and trust apply to the Pi immediately. Cancelling leaves the Sampi
 settings unchanged but does not remove a Bluetooth bond. To return to USB,
-select your USB device in **Interface → Calculator controls** and save again.
+select your USB device in **MIDI & Controllers → Calculator controls** and save again.
 
 ##### Manual setup and missing packages
 
@@ -736,7 +731,7 @@ scan off
 quit
 ```
 
-Run `sampi-config` → **Interface → Calculator controls**, enable **Calculator mode** and
+Run `sampi-config` → **MIDI & Controllers → Calculator controls**, enable **Calculator mode** and
 select **Pi keypad (SSH)** → `bt:AA:BB:CC:DD:EE:FF`. For a dedicated pad,
 enable **Isolate keypad** to prevent double input. Save with **S** and start
 `sampi`. Or try `sampi --demo --numpad bt:AA:BB:CC:DD:EE:FF --exclusive-numpad`.
@@ -1034,7 +1029,7 @@ USB MIDI needs no change to the audio profile.
   Use `sampi --no-lcd` to skip the display for one session. The driver expects
   a 16×2 display with an MCP23008 at 0x21 on bus 1.
   To check both rows, close Sampi and run `sampi-lcd-test` or select
-  **Hardware → Test CrowPi2 LCD**. It writes **SAMPI LCD TEST**,
+  **Advanced settings → Hardware tests → Test CrowPi2 LCD**. It writes **SAMPI LCD TEST**,
   then shows **Line 2: LOW** and **Line 2: HIGH** for five seconds each.
   These labels refer to the backlight pin. Check for readable characters,
   since a successful I²C write alone cannot confirm them.
@@ -1056,7 +1051,7 @@ If the SPI driver or interface is missing, choose **Install support and save**.
 This may ask for your sudo password. Reboot if the SPI device is still missing.
 Use `sampi --no-button-matrix` to bypass the hardware for one session.
 
-For troubleshooting, **Performance → Profile and limits → Save audio report**
+For troubleshooting, **Advanced settings → Audio engine → Save audio report**
 writes statistics after 30 minutes or on earlier exit. Override for one run
 with `--audio-report` or `--no-audio-report`.
 
@@ -1184,9 +1179,9 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
    press **S**. The LCD has its own switch and can stay off. Start `sampi`
    or restart the headless service after saving recordings.
 
-In **Hardware → Pad state colors**, choose colors for empty, loaded,
+In **Interface → Pad state colors**, choose colors for empty, loaded,
 playing, looped, queued, selected, muted, solo, armed and recording states.
-Under **Hardware → Loaded pad colors**, assign any of the 16 slots its own
+Under **Interface → Loaded pad colors**, assign any of the 16 slots its own
 idle color. **Default** follows the loaded color. These settings apply across
 banks. Press **V** in the TUI to change colors live and save with **S**.
 
@@ -1919,7 +1914,7 @@ input is enabled and no audio source is available. O shows routing status.
 Disconnect or forget the saved peer here to stop automatic reconnection.
 
 **W → V** exports recent output underruns with trigger, pad and reverb
-information. Enable **Performance → Profile and limits → Save audio report**
+information. Enable **Advanced settings → Audio engine → Save audio report**
 to capture reports automatically, at most once per minute for underruns.
 
 Run `sampi-update --rollback --check` to preview the previous revision and
@@ -2065,8 +2060,7 @@ Use Fine for single frames and Snap for zero crossings during coarse edits.
 
 Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence
 and Recording by rank. Zero hides a page. Keep the startup page enabled.
-Lock the page to prevent automatic switching. **Display power** controls
-dimming, sleep and rotation. **Pirate mappings** changes the gestures.
+Lock the page to prevent automatic switching. **Display power** controls dimming and sleep. For rotation open **Advanced settings → Display wiring**. **Pirate mappings** changes the gestures.
 
 For older boards choose
 **Hardware → LCD display → Pirate buttons → legacy** (Y on GPIO 20 instead
@@ -2105,7 +2099,7 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
 
 ### Fixed terminal resolution over SSH
 
-In `sampi-config` choose **Interface → Display → Terminal resolution**.
+In `sampi-config` choose **Advanced settings → Terminal size → Terminal resolution**.
 Select **80x24**, **60x20**, **100x32**, **120x40**, or **custom** and save with
 **S**. Custom dimensions use character columns and rows. You can also change
 the size from the running sampler's settings. **auto** follows the terminal

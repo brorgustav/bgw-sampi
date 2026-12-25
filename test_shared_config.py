@@ -41,7 +41,7 @@ class SharedMenu(unittest.TestCase):
 
     def test_same_root_and_reachable_fields(self):
         self.assertEqual(self.c.press('v'), 'settings')
-        self.assertEqual(len(schema.MENU),9)
+        self.assertEqual(list(schema.MENU)[-1],'Advanced settings')
         covered = set(schema.INPUT_KEYS) | {'midi_devices','extra_pads'}
         for pages in schema.MENU.values():
             for page in pages:
@@ -50,44 +50,48 @@ class SharedMenu(unittest.TestCase):
         roots = []
         for running in (True,False):
             with patch('sampi_config.screen') as screen:
-                self.menu('0','q', running=running)
+                self.menu('q', running=running)
                 roots.append(screen.call_args.args[2])
         self.assertEqual(roots[0], roots[1])
 
-    def test_quick_home(self):
-        for running in (True,False):
-            with patch('sampi_config.screen') as screen:
-                self.menu('q',running=running)
-                rows = screen.call_args.args[2]
-                self.assertIn('Microphone',rows[0])
-                self.assertIn('Volume %', ' '.join(rows))
-                self.assertIn('All settings',rows[-1])
-                self.assertNotIn('Monitor level',' '.join(rows))
-        self.menu(curses.KEY_DOWN,curses.KEY_RIGHT,'s')
-        self.assertEqual(preferences.read_all()['gain'],101)
-        self.assertEqual(self.b.input_gain,101)
+    def test_grouped_fields_and_tools(self):
+        keys = [k for pages in schema.MENU.values() for page in pages for k in page.keys]
+        self.assertEqual(len(keys),len(set(keys)))
+        self.assertEqual(schema.path_for('pad_layout')[0],'Interface')
+        self.assertEqual(schema.path_for('calculator')[0],'MIDI & Controllers')
+        self.assertEqual(schema.path_for('rate')[0],'Advanced settings')
+        actions = {p.action for pages in schema.MENU.values() for p in pages}
+        actions.update(t for group in schema.TOOL_GROUPS.values() for t in group)
+        self.assertFalse(set(sampi_config.TOOLS)-actions)
 
-    def test_quick_and_full_share_draft(self):
-        self.menu(curses.KEY_DOWN,curses.KEY_RIGHT,'0','2','1',curses.KEY_RIGHT,
-                  27,27,27,'s',27,running=False)
-        self.assertEqual(preferences.read_all()['gain'],102)
-
-    def test_quick_midi_fields(self):
-        for route, label in [('named','MIDI device'),('ble','BLE name filter'),('usb','')]:
-            values = dict(preferences.defaults(),route=route)
-            self.win.getch.return_value = ord('q')
-            with patch('sampi_config.screen') as screen:
-                sampi_config.quick_home(self.win, values, [], 0, '', False)
-                rows = ' '.join(screen.call_args.args[2])
-                for name in ('MIDI device','BLE name filter'):
-                    self.assertEqual(name in rows,name == label)
-
-    def test_quick_hides_recording_in_playback(self):
+    def test_back_one_level(self):
         with patch('sampi_config.screen') as screen:
-            self.menu(curses.KEY_RIGHT,curses.KEY_RIGHT,curses.KEY_RIGHT,'r','q',running=False)
-            rows = ' '.join(screen.call_args_list[-2].args[2])
-            self.assertIn('Disabled',rows)
-            self.assertNotIn('Input gain',rows)
+            self.menu('0','4',10,27,27,27,'q',running=False)
+        history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
+        self.assertEqual(history[-3:], [('SAMPI CONFIG > Advanced settings > Terminal size',0),
+                                       ('SAMPI CONFIG > Advanced settings',3),('SAMPI CONFIG',9)])
+
+    def test_back_from_device_and_confirmation(self):
+        with patch('bluetooth_audio.paired_devices',return_value={'AB':'Phone'}), \
+                patch('bluetooth_audio.query',return_value='') as query, patch('sampi_config.screen') as screen:
+            self.menu('7','1',10,curses.KEY_DOWN,curses.KEY_DOWN,10,27,27,27,27,'q',running=False)
+        history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
+        self.assertEqual(history[-4:], [('Phone AB',2),('Bluetooth devices',0),
+                                       ('SAMPI CONFIG > Bluetooth',0),('SAMPI CONFIG',6)])
+        query.assert_called_once_with('bluetoothctl','info','AB')
+
+    def test_cancel_exit_stays_in_editor(self):
+        with patch('sampi_config.screen') as screen:
+            self.menu('2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q',27,'r',27,27,'q')
+        calls = screen.call_args_list
+        index = next(i for i,c in enumerate(calls) if c.args[1]=='Unsaved changes')
+        self.assertIn('Sampler > Recording',calls[index+1].args[1])
+        self.assertEqual(calls[index+1].args[3],1)
+
+    def test_back_to_search_results(self):
+        with patch('sampi_config.prompt',side_effect=['volume',None]),patch('sampi_config.screen') as screen:
+            self.menu('/',curses.KEY_DOWN,10,27,27,'q')
+        self.assertEqual(screen.call_args_list[-2].args[1:4:2],('Search results',1))
 
     def test_input_mode_round_trip(self):
         values = preferences.defaults()
@@ -130,7 +134,7 @@ class SharedMenu(unittest.TestCase):
         self.b.version = 2
         self.b.audio[0,0] = 1234
         self.b.lengths[0] = 1
-        request = self.menu('1','3',curses.KEY_END,curses.KEY_RIGHT,'s',curses.KEY_DOWN,10)
+        request = self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,'s',curses.KEY_DOWN,10)
         self.assertIsInstance(request,runtime_config.Restart)
         self.assertEqual(preferences.read_all()['block'],257)
         restored = Bank(48000,257,48000)
@@ -168,7 +172,7 @@ class SharedMenu(unittest.TestCase):
         sd.RawOutputStream.return_value.__enter__.return_value.latency = .01
         sd.RawInputStream.return_value.__enter__.return_value.latency = .01
         self.win.getmaxyx.return_value = (24,80)
-        self.win.getch.side_effect = [ord('v'),ord('1'),ord('3'),curses.KEY_END,
+        self.win.getch.side_effect = [ord('v'),ord('8'),ord('1'),curses.KEY_END,
                                       curses.KEY_RIGHT,ord('s'),curses.KEY_DOWN,10]
         with patch.dict('sys.modules',sounddevice=sd), patch('sys.argv',['sampler.py','--tui','--no-midi']), \
                 patch('pathlib.Path.home',return_value=self.root), patch('curses.curs_set'), \

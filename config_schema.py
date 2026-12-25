@@ -33,54 +33,51 @@ def tool(name):
     return Page(name, action=name)
 
 
-# Short labels for the shared home screen. Values and validation remain
-# owned by the same fields as the category pages.
-QUICK = {
-    'input_mode': 'Input',
-    'gain': 'Input gain %',
-    'monitor_default': 'Monitor at start',
-    'monitor_level': 'Monitor level %',
-    'output': 'Output',
-    'volume': 'Volume %',
-    'route': 'MIDI input',
-    'port': 'MIDI device',
-    'ble': 'BLE name filter',
-    'pad_layout': 'Pad layout',
-    'autosave': 'Autosave',
+TOOL_GROUPS = {
+    'Hardware tests': (
+        'Test joystick (close sampler first)', 'Test 4x4 buttons (close sampler first)',
+        'Test RGB matrix (close sampler first)', 'Test CrowPi2 LCD (close sampler first)'),
+    'Calibration': (
+        'Calibrate joystick (close sampler first)', 'Calibrate 4x4 buttons (close sampler first)',
+        'Reset joystick calibration (close sampler first)'),
+    'Audio tools': (
+        'List audio and MIDI devices', 'Measure latency (plays a short pulse)',
+        'Optimize buffer (saves best result)', 'Run benchmark', 'Reverb benchmark'),
 }
 
 
 MENU = {
     'Audio': (
-        Page('Input', ('input_mode','input','in_channels','gain','monitor_default','monitor_level','monitoring')),
-        Page('Output', ('output','audio','volume','out_channels','alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
-        Page('Engine', ('rate','performance','block')),
-        tool('Audio setup'), tool('List audio and MIDI devices'),
-        tool('Measure latency (plays a short pulse)'), tool('Optimize buffer (saves best result)')),
+        Page('Input', ('input_mode','input','gain','monitor_default','monitor_level','monitoring')),
+        Page('Output', ('output','audio','volume','out_channels')),
+        Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
+        tool('Audio setup')),
     'Sampler': (
-        Page('Recording', ('gain','seconds','normalize','raw','gate_ms','preroll_ms','trigger_db','trim_db')),
-        Page('Playback', ('sync','chromatic','performance','voices')),
-        tool('Open sampler for pad settings, FX and MIDI Learn')),
+        Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','preroll_ms','raw')),
+        Page('Playback', ('sync','chromatic')),
+        Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
-        Page('MIDI input', ('route','device_maps','cc_mode','port','usb_filter')),
-        section('MIDI assignments', 'MIDI assignments'), tool('Controllers')),
+        Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
+        section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
+        Page('Calculator controls', ('calculator','keypad_device','exclusive_numpad')),
+        Page('Keypad mappings', tuple(k for k in prefs.SECTIONS['Calculator controls']
+                                      if k not in ('calculator','keypad_device','exclusive_numpad'))),
+        section('Numpad navigation','Numpad navigation')),
     'Hardware': (
-        section('Screen pages', 'Screen pages'), section('Display power', 'Display power'),
+        Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
+        section('Screen pages', 'Screen pages'),
+        Page('Display power', ('screen_theme','screen_light','screen_dim','screen_sleep','sleep_play','wake_midi')),
         section('Pirate mappings', 'Pirate mappings'),
         Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
-        Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
+        Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness')),
+        tool('Install RGB matrix helper (sudo)')),
+    'Interface': (
+        Page('Display', ('view','startup_view','theme','show_notes')),
+        Page('Pad layout', ('pad_layout','pad_origin')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
-        Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','oled_address','lcd_view','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
-        tool('Test joystick (close sampler first)'),
-        tool('Calibrate joystick (close sampler first)'),
-        tool('Reset joystick calibration (close sampler first)'),
-        tool('Test 4x4 buttons (close sampler first)'),
-        tool('Calibrate 4x4 buttons (close sampler first)'),
-        tool('Test RGB matrix (close sampler first)'), tool('Test CrowPi2 LCD (close sampler first)')),
-    'Interface': (
-        section('Display', 'Interface'), section('Settings strip','Settings strip'), section('Calculator controls','Calculator controls'),
-        section('Numpad navigation','Numpad navigation'), section('Grid shortcuts','Grid shortcuts')),
+        section('Settings strip','Settings strip'),
+        section('Grid shortcuts','Grid shortcuts')),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)), tool('Configuration profiles')),
     'Bluetooth': (Page('Devices', action='Bluetooth devices'),
                   Page('Status', action='Bluetooth status'),
@@ -92,10 +89,17 @@ MENU = {
                   Page('Stop nanoKEY', action='Stop nanoKEY bridge'),
                   Page('Forget device', action='Forget paired device')),
     'Performance': (
-        Page('Profile and limits', ('performance','block','voices','tui_fps','rgb_fps','lcd_fps','audio_report')),
-        tool('Audio diagnostics'), tool('Run benchmark'), tool('Reverb benchmark')),
+        Page('Profile and limits', ('performance','voices','block')),
+        tool('Audio diagnostics')),
     'System': (tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
-               tool('System diagnostics'), tool('Review changes'), tool('Reset settings to defaults')),
+               tool('Review changes')),
+    'Advanced settings': (
+        Page('Audio engine', ('rate','in_channels','audio_report')),
+        Page('Display timing', ('tui_fps','lcd_fps','oled_fps','rgb_fps','lcd_hold_ms')),
+        Page('Display wiring', ('screen_rotate','oled_rotate','oled_address','rgb_rotation','rgb_zigzag')),
+        Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
+        tool('Hardware tests'), tool('Calibration'), tool('Audio tools'),
+        tool('System diagnostics'), tool('Reset settings to defaults')),
 }
 
 

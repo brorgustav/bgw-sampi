@@ -12,7 +12,7 @@ import config_schema as schema
 from copy import deepcopy
 import calculator
 import preferences as prefs
-from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns, shorten
+from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns
 
 
 ROOT = Path(__file__).resolve().parent
@@ -183,24 +183,39 @@ def review(win, original, values, pending):
     return ''
 
 
-def find_setting(win):
-    query = prompt(win, 'Find a setting', hint='Try volume, trim, Bluetooth, MIDI or LCD')
-    if not query:
-        return
-    matches = []
-    for category, pages in schema.MENU.items():
-        for page in pages:
-            for key in page.keys:
-                field = schema.FIELDS[key]
-                name = category + ' > ' + page.title
-                text = f'{field.title} {key} {name} {HINTS.get(key, "")}'.casefold()
-                if all(word in text for word in query.casefold().split()):
-                    matches.append((category, page, key, field.title + ' / ' + name))
-    if not matches:
-        return False
-    pick = choose(win, 'Search results', [m[3] for m in matches])
-    if pick is not None:
-        return matches[pick][:3]
+def find_setting(win, values, original, running):
+    query = ''
+    while True:
+        query = prompt(win, 'Find a setting', query, hint='Try volume, trim, Bluetooth, MIDI or LCD')
+        if not query:
+            return None
+        matches = []
+        for category, pages in schema.MENU.items():
+            for page in pages:
+                for key in page.keys:
+                    if key == 'monitoring' and not running:
+                        continue
+                    field = schema.FIELDS[key]
+                    name = category + ' > ' + page.title
+                    text = f'{field.title} {key} {name} {HINTS.get(key, "")}'.casefold()
+                    if all(word in text for word in query.casefold().split()):
+                        matches.append((category, page, key, field.title + ' / ' + name))
+        if not matches:
+            choose(win, 'Search results', ['No matching settings'])
+            continue
+        pick, message = 0, ''
+        while True:
+            pick = choose(win, 'Search results', [m[3] for m in matches], pick, message)
+            if pick is None:
+                break
+            category, page, key, _ = matches[pick]
+            if not schema.visible(key, values):
+                message = inactive(key, values) or 'Unavailable with current settings.'
+                continue
+            message = ''
+            result = edit(win, 'SAMPI CONFIG > '+category, values, key, original, running, page)
+            if result:
+                return result
 
 
 def choose(win, title, labels, index=0, message=''):
@@ -240,6 +255,11 @@ BASIC = {
 }
 
 
+def exit_choice(win):
+    decision = choose(win, 'Unsaved changes', ['Cancel', 'Save and exit', 'Discard and exit'])
+    return {1: 'save_exit', 2: 'discard'}.get(decision)
+
+
 def edit(win, section, values, focus=None, original=None, running=False, page=None):
     fields = prefs.SECTIONS[section] if not page else {k:schema.FIELDS[k] for k in page.keys}
     basic = None if page else BASIC.get(section)
@@ -251,6 +271,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if page:
             current = keys[row]
             keys = [k for k in page.visible(values) if running or k != 'monitoring']
+            if not keys:
+                help_page(win, page.title, 'Enable the relevant display under Hardware or choose Custom under Performance.')
+                return
             row = keys.index(current) if current in keys else 0
         key = keys[row]
         field = fields[key]
@@ -308,7 +331,12 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if code == 27:
             return
         if code in (ord('q'),ord('Q')):
-            return 'exit'
+            if not changed or not page:
+                return 'exit'
+            decision = exit_choice(win)
+            if decision:
+                return decision
+            continue
         if code in (ord('h'),ord('H')):
             help_page(win, field.title, hint)
             continue
@@ -346,106 +374,50 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             continue
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
             continue
-        warning = change_value(win, values, key, code, hint)
-
-
-def change_value(win, values, key, code, hint):
-    """Edit the shared draft without saving or changing devices."""
-    field = schema.FIELDS[key]
-    old = schema.read(values, key)
-    try:
-        if type(old) is bool:
-            new = not old
-        elif field.choices and code in ENTER:
-            index = choose(win, field.title, list(map(display, field.choices)), field.choices.index(old), hint)
-            if index is None:
-                return ''
-            new = field.choices[index]
-        elif field.choices:
-            choices = field.choices
-            offset = 1 if code != curses.KEY_LEFT else -1
-            new = choices[(choices.index(old) + offset) % len(choices)]
-        elif field.limits and code not in ENTER:
-            low, high = field.limits
-            new = min(high, max(low, old + (1 if code == curses.KEY_RIGHT else -1)))
-        elif code not in ENTER:
-            return ''
-        elif key in ('input', 'output', 'port', 'keypad_device'):
-            options = [''] + list(dict.fromkeys(device_names(key)))
-            labels = list(map(display, options))
-            if key == 'keypad_device':
-                labels = ['Terminal keyboard'] + [Path(path).name for path in options[1:]]
-            selected = choose(win, field.title, labels,
-                              options.index(old) if old in options else 0)
-            if selected is None:
-                return ''
-            new = options[selected]
-        else:
-            help_text = f'Enter a whole number from {field.limits[0]} to {field.limits[1]}' if field.limits else hint
-            text = prompt(win, field.title, old, help_text)
-            if text is None:
-                return ''
-            if type(old) is int:
-                try:
-                    new = int(text)
-                except ValueError:
-                    return help_text
+        old = schema.read(values, key)
+        try:
+            if type(old) is bool:
+                new = not old
+            elif field.choices and code in ENTER:
+                index = choose(win, field.title, list(map(display, field.choices)), field.choices.index(old), hint)
+                if index is None:
+                    continue
+                new = field.choices[index]
+            elif field.choices:
+                choices = field.choices
+                offset = 1 if code != curses.KEY_LEFT else -1
+                new = choices[(choices.index(old) + offset) % len(choices)]
+            elif field.limits and code not in ENTER:
+                low, high = field.limits
+                new = min(high, max(low, old + (1 if code == curses.KEY_RIGHT else -1)))
+            elif code not in ENTER:
+                continue
+            elif key in ('input', 'output', 'port', 'keypad_device'):
+                options = [''] + list(dict.fromkeys(device_names(key)))
+                labels = list(map(display, options))
+                if key == 'keypad_device':
+                    labels = ['Terminal keyboard'] + [Path(path).name for path in options[1:]]
+                selected = choose(win, field.title, labels,
+                                  options.index(old) if old in options else 0)
+                if selected is None:
+                    continue
+                new = options[selected]
             else:
-                new = text
-        schema.set_value(values, key, new)
-    except (ValueError, RuntimeError, ImportError, OSError) as exc:
-        return str(exc)
-    return ''
-
-
-def quick_home(win, values, pending, position, message, running):
-    keys = [k for k in schema.QUICK if schema.visible(k, values)
-            and (k != 'ble' or values['route'] == 'ble')]
-    position = min(position, len(keys))
-    rows = []
-    width = max(1, win.getmaxyx()[1]-4)
-    left = min(19, width//2)
-    for key in keys:
-        mark = '* ' if schema.dirty((key,), pending) else ''
-        value = display(schema.read(values, key))
-        if key == 'output' and not values[key]:
-            value = 'Pirate DAC' if values['audio'] == 'pirate-dac' else 'Default'
-        elif key == 'route':
-            value = {'usb':'USB','ble':'BLE','named':'Named device'}.get(value,value.capitalize())
-        label = shorten(mark + schema.QUICK[key], left)
-        rows.append(label.ljust(left) + '  ' + shorten(value, width-left-2))
-    rows.append('0. All settings >')
-    key = keys[position] if position < len(keys) else None
-    hint = 'Enter opens all nine categories. Keys 1-9 jump directly.'
-    if key:
-        hint = HINTS.get(key, 'Enter to choose or edit. Left/right to adjust.')
-        if running and key == 'input_mode':
-            hint = 'Switch inputs live. Playback-only changes require a restart.'
-        elif running:
-            hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
-        elif key == 'output':
-            hint = 'Enter selects speakers or a DAC. D restores automatic selection.'
-        elif key == 'input_mode':
-            hint = 'Left/right changes input. Enter lists choices. 1 opens Audio.'
-    title = ('* ' if pending else '') + 'SAMPI CONFIG  /  Quick'
-    screen(win, title, rows, position, message or conflicts(values) or hint,
-           footer='0 All  S Save  Q Exit  / Find  H Help  Tab Review  R Revert')
-    code = next_key(win)
-    if code in NAV:
-        return navigate(win, code, position, len(rows)), None, ''
-    if code in (ord('h'),ord('H')):
-        help_page(win, 'Quick settings', hint + ' Up/down selects a row. Left/right changes it. '
-                  'Enter edits. D resets this row. R reverts all edits. S saves. '
-                  '0 opens all settings. / finds a setting. Tab reviews changes.')
-        return position, None, ''
-    if key and code in (ord('d'),ord('D')):
-        schema.set_value(values, key, schema.FIELDS[key].default)
-        return position, None, ''
-    if code in ENTER or code in (curses.KEY_LEFT, curses.KEY_RIGHT):
-        if key:
-            return position, None, change_value(win, values, key, code, hint)
-        code = ord('0')
-    return position, code, ''
+                help_text = f'Enter a whole number from {field.limits[0]} to {field.limits[1]}' if field.limits else hint
+                text = prompt(win, field.title, old, help_text)
+                if text is None:
+                    continue
+                if type(old) is int:
+                    try:
+                        new = int(text)
+                    except ValueError:
+                        warning = help_text
+                        continue
+                else:
+                    new = text
+            schema.set_value(values, key, new)
+        except (ValueError, RuntimeError, ImportError, OSError) as exc:
+            warning = str(exc)
 
 
 def pick_paired_device(win):
@@ -484,13 +456,25 @@ def bluetooth_devices(win):
             labels.append(f"{role}  {devices[address]}  {'Connected' if connected else 'Offline'}")
         except (OSError, RuntimeError, subprocess.SubprocessError):
             labels.append(devices[address] + '  Unknown')
-    selected = choose(win, 'Bluetooth devices', labels)
-    if selected is None:
-        return
-    address = addresses[selected]
-    action = choose(win, devices[address] + ' ' + address, ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect', 'Back'])
-    if action is None or action == 5:
-        return
+    selected = 0
+    while True:
+        selected = choose(win, 'Bluetooth devices', labels, selected)
+        if selected is None:
+            return
+        address = addresses[selected]
+        action = 0
+        while True:
+            action = choose(win, devices[address] + ' ' + address,
+                            ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect', 'Back'], action)
+            if action is None or action == 5:
+                break
+            result = device_action(win, devices, address, action)
+            if result is not None:
+                return result
+
+
+def device_action(win, devices, address, action):
+    import bluetooth_audio
     path = bluetooth_audio.reconnect_path()
     if action == 3:
         state = bluetooth_audio.query('bluetoothctl', 'info', address)
@@ -504,7 +488,7 @@ def bluetooth_devices(win):
         return 'Audio auto-connect disabled.'
     if action == 2 and choose(win, 'Forget ' + devices[address] + '?',
                               ['Cancel', 'Forget device']) != 1:
-        return
+        return None
     operation = ('connect', 'disconnect', 'remove')[action]
     if operation == 'connect':
         state = bluetooth_audio.query('bluetoothctl', 'info', address)
@@ -538,25 +522,28 @@ def tools_menu(win, label=None):
         args += (address,)
     if label == 'Bluetooth audio receiver':
         actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
-        selection = choose(win, 'Audio receiver', ['Status', 'Pair phone',
-                           'Connect', 'Disconnect', 'Forget device', 'Set up receiver'])
-        if selection is None:
-            return
-        action = actions[selection]
-        args = (*args, action)
-        if action == 'pair':
-            name = prompt(win, 'Receiver name (blank keeps current name)')
-            if name is None:
+        selection = 0
+        while True:
+            selection = choose(win, 'Audio receiver', ['Status', 'Pair phone', 'Connect',
+                               'Disconnect', 'Forget device', 'Set up receiver'], selection)
+            if selection is None:
                 return
-            if name.strip():
-                args += (name.strip(),)
-        elif action in ('connect', 'disconnect', 'remove'):
-            address = pick_paired_device(win)
-            if not address:
-                return
-            args += (address.strip(),)
-        elif action == 'setup' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
-            return
+            action = actions[selection]
+            extra = ()
+            if action == 'pair':
+                name = prompt(win, 'Receiver name (blank keeps current name)')
+                if name is None:
+                    continue
+                if name.strip():
+                    extra = (name.strip(),)
+            elif action in ('connect', 'disconnect', 'remove'):
+                address = pick_paired_device(win)
+                if not address:
+                    continue
+                extra = (address.strip(),)
+            elif action == 'setup' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
+                continue
+            run_tool(win, (*args, action, *extra))
     if label == 'Startup mode':
         modes = ['tui', 'headless', 'console']
         labels = ['Terminal UI on local tty1 login', 'Headless MIDI host at boot',
@@ -564,14 +551,18 @@ def tools_menu(win, label=None):
         current = subprocess.run((*args, 'status'), cwd=ROOT, capture_output=True,
                                  text=True).stdout.strip()
         index = modes.index(current) if current in modes else 2
-        selection = choose(win, 'Startup mode | current: ' + current, labels, index,
+        while True:
+            index = choose(win, 'Startup mode | current: ' + current, labels, index,
                            'TUI needs console autologin for unattended boot')
-        if selection is None:
-            return
-        args = (*args, modes[selection])
+            if index is None:
+                return
+            if prompt(win, 'Unsaved recordings may be lost. Type yes to continue') == 'yes':
+                args = (*args, modes[index])
+                break
+    run_tool(win, args)
 
-        if prompt(win, 'Unsaved recordings may be lost. Type yes to continue') != 'yes':
-            return
+
+def run_tool(win, args):
     if args[0].endswith('.py'):
         args = (sys.executable, *args)
     curses.def_prog_mode()
@@ -643,6 +634,7 @@ def controllers_menu(win, values):
     import controllers
     from numpad_wizard import wizard
     message = ''
+    row = 0
     while True:
         paths = calculator.devices()
         primary = values['keypad_device']
@@ -654,7 +646,7 @@ def controllers_menu(win, values):
             labels.append((state if pad['enabled'] else 'disabled') + '  ' +
                           (pad['name'] or pad['path']))
         labels.extend(['MIDI devices and profiles', 'Test or map a numpad key'])
-        row = choose(win, 'Controllers', labels, message=message or 'Esc back | S on main screen saves')
+        row = choose(win, 'Controllers', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
         message = ''
         if row is None:
             return
@@ -748,57 +740,47 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         original.setdefault('monitoring', 'Off')
     import setup_ui
     message = setup_ui.guided(win, values, choose) if setup else ''
-    positions = {}
-    quick = category is None
-    quick_row = 0
+    positions = {None: list(schema.MENU).index(category) if category else 0}
     resetting = False
     while True:
         pending = schema.pending(original, values)
         pages = schema.MENU.get(category)
         names = [page.title for page in pages] if pages else list(schema.MENU)
         row = positions.get(category, 0)
-        if quick and not category:
-            quick_row, code, message = quick_home(win, values, pending, quick_row, message, running)
-            if code is None:
-                continue
-            if code == ord('0'):
-                quick = False
-                continue
-        else:
-            rows = []
-            for n, label in enumerate(names):
-                items = [pages[n]] if pages else schema.MENU[label]
-                keys = {k for page in items for k in page.keys}
-                if any(page.action == 'Controllers' for page in items):
-                    keys.update(('midi_devices','extra_pads'))
-                mark = '* ' if schema.dirty(keys, pending) else ''
-                rows.append(f'{mark}{n+1}. {label} >')
-            title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
-            hint = 'Enter opens '+names[row]
-            if running and pages and pages[row].action and pages[row].action not in (
-                    'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
-                    'Reset settings to defaults', 'Open sampler for pad settings, FX and MIDI Learn'):
-                hint = 'Close Sampi and use sampi-config for this tool.'
-            if pending:
-                hint = 'Unsaved changes. ' + hint
-            screen(win, title, rows, row, message or hint,
-                   footer='Esc back  S save  Q exit  / find  H help  R revert  Tab review')
-            code = next_key(win)
-            message = ''
-            if code in NAV:
-                positions[category] = navigate(win, code, row, len(names))
-                continue
-            if code == 27:
-                if category:
-                    category = None
-                else:
-                    quick = True
-                continue
-            if code in (ord('h'), ord('H')):
-                items = [pages[row]] if pages else schema.MENU[names[row]]
-                text = ', '.join(schema.FIELDS[k].title for k in items[0].keys) if pages else ', '.join(p.title for p in items)
-                help_page(win, names[row], text or 'Enter opens the tool. System actions are separate from settings.')
-                continue
+        rows = []
+        for n, label in enumerate(names):
+            items = [pages[n]] if pages else schema.MENU[label]
+            keys = {k for page in items for k in page.keys}
+            if any(page.action == 'Controllers' for page in items):
+                keys.update(('midi_devices','extra_pads'))
+            mark = '* ' if schema.dirty(keys, pending) else ''
+            number = (n + 1) % 10
+            rows.append(f'{mark}{number}. {label} >')
+        title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
+        hint = 'Enter opens '+names[row]
+        if not pages:
+            hint = ', '.join(p.title for p in schema.MENU[names[row]])
+        if running and pages and pages[row].action and pages[row].action not in (
+                'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
+                'Reset settings to defaults', 'Open sampler for pad settings, FX and MIDI Learn'):
+            hint = 'Close Sampi and use sampi-config for this tool.'
+        if pending:
+            hint = 'Unsaved changes. ' + hint
+        screen(win, title, rows, row, message or hint,
+               footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save  Q exit  / find  H help  R revert  Tab review')
+        code = next_key(win)
+        message = ''
+        if code in NAV:
+            positions[category] = navigate(win, code, row, len(names))
+            continue
+        if code == 27 and category:
+            category = None
+            continue
+        if code in (ord('h'), ord('H')):
+            items = [pages[row]] if pages else schema.MENU[names[row]]
+            text = ', '.join(schema.FIELDS[k].title for k in items[0].keys) if pages else ', '.join(p.title for p in items)
+            help_page(win, names[row], text or 'Enter opens the tool. System actions are separate from settings.')
+            continue
         if code in (ord('r'), ord('R')):
             values = deepcopy(original or prefs.defaults())
             values.setdefault('monitoring', 'Off')
@@ -807,14 +789,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             continue
         focus = page = None
         if code == ord('/'):
-            match = find_setting(win)
-            if not match:
-                message = 'No matching settings.' if match is False else ''
-                continue
-            group, page, focus = match
-        elif code in ENTER or ord('1') <= code <= ord('9'):
+            action = find_setting(win, values, original, running)
+        elif code in ENTER or ord('1') <= code <= ord('9') or (not pages and code == ord('0')):
             if code not in ENTER:
-                row = code-ord('1')
+                row = (code - ord('1')) % 10
                 if row >= len(names):
                     continue
                 positions[category] = row
@@ -854,13 +832,13 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         if action == 'exit':
             if not pending:
                 return
-            decision = choose(win, 'Unsaved changes', ['Cancel', 'Save and exit', 'Discard and exit'])
-            if decision == 2:
-                return
-            if decision != 1:
+            action = exit_choice(win)
+            if not action:
                 continue
+        if action == 'discard':
+            return
         try:
-            if action in ('save','exit'):
+            if action in ('save','save_exit'):
                 if not pending:
                     message = 'No changes.'
                     continue
@@ -894,13 +872,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                     return request
                 if runtime:
                     runtime.apply(pending, values)
-                if action == 'exit' or running:
+                if action == 'save_exit' or running:
                     return
                 saved = prefs.read_all()
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
-                category = None
-                quick = True
                 message = 'Saved. Reboot for SPI.' if (values['button_matrix'] or values['joystick']) and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
             elif action == 'Configuration profiles':
                 profile = {k:values[k] for k in prefs.FIELDS}
@@ -926,8 +902,17 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Save or revert edits before running system tools.'
             elif action == 'Restart headless Sampi':
                 message = setup_ui.restart(win, choose)
-            elif action in TOOLS:
-                tools_menu(win, action)
+            elif action in TOOLS or action in schema.TOOL_GROUPS:
+                if action in schema.TOOL_GROUPS:
+                    tools = schema.TOOL_GROUPS[action]
+                    pick = 0
+                    while True:
+                        pick = choose(win, action, list(tools), pick, 'Runs with saved settings')
+                        if pick is None:
+                            break
+                        tools_menu(win, tools[pick])
+                else:
+                    tools_menu(win, action)
                 saved = prefs.read_all()
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
