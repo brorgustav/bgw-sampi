@@ -143,6 +143,7 @@ SECTIONS['Display power'] = {
 }
 SECTIONS['Pirate mappings'] = {
     'hold_ms': number('Hold time (ms)', 450, 250, 1500),
+    'hat_double_tap': Field('Enable double tap', True),
     'double_ms': number('Double tap (ms)', 230, 100, 500),
     **{'hat_'+name: Field(name.replace('_',' ').title() if '_' in name else '+'.join(name),
                           action, panel.ACTIONS + (('Shift','Repeat') if name.startswith('hold_') else ()))

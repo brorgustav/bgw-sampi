@@ -2045,6 +2045,13 @@ Enable your display in **sampi-config → Hardware → LCD display** and run
 | X+Y | Stop |
 | B+X / B+Y | Copy / paste pad |
 
+In **sampi-config → Hardware → Pirate mappings**, turn **Enable double tap**
+off to process each single tap on release without waiting for another tap.
+Your double-tap assignments are retained. **Advanced settings → Display wiring
+→ Pirate rotation** rotates directional actions and menu navigation with the LCD.
+The table uses the default 90° orientation. Hold B and chords stay on the
+labeled buttons. Save and restart Sampi to apply changes.
+
 Press chord buttons together. In the menu use **X/Y** to move, **B** to
 open or confirm and **A** to go back. In the TUI use **Ctrl+G** and the
 arrow keys. MIDI uses Screen menu CC 68 by default and the mapped arrows.

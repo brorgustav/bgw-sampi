@@ -23,6 +23,12 @@ class Gestures:
     """Require neutral per key. A chord consumes both singles until released."""
     def __init__(self, panel):
         self.panel = panel
+        # ST7789 rotates the image counterclockwise. Rotate physical
+        # directions clockwise relative to the standard 90-degree mount.
+        turns = (panel.options.get('screen_rotate', 90) - 90) // 90
+        ring = 'AXBY'  # left, up, right, down
+        self.directions = {key: ring[(i + turns) % 4] for i, key in enumerate(ring)}
+        self.actions = {TAPS[k]: TAPS[v] for k, v in self.directions.items()}
         self.ready = set()
         self.down = {}
         self.up = {}
@@ -32,7 +38,11 @@ class Gestures:
         self.releases = {}
 
     def binding(self, name):
-        return self.panel.options.get('hat_'+name, GESTURES[name])
+        options = self.panel.options
+        if name.startswith('double_') and not options.get('hat_double_tap', True):
+            return 'Off'
+        action = options.get('hat_'+name, GESTURES[name])
+        return self.actions.get(action, action)
 
     def fire(self, action, keys):
         self.panel.action(action)
@@ -82,8 +92,8 @@ class Gestures:
                 continue
             if panel.modal:
                 self.used.add(key)
-                panel.navigate(key)
-                if key in 'XY' and panel.modal:
+                panel.navigate(self.directions[key])
+                if self.directions[key] in 'XY' and panel.modal:
                     if panel.editor is None or panel.wave_index < 5:
                         self.repeat[key] = now+hold
                 continue
@@ -110,7 +120,7 @@ class Gestures:
                 if now >= self.repeat[key]:
                     self.repeat[key] = now+.12
                     if panel.modal:
-                        panel.navigate(key)
+                        panel.navigate(self.directions[key])
                     else:
                         panel.action(self.binding(key))
             elif key not in self.used and now-start >= hold and not panel.modal:

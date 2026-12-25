@@ -111,6 +111,37 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertEqual(p.page,'Waveform')
 
+    def test_hat_single_taps_without_delay(self):
+        panel = Mock(modal=False, options={'hat_double_tap': False})
+        g = Gestures(panel)
+        g.update(set(), 0)
+        for t in (.1, .2):
+            g.update({'X'}, t)
+            g.update(set(), t+.03)
+            g.update(set(), t+.06)
+            self.assertFalse(g.pending)
+        self.assertEqual([c.args[0] for c in panel.action.call_args_list],
+                         ['Increase', 'Increase'])
+
+    def test_hat_rotation(self):
+        from panel_controls import TAPS
+        for angle, expected in [(0,'YXAB'), (90,'ABXY'), (180,'XYBA'), (270,'BAYX')]:
+            panel = Mock(modal=True, editor=None, options={'screen_rotate': angle})
+            g = Gestures(panel)
+            g.update(set(), 0)
+            for i, (key, direction) in enumerate(zip('ABXY', expected), 1):
+                self.assertEqual(g.binding(key), TAPS[direction])
+                g.update({key}, i)
+                panel.navigate.assert_called_once_with(direction)
+                panel.navigate.reset_mock()
+                g.update({key}, i+.5)
+                self.assertEqual(panel.navigate.call_count, int(direction in 'XY'))
+                panel.navigate.reset_mock()
+                g.update(set(), i+.6)
+                g.update(set(), i+.7)
+            self.assertEqual(g.binding('hold_B'), 'Menu')
+            self.assertEqual(g.binding('AX'), 'Play')
+
     def test_combinations(self):
         panel = Mock(modal=False, options={})
         g = Gestures(panel)
