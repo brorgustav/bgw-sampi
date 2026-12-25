@@ -354,6 +354,47 @@ def strip_text(c, width=None):
     return full
 
 
+def set_strip_value(c, raw):
+    """Absolute MIDI knob for the displayed item. Called on the control thread."""
+    import live_controls as live
+    import performance_cc
+    from midi_settings import CC_PRESS_MIN
+    b = c.bank
+    key = strip_key(b)
+    if key == 'input_source':
+        router = getattr(b, 'inputs', None)
+        if not router or not router.modes:
+            return c.say('Input selection unavailable')
+        mode = router.modes[raw * len(router.modes) // 128]
+        if mode != router.mode:
+            try:
+                router.switch(mode)
+            except (ValueError, RuntimeError, OSError) as exc:
+                c.say(str(exc))
+        return
+    with b.lock:
+        i = b.control_slot
+        if key in performance_cc.PAD or key in performance_cc.OUTPUT:
+            b.live_notice = performance_cc.apply(b, key, None, raw)
+            return
+        if key == 'loop':
+            if b.chromatic is not None:
+                return c.say('Exit Key Mode to loop')
+            if b.looping[i] != (raw >= CC_PRESS_MIN) and not b.toggle_loop(i):
+                c.say('Choose a recorded slot')
+            return
+        if key in live.TRIM:
+            # Follow the strip pad even when the separate trim editor is locked.
+            frame = round(raw * (b.lengths[i]-1) / 127) + int(key == 'trim_end')
+            error = b.trim(i, key, frame)
+        else:
+            spec = live.CONTROLS[key]
+            value = raw >= CC_PRESS_MIN if spec.high == 1 else spec.decode(raw)
+            error = live.apply(b, key, value)
+        if error:
+            c.say(error)
+
+
 def adjust_strip(c, direction, fine=False):
     import live_controls as live
     import samples

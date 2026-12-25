@@ -8,7 +8,7 @@ CC_PRESS_MIN = 2
 ARROWS = {"left": (-1, 0), "right": (1, 0), "down": (0, 1), "up": (0, -1)}
 
 BASE = dict(play=48, loop=64, pedal=64, sync=94, root=60)
-CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 90, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68,
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 90, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 69,
                **dict(zip(ARROWS, range(98, 102))), **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
@@ -61,7 +61,7 @@ def configure(mido):
 LABELS = {
     **{k:s[1] + ' CC' for k,s in performance_cc.FIELDS.items()},
     **{key: f'Strip {key} CC' for key in ARROWS},
-    'panel_menu': 'Screen menu CC', 'seq_play': 'Sequence play CC', 'seq_record': 'Sequence overdub CC',
+    'strip_knob': 'Strip knob CC', 'panel_menu': 'Screen menu CC', 'seq_play': 'Sequence play CC', 'seq_record': 'Sequence overdub CC',
     'play': 'First play note', 'loop': 'First loop note',
     'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Key Mode root', 'key_mode': 'Key Mode CC',
     **{k: spec.label + ' CC' for k, spec in CONTROLS.items()},

@@ -1,11 +1,19 @@
 """MIDI event routing and controller lifetime for Bank."""
 import time
+from dataclasses import dataclass
 import live_controls as live
 import performance_cc
 from midi_settings import ARROWS, CC_PRESS_MIN, DEFAULTS
 
 HOLD_SECONDS = 0.6
 KEYS = '1234qwerasdfzxcv'
+
+
+@dataclass(frozen=True)
+class StripValue:
+    raw: int
+    slot: int
+    recording_strip: bool
 
 
 class MidiRouting:
@@ -61,7 +69,13 @@ class MidiRouting:
                     interval = max(.055, .18 - .08 * (now-start-HOLD_SECONDS))
                     self.arrow_holds[button] = direction, start, now+interval
         for move in moves:
-            if isinstance(move, tuple):
+            if isinstance(move, StripValue):
+                # Respect arrow/knob order even when both arrived in one tick.
+                if (not getattr(menu, 'modal', menu.open) and move.slot == self.control_slot
+                        and move.recording_strip == self.record_button.strip):
+                    import grid_keys
+                    grid_keys.set_strip_value(menu, move.raw)
+            elif isinstance(move, tuple):
                 menu.move(*move)
             elif move in ('left', 'right'):
                 if hasattr(menu, 'midi_menu'):
@@ -157,6 +171,14 @@ class MidiRouting:
                 if enabled is not None:
                     self.live_notice = self.key_mode(enabled)
             elif msg.type == 'control_change':
+                if msg.control == mapping.get('strip_knob'):
+                    # Collapse a sweep between navigation events to its final value.
+                    event = StripValue(msg.value, self.control_slot, self.record_button.strip)
+                    if self.strip_moves and isinstance(self.strip_moves[-1], StripValue):
+                        self.strip_moves[-1] = event
+                    else:
+                        self.strip_moves.append(event)
+                    return
                 if arrow:
                     if msg.value >= CC_PRESS_MIN and button not in self.held_cc:
                         self.held_cc.add(button)

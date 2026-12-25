@@ -535,8 +535,8 @@ def main():
             audio.poll()
             if strip_menu:
                 import performance_cc
-                performance_cc.flush(sampler, gain)
                 sampler.poll_navigation(strip_menu)
+                performance_cc.flush(sampler, gain)
             if lcd_menu:
                 if hat_poll:
                     hat_poll(lcd_menu.move)

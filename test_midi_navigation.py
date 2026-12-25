@@ -104,3 +104,71 @@ class Navigation(unittest.TestCase):
         self.assertEqual(self.bank.levels[0],110)
         self.tap(20)
         self.assertEqual(self.bank.strip_index,1)
+
+    def test_strip_knob_follows_navigation_in_order(self):
+        b = self.bank
+        b.strip = ('level', 'pitch', 'mute')
+        self.send(69, 127)
+        self.send(99, 2)
+        self.send(99, 0)
+        self.send(69, 0)
+        self.poll(0)
+        self.assertEqual((b.levels[0], b.pads[0].pitch), (150, -24))
+        self.send(69, 64)
+        self.poll(0)
+        self.assertEqual(b.pads[0].pitch, 0)
+        self.tap(99)
+        for raw in (2, 20, 127, 1, 0):
+            self.send(69, raw)
+            self.poll(0)
+            self.assertEqual(0 in b.mute, raw >= 2)
+
+    def test_strip_knob_recording_and_menu(self):
+        import grid_keys
+        from unittest.mock import Mock
+        b = self.bank
+        b.record_button.strip = True
+        b.inputs = Mock(mode='Mic', modes=('Mic','Apps','Bluetooth','Mix'))
+        for value in range(90):
+            self.send(69, value)
+        self.poll(0)
+        b.inputs.switch.assert_called_once_with('Bluetooth')
+        b.record_button.index = grid_keys.RECORD_STRIP.index('input_gain')
+        self.send(69, 127)
+        self.poll(0)
+        self.assertEqual(b.input_gain, 400)
+        self.tap(68)
+        self.send(69, 0)
+        self.poll(0)
+        self.assertEqual(b.input_gain, 400)
+
+    def test_strip_knob_remap_and_stale_target(self):
+        import midi_settings
+        old = dict(midi_settings.DEFAULTS, pedal=69)
+        del old['strip_knob']
+        self.bank.mapping = midi_settings.upgrade(old)
+        knob = self.bank.mapping['strip_knob']
+        self.assertNotEqual(knob, 69)
+        self.assertEqual(self.bank.mapping['pedal'], 69)
+        self.send(knob, 0)
+        self.bank.select_slot(1)
+        self.poll(0)
+        self.assertEqual(self.bank.levels[1], 100)
+        self.send(knob, 0)
+        self.poll(0)
+        self.assertEqual(self.bank.levels[1], 0)
+
+    def test_strip_output_and_loop(self):
+        import performance_cc
+        b = self.bank
+        b.strip = ('master','loop')
+        with patch('audio_settings.adjust',return_value=50) as adjust:
+            self.send(69, 64)
+            self.poll(0)
+            performance_cc.flush(b,self.panel.gain)
+            adjust.assert_called_once_with('v 50')
+        self.tap(99)
+        for value in (127, 63, 2, 1):
+            self.send(69, value)
+            self.poll(0)
+            self.assertEqual(b.looping[0], value >= 2)
