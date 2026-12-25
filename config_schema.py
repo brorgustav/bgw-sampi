@@ -33,6 +33,23 @@ def tool(name):
     return Page(name, action=name)
 
 
+# Short labels for the shared home screen. Values and validation remain
+# owned by the same fields as the category pages.
+QUICK = {
+    'input_mode': 'Input',
+    'gain': 'Input gain %',
+    'monitor_default': 'Monitor at start',
+    'monitor_level': 'Monitor level %',
+    'output': 'Output',
+    'volume': 'Volume %',
+    'route': 'MIDI input',
+    'port': 'MIDI device',
+    'ble': 'BLE name filter',
+    'pad_layout': 'Pad layout',
+    'autosave': 'Autosave',
+}
+
+
 MENU = {
     'Audio': (
         Page('Input', ('input_mode','input','in_channels','gain','monitor_default','monitor_level','monitoring')),

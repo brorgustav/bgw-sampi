@@ -50,9 +50,44 @@ class SharedMenu(unittest.TestCase):
         roots = []
         for running in (True,False):
             with patch('sampi_config.screen') as screen:
-                self.menu('q', running=running)
+                self.menu('0','q', running=running)
                 roots.append(screen.call_args.args[2])
         self.assertEqual(roots[0], roots[1])
+
+    def test_quick_home(self):
+        for running in (True,False):
+            with patch('sampi_config.screen') as screen:
+                self.menu('q',running=running)
+                rows = screen.call_args.args[2]
+                self.assertIn('Microphone',rows[0])
+                self.assertIn('Volume %', ' '.join(rows))
+                self.assertIn('All settings',rows[-1])
+                self.assertNotIn('Monitor level',' '.join(rows))
+        self.menu(curses.KEY_DOWN,curses.KEY_RIGHT,'s')
+        self.assertEqual(preferences.read_all()['gain'],101)
+        self.assertEqual(self.b.input_gain,101)
+
+    def test_quick_and_full_share_draft(self):
+        self.menu(curses.KEY_DOWN,curses.KEY_RIGHT,'0','2','1',curses.KEY_RIGHT,
+                  27,27,27,'s',27,running=False)
+        self.assertEqual(preferences.read_all()['gain'],102)
+
+    def test_quick_midi_fields(self):
+        for route, label in [('named','MIDI device'),('ble','BLE name filter'),('usb','')]:
+            values = dict(preferences.defaults(),route=route)
+            self.win.getch.return_value = ord('q')
+            with patch('sampi_config.screen') as screen:
+                sampi_config.quick_home(self.win, values, [], 0, '', False)
+                rows = ' '.join(screen.call_args.args[2])
+                for name in ('MIDI device','BLE name filter'):
+                    self.assertEqual(name in rows,name == label)
+
+    def test_quick_hides_recording_in_playback(self):
+        with patch('sampi_config.screen') as screen:
+            self.menu(curses.KEY_RIGHT,curses.KEY_RIGHT,curses.KEY_RIGHT,'r','q',running=False)
+            rows = ' '.join(screen.call_args_list[-2].args[2])
+            self.assertIn('Disabled',rows)
+            self.assertNotIn('Input gain',rows)
 
     def test_input_mode_round_trip(self):
         values = preferences.defaults()

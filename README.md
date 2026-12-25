@@ -129,7 +129,14 @@ Run this as the same user who runs the sampler, without sudo.
 sampi-config
 ```
 
-Open the same nine categories from the main grid with **V** or **Tab → Settings**.
+The first screen shows your input, gain, startup monitoring, output, volume,
+MIDI input, pad layout and autosave. Use ↑/↓ to select a row and ←/→ to
+change it, or press **Enter** to choose a device or type a value. **S** saves.
+
+Press **0** for **All settings**, or jump straight to any category with
+**1–9**. Both views share your unsaved edits. **Esc** returns to the
+previous screen. The same quick settings open from the sampler with **V**
+or **Tab → Settings**.
 **A** opens Audio directly. Use digits or ↑/↓ and Enter to open a page.
 ←/→ adjusts a value. Enter opens a list or text editor. **H** shows help,
 **/** searches from the menu, **D** restores the highlighted default and
