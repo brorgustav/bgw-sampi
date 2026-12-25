@@ -1,0 +1,345 @@
+"""Small-screen actions shared by the HAT, terminal and MIDI navigation."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import subprocess
+import time
+import wave
+import zipfile
+
+import numpy as np
+
+import bluetooth_audio as bt
+import pad_layout
+import preferences
+import rgb_matrix
+import samples
+import storage
+from sequencer import Hit
+from ui_errors import ERRORS, explain
+
+TOOLS = {'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
+         'steps': 'Edit steps', 'devices': 'Devices', 'style': 'Pad appearance'}
+
+
+def bank_preview(path, rate):
+    """Audition up to two seconds of the first occupied slot without switching."""
+    with zipfile.ZipFile(path) as archive:
+        for i in range(16):
+            try:
+                with archive.open(storage.name(i)) as stream, wave.open(stream, 'rb') as wav:
+                    if not wav.getnframes():
+                        continue
+                    if wav.getparams()[:3] != (1, 2, rate):
+                        raise ValueError('Different bank format')
+                    return np.frombuffer(wav.readframes(rate*2), dtype='<i2')
+            except KeyError as exc:
+                raise ValueError('Invalid bank') from exc
+    raise ValueError('Empty bank')
+
+
+def split(bank, source, count, first, version):
+    """Split the trimmed region as a single undoable edit."""
+    with bank.lock:
+        if bank.readonly or bank.recording or bank.version != version:
+            raise ValueError('Bank busy or changed')
+        if not (2 <= count <= 16 and 0 <= first <= 16-count):
+            raise ValueError('Invalid pad range')
+        targets = range(first, first+count)
+        if source in targets or any(bank.lengths[i] or bank.pads[i].locked for i in targets):
+            raise ValueError('Need empty unlocked pads')
+        a,z = bank.bounds(source)
+        if z-a < count:
+            raise ValueError('Sample too short')
+        parts = np.array_split(bank.audio[source,a:z], count)
+        bank.remember_edit([samples.snapshot(bank,i) for i in targets])
+        for n,(i,data) in enumerate(zip(targets,parts),1):
+            pad = samples.Pad(name=f'{bank.pads[source].name[:26] or "Slice"} {n:02}')
+            samples.put(bank,i,data,pad,bank.levels[source])
+        bank.version += 1
+
+
+def device_action(action, address):
+    if action == 'Reconnect audio':
+        bt.request_audio_profile(address)
+        return 'Audio connected'
+    if action == 'Disconnect':
+        bt.query('bluetoothctl','disconnect',address)
+        return 'Disconnected'
+    if action != 'Forget':
+        raise ValueError('Unknown action')
+    result = bt.query('bluetoothctl','remove',address)
+    if 'Failed' in result or 'not available' in result:
+        raise RuntimeError(result)
+    path = bt.reconnect_path()
+    if path.exists() and path.read_text().strip().lower() == address.lower():
+        path.unlink()
+    return 'Device forgotten'
+
+
+class Tools:
+    def __init__(self, bank, kind):
+        self.b = bank
+        self.slot = bank.control_slot
+        self.stack = []
+        self.index = 0
+        self.job = self.pool = None
+        self.preview = None
+        self.field = None
+        self.kind = kind
+        self.version = bank.version
+        self.project = bank.project
+        self.part = 0
+        self.count = 2
+        self.first = next((i for i in range(15) if not any(bank.lengths[i:i+2])
+                           and not any(p.locked for p in bank.pads[i:i+2])),0)
+        if kind == 'slices' and not bank.lengths[self.slot]:
+            raise ValueError('Select a loaded pad')
+        if kind == 'browse':
+            if not self.project:
+                raise ValueError('No bank folder')
+            self.files = sorted((p for p in Path(self.project).parent.glob('*.zip')
+                                 if p.is_file() and not p.is_symlink()),key=lambda p:p.name.casefold())
+        if kind == 'library':
+            self.files = samples.library_files(bank)
+        if kind == 'devices':
+            self.run(bt.paired_devices)
+
+    def run(self, fn, *args):
+        if not self.pool:
+            self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='Panel Bluetooth')
+        self.job = self.pool.submit(fn,*args)
+
+    def close(self):
+        self.silence()
+        if self.pool:
+            self.pool.shutdown(wait=False,cancel_futures=True)
+
+    def silence(self):
+        if self.preview is not None:
+            with self.b.lock:
+                if self.b.library_preview is self.preview:
+                    self.b.library_preview = None
+            self.preview = None
+
+    def push(self, kind):
+        self.stack.append((self.kind,self.index))
+        self.kind,self.index = kind,0
+
+    def rows(self):
+        b,i = self.b,self.slot
+        k = self.kind
+        if k == 'devices':
+            return 'Paired devices', [f'{addr[-5:]} {name}' for addr,name in self.devices.items()] or ['No paired devices']
+        if k == 'device':
+            return self.address[-8:], ['Reconnect audio','Disconnect','Forget']
+        if k == 'confirm':
+            return self.question, ['Cancel', 'Confirm']
+        if k in ('library','browse'):
+            return ('Bank files' if k=='browse' else f'Files > pad {i+1:02}'), [
+                'Save bank' if k=='browse' else f'Save pad {i+1:02} WAV', *(p.stem for p in self.files)]
+        if k == 'file':
+            return self.path.stem, ['Preview','Load bank' if self.is_bank else f'Load to pad {i+1:02}']
+        if k == 'steps':
+            q = b.seq
+            with b.lock:
+                bar = q.bars[q.edit]
+                return f'P{q.edit+1} Pad {i+1:02}', [
+                    f'{j+1:02}  {"HIT" if i in row else "---"}'+
+                    ('  >' if q.running and q.pattern==q.edit and q.step==j else '')
+                    for j,row in enumerate(bar)] + [
+                    f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
+        if k == 'slices':
+            return f'Slice pad {i+1:02}', [f'Slices   {self.count}',f'First pad  {self.first+1:02}',
+                    f'Listen {self.part+1:02} / {self.count:02}',
+                    f'Write {self.first+1:02}-{self.first+self.count:02}']
+        name = next((n for n,c in rgb_matrix.COLORS.items() if c==b.pad_colors.get(f'pad_{i+1}')),'Default')
+        return 'Pad appearance', [f'Layout {b.pad_layout}', b.pad_origin, f'Pad {i+1:02} {name}', 'Save defaults']
+
+    def screen(self):
+        if self.job:
+            if not self.job.done():
+                return 'Bluetooth',('Working...',),0,'A Back'
+            future,self.job = self.job,None
+            try:
+                result = future.result()
+            except ERRORS + (subprocess.SubprocessError,) as exc:
+                result = explain(exc)
+            if isinstance(result,dict):
+                self.devices = result
+            else:
+                self.index = 0
+                self.result = result
+                self.kind = 'result'
+        if self.kind == 'result':
+            import textwrap
+            lines = textwrap.wrap(self.result,16) or ['Failed']
+            return 'Bluetooth',tuple(lines),self.index,'A Back'
+        title,rows = self.rows()
+        hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<16 else 'A Back  B Open'
+        return title,tuple(rows),self.index,hint
+
+    def ask(self,question,fn):
+        self.question,self.execute = question,fn
+        self.push('confirm')
+
+    def adjust(self,d):
+        b,i = self.b,self.slot
+        if self.kind=='steps':
+            with b.lock:
+                if self.field==16:
+                    self.slot = (self.slot+d)%16
+                elif not b.readonly:
+                    b.seq.edit = (b.seq.edit+d)%4
+                    b.version += 1
+            return
+        if self.kind == 'slices':
+            if self.field == 0:
+                self.count = max(2,min(15,self.count+d))
+                self.part = 0
+            elif self.field == 2:
+                self.part = (self.part+d)%self.count
+                self.listen()
+            else:
+                self.first = max(0,self.first+d)
+            self.first = min(16-self.count,self.first)
+            return
+        key = ('pad_layout','pad_origin',f'color_pad_{i+1}')[self.field]
+        with b.lock:
+            if self.field==2:
+                names = ('Default',*rgb_matrix.COLORS)
+                colors = b.pad_colors.copy()
+                old = next((n for n,c in rgb_matrix.COLORS.items() if c==colors.get(key[6:])),'Default')
+                value = names[(names.index(old)+d)%len(names)]
+                if value=='Default':
+                    colors.pop(key[6:],None)
+                else:
+                    colors[key[6:]] = rgb_matrix.COLORS[value]
+                b.pad_colors = colors
+            else:
+                choices = tuple(pad_layout.LAYOUTS if self.field==0 else pad_layout.ORIGINS)
+                value = choices[(choices.index(getattr(b,key))+d)%len(choices)]
+                setattr(b,key,value)
+
+
+    def listen(self):
+        b,i = self.b,self.slot
+        with b.lock:
+            a,z = b.bounds(i)
+            if b.recording or b.version != self.version or z-a < self.count:
+                raise ValueError('Sample changed or too short')
+            segment = np.array_split(b.audio[i,a:z],self.count)[self.part]
+            self.preview = b.library_preview = segment.copy()
+            b.library_position = 0
+
+    def key(self,key):
+        """Return a notice when the tool should close. None keeps it open."""
+        b,i,k,j = self.b,self.slot,self.kind,self.index
+        if self.job or k=='result':
+            if k=='result' and key in 'XY':
+                self.index = (j+(1 if key=='Y' else -1))%len(self.screen()[1])
+            return '' if key=='A' else None
+        if k not in ('style','devices','device') and b.project != self.project:
+            return 'Bank changed'
+        if self.field is not None:
+            if key in 'AB':
+                self.silence()
+                self.field = None
+            else:
+                self.adjust(1 if key=='X' else -1)
+            return
+        if key=='A':
+            self.silence()
+            if not self.stack:
+                return ''
+            self.kind,self.index = self.stack.pop()
+            return
+        if key in 'XY':
+            self.index = (j+(1 if key=='Y' else -1))%len(self.rows()[1])
+            return
+        if k=='confirm':
+            if not j:
+                return self.key('A')
+            return self.execute()
+        if k=='devices' and self.devices:
+            self.address = tuple(self.devices)[j]
+            self.push('device')
+        elif k=='device':
+            action = self.rows()[1][j]
+            if j:
+                self.ask(action+' '+self.address[-5:],lambda:self.run(device_action,action,self.address))
+            else:
+                self.run(device_action,action,self.address)
+        elif k=='steps':
+            with b.lock:
+                if j==18:
+                    b.seq.stop() if b.seq.running else b.seq.start()
+                    return
+                if j==16:
+                    self.field = j
+                    return
+                if b.readonly or b.project != self.project:
+                    raise ValueError('Read only or bank changed')
+                if j==17:
+                    self.field = j
+                    return
+                row = b.seq.bars[b.seq.edit][j]
+                if i in row:
+                    del row[i]
+                else:
+                    row[i] = Hit()
+                b.version += 1
+        elif k=='style':
+            if j<3:
+                self.field = j
+            else:
+                old = preferences.read_all()
+                changes = dict(pad_layout=b.pad_layout,pad_origin=b.pad_origin)
+                names = {code:name for name,code in rgb_matrix.COLORS.items()}
+                for n in range(1,17):
+                    changes[f'color_pad_{n}'] = names.get(b.pad_colors.get(f'pad_{n}'),'Default')
+                preferences.save(dict(old,**changes),old)
+                return 'Appearance saved'
+        elif k=='slices':
+            if j<3:
+                if j==2:
+                    self.listen()
+                self.field = j
+            else:
+                split(b,i,self.count,self.first,self.version)
+                return 'Slices created'
+        elif k in ('library','browse'):
+            if not j:
+                if k=='browse':
+                    self.ask('Save bank?',self.save_bank)
+                else:
+                    path = samples.save_sample(b,i,time.strftime(f'Pad-{i+1:02}-%Y%m%d-%H%M%S'))
+                    return path.name
+            else:
+                self.is_bank = k=='browse'
+                self.path = self.files[j-1]
+                self.push('file')
+        elif k=='file':
+            if j:
+                self.silence()
+                self.ask('Load bank?' if self.is_bank else f'Replace pad {i+1:02}?',self.load)
+            else:
+                audio = bank_preview(self.path,b.sample_rate) if self.is_bank else samples.read_wav(
+                    self.path,b.sample_rate,b.audio.shape[1])
+                with b.lock:
+                    self.preview = b.library_preview = audio
+                    b.library_position = 0
+
+    def save_bank(self):
+        if self.b.readonly or self.b.recording or self.b.project != self.project:
+            raise ValueError('Bank busy or changed')
+        storage.save(self.b,self.b.sample_rate,self.project)
+        return 'Bank saved'
+
+    def load(self):
+        if self.b.project != self.project:
+            raise ValueError('Bank changed')
+        if self.is_bank:
+            storage.switch(self.b,self.b.sample_rate,self.path)
+            return 'Bank loaded'
+        samples.edit(self.b,self.slot,'import',self.path,expected_version=self.version)
+        return 'Sample loaded'

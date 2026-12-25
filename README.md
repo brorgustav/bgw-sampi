@@ -2031,6 +2031,35 @@ of 24) or pass `--pirate-buttons legacy`. Use `--pirate-buttons off` for display
 With Sampi stopped, run `.venv/bin/python pirate_buttons.py` to check presses
 (add `--legacy` for older boards). Ctrl+C exits.
 
+### Standalone tools
+
+Hold **B** on the Pirate Audio HAT or press **Ctrl+G** in the TUI.
+Use **X/Y** to move, **B** to open or apply and **A** to go back.
+When adjusting a field, **X/Y** change the value and **B** resumes navigation.
+
+- **Samples → Sample files** opens the configured WAV library for the current
+  pad. Save exports the trimmed region with a timestamp. Choose a file to
+  preview or load it. Loading asks for confirmation. Back stops the preview.
+- **Banks → Bank files** lists ZIP banks beside the current bank. Preview
+  plays up to two seconds from the first nonempty pad at the current sample
+  rate. Save the current bank before loading another.
+- **Samples → Slice to pads** divides the trimmed region into 2–15 equal
+  parts. Set the first destination and use Listen to audition each part.
+  Write requires consecutive empty, unlocked pads. The original stays in
+  place. One **U** in the main TUI undoes the entire split.
+- **Sequencer → Edit steps** opens the current pad's 16 steps. **B** toggles
+  a hit. Scroll past step 16 or press **X** from step 1 to reach playback,
+  pad and pattern controls.
+- **Bluetooth → Devices** shows paired devices with the last two address
+  bytes. Reconnect audio requests A2DP. Disconnect and Forget affect the
+  whole device, including MIDI, and require confirmation. Leaving a running
+  Bluetooth operation does not cancel it.
+- **Settings → Pad appearance** changes the layout, first pad corner and
+  current pad colour. Use Save defaults to keep the appearance across
+  launches. Loaded-pad colours are shared by the RGB matrix, colour LCD
+  and TUI. Terminal colours depend on the terminal palette. The monochrome
+  OLED shares the grid layout.
+
 ### Fixed terminal resolution over SSH
 
 In `sampi-config` choose **Interface → Display → Terminal resolution**.

@@ -1,0 +1,146 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+import numpy as np
+import interface
+import panel_tools as tools
+import rgb_matrix
+import storage
+from test_standalone import fixture
+
+
+class TestPanelTools(unittest.TestCase):
+    def setUp(self):
+        self.p = fixture()
+        self.b = self.p.b
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(self.p.close)
+        self.b.sample_dir = folder.name
+        self.b.project = Path(folder.name)/'first.zip'
+
+    def open(self,kind):
+        p = self.p
+        p.enter()
+        p.inside = True
+        p.group = next(j for j,rows in enumerate(p.groups.values()) if kind in rows)
+        p.row = p.groups[p.category].index(kind)
+        p.navigate('B')
+        p.poll()
+        self.assertIsNotNone(p.tool)
+        return p.tool
+
+    def keys(self,keys):
+        for key in keys:
+            self.p.navigate(key)
+            self.p.poll()
+
+    def test_sample(self):
+        self.open('library')
+        self.keys('B')
+        self.b.select_slot(6)
+        self.open('library')
+        self.keys('YBB')
+        self.assertEqual(len(self.b.library_preview),10700)
+        self.keys('YB')
+        self.assertIsNone(self.b.library_preview)
+        self.assertFalse(self.b.lengths[6])
+        self.keys('YB')
+        self.assertEqual(self.b.lengths[6],10700)
+        self.assertTrue(self.b.restore())
+        self.assertFalse(self.b.lengths[6])
+
+    def test_bank(self):
+        self.open('browse')
+        self.keys('BYB')
+        self.assertTrue(self.b.project.exists())
+        path = self.b.project.with_name('second.zip')
+        path.write_bytes(self.b.project.read_bytes())
+        self.open('browse')
+        self.keys('YYBB')
+        self.assertEqual(len(self.b.library_preview),12000)
+        self.assertNotEqual(self.b.project,path)
+        self.keys('YBYB')
+        self.assertEqual(self.b.project,path)
+
+    def test_slice(self):
+        self.open('slices')
+        self.keys('BXBYYB')
+        self.assertEqual(len(self.b.library_preview),3567)
+        self.keys('XBYB')
+        self.assertIsNone(self.b.library_preview)
+        self.assertEqual(self.b.lengths[5:8],[3567,3567,3566])
+        np.testing.assert_array_equal(np.concatenate([self.b.audio[i,:self.b.lengths[i]] for i in range(5,8)]),
+                                      self.b.audio[0,300:11000])
+        self.assertTrue(self.b.restore())
+        self.assertFalse(any(self.b.lengths[5:8]))
+
+    def test_slice_protection(self):
+        for first,version in [(0,self.b.version),(4,self.b.version),(5,-1)]:
+            with self.assertRaises(ValueError):
+                tools.split(self.b,0,2,first,version)
+        self.assertFalse(self.b.lengths[5])
+
+    def test_steps(self):
+        self.open('steps')
+        self.keys('YB')
+        self.assertIn(0,self.b.seq.bars[0][1])
+        self.b.readonly = True
+        self.keys('B')
+        self.assertIn(0,self.b.seq.bars[0][1])
+        self.b.readonly = False
+        self.keys('B')
+        self.assertFalse(self.b.seq.bars[0][1])
+
+    def test_pattern_and_transport(self):
+        self.open('steps')
+        self.keys('XB')
+        self.assertTrue(self.b.seq.running)
+        self.keys('BXBXBXBXBXXX')
+        self.assertFalse(self.b.seq.running)
+        self.assertEqual(self.b.seq.edit,1)
+        self.assertEqual(self.p.tool.slot,1)
+
+    def test_appearance(self):
+        self.open('style')
+        self.keys('BXBYBXBYBXXB')
+        b = self.b
+        self.assertEqual((b.pad_layout,b.pad_origin),('4x2','Top left'))
+        self.assertEqual(b.pad_colors['pad_1'],rgb_matrix.BLUE)
+        b.positions[0] = b.lengths[0]
+        matrix = rgb_matrix.snapshot(b,0)
+        self.assertEqual(matrix.grid.cell(0),(0,0))
+        self.assertEqual(matrix.pixels[matrix.grid.pixel(0)],rgb_matrix.BLUE)
+        c = SimpleNamespace(bank=b,colors={rgb_matrix.BLUE:42})
+        self.assertEqual(interface.pad_attr(c,0,'READY',True),42)
+        with patch.object(tools.preferences,'save') as save:
+            self.keys('YB')
+            self.assertEqual(save.call_args.args[0]['color_pad_1'],'Blue')
+
+    def test_reconnect_and_disconnect(self):
+        addr = '00:11:22:33:44:55'
+        with patch.object(tools.bt,'request_audio_profile') as connect, patch.object(tools.bt,'query') as query:
+            tools.device_action('Reconnect audio',addr)
+            connect.assert_called_once_with(addr)
+            tools.device_action('Disconnect',addr)
+            query.assert_called_once_with('bluetoothctl','disconnect',addr)
+
+    def test_devices(self):
+        addr = '00:11:22:33:44:55'
+        path = self.b.project.with_name('audio-peer')
+        path.write_text(addr)
+        with patch.object(tools.bt,'paired_devices',return_value={addr:'Tablet'}), \
+             patch.object(tools.bt,'query') as query,patch.object(tools.bt,'reconnect_path',return_value=path):
+            t = self.open('devices')
+            if t.job:
+                t.job.result(timeout=2)
+                self.p.poll()
+            self.keys('BYYBB')
+            query.assert_not_called()
+            self.keys('BYB')
+            if t.job:
+                t.job.result(timeout=2)
+            query.assert_called_once_with('bluetoothctl','remove',addr)
+            self.assertFalse(path.exists())

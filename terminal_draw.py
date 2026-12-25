@@ -251,7 +251,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         state, size = pads[i]
         row, col = layout.cell(i)
         y, x = 4+stride*row, cell*col
-        attr = controls.colors.get(state, 0)
+        attr = interface.pad_attr(controls,i,state,i==selected)
         if i == selected:
             attr |= curses.A_REVERSE | curses.A_BOLD
         elif state == 'EMPTY':

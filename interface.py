@@ -45,6 +45,19 @@ def palette(theme):
                 ('READY', 'PLAY', 'REC', 'ARM', 'LOOP', 'WAIT'), colors), 1):
             curses.init_pair(n, color, background)
             result[state] = curses.color_pair(n)
+        # Reserve one pair per colour so changing a pad never recolours other rows.
+        import rgb_matrix
+        for pair,(name,rgb) in enumerate(rgb_matrix.COLORS.items(),7):
+            if pair >= getattr(curses,'COLOR_PAIRS',0) or not rgb:
+                continue
+            if curses.COLORS >= 256:
+                r,g,b = (round(((rgb >> shift)&255)/51) for shift in (16,8,0))
+                code = 16+36*r+6*g+b
+            else:
+                code = dict(Blue=4,Green=2,Purple=5,Red=1,Yellow=3,Cyan=6,
+                            White=7,Orange=3,Pink=5,Mint=6)[name]
+            curses.init_pair(pair,code,background)
+            result[rgb] = curses.color_pair(pair)
         return result
     except curses.error:
         return {}
@@ -295,6 +308,18 @@ def draw_strip(line, controls, row, width):
     line(row, 0, text.center(width-1), curses.A_REVERSE | curses.A_BOLD)
 
 
+def pad_attr(c, i, state, selected):
+    colors = getattr(c.bank,'pad_colors',{})
+    key = {'READY':'loaded','EMPTY':'empty','LOOP':'loop','WAIT':'queued',
+           'PLAY':'playing','REC':'recording','ARM':'armed'}.get(state)
+    rgb = colors.get(key)
+    if state=='READY':
+        rgb = colors.get(f'pad_{i+1}',rgb)
+    if selected and colors.get('selected'):
+        rgb = colors['selected']
+    return c.colors.get(rgb,c.colors.get(state,0))
+
+
 def compact(line, c, pads, selected, dirty, width, height):
     b = c.bank
     writer = getattr(b, 'mix_writer', None)
@@ -315,7 +340,7 @@ def compact(line, c, pads, selected, dirty, width, height):
         state = pads[i][0]
         label = f'{i+1:02}' + ('-' if state == 'EMPTY' else state[:3])
         line(2+row, col*((width-1)//grid.cols), label,
-             curses.A_REVERSE if i == selected else c.colors.get(state, 0))
+             pad_attr(c,i,state,i==selected) | (curses.A_REVERSE if i==selected else 0))
     info = c.notice if c.until > time.monotonic() else (
         'ARMED | press a pad' if b.record_button.source is not None and not b.record_button.used else
         'RECORDING | finish with record' if b.recording else

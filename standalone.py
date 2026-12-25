@@ -6,28 +6,30 @@ from dataclasses import replace
 import grid_keys
 import lcd_menu
 import panel_controls
+from panel_tools import Tools, TOOLS
 
 
 class Panel(lcd_menu.Menu):
     groups = {
-        'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
+        'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
         'Recording': ('arm_record', 'record_pad', *lcd_menu.GROUPS['Recording']),
-        'Banks': ('save_bank', 'previous_bank', 'next_bank'),
-        'Sequencer': ('sequence', 'tempo', 'click', 'sync', 'overdub'),
+        'Banks': ('browse', 'save_bank', 'previous_bank', 'next_bank'),
+        'Sequencer': ('steps', 'sequence', 'tempo', 'click', 'sync', 'overdub'),
         'Effects': lcd_menu.GROUPS['Effects'],
         'Audio': lcd_menu.GROUPS['Sound'],
         'MIDI': ('last_note', 'first_note', 'cc_mode'),
-        'Bluetooth': ('bt_status', 'pair_phone', 'bt_input'),
-        'Settings': ('page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
+        'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input'),
+        'Settings': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
         'System': ('audio_status', 'version', 'stop_all', 'sleep'),
     }
-    titles = dict(lcd_menu.LABELS, wave_editor='Wave editor', record_pad='Take on pad',
+    titles = dict(lcd_menu.LABELS, **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   arm_record='Arm / finish', save_bank='Save bank', save_defaults='Save rec prefs',
                   page_lock='Page lock', screen_light='Brightness', auto_screen='Follow activity',
                   bt_input='Use BT input', pair_phone='Pair phone', bt_status='BT route')
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Undo trim','Clear loop','Done')
 
     def __init__(self, bank, gain, project, options, monitor):
+        self.tool = None
         self.options = dict(options)
         self.pages = panel_controls.pages(options)
         self.base = options['first_screen']
@@ -311,6 +313,8 @@ class Panel(lcd_menu.Menu):
 
     def value(self,k):
         b = self.b
+        if k in TOOLS:
+            return 'Select'
         if k == 'page':
             return self.base
         if k in ('page_lock','auto_screen','overdub'):
@@ -341,10 +345,21 @@ class Panel(lcd_menu.Menu):
 
     def press(self,pad):
         b = self.b
+        if self.tool:
+            if pad in range(4):
+                result = self.tool.key('AXYB'[pad])
+                if result is not None:
+                    self.tool.close()
+                    self.tool = None
+                    if result:
+                        self.notice(result)
+            return
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
-        if key == 'preview':
+        if key in TOOLS:
+            self.tool = Tools(b,key)
+        elif key == 'preview':
             b.preview(b.control_slot)
         elif key in ('copy','paste','wave_editor','stop_all'):
             self.action({'copy':'Copy','paste':'Paste','wave_editor':'Wave editor','stop_all':'Stop'}[key])
@@ -392,7 +407,11 @@ class Panel(lcd_menu.Menu):
             super().poll()
         except ERRORS as exc:
             self.notice(exc)
-        if self.pairing:
+        if self.tool and now >= self.until:
+            self.detail = self.tool.screen()
+            title,items,index,hint = self.detail
+            self.display = (title[:16],items[index][:16])
+        elif self.pairing:
             lines = self.pairing.screen
             if lines[0] == 'Trust for reconnect?':
                 lines = ('Trust device?',lines[1],lines[2], 'B Yes    Y No')
@@ -433,6 +452,8 @@ class Panel(lcd_menu.Menu):
             self.display = ('Audio offline','Retrying')
 
     def close(self):
+        if self.tool:
+            self.tool.close()
         if self.pairing:
             self.pairing.stop()
             self.pairing.join()
