@@ -43,6 +43,9 @@ class Menu:
         button = self.bank.record_button
         target = self.bank.target
         _, slot, label, value = grid_keys.strip_parts(self)
+        if not button.strip and button.source is None and target is None:
+            self.display = (label[:16], value[:16])
+            return
         name, position, count = grid_keys.strip_heading(self.bank)
         heading = f'{slot:02} {label}'
         if button.source is not None and not button.used:
