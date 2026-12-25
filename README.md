@@ -1007,7 +1007,8 @@ if the grid cannot start. `sampi-audio usb` looks for USB audio devices.
 `sampi-audio i2s` selects an already enabled DAC. Enable the DAC driver per
 its board instructions first. These profiles leave boot configuration alone.
 Choose `sampi-audio auto` to restore automatic routing. Saved device choices
-override profile detection. USB MIDI needs no change to the audio profile.
+override profile detection except for the dedicated Pirate DAC output.
+USB MIDI needs no change to the audio profile.
 
 * `sampi --optimize` tests five buffer sizes with silent output and saves the
   stable result with the lowest reported latency. Override with `--block 256`.
@@ -1917,6 +1918,35 @@ Flash the resulting image with Raspberry Pi Imager using a custom image.
 Set your account and network during provisioning. Log in as the first user
 and accept the Sampi install prompt. The source ships on the image. Internet
 and sudo are needed for packages. Run sampi-config before starting sampi.
+
+### Pirate Audio Speaker DAC
+
+The [Pimoroni Speaker HAT](https://shop.pimoroni.com/products/pirate-audio-mini-speaker)
+has a mono MAX98357A amplifier. Enable the speaker independently of the display,
+buttons and OLED. Close Sampi and run these commands from the checkout on the Pi.
+
+```bash
+bash setup-pi.sh --pirate-dac
+sudo reboot
+```
+
+The installer selects the `pirate-dac` profile and backs up the firmware config
+before adding missing `dtoverlay=hifiberry-dac` and `gpio=25=op,dh` lines.
+Reserve GPIO 18–21 and 25. Check for other I²S boards before installing.
+After reboot, check `aplay -l` for HiFiBerry DAC, start at low volume with
+`sampi-volume 15`, then run `sampi-demo`. For playback without a mic use
+`sampi --play-only`.
+
+Switch outputs under **sampi-config → Audio → Output → Audio profile** or
+run `sampi-audio pirate-dac` and restart Sampi. The profile mixes both channels
+to mono on the two-channel I²S bus. It ignores the saved speaker selection
+without erasing it. An explicit `--output` still takes priority. Input selection,
+Bluetooth capture and saved recordings are unchanged.
+
+Use `sampi-audio auto` to return to the saved output. Switching profiles leaves
+the hardware enabled. To free the pins, remove only the DAC lines added under
+the Sampi Pirate Audio Speaker DAC comment in `/boot/firmware/config.txt`
+and reboot. Keep the separate SPI display overlay if using the LCD.
 
 ### Pirate Audio Speaker LCD and SSD1306 OLED
 

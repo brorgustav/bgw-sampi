@@ -50,7 +50,10 @@ def parse(argv):
     parser.add_argument('--plan', action='store_true', help='print selections without installing')
     parser.add_argument('--ble', dest='bluetooth', choices=BLE)
     parser.add_argument('--midi', dest='route', choices=ROUTES)
-    parser.add_argument('--audio', choices=audio_settings.PROFILES)
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--audio', choices=audio_settings.PROFILES)
+    output.add_argument('--pirate-dac', dest='audio', action='store_const', const='pirate-dac',
+                        help='Enable Pirate Audio Speaker I2S and amplifier independently of the LCD')
     parser.add_argument('--startup', choices=STARTUP)
     parser.add_argument('--tests', choices=CHECKS)
     parser.add_argument('--drivers', choices=FIELDS['drivers'][1])
@@ -146,7 +149,7 @@ STEPS = (
 )
 
 HELP = {
-    'audio': 'Auto works for most systems. Choose HDMI for the CrowPi2 speakers.',
+    'audio': 'pirate-dac enables Speaker HAT I2S and GPIO 25. Reboot after installation.',
     'bluetooth_audio': 'Receive phone audio via Sampi-Input? Requires a running PipeWire user session.',
     'virtual_input': 'Record audio from other apps instead of the microphone?',
     'route': 'Default follows launch mode. All listens to every keyboard. Auto uses the first.',
@@ -265,7 +268,34 @@ def pirate_overlay(path=Path('/boot/firmware/config.txt')):
     print('Reboot before use. SPI0 readback disabled for Pirate Audio.')
 
 
-def install(p, original, receiver=False, configure_hat=False):
+def pirate_dac_overlay(path=Path('/boot/firmware/config.txt')):
+    import time
+    import re
+    lines = [line.partition('#')[0].strip() for line in path.read_text().splitlines()]
+    overlay = 'dtoverlay=hifiberry-dac'
+    amp = 'gpio=25=op,dh'
+    for line in lines:
+        if line.startswith(overlay + ','):
+            continue
+        if line != overlay and re.match(r'dtoverlay=(hifiberry|iqaudio|justboom|googlevoicehat|adau|audioinjector|max98357|i2s-dac)', line):
+            raise ValueError('Check conflicting I2S overlay before enabling Pirate DAC: ' + line)
+        if line.startswith('gpio=25=') and line != amp:
+            raise ValueError('GPIO 25 already configured: ' + line)
+    missing = [rule for rule in (overlay, amp) if rule not in lines and not (
+        rule == overlay and any(line.startswith(overlay + ',') for line in lines))]
+    if not missing:
+        return
+    if not (path.parent / 'overlays/hifiberry-dac.dtbo').exists():
+        raise ValueError('Missing hifiberry-dac overlay. Check Raspberry Pi firmware.')
+    backup = str(path) + '.sampi-dac-' + time.strftime('%Y%m%d-%H%M%S')
+    run('sudo', 'cp', str(path), backup)
+    print('Boot backup:', backup)
+    text = '\n[all]\n# Sampi Pirate Audio Speaker DAC\n' + '\n'.join(missing) + '\n'
+    run('sudo', 'tee', '-a', str(path), input=text, text=True)
+    print('Reboot to enable the Pirate Audio Speaker DAC and amplifier.')
+
+
+def install(p, original, receiver=False, configure_hat=False, configure_dac=False):
     validate(p)
     if receiver:
         run('python3', 'bluetooth_audio.py', 'preflight')
@@ -297,6 +327,8 @@ def install(p, original, receiver=False, configure_hat=False):
             print('Missing gatttool. Native Bluetooth remains available.')
     if receiver:
         run(PYTHON, 'bluetooth_audio.py', 'setup')
+    if configure_dac:
+        pirate_dac_overlay()
     if configure_hat:
         pirate_overlay()
     if p['oled'] and not Path('/dev/i2c-1').exists():
@@ -335,7 +367,9 @@ def main(argv):
         # An update should never switch the user's audio session or restart WirePlumber.
         receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
         configure_hat = p['pirate_audio'] and (args.pirate_audio or not original['pirate_audio'])
-        install(p, original, receiver=receiver, configure_hat=configure_hat)
+        configure_dac = p['audio'] == 'pirate-dac' and (
+            args.audio == 'pirate-dac' or original['audio'] != 'pirate-dac')
+        install(p, original, receiver=receiver, configure_hat=configure_hat, configure_dac=configure_dac)
 
 
 if __name__ == '__main__':

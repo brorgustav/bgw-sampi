@@ -23,6 +23,15 @@ def select(sd, direction, requested, profile):
     if requested is not None:
         return requested
     key = f'max_{direction}_channels'
+    if direction == 'output' and profile == 'pirate-dac':
+        # The Speaker HAT uses the plain HiFiBerry DAC overlay. Never guess a card number.
+        matches = [i for i, d in enumerate(sd.query_devices())
+                   if d[key] >= 2 and re.search(r'hifiberry[ _-]*dac(?![a-z0-9+])', d['name'], re.I)
+                   and '(hw:' in d['name']]
+        if len(matches) != 1:
+            raise SystemExit('Pirate DAC unavailable or ambiguous. Run bash setup-pi.sh --pirate-dac '
+                             'and reboot, or use sampi-audio auto.')
+        return matches[0]
     saved = settings.read(direction, '')
     if not saved and (profile not in ('usb', 'i2s') or
                       (profile == 'i2s' and direction == 'input')):

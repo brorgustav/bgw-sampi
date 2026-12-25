@@ -7,7 +7,7 @@ import tempfile
 import threading
 
 ROOT = Path.home() / '.config' / 'sampi'
-PROFILES = ('auto', 'system', 'hdmi', 'usb', 'i2s')
+PROFILES = ('auto', 'system', 'hdmi', 'usb', 'i2s', 'pirate-dac')
 
 
 def read(key, default):
@@ -32,7 +32,7 @@ def prepare_audio():
 
 def output_device(sd, requested):
     profile = read('audio', 'auto')
-    if profile in ('system','usb','i2s'):
+    if profile in ('system','usb','i2s','pirate-dac'):
         return requested
     if profile == 'auto' and 'ALSA_CONFIG_PATH' not in os.environ:
         return requested
@@ -79,6 +79,22 @@ def scale(block, level):
         import numpy as np
         samples = np.frombuffer(block, dtype=np.int16)
         np.multiply(samples, level / 100, out=samples, casting='unsafe')
+
+
+def speaker_mix(block_size):
+    """Send both sides of the stereo mix to the mono amplifier without int16 overflow."""
+    import numpy as np
+    scratch = np.empty(block_size, dtype=np.int32)
+
+    def mix(data):
+        stereo = np.frombuffer(data, dtype=np.int16).reshape(-1, 2)
+        for start in range(0, len(stereo), block_size):
+            chunk = stereo[start:start+block_size]
+            mono = scratch[:len(chunk)]
+            np.add(chunk[:, 0], chunk[:, 1], dtype=np.int32, out=mono)
+            mono >>= 1
+            chunk[:] = mono[:, None]
+    return mix
 
 
 def playback_bytes(data):

@@ -258,6 +258,13 @@ def main():
     profile = settings.read('audio','auto')
     if not args.demo and not args.play_only and not args.virtual_input:
         args.input = hardware.select(sd,'input',args.input,profile)
+    speaker = None
+    if profile == 'pirate-dac' and args.output is None:
+        speaker = settings.speaker_mix(args.block)
+        # The physical speaker is mono but the I2S bus expects two channels.
+        args.out_channels = 2
+        if set(args.gpio or ()) & {18, 19, 20, 21, 25}:
+            parser.error('Pirate DAC reserves GPIO 18-21 and 25.')
     args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
     if args.optimize:
         return hardware.optimize(sd,args)
@@ -369,6 +376,8 @@ def main():
         scale(data, gain.level)
         if mix_writer.active:
             mix_writer.capture(data)
+        if speaker:
+            speaker(data)
         if (args.tui or args.audio_report) and frames:
             pcm = np.frombuffer(data, dtype=np.int16)
             sampler.out_peak = max(int(pcm.max()), -int(pcm.min()))
