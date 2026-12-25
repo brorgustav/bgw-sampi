@@ -252,9 +252,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         row, col = layout.cell(i)
         y, x = 4+stride*row, cell*col
         attr = interface.pad_attr(controls,i,state,i==selected)
-        if i == selected:
-            attr |= curses.A_REVERSE | curses.A_BOLD
-        elif state == 'EMPTY':
+        if i != selected and state == 'EMPTY':
             attr |= curses.A_DIM
         if state in ('ARM', 'REC', 'PLAY','LOOP'):
             attr |= curses.A_BOLD

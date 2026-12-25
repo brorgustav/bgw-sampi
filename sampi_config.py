@@ -261,7 +261,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if key.startswith('strip_'):
             hint = '0 hides. Lower numbers appear first. Equal ranks use default order.'
         elif key == 'color_selected':
-            hint = 'Default brightens the pad in its own color. Choose a fixed color or Off.'
+            hint = 'LCD border and LED corner color. Default uses brightness on LEDs. Off disables LED highlighting.'
         elif key.startswith('color_pad_'):
             hint = 'Idle loaded pad. Default follows the Loaded state color.'
         elif key.startswith('color_'):

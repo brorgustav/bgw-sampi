@@ -315,9 +315,8 @@ def pad_attr(c, i, state, selected):
     rgb = colors.get(key)
     if state=='READY':
         rgb = colors.get(f'pad_{i+1}',rgb)
-    if selected and colors.get('selected'):
-        rgb = colors['selected']
-    return c.colors.get(rgb,c.colors.get(state,0))
+    attr = c.colors.get(rgb,c.colors.get(state,0))
+    return attr | curses.A_UNDERLINE | curses.A_BOLD if selected else attr
 
 
 def compact(line, c, pads, selected, dirty, width, height):
@@ -340,7 +339,7 @@ def compact(line, c, pads, selected, dirty, width, height):
         state = pads[i][0]
         label = f'{i+1:02}' + ('-' if state == 'EMPTY' else state[:3])
         line(2+row, col*((width-1)//grid.cols), label,
-             pad_attr(c,i,state,i==selected) | (curses.A_REVERSE if i==selected else 0))
+             pad_attr(c,i,state,i==selected))
     info = c.notice if c.until > time.monotonic() else (
         'ARMED | press a pad' if b.record_button.source is not None and not b.record_button.used else
         'RECORDING | finish with record' if b.recording else

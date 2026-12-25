@@ -1184,8 +1184,10 @@ Each 2×2 square represents one sample. By default, empty slots are dark, loaded
 playing slots green, loops purple and queued loops cyan. The selected pad stays steady at full configured brightness.
 Other pads use 85% of that brightness. **Selected → Default** keeps the
 pad's state color and shows a dim gray for an otherwise dark pad. Choose
-**Orange** or another color for a solid selection, or **Off** to disable
-highlighting. Mute and solo retain their corner indicators.
+a custom selection color for the LCD border and one corner LED, or **Off**
+to disable LED highlighting. Mute and solo retain their own corner indicators.
+The selected pad keeps its live state color. The LCD uses a white border by
+default and the terminal underlines the selection.
 The TUI follows number keys, function keys and calculator page changes. Headless
 mode uses the bank selection.
 

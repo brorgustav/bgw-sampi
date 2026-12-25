@@ -27,12 +27,27 @@ class MatrixTest(unittest.TestCase):
         self.b.pad_colors = rgb.palette({'color_selected': 'Orange', 'color_loaded': 'Red'})
         frame = self.pixels()
         self.assertEqual(frame, rgb.draw(self.b, 1.5)[0])
-        self.assertEqual([frame[i] for i in (48,49,56,57)], [rgb.COLORS['Orange']]*4)
+        self.assertEqual([frame[i] for i in (48,49,56,57)], [rgb.RED,rgb.COLORS['Orange'],rgb.RED,rgb.RED])
         self.assertEqual(frame[50], 0xd80000)
         self.b.pad_colors = rgb.palette({'color_selected': 'Default', 'color_loaded': 'Red'})
         self.assertEqual(self.pixels()[48], rgb.RED)
         self.b.pad_colors['selected'] = 0
         self.assertEqual(self.pixels()[50], rgb.RED)
+
+    def test_dynamic_selection(self):
+        self.b.pad_colors = rgb.palette({'color_selected': 'Orange', 'color_pad_1': 'Pink'})
+        self.b.lengths[0] = self.b.positions[0] = 100
+        for expected in (rgb.COLORS['Pink'],rgb.GREEN,rgb.PURPLE,rgb.CYAN):
+            if expected == rgb.GREEN:
+                self.b.play(0)
+            elif expected == rgb.PURPLE:
+                self.b.toggle_loop(0)
+            elif expected == rgb.CYAN:
+                self.b.starts[0] = 200
+            screen = rgb.snapshot(self.b,0)
+            self.assertEqual(screen.accent,rgb.COLORS['Orange'])
+            self.assertEqual(screen.pixels[48:50],(expected,expected))
+            self.assertEqual(self.pixels()[48:50],[expected,rgb.COLORS['Orange']])
 
     def test_pads(self):
         self.ui.press('2')

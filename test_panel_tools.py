@@ -1,3 +1,4 @@
+import curses
 import tempfile
 import unittest
 from pathlib import Path
@@ -114,7 +115,9 @@ class TestPanelTools(unittest.TestCase):
         self.assertEqual(matrix.grid.cell(0),(0,0))
         self.assertEqual(matrix.pixels[matrix.grid.pixel(0)],rgb_matrix.BLUE)
         c = SimpleNamespace(bank=b,colors={rgb_matrix.BLUE:42})
-        self.assertEqual(interface.pad_attr(c,0,'READY',True),42)
+        b.pad_colors['selected'] = rgb_matrix.RED
+        c.colors[rgb_matrix.RED] = 9
+        self.assertEqual(interface.pad_attr(c,0,'READY',True),42 | curses.A_UNDERLINE | curses.A_BOLD)
         with patch.object(tools.preferences,'save') as save:
             self.keys('YB')
             self.assertEqual(save.call_args.args[0]['color_pad_1'],'Blue')

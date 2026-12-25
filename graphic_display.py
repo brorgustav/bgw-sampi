@@ -47,8 +47,12 @@ def draw_matrix(draw, view, colour):
             fill = f'#{rgb:06x}' if rgb else '#192331'
             light = 299*(rgb>>16) + 587*((rgb>>8)&255) + 114*(rgb&255) > 140000
             ink = '#09111b' if light else '#ffffff'
-            draw.rounded_rectangle((x,y,right,bottom), radius=6, fill=fill,
-                                   outline='#ffffff' if selected else None, width=2)
+            draw.rounded_rectangle((x,y,right,bottom), radius=6, fill=fill)
+            if selected:
+                # Contrast line keeps the border visible on matching pad colours.
+                edge = f'#{view.accent or 0xffffff:06x}'
+                draw.rounded_rectangle((x,y,right,bottom), radius=6, outline=edge, width=2)
+                draw.rounded_rectangle((x+2,y+2,right-2,bottom-2), radius=4, outline=ink)
             text = f'{slot+1:02}'
             if state not in ('+', '-'):
                 draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)

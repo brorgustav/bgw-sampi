@@ -75,14 +75,15 @@ class Display:
     pads: tuple = ()
     selected: int = -1
     grid: object = None
+    accent: int | None = None
 
 
 def draw(bank, now):
-    view = snapshot(bank, now)
+    view = snapshot(bank, now, leds=True)
     return list(view.pixels), view.brightness
 
 
-def snapshot(bank, now):
+def snapshot(bank, now, *, leds=False):
     """Logical display before any physical LED rotation or wiring corrections."""
     wave = trim_display.snapshot(bank, now, matrix=True)
     if wave is not None:
@@ -148,9 +149,9 @@ def snapshot(bank, now):
                 state = '-'
                 color = colors.get('empty', BLACK)
             highlight = colors.get('selected')
-            if highlight != BLACK:
+            if leds and highlight != BLACK:
                 if i == selected:
-                    color = highlight if highlight is not None else (color or 0x303030)
+                    color = color or 0x303030
                 else:
                     color = dim(color)
             start = grid.pixel(i)
@@ -163,8 +164,12 @@ def snapshot(bank, now):
             elif solo:
                 for offset in (0, 1, 8, 9):
                     pixels[start+offset] = (color >> 2) & 0x3f3f3f
+            if leds and i == selected and highlight:
+                # A 2x2 pad has no room for an outline. Reserve the opposite
+                # corner from the mute/solo marker for the selection accent.
+                pixels[start+1] = highlight
             pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
-    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid)
+    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'))
 
 
 def connect():
