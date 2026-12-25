@@ -93,6 +93,8 @@ HINTS = {
     'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',
     'joystick': 'Settings strip only. Left/right browse, up/down adjust.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
+    'pirate_audio': 'SPI0 CE1 colour screen. Run bash setup-pi.sh --pirate-audio first.',
+    'oled': 'I2C SSD1306 128x64. Run bash setup-pi.sh --oled first.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
     'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
     'raw': 'Keep the recording without automatic trimming or fades.',

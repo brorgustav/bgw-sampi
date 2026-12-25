@@ -35,6 +35,8 @@ FIELDS = {
     'joystick': ('CrowPi2 joystick (SPI0)', None),
     'button_matrix': ('CrowPi2 4x4 buttons (enable SPI0)', None),
     'bluetooth_audio': ('Bluetooth audio input via Sampi-Input', None),
+    'pirate_audio': ('Pirate Audio Speaker LCD (SPI)', None),
+    'oled': ('SSD1306 OLED (I2C)', None),
 }
 LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
 
@@ -54,7 +56,7 @@ def parse(argv):
     parser.add_argument('--drivers', choices=FIELDS['drivers'][1])
     for name in ('rgb', 'lcd'):
         parser.add_argument('--'+name, nargs='?', const='crowpi2', choices=('crowpi2','on','off'))
-    for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix', 'joystick'):
+    for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix', 'joystick', 'pirate-audio', 'oled'):
         parser.add_argument('--'+name, action=argparse.BooleanOptionalAction)
     parser.add_argument('--gpio', help='BCM record,play pair, e.g. 17,27 or off')
     parser.add_argument('--numpad', dest='keypad_device', help='USB input path, bt:ADDRESS or off')
@@ -138,7 +140,7 @@ def pick(items, current):
 STEPS = (
     ('Audio', ('audio', 'virtual_input', 'bluetooth_audio')),
     ('MIDI and Bluetooth', ('route', 'bluetooth')),
-    ('CrowPi2 and GPIO', ('button_matrix', 'joystick', 'rgb', 'lcd', 'gpio')),
+    ('CrowPi2 and GPIO', ('button_matrix', 'joystick', 'rgb', 'lcd', 'pirate_audio', 'oled', 'gpio')),
     ('Numpad', ('calculator', 'keypad_device', 'exclusive_numpad')),
     ('Startup and installation', ('startup', 'drivers', 'tests')),
 )
@@ -152,6 +154,8 @@ HELP = {
     'joystick': 'Navigate menus with the CrowPi2 joystick? Uses SPI0.',
     'button_matrix': 'Use the 16 sample buttons? Enables SPI0 and reserves GPIO 7-11.',
     'rgb': 'Show pad states, meters and waveforms? Installs the GPIO 12 service.',
+    'pirate_audio': 'Install 240x240 Pirate Audio Speaker display support and enable SPI0.',
+    'oled': 'Install SSD1306 128x64 support and enable I2C. Set address in sampi-config.',
     'lcd': 'Use the 16x2 LCD menu? Requires I2C bus 1.',
     'gpio': 'External record and play buttons. Enter two BCM pins such as 17,27 or clear to disable.',
     'calculator': 'Use a number pad for sampling and navigation?',
@@ -232,7 +236,13 @@ def packages(p):
         apt.append('bluez')
     if p['bluetooth'] in ('peripheral', 'all'):
         apt += ['python3-dbus', 'python3-gi']
-    if p['lcd']:
+    if p['oled'] or p['pirate_audio']:
+        apt += ['python3-pil', 'fonts-dejavu-core']
+    if p['pirate_audio']:
+        apt += ['python3-libgpiod']
+        if 'python3-spidev' not in apt:
+            apt.append('python3-spidev')
+    if p['lcd'] or p['oled']:
         apt.append('i2c-tools')
     if p['rgb']:
         apt += ['python3-dev', 'build-essential', 'swig']
@@ -251,6 +261,10 @@ def install(p, original, receiver=False):
         run('sudo', 'apt-get', 'install', '-y', *packages(p))
     run('sh', 'prepare-venv.sh')
     pip = ['sounddevice', 'mido']
+    if p['pirate_audio']:
+        pip.append('st7789==1.0.1')
+    if p['oled']:
+        pip.append('luma.oled')
     if p['drivers'] == 'all' or p['lcd']:
         pip += ['RPLCD', 'smbus2']
     run(PYTHON, '-m', 'pip', 'install', *pip)
@@ -267,7 +281,9 @@ def install(p, original, receiver=False):
             print('Missing gatttool. Native Bluetooth remains available.')
     if receiver:
         run(PYTHON, 'bluetooth_audio.py', 'setup')
-    if (p['button_matrix'] or p['joystick']) and not Path('/dev/spidev0.1').exists():
+    if p['oled'] and not Path('/dev/i2c-1').exists():
+        run('sudo', 'raspi-config', 'nonint', 'do_i2c', '0')
+    if (p['button_matrix'] or p['joystick'] or p['pirate_audio']) and not Path('/dev/spidev0.1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_spi', '0')
         print('If /dev/spidev0.1 is missing, reboot before starting Sampi.')
     if p['rgb']:

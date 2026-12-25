@@ -108,6 +108,9 @@ def main():
     parser.add_argument('--rgb-brightness', type=int, choices=range(21))
     parser.add_argument('--rgb-rotation', type=int, choices=(0, 90, 180, 270))
     parser.add_argument('--rgb-zigzag', action=argparse.BooleanOptionalAction)
+    parser.add_argument('--pirate-audio', action=argparse.BooleanOptionalAction)
+    parser.add_argument('--oled', action=argparse.BooleanOptionalAction)
+    parser.add_argument('--oled-address', choices=('0x3c', '0x3d'))
     parser.add_argument('--lcd', action=argparse.BooleanOptionalAction, help='CrowPi2 16x2 LCD')
     parser.add_argument('--cc-mode', choices=('toggle', 'value'),
                         help='toggle switches on press or follow controller values')
@@ -162,6 +165,9 @@ def main():
     import preferences
     try:
         preferences.apply(args)
+        import graphic_display
+        graphic_display.validate(args.pirate_audio, args.oled, args.button_matrix, args.joystick, args.gpio)
+        graphics = args.pirate_audio or args.oled
     except ValueError as exc:
         parser.error(f'{exc}. Use sampi-config to repair saved defaults.')
     if (args.button_matrix or args.joystick) and args.gpio and set(args.gpio).intersection(range(7, 12)):
@@ -227,7 +233,7 @@ def main():
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
     monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
-    args.bank = args.bank or monitor_start or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or monitor_start or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -332,7 +338,7 @@ def main():
         from joystick import Stick
         stick = sampler.joystick = Stick(args.joystick_threshold)
     sampler.lcd_hold_ms = args.lcd_hold_ms
-    if args.lcd or stick:
+    if args.lcd or graphics or stick:
         from lcd_menu import Menu
         lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
 
@@ -402,9 +408,16 @@ def main():
             from concurrent.futures import ThreadPoolExecutor
             sampler.processing = stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi take'))
             stack.callback(setattr, sampler, 'processing', None)
-        if args.lcd:
+        mirror = None
+        if graphics:
             try:
-                stack.enter_context(hardware.LCD(sampler, gain))
+                mirror = stack.enter_context(graphic_display.outputs(
+                    args.pirate_audio, args.oled, args.oled_address))
+            except Exception as exc:
+                parser.error(f'Display failed: {exc}. Check SPI/I2C, wiring and setup-pi.sh display options.')
+        if args.lcd or graphics:
+            try:
+                stack.enter_context(hardware.LCD(sampler, gain, mirror=mirror, character=args.lcd))
             except ImportError as exc:
                 parser.error(f'LCD driver missing ({exc}). Run bash setup-pi.sh or use --no-lcd.')
             except OSError as exc:
@@ -496,7 +509,7 @@ def main():
                 if stick:
                     stick.lcd(lcd_menu)
                 lcd_menu.poll()
-                if not (args.lcd or args.gui or args.tui) and lcd_menu.display != last_menu:
+                if not (graphics or args.lcd or args.gui or args.tui) and lcd_menu.display != last_menu:
                     last_menu = lcd_menu.display
                     print(' | '.join(last_menu), flush=True)
             if report:

@@ -30,6 +30,17 @@ class Installer(unittest.TestCase):
     def commands(self):
         return [c.args for c in self.run.call_args_list]
 
+    def test_displays(self):
+        self.launch('--pirate-audio', '--oled', '--drivers', 'selected')
+        settings = preferences.read_all()
+        self.assertTrue(settings['pirate_audio'] and settings['oled'])
+        self.assertFalse(settings['lcd'])
+        self.assertIn('python3-pil', self.commands()[1])
+        self.assertTrue(any('st7789==1.0.1' in c and 'luma.oled' in c for c in self.commands()))
+        for flags in (['--joystick'], ['--button-matrix'], ['--gpio', '2,17'], ['--gpio', '13,17']):
+            with self.assertRaises(ValueError):
+                self.launch(*flags)
+
     def test_button_matrix(self):
         self.launch('--button-matrix', '--drivers', 'selected', '--startup', 'headless', '--midi', 'off')
         self.assertIn('python3-spidev', self.commands()[1])

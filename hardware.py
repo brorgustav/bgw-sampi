@@ -178,8 +178,9 @@ def crowpi_lcd():
 
 
 class LCD:
-    def __init__(self, bank, gain):
-        self.screen = crowpi_lcd()
+    def __init__(self, bank, gain, *, mirror=None, character=True):
+        self.mirror = mirror
+        self.screen = crowpi_lcd() if character else None
         self.bank, self.gain = bank, gain
         self.done = threading.Event()
         self.wake = threading.Event()
@@ -207,7 +208,7 @@ class LCD:
 
     def refresh(self):
         # CGRAM slots 1..7 hold bottom-aligned waveform bars.
-        for height in range(1, 8):
+        for height in range(1, 8) if self.screen else ():
             self.screen.create_char(height, (0,)*(8-height) + (31,)*height)
         previous = (None, None)
         while True:
@@ -219,6 +220,16 @@ class LCD:
             elif self.done.wait(1 / self.bank.lcd_fps):
                 break
             lines = self.lines(time.monotonic())
+            if self.mirror and lines != previous:
+                try:
+                    self.mirror(lines)
+                except Exception as exc:
+                    import sys
+                    print(f'Display stopped: {exc}', file=sys.stderr)
+                    self.mirror = None
+            if not self.screen:
+                previous = lines
+                continue
             for row, line in enumerate(lines):
                 if line == previous[row]:
                     continue
@@ -239,4 +250,5 @@ class LCD:
         self.done.set()
         self.wake.set()
         self.thread.join()
-        self.screen.close(clear=True)
+        if self.screen:
+            self.screen.close(clear=True)

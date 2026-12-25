@@ -1917,3 +1917,31 @@ Flash the resulting image with Raspberry Pi Imager using a custom image.
 Set your account and network during provisioning. Log in as the first user
 and accept the Sampi install prompt. The source ships on the image. Internet
 and sudo are needed for packages. Run sampi-config before starting sampi.
+
+### Pirate Audio Speaker LCD and SSD1306 OLED
+
+Both optional screens mirror the same menu as the control and recording strips,
+including in headless mode. The [Pirate Audio Speaker](https://pinout.xyz/pinout/pirate_audio_speaker)
+uses a 240×240 ST7789 on SPI0 CE1. A separate 128×64 SSD1306 uses I²C bus 1.
+These options only configure displays. They leave the speaker DAC and HAT buttons alone.
+
+1. Close Sampi. From the project folder run the command below. Omit either flag
+   if you only have one display. Disable CrowPi2 joystick and button matrix
+   before enabling Pirate Audio because they share SPI pins.
+
+   ```bash
+   bash setup-pi.sh --pirate-audio --oled
+   ```
+
+2. Reboot if SPI or I²C was newly enabled. In **sampi-config → Hardware → LCD display**
+   select the OLED address (default 0x3c, alternative 0x3d). Leave CrowPi2 LCD
+   off unless that separate display is installed.
+3. With Sampi stopped, test the installed screens for five seconds. Use only
+   the flags for connected screens. Append `--oled-address 0x3d` if needed.
+
+   ```bash
+   .venv/bin/python graphic_display.py --pirate-audio --oled
+   ```
+
+4. Run `sampi` or `sampi --headless`. To bypass both displays for one session,
+   use `sampi --no-pirate-audio --no-oled`.
