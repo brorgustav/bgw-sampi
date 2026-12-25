@@ -32,6 +32,14 @@ def validate(primary, pads):
         seen.add(key)
 
 
+def select_primary(values, path, isolated=True):
+    pads = [pad for pad in values['extra_pads']
+            if identity(pad['path']) != identity(path)]
+    validate(path, pads)
+    values.update(keypad_device=path, exclusive_numpad=isolated,
+                  calculator=True, extra_pads=pads)
+
+
 def remember(values, path, enabled, isolated):
     primary = values['keypad_device']
     pads = list(values['extra_pads'])
