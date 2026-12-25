@@ -1,0 +1,183 @@
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch, Mock
+from pathlib import Path
+import numpy as np
+from bank import Bank
+import preferences
+from panel_controls import Gestures, pages
+from panel_view import snapshot, compact
+from standalone import Panel
+from warning_monitor import WarningMonitor
+
+
+def fixture():
+    b = Bank(24000,128,12000,trim_db=0)
+    b.lcd_view = 'matrix'
+    b.lengths[:5] = [12000]*5
+    b.positions[:5] = b.lengths[:5]
+    b.positions[0] = 6400
+    b.looping[1] = True
+    b.mute.add(2)
+    b.audio[0,:12000] = np.random.default_rng(42).integers(-12000,12000,12000,dtype=np.int16)
+    b.trim(0,'trim_start',300)
+    b.trim(0,'trim_end',11000)
+    b.tempo = 108
+    p = Panel(b,SimpleNamespace(level=75),None,preferences.defaults(),WarningMonitor(12000,128))
+    b.panel = b.lcd_menu = p
+    p.poll()
+    return p
+
+
+class Standalone(unittest.TestCase):
+    def setUp(self):
+        self.p = fixture()
+        self.b = self.p.b
+        self.addCleanup(self.p.close)
+
+    def test_pads_and_pages(self):
+        p,b = self.p,self.b
+        self.assertIn(snapshot(p,0).progress[0],range(50,60))
+        p.turn(1)
+        self.assertEqual(p.page,'Waveform')
+        p.action('Page lock')
+        b.trigger(3)
+        p.poll()
+        self.assertEqual(p.page,'Waveform')
+        p.action('Page lock')
+        b.trigger(4)
+        p.poll()
+        self.assertEqual(p.page,'Pads')
+        p.update_page(time.monotonic()+5)
+        self.assertEqual(p.page,'Waveform')
+        self.assertEqual(pages(dict(page_mixer=0,page_pads=8))[-1],'Pads')
+        with self.assertRaises(ValueError):
+            preferences.validate(dict(preferences.defaults(),page_pads=0))
+
+    def test_finish_menu_take_from_chord(self):
+        b = self.b
+        b.record_button.press(b,'hat-latch',False)
+        b.record_button.slot(b,7)
+        self.assertTrue(b.recording)
+        b.capture(np.ones(512,dtype=np.int16),1)
+        self.p.action('Record')
+        self.assertFalse(b.recording)
+        self.assertIsNone(b.record_button.source)
+
+    def test_record_sleep_wake(self):
+        p,b = self.p,self.b
+        p.options.update(screen_dim=2,screen_sleep=5,sleep_play=True)
+        p.update_page(p.activity+3)
+        self.assertEqual(p.light,25)
+        p.update_page(p.activity+6)
+        self.assertEqual(p.light,0)
+        b.midi(SimpleNamespace(type='control_change',control=68,value=2,channel=0))
+        self.assertEqual(b.strip_moves.pop(),(0,0))
+        p.poll()
+        self.assertEqual(p.light,100)
+        p.action('Record')
+        b.trigger(5)
+        b.capture(np.full(1024,12000,'i2'),1)
+        p.poll()
+        v = snapshot(p,0)
+        self.assertTrue(v.wave)
+        self.assertEqual(v.page,'Recording')
+        self.assertGreater(v.progress[0],0)
+        p.update_page(p.activity+6)
+        self.assertFalse(p.sleeping)
+        p.release('Record')
+        p.poll()
+        self.assertEqual(p.page,'Waveform')
+
+    def test_combinations(self):
+        panel = Mock(modal=False, options={})
+        g = Gestures(panel)
+        for t,keys in [(0,'A'),(.6,'A'),(.8,''),(1,'A'),(1.7,'A'),(1.8,'AX'),(2,''),(2.1,'')]:
+            g.update(set(keys),t)
+        panel.action.assert_called_once_with('Play')
+        panel.release.assert_called_once_with('Play')
+        for t,keys in [(3,'X'),(3.05,''),(3.1,''),(3.2,'X'),(3.3,''),(3.4,''),(4,'')]:
+            g.update(set(keys),t)
+        panel.action.assert_called_with('Loop')
+        self.assertEqual(panel.action.call_count,2)
+
+    def test_menu_and_editor(self):
+        p,b = self.p,self.b
+        p.action('Menu')
+        for key in 'BYYB':
+            p.navigate(key)
+        self.assertEqual(p.editor,0)
+        p.fine=True
+        p.navigate('X')
+        self.assertEqual(b.bounds(0)[0],301)
+        p.navigate('B')
+        p.navigate('Y')
+        self.assertEqual(b.bounds(0)[1],10999)
+        p.navigate('B')
+        p.navigate('X')
+        self.assertEqual(b.loop_bounds(0)[0],302)
+        p.navigate('B')
+        p.navigate('Y')
+        self.assertEqual(b.loop_bounds(0)[1],10998)
+        p.navigate('B')
+        p.navigate('X')
+        p.poll()
+        self.assertEqual(p.zoom,2)
+        self.assertTrue(snapshot(p,0).editing)
+        p.navigate('A')
+        self.assertFalse(p.modal)
+
+    def test_each_menu_row(self):
+        p = self.p
+        p.enter()
+        for i,group in enumerate(p.groups):
+            p.group = i
+            p.inside = True
+            for j,key in enumerate(p.groups[group]):
+                with self.subTest(key=key):
+                    p.row = j
+                    p.poll()
+                    self.assertTrue(p.detail)
+
+    def test_protect_paste(self):
+        p,b = self.p,self.b
+        p.action('Copy')
+        b.select_slot(6)
+        p.action('Paste')
+        p.navigate('A')
+        self.assertFalse(b.lengths[6])
+        p.action('Paste')
+        b.version += 1
+        p.navigate('B')
+        self.assertFalse(b.lengths[6])
+        p.action('Paste')
+        p.navigate('B')
+        self.assertEqual(b.lengths[6],12000)
+
+    def test_draw(self):
+        try:
+            from PIL import ImageFont
+        except ImportError:
+            self.skipTest('Optional Pillow unavailable')
+        import panel_draw
+        import graphic_display
+        if Path('/System/Library/Fonts/SFNSMono.ttf').exists():
+            fonts = patch.object(graphic_display,'font_at',lambda n: ImageFont.truetype('/System/Library/Fonts/SFNSMono.ttf',n))
+            fonts.start()
+            self.addCleanup(fonts.stop)
+        elif not Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf').exists():
+            self.skipTest('No test font')
+        p = self.p
+        for page in (*p.pages,'Menu'):
+            if page=='Menu':
+                p.enter()
+            p.base = page
+            p.poll()
+            v = snapshot(p,0)
+            self.assertEqual(v.page,page)
+            self.assertEqual(len(compact(v,p.display)),2)
+            for colour in (True,False):
+                pic = panel_draw.render(p.display,v,colour)
+                self.assertEqual(pic.size,(240,240) if colour else (128,64))
+                self.assertGreater(len(pic.getcolors(65536)),1)

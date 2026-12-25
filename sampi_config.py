@@ -92,6 +92,11 @@ HINTS = {
     'terminal_size': 'Fixed columns x rows for Sampi only. Ctrl+L on the main screen toggles fit.',
     'terminal_columns': 'Width in character cells.',
     'terminal_rows': 'Height in terminal lines.',
+    'first_screen': 'Choose an enabled screen. Set page order to 0 to hide a page.',
+    'lock_screen': 'Keep the chosen screen during recording, trim and playback.',
+    'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',
+    'double_ms': 'Single taps wait this long for a second tap. Set a double action to Off for faster response.',
+    'hold_ms': 'B opens the handheld menu. Inside it, A backs out, B confirms and X/Y move.',
     'lcd_view': 'Matrix shares the RGB pad grid and modes. Text shows only the settings strip.',
     'rgb_mode': 'Shared by RGB LEDs and LCD matrix view, even without the LED board.',
     'lcd_hold_ms': 'Hold button 16 for this long to open the LCD menu.',
@@ -131,6 +136,8 @@ def inactive(key, values):
         return 'Raw recording bypasses this setting.'
     if key in ('input','gain','trigger_db','in_channels') and values['play_only']:
         return 'Playback only disables the mic.'
+    if key == 'rgb_mode' and (values['lcd'] or values['oled'] or values['pirate_audio']):
+        return ''
     if key.startswith('rgb_') and not values['rgb']:
         return 'Enable the RGB matrix to use this setting.'
     if key in ('voices','block','tui_fps','lcd_fps','rgb_fps') and values['performance'] != 'custom':

@@ -351,11 +351,14 @@ def main():
         from joystick import Stick
         stick = sampler.joystick = Stick(args.joystick_threshold)
     sampler.lcd_hold_ms = args.lcd_hold_ms
-    if args.lcd or graphics or stick:
-        from lcd_menu import Menu
-        lcd_menu = sampler.lcd_menu = Menu(sampler, gain, args.project)
+    panel = None
+    if args.lcd or graphics or stick or (args.bank and (args.tui or args.headless)):
+        from standalone import Panel
+        panel = sampler.panel = Panel(sampler,gain,args.project,args.panel_options,glitches)
+        if args.lcd or graphics or stick:
+            lcd_menu = sampler.lcd_menu = panel
 
-    strip_menu = lcd_menu
+    strip_menu = panel
     if args.bank and strip_menu is None:
         from lcd_menu import Menu
         strip_menu = Menu(sampler, gain, args.project)
@@ -371,6 +374,9 @@ def main():
     if args.tui or args.audio_report:
         import numpy as np
 
+    if panel:
+        import numpy as np
+        panel.meter_block = np.zeros((args.block,args.out_channels),np.int16)
     def render(data, frames, timing, status):
         if status:
             glitches.record(1, status)
@@ -378,6 +384,11 @@ def main():
         if inputs and inputs.level:
             inputs.render(data, args.out_channels)
         scale(data, gain.level)
+        if panel and panel.page == 'Mixer' and not panel.sleeping and frames:
+            count = min(frames,args.block)
+            panel.meter_block[:count] = np.frombuffer(data,dtype=np.int16,
+                count=count*args.out_channels).reshape(count,args.out_channels)
+            panel.meter_count = count
         if mix_writer.active:
             mix_writer.capture(data)
         if speaker:
@@ -423,18 +434,20 @@ def main():
             from concurrent.futures import ThreadPoolExecutor
             sampler.processing = stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi take'))
             stack.callback(setattr, sampler, 'processing', None)
+        if panel:
+            stack.callback(panel.close)
         hat_poll = None
         if hat_keys:
             from pirate_buttons import buttons
             try:
-                hat_poll = stack.enter_context(buttons(args.pirate_buttons))
+                hat_poll = stack.enter_context(buttons(args.pirate_buttons, panel))
             except Exception as exc:
                 parser.error(f'Pirate Audio buttons: {exc}. Check GPIO pins or use --pirate-buttons off.')
         mirror = None
         if graphics:
             try:
                 mirror = stack.enter_context(graphic_display.outputs(
-                    args.pirate_audio, args.oled, args.oled_address))
+                    args.pirate_audio, args.oled, args.oled_address, args.panel_options))
             except Exception as exc:
                 parser.error(f'Display failed: {exc}. Check SPI/I2C, wiring and setup-pi.sh display options.')
         if args.lcd or graphics:
@@ -534,6 +547,8 @@ def main():
                 if not (graphics or args.lcd or args.gui or args.tui) and lcd_menu.display != last_menu:
                     last_menu = lcd_menu.display
                     print(' | '.join(last_menu), flush=True)
+            elif panel:
+                panel.poll()
             if report:
                 report.poll()
             if inputs:

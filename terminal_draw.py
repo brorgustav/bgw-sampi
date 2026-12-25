@@ -38,6 +38,29 @@ def draw(win, controls, rate, glitches, midi, saving):
 
     controls.win = win
     controls.monitor_button = None
+    panel = getattr(controls.bank,'panel',None)
+    if panel and panel.modal and not (controls.menu.open or controls.mode or controls.monitor):
+        if panel.detail:
+            title,items,index,hint = panel.detail
+            line(0,0,title,curses.A_BOLD)
+            count = max(1,height-4)
+            first = max(0,index-count+1)
+            for j,text in enumerate(items[first:first+count]):
+                line(1+j,0,text,curses.A_REVERSE if first+j==index else 0)
+            line(height-2,0,hint)
+            line(height-1,0,'Up/down move or adjust   Enter select   Esc back')
+            win.refresh()
+            return
+        if panel.editor is not None:
+            from panel_view import snapshot
+            view = snapshot(panel,time.monotonic())
+            line(0,0,view.title,curses.A_BOLD)
+            line(2,0,''.join(' .:-=+*#%@'[v*9//100] for v in view.wave))
+            line(4,0,view.info)
+            line(5,0,' '.join(panel.display),curses.A_REVERSE)
+            line(height-1,0,'Enter next   Up/down adjust   Esc back')
+            win.refresh()
+            return
     if controls.menu.open:
         controls.menu.draw(win, controls, midi)
         return

@@ -63,6 +63,7 @@ class MidiRouting:
                 return
             mapping = profile['mapping'] or mapping
         with self.lock:
+            self.midi_activity = getattr(self,'midi_activity',0)+1
             if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
                 key = (source, getattr(msg, 'channel', 0), msg.note)
                 self.release_gate(key)
@@ -72,6 +73,8 @@ class MidiRouting:
                 button = (source, getattr(msg, 'channel', 0), msg.control)
                 # Releases also rearm buttons while MIDI Learn owns the input.
                 arrow = next((key for key in ARROWS if mapping[key] == msg.control), None)
+                if msg.control == mapping.get('panel_menu'):
+                    arrow = 'panel_menu'
                 if msg.value < (2 if arrow else 64):
                     self.held_cc.discard(button)
             if self.midi_editor is not None:
@@ -111,7 +114,7 @@ class MidiRouting:
                 if arrow:
                     if msg.value > 1 and button not in self.held_cc:
                         self.held_cc.add(button)
-                        self.strip_moves.append(ARROWS[arrow])
+                        self.strip_moves.append(ARROWS.get(arrow,(0,0)))
                     return
                 for key in performance_cc.FIELDS:
                     if msg.control == mapping[key]:

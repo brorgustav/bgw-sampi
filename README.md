@@ -1993,9 +1993,39 @@ Sampi overlay line from `/boot/firmware/config.txt` and reboot.
 4. Run `sampi` or `sampi --headless`. To bypass both displays for one session,
    use `sampi --no-pirate-audio --no-oled`.
 
-**Pirate Audio buttons** work in TUI and headless mode. A/B browse previous/next
-on the active control or record strip. X increases and Y decreases. Hold to
-repeat. Release the buttons once after startup. For older boards choose
+### Standalone screens and Pirate Audio buttons
+
+Enable your display in **sampi-config → Hardware → LCD display** and run
+`sampi --headless` or `sampi`. Release all buttons once after startup.
+
+| Gesture | Action |
+| --- | --- |
+| A / B | Previous / next control |
+| X / Y | Increase / decrease. Hold to repeat |
+| Hold B | Open the menu |
+| Double A / B | Previous / next screen |
+| Double X / Y | Toggle loop / monitoring |
+| A+B | Next screen |
+| A+X / A+Y | Play / record |
+| X+Y | Stop |
+| B+X / B+Y | Copy / paste pad |
+
+Press chord buttons together. In the menu use **X/Y** to move, **B** to
+open or confirm and **A** to go back. In the TUI use **Ctrl+G** and the
+arrow keys. MIDI uses Screen menu CC 68 by default and the mapped arrows.
+
+For a take with just the HAT, choose the pad in **Samples**, then choose
+**Recording → Take on pad** and confirm. Press **A+Y** to finish.
+With an external controller, hold **A+Y** and trigger the target pad.
+In **Samples → Wave editor**, B cycles fields, X/Y adjust and A exits.
+Use Fine for single frames and Snap for zero crossings during coarse edits.
+
+Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence
+and Recording by rank. Zero hides a page. Keep the startup page enabled.
+Lock the page to prevent automatic switching. **Display power** controls
+dimming, sleep and rotation. **Pirate mappings** changes the gestures.
+
+For older boards choose
 **Hardware → LCD display → Pirate buttons → legacy** (Y on GPIO 20 instead
 of 24) or pass `--pirate-buttons legacy`. Use `--pirate-buttons off` for display only.
 With Sampi stopped, run `.venv/bin/python pirate_buttons.py` to check presses

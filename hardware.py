@@ -238,11 +238,13 @@ class LCD:
         for height in range(1, 8) if self.screen else ():
             self.screen.create_char(height, (0,)*(8-height) + (31,)*height)
         previous = (None, None)
-        last_graphic = None
+        light_on = True
         import rgb_matrix
         while True:
             if hasattr(self.bank, 'lcd_menu'):
-                self.wake.wait(1 / self.bank.lcd_fps)
+                panel = getattr(self.bank, 'panel', None)
+                fps = max(self.bank.lcd_fps, panel.options['oled_fps'] if panel and self.mirror else 1)
+                self.wake.wait(1 / fps)
                 self.wake.clear()
                 if self.done.is_set():
                     break
@@ -252,20 +254,27 @@ class LCD:
             lines = self.lines(now)
             menu = getattr(self.bank, 'lcd_menu', None)
             view = None
-            if (getattr(self.bank, 'lcd_view', 'text') == 'matrix' and menu
+            panel = getattr(self.bank,'panel',None)
+            if panel:
+                import panel_view
+                view = panel_view.snapshot(panel,now)
+            elif (getattr(self.bank, 'lcd_view', 'text') == 'matrix' and menu
                     and not menu.open and now >= menu.until):
                 view = rgb_matrix.snapshot(self.bank, now)
-            if self.mirror and (lines, view) != last_graphic:
+            if self.mirror:
                 try:
-                    self.mirror(lines, view)
-                    last_graphic = lines, view
+                    self.mirror(lines,view,self.bank.lcd_fps)
                 except Exception as exc:
                     import sys
                     print(f'Display stopped: {exc}', file=sys.stderr)
                     self.mirror = None
             if not self.screen:
                 continue
-            if view:
+            if panel:
+                if light_on != bool(view.light):
+                    light_on = self.screen.backlight_enabled = bool(view.light)
+                lines = panel_view.compact(view,lines) if light_on else ('','')
+            elif view:
                 lines = character_lines(lines, view)
             for row, line in enumerate(lines):
                 if line == previous[row]:

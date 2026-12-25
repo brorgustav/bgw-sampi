@@ -265,6 +265,20 @@ class Controls:
             self.say(str(exc))
 
     def press(self, key, *, physical=True):
+        panel = getattr(self.bank,'panel',None)
+        if panel:
+            panel.touch()
+            if not (self.mode or self.menu.open or self.monitor):
+                if key == chr(7):
+                    panel.action('Menu')
+                    return
+                if panel.modal:
+                    direction = {curses.KEY_LEFT:'A', curses.KEY_RIGHT:'B',
+                                 curses.KEY_UP:'X', curses.KEY_DOWN:'Y', 'Enter':'B',
+                                 chr(10):'B', chr(13):'B', chr(27):'A', 27:'A'}.get(key)
+                    if direction:
+                        panel.navigate(direction)
+                        return
         if self.mode == 'paste':
             dest, kind, version = self.paste_request
             self.mode = ''

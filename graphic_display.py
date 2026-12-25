@@ -105,12 +105,13 @@ def frame(lines, colour, view=None):
 
 
 @contextmanager
-def outputs(pirate, oled, address):
+def outputs(pirate, oled, address, options=None):
+    options = options or {}
     with ExitStack() as stack:
         devices = []
         if pirate:
             import st7789
-            lcd = st7789.ST7789(port=0, cs=1, dc=9, backlight=13, rotation=90,
+            lcd = st7789.ST7789(port=0, cs=1, dc=9, backlight=13, rotation=options.get('screen_rotate',90),
                                 spi_speed_hz=40000000)
             stack.callback(lcd.set_backlight, False)
             devices.append((lcd, True))
@@ -121,9 +122,44 @@ def outputs(pirate, oled, address):
             stack.callback(panel.cleanup)
             devices.append((panel, False))
 
-        def show(lines, view=None):
+        previous = {}
+        next_frame = {}
+        def show(lines, view=None, fps=5):
+            from panel_view import Screen
+            from panel_draw import render
+            now = time.monotonic()
             for device, colour in devices:
-                device.display(frame(lines, colour, view))
+                last = previous.get(colour)
+                light = view.light if isinstance(view,Screen) else 100
+                before = last[2] if last else 100
+                if before != light:
+                    if colour:
+                        if not light or not before:
+                            device.set_backlight(bool(light))
+                    elif light:
+                        device.show()
+                        device.contrast(255*light//100)
+                    else:
+                        device.hide()
+                if not light:
+                    previous[colour] = (lines,view,light)
+                    continue
+                if last == (lines,view,light):
+                    continue
+                if before == light and now < next_frame.get(colour,0):
+                    continue
+                if isinstance(view,Screen):
+                    picture = render(lines,view,colour,options.get('screen_theme','Mint'))
+                    if colour and light < 100:
+                        from PIL import ImageEnhance
+                        picture = ImageEnhance.Brightness(picture).enhance(light/100)
+                    if not colour and options.get('oled_rotate') == 180:
+                        picture = picture.rotate(180)
+                    next_frame[colour] = now+1/(fps if colour else options.get('oled_fps',5))
+                else:
+                    picture = frame(lines,colour,view)
+                device.display(picture)
+                previous[colour] = (lines,view,light)
         show(('Display ready', 'SAMPI'))
         yield show
 

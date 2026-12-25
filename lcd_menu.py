@@ -25,6 +25,8 @@ LABELS = {'gate_ms': 'Gate from ms', 'pitch': 'Semitones', 'fine': 'Cents',
 
 
 class Menu:
+    groups = GROUPS
+
     def __init__(self, bank, gain, project):
         self.b, self.gain, self.project = bank, gain, project
         self.events = SimpleQueue()
@@ -54,7 +56,7 @@ class Menu:
         self.notice(text)
 
     def move(self, dx, dy):
-        if self.open:
+        if self.open or dx == dy == 0:
             return  # Matrix-only actions cannot be driven by the stick.
         self.until = 0
         grid_keys.move_strip(self, dx, dy)
@@ -91,11 +93,11 @@ class Menu:
 
     @property
     def category(self):
-        return tuple(GROUPS)[self.group]
+        return tuple(self.groups)[self.group]
 
     @property
     def key(self):
-        return GROUPS[self.category][self.row]
+        return self.groups[self.category][self.row]
 
     def value(self, k):
         b = self.b
@@ -132,7 +134,7 @@ class Menu:
             self.display = (f'{state} slot {target+1:02}', '5 Finish')
             return
         if not self.inside:
-            self.display = (f'{self.group+1}/{len(GROUPS)} {self.category}', '1< 2- 3+ 4Open')
+            self.display = (f'{self.group+1}/{len(self.groups)} {self.category}', '1< 2- 3+ 4Open')
             return
         k = self.key
         label = live.CONTROLS[k].label if k in live.CONTROLS else LABELS.get(k, k.title())
@@ -161,9 +163,9 @@ class Menu:
             if self.edit:
                 self.adjust(self.key, d)
             elif self.inside:
-                self.row = (self.row+d) % len(GROUPS[self.category])
+                self.row = (self.row+d) % len(self.groups[self.category])
             else:
-                self.group = (self.group+d) % len(GROUPS)
+                self.group = (self.group+d) % len(self.groups)
             return
         if pad == 3:
             if not self.inside:
@@ -184,7 +186,7 @@ class Menu:
                 self.edit = not self.edit
             return
         if pad == 7:
-            self.group = tuple(GROUPS).index('Save')
+            self.group = tuple(self.groups).index('Save')
             self.inside, self.row, self.edit = True, 0, False
             return
         with b.lock:

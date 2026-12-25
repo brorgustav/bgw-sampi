@@ -9,6 +9,7 @@ import midi_settings
 from copy import deepcopy
 import calculator
 import grid_keys
+import panel_controls as panel
 from terminal_size import PRESETS as TERMINAL_SIZES
 import controllers
 import pad_navigation as nav
@@ -121,6 +122,34 @@ SECTIONS = {
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
 }
+SECTIONS['Screen pages'] = {
+    'first_screen': Field('Startup page', 'Pads', panel.PAGES),
+    'auto_screen': Field('Follow activity', True),
+    'page_delay': number('Return after (sec)', 3, 1, 30),
+    'lock_screen': Field('Lock page on start', False),
+    **{'page_'+name.lower(): number(name+' order (0 off)', i, 0, 20)
+       for i,name in enumerate(panel.PAGES,1)},
+}
+SECTIONS['Display power'] = {
+    'screen_theme': Field('Screen accent', 'Mint', ('Mint','Amber','White','Pink')),
+    'screen_light': number('Brightness %', 100, 5, 100),
+    'screen_rotate': Field('Pirate rotation', 90, (0,90,180,270)),
+    'oled_rotate': Field('OLED rotation', 0, (0,180)),
+    'oled_fps': number('OLED FPS', 5, 1, 15),
+    'screen_dim': number('Dim seconds (0 off)', 0, 0, 3600),
+    'screen_sleep': number('Sleep sec (0 off)', 0, 0, 3600),
+    'sleep_play': Field('Sleep during playback', False),
+    'wake_midi': Field('Wake on MIDI', True),
+}
+SECTIONS['Pirate mappings'] = {
+    'hold_ms': number('Hold time (ms)', 450, 250, 1500),
+    'double_ms': number('Double tap (ms)', 230, 100, 500),
+    **{'hat_'+name: Field(name.replace('_',' ').title() if '_' in name else '+'.join(name),
+                          action, panel.ACTIONS + (('Shift','Repeat') if name.startswith('hold_') else ()))
+       for name,action in panel.GESTURES.items()},
+}
+PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings')
+                     for k in SECTIONS[group])
 SECTIONS['Grid shortcuts'] = {
     'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS)
     for key, action in grid_keys.DEFAULTS.items()
@@ -219,6 +248,8 @@ def read_all():
 def validate(values):
     for k, field in FIELDS.items():
         field.check(values[k])
+    if values['first_screen'] not in panel.pages(values):
+        raise ValueError('Enable the startup page by giving it a nonzero order')
     grid_keys.strip_order(values)
     if values['nav_enabled']:
         assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
@@ -318,7 +349,7 @@ def apply(args):
     v = defaults() if skip else load()
     if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
         saved = load()
-        for key in ('alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd_view', 'rgb_mode', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+        for key in (*PANEL_FIELDS, 'alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd_view', 'rgb_mode', 'lcd', 'button_matrix', 'lcd_hold_ms'):
             v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:
@@ -377,6 +408,7 @@ def apply(args):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
     args.midi_devices = v['midi_devices']
     args.device_maps = v['device_maps']
+    args.panel_options = {k:v[k] for k in PANEL_FIELDS}
     args.pad_colors = palette(v)
     args.strip = grid_keys.strip_order(v)
     args.interface = {k: v[k] for k in SECTIONS['Interface']}

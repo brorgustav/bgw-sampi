@@ -48,6 +48,8 @@ MENU = {
         Page('MIDI input', ('route','device_maps','cc_mode','port','usb_filter')),
         section('MIDI assignments', 'MIDI assignments'), tool('Controllers')),
     'Hardware': (
+        section('Screen pages', 'Screen pages'), section('Display power', 'Display power'),
+        section('Pirate mappings', 'Pirate mappings'),
         Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
         section('Pad state colors', 'Pad state colors'),

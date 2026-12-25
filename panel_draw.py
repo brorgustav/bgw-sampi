@@ -1,0 +1,136 @@
+"""Render one snapshot, independent of the GPIO and audio drivers."""
+from functools import lru_cache
+
+
+@lru_cache(maxsize=6)
+def grid_image(matrix, colour):
+    from PIL import Image, ImageDraw
+    from graphic_display import draw_matrix
+    im = Image.new('RGB' if colour else '1',(240,172) if colour else (64,64),
+                   '#101720' if colour else 0)
+    draw_matrix(ImageDraw.Draw(im),matrix,colour)
+    return im
+
+
+def render(lines, view, colour, theme='Mint'):
+    from PIL import Image, ImageDraw
+    from graphic_display import frame, font_at
+    if view.page == 'Text':
+        return frame(lines,colour)
+    w,h = (240,240) if colour else (128,64)
+    bg = '#101720' if colour else 0
+    white = '#edf2fa' if colour else 1
+    mint = {'Mint':'#52e3ca','Amber':'#ffc257','White':'#ffffff','Pink':'#ff83bc'}[theme] if colour else 1
+    dark = '#263749' if colour else 0
+    red = '#ff5e63' if colour else 1
+    gold = '#ffbb42' if colour else 1
+    im = Image.new('RGB' if colour else '1',(w,h),bg)
+    draw = ImageDraw.Draw(im)
+
+    def label(y,text,size=16,ink=white,x=None):
+        size = size if colour else 9
+        for px in range(size,6,-1):
+            font = font_at(px)
+            if draw.textlength(text,font=font) < w-6:
+                break
+        draw.text((w//2 if x is None else x,y),text,font=font,fill=ink,anchor='mm')
+
+    def bar(x,y,width,height,amount,ink):
+        length = max(0,min(width,int(width*amount)))
+        draw.rectangle((x,y,x+width-1,y+height-1),fill=dark)
+        if length:
+            draw.rectangle((x,y,x+length-1,y+height-1),fill=ink)
+
+    if view.menu:
+        title,items,index,hint = view.menu
+        label(18 if colour else 5,title,18,mint)
+        rows = 6 if colour else 4
+        start = min(max(0,index-2),max(0,len(items)-rows))
+        for j,item in enumerate(items[start:start+rows]):
+            y = 52+j*27 if colour else 16+j*10
+            if j+start==index:
+                half = 12 if colour else 5
+                draw.rectangle((2,y-half,w-3,y+half),fill=mint)
+            label(y,item,16,bg if j+start==index else white)
+        label(221 if colour else 58,hint,15,mint)
+        return im
+
+    label(14 if colour else 5,view.title,15,red if view.title.startswith('REC') else mint)
+    if view.matrix:
+        height = 156 if colour else 64
+        source = grid_image(view.matrix,colour)
+        if colour:
+            im.paste(source.resize((240,height)),(0,27))
+        else:
+            im.paste(source,(0,0))
+            draw.rectangle((64,0,127,63),fill=0)
+            for j,text in enumerate((lines[0],lines[1])):
+                cut = text.rfind(' ',max(0,len(text)-8),9)
+                cut = cut if cut>0 else 8
+                for k,part in enumerate((text[:cut],text[cut:].lstrip())):
+                    draw.text((67,5+j*29+k*13),part,font=font_at(11),fill=1)
+        v = view.matrix
+        for slot,state in v.pads:
+            pct = view.progress[slot]
+            if pct < 0:
+                continue
+            r,c = v.grid.cell(slot)
+            width = (232 if colour else 64)/v.grid.cols
+            x = int(width*c)+(8 if colour else 1)
+            y = int(height*(r+1)/v.grid.rows)+(19 if colour else -4)
+            bar(x,y,int(width)-(16 if colour else 4),3 if colour else 2,pct/100,white)
+        if not colour:
+            return im
+    elif view.steps:
+        for i,(used,hit,current) in enumerate(view.steps):
+            x = (i%4)*(57 if colour else 31)+5
+            y = (i//4)*(36 if colour else 9)+(34 if colour else 11)
+            fill = mint if hit else '#386392' if used and colour else dark
+            if current:
+                fill = gold
+            draw.rectangle((x,y,x+(52 if colour else 26),y+(30 if colour else 7)),
+                           fill=fill,outline=white if current or not colour else dark)
+            if colour:
+                label(y+15,str(i+1),14,bg if hit or current else white,x+26)
+            elif current or used:
+                draw.point((x+3,y+3),fill=bg if current or hit else white)
+    elif view.page=='Mixer':
+        for j,(name,level) in enumerate(zip(('L','R','IN'),view.levels)):
+            y = 52+j*43 if colour else 17+j*11
+            label(y,name,15,white,20 if colour else 9)
+            x = 42 if colour else 19
+            bar(x,y-(6 if colour else 2),w-x-10,13 if colour else 5,level/32767,
+                red if level>=32767 else gold if level>26000 else mint)
+        if colour:
+            label(165,view.info,15)
+    else:
+        rec = view.page == 'Recording'
+        top = 33 if colour else 11
+        bottom = (105 if rec else 155) if colour else (30 if rec else 44)
+        middle = (top+bottom)//2
+        draw.line((6,middle,w-7,middle),fill=dark)
+        for j,p in enumerate(view.wave):
+            x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
+            dy = (bottom-top)*p//200
+            draw.line((x,middle-dy,x,middle+dy),fill=red if rec else mint,width=2 if colour else 1)
+        for mark,ink in zip(view.markers,(gold,gold,red,red,white)):
+            if mark>=0:
+                x = 6+(w-13)*mark//100
+                draw.line((x,top,x,bottom),fill=ink,width=2 if colour else 1)
+                draw.rectangle((x-2,top,x+2,top+2),fill=ink)
+        if rec:
+            level = view.levels[0]
+            bar(6,119 if colour else 33,w-12,9 if colour else 3,view.progress[0]/100,red)
+            bar(6,137 if colour else 39,w-12,9 if colour else 3,level/32767,red if level>=32767 else mint)
+            if level>=32767:
+                label(96 if colour else 22,'CLIP',15,white)
+        if colour:
+            label(168,view.info if view.wave or rec else 'Empty pad',14)
+    if colour:
+        draw.line((6,185,233,185),fill=dark)
+        label(199,lines[0],16)
+        label(224,lines[1],20,mint)
+    else:
+        label(49,view.info if view.page=='Recording' else lines[0])
+        label(59,lines[1])
+    return im

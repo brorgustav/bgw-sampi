@@ -136,6 +136,8 @@ HELP = {
         'W Z/V   Reset warnings / save report',
         'J       Toggle calculator mode',
         'Tab     Main menu',
+        'Ctrl+G  Standalone screen menu',
+        'Ctrl+L  Fit fixed terminal temporarily',
         '?       Search grid actions',
         'Inside V settings',
         '↑/↓     Select row',

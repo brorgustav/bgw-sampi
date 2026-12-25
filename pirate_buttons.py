@@ -31,7 +31,7 @@ class Keys:
 
 
 @contextmanager
-def buttons(mode):
+def buttons(mode, panel=None):
     import gpiod
     import gpiodevice
     from gpiod.line import Direction, Bias, Value
@@ -39,11 +39,15 @@ def buttons(mode):
     settings = gpiod.LineSettings(direction=Direction.INPUT, bias=Bias.PULL_UP, active_low=True)
     with gpiodevice.find_chip_by_platform() as chip, chip.request_lines(
             consumer='sampi-buttons', config={pins: settings}) as lines:
-        keys = Keys()
+        from panel_controls import Gestures
+        keys = Gestures(panel) if panel else Keys()
         def poll(move):
             values = lines.get_values(list(pins))
             pressed = {k for k, v in zip(MOVES, values) if v == Value.ACTIVE}
-            keys.update(pressed, time.monotonic(), move)
+            if panel:
+                keys.update(pressed)
+            else:
+                keys.update(pressed, time.monotonic(), move)
         yield poll
 
 
