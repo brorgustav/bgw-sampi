@@ -157,6 +157,9 @@ If app or Bluetooth capture stops while the TUI is running, Sampi keeps
 the bank open and ends the current take. Press **O → Enter** to retry
 the selected input or choose **Mic**. Save the bank with **K** before quitting.
 Select Custom to edit buffer size, voice count and display refresh rates.
+The FPS settings control background animation. The panel requests a fresh
+frame as soon as it processes a control change. Rapid inputs can share one
+frame while the screen is busy. Hold and double-tap detection still apply.
 
 Inside Sampi, **S** applies supported live edits such as input switching,
 gain, monitoring, MIDI mappings and grid appearance. For launch-only changes

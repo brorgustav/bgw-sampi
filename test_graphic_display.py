@@ -17,6 +17,25 @@ class Screens(unittest.TestCase):
             spi.ST7789.return_value.set_backlight.assert_called_once_with(False)
             oled.ssd1306.return_value.cleanup.assert_called_once()
 
+    def test_input_bypasses_frame_timer_but_not_deduplication(self):
+        from panel_view import Screen
+        spi, serial, oled = MagicMock(), MagicMock(), MagicMock()
+        with patch.dict('sys.modules', {'st7789': spi, 'luma.core.interface.serial': serial,
+                                        'luma.oled.device': oled}), patch.object(graphics, 'frame'), \
+                patch('panel_draw.render'), patch.object(graphics.time,'monotonic',return_value=1):
+            with graphics.outputs(True, True, '0x3c') as show:
+                lines = ('Pad','Level')
+                first = Screen('Pads',100,title='01')
+                second = Screen('Pads',100,title='02')
+                show(lines,first,1)
+                show(lines,second,1)
+                for device in (spi.ST7789.return_value, oled.ssd1306.return_value):
+                    self.assertEqual(device.display.call_count,2)
+                show(lines,second,1,urgent=True)
+                show(lines,second,1,urgent=True)
+                for device in (spi.ST7789.return_value, oled.ssd1306.return_value):
+                    self.assertEqual(device.display.call_count,3)
+
     def test_shared_states(self):
         from bank import Bank
         from hardware import character_lines

@@ -49,6 +49,8 @@ class Panel(lcd_menu.Menu):
         self.detail = ()
         self.levels = (0,0)
         self.last = None
+        self.refresh_pending = True
+        self.revision = 0
         self.editor_source = None
         self.trim_snap = self.fine = False
         self.zoom = 1
@@ -62,9 +64,7 @@ class Panel(lcd_menu.Menu):
     def touch(self):
         self.activity = time.monotonic()
         self.forced_sleep = self.sleeping = False
-        wake = getattr(self.b, 'lcd_wake', None)
-        if wake:
-            wake.set()
+        self.refresh_pending = True
 
     def turn(self, direction):
         self.base = self.pages[(self.pages.index(self.base)+direction) % len(self.pages)]
@@ -84,6 +84,8 @@ class Panel(lcd_menu.Menu):
                  b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id)
         old, self.last = self.last, state
         if old is not None and state != old:
+            if not self.sleeping:
+                self.refresh_pending = True
             if state[:7] != old[:7] or state[8:] != old[8:] or self.options['wake_midi']:
                 self.touch()
             if old[1] is not None and b.target is None and old[11] == b.take_id and b.lengths[old[1]]:
@@ -434,6 +436,19 @@ class Panel(lcd_menu.Menu):
         return self.titles.get(key,key.replace('_',' ').title())
 
     def poll(self):
+        # Publish only after the control loop has applied the input and rebuilt
+        # the menu. A single event covers a burst of MIDI or button changes.
+        before = self.page, self.light, self.detail
+        self._update()
+        if self.refresh_pending or before != (self.page, self.light, self.detail):
+            self.refresh_pending = False
+            self.revision += 1
+            for name in ('lcd_wake', 'rgb_wake'):
+                wake = getattr(self.b, name, None)
+                if wake is not None:
+                    wake.set()
+
+    def _update(self):
         now = time.monotonic()
         self.update_page(now)
         try:

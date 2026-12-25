@@ -196,6 +196,7 @@ class Matrix:
         self.bank = bank
         self.order = layout(rotation, zigzag)
         self.done = threading.Event()
+        self.wake = bank.rgb_wake = threading.Event()
         self.thread = threading.Thread(target=self.refresh, daemon=True, name='Sampi RGB')
 
     def __enter__(self):
@@ -219,7 +220,8 @@ class Matrix:
                         fps = self.bank.rgb_fps
                         if self.bank.rgb_mode == 0 and not self.bank.recording:
                             fps = min(fps, 10)
-                        self.done.wait(1/fps)
+                        if self.wake.wait(1/fps):
+                            self.wake.clear()
             except OSError as exc:
                 if self.bank.rgb_status != 'offline':
                     print(f'RGB offline: {exc}. Check sampi-rgb-test.', file=sys.stderr)
@@ -228,6 +230,7 @@ class Matrix:
 
     def __exit__(self, *exc):
         self.done.set()
+        self.wake.set()
         self.thread.join(timeout=3.5)
 
 

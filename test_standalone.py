@@ -65,6 +65,27 @@ class Standalone(unittest.TestCase):
         self.assertFalse(b.recording)
         self.assertIsNone(b.record_button.source)
 
+    def test_display_notification_after_controls(self):
+        p,b = self.p,self.b
+        seen = []
+        b.lcd_wake = Mock()
+        b.lcd_wake.set.side_effect = lambda: seen.append((p.detail, p.display))
+        b.rgb_wake = Mock()
+        p.action('Menu')
+        p.navigate('Y')
+        self.assertFalse(seen)
+        p.poll()
+        self.assertEqual(seen[0][0][2],1)
+        p.poll()
+        self.assertEqual(len(seen),1)
+        p.midi_menu(False)
+        p.poll()
+        b.midi(SimpleNamespace(type='note_on',channel=0,note=50,velocity=100))
+        p.poll()
+        self.assertEqual(len(seen),3)
+        self.assertEqual(b.rgb_wake.set.call_count,3)
+        self.assertEqual(b.control_slot,2)
+
     def test_record_sleep_wake(self):
         p,b = self.p,self.b
         p.options.update(screen_dim=2,screen_sleep=5,sleep_play=True)

@@ -724,7 +724,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         controls.win = win
         controls.colors = interface.palette(opts.get('theme', 'classic'))
         win.keypad(True)
-        win.timeout(10 if local else 25)
+        panel = getattr(bank, 'panel', None)
+        revision = None
+        win.timeout(10 if local or panel else 25)
         pending = None
         next_draw = 0
         with ThreadPoolExecutor(max_workers=1) as worker:
@@ -747,7 +749,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         controls.say(f'Save failed: {error}')
                     pending = None
                 now = time.monotonic()
-                if now >= next_draw:
+                changed = panel is not None and panel.revision != revision
+                if now >= next_draw or (changed and not controls.monitor):
+                    revision = panel.revision if panel else None
                     controls.navigator = router.owner if router else ''
                     interface.update(controls, midi)
                     if controls.menu.open == 'devices':

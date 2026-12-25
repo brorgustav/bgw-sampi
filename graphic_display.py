@@ -128,7 +128,7 @@ def outputs(pirate, oled, address, options=None):
 
         previous = {}
         next_frame = {}
-        def show(lines, view=None, fps=5):
+        def show(lines, view=None, fps=5, *, urgent=False):
             from panel_view import Screen
             from panel_draw import render
             now = time.monotonic()
@@ -150,7 +150,7 @@ def outputs(pirate, oled, address, options=None):
                     continue
                 if last == (lines,view,light):
                     continue
-                if before == light and now < next_frame.get(colour,0):
+                if not urgent and before == light and now < next_frame.get(colour,0):
                     continue
                 if isinstance(view,Screen):
                     picture = render(lines,view,colour,options.get('screen_theme','Mint'))

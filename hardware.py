@@ -241,11 +241,13 @@ class LCD:
         light_on = True
         import rgb_matrix
         while True:
+            urgent = False
             if hasattr(self.bank, 'lcd_menu'):
                 panel = getattr(self.bank, 'panel', None)
                 fps = max(self.bank.lcd_fps, panel.options['oled_fps'] if panel and self.mirror else 1)
-                self.wake.wait(1 / fps)
-                self.wake.clear()
+                urgent = self.wake.wait(1 / fps)
+                if urgent:
+                    self.wake.clear()
                 if self.done.is_set():
                     break
             elif self.done.wait(1 / self.bank.lcd_fps):
@@ -263,7 +265,7 @@ class LCD:
                 view = rgb_matrix.snapshot(self.bank, now)
             if self.mirror:
                 try:
-                    self.mirror(lines,view,self.bank.lcd_fps)
+                    self.mirror(lines,view,self.bank.lcd_fps,urgent=urgent)
                 except Exception as exc:
                     import sys
                     print(f'Display stopped: {exc}', file=sys.stderr)

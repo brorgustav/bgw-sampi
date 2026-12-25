@@ -655,8 +655,8 @@ def main():
                 else:
                     time.sleep(0.01)
             elif args.headless:
-                time.sleep(.01 if stick or hat_poll else .1)
-            elif select.select([sys.stdin], [], [], .01 if stick or hat_poll else .1)[0]:
+                time.sleep(.01 if lcd_menu or args.rgb else .1)
+            elif select.select([sys.stdin], [], [], .01 if lcd_menu or args.rgb else .1)[0]:
                 line = sys.stdin.readline()
                 if not line or line.strip() == 'q':
                     return
