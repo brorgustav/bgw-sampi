@@ -78,6 +78,7 @@ class Runtime:
         c, b = self.controls, self.bank
         values = defaults.copy()
         values.update(getattr(b, 'launch_settings', {}))
+        values.update(getattr(c, 'terminal_options', {}))
         with b.lock:
             for key in ('sample_dir','normalize','gate_ms','trigger_db','trim_db','preroll_ms','cc_mode','sync'):
                 values[key] = getattr(b, key)
@@ -180,6 +181,9 @@ class Runtime:
                     setattr(b, key, value)
                 elif key.startswith('color_'):
                     b.pad_colors = preferences.palette(values)
+                elif key in ('terminal_size','terminal_columns','terminal_rows'):
+                    c.terminal_options[key] = value
+                    c.fit_terminal = False
                 elif key in ('view','show_notes'):
                     setattr(c, key, value)
                 elif key == 'theme':

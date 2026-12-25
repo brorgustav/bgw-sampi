@@ -1987,3 +1987,16 @@ repeat. Release the buttons once after startup. For older boards choose
 of 24) or pass `--pirate-buttons legacy`. Use `--pirate-buttons off` for display only.
 With Sampi stopped, run `.venv/bin/python pirate_buttons.py` to check presses
 (add `--legacy` for older boards). Ctrl+C exits.
+
+### Fixed terminal resolution over SSH
+
+In `sampi-config` choose **Interface → Display → Terminal resolution**.
+Select **80x24**, **60x20**, **100x32**, **120x40**, or **custom** and save with
+**S**. Custom dimensions use character columns and rows. You can also change
+the size from the running sampler's settings. **auto** follows the terminal
+size and is the default.
+
+A fixed layout stays centred on larger screens. If the SSH window is smaller,
+Sampi clips the layout and displays a size warning. Press **Ctrl+L** on the
+main screen to fit temporarily. Press it again to restore the saved dimensions.
+This setting doesn't change the SSH client's font size or keep sessions alive.

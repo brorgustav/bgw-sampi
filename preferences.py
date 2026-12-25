@@ -9,6 +9,7 @@ import midi_settings
 from copy import deepcopy
 import calculator
 import grid_keys
+from terminal_size import PRESETS as TERMINAL_SIZES
 import controllers
 import pad_navigation as nav
 from rgb_matrix import MODES, COLORS, STATES, palette
@@ -140,6 +141,9 @@ SECTIONS['Interface'] = {
     'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
     'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS)),
     'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
+    'terminal_size': Field('Terminal resolution', 'auto', TERMINAL_SIZES),
+    'terminal_columns': number('Terminal columns', 100, 60, 300),
+    'terminal_rows': number('Terminal rows', 32, 16, 120),
     'view': Field('Grid view', 'auto', ('auto', 'compact', 'performance', 'beginner')),
     'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim')),
     'show_notes': Field('Pad MIDI labels', False),

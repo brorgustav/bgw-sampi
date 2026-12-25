@@ -9,6 +9,7 @@ import interface
 from terminal_draw import draw, draw_trim, LOGO
 import grid_keys
 import clip_editor
+import terminal_size
 import calculator
 import pad_layout
 import live_controls as live
@@ -59,6 +60,8 @@ class Controls:
         self.private_slot = None
         self.physical_key = None
         self.menu = interface.Menu()
+        self.terminal_options = {}
+        self.fit_terminal = False
         self.colors = {}
         self.view = 'auto'
         self.shortcuts = grid_keys.DEFAULTS.copy()
@@ -273,9 +276,15 @@ class Controls:
         if not (self.mode or self.menu.open or self.monitor) and key in (
                 chr(25), chr(16), chr(1), chr(14), chr(18), '{', '}'):
             return self.shortcut(key)
+        if key == chr(12) and terminal_size.size(self.terminal_options):
+            self.fit_terminal = not self.fit_terminal
+            return
         if key == curses.KEY_MOUSE:
             try:
                 _, x, y, _, state = curses.getmouse()
+                if isinstance(getattr(self, 'win', None), terminal_size.Canvas):
+                    top, left = self.win.origin
+                    y, x = y-top, x-left
             except curses.error:
                 return
             if (self.monitor_button and not self.menu.open and not self.mode and not self.monitor
@@ -665,6 +674,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}
+    controls.terminal_options = {key: opts[key] for key in
+                                 ('terminal_size','terminal_columns','terminal_rows') if key in opts}
     controls.view = opts.get('view', 'auto')
     controls.shortcuts.update(opts.get('shortcuts', {}))
     controls.show_notes = opts.get('show_notes', False)
@@ -694,6 +705,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
             curses.set_escdelay(25)
         from pad_navigation import Router, Window, NavigationLost
         router = Router(local, opts) if local else None
+        screen = win
+        current_size = None
         controls.win = win
         controls.colors = interface.palette(opts.get('theme', 'classic'))
         win.keypad(True)
@@ -702,6 +715,12 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         next_draw = 0
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
+                dimensions = None if controls.fit_terminal else terminal_size.size(controls.terminal_options)
+                if dimensions != current_size:
+                    win = terminal_size.Canvas(screen, dimensions) if dimensions else screen
+                    controls.win = win
+                    current_size = dimensions
+                    next_draw = 0
                 if getattr(bank, 'lcd_menu', None) and getattr(bank, 'inputs', None):
                     controls.virtual = bank.inputs.virtual if bank.inputs.mode != 'Mic' else None
                 if bank.saved_version == bank.version:
