@@ -4,6 +4,7 @@ import live_controls as live
 import performance_cc
 from midi_settings import ARROWS, CC_PRESS_MIN, DEFAULTS
 
+HOLD_SECONDS = 0.6
 KEYS = '1234qwerasdfzxcv'
 
 
@@ -18,6 +19,9 @@ class MidiRouting:
             for key in self.gates.copy():
                 if key is not None and key[0] == source:
                     self.release_gate(key)
+            for button in tuple(self.arrow_holds):
+                if button[0] == source:
+                    del self.arrow_holds[button]
             self.held_cc = {key for key in self.held_cc if key[0] != source}
             if self.record_button.source == source or (isinstance(self.record_button.source, tuple) and self.record_button.source[0] == source):
                 self.release(self.record_button.owner)
@@ -25,6 +29,47 @@ class MidiRouting:
             self.pedals.discard(source)
             if isinstance(self.owner, tuple) and self.owner[0] == source:
                 self.release(self.owner)
+
+    def _arrow_release(self, button):
+        hold = self.arrow_holds.pop(button, None)
+        if hold and self.midi_editor is None:
+            direction, _, deadline = hold
+            if direction in ('left', 'right'):
+                # A release can arrive before a delayed control-loop tick.
+                self.strip_moves.append(direction if time.monotonic() >= deadline else ARROWS[direction])
+
+    def poll_navigation(self, menu):
+        """Resolve gestures under the bank lock, then run UI actions outside it."""
+        if not self.strip_moves and not self.arrow_holds:
+            return
+        with self.lock:
+            if self.midi_editor is not None:
+                self.arrow_holds.clear()
+                self.strip_moves.clear()
+                return
+            moves = list(self.strip_moves)
+            self.strip_moves.clear()
+            now = time.monotonic()
+            for button, (direction, start, deadline) in tuple(self.arrow_holds.items()):
+                if now < deadline:
+                    continue
+                moves.append(direction)
+                if direction in ('left', 'right'):
+                    del self.arrow_holds[button]
+                else:
+                    # Skip missed repeats rather than replaying a burst after a stall.
+                    interval = max(.055, .18 - .08 * (now-start-HOLD_SECONDS))
+                    self.arrow_holds[button] = direction, start, now+interval
+        for move in moves:
+            if isinstance(move, tuple):
+                menu.move(*move)
+            elif move in ('left', 'right'):
+                if hasattr(menu, 'midi_menu'):
+                    menu.midi_menu(move == 'right')
+                else:
+                    menu.move(*ARROWS[move])
+            elif not hasattr(menu, 'repeat_allowed') or menu.repeat_allowed():
+                menu.move(*ARROWS[move])
 
     def first_play_note(self, channel, mapping=None):
         mapping = mapping or self.mapping
@@ -77,6 +122,7 @@ class MidiRouting:
                     arrow = 'panel_menu'
                 if msg.value < CC_PRESS_MIN:
                     self.held_cc.discard(button)
+                    self._arrow_release(button)
             if self.midi_editor is not None:
                 self.midi_editor.receive(msg)
                 return
@@ -114,7 +160,11 @@ class MidiRouting:
                 if arrow:
                     if msg.value >= CC_PRESS_MIN and button not in self.held_cc:
                         self.held_cc.add(button)
-                        self.strip_moves.append(ARROWS.get(arrow,(0,0)))
+                        if arrow != 'panel_menu':
+                            now = time.monotonic()
+                            self.arrow_holds[button] = arrow, now, now+HOLD_SECONDS
+                        if arrow not in ('left', 'right'):
+                            self.strip_moves.append(ARROWS.get(arrow,(0,0)))
                     return
                 for key in performance_cc.FIELDS:
                     if msg.control == mapping[key]:

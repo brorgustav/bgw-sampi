@@ -536,8 +536,7 @@ def main():
             if strip_menu:
                 import performance_cc
                 performance_cc.flush(sampler, gain)
-                while sampler.strip_moves:
-                    strip_menu.move(*sampler.strip_moves.popleft())
+                sampler.poll_navigation(strip_menu)
             if lcd_menu:
                 if hat_poll:
                     hat_poll(lcd_menu.move)

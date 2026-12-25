@@ -1349,10 +1349,20 @@ It stays visible after recording until you trigger a loaded pad for playback.
 
 ### MIDI settings strip arrows
 
-CC98 browses left, CC99 browses right, CC101 increases and CC100 decreases the
-displayed setting. Set each controller button to momentary, sending any value from 2–127 on press
-and 0 or 1 on release. Each press moves one step in both toggle and value modes.
-The arrows control the shared pad settings strip in the TUI and headless sampler.
+Set the buttons to momentary. Send 2–127 on press and 0 or 1 on release.
+The same controls work in the TUI and headless panel in both CC button modes.
+
+| CC | Tap on strip | Tap in menu | Hold for 600 ms |
+| --- | --- | --- | --- |
+| 98 Left | Previous setting | Back | Return to performance |
+| 99 Right | Next setting | Open or confirm | Open main menu |
+| 100 Down | Decrease | Move down or decrease | Repeat faster |
+| 101 Up | Increase | Move up or increase | Repeat faster |
+| 68 Menu | Open menu | Return to performance | No repeat |
+
+Left and right taps act on release so a hold never confirms a selection.
+Up and down act immediately. Confirmation prompts and one-time editor actions
+do not auto-repeat.
 Saved MIDI mappings take precedence over the new defaults.
 
 ### Mix individual slots live

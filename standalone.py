@@ -41,6 +41,7 @@ class Panel(lcd_menu.Menu):
         self.expires = 0
         self.editor = None
         self.confirm = None
+        self.closing_pair = None
         self.pairing = None
         self.light = self.options["screen_light"]
         self.forced_sleep = False
@@ -117,10 +118,40 @@ class Panel(lcd_menu.Menu):
             light = max(5, light//4)
         self.light = 0 if self.sleeping else light
 
+    def repeat_allowed(self):
+        if self.pairing or self.confirm or (self.tool and self.tool.kind=='confirm'):
+            return False
+        if self.editor is not None:
+            return self.wave_index < 5
+        if not self.open:
+            return grid_keys.strip_key(self.b) not in ('input_source','normalize','velocity','mute','solo','loop')
+        return True
+
+    def midi_menu(self, opened):
+        """Jump directly to the top menu or performance view, never confirm."""
+        self.touch()
+        if self.pairing:
+            self.pairing.stop()
+            self.closing_pair = self.pairing
+            self.pairing = None
+        if self.tool:
+            self.tool.close()
+            self.tool = None
+        self.confirm = self.editor = None
+        self.open = self.inside = self.edit = False
+        self.until = 0
+        self.detail = ()
+        while not self.events.empty():
+            self.events.get_nowait()
+        if opened:
+            self.enter()
+        else:
+            self.home()
+
     def move(self, dx, dy):
         self.touch()
         if dx == dy == 0:
-            self.action('Menu')
+            self.midi_menu(not self.modal)
         elif self.modal:
             self.navigate('A' if dx < 0 else 'B' if dx else 'X' if dy < 0 else 'Y')
         else:
@@ -380,6 +411,8 @@ class Panel(lcd_menu.Menu):
             self.notice(Path(b.project).stem)
         elif key == 'pair_phone':
             from bluetooth_audio import PairSession
+            if self.closing_pair and self.closing_pair.is_alive():
+                raise ValueError('Pairing still closing')
             self.pairing = PairSession()
             self.pairing.start()
         elif key == 'bt_input':
@@ -452,6 +485,8 @@ class Panel(lcd_menu.Menu):
             self.display = ('Audio offline','Retrying')
 
     def close(self):
+        if self.closing_pair:
+            self.closing_pair.join()
         if self.tool:
             self.tool.close()
         if self.pairing:

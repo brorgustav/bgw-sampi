@@ -93,6 +93,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.cc_mode = 'toggle'
         self.pending_cc = {}
         self.strip_moves = deque()
+        self.arrow_holds = {}
         self.held_cc = set()
         self.peak = self.out_peak = 0
         self.last_adjustment = None
@@ -717,6 +718,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self.record_button.reset()
             self.pedals.clear()
             self.held_cc.clear()
+            self.arrow_holds.clear()
+            self.strip_moves.clear()
             self.seq.stop()
             self.voices.clear()
             self.gates[:] = [None]*16
