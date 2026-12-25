@@ -1950,8 +1950,21 @@ and reboot. Keep the separate SPI display overlay if using the LCD.
 
 ### Pirate Audio Speaker LCD and SSD1306 OLED
 
-Both optional screens mirror the same menu as the control and recording strips,
-including in headless mode. The [Pirate Audio Speaker](https://pinout.xyz/pinout/pirate_audio_speaker)
+**Hardware → LCD display → LCD view** defaults to **matrix**. Choose **text**
+for the original two-line menu. The Pirate Audio LCD and OLED show the active
+control or recording strip alongside the grid, including in headless mode.
+The pad layout, page, first corner and pad states follow the RGB matrix.
+Set **Hardware → RGB matrix → RGB mode** even without the physical LED board.
+Recording temporarily shows the level meter. Trim, beat and sequencer views
+use the same 8×8 pattern as the LEDs. LED brightness and wiring rotation
+only apply to the physical matrix.
+
+The colour LCD uses the saved pad colours. On the OLED, loaded pads are filled
+and the selected pad is underlined. On the CrowPi2 16×2 display, pad states
+read left to right, top row first. The symbols are `-` empty, `+` loaded,
+`>` playing, `L` looping, `Q` queued, `M` muted and `S` solo.
+
+The [Pirate Audio Speaker](https://pinout.xyz/pinout/pirate_audio_speaker)
 uses a 240×240 ST7789 on SPI0 CE1. A separate 128×64 SSD1306 uses I²C bus 1.
 Pirate Audio also enables its four buttons. Speaker DAC routing is unchanged.
 Explicit Pirate Audio setup backs up the Pi boot config before adding

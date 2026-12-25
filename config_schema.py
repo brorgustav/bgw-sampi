@@ -10,7 +10,7 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
 LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
-                  'terminal_size','terminal_columns','terminal_rows',
+                  'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -52,7 +52,7 @@ MENU = {
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
-        Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','oled_address','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
+        Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','oled_address','lcd_view','lcd_hold_ms')), tool('Install RGB matrix helper (sudo)'),
         tool('Test joystick (close sampler first)'),
         tool('Calibrate joystick (close sampler first)'),
         tool('Reset joystick calibration (close sampler first)'),
@@ -118,6 +118,10 @@ def visible(key, v):
         return False
     if key in ('block','voices','tui_fps','rgb_fps','lcd_fps') and v['performance'] != 'custom':
         return False
+    if key == 'lcd_view':
+        return v['lcd'] or v['pirate_audio'] or v['oled']
+    if key == 'rgb_mode' and (v['lcd'] or v['pirate_audio'] or v['oled']):
+        return True
     if key.startswith('rgb_'):
         return v['rgb']
     if key == 'joystick_threshold':

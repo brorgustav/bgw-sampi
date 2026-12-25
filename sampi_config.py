@@ -92,6 +92,8 @@ HINTS = {
     'terminal_size': 'Fixed columns x rows for Sampi only. Ctrl+L on the main screen toggles fit.',
     'terminal_columns': 'Width in character cells.',
     'terminal_rows': 'Height in terminal lines.',
+    'lcd_view': 'Matrix shares the RGB pad grid and modes. Text shows only the settings strip.',
+    'rgb_mode': 'Shared by RGB LEDs and LCD matrix view, even without the LED board.',
     'lcd_hold_ms': 'Hold button 16 for this long to open the LCD menu.',
     'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',
     'joystick': 'Settings strip only. Left/right browse, up/down adjust.',

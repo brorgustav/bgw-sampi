@@ -84,7 +84,8 @@ class Runtime:
                 values[key] = getattr(b, key)
             values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
-            if values['rgb']:
+            values['lcd_view'] = getattr(b, 'lcd_view', values['lcd_view'])
+            if values['rgb'] or values['lcd'] or values['pirate_audio'] or values['oled']:
                 values.update(rgb_mode=live.MODES[b.rgb_mode], rgb_brightness=b.rgb_brightness)
             inputs = getattr(b, 'inputs', None)
             if inputs:
@@ -177,7 +178,7 @@ class Runtime:
                     current = getattr(b, 'strip', grid_keys.STRIP)[b.strip_index]
                     b.strip = grid_keys.strip_order(values)
                     b.strip_index = b.strip.index(current) if current in b.strip else 0
-                elif key in ('pad_layout', 'pad_origin'):
+                elif key in ('pad_layout', 'pad_origin', 'lcd_view'):
                     setattr(b, key, value)
                 elif key.startswith('color_'):
                     b.pad_colors = preferences.palette(values)

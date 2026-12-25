@@ -303,6 +303,7 @@ def main():
         # Display effective CLI values without writing them back on unrelated saves.
         sampler.launch_settings = {k:getattr(args, k) for k in (
             'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
+            'pirate_audio','pirate_buttons','oled','oled_address',
             'button_matrix','joystick','joystick_threshold','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
@@ -314,6 +315,9 @@ def main():
         sampler.pad_origin = args.interface.get('pad_origin', 'Bottom left')
         sampler.strip = args.strip
         sampler.pad_colors = args.pad_colors
+        sampler.lcd_view = args.lcd_view
+        sampler.rgb_mode = MODES.index(args.rgb_mode)
+        sampler.rgb_brightness = args.rgb_brightness
         sampler.tui_fps, sampler.rgb_fps, sampler.lcd_fps = args.tui_fps, args.rgb_fps, args.lcd_fps
         sampler.input_gain = args.gain
         sampler.cc_mode = args.cc_mode
@@ -442,8 +446,6 @@ def main():
                 parser.error(f'CrowPi2 LCD on I2C bus 1 at 0x21: {exc}. Check I2C or use --no-lcd.')
         if args.rgb:
             from rgb_matrix import Matrix
-            sampler.rgb_mode = MODES.index(args.rgb_mode)
-            sampler.rgb_brightness = args.rgb_brightness
             sampler.rgb_status = 'starting'
             stack.enter_context(Matrix(sampler, args.rgb_rotation, args.rgb_zigzag))
         gain.start()

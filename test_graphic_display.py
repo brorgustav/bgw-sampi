@@ -17,6 +17,37 @@ class Screens(unittest.TestCase):
             spi.ST7789.return_value.set_backlight.assert_called_once_with(False)
             oled.ssd1306.return_value.cleanup.assert_called_once()
 
+    def test_shared_states(self):
+        from bank import Bank
+        from hardware import character_lines
+        import rgb_matrix as rgb
+        b = Bank(1000,64,1000)
+        b.pad_layout = '4x2'
+        b.pad_origin = 'Top left'
+        b.lengths[9] = 100
+        b.play(9)
+        b.mute.add(10)
+        v = rgb.snapshot(b,0)
+        self.assertEqual(v.selected, 9)
+        self.assertEqual(v.pads[:3], ((8,'-'),(9,'>'),(10,'M')))
+        self.assertEqual(v.pixels[v.grid.pixel(9)], rgb.GREEN)
+        self.assertEqual(character_lines(('10 Pitch','C3/24 -3 st'),v),
+                         ('10 ->M-----','Pitch -3 st'))
+        b.record(2)
+        self.assertEqual(rgb.snapshot(b,0).mode,'recording')
+        b.release()
+        self.assertEqual(rgb.snapshot(b,0).mode,'pads')
+
+    def test_no_led_board_required(self):
+        import config_schema
+        import preferences
+        for key in ('pirate_audio', 'oled', 'lcd'):
+            values = dict(preferences.defaults(), rgb=False)
+            values[key] = True
+            self.assertTrue(config_schema.visible('lcd_view', values))
+            self.assertTrue(config_schema.visible('rgb_mode', values))
+            self.assertFalse(config_schema.visible('rgb_rotation', values))
+
     def test_sizes(self):
         from pathlib import Path
         try:
@@ -34,3 +65,13 @@ class Screens(unittest.TestCase):
             image = graphics.frame(('01 Pitch', '-3.00 st'), colour)
             self.assertEqual((image.size, image.mode), (size, mode))
             self.assertGreater(len(image.getcolors(maxcolors=240*240)), 1)
+            from bank import Bank
+            import rgb_matrix
+            b = Bank(1000,64,1000)
+            for layout in ('3x3','4x2','4x4'):
+                b.pad_layout = layout
+                for b.rgb_mode in range(len(rgb_matrix.MODES)):
+                    v = rgb_matrix.snapshot(b,0)
+                    picture = graphics.frame(('01 Pitch','C3/24 -3.00 st'),colour,v)
+                    self.assertEqual((picture.size,picture.mode),(size,mode))
+                    self.assertNotEqual(picture.tobytes(), image.tobytes())

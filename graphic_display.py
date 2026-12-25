@@ -20,7 +20,53 @@ def validate(pirate, oled, matrix, stick, pins):
         raise ValueError('OLED requires GPIO 2 and 3 for I2C.')
 
 
-def frame(lines, colour):
+def draw_matrix(draw, view, colour):
+    """Use logical pad coordinates, or the exact 8x8 matrix for animated views."""
+    width, height = (232, 164) if colour else (64, 64)
+    inset = 4 if colour else 0
+    if not view.pads:
+        step = height // 8
+        for index, rgb in enumerate(view.pixels):
+            y, x = divmod(index, 8)
+            left = inset + (width-8*step)//2 + x*step
+            top = inset + y*step
+            ink = f'#{rgb:06x}' if colour else int(bool(rgb))
+            draw.rectangle((left, top, left+step-2, top+step-2), fill=ink)
+        return
+    grid = view.grid
+    for slot, state in view.pads:
+        row, col = grid.cell(slot)
+        x = inset + col*width//grid.cols
+        y = inset + row*height//grid.rows
+        gap = 4 if colour else 2
+        right = inset + (col+1)*width//grid.cols-gap
+        bottom = inset + (row+1)*height//grid.rows-gap
+        selected = slot == view.selected
+        rgb = view.pixels[grid.pixel(slot)]
+        if colour:
+            fill = f'#{rgb:06x}' if rgb else '#192331'
+            light = 299*(rgb>>16) + 587*((rgb>>8)&255) + 114*(rgb&255) > 140000
+            ink = '#09111b' if light else '#ffffff'
+            draw.rounded_rectangle((x,y,right,bottom), radius=6, fill=fill,
+                                   outline='#ffffff' if selected else None, width=2)
+            text = f'{slot+1:02}'
+            if state not in ('+', '-'):
+                draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
+            if state in ('M','S'):
+                mark = view.pixels[grid.pixel(slot)+9]
+                draw.rectangle((right-11,bottom-7,right-4,bottom-4), fill=f'#{mark:06x}')
+        else:
+            filled = state != '-'
+            draw.rectangle((x,y,right,bottom), outline=1, fill=int(filled))
+            ink = int(not filled)
+            text = f'{slot+1:02}' if state in ('+', '-') else state
+            if selected:
+                draw.line((x,bottom+1,right,bottom+1),fill=1)
+        draw.text(((x+right)//2,(y+bottom)//2), text,
+                  font=font_at(20 if colour else 9), anchor='mm', fill=ink)
+
+
+def frame(lines, colour, view=None):
     from PIL import Image, ImageDraw
     size = (240, 240) if colour else (128, 64)
     image = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
@@ -36,6 +82,20 @@ def frame(lines, colour):
             if draw.textlength(text, font=font) <= w-4:
                 break
         draw.text((w//2, y), text, font=font, anchor='mm', fill=ink)
+    if view is not None:
+        draw_matrix(draw, view, colour)
+        if colour:
+            draw.line((6,172,233,172), fill='#354252')
+            label(lines[0], 190, 18, white)
+            label(lines[1], 219, 23, accent)
+        else:
+            for n, line in enumerate(lines):
+                split = line.rfind(' ', max(0,len(line)-8), 9) if len(line)>8 else 8
+                if split <= 0:
+                    split = 8
+                for i, part in enumerate((line[:split], line[split:].lstrip())):
+                    draw.text((67, 2+n*32+i*13), part, font=font_at(11), fill=1)
+        return image
     label('S A M P I', 27 if colour else 7, 18 if colour else 10, accent)
     edge = 50 if colour else 14
     draw.line((4, edge, w-5, edge), fill=accent)
@@ -61,9 +121,9 @@ def outputs(pirate, oled, address):
             stack.callback(panel.cleanup)
             devices.append((panel, False))
 
-        def show(lines):
+        def show(lines, view=None):
             for device, colour in devices:
-                device.display(frame(lines, colour))
+                device.display(frame(lines, colour, view))
         show(('Display ready', 'SAMPI'))
         yield show
 

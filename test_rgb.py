@@ -42,11 +42,12 @@ class MatrixTest(unittest.TestCase):
         for index in (32, 33, 40, 41):
             self.assertEqual(self.pixels()[index], rgb.dim(rgb.BLUE))
         self.b.play(4)
-        self.assertEqual(self.pixels()[32], rgb.dim(rgb.GREEN))
+        self.assertEqual(self.b.control_slot, 4)
+        self.assertEqual(self.pixels()[32], rgb.GREEN)
         self.b.toggle_loop(4)
-        self.assertEqual(self.pixels()[32], rgb.dim(rgb.PURPLE))
+        self.assertEqual(self.pixels()[32], rgb.PURPLE)
         self.b.starts[4] = 200
-        self.assertEqual(self.pixels()[32], rgb.dim(rgb.CYAN))
+        self.assertEqual(self.pixels()[32], rgb.CYAN)
 
     def test_recording_overrides_pads_until_release(self):
         self.b.record(15)
@@ -55,7 +56,7 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(self.pixels()[56:], [rgb.GREEN]*8)
         self.assertEqual(self.b.rgb_mode, 0)
         self.b.release()
-        self.assertEqual(self.pixels()[15], rgb.dim(rgb.BLUE))
+        self.assertEqual(self.pixels()[15], rgb.BLUE)
 
     def test_arm_cancel_and_auto_finish(self):
         before = self.pixels()
@@ -160,7 +161,7 @@ class MatrixTest(unittest.TestCase):
                 self.assertTrue(sent.wait(2))
             thread.join(2)
             self.assertFalse(thread.is_alive())
-            strip.setPixelColor.assert_any_call(52, rgb.dim(rgb.GREEN))
+            strip.setPixelColor.assert_any_call(52, rgb.GREEN)
             self.assertEqual(strip.setPixelColor.call_args.args, (63, 0))
 
     def test_driver_roundtrip(self):

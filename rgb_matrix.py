@@ -1,4 +1,5 @@
 """User-side CrowPi2 matrix. Only the display thread waits for hardware."""
+from dataclasses import dataclass
 import math
 import pad_layout
 import trim_display
@@ -66,10 +67,26 @@ def waveform(wave):
     return pixels
 
 
+@dataclass(frozen=True)
+class Display:
+    pixels: tuple
+    brightness: int
+    mode: str
+    pads: tuple = ()
+    selected: int = -1
+    grid: object = None
+
+
 def draw(bank, now):
+    view = snapshot(bank, now)
+    return list(view.pixels), view.brightness
+
+
+def snapshot(bank, now):
+    """Logical display before any physical LED rotation or wiring corrections."""
     wave = trim_display.snapshot(bank, now, matrix=True)
     if wave is not None:
-        return waveform(wave), bank.rgb_brightness
+        return Display(tuple(waveform(wave)), bank.rgb_brightness, 'trim')
     with bank.lock:
         selected = bank.control_slot
         grid = pad_layout.grid(bank)
@@ -88,8 +105,11 @@ def draw(bank, now):
         peak, clock, cycle = bank.peak, bank.clock, bank.cycle
         rate, tempo, capacity = bank.sample_rate, bank.tempo, bank.audio.shape[1]
     pixels = [BLACK]*64
+    pads = []
+    kind = MODES[mode]
     # Override only this frame so mode changes during a take survive release.
     if mode == 1 or target is not None:
+        kind = 'meter' if target is None else 'armed' if armed else 'recording'
         bars = max(0, min(8, math.ceil(8 + 20*math.log10(max(1, peak)/32768)/6)))
         for row in range(bars):
             color = RED if row == 7 else YELLOW if row >= 5 else GREEN
@@ -112,15 +132,20 @@ def draw(bank, now):
         for y in range(8):
             pixels[8*y + int(phase*8)] = CYAN if phase < .125 else PURPLE
     else:
+        kind = 'pads'
         for i in grid.slots(selected):
             if loops[i]:
                 queued = starts[i] is not None and starts[i] > clock
+                state = 'Q' if queued else 'L'
                 color = colors.get('queued', CYAN) if queued else colors.get('loop', PURPLE)
             elif pos[i] < lengths[i] or i in voices:
+                state = '>'
                 color = colors.get('playing', GREEN)
             elif lengths[i]:
+                state = '+'
                 color = colors.get(f'pad_{i+1}', colors.get('loaded', BLUE))
             else:
+                state = '-'
                 color = colors.get('empty', BLACK)
             highlight = colors.get('selected')
             if highlight != BLACK:
@@ -138,7 +163,8 @@ def draw(bank, now):
             elif solo:
                 for offset in (0, 1, 8, 9):
                     pixels[start+offset] = (color >> 2) & 0x3f3f3f
-    return pixels, brightness
+            pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
+    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid)
 
 
 def connect():

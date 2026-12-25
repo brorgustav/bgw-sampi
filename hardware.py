@@ -186,6 +186,24 @@ def crowpi_lcd():
                    auto_linebreaks=False, backlight_enabled=True)
 
 
+def character_lines(lines, view):
+    """One status character per pad in visual row order, then the active control."""
+    if view.pads:
+        row = [' '] * view.grid.size
+        for slot, state in view.pads:
+            y, x = view.grid.cell(slot)
+            row[y * view.grid.cols + x] = state
+        top = ''.join(row)
+        if len(top) < 16:
+            top = f'{view.selected+1:02} ' + top
+    else:
+        levels = [sum(bool(view.pixels[y*8+x]) for y in range(8)) for x in range(8)]
+        top = view.mode[:6].upper() + ' ' + ''.join(chr(min(7,n)) if n else ' ' for n in levels)
+    label = lines[0].split(' ', 1)[-1]
+    value = lines[1].split(' ', 1)[-1]
+    return top, (label[:max(0, 15-len(value))] + ' ' + value)[-16:]
+
+
 class LCD:
     def __init__(self, bank, gain, *, mirror=None, character=True):
         self.mirror = mirror
@@ -220,6 +238,8 @@ class LCD:
         for height in range(1, 8) if self.screen else ():
             self.screen.create_char(height, (0,)*(8-height) + (31,)*height)
         previous = (None, None)
+        last_graphic = None
+        import rgb_matrix
         while True:
             if hasattr(self.bank, 'lcd_menu'):
                 self.wake.wait(1 / self.bank.lcd_fps)
@@ -228,17 +248,25 @@ class LCD:
                     break
             elif self.done.wait(1 / self.bank.lcd_fps):
                 break
-            lines = self.lines(time.monotonic())
-            if self.mirror and lines != previous:
+            now = time.monotonic()
+            lines = self.lines(now)
+            menu = getattr(self.bank, 'lcd_menu', None)
+            view = None
+            if (getattr(self.bank, 'lcd_view', 'text') == 'matrix' and menu
+                    and not menu.open and now >= menu.until):
+                view = rgb_matrix.snapshot(self.bank, now)
+            if self.mirror and (lines, view) != last_graphic:
                 try:
-                    self.mirror(lines)
+                    self.mirror(lines, view)
+                    last_graphic = lines, view
                 except Exception as exc:
                     import sys
                     print(f'Display stopped: {exc}', file=sys.stderr)
                     self.mirror = None
             if not self.screen:
-                previous = lines
                 continue
+            if view:
+                lines = character_lines(lines, view)
             for row, line in enumerate(lines):
                 if line == previous[row]:
                     continue

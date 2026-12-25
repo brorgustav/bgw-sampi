@@ -104,6 +104,7 @@ SECTIONS = {
         'pirate_audio': Field('Pirate Audio Speaker LCD', False),
         'oled': Field('SSD1306 OLED 128x64', False),
         'oled_address': Field('OLED address', '0x3c', ('0x3c', '0x3d')),
+        'lcd_view': Field('LCD view', 'matrix', ('matrix', 'text')),
         'lcd': Field('CrowPi2 LCD', False),
         'lcd_hold_ms': number('Button 16 hold (ms)', 1200, 300, 3000),
         'joystick_threshold': number('Stick threshold %', 82, 50, 95),
@@ -317,7 +318,7 @@ def apply(args):
     v = defaults() if skip else load()
     if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
         saved = load()
-        for key in ('alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+        for key in ('alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd_view', 'rgb_mode', 'lcd', 'button_matrix', 'lcd_hold_ms'):
             v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:
@@ -345,6 +346,7 @@ def apply(args):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
     args.joystick_threshold = v['joystick_threshold']
+    args.lcd_view = v['lcd_view']
     args.lcd_hold_ms = v['lcd_hold_ms']
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']
