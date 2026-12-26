@@ -2320,3 +2320,12 @@ A fixed layout stays centred on larger screens. If the SSH window is smaller,
 Sampi clips the layout and displays a size warning. Press **Ctrl+L** on the
 main screen to fit temporarily. Press it again to restore the saved dimensions.
 This setting doesn't change the SSH client's font size or keep sessions alive.
+
+### Pocket Orchestra starter sounds
+
+Run `sampi-kit` once and open **Banks → Pocket Orchestra**. This optional command
+creates a separate bank at your configured sample rate and adds 16 individual
+WAVs to your sample library. Existing files and your startup bank stay untouched.
+Pads 1–8 are drums and percussion. Pads 9–16 include plucked strings, mallets,
+winds, brass and triangle. Try alternating pads 4 and 3 to cut the open hat short.
+See [sound sources and CC0 credits](starter/README.md).
