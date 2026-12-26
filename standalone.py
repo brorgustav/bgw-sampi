@@ -30,6 +30,7 @@ class Panel(lcd_menu.Menu):
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Undo trim','Clear loop','Done')
 
     def __init__(self, bank, gain, project, options, monitor):
+        self.back_selected = False
         self.tool = None
         self.options = dict(options)
         self.pages = panel_controls.pages(options)
@@ -138,6 +139,10 @@ class Panel(lcd_menu.Menu):
         if not self.open:
             return grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop')
         return True
+
+    def enter(self):
+        self.back_selected = False
+        super().enter()
 
     def midi_menu(self, opened):
         """Jump directly to the top menu or performance view, never confirm."""
@@ -300,6 +305,7 @@ class Panel(lcd_menu.Menu):
         if self.pairing or self.confirm:
             return
         self.until = 0
+        self.back_selected = False
         try:
             if self.tool:
                 self.tool.knob(raw)
@@ -491,6 +497,22 @@ class Panel(lcd_menu.Menu):
                     if result:
                         self.notice(result)
             return
+        if not self.edit and pad in range(4):
+            size = len(self.groups[self.category]) if self.inside else len(self.groups)
+            index = self.row if self.inside else self.group
+            if self.back_selected:
+                self.back_selected = False
+                if pad in (0, 3):
+                    return super().press(0)
+                index = size-1 if pad == 1 else 0
+                if self.inside:
+                    self.row = index
+                else:
+                    self.group = index
+                return
+            if (pad == 1 and index == 0) or (pad == 2 and index == size-1):
+                self.back_selected = True
+                return
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
@@ -599,6 +621,11 @@ class Panel(lcd_menu.Menu):
             else:
                 self.detail = ('Sampi menu',tuple(self.groups),self.group,'A Back   B Open')
                 self.display = (self.category, 'A Back  B Open')
+            title, items, index, hint = self.detail
+            if self.back_selected:
+                index, hint = len(items), 'B Return'
+                self.display = ('Back', hint)
+            self.detail = (title, items + ('Back',), index, hint)
         else:
             self.detail = ()
         if self.monitor.reconnecting and not self.modal and 'output' in self.monitor.reconnecting:

@@ -18,6 +18,10 @@ class Picker(unittest.TestCase):
         with patch('curses.curs_set'):
             return picker.choose(win, devices if devices is not None else [self.one,self.two,self.other])
 
+    def test_back_without_connecting(self):
+        self.assertIsNone(self.choose([curses.KEY_UP, 10]))
+        self.assertIsNone(self.choose([10], []))
+
     def test_select_and_filter(self):
         self.assertEqual(self.choose([curses.KEY_DOWN,10]), ('connect', self.two))
         self.assertEqual(self.choose([ord('2'),ord('p')]), ('pair', self.two))

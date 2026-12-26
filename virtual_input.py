@@ -345,7 +345,7 @@ class VirtualInput:
 
 def choose(win, source):
     import curses
-    from sampler_menu import screen, ENTER, CANCEL
+    from sampler_menu import menu_key, screen, ENTER, CANCEL
     index = 0
     message = ''
     refresh = True
@@ -355,15 +355,16 @@ def choose(win, source):
             index = max(0, min(index, len(apps)-1))
             refresh = False
         rows = [f'{"[IN]" if a.output == source.sink_id else "[  ]"} {a.index} {a.name}' for a in apps]
-        screen(win, 'Sampi Input | Enter routes or returns an app',
+        code = menu_key(win, 'Sampi Input | Enter routes or returns an app',
                rows or ['Play audio in another app, then press R.'], index,
                message or source.bt_status or 'R refresh | Routed apps leave their speakers')
-        code = win.getch()
         if code in CANCEL:
             return
         if code in (ord('r'), ord('R')):
             refresh = True
             message = ''
+        elif apps and code in (curses.KEY_HOME, curses.KEY_END):
+            index = 0 if code == curses.KEY_HOME else len(apps)-1
         elif apps and code in (curses.KEY_UP, curses.KEY_DOWN):
             index = (index + (1 if code == curses.KEY_DOWN else -1)) % len(apps)
         elif apps and code in ENTER:

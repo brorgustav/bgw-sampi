@@ -3,7 +3,7 @@ import time
 
 import calculator
 import pad_navigation as nav
-from sampler_menu import screen, columns, ENTER, NAV, navigate
+from sampler_menu import menu_key, screen, columns, ENTER, NAV, navigate
 
 ACTIONS = ('Back', 'OK', 'Up', 'Down', 'Left', 'Right', 'Home', 'End',
            'Page up', 'Page down', 'Fine', 'Reset', 'Preview', 'Stop', 'Save', 'Tab')
@@ -80,12 +80,9 @@ def menu_keys(win, values, original, choose, focus=None):
         rows = [columns(win, ('* ' if assigned(values,a) != assigned(original,a) else '')
                         + 'Strip key ' + a, ', '.join(assigned(values,a)) or 'Off')
                 for a in ACTIONS]
-        screen(win, 'Calculator / Strip keys', rows, row,
+        code = menu_key(win, 'Calculator / Strip keys', rows, row,
                warning or 'Select an action. L learns a press. Enter lists keys. Occupied keys swap.',
                footer='L learn  Enter choose  Esc back  S save  D default  R revert')
-        code = win.getch()
-        while code == -1:
-            code = win.getch()
         warning = ''
         if code in (27, ord('q'), ord('Q')):
             return

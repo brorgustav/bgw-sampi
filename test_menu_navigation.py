@@ -16,7 +16,7 @@ class Navigation(TestCase):
         saved = preferences.defaults()
         self.win.getch.side_effect = [
             ord('/'), *map(ord, 'trim dbfs'), 10, 10, curses.KEY_RIGHT, 27,
-            9, 27,
+            27, 27, 9, 27,
             27, 10, 27, curses.KEY_DOWN, 10]
         with patch('curses.curs_set'), patch.object(preferences, 'read_all', return_value=saved), \
                 patch.object(preferences, 'save') as save:
@@ -33,6 +33,17 @@ class Navigation(TestCase):
         self.win.getch.side_effect = [curses.KEY_RIGHT, 27]
         config.edit(self.win, 'Sound and devices', values, 'volume')
         self.assertEqual(values['volume'], 100)
+
+    def test_selectable_back(self):
+        self.win.getch.side_effect = [curses.KEY_UP, 10]
+        self.assertIsNone(config.choose(self.win, 'Pick', ['First','Second']))
+        self.win.getch.side_effect = [curses.KEY_UP, curses.KEY_UP, 10]
+        self.assertEqual(config.choose(self.win, 'Pick', ['First','Second']), 1)
+        self.win.getch.reset_mock()
+        with patch.object(preferences, 'read_all', return_value=preferences.defaults()):
+            self.win.getch.side_effect = [10, 10] + [curses.KEY_UP, 10]*3
+            config.menu(self.win)
+            self.assertEqual(self.win.getch.call_count, 8)
 
     def test_text_cursor(self):
         self.win.getch.side_effect = [curses.KEY_HOME, curses.KEY_RIGHT, curses.KEY_DC,

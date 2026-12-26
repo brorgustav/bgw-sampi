@@ -1,7 +1,7 @@
 """Nonblocking performance navigation and low-cost terminal indicators."""
 import curses
 import time
-from sampler_menu import screen, navigate, NAV, ENTER, CANCEL
+from sampler_menu import BackRow, navigate, NAV, ENTER, CANCEL
 
 ITEMS = (
     ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
@@ -97,6 +97,7 @@ class Menu:
         self.group_row = 0
         self.general_row = 0
         self.edit_general = False
+        self.back = BackRow()
         self.pinned = set()
 
     def entries(self):
@@ -110,7 +111,7 @@ class Menu:
             for key in grid_keys.GENERAL_SETTINGS:
                 _, _, label, value = grid_keys.strip_parts(controls, key)
                 rows.append(f'{label:<15} {value}')
-            screen(win, 'Sampi / General Settings', rows, self.general_row,
+            self.back.draw(win, 'Sampi / General Settings', rows, self.general_row,
                    'Changes apply immediately.', footer=('Up/Down adjust  Left done' if self.edit_general else 'Up/Down move  Right edit  Left back'))
             return
         if self.open == 'history':
@@ -125,7 +126,7 @@ class Menu:
                             rows.append(f'{action} {n}  Pad {i+1:02}  {what}  {pad.name}')
             self.history_size = max(1, len(rows))
             self.history_row = min(self.history_row, self.history_size-1)
-            screen(win, 'Pads / History', rows or ['No edits yet'], self.history_row,
+            self.back.draw(win, 'Pads / History', rows or ['No edits yet'], self.history_row,
                    '1 is the next edit. Paired rows move together.', footer='Up/Down scroll  Esc back')
             return
         if self.open == 'strip':
@@ -133,18 +134,18 @@ class Menu:
             bank = controls.bank
             keys = grid_keys.strip_items(bank)
             name, position, _ = grid_keys.strip_heading(bank)
-            screen(win, 'Main menu / ' + name + ' strip', [('* ' if k in self.pinned else '  ') + grid_keys.strip_group(k) + ' / ' + grid_keys.strip_label(k) for k in keys],
+            self.back.draw(win, 'Main menu / ' + name + ' strip', [('* ' if k in self.pinned else '  ') + grid_keys.strip_group(k) + ' / ' + grid_keys.strip_label(k) for k in keys],
                    position-1, 'F pin  * next pin  Left/right jump group  Up/down browse', footer='Enter select  Esc back')
             return
         if self.open == 'devices':
             rows = ['MIDI  ' + str(midi or 'Off'), controls.pad_status or 'Terminal keyboard']
             rows.extend(getattr(controls, 'device_rows', []))
-            screen(win, 'Sampi / Controllers', rows, min(self.device_row, len(rows)-1),
+            self.back.draw(win, 'Sampi / Controllers', rows, min(self.device_row, len(rows)-1),
                    'Use sampi-config to add devices and change mappings.', footer='Esc back  Up/Down scroll')
             return
         if self.group is None:
             rows = [name + ' >' for name in ROOT]
-            screen(win, 'Sampi / Main menu', rows, self.group_row,
+            self.back.draw(win, 'Sampi / Main menu', rows, self.group_row,
                    'Choose a category. Audio stays live.', footer='Enter open  Tab close  Up/Down move')
             return
         rows = []
@@ -170,11 +171,31 @@ class Menu:
             hint = 'K saves your bank. G opens the bank browser.'
         if controls.navigator:
             hint = 'Keypad navigation active. Other pads keep playing.'
-        screen(win, 'Sampi / Main menu / ' + self.group, rows, self.row, hint,
+        self.back.draw(win, 'Sampi / Main menu / ' + self.group, rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  Up/Down move')
+
+    def position(self, c):
+        if self.open == 'general':
+            import grid_keys
+            return self.general_row, len(grid_keys.GENERAL_SETTINGS)
+        if self.open == 'history':
+            return self.history_row, self.history_size
+        if self.open == 'strip':
+            import grid_keys
+            _, position, count = grid_keys.strip_heading(c.bank)
+            return position-1, count
+        if self.open == 'devices':
+            return self.device_row, 2+len(c.device_rows)
+        if self.group is None:
+            return self.group_row, len(ROOT)
+        return self.row, len(self.entries())
 
     def press(self, c, key):
         code = ord(key) if isinstance(key, str) and len(key) == 1 else key
+        if not (self.open == 'general' and self.edit_general):
+            code = self.back.handle(code, *self.position(c))
+            if code is None:
+                return
         if self.open == 'general' and code != 9:
             import grid_keys
             keys = grid_keys.GENERAL_SETTINGS
@@ -213,7 +234,7 @@ class Menu:
             current = grid_keys.strip_key(bank)
             if key in ('f', 'F'):
                 self.pinned.symmetric_difference_update([current])
-            elif key in ('*', curses.KEY_LEFT, curses.KEY_RIGHT):
+            elif code != 27 and key in ('*', curses.KEY_LEFT, curses.KEY_RIGHT):
                 direction = -1 if key == curses.KEY_LEFT else 1
                 for step in range(1, len(keys)):
                     other = keys[(keys.index(current)+step*direction) % len(keys)]

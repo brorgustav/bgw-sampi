@@ -12,7 +12,7 @@ import config_schema as schema
 from copy import deepcopy
 import calculator
 import preferences as prefs
-from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns
+from sampler_menu import menu_key, prompt, ENTER, CANCEL, NAV, navigate, columns
 
 
 ROOT = Path(__file__).resolve().parent
@@ -223,8 +223,7 @@ def find_setting(win, values, original, running):
 
 def choose(win, title, labels, index=0, message=''):
     while True:
-        screen(win, title, labels, index, message or labels[index])
-        key = next_key(win)
+        key = menu_key(win, title, labels, index, message or labels[index], read=next_key)
         if key in CANCEL:
             return None
         if key in ENTER:
@@ -273,11 +272,10 @@ def calculator_menu(win, values, original, running, focus):
             changes = schema.pending(original, values)
             labels = [('* ' if schema.dirty(p.keys or ('extra_pads',), changes) else '')
                       + p.title for p in pages]
-            screen(win, 'MIDI & Controllers > Calculator', labels, row,
+            code = menu_key(win, 'MIDI & Controllers > Calculator', labels, row,
                    message or 'Setup, key mappings and connected keypads.',
-                   footer='Enter open  Esc back  S save  Q exit')
+                   footer='Enter open  Esc back  S save  Q exit', read=next_key)
             message = ''
-            code = next_key(win)
             if code == 27:
                 return
             if code in (ord('s'), ord('S')):
@@ -384,10 +382,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         elif running:
             hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
         title = section + (' > '+page.title if page else extra)
-        screen(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
+        code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
                footer=extra.strip()+'  S save  Esc back  D default  R revert  H help  Q exit',
-               dim={n for n,k in enumerate(keys) if inactive(k, values)})
-        code = next_key(win)
+               dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=next_key)
         warning = ''
         if code == 27:
             return
@@ -842,9 +839,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             hint = 'Close Sampi and use sampi-config for this tool.'
         if pending:
             hint = 'Unsaved changes. ' + hint
-        screen(win, title, rows, row, message or hint,
-               footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save  Q exit  / find  H help  R revert  Tab review')
-        code = next_key(win)
+        code = menu_key(win, title, rows, row, message or hint,
+               footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save  Q exit  / find  H help  R revert  Tab review', read=next_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))

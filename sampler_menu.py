@@ -96,14 +96,58 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
     win.refresh()
 
 
+class BackRow:
+    """Extra menu choice that never becomes an index into application data."""
+    def __init__(self):
+        self.selected = False
+
+    def draw(self, win, title, rows, selected=0, message='', **kwargs):
+        if self.selected:
+            selected, message = len(rows), 'Enter returns to the previous screen.'
+        screen(win, title, [*rows, 'Back'], selected, message, **kwargs)
+
+    def handle(self, code, index, size):
+        if self.selected:
+            if code == -1:
+                return None
+            self.selected = False
+            if code in ENTER or code in (curses.KEY_LEFT, curses.KEY_RIGHT):
+                return 27
+            if code in (curses.KEY_UP, curses.KEY_DOWN):
+                return curses.KEY_END if code == curses.KEY_UP else curses.KEY_HOME
+            if code in CANCEL or code in NAV or code == 9:
+                return code
+            self.selected = True
+            return None
+        if ((code == curses.KEY_UP and index == 0) or
+                (code == curses.KEY_DOWN and index == size-1)):
+            self.selected = True
+            return None
+        return code
+
+
+def menu_key(win, title, rows, selected=0, message='', *, read=None, **kwargs):
+    """Read one menu command, keeping Back outside the caller's row model."""
+    back = BackRow()
+    while True:
+        back.draw(win, title, rows, selected, message, **kwargs)
+        code = read(win) if read else win.getch()
+        while code == -1:
+            code = read(win) if read else win.getch()
+        result = back.handle(code, selected, len(rows))
+        if result is not None:
+            return result
+
+
 def prompt(win, label, initial='', hint=''):
     value = str(initial)
     pos = len(value)
+    back = False
     while True:
         width = max(1, win.getmaxyx()[1]-5)
         start = max(0, pos-width+1)
         shown = value[:pos] + '|' + value[pos:]
-        screen(win, label, ['> ' + shown[start:start+width]],
+        screen(win, label, ['> ' + shown[start:start+width], 'Back'], int(back),
                message=hint or 'Left/Right move cursor   Backspace delete',
                footer='Enter apply   Esc cancel   Ctrl+U clear', text_entry=True)
         from pad_navigation import Window
@@ -114,8 +158,13 @@ def prompt(win, label, initial='', hint=''):
         finally:
             if isinstance(win, Window):
                 win.typing = False
-        if code == 27:
+        if code in (curses.KEY_UP, curses.KEY_DOWN):
+            back = not back
+            continue
+        if code == 27 or (back and code in ENTER):
             return None
+        if back:
+            continue
         if code in ENTER:
             return value.strip()
         if code in (8, 127, curses.KEY_BACKSPACE) and pos:
@@ -186,9 +235,8 @@ def browse_sample(win, bank):
                 bank.library_preview = audio
                 bank.library_position = 0
             previous = index
-        screen(win, 'Load sample', labels, index, error or str(samples.library_path(bank)),
+        code = menu_key(win, 'Load sample', labels, index, error or str(samples.library_path(bank)),
                footer='Arrows audition  P replay  Enter load  Esc cancel')
-        code = win.getch()
         if code in CANCEL:
             return None
         if code in (ord('p'), ord('P')):
@@ -336,8 +384,7 @@ def edit_menu(win, controls, master=False):
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
             footer = 'Tab next  H help  L library  C copy  V paste  Enter edit  Esc back'
-        screen(win, title, rows, index, message or detail or hint, footer=footer)
-        code = win.getch()
+        code = menu_key(win, title, rows, index, message or detail or hint, footer=footer)
         if code in (ord('h'), ord('H'), ord('?')):
             screen(win, 'Sample editor help' if not master else 'Effects help',
                    ['Tab / arrows change tab', 'Enter edits the selected item',
@@ -406,8 +453,7 @@ def banks(win, controls, rate):
     while True:
         rows = ['+ New empty bank'] + [path.name for path in choices]
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
-        screen(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('H history   U import USB   ' + hint))
-        code = win.getch()
+        code = menu_key(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('H history   U import USB   ' + hint))
         if code in CANCEL:
             return
         if code in NAV:

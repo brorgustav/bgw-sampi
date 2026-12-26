@@ -99,7 +99,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             hints = ['Slot mixer' if controls.slot_page else 'Recording settings',
                      'Up/down field   Left/right adjust', 'Tab switches pages   V returns',
                      'Enter trim   Z clear mute/solo' if controls.slot_page else 'R record   P play   S stop']
-        for y, hint in enumerate(hints + ['H closes help']):
+        for y, hint in enumerate(hints + ['Enter Back']):
             line(y, 0, hint)
         win.refresh()
         return
@@ -132,11 +132,14 @@ def draw(win, controls, rate, glitches, midi, saving):
             state = 'ARM' if b.armed else 'REC' if b.recording else 'Ready'
             slot = b.target if b.recording else selected
             warning = b.live_notice
+        if controls.live_row == len(rows):
+            line(0, 0, 'Back  |  Enter to return'.ljust(width-1), curses.A_REVERSE)
         for i, (label, cc, value) in enumerate(rows):
             line(i+2, 0, f'{label:15} {value:14} CC {cc}',
                  curses.A_REVERSE if i == controls.live_row else 0)
-        line(10, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
-        line(11, 0, 'Up/down select | Left/right adjust | M on main to learn')
+        line(2+len(rows), 0, 'Back', curses.A_REVERSE if controls.live_row == len(rows) else 0)
+        line(11, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
+
         if controls.slot_page:
             line(1, 0, f'Slot {selected+1:02} | {b.pads[selected].name or "Unnamed"}')
             line(12, 0, 'Enter trims clip | Z clears all mutes and solos')
@@ -150,7 +153,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         win.refresh()
         return
     if controls.monitor:
-        line(0, 0, 'Sampi / Audio warnings    W return   Z reset   V report', curses.A_BOLD)
+        line(0, 0, 'Audio warnings   Enter Back   Z reset   V report', curses.A_BOLD)
         for row, text in enumerate(glitches.lines(now)[:height-2], 1):
             line(row, 0, text)
         footer = controls.monitor_notice or 'Input overflow = lost input | Output underflow = gap'

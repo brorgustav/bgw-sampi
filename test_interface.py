@@ -14,6 +14,17 @@ class Interface(unittest.TestCase):
         self.c.win = MagicMock()
         self.c.win.getmaxyx.return_value = (16, 60)
 
+    def test_back_row_returns_one_level(self):
+        c = self.c
+        c.open_strip_menu()
+        c.press(chr(10))
+        for expected in (True, False):
+            c.press(curses.KEY_UP)
+            c.menu.draw(c.win, c, None)
+            self.assertTrue(c.menu.back.selected)
+            c.press(chr(10))
+            self.assertIs(c.menu.open, expected)
+
     def test_general_menu(self):
         c = self.c
         c.open_strip_menu()

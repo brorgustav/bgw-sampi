@@ -208,6 +208,7 @@ class Controls:
             self.bank.panel.midi_menu(True)
         else:
             self.menu.group = None
+            self.menu.back.selected = False
             self.menu.group_row = 0
             self.menu.open, self.menu.parent = True, False
 
@@ -288,7 +289,7 @@ class Controls:
 
     def trim_key(self, key):
         bank = self.bank
-        if key in ('z', 'Z', 'q', 'Q', chr(27)):
+        if key in ('z', 'Z', 'q', 'Q', chr(27), 'Enter', chr(10), chr(13), curses.KEY_ENTER):
             self.mode = ''
             if self.menu.parent:
                 self.menu.open, self.menu.parent = True, False
@@ -416,6 +417,8 @@ class Controls:
             return grid_keys.search(self, key)
         if self.mode == 'seq':
             return self.sequence.key(self, key)
+        if (self.context_help or self.monitor or self.mode == 'help') and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+            key = chr(27) if self.context_help else 'q'
         if self.context_help:
             self.context_help = False
             if key in ('h', 'H', '?', chr(27)):
@@ -426,6 +429,12 @@ class Controls:
         if key == '?' and self.mode in ('', 'help'):
             self.mode, self.query, self.result = 'search', '', 0
             return
+        if self.mode == 'live' and self.live_row == len(live.MIXER if self.slot_page else live.SESSION):
+            if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+                self.live_row = 0
+                key = chr(27)
+            elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+                return
         returning = (key in (chr(27), 'q', 'Q') or
                      (self.mode == 'help' and key in ('h', 'H')) or
                      (self.mode == 'live' and key in ('v', 'V')) or
@@ -476,7 +485,7 @@ class Controls:
             if key in ARROWS:
                 fields = live.MIXER if self.slot_page else live.SESSION
                 dy, dx = ARROWS[key]
-                self.live_row = (self.live_row + dy) % len(fields)
+                self.live_row = (self.live_row + dy) % (len(fields)+1)
                 with self.bank.lock:
                     self.bank.live_notice = ''
                     if dx:
@@ -732,7 +741,10 @@ def _configure(win, action, bank, controls, editor=None):
         win.erase()
         lines = [f'Sampi / {action.upper()}','Up/down field | Left/right value | Enter apply | Esc cancel']
         start = max(0, row - max(1, height-4) + 1)
-        for k in fields[start:start+max(1, height-4)]:
+        for k in (fields + [None])[start:start+max(1, height-4)]:
+            if k is None:
+                lines.append('Back (discard unsaved edits)')
+                continue
             value = values[k] if values[k] != '' else 'default'
             if editor:
                 if k in ('play', 'loop'):
@@ -749,6 +761,12 @@ def _configure(win, action, bank, controls, editor=None):
                 win.addnstr(i,0,line,width-1,curses.A_REVERSE if i==row-start+2 else 0)
         win.refresh()
         code = win.getch()
+        if row == len(fields):
+            if code in (10, 13, curses.KEY_ENTER, 27, ord('q')):
+                return
+            if code in (curses.KEY_UP, curses.KEY_DOWN):
+                row = len(fields)-1 if code == curses.KEY_UP else 0
+            continue
         key = fields[row]
         if code in (27,ord('q')):
             return
@@ -769,7 +787,7 @@ def _configure(win, action, bank, controls, editor=None):
             if code in (10, 13, curses.KEY_ENTER) and (editor.field or editor.pending):
                 continue
         if code in (curses.KEY_UP,curses.KEY_DOWN):
-            row = (row+(1 if code==curses.KEY_DOWN else -1)) % len(fields)
+            row = (row+(1 if code==curses.KEY_DOWN else -1)) % (len(fields)+1)
         if code in (curses.KEY_LEFT,curses.KEY_RIGHT):
             opts = options[key]
             assign(key, opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)])

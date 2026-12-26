@@ -19,6 +19,9 @@ def press(c, key):
             session.trust = key.lower() == 'y'
             session.answer.set()
         return
+    if c.input_row == 6 and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+        c.input_row = 0
+        key = chr(27)
     if key in ('b', 'B'):
         from bluetooth_audio import PairSession
         c.pair_session = PairSession()
@@ -46,7 +49,7 @@ def press(c, key):
     elif key in ('m', 'M'):
         r.set_monitor(0)
     elif key in (curses.KEY_UP, curses.KEY_DOWN):
-        c.input_row = (c.input_row + (1 if key == curses.KEY_DOWN else -1)) % 6
+        c.input_row = (c.input_row + (1 if key == curses.KEY_DOWN else -1)) % 7
     elif key in (curses.KEY_LEFT, curses.KEY_RIGHT, '-', '+', '='):
         step = -5 if key in (curses.KEY_LEFT, '-') else 5
         if c.input_row == 4:
@@ -81,7 +84,7 @@ def draw(c, line, height, width):
         return
     if height < 12 or width < 32:
         line(0, 0, f'Input {r.mode} | slot {c.selected+1:02}', curses.A_BOLD)
-        labels = ['Mic', 'Apps', 'Bluetooth', 'Mix', f'Gain {b.input_gain}%', f'Monitor {r.monitor_label}']
+        labels = ['Mic', 'Apps', 'Bluetooth', 'Mix', f'Gain {b.input_gain}%', f'Monitor {r.monitor_label}', 'Back']
         visible = max(1, height-3)
         first = min(max(0, c.input_row-visible+1), max(0, len(labels)-visible))
         for row, i in enumerate(range(first, min(len(labels), first+visible)), 1):
@@ -93,15 +96,15 @@ def draw(c, line, height, width):
          ('ARM' if b.armed else 'REC' if b.recording else 'Ready'), curses.A_BOLD)
     labels = ['Mic        Microphone', 'Apps       Virtual input',
               'Bluetooth  Auto-route to Apps', 'Mix        Mic + Apps (50/50)',
-              f'Gain       {b.input_gain}%', f'Monitor    {r.monitor_label}']
+              f'Gain       {b.input_gain}%', f'Monitor    {r.monitor_label}', 'Back']
     for i, label in enumerate(labels):
         text = ('* ' if i < 4 and r.mode == r.modes[i] else '  ') + label
         line(i+1, 0, text.ljust(32), curses.A_REVERSE if c.input_row == i else 0)
-    line(7, 0, 'Mic '+meter(r.peaks[0], 6)+' Apps '+meter(r.peaks[1], 6))
-    line(8, 0, 'Input '+meter(b.peak, 12) + (' CLIP' if b.peak >= 32767 else ''))
-    if height >= 14:
-        line(9, 0, "' live monitor   T record only   M mute")
-        line(10, 0, 'R then pad / R finish   P play   S stop | Use headphones')
+    line(8, 0, 'Mic '+meter(r.peaks[0], 6)+' Apps '+meter(r.peaks[1], 6))
+    line(9, 0, 'Input '+meter(b.peak, 12) + (' CLIP' if b.peak >= 32767 else ''))
+    if height >= 15:
+        line(10, 0, "' live monitor   T record only   M mute")
+        line(11, 0, 'R then pad / R finish   P play   S stop | Use headphones')
     status = r.virtual.bt_status if r.virtual and r.virtual.bluetooth else ''
     if not status and b.last_midi_note:
         source, channel, note = b.last_midi_note

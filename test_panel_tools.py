@@ -111,7 +111,7 @@ class TestPanelTools(unittest.TestCase):
 
     def test_pattern_and_transport(self):
         self.open('steps')
-        self.keys('XB')
+        self.keys('XXB')
         self.assertTrue(self.b.seq.running)
         self.keys('BXBXBXBXBXXX')
         self.assertFalse(self.b.seq.running)

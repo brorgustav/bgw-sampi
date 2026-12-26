@@ -92,11 +92,14 @@ def search(c, key):
         c.mode = ''
     elif key in ('Enter', '\r', '\n'):
         rows = matches(c)
+        if c.result == len(rows):
+            c.mode = ''
+            return
         if rows:
             c.mode = ''
             return run(c, rows[c.result])
     elif key in (curses.KEY_UP, curses.KEY_DOWN):
-        c.result = (c.result + (1 if key == curses.KEY_DOWN else -1)) % max(1, len(matches(c)))
+        c.result = (c.result + (1 if key == curses.KEY_DOWN else -1)) % (1+len(matches(c)))
     elif key in ('\x7f', '\b'):
         c.query, c.result = c.query[:-1], 0
     elif isinstance(key, str) and len(key) == 1 and key.isprintable():
@@ -112,7 +115,7 @@ def draw_search(win, c):
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         rows.append(f'{action:22} {" / ".join(keys)}')
-    screen(win, 'Find action > '+c.query+'_', rows or ['No matches'], c.result,
+    screen(win, 'Find action > '+c.query+'_', rows + ['Back'], c.result,
            footer='Type to search  Up/Down  Enter run  Esc back')
 
 
@@ -248,8 +251,8 @@ def draw_help(c, line, height, width):
     line(0, 0, f'Help {c.help_page+1}/{len(HELP)}  {title}', curses.A_BOLD)
     for y, row in enumerate(lines[c.help_top:c.help_top+count], 1):
         line(y, 0, row)
-    footer = 'H back  ←/→ page  ↑/↓ scroll  Tab next  ? search'
-    line(height-1, 0, footer if width >= 30 else 'H back  ←→ page ↑↓ move', curses.A_BOLD)
+    footer = 'Enter Back  ←/→ page  ↑/↓ scroll  Tab next  ? search'
+    line(height-1, 0, footer if width >= 30 else 'Enter Back  ←→ page', curses.A_BOLD)
 
 
 STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',

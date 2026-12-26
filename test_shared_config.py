@@ -49,7 +49,7 @@ class SharedMenu(unittest.TestCase):
         self.assertFalse(set(preferences.FIELDS)-covered)
         roots = []
         for running in (True,False):
-            with patch('sampi_config.screen') as screen:
+            with patch('sampler_menu.screen') as screen:
                 self.menu('q', running=running)
                 roots.append(screen.call_args.args[2])
         self.assertEqual(roots[0], roots[1])
@@ -65,7 +65,7 @@ class SharedMenu(unittest.TestCase):
         self.assertFalse(set(sampi_config.TOOLS)-actions)
 
     def test_back_one_level(self):
-        with patch('sampi_config.screen') as screen:
+        with patch('sampler_menu.screen') as screen:
             self.menu('0','4',10,27,27,27,'q',running=False)
         history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
         self.assertEqual(history[-3:], [('SAMPI CONFIG > Advanced settings > Terminal size',0),
@@ -73,7 +73,7 @@ class SharedMenu(unittest.TestCase):
 
     def test_back_from_device_and_confirmation(self):
         with patch('bluetooth_audio.paired_devices',return_value={'AB':'Phone'}), \
-                patch('bluetooth_audio.query',return_value='') as query, patch('sampi_config.screen') as screen:
+                patch('bluetooth_audio.query',return_value='') as query, patch('sampler_menu.screen') as screen:
             self.menu('7','1',10,curses.KEY_DOWN,curses.KEY_DOWN,10,27,27,27,27,'q',running=False)
         history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
         self.assertEqual(history[-4:], [('Phone AB',2),('Bluetooth devices',0),
@@ -81,7 +81,7 @@ class SharedMenu(unittest.TestCase):
         query.assert_called_once_with('bluetoothctl','info','AB')
 
     def test_cancel_exit_stays_in_editor(self):
-        with patch('sampi_config.screen') as screen:
+        with patch('sampler_menu.screen') as screen:
             self.menu('2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q',27,'r',27,27,'q')
         calls = screen.call_args_list
         index = next(i for i,c in enumerate(calls) if c.args[1]=='Unsaved changes')
@@ -89,7 +89,7 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(calls[index+1].args[3],1)
 
     def test_back_to_search_results(self):
-        with patch('sampi_config.prompt',side_effect=['volume',None]),patch('sampi_config.screen') as screen:
+        with patch('sampi_config.prompt',side_effect=['volume',None]),patch('sampler_menu.screen') as screen:
             self.menu('/',curses.KEY_DOWN,10,27,27,'q')
         self.assertEqual(screen.call_args_list[-2].args[1:4:2],('Search results',1))
 

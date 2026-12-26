@@ -73,6 +73,7 @@ class LiveControls(unittest.TestCase):
 
     def test_tempo_guard(self):
         self.ui.press(curses.KEY_UP)
+        self.ui.press(curses.KEY_UP)
         self.ui.press(curses.KEY_RIGHT)
         self.assertEqual(self.b.tempo, 120)
         self.assertTrue(self.b.sync)

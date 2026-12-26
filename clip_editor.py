@@ -96,7 +96,7 @@ class Editor:
                     'L loop    B pin/unpin loop to current markers',
                     'U undo trim    Backspace reset    T lock this clip',
                     f"Fine CC {b.mapping['fine_start']}/{b.mapping['fine_end']} start/end   1 forward   127 back",
-                    'E sample settings    S stop    Z or Esc back')):
+                    'E sample settings    S stop    Enter Back')):
                 line(y, 0, text)
             return
         with b.lock:
@@ -122,7 +122,7 @@ class Editor:
         line(0, 0, f'Clip {i+1:02}  {pad.name[:12]}  {pad.mode}  {self.zoom}x  ' +
              ('LOCK' if self.locked is not None else 'FOLLOW') + '  H help', curses.A_BOLD)
         if not n:
-            line(3, 0, 'Choose a finished pad. T unlocks. Esc returns.')
+            line(3, 0, 'Choose a finished pad. T unlocks. Enter Back')
             return
         line(1, 0, f'Step {self.speed}% / zoom   Snap {"on" if self.snap else "off"}   ' +
              ('Scroll  ' if self.scroll else '') + source[:16])
@@ -145,4 +145,4 @@ class Editor:
         line(11, 0, f'Length {(end-start)/b.sample_rate:.5f}s   {loop}')
         line(12, 0, 'Up/down marker  Left/right move  , . frame  +/- zoom')
         line(13, 0, 'P replay  S stop  L loop  [ ] edges  U undo  T lock')
-        line(14, 0, c.notice if c.until > time.monotonic() else 'Tab settings  N snap  I full  Backspace reset  Esc back')
+        line(14, 0, c.notice if c.until > time.monotonic() else 'Tab settings  N snap  I full  Backspace reset  Enter Back')

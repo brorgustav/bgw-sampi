@@ -184,10 +184,10 @@ class Tools:
         if self.kind == 'result':
             import textwrap
             lines = textwrap.wrap(self.result,16) or ['Failed']
-            return self.job_title,tuple(lines),self.index,'A Back'
+            return self.job_title,tuple(lines)+('Back',),self.index,'A Back'
         title,rows = self.rows()
         hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<16 else 'A Back  B Open'
-        return title,tuple(rows),self.index,hint
+        return title,tuple(rows)+('Back',),self.index,hint
 
     def ask(self,question,fn):
         self.question,self.execute = question,fn
@@ -198,7 +198,7 @@ class Tools:
         if self.job:
             return
         if self.field is None:
-            count = 16 if self.kind == 'steps' else len(self.screen()[1])
+            count = 16 if self.kind == 'steps' else len(self.screen()[1])-1
             self.index = min(count-1, raw*count//128)
             return
         if self.kind == 'steps':
@@ -275,7 +275,7 @@ class Tools:
         if self.job or k=='result':
             if k=='result' and key in 'XY':
                 self.index = (j+(1 if key=='Y' else -1))%len(self.screen()[1])
-            return '' if key=='A' else None
+            return '' if key=='A' or (k=='result' and key=='B' and j==len(self.screen()[1])-1) else None
         if k not in ('style','devices','device') and b.project != self.project:
             return 'Bank changed'
         if self.field is not None:
@@ -285,14 +285,14 @@ class Tools:
             else:
                 self.adjust(1 if key=='X' else -1)
             return
-        if key=='A':
+        if key=='A' or (key=='B' and j==len(self.rows()[1])):
             self.silence()
             if not self.stack:
                 return ''
             self.kind,self.index = self.stack.pop()
             return
         if key in 'XY':
-            self.index = (j+(1 if key=='Y' else -1))%len(self.rows()[1])
+            self.index = (j+(1 if key=='Y' else -1))%(len(self.rows()[1])+1)
             return
         if k=='confirm':
             if not j:

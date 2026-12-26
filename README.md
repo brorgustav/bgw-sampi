@@ -539,6 +539,11 @@ Resampling captures mono after master effects and before metronome, monitoring
 and output volume. It ignores the mic and input trigger threshold. Finish
 recording and leave Key Mode before starting either next-empty action.
 
+**Back** is the last choice in navigation lists. Press Up from the first
+item, then Enter (B on the standalone display) to return one level.
+In a text prompt, use Up or Down to select Back and Enter to cancel.
+The live MIDI editor discards unsaved edits when you select Back.
+
 In **Interface → Settings strip**, give each control a priority from 1 to 99.
 Lower numbers come first, ties follow the original order and zero hides a
 control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order.

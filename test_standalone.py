@@ -186,6 +186,18 @@ class Standalone(unittest.TestCase):
         panel.action.assert_called_with('Loop')
         self.assertEqual(panel.action.call_count,2)
 
+    def test_back_row_returns_one_level(self):
+        p = self.p
+        p.midi_menu(True)
+        p.navigate('B')
+        for expected in (True, False):
+            p.navigate('X')
+            p.poll()
+            self.assertEqual(p.display[0], 'Back')
+            p.navigate('B')
+            self.assertFalse(p.inside)
+            self.assertEqual(p.open, expected)
+
     def test_menu_and_editor(self):
         p,b = self.p,self.b
         p.action('Menu')
