@@ -202,7 +202,7 @@ def learn_pad(win, values, choose):
         return ''
     current = layout[key]
     options = ['Keep current mapping'] + list(calculator.ACTIONS)
-    choice = choose(win, f'Key {key} / {current}', options, message=info)
+    choice = choose(win, f'Key {key} / {current}', options, message=calculator.HOLD_HINT + " " + info)
     if choice:
         action = options[choice]
         if selection:

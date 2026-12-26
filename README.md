@@ -645,14 +645,18 @@ The **Backspace** key (often marked ⌫ or Back) defaults to Escape during
 performance and Back in navigation. It deletes a character in text entry.
 Map it separately from Escape or use **L** to learn it.
 
-**Quick Control Strip** keys work while playing pads. In **Calculator → Performance keys**,
-assign four keys to **Quick Control Strip Previous**, **Quick Control Strip Next**, **Quick Control Strip Increase** and
-**Quick Control Strip Decrease**. For example, use divide and multiply to browse, plus and
-minus to adjust. These replace the old actions on those keys. Press **S** to save.
-The keys follow the current TUI or recording strip and skip Menu. Other pads
-remain playable. Tap for one step. On a dedicated keypad, hold for 350 ms to
-repeat. Repeats speed up after 1.2 seconds. Toggles, playback mode and input
-selection stay single-step. Ordinary terminal input uses keyboard auto-repeat.
+In **Calculator → Performance keys**, assign **Navigate Left**, **Navigate Right**,
+**Navigate Up** and **Navigate Down**. For example, use divide and multiply
+to browse the strip, plus and minus to adjust. Press **S** to save. Previous
+Quick Control Strip mappings carry over automatically.
+
+- Tap Left or Right to browse the current strip. Tap Up or Down to adjust.
+- **Hold any Navigate key or Switch page (default 0) for 550 ms** on a
+  Pi-connected keypad to open the main menu. The hold skips the tap action.
+- In menus these keys act as arrows. Explicit navigation remaps take priority.
+  Use **5** to select and **0** to go back with the default navigation layout.
+- In an SSH terminal use **Tab** to open the menu. Terminal key releases
+  are unavailable.
 
 **Calculator → Strip keys** lists actions first. Highlight **Strip key Back**
 and press **L**, then press the desired key. This replaces the first listed
@@ -1841,7 +1845,8 @@ Identically named ports with the same port number share a profile. Choose
 Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
 
 Under **Calculator → Strip access**, enable **Hold for strip** on an isolated
-Pi keypad. Tap **0** to change pages or hold it for 550 ms to control the strip.
+Pi keypad. The default **0** still opens the main menu on hold. Choose a different
+Strip / Shift key to hold for the strip.
 Optional double-tap adds 280 ms to single taps of that key. The initiating
 keypad controls the strip while other controllers keep playing.
 

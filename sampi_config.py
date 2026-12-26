@@ -358,7 +358,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
         if 'keypad_1' in fields:
             extra += '  L learn'
-            hint = 'L learns a key press, then choose its action. Enter maps the highlighted key.'
+            hint = calculator.HOLD_HINT + ' L learns a key. Enter maps it.'
         if 'grid_0' in fields:
             hint = 'Extra grid keys. Calculator mode keeps its numpad layout. D restores this key.'
         if 'midi_play' in fields:
@@ -689,7 +689,7 @@ def edit_pad(win, values, index):
             key = keys[row - 5]
             options = ['Inherit default', *calculator.ACTIONS]
             choice = choose(win, 'Map ' + key, options,
-                            options.index(pad['keys'].get(key, options[0])))
+                            options.index(pad['keys'].get(key, options[0])), calculator.HOLD_HINT)
             if choice is not None:
                 pad['keys'] = pad['keys'].copy()
                 if choice:

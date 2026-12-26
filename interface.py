@@ -161,6 +161,11 @@ class Menu:
 
     def press(self, c, key):
         code = ord(key) if isinstance(key, str) and len(key) == 1 else key
+        if self.open != 'strip':
+            if code == curses.KEY_LEFT:
+                code = 27
+            elif code == curses.KEY_RIGHT and self.open is True and self.group is None:
+                code = 10
         if code == 9:
             self.open = self.parent = False
             self.group = None

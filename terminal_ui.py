@@ -237,7 +237,7 @@ class Controls:
             return
         if action in calculator.QUICK_STRIP:
             direction = calculator.QUICK_STRIP[action]
-            # Dedicated performance keys never enter navigation or open Menu.
+            # Quick taps skip Menu. The keypad router handles long presses.
             if direction in ('Up', 'Down') and grid_keys.strip_key(self.bank) == 'menu':
                 return
             self.strip_control(direction)
@@ -343,6 +343,15 @@ class Controls:
                 and (not self.calculator or self.strip_source == 'terminal')
                 and grid_keys.strip_key(self.bank) == 'menu'):
             return self.open_strip_menu()
+        if physical and self.calculator and self.menu.open:
+            import pad_navigation as nav
+            button = calculator.terminal_button(key)
+            if self.keymap.get(button) in calculator.QUICK_STRIP:
+                action = nav.menu_bindings(self.nav_options, self.keymap)[button]
+                code = nav.CODES.get(action)
+                if code is not None:
+                    return self.press(chr(code) if code < 256 else code, physical=False)
+                return
         if self.strip_source == 'terminal' and physical:
             mapped = calculator.terminal_button(key)
             if mapped in self.keymap:
