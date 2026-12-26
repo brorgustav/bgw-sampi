@@ -7,8 +7,12 @@ from live_controls import CONTROLS
 CC_PRESS_MIN = 2
 ARROWS = {"left": (-1, 0), "right": (1, 0), "down": (0, 1), "up": (0, -1)}
 
+STRIP_ARROWS = {'strip_' + k: delta for k, delta in ARROWS.items()}
+OLD_SWITCHES = ('key_mode', 'solo', 'mute', 'velocity')
+
 BASE = dict(play=48, loop=64, pedal=64, sync=94, root=60)
-CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 90, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 69,
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 60, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 69,
+               **dict(zip(STRIP_ARROWS, range(90, 94))),
                **dict(zip(ARROWS, range(98, 102))), **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
@@ -33,6 +37,11 @@ def load():
 
 def upgrade(mapping):
     if isinstance(mapping, dict) and BASE.keys() <= mapping.keys() <= DEFAULTS.keys():
+        # Migrate only the complete old default block when its new range is free.
+        if (not STRIP_ARROWS.keys() & mapping.keys()
+                and all(mapping.get(k) == 90+i for i,k in enumerate(OLD_SWITCHES))
+                and not any(mapping.get(k) in range(60,64) for k in CC_KEYS)):
+            mapping.update({k: CC_DEFAULTS[k] for k in OLD_SWITCHES})
         # Keep custom pedals and reserve the other controls' defaults.
         used = [mapping[k] for k in CC_KEYS if k in mapping]
         spare = (n for n in (*range(102, 120), *range(20, 102), *range(20)) if n not in used and n not in CC_DEFAULTS.values())
@@ -60,7 +69,8 @@ def configure(mido):
 
 LABELS = {
     **{k:s[1] + ' CC' for k,s in performance_cc.FIELDS.items()},
-    **{key: f'Strip {key} CC' for key in ARROWS},
+    **{key: f'Menu {key} CC' for key in ARROWS},
+    **{'strip_'+key: f'Strip {key} CC' for key in ARROWS},
     'strip_knob': 'Strip knob CC', 'panel_menu': 'Screen menu CC', 'seq_play': 'Sequence play CC', 'seq_record': 'Sequence overdub CC',
     'play': 'First play note', 'loop': 'First loop note',
     'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Key Mode root', 'key_mode': 'Key Mode CC',

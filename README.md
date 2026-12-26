@@ -854,7 +854,7 @@ Clock mode and transport reset when loading a bank.
 #### Shared Key Mode and sample controls
 
 1. Play a slot with a number key, function key or numpad, or select via **CC83**.
-2. Press **C**, calculator **/** or **CC90** to lock that sample across all
+2. Press **C**, calculator **/** or **CC60** to lock that sample across all
    controllers. Trim, volume, mute and pitch edits stay on the locked slot.
 3. Play the instrument. **F1–F12** play the first twelve semitones. The
    grid digits **1–9** play ascending semitones. **0** switches octaves.
@@ -1353,7 +1353,7 @@ It stays visible after recording until you trigger a loaded pad for playback.
 
 ### MIDI strip knob
 
-Assign an absolute 0–127 knob to **CC69**. Tap CC98 or CC99 to select a
+Assign an absolute 0–127 knob to **CC69**. Tap CC90 or CC91 to select a
 setting, then turn the knob to set its value. It follows the active pad and
 the recording strip. Pitch and pan centre at 64. Switches use 0–1 for off
 and 2–127 for on, even in toggle mode. Input source selects Mic, Apps,
@@ -1375,6 +1375,12 @@ automatically allocated number.
 
 Set the buttons to momentary. Send 2–127 on press and 0 or 1 on release.
 The same controls work in the TUI and headless panel in both CC button modes.
+
+**Dedicated strip buttons** act on press and repeat while held. CC90 selects
+the previous control, CC91 the next, CC92 decreases and CC93 increases.
+These follow the active control or record strip, even with a menu open.
+Key Mode, solo, mute and velocity move to CC60–63 when the old defaults
+are intact and those numbers are free. Check custom assignments in MIDI settings.
 
 | CC | Tap on strip | Tap in menu | Hold for 600 ms |
 | --- | --- | --- | --- |
@@ -1401,8 +1407,8 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Level | 70 | 0–150% |
 | Pan | 71 | Left to right, 64 centered |
 | Attack / release | 74 / 75 | 0–5000 ms |
-| Velocity response | 93 | Press to toggle |
-| Mute / solo | 92 / 91 | Press to toggle |
+| Velocity response | 63 | Press to toggle |
+| Mute / solo | 62 / 61 | Press to toggle |
 
 Sample CCs follow the shared active pad. Existing MIDI CC83 mappings
 can still target a slot until the next pad hit. An explicit **T** lock in the trim editor still pins

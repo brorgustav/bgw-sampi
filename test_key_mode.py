@@ -105,14 +105,14 @@ class KeyMode(unittest.TestCase):
 
     def test_any_port_can_toggle_but_not_retarget(self):
         self.cc('USB', 83, 16)
-        self.cc('BLE', 90, 127)
-        self.cc('BLE', 90, 0)
+        self.cc('BLE', 60, 127)
+        self.cc('BLE', 60, 0)
         self.note('USB', 49)
         self.assertEqual(self.b.voices['USB', 0, 49][0], 2)
         self.cc('USB', 83, 8)
         self.note('BLE', 72)
         self.assertEqual(self.b.voices['BLE', 0, 72][:3], (2, 0., 2.))
-        self.cc('USB', 90, 127)
+        self.cc('USB', 60, 127)
         self.assertFalse(self.b.voices)
         self.assertIsNone(self.b.chromatic)
 
@@ -121,7 +121,7 @@ class KeyMode(unittest.TestCase):
         self.note('BLE', 49)
         self.cc('USB', 72, 64)
         self.cc('BLE', 73, 100)
-        self.cc('USB', 92, 127)
+        self.cc('USB', 62, 127)
         self.assertEqual(self.b.bounds(1), (8, 13))
         self.assertEqual(self.b.bounds(2), (0, 16))
         self.assertEqual(self.b.mute, {1})

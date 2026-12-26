@@ -28,6 +28,35 @@ class Navigation(unittest.TestCase):
         self.send(cc,1)
         self.bank.poll_navigation(self.panel)
 
+    def test_dedicated_strip_keys(self):
+        self.send(91, 2)
+        self.poll(0)
+        self.assertEqual(self.bank.strip_index, 1)
+        self.poll(.61)
+        self.assertEqual(self.bank.strip_index, 2)
+        self.send(91, 0)
+        self.assertFalse(self.panel.modal)
+        self.tap(90)
+        self.tap(90)
+        self.tap(92)
+        self.assertEqual(self.bank.levels[0], 95)
+        self.tap(93)
+        self.assertEqual(self.bank.levels[0], 100)
+        self.tap(68)
+        self.tap(91)
+        self.assertTrue(self.panel.open)
+        self.assertFalse(self.panel.inside)
+        self.assertEqual(self.bank.strip_index, 1)
+
+    def test_strip_upgrade(self):
+        import midi_settings as m
+        old = {k:v for k,v in m.DEFAULTS.items() if k not in m.STRIP_ARROWS}
+        old.update(key_mode=90, solo=91, mute=92, velocity=93)
+        self.assertEqual(m.upgrade(old.copy()), m.DEFAULTS)
+        custom = m.upgrade(dict(old, pedal=60))
+        self.assertEqual(custom['pedal'], 60)
+        self.assertEqual(custom['key_mode'], 90)
+
     def test_tap_and_hold(self):
         self.send(99,2)
         self.poll(.599)

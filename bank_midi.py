@@ -3,7 +3,7 @@ import time
 from dataclasses import dataclass
 import live_controls as live
 import performance_cc
-from midi_settings import ARROWS, CC_PRESS_MIN, DEFAULTS
+from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN, DEFAULTS
 
 HOLD_SECONDS = 0.6
 KEYS = '1234qwerasdfzxcv'
@@ -77,6 +77,13 @@ class MidiRouting:
                       and move.recording_strip == self.record_button.strip):
                     import grid_keys
                     grid_keys.set_strip_value(menu, move.raw)
+            elif move in STRIP_ARROWS:
+                # Dedicated buttons must never confirm a menu prompt.
+                if getattr(menu, 'modal', False) or menu.open:
+                    import grid_keys
+                    grid_keys.move_strip(menu, *STRIP_ARROWS[move])
+                else:
+                    menu.move(*STRIP_ARROWS[move])
             elif isinstance(move, tuple):
                 menu.move(*move)
             elif move in ('left', 'right'):
@@ -134,6 +141,8 @@ class MidiRouting:
                 button = (source, getattr(msg, 'channel', 0), msg.control)
                 # Releases also rearm buttons while MIDI Learn owns the input.
                 arrow = next((key for key in ARROWS if mapping[key] == msg.control), None)
+                if not arrow:
+                    arrow = next((k for k in STRIP_ARROWS if mapping.get(k) == msg.control), None)
                 if msg.control == mapping.get('panel_menu'):
                     arrow = 'panel_menu'
                 if msg.value < CC_PRESS_MIN:
@@ -187,7 +196,9 @@ class MidiRouting:
                         if arrow != 'panel_menu':
                             now = time.monotonic()
                             self.arrow_holds[button] = arrow, now, now+HOLD_SECONDS
-                        if arrow not in ('left', 'right'):
+                        if arrow in STRIP_ARROWS:
+                            self.strip_moves.append(arrow)
+                        elif arrow not in ('left', 'right'):
                             self.strip_moves.append(ARROWS.get(arrow,(0,0)))
                     return
                 for key in performance_cc.FIELDS:

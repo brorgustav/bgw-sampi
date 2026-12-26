@@ -68,9 +68,9 @@ SLOTS = {
     'pan': Control('Pan', 71, -100, 100),
     'attack': Control('Attack', 74, 0, 5000, ' ms'),
     'release': Control('Release', 75, 0, 5000, ' ms'),
-    'velocity': Control('Velocity', 93, 0, 1),
-    'mute': Control('Mute', 92, 0, 1),
-    'solo': Control('Solo', 91, 0, 1),
+    'velocity': Control('Velocity', 63, 0, 1),
+    'mute': Control('Mute', 62, 0, 1),
+    'solo': Control('Solo', 61, 0, 1),
 }
 MIXER = {key: spec for key, spec in SLOTS.items() if key != 'slot'}
 TRIM = {
