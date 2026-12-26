@@ -65,16 +65,16 @@ class Learn(unittest.TestCase):
         self.win.timeout.assert_called_with(-1)
 
     def test_cancel_and_swap(self):
-        self.device.poll.return_value = SimpleNamespace(type='control_change',control=80,channel=0)
+        self.device.poll.return_value = SimpleNamespace(type='control_change',control=72,channel=0)
         self.edit('pedal', -1, 27)
         self.assertEqual(self.v,preferences.defaults())
         self.edit('pedal', -1, 10)
-        self.assertEqual((self.v['midi_pedal'],self.v['midi_preroll_ms']),(80,64))
+        self.assertEqual((self.v['midi_pedal'],self.v['midi_preroll_ms']),(72,64))
 
     def test_strip_knob_learn(self):
-        self.device.poll.return_value = SimpleNamespace(type='control_change',control=94,channel=0)
+        self.device.poll.return_value = SimpleNamespace(type='control_change',control=69,channel=0)
         self.edit('strip_knob', -1, 10)
-        self.assertEqual((self.v['midi_strip_knob'],self.v['midi_sync']),(94,69))
+        self.assertEqual((self.v['midi_strip_knob'],self.v['midi_sync']),(69,22))
         preferences.validate(self.v)
 
     def test_bad_range(self):

@@ -74,8 +74,8 @@ class Navigation(unittest.TestCase):
         old = {k:v for k,v in m.DEFAULTS.items() if k not in m.STRIP_ARROWS}
         old.update(key_mode=90, solo=91, mute=92, velocity=93)
         self.assertEqual(m.upgrade(old.copy()), m.DEFAULTS)
-        custom = m.upgrade(dict(old, pedal=60))
-        self.assertEqual(custom['pedal'], 60)
+        custom = m.upgrade(dict(old, pedal=20))
+        self.assertEqual(custom['pedal'], 20)
         self.assertEqual(custom['key_mode'], 90)
 
     def test_tap_and_hold(self):
@@ -90,9 +90,9 @@ class Navigation(unittest.TestCase):
         self.assertFalse(self.panel.inside)
         self.tap(99)
         self.assertTrue(self.panel.inside)
-        self.tap(100)
-        self.assertEqual(self.panel.row,1)
         self.tap(101)
+        self.assertEqual(self.panel.row,1)
+        self.tap(100)
         self.assertEqual(self.panel.row,0)
         self.tap(98)
         self.assertFalse(self.panel.inside)
@@ -125,7 +125,7 @@ class Navigation(unittest.TestCase):
         self.assertFalse(self.panel.modal)
 
     def test_repeat_accelerates_and_stops(self):
-        self.send(100, 120)
+        self.send(101, 120)
         self.poll(0)
         self.assertEqual(self.bank.levels[0],95)
         self.poll(.59)
@@ -136,14 +136,14 @@ class Navigation(unittest.TestCase):
         self.poll(3)
         self.poll(3.07)
         self.assertEqual(self.bank.levels[0],80)
-        self.send(100,1)
+        self.send(101,1)
         self.poll(4)
         self.assertEqual(self.bank.levels[0],80)
 
     def test_remap_disconnect_and_stop(self):
-        self.bank.mapping = dict(self.bank.mapping,right=20)
-        self.send(20, 120,'BLE')
-        self.send(101, 120)
+        self.bank.mapping = dict(self.bank.mapping,right=19)
+        self.send(19, 120,'BLE')
+        self.send(100, 120)
         self.poll(0)
         self.bank.disconnect('BLE')
         self.poll(1)
@@ -152,24 +152,24 @@ class Navigation(unittest.TestCase):
         self.bank.stop()
         self.poll(2)
         self.assertEqual(self.bank.levels[0],110)
-        self.tap(20)
+        self.tap(19)
         self.assertEqual(self.bank.strip_index,1)
 
     def test_strip_knob_follows_navigation_in_order(self):
         b = self.bank
         b.strip = ('level', 'pitch', 'mute')
-        self.send(69, 127)
+        self.send(22, 127)
         self.send(99, 120)
         self.send(99, 0)
-        self.send(69, 0)
+        self.send(22, 0)
         self.poll(0)
         self.assertEqual((b.levels[0], b.pads[0].pitch), (150, -24))
-        self.send(69, 64)
+        self.send(22, 64)
         self.poll(0)
         self.assertEqual(b.pads[0].pitch, 0)
         self.tap(99)
         for raw in (2, 20, 127, 1, 0):
-            self.send(69, raw)
+            self.send(22, raw)
             self.poll(0)
             self.assertEqual(0 in b.mute, raw >= 2)
 
@@ -180,26 +180,26 @@ class Navigation(unittest.TestCase):
         b.record_button.strip = True
         b.inputs = Mock(mode='Mic', modes=('Mic','Apps','Bluetooth','Mix'))
         for value in range(90):
-            self.send(69, value)
+            self.send(22, value)
         self.poll(0)
         b.inputs.switch.assert_called_once_with('Bluetooth')
         b.record_button.index = grid_keys.RECORD_STRIP.index('input_gain')
-        self.send(69, 127)
+        self.send(22, 127)
         self.poll(0)
         self.assertEqual(b.input_gain, 400)
         self.tap(68)
-        self.send(69, 0)
+        self.send(22, 0)
         self.poll(0)
         self.assertEqual(b.input_gain, 400)
 
     def test_strip_knob_remap_and_stale_target(self):
         import midi_settings
-        old = dict(midi_settings.DEFAULTS, pedal=69)
+        old = dict(midi_settings.DEFAULTS, pedal=22)
         del old['strip_knob']
         self.bank.mapping = midi_settings.upgrade(old)
         knob = self.bank.mapping['strip_knob']
-        self.assertNotEqual(knob, 69)
-        self.assertEqual(self.bank.mapping['pedal'], 69)
+        self.assertNotEqual(knob, 22)
+        self.assertEqual(self.bank.mapping['pedal'], 22)
         self.send(knob, 0)
         self.bank.select_slot(1)
         self.poll(0)
@@ -213,18 +213,18 @@ class Navigation(unittest.TestCase):
         b = self.bank
         b.strip = ('master','loop')
         with patch('audio_settings.adjust',return_value=50) as adjust:
-            self.send(69, 64)
+            self.send(22, 64)
             self.poll(0)
             performance_cc.flush(b,self.panel.gain)
             adjust.assert_called_once_with('v 50')
         self.tap(99)
         for value in (127, 63, 2, 1):
-            self.send(69, value)
+            self.send(22, value)
             self.poll(0)
             self.assertEqual(b.looping[0], value >= 2)
 
     def knob(self, raw):
-        self.send(69,raw)
+        self.send(22,raw)
         self.poll(0)
         self.panel.poll()
 

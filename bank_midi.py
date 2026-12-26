@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import live_controls as live
 import performance_cc
 from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX
-from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN, DEFAULTS
+from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN
 
 HOLD_SECONDS = 0.6
 KEYS = '1234qwerasdfzxcv'
@@ -99,12 +99,7 @@ class MidiRouting:
                 menu.move(*ARROWS[move])
 
     def first_play_note(self, channel, mapping=None):
-        mapping = mapping or self.mapping
-        # Mido numbers channels 0–15. Keep explicit mappings and loop ranges usable.
-        if (channel == 9 and mapping['play'] == DEFAULTS['play']
-                and abs(mapping['loop'] - 36) >= len(KEYS)):
-            return 36
-        return mapping['play']
+        return (mapping or self.mapping)['play']
 
     def _cc_switch(self, button, value, current):
         if self.cc_mode == 'value':

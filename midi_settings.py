@@ -12,10 +12,10 @@ ARROWS = {"left": (-1, 0), "right": (1, 0), "down": (0, 1), "up": (0, -1)}
 STRIP_ARROWS = {'strip_' + k: delta for k, delta in ARROWS.items()}
 OLD_SWITCHES = ('key_mode', 'solo', 'mute', 'velocity')
 
-BASE = dict(play=48, loop=64, pedal=64, sync=94, root=60)
-CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 60, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 69,
+BASE = dict(play=48, loop=64, pedal=64, sync=69, root=60)
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 20, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 22,
                'strip_left': 90, 'strip_right': 91, 'strip_down': 92, 'strip_up': 93,
-               **dict(zip(ARROWS, range(98, 102))), **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
+               'left': 98, 'right': 99, 'down': 101, 'up': 100, **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
 
@@ -42,7 +42,8 @@ def upgrade(mapping):
         # Migrate only the complete old default block when its new range is free.
         if (not STRIP_ARROWS.keys() & mapping.keys()
                 and all(mapping.get(k) == 90+i for i,k in enumerate(OLD_SWITCHES))
-                and not any(mapping.get(k) in range(60,64) for k in CC_KEYS)):
+                and not {mapping.get(k) for k in CC_KEYS if k not in OLD_SWITCHES}
+                .intersection(CC_DEFAULTS[k] for k in OLD_SWITCHES)):
             mapping.update({k: CC_DEFAULTS[k] for k in OLD_SWITCHES})
         # Keep custom pedals and reserve the other controls' defaults.
         used = [mapping[k] for k in CC_KEYS if k in mapping]
