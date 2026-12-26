@@ -48,7 +48,7 @@ class TerminalPads(unittest.TestCase):
         self.assertEqual(self.b.owner, self.b.record_button.owner)
         self.b.capture(bytes(10),1)
         self.note(63,0)
-        self.assertTrue(self.b.recording)
+        self.assertFalse(self.b.recording)
         self.cc(64,0)
         self.keys([c.KEY_F1+15])
         self.assertEqual(self.b.positions[15], 0)

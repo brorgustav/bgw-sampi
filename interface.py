@@ -344,7 +344,7 @@ def compact(line, c, pads, selected, dirty, width, height):
         line(2+row, col*((width-1)//grid.cols), label,
              pad_attr(c,i,state,i==selected))
     info = c.notice if c.until > time.monotonic() else (
-        'ARMED | press a pad' if b.record_button.source is not None and not b.record_button.used else
+        b.record_button.prompt if b.record_button.source is not None else
         'RECORDING | finish with record' if b.recording else
         'Empty | R record' if not b.lengths[selected] and not b.readonly else
         'P play E edit K save bank')

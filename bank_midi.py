@@ -31,7 +31,10 @@ class MidiRouting:
                 if button[0] == source:
                     del self.arrow_holds[button]
             self.held_cc = {key for key in self.held_cc if key[0] != source}
-            if self.record_button.source == source or (isinstance(self.record_button.source, tuple) and self.record_button.source[0] == source):
+            recorder = self.record_button
+            if (recorder.source == source
+                    or (isinstance(recorder.source, tuple) and recorder.source[0] == source)
+                    or (recorder.pad_key is not None and recorder.pad_key[0] == source)):
                 self.release(self.record_button.owner)
                 self.record_button.reset()
             self.pedals.discard(source)

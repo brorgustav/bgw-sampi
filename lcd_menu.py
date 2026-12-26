@@ -45,7 +45,7 @@ class Menu:
         _, slot, label, value = grid_keys.strip_parts(self)
         status = 'REC' if button.strip else ''
         if button.source is not None and not button.used:
-            status = 'ARM'
+            status = 'LATCH' if button.latched else 'ARM'
         elif target is not None:
             status = 'WAIT' if self.bank.armed else f'{100*self.bank.lengths[target]/self.bank.audio.shape[1]:.0f}%'
         heading = f'Sample #{slot} {status}'.rstrip()

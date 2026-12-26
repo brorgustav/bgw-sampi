@@ -9,7 +9,7 @@
    '----'              ///  v100  ///             '----'
 ```
 
-Record a sound through a USB microphone, release the record control, and play it back at its original pitch. Sampi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
+Record a sound through a USB microphone, release the destination pad, and play it back at its original pitch. Sampi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
 Play **16 pads** from a terminal, a MIDI controller or both. Each pad holds up to 30 seconds by default. You can layer sounds and synchronize loops.
 
@@ -259,7 +259,7 @@ Use **0** to change pages. In 4×4, use function keys, mapped Play slot
 actions, MIDI or the button matrix for pads above 9. Desktop also supports
 clicking a pad. **J** toggles calculator mappings independently of layout.
 
-1. Press **R**, make a sound and press **R** again to finish.
+1. Press **R**, press a pad number, make a sound and press **R** again to finish.
 2. Tap **P** or **Space** to play. Pick another pad and record another take.
 3. Press **L** to loop the selected sound. Select another pad and play over it.
 4. **S** stops the selected slot. **Esc** stops all. **T** toggles sync while idle.
@@ -325,14 +325,14 @@ with `sampi-ble`. You can connect a keyboard while the grid is open.
 
 Try `sampi --demo` for preloaded sounds. The MIDI line shows the last note
 you pressed. Use the octave buttons on your keyboard to reach **48–63**
-for slots 1–16. In live mode, record slot 1 with **R** twice, then play
+for slots 1–16. In live mode, record slot 1 with **R → 1 → R**, then play
 note **48**. Notes **64–79** toggle loops.
 
 Use `sampi --no-midi` for terminal controls alone, `sampi --midi auto` for
 the first controller or `sampi --ble nanoKEY` for a specific Bluetooth port.
 Keyboard and MIDI share one bank, loop clock and recording input. The screen shows
 the selected pad's MIDI notes, pedal state, queued loops and recording status.
-Finish a MIDI recording with the pedal or note release, and a terminal recording
+Finish a gated MIDI recording by releasing the note, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
 
 ### Sample Bluetooth audio from a phone or computer
@@ -383,7 +383,7 @@ and never explicitly returns it to speakers. Reconnect after applying the rule.
 
 1. Run `sampi --bluetooth-audio`. Select the Pi on the phone and play audio.
 2. Press **O** to check routing. Allow a few seconds. Use one sender at a time.
-3. Press **R** twice to record and finish. Press **P** to preview after disconnecting.
+3. Press **R**, choose a pad number and press **R** again to finish. Press **P** to preview after disconnecting.
 4. Reconnect and verify capture, then quit while streaming and check silence again.
    Repeat after reboot. Use `sampi --no-virtual-input` for a mic session.
 
@@ -427,7 +427,7 @@ sampi --virtual-input
 
 1. Start playback in the other app. In Sampi press **O** then **A** to list playing streams. **R** refreshes this list.
 2. Select a stream with the arrows and press **Enter**. Each **[IN]** stream goes to Sampi instead of its speakers. Multiple streams mix into one mono recording.
-3. Press **Esc** twice, choose a slot, press **R** to record and **R** again to stop. Use **P** to play and **K** to save.
+3. Press **Esc** twice, press **R**, choose a slot to record and **R** again to stop. Use **P** to play and **K** to save.
 4. Use **O**, **A** and **Enter** again to return an app to its output. On normal exit Sampi restores routes it moved and removes the temporary input.
 
 You can also send a WAV file directly from a second terminal while Sampi is running.
@@ -899,8 +899,7 @@ one controller releases its pitched voices while other controllers keep playing.
 once. Release (0–1) prepares the next press. For example, sending 127 then
 0 twice turns mute on and back off. This applies to Key Mode, sync, normalize,
 velocity, mute, solo, sequencer play and overdub, loop latch and metronome,
-including remapped CCs. The record pedal stays
-hold-to-record and knobs keep their continuous ranges.
+including remapped CCs. Tap the record pedal to arm or double-tap to latch. Knobs keep their continuous ranges.
 
 For a controller that already alternates on and off values, choose
 **MIDI & Controllers → MIDI input → CC buttons → value** in
@@ -1017,8 +1016,8 @@ Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sample
 .venv/bin/python sampler.py --bank --sync --headless --midi auto
 ```
 
-1. Hold the sustain pedal, then hold MIDI note 48.
-2. Make a sound and release the note and pedal.
+1. Tap the sustain pedal, then hold MIDI note 48.
+2. Make a sound and release the note.
 3. Tap note 48 to play it. Repeat with note 49 to add a second sound.
 4. Tap note 64 to loop the first sound. Tap it again to stop.
 5. Press **Ctrl+C** before enabling startup.
@@ -1346,8 +1345,8 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 | Action | MIDI in bank mode | Desktop |
 |---|---|---|
 | Play a sound | Notes 48–63 | Tap a pad or its key |
-| Replace a recording | Hold CC64 and a note | Hold Shift and a pad |
-| Finish recording | Release pedal or note | Release Shift or pad |
+| Replace a recording | Tap CC64, hold a note | Tap Shift, hold a pad |
+| Finish recording | Release the note | Release the pad |
 | Toggle a loop | Notes 64–79 | Right-click a pad or press L |
 | Change sync while loops are stopped | CC94, press to toggle | T |
 | Replay selected pad | Tap its note | Space |
@@ -1361,13 +1360,20 @@ Tap a pad to play immediately over the loops. Stopping the first loop leaves the
 
 ### Record button and recording strip
 
-Press **R**, then play the destination pad. Arming alone leaves the pad intact.
-On a controller with release events, hold Record, hit a pad and release Record
-to finish. Double-tap Record within 400 ms for a latched take. Press Record
-again to finish. Hold Record alone for three seconds and release to swap the
-single- and double-press gestures for this session. With the gestures swapped,
-hold the second press for a gated take. An ordinary terminal sends presses:
-use **R → pad → R**. Escape cancels an arm or stops playback.
+Tap **Record** once to arm, then **hold the destination pad**. Recording
+starts on pad press and ends when you release that same pad. Releasing
+Record or another pad does not finish the take. For example, tap keypad
+**Enter**, hold **3** while making a sound, then release **3** to finish.
+
+For hands-free recording, **double-tap Record within 400 ms**, then tap
+the pad. Press the same Record button once more to finish. Arming alone
+leaves existing audio intact. Press Record again after the double-tap
+window to disarm before choosing a pad.
+
+An SSH terminal cannot report key releases. Use **R → number → R** there.
+A dedicated Pi keypad or MIDI keyboard still reports releases during SSH.
+Hold Record alone for three seconds and release to swap single and double
+tap for this session. The pad still controls the length of a gated take.
 
 The recording strip shows input source, gain, monitoring, recording threshold,
 pre-roll, silence trim and normalization. Left/right browses and up/down adjusts.
@@ -1480,7 +1486,7 @@ numbers are preserved. Check the quick controls for the actual CCs after upgradi
 
 In `sampi-config` open **Sampler → Recording**. Save with **S** and restart Sampi. These settings apply to microphone and virtual input recordings in bank mode.
 
-- **Trigger dBFS** waits for sound after you press **R**. Try `sampi --trigger-db -30` or `sampi --virtual-input --trigger-db -30`. **ARM** means waiting. Press **R** again while waiting to cancel and keep the previous sample. When input reaches the threshold after gain, **REC** appears. Press **R** to finish. With MIDI or GPIO hold the recording control until finished. The default 0 starts immediately. Triggering works in raw mode too.
+- **Trigger dBFS** waits for sound after you press **R**. Try `sampi --trigger-db -30` or `sampi --virtual-input --trigger-db -30`. **ARM** means waiting. Press **R** again while waiting to cancel and keep the previous sample. When input reaches the threshold after gain, **REC** appears. Press **R** to finish. For a gated take, hold the destination pad until finished. The default 0 starts immediately. Triggering works in raw mode too.
 - **Pre-roll ms** keeps up to 250 ms from before you press record. The default is 50 ms. Set it to 0 to start at the trigger or button press.
 - **Trim dBFS** removes quiet edges around sounds above the threshold. Start at the default of -42. Try -60 for quiet attacks or -30 for a noisy room. Set 0 to keep all the pre-roll and trailing silence. If nothing reaches the threshold, Sampi keeps the full take.
 
@@ -1533,7 +1539,7 @@ Start the recording interface and allow microphone access when prompted.
 bash Sampi.command
 ```
 
-Hold **Shift+1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** restores the previous recording on that pad. Starting another recording replaces the undo history.
+Tap **Shift**, hold **1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** restores the previous recording on that pad. Starting another recording replaces the undo history.
 
 ## Save a bank
 

@@ -23,26 +23,110 @@ class RecordGestures(unittest.TestCase):
             r.release(b, 'gpio')
         down(0)
         self.assertFalse(b.recording)
-        b.trigger(3)
+        b.trigger(3, key=("keys", 3))
         self.assertEqual(b.target, 3)
         b.capture(bytes(8), 1)
         up(1)
+        self.assertTrue(b.recording)
+        b.release_gate(("keys", 3))
         self.assertFalse(b.recording)
         down(2); up(2.1); down(2.2); up(2.3)
-        b.trigger(4); b.capture(bytes(8), 1)
+        b.trigger(4, key=("keys", 4)); b.capture(bytes(8), 1)
+        b.release_gate(("keys", 4))
         self.assertEqual(b.target, 4)
         down(3); up(3.1)
         self.assertFalse(b.recording)
         down(4); up(6.99)
         self.assertFalse(r.latch_default)
+        down(7); up(7.1)  # cancel previous arm
         down(8); up(11)
         self.assertTrue(r.latch_default)
         down(12); up(12.1); b.trigger(5); b.capture(bytes(8), 1)
         self.assertTrue(b.recording)
         down(13); up(13.1)
-        down(14); up(14.1); down(14.2); b.trigger(6); b.capture(bytes(8), 1)
+        down(14); up(14.1); down(14.2); b.trigger(6, key=("keys", 6)); b.capture(bytes(8), 1)
         up(14.4)
+        b.release_gate(("keys", 6))
         self.assertFalse(b.recording)
+
+    def test_numpad_release_and_latch(self):
+        import calculator
+        import controllers
+        from pad_navigation import Router
+        c = Controls(self.b, SimpleNamespace(level=50), True)
+        router = Router(controllers.Hub(c, '', False, []), {'nav_enabled': True})
+        pad = controllers.profile('test', True)
+        def send(key, release=False, source='pad:a'):
+            router.handle((calculator.KeyUp(key) if release else key, pad, source), self.clock.return_value)
+        for latch in (False, True):
+            send('Enter')
+            send('Enter', True)
+            if latch:
+                self.clock.return_value += .2
+                send('Enter')
+                send('Enter', True)
+            self.assertFalse(self.b.recording)
+            send('3')
+            self.assertEqual(self.b.target, 2)
+            self.b.capture(bytes(8), 1)
+            send('3', True, 'pad:b')
+            send('4', True)
+            self.assertTrue(self.b.recording)
+            send('3', True)
+            self.assertEqual(self.b.recording, latch)
+            if latch:
+                send('Enter')
+                send('Enter', True)
+            self.assertFalse(self.b.recording)
+            self.assertIsNone(self.r.source)
+            self.assertEqual(self.b.lengths[2], 4)
+            self.clock.return_value += 1
+
+    def test_mixed_controllers_and_auto_finish(self):
+        b = self.b
+        c = Controls(b, SimpleNamespace(level=50))
+        c.press('r')
+        b.midi(SimpleNamespace(type='note_on', channel=1, note=50, velocity=100), 'BLE')
+        b.capture(bytes(8), 1)
+        b.midi(SimpleNamespace(type='note_off', channel=0, note=50), 'BLE')
+        self.assertTrue(b.recording)
+        b.disconnect('BLE')
+        self.assertFalse(b.recording)
+        self.assertIsNone(self.r.source)
+        c.press('r')
+        b.trigger(2, key=('pad', '3'))
+        b.capture(bytes(256), 1)
+        self.assertFalse(b.recording)
+        self.assertIsNone(self.r.pad_key)
+        self.assertIsNone(self.r.source)
+
+    def test_release_while_waiting_preserves_sample(self):
+        b = Bank(128, 16, 48000, trigger_db=-30)
+        b.lengths[2] = 8
+        b.record_button.press(b, 'gpio')
+        b.record_button.release(b, 'gpio')
+        b.trigger(2, key=('pad', '3'))
+        self.assertTrue(b.armed)
+        b.release_gate(('pad', '3'))
+        self.assertFalse(b.recording)
+        self.assertEqual(b.lengths[2], 8)
+
+    def test_midi_double_tap_latch(self):
+        def pedal(value):
+            self.b.midi(SimpleNamespace(type='control_change', channel=0,
+                                        control=64, value=value), 'USB')
+        for t in (0, .2):
+            self.clock.return_value = t
+            pedal(127)
+            pedal(0)
+        self.b.midi(SimpleNamespace(type='note_on', channel=0, note=51, velocity=100), 'USB')
+        self.b.capture(bytes(10), 1)
+        self.b.midi(SimpleNamespace(type='note_off', channel=0, note=51), 'USB')
+        self.assertEqual(self.b.target, 3)
+        pedal(127)
+        pedal(0)
+        self.assertFalse(self.b.recording)
+        self.assertEqual(self.b.lengths[3], 5)
 
     def test_terminal_strip(self):
         b = self.b

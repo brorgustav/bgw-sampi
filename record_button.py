@@ -10,7 +10,7 @@ class RecordButton:
         self.reset()
 
     def reset(self):
-        self.previous_source = self.source = self.down = self.last = None
+        self.pad_key = self.source = self.down = self.last = None
         self.latched = self.used = False
 
     def press(self, bank, source, release_events=True):
@@ -26,16 +26,26 @@ class RecordButton:
                 if bank.owner != self.owner:
                     return 'Another take is recording'
                 bank.release(self.owner)
-                self.reset()
                 return 'Take finished'
-            double = source in (self.source, self.previous_source) and self.last is not None and now - self.last <= .4
+            double = self.source == source and self.last is not None and now - self.last <= .4
+            if self.source is not None and not double:
+                self.reset()
+                return 'Disarmed'
             self.source = source
             self.strip = True
             self.used = False
             self.down = now if release_events else None
-            self.last = now
-            self.latched = (self.latch_default != double) if release_events else True
-            return 'Choose a pad | ' + ('Latch' if self.latched else 'Hold Record')
+            self.last = None if double else now
+            self.latched = self.latch_default != double
+            return self.prompt
+
+    @property
+    def prompt(self):
+        if not self.used:
+            if self.latched:
+                return 'ARMED | Latched: tap a pad'
+            return 'ARMED | Hold a pad or type a number then R'
+        return 'Release pad to finish' if self.pad_key is not None else 'Press Record to finish'
 
     @property
     def owner(self):
@@ -52,14 +62,10 @@ class RecordButton:
                 self.latch_default = not self.latch_default
                 self.reset()
                 bank.live_notice = 'Single press: ' + ('Latch' if self.latch_default else 'Hold')
-            elif not self.latched:
-                bank.release(self.owner)
-                self.source = None
-                # Only a short unused press can start a double tap.
-                self.last = now if not self.used and duration <= .4 else None
-                self.previous_source = source
+            elif not self.used and self.last is not None:
+                self.last = now if duration <= .4 else None
 
-    def slot(self, bank, slot):
+    def slot(self, bank, slot, key=None):
         if self.source is None:
             return False
         if self.used:
@@ -67,7 +73,13 @@ class RecordButton:
                 return True
             self.reset()
             return False
+        if bank.recording:
+            self.reset()
+            return True
         self.used = True
+        # A terminal sends key-down only. Its takes still finish with R.
+        if not self.latched and key is not None and key[0] != 'terminal':
+            self.pad_key = key
         bank.record(slot, self.owner)
         if not bank.recording:
             self.reset()

@@ -309,10 +309,11 @@ def draw(win, controls, rate, glitches, midi, saving):
     if target is not None and not b.armed:
         info = (f'Resampling mix to pad {target+1:02} | R finishes' if b.owner == 'resample'
                 else f'Recording pad {target+1:02} | Finish with the original record control')
-    if b.record_button.source is not None and not b.record_button.used:
-        info = 'ARMED — press a destination pad to record'
     if controls.until > time.monotonic():
         info = controls.notice
+    if b.record_button.source is not None:
+        prefix = '' if target is None else f'{"WAIT" if b.armed else "REC"} Sample #{target+1} | '
+        info = prefix + b.record_button.prompt
     if controls.mode == 'delete':
         info = f'D again to delete slot {selected+1}. Esc cancels.'
     if controls.mode == 'quit':

@@ -288,7 +288,7 @@ class Bank(MidiRouting, Capture, Renderer):
 
     def trigger(self, i, velocity=127, key=None, *, replay_loop=False):
         with self.lock:
-            if 0 <= i < 16 and self.record_button.slot(self, i):
+            if 0 <= i < 16 and self.record_button.slot(self, i, key):
                 return
             if self.lengths[self.control_slot if self.chromatic is not None else i]:
                 self.record_button.strip = False
@@ -318,6 +318,8 @@ class Bank(MidiRouting, Capture, Renderer):
 
     def release_gate(self, key):
         with self.lock:
+            if key is not None and key == self.record_button.pad_key:
+                self.release(self.record_button.owner)
             self._release_gate(key)
 
     def _release_gate(self, key):
@@ -523,6 +525,8 @@ class Bank(MidiRouting, Capture, Renderer):
     def release(self, owner='manual'):
         with self.lock:
             if self.recording and owner == self.owner:
+                if self.record_button.source is not None and owner == self.record_button.owner:
+                    self.record_button.reset()
                 if self.armed:
                     self.armed = False
                     self.target = self.owner = None
@@ -587,6 +591,8 @@ class Bank(MidiRouting, Capture, Renderer):
     def input_changed(self, online):
         with self.lock:
             self.input_offline = not online
+            if not online:
+                self.record_button.reset()
             self.available = self.peak = 0
             if not online and self.recording and self.owner != 'resample':
                 armed = self.armed

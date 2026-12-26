@@ -88,6 +88,7 @@ class Buttons:
                     if pad == 4:
                         b.live_notice = b.record_button.press(b, 'lcd')
                     elif b.record_button.source == 'lcd' and not b.record_button.used:
+                        self.menu_press = False
                         b.trigger(pad, key=(SOURCE, pad))
                     else:
                         self.menu.events.put(pad)
