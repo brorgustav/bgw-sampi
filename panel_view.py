@@ -66,6 +66,11 @@ def snapshot(panel, now):
     keypad = getattr(b, 'keypad_menu', None)
     if keypad and light and not panel.modal and not panel.monitor.reconnecting:
         return Screen('Keypad', light, menu=keypad)
+    status = getattr(b, 'hardware_status', None)
+    if status and light and not panel.modal and not menu and not b.record_button.source:
+        lines = status.lines(now)
+        if lines:
+            return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
         return Screen('Menu',light,menu=menu)
     if getattr(b, 'strip_hint', '') and not panel.modal:
@@ -150,6 +155,8 @@ def compact(view,lines):
             bottom = bottom[:6] + '~' + bottom[-9:]
         lines = (top[:16], bottom)
         return lines
+    if view.page == 'Startup':
+        return view.menu[1][0], view.menu[3]
     if view.page == 'Keypad':
         _, items, index, hint = view.menu
         compact_hint = hint.replace(' Up','^').replace(' Down','v')

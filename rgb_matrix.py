@@ -85,6 +85,11 @@ def draw(bank, now):
 
 def snapshot(bank, now, *, leds=False):
     """Logical display before any physical LED rotation or wiring corrections."""
+    status = getattr(bank, 'hardware_status', None)
+    stage = status.stage if status else None
+    if stage:
+        lit = 16 * stage[0]
+        return Display(tuple([0x00aa66]*lit + [0]* (64-lit)), bank.rgb_brightness, 'startup')
     wave = trim_display.snapshot(bank, now, matrix=True)
     if wave is not None:
         return Display(tuple(waveform(wave)), bank.rgb_brightness, 'trim')

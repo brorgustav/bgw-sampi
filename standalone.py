@@ -14,6 +14,8 @@ class Panel(lcd_menu.Menu):
         'General Settings': grid_keys.GENERAL_SETTINGS,
         'Sampi Config': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
         'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
+        'Quick Settings': ('volume', 'input', 'monitor', 'devices', 'pair_phone', 'browse',
+                           'connections', 'startup_checks', 'shutdown'),
         'Recording': ('arm_record', 'record_pad', *lcd_menu.GROUPS['Recording']),
         'Banks': ('browse', 'save_bank', 'previous_bank', 'next_bank'),
         'Sequencer': ('steps', 'sequence', 'tempo', 'click', 'sync', 'overdub'),
@@ -23,7 +25,8 @@ class Panel(lcd_menu.Menu):
         'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input'),
         'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep'),
     }
-    titles = dict(lcd_menu.LABELS, connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
+    titles = dict(lcd_menu.LABELS, volume='Master volume', startup_checks='Startup checks',
+                  shutdown='Shut down Pi', connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   arm_record='Arm / finish', save_bank='Save bank', save_defaults='Save rec prefs',
                   page_lock='Page lock', screen_light='Brightness', auto_screen='Follow activity',
                   bt_input='Use BT input', pair_phone='Pair phone', bt_status='BT route')
@@ -139,6 +142,16 @@ class Panel(lcd_menu.Menu):
         if not self.open:
             return grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop')
         return True
+
+    def open_quick(self):
+        self.midi_menu(True)
+        self.group = tuple(self.groups).index('Quick Settings')
+        self.inside = True
+        self.poll()
+
+    def checks(self):
+        status = getattr(self.b, 'hardware_status', None)
+        return status.checks if status and status.checks else ['No checks']
 
     def enter(self):
         self.back_selected = False
@@ -424,6 +437,9 @@ class Panel(lcd_menu.Menu):
     def adjust(self,k,d):
         if self.inside and self.category == 'General Settings':
             return grid_keys.adjust_strip(self, d, key=k)
+        if k == 'startup_checks':
+            self.check_index = (getattr(self, 'check_index', 0)+d) % len(self.checks())
+            return
         if k == 'connections':
             self.connection_index = (getattr(self,'connection_index',0)+d)%4
             return
@@ -453,7 +469,9 @@ class Panel(lcd_menu.Menu):
         if self.inside and self.category == 'General Settings':
             return grid_keys.strip_parts(self, k)[3]
         b = self.b
-        if k in TOOLS:
+        if k == 'startup_checks':
+            return self.checks()[getattr(self, 'check_index', 0) % len(self.checks())]
+        if k in TOOLS or k == 'shutdown':
             return 'Select'
         if k == 'page':
             return self.base
@@ -537,6 +555,8 @@ class Panel(lcd_menu.Menu):
                 raise ValueError('Save a bank first')
             storage.adjacent(b,b.sample_rate,1 if key=='next_bank' else -1)
             self.notice(Path(b.project).stem)
+        elif key == 'shutdown':
+            self.action('Shutdown')
         elif key == 'pair_phone':
             from bluetooth_audio import PairSession
             if self.closing_pair and self.closing_pair.is_alive():

@@ -82,6 +82,7 @@ SECTIONS = {
         'port': Field('Exact MIDI name', ''),
         'usb_filter': Field('USB name filter', ''),
         'ble': Field('BLE name filter', ''),
+        'auto_controllers': Field('Reconnect trusted controllers', True),
         'reconnect': Field('BLE reconnect address', ''),
     },
     'MIDI assignments': {
@@ -418,6 +419,7 @@ def apply(args):
         args.exclusive_numpad = v['exclusive_numpad'] and args.numpad == v['keypad_device']
     if args.exclusive_numpad and not calculator.stable_device(args.numpad):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
+    args.auto_controllers = not skip and v['auto_controllers']
     args.midi_devices = v['midi_devices']
     args.device_maps = v['device_maps']
     args.panel_options = {k:v[k] for k in PANEL_FIELDS}

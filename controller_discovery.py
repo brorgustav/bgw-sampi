@@ -1,0 +1,91 @@
+"""Discover already trusted controllers without scanning, pairing or touching audio."""
+import re
+import shutil
+import subprocess
+import threading
+
+import calculator
+from ble_picker import ADDRESS, MIDI_UUID, ctl
+
+HID = ('00001812-0000-1000-8000-00805f9b34fb', '00001124-0000-1000-8000-00805f9b34fb')
+ERRORS = (OSError, RuntimeError, subprocess.TimeoutExpired)
+
+
+def candidates():
+    return [p for p in calculator.devices()
+            if calculator.stable_device(p) and calculator.dedicated(p)]
+
+
+def offer(win, values, choose, paths=None):
+    """Offer one verified keypad without changing a configured controller."""
+    if values['keypad_device'] or values['extra_pads']:
+        return False
+    paths = candidates() if paths is None else paths
+    if not paths:
+        return False
+    if len(paths) > 1:
+        index = choose(win, 'Dedicated numpads', paths, message='Choose a keypad or go Back')
+        if index is None:
+            return False
+    else:
+        index = 0
+    path = paths[index]
+    choice = choose(win, 'Use detected numpad?', ['Keep current setup', 'Use and isolate', 'Use shared'],
+                    message=path + '  Isolation stops this keypad typing into other apps.')
+    if choice not in (1, 2):
+        return False
+    import controllers
+    controllers.select_primary(values, path, isolated=choice == 1)
+    return True
+
+
+def reconnect(stop, midi, keypad, excluded):
+    paired = ctl('devices', 'Paired', seconds=4)
+    for address in re.findall(r'^Device (' + ADDRESS + r')\b', paired, re.M):
+        if stop.is_set():
+            return
+        if address.upper() in excluded:
+            continue
+        try:
+            info = ctl('info', address, seconds=4).lower()
+            flags = {s.strip() for s in info.splitlines()}
+            if not {'paired: yes', 'trusted: yes', 'connected: no'} <= flags:
+                continue
+            # HID includes mice and full keyboards. Require a keypad-specific name.
+            pad = (keypad and any(uuid in info for uuid in HID) and
+                   re.search(r'^\s*(?:name|alias):[^\n]*(?:num[ -]?pad|numeric keypad|number pad)', info, re.M))
+            if (pad or (midi and MIDI_UUID in info)) and not stop.is_set():
+                ctl('--timeout', '8', 'connect', address, seconds=10)
+        except ERRORS:
+            continue  # An asleep device should not prevent trying the next one.
+
+
+def start(stack, args):
+    midi = args.midi in ('all', 'auto') and args.usb_midi is None and not args.reconnect
+    keypad = args.calculator and not args.numpad
+    if not (args.auto_controllers and (midi or keypad) and shutil.which('bluetoothctl')):
+        return
+    paths = [args.numpad, *(p['path'] for p in args.extra_pads)]
+    excluded = {p[3:].upper() for p in paths if p and calculator.bluetooth_id(p)}
+    stop = threading.Event()
+
+    def worker():
+        while not stop.is_set():
+            try:
+                reconnect(stop, midi, keypad, excluded)
+            except ERRORS:
+                pass  # BlueZ may still be starting.
+            stop.wait(45)
+
+    stack.callback(stop.set)
+    threading.Thread(target=worker, daemon=True, name='Sampi trusted controllers').start()
+
+
+def watch_pads(bank, stop):
+    # Discovery runs independently of the MIDI watcher and the rendering loop.
+    while not stop.is_set() and not getattr(bank, 'pad_hub', None):
+        try:
+            bank.available_pads = tuple(candidates())
+        except (OSError, ValueError, ImportError):
+            bank.available_pads = ()
+        stop.wait(5)

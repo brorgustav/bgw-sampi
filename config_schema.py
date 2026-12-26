@@ -91,7 +91,7 @@ MENU = {
                   Page('Status', action='Bluetooth status'),
                   Page('Audio receiver', action='Bluetooth audio receiver'),
                   Page('Find MIDI device', action='Scan and connect Bluetooth MIDI'),
-                  Page('MIDI settings', ('ble','reconnect')),
+                  Page('MIDI settings', ('ble','reconnect','auto_controllers')),
                   Page('Pair numpad', action='Connect Bluetooth numpad'),
                   Page('Advertise MIDI', action='Start BLE receiver until Ctrl+C'),
                   Page('Stop nanoKEY', action='Stop nanoKEY bridge'),

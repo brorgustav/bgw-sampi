@@ -78,7 +78,10 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
         pass
     model = hardware.model()
     board = f'{model} / {hardware.bluetooth_profile(model)[0]}'
-    pads = [path for path in calculator.devices() if calculator.dedicated(path)]
+    import controller_discovery
+    from sampi_config import choose
+    pads = controller_discovery.candidates()
+    controller_discovery.offer(win, p, choose, pads)
     hints = dict(hints)
     if pads:
         hints['calculator'] = f'{len(pads)} likely dedicated keypad(s). Enable to choose one and optionally isolate it.'

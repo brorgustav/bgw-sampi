@@ -82,6 +82,7 @@ HINTS = {
     'port': 'Choose named mode to use this input.',
     'usb_filter': 'USB mode only. Blank includes all USB keyboards.',
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
+    'auto_controllers': 'Retry paired, trusted MIDI devices and named numpads every 45 seconds. Explicit routes take priority.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
@@ -711,6 +712,9 @@ def controllers_menu(win, values):
     import controllers
     from numpad_wizard import wizard
     message = ''
+    import controller_discovery
+    if controller_discovery.offer(win, values, choose):
+        return 'Numpad selected. Save to apply.'
     row = 0
     while True:
         paths = calculator.devices()
@@ -743,8 +747,16 @@ def controllers_menu(win, values):
                 continue
             pick = choose(win, 'Add and enable calculator mode', available)
             if pick is not None:
-                controllers.remember(values, available[pick], True, False)
-                message = 'Added in shared mode. Edit the device to isolate it.'
+                selected = available[pick]
+                isolated = False
+                if calculator.dedicated(selected):
+                    mode = choose(win, 'Dedicated numpad', ['Use and isolate', 'Use shared'],
+                                  message='Isolation stops this keypad typing into other apps.')
+                    if mode is None:
+                        continue
+                    isolated = mode == 0
+                controllers.remember(values, selected, True, isolated)
+                message = 'Added keypad. Save to apply.'
         elif row == 1:
             message = wizard(win, values, choose)
         else:

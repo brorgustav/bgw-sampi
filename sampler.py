@@ -366,12 +366,15 @@ def main(boot_marker=None):
         sampler.mix_writer = mix_writer
     gain = OutputLevel()
 
+    from startup_status import Status
+    startup = Status(sampler)
+    startup.progress(1, 'Displays')
     inputs = None
     lcd_menu = None
     stick = None
     if args.joystick:
         from joystick import Stick
-        stick = sampler.joystick = Stick(args.joystick_threshold)
+        stick = sampler.joystick = startup.attempt('Joystick', lambda: Stick(args.joystick_threshold))
     sampler.lcd_hold_ms = args.lcd_hold_ms
     panel = None
     if args.lcd or graphics or stick or (args.bank and (args.tui or args.headless)):
@@ -462,31 +465,42 @@ def main(boot_marker=None):
             stack.callback(panel.close)
         hat_poll = None
         if hat_keys:
-            from pirate_buttons import buttons
-            try:
-                hat_poll = stack.enter_context(buttons(args.pirate_buttons, panel))
-            except Exception as exc:
-                parser.error(f'Pirate Audio buttons: {exc}. Check GPIO pins or use --pirate-buttons off.')
-        mirror = None
-        if graphics:
-            try:
-                mirror = stack.enter_context(graphic_display.outputs(
-                    args.pirate_audio, args.oled, args.oled_address, args.panel_options))
-            except Exception as exc:
-                parser.error(f'Display failed: {exc}. Check SPI/I2C, wiring and setup-pi.sh display options.')
-        if mirror:
-            mirror(('SAMPI starting', ('Pirate LCD' if args.pirate_audio else 'OLED') + ' / Audio'))
-        if args.lcd or graphics:
-            try:
-                stack.enter_context(hardware.LCD(sampler, gain, mirror=mirror, character=args.lcd))
-            except ImportError as exc:
-                parser.error(f'LCD driver missing ({exc}). Run bash setup-pi.sh or use --no-lcd.')
-            except OSError as exc:
-                parser.error(f'CrowPi2 LCD on I2C bus 1 at 0x21: {exc}. Check I2C or use --no-lcd.')
+            def start_buttons():
+                from pirate_buttons import buttons
+                return stack.enter_context(buttons(args.pirate_buttons, panel))
+            hat_poll = startup.attempt('Pirate buttons', start_buttons)
+
+        mirrors = []
+        for enabled, label, colour in ((args.pirate_audio, 'Pirate LCD', True), (args.oled, 'OLED', False)):
+            if enabled:
+                show = startup.attempt(label, lambda: stack.enter_context(graphic_display.outputs(
+                    colour, not colour, args.oled_address, args.panel_options)))
+                if show:
+                    mirrors.append(show)
+
+        def mirror(*params, **kwargs):
+            for show in tuple(mirrors):
+                try:
+                    show(*params, **kwargs)
+                except Exception as exc:
+                    mirrors.remove(show)
+                    startup.failed('Display', exc)
+
+        if mirrors:
+            mirror(startup.lines(time.monotonic()))
+        if args.lcd or mirrors:
+            def start_screen(character):
+                return stack.enter_context(hardware.LCD(sampler, gain, mirror=mirror if mirrors else None,
+                                                        character=character))
+            if args.lcd:
+                screen = startup.attempt('CrowPi LCD', lambda: start_screen(True))
+            if mirrors and (not args.lcd or screen is None):
+                startup.attempt('Screen refresh', lambda: start_screen(False))
         if args.rgb:
             from rgb_matrix import Matrix
             sampler.rgb_status = 'starting'
-            stack.enter_context(Matrix(sampler, args.rgb_rotation, args.rgb_zigzag))
+            startup.attempt('RGB driver', lambda: stack.enter_context(Matrix(sampler, args.rgb_rotation, args.rgb_zigzag)))
+        startup.progress(2, 'Audio output')
         gain.start()
         stack.callback(gain.done.set)
         from audio_recovery import AudioStreams
@@ -525,6 +539,7 @@ def main(boot_marker=None):
                 glitches.attach(sd, stream, output)
             return stream
 
+        startup.progress(3, 'Audio input')
         apps_stack = stack.enter_context(contextlib.ExitStack())
 
         def open_apps(bluetooth):
@@ -570,6 +585,7 @@ def main(boot_marker=None):
             nonlocal last_menu, output
             playing = 'output' in audio.streams and getattr(sampler, 'active_voices', 0)
             audio.poll(allow_refresh=not (sampler.recording or mix_writer.active or playing))
+            startup.poll(audio)
             if output is None and 'output' in audio.streams:
                 output = audio.streams['output'][1]
                 hardware_volume.start(stack, sd, output, args.alsa_settings)
@@ -596,36 +612,42 @@ def main(boot_marker=None):
                 inputs.poll()
                 return True
             return virtual is None or virtual.active
+        startup.progress(4, 'Controllers')
         if args.button_matrix or stick:
-            from button_matrix import Buttons
-            try:
-                stack.enter_context(Buttons(sampler) if args.button_matrix else Buttons(sampler, matrix=False))
-            except (ImportError, OSError, ValueError) as exc:
-                tool = 'sampi-joystick-calibrate --test' if stick else 'sampi-buttons-test'
-                parser.error(f'CrowPi2 SPI controls: {exc}. Check SPI0 CE1 with {tool}.')
-        if args.gpio:
+            def start_spi():
+                from button_matrix import Buttons
+                return stack.enter_context(Buttons(sampler) if args.button_matrix else Buttons(sampler, matrix=False))
+            if startup.attempt('CrowPi SPI', start_spi) is None:
+                stick = sampler.joystick = None
+        def start_gpio():
             from gpiozero import Button
-            rec, play = [stack.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
-            if args.bank and (headless_pads or args.button_matrix or args.tui):
-                rec.when_pressed = lambda: sampler.record_button.press(sampler, 'gpio')
-                rec.when_released = lambda: sampler.record_button.release(sampler, 'gpio')
-            else:
-                rec.when_pressed = lambda: sampler.record()
-                rec.when_released = lambda: sampler.release()
-            if args.bank:
-                gpio_key = ('gpio', 'play')
-                if headless_pads or args.button_matrix or args.tui:
-                    play.when_pressed = lambda: sampler.play_selected(gpio_key)
+            with contextlib.ExitStack() as pins:
+                rec, play = [pins.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
+                if args.bank and (headless_pads or args.button_matrix or args.tui):
+                    rec.when_pressed = lambda: sampler.record_button.press(sampler, 'gpio')
+                    rec.when_released = lambda: sampler.record_button.release(sampler, 'gpio')
                 else:
-                    play.when_pressed = lambda: sampler.trigger(0, key=gpio_key)
-                play.when_released = lambda: sampler.release_gate(gpio_key)
-            else:
-                play.when_pressed = lambda: sampler.play()
+                    rec.when_pressed = lambda: sampler.record()
+                    rec.when_released = lambda: sampler.release()
+                if args.bank:
+                    gpio_key = ('gpio', 'play')
+                    if headless_pads or args.button_matrix or args.tui:
+                        play.when_pressed = lambda: sampler.play_selected(gpio_key)
+                    else:
+                        play.when_pressed = lambda: sampler.trigger(0, key=gpio_key)
+                    play.when_released = lambda: sampler.release_gate(gpio_key)
+                else:
+                    play.when_pressed = lambda: sampler.play()
+                stack.callback(pins.pop_all().close)
+        if args.gpio:
+            startup.attempt('GPIO buttons', start_gpio)
         name = None
         if args.ble or (args.bank and args.midi):
-            import mido
-            from ble_midi import Inputs
-            name = stack.enter_context(Inputs(mido, sampler, args.ble, args.midi, args.reconnect, args.usb_midi))
+            def start_midi():
+                import mido
+                from ble_midi import Inputs
+                return stack.enter_context(Inputs(mido, sampler, args.ble, args.midi, args.reconnect, args.usb_midi))
+            name = startup.attempt('MIDI host', start_midi)
         elif args.midi:
             import mido
             name = args.midi
@@ -637,12 +659,21 @@ def main(boot_marker=None):
             stack.enter_context(mido.open_input(name, callback=sampler.midi if args.bank else midi))
             print('MIDI', name)
         sampler.midi_host = name
+        if args.bank:
+            import controller_discovery
+            controller_discovery.start(stack, args)
+            if args.tui and not (args.numpad or args.extra_pads or args.no_defaults):
+                done = threading.Event()
+                stack.callback(done.set)
+                threading.Thread(target=controller_discovery.watch_pads, args=(sampler, done),
+                                 name='Sampi numpads', daemon=True).start()
         sampler.virtual_source = virtual
         if panel:
             panel.midi_host = name
             panel.virtual_source = virtual
         if args.project and args.bank and not args.demo:
             stack.callback(remember_bank, sampler, args.project)
+        startup.ready(audio)
         if boot_marker and args.tui:
             sampler.boot_marker = boot_marker
         elif boot_marker:

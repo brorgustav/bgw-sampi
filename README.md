@@ -2002,6 +2002,31 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 
 ### Plug and play
 
+**Menu → Quick Settings** groups volume, input, monitoring, Bluetooth
+devices, phone pairing, banks, connections, startup checks and shutdown.
+Use Up/Down to select, Enter to open and Left to go back. Shutdown needs
+confirmation and refuses to proceed during a take or with unsaved edits.
+
+Startup reports display, audio and controller progress. The RGB matrix
+fills in quarters. Check **Quick Settings → Startup checks** for driver
+errors. Optional hardware failures leave other working devices available.
+These checks open drivers and streams. They cannot verify that a speaker
+is audible or that an attached SPI display is showing pixels.
+
+With the default all-input MIDI route, Sampi retries paired, trusted
+Bluetooth MIDI devices every 45 seconds. With Calculator enabled and
+no primary keypad, it also retries trusted HID devices with numpad names.
+Disable this in **Bluetooth → MIDI settings → Reconnect trusted controllers**.
+Explicit Bluetooth addresses and selected keypads retain their own retry
+logic. Sampi never pairs unknown devices automatically.
+
+With evdev available and no saved keypad, the TUI checks for dedicated
+numpads every five seconds. Press **Ctrl+B** on the grid to enable one for
+this session. Choose **Use and isolate** to keep it from typing elsewhere.
+For persistent setup use the installer or **MIDI & Controllers → Calculator →
+Devices and pairing** and save. Full keyboards require manual selection.
+Connection changes appear briefly on the grid and attached displays.
+
 From the repository, preview a hardware preset before applying it.
 
 ```bash

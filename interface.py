@@ -84,7 +84,7 @@ def progress(bank, slot):
         return next((v[1]/size for v in bank.voices.values() if v[0] == slot), 0)
 
 
-ROOT = ('General Settings', 'Sampi Config', *GROUPS)
+ROOT = ('General Settings', 'Sampi Config', 'Quick Settings', *GROUPS)
 
 
 class Menu:
@@ -98,6 +98,7 @@ class Menu:
         self.general_row = 0
         self.edit_general = False
         self.back = BackRow()
+        self.quick_panel = False
         self.pinned = set()
 
     def entries(self):
@@ -271,6 +272,14 @@ class Menu:
                     self.edit_general = False
                     self.open = 'general'
                     return
+                if choice == 'Quick Settings':
+                    panel = getattr(c.bank, 'panel', None)
+                    if panel is None:
+                        return c.say('Standalone panel unavailable')
+                    self.open = False
+                    self.quick_panel = True
+                    panel.open_quick()
+                    return
                 if choice == 'Sampi Config':
                     return 'settings'
                 self.group = choice
@@ -341,9 +350,21 @@ def update(c, midi):
         b.stretch_job = None
         error = job.exception()
         c.say(str(error) if error else 'Stretch complete. U undoes.')
+    if c.menu.quick_panel:
+        panel = b.panel
+        if not panel.open or (not panel.inside and not panel.edit):
+            c.menu.quick_panel = False
+            if panel.open:
+                panel.midi_menu(False)
+                c.menu.open = True
+    status = getattr(b, 'hardware_status', None)
+    if status and status.until > time.monotonic() and status.until != getattr(c, 'status_seen', None):
+        c.status_seen = status.until
+        if not b.recording and c.until <= time.monotonic():
+            c.say(' '.join(status.message.split()))
     state = (c.pad_status, tuple(getattr(midi, 'ports', {}).copy()))
     if state != c.connections:
-        if c.connections is not None:
+        if c.connections is not None and not status:
             c.say('Controllers updated  ' + c.pad_status + '  ' + str(midi or ''))
         c.connections = state
     if b.target != c.take:

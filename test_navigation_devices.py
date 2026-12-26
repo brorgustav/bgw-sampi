@@ -119,6 +119,7 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.c.menu.group_row,1)
         self.assertEqual(self.c.press('*'), 'settings')
         self.c.press('-')
+        self.c.press('-')
         self.c.press('*')
         self.assertIsNotNone(self.c.menu.group)
         self.c.press('/')
