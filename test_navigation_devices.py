@@ -32,6 +32,7 @@ class Devices(unittest.TestCase):
         self.send('+',.1)
         self.assertEqual(self.b.levels[0],100)
         self.send('0',.2)
+        self.send(calculator.KeyUp('0'),.3)
         self.assertEqual(grid_keys.strip_key(self.b),'crossfade')
         self.router.tick(1)
         self.send('*',1.1)
@@ -53,6 +54,45 @@ class Devices(unittest.TestCase):
         preferences.upgrade_pad_actions(saved)
         self.assertEqual(saved['keypad_1'], 'Quick Control Strip Previous')
         self.assertEqual(saved['extra_pads'][0]['keys']['+'], 'Quick Control Strip Increase')
+
+    def test_quick_hold_and_release(self):
+        self.pad['keys']['-'] = 'Quick Control Strip Decrease'
+        self.pad['isolated'] = False
+        self.send('-', 0)
+        self.router.tick(.34)
+        self.assertEqual(self.b.levels[0],95)
+        self.router.tick(.36)
+        self.send(calculator.KeyUp('-'),.38,'pad:b')
+        self.router.tick(.43)
+        self.assertEqual(self.b.levels[0],90)
+        self.router.tick(1.3)
+        self.router.tick(1.36)
+        self.assertEqual(self.b.levels[0],80)
+        self.send(calculator.KeyUp('-'),1.37)
+        self.router.tick(2)
+        self.assertEqual(self.b.levels[0],80)
+
+    def test_quick_browse_and_disconnect(self):
+        self.pad['keys']['*'] = 'Quick Control Strip Next'
+        self.send('*', 0)
+        self.router.tick(.36)
+        self.assertEqual(self.b.strip_index,2)
+        self.hub.on_disconnect('pad:a')
+        self.router.tick(.6)
+        self.assertEqual(self.b.strip_index,2)
+        self.assertIsNone(self.router.owner)
+
+    def test_quick_hold_cannot_follow_pad_or_toggle(self):
+        import grid_keys
+        self.pad['keys']['-'] = 'Quick Control Strip Decrease'
+        self.send('-',0)
+        self.b.select_slot(1)
+        self.router.tick(.5)
+        self.assertIsNone(self.router.quick_repeat)
+        self.assertEqual(self.b.levels[1],100)
+        self.b.strip_index = grid_keys.control_items(self.b).index('mute')
+        self.send('-',1)
+        self.assertIsNone(self.router.quick_repeat)
 
     def test_quick_terminal_keys(self):
         self.c.keymap = dict(self.c.keymap, **{'/':'Quick Control Strip Next','*':'Quick Control Strip Previous'})

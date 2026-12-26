@@ -641,12 +641,14 @@ choosing **Enter → Learn a key press**. Press a key, choose its action and
 press **S** to save. This edits the shared layout. For a device-specific
 override use **Devices and pairing**.
 
-**Quick Control Strip** work while playing pads. In **Calculator → Performance keys**,
+**Quick Control Strip** keys work while playing pads. In **Calculator → Performance keys**,
 assign four keys to **Quick Control Strip Previous**, **Quick Control Strip Next**, **Quick Control Strip Increase** and
 **Quick Control Strip Decrease**. For example, use divide and multiply to browse, plus and
 minus to adjust. These replace the old actions on those keys. Press **S** to save.
 The keys follow the current TUI or recording strip and skip Menu. Other pads
-remain playable. The dedicated keys require no hold or strip mode.
+remain playable. Tap for one step. On a dedicated keypad, hold for 350 ms to
+repeat. Repeats speed up after 1.2 seconds. Toggles, playback mode and input
+selection stay single-step. Ordinary terminal input uses keyboard auto-repeat.
 
 **Calculator → Strip keys** lists actions first. Highlight **Strip key Back**
 and press **L**, then press the desired key. This replaces the first listed

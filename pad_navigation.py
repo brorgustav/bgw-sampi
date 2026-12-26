@@ -2,6 +2,7 @@
 import curses
 import time
 import calculator
+import grid_keys
 
 DEFAULTS = {'8':'Up', '2':'Down', '4':'Left', '6':'Right', '0':'Back', '5':'OK',
             'Enter':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
@@ -14,6 +15,8 @@ CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
 SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
+QUICK_DELAY = .35
+SINGLE_STEP = {'menu','input_source','mode','normalize','velocity','mute','solo','loop'}
 ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)
 
 
@@ -29,6 +32,7 @@ class Router:
         hub.on_disconnect = self.disconnect
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
+        self.quick_repeat = None
         self.strip_hold = None
         self.last = 0
         self.activity = {}
@@ -36,6 +40,8 @@ class Router:
         self.last_key = ''
 
     def disconnect(self, src):
+        if self.quick_repeat and self.quick_repeat[0][2] == src:
+            self.quick_repeat = None
         if self.owner == src:
             self.reset()
             self.lost = True
@@ -78,6 +84,7 @@ class Router:
         if self.owner and self.c.strip_source == self.owner:
             self.c.strip_focus(None)
         self.last_key = ''
+        self.quick_repeat = None
         self.strip_hold = None
         self.mirror(None)
         self.owner = self.held = self.repeat = self.last_tap = None
@@ -139,11 +146,35 @@ class Router:
         action = config['keys'].get(key, self.c.keymap.get(key, ''))
         return action.startswith(('Page pad ', 'Play slot ')) or action == 'Play selected'
 
+    def quick_target(self):
+        b = self.c.bank
+        if (self.owner or self.c.mode or self.c.menu.open or self.c.monitor or
+                getattr(getattr(b, 'panel', None), 'modal', False)):
+            return None
+        return (b.control_slot, b.record_button.strip, grid_keys.strip_key(b))
+
+    def repeat_quick(self, now):
+        event, target, browsing, start, due = self.quick_repeat
+        if target is None or target != self.quick_target():
+            self.quick_repeat = None
+        elif now >= due:
+            # One step per poll. Never catch up in bursts after a slow frame.
+            self.hub.dispatch(event)
+            fast = now - start >= 1.2
+            interval = (.11 if fast else .16) if browsing else (.055 if fast else .10)
+            if browsing:
+                target = self.quick_target()
+            self.quick_repeat = (event, target, browsing, start, now + interval)
+
     def handle(self, event, now, nested=False, typing=False):
         if not event:
             return self.tick(now, nested)
         key, config, src = event
         self.activity[src] = now
+        if self.quick_repeat:
+            previous = self.quick_repeat[0]
+            if nested or not isinstance(key, calculator.KeyUp) or (src == previous[2] and key.key == previous[0]):
+                self.quick_repeat = None
         if nested:
             self.strip_hold = None
         elif not isinstance(key, calculator.KeyUp):
@@ -152,7 +183,12 @@ class Router:
                 self.strip_hold = None
             mapped = config['keys'].get(key, self.c.keymap.get(key))
             if not self.owner and not self.held and mapped in calculator.QUICK_STRIP:
-                return self.perform(event, nested)
+                result = self.perform(event, nested)
+                target = self.quick_target()
+                browsing = calculator.QUICK_STRIP[mapped] in ('Left', 'Right')
+                if target and (browsing or target[2] not in SINGLE_STEP):
+                    self.quick_repeat = (event, target, browsing, now, now + QUICK_DELAY)
+                return result
             if mapped == 'Control strip':
                 if not self.owner:
                     self.open(src, now)
@@ -255,6 +291,10 @@ class Router:
         return result
 
     def tick(self, now, nested=False):
+        if nested:
+            self.quick_repeat = None
+        elif self.quick_repeat:
+            self.repeat_quick(now)
         if nested:
             self.strip_hold = None
         elif self.strip_hold:
