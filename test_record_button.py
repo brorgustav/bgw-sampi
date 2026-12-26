@@ -13,7 +13,7 @@ class RecordGestures(unittest.TestCase):
         self.clock = patch('record_button.time.monotonic', return_value=0).start()
         self.addCleanup(patch.stopall)
 
-    def test_gate_double_latch_and_swap(self):
+    def test_gate_and_double_latch(self):
         b, r = self.b, self.r
         def down(t):
             self.clock.return_value = t
@@ -36,18 +36,46 @@ class RecordGestures(unittest.TestCase):
         self.assertEqual(b.target, 4)
         down(3); up(3.1)
         self.assertFalse(b.recording)
-        down(4); up(6.99)
-        self.assertFalse(r.latch_default)
-        down(7); up(7.1)  # cancel previous arm
-        down(8); up(11)
-        self.assertTrue(r.latch_default)
-        down(12); up(12.1); b.trigger(5); b.capture(bytes(8), 1)
-        self.assertTrue(b.recording)
-        down(13); up(13.1)
-        down(14); up(14.1); down(14.2); b.trigger(6, key=("keys", 6)); b.capture(bytes(8), 1)
-        up(14.4)
-        b.release_gate(("keys", 6))
+    def test_long_hold_does_not_change_single_press(self):
+        b, r = self.b, self.r
+        r.press(b, 'gpio')
+        self.clock.return_value = 4
+        r.press(b, 'gpio')  # duplicate down while held
+        r.release(b, 'gpio')
+        self.assertEqual(r.source, 'gpio')
+        self.assertFalse(r.latched)
         self.assertFalse(b.recording)
+        b.trigger(5, key=('keys', 5))
+        b.capture(bytes(8), 1)
+        b.release_gate(('keys', 5))
+        self.assertFalse(b.recording)
+        r.press(b, 'gpio')
+        self.assertFalse(r.latched)
+
+    def test_double_window_starts_on_press(self):
+        for second, expected in ((.4, True), (.401, False)):
+            with self.subTest(second=second):
+                r = self.r
+                r.reset()
+                self.clock.return_value = 0
+                r.press(self.b, 'gpio')
+                self.clock.return_value = .35
+                r.release(self.b, 'gpio')
+                self.clock.return_value = second
+                r.press(self.b, 'gpio')
+                self.assertEqual(r.latched, expected)
+                self.assertEqual(r.source, 'gpio' if expected else None)
+                self.assertFalse(self.b.recording)
+
+    def test_terminal_double_press_only_arms(self):
+        c = Controls(self.b, SimpleNamespace(level=50))
+        c.press('r')
+        self.assertTrue(self.r.strip)
+        self.assertFalse(self.r.latched)
+        self.clock.return_value = .25
+        c.press('r')
+        self.assertTrue(self.r.latched)
+        self.assertFalse(self.b.recording)
 
     def test_numpad_release_and_latch(self):
         import calculator

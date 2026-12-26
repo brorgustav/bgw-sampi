@@ -1396,8 +1396,8 @@ window to disarm before choosing a pad.
 
 An SSH terminal cannot report key releases. Use **R → number → R** there.
 A dedicated Pi keypad or MIDI keyboard still reports releases during SSH.
-Hold Record alone for three seconds and release to swap single and double
-tap for this session. The pad still controls the length of a gated take.
+The 400 ms window runs from the first press to the second. Holding Record
+keeps the recorder armed and never changes the single-press behavior.
 
 The recording strip shows input source, gain, monitoring, recording threshold,
 pre-roll, silence trim and normalization. Left/right browses and up/down adjusts.

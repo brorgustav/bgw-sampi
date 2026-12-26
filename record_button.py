@@ -3,8 +3,9 @@ import time
 
 
 class RecordButton:
+    DOUBLE_TAP_SECONDS = 0.4
+
     def __init__(self):
-        self.latch_default = False
         self.strip = False
         self.index = 0
         self.reset()
@@ -27,7 +28,7 @@ class RecordButton:
                     return 'Another take is recording'
                 bank.release(self.owner)
                 return 'Take finished'
-            double = self.source == source and self.last is not None and now - self.last <= .4
+            double = self.source == source and self.last is not None and now <= self.last + self.DOUBLE_TAP_SECONDS
             if self.source is not None and not double:
                 self.reset()
                 return 'Disarmed'
@@ -36,7 +37,7 @@ class RecordButton:
             self.used = False
             self.down = now if release_events else None
             self.last = None if double else now
-            self.latched = self.latch_default != double
+            self.latched = double
             return self.prompt
 
     @property
@@ -55,15 +56,8 @@ class RecordButton:
         with bank.lock:
             if self.source != source or self.down is None:
                 return
-            now = time.monotonic()
-            duration = now - self.down
+            # Release permits a new press without extending the double-tap window.
             self.down = None
-            if not self.used and duration >= 3:
-                self.latch_default = not self.latch_default
-                self.reset()
-                bank.live_notice = 'Single press: ' + ('Latch' if self.latch_default else 'Hold')
-            elif not self.used and self.last is not None:
-                self.last = now if duration <= .4 else None
 
     def slot(self, bank, slot, key=None):
         if self.source is None:
