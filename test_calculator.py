@@ -316,12 +316,13 @@ class Calculator(unittest.TestCase):
             return SimpleNamespace(type=1, value=value, code=code)
         device = evdev.InputDevice.return_value
         device.read.side_effect = [
-            [event(999), event(3, 0), event(3, 2), event(3), event(evdev.ecodes.KEY_F12), event(evdev.ecodes.KEY_ESC)],
+            [event(999), event(3, 0), event(3, 2), event(3), event(evdev.ecodes.KEY_F12), event(evdev.ecodes.KEY_ESC), event(evdev.ecodes.KEY_BACKSPACE)],
             OSError('unplugged'), [event(4)]]
         with patch.dict('sys.modules', evdev=evdev):
             self.assertEqual(pad.poll(), '3')
             self.assertEqual(pad.poll(), 12)
             self.assertEqual(pad.poll(), 'Escape')
+            self.assertEqual(pad.poll(), 'Backspace')
             self.assertIsNone(pad.poll())
             device.close.assert_called_once()
             pad.retry = 0

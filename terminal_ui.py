@@ -344,11 +344,13 @@ class Controls:
                 and grid_keys.strip_key(self.bank) == 'menu'):
             return self.open_strip_menu()
         if self.strip_source == 'terminal' and physical:
-            mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
+            mapped = calculator.terminal_button(key)
             if mapped in self.keymap:
                 return self.pad(mapped)
             if key == chr(27):
                 return self.strip_focus(None)
+        if physical and self.calculator and key in (chr(8), chr(127)) and self.keymap.get('Backspace') == 'Escape' and self.mode != 'trim':
+            return self.pad('Backspace')
         if physical and self.calculator and self.keymap.get(key) == 'Escape':
             return self.pad(key)
         panel = getattr(self.bank,'panel',None)
@@ -518,7 +520,7 @@ class Controls:
             self.say('Calculator ' + ('on' if self.calculator else 'off'))
             return
         if self.calculator and physical:
-            mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
+            mapped = calculator.terminal_button(key)
             if mapped in self.keymap:
                 return self.pad(mapped)
         if (not self.calculator or not physical) and key in self.shortcuts and not self.mode:

@@ -6,7 +6,7 @@ import grid_keys
 
 DEFAULTS = {'8':'Up', '2':'Down', '4':'Left', '6':'Right', '0':'Back', '5':'OK',
             'Enter':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
-            '+':'Fine', '-':'Back', '.':'Reset', '/':'Preview', '*':'Stop', 'Escape':'Back'}
+            '+':'Fine', '-':'Back', '.':'Reset', '/':'Preview', '*':'Stop', 'Escape':'Back', 'Backspace':'Back'}
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Right':curses.KEY_RIGHT, 'Home':curses.KEY_HOME, 'End':curses.KEY_END,
          'Page up':curses.KEY_PPAGE, 'Page down':curses.KEY_NPAGE,
@@ -231,7 +231,7 @@ class Router:
             if hasattr(self.c.bank, 'panel'):
                 self.c.bank.panel.touch()
             if typing:
-                return {'Enter':10, 'Escape':27, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
+                return {'Enter':10, 'Escape':27, 'Backspace':127, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
             action = self.binding(key)
             self.last_key = f'{key}  {action}' if action else ''
             if self.headless and not self.c.strip_source:

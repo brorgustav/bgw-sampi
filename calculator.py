@@ -14,7 +14,7 @@ KeyUp = namedtuple("KeyUp", "key")
 DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 9)}
 DEFAULTS.update({'9': 'Play slot 9', '0': 'Switch page', '.': 'Loop',
                  '/': 'Key Mode', '*': 'Sync', '-': 'Reverse',
-                 '+': 'Tap tempo', 'Enter': 'Record / finish', 'Escape': 'Escape'})
+                 '+': 'Tap tempo', 'Enter': 'Record / finish', 'Escape': 'Escape', 'Backspace': 'Escape'})
 COMMANDS = {
     'Play selected': 'p', 'Record / finish': 'r', 'Stop selected': 's',
     'Stop all': '\x1b', 'Loop': 'l', 'Sync': 't', 'Tap tempo': 'b',
@@ -30,7 +30,13 @@ ACTIONS = ('Disabled', 'Escape', 'Control strip', *QUICK_STRIP, 'Switch page', '
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}
 KEYS = {str(n): f'KEY_KP{n}' for n in range(10)}
 KEYS.update({'.': 'KEY_KPDOT', '/': 'KEY_KPSLASH', '*': 'KEY_KPASTERISK',
-             '-': 'KEY_KPMINUS', '+': 'KEY_KPPLUS', 'Enter': 'KEY_KPENTER', 'Escape': 'KEY_ESC'})
+             '-': 'KEY_KPMINUS', '+': 'KEY_KPPLUS', 'Enter': 'KEY_KPENTER', 'Escape': 'KEY_ESC',
+             'Backspace': 'KEY_BACKSPACE'})
+
+
+def terminal_button(key):
+    return {chr(13): 'Enter', chr(10): 'Enter', ',': '.',
+            chr(8): 'Backspace', chr(127): 'Backspace'}.get(key, key)
 
 
 def field(key):
@@ -214,6 +220,8 @@ class LocalPad:
                 if self.exclusive and not stable_device(self.path):
                     raise ValueError('Choose a stable keypad ID')
                 self.keys = {getattr(evdev.ecodes, code): key for key, code in KEYS.items()}
+                if hasattr(evdev.ecodes, 'KEY_BACK'):
+                    self.keys[evdev.ecodes.KEY_BACK] = 'Backspace'
                 self.keys.update({getattr(evdev.ecodes, f'KEY_F{n}'): n for n in range(1, 13)})
                 self.device = (open_bluetooth(evdev, self.path) if self.bluetooth
                                else evdev.InputDevice(self.path))

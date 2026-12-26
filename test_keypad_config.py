@@ -25,11 +25,16 @@ class CalculatorMenu(TestCase):
         down = curses.KEY_DOWN
         result = self.run_menu(down,down,down,10,ord('l'),ord('7'),ord('s'))
         self.assertEqual(result, 'save')
-        self.assertEqual(keys.assigned(self.values, 'Back'), ['7','-','Escape'])
+        self.assertEqual(keys.assigned(self.values, 'Back'), ['7','-','Escape','Backspace'])
         self.assertEqual(self.values[nav.field('0')], 'Home')
         self.assertEqual(self.values[calculator.field('7')], 'Page pad 7')
         preferences.validate(self.values)
         self.win.timeout.assert_called_with(-1)
+
+    def test_backspace_learn(self):
+        for code in (8,127,curses.KEY_BACKSPACE):
+            self.win.getch.return_value = code
+            self.assertEqual(keys.capture(self.win,self.values,'Learn'), 'Backspace')
 
     def test_performance_learn(self):
         with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Control strip')):
@@ -57,7 +62,7 @@ class CalculatorMenu(TestCase):
     def test_enter_learn_alias(self):
         down = curses.KEY_DOWN
         self.run_menu(down,down,down,10,10,down,10,10,ord('6'),ord('s'))
-        self.assertCountEqual(keys.assigned(self.values, 'Back'), ['0','6','Escape'])
+        self.assertCountEqual(keys.assigned(self.values, 'Back'), ['0','6','Escape','Backspace'])
         self.assertEqual(self.values[nav.field('-')], 'Right')
 
     def test_device_cleanup(self):

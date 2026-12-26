@@ -193,7 +193,7 @@ def learn_pad(win, values, choose):
     duplicates = Counter(layout.values())
     rows = ['  '.join(k + ('*' if duplicates[layout[k]] > 1 else ' ') for k in row)
             for row in (('/', '*', '-'), ('7','8','9'), ('4','5','6'), ('1','2','3'),
-                        ('0','.', '+'), ('Enter','Escape'))]
+                        ('0','.', '+'), ('Enter','Escape','Backspace'))]
     isolated = values['extra_pads'][selection-1]['isolated'] if selection else values['exclusive_numpad']
     device = dict(keypad_device=paths[selection], exclusive_numpad=isolated)
     key = capture(win, device, 'Test or map a keypad key', device_only=True,

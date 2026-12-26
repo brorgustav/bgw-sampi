@@ -641,6 +641,10 @@ choosing **Enter → Learn a key press**. Press a key, choose its action and
 press **S** to save. This edits the shared layout. For a device-specific
 override use **Devices and pairing**.
 
+The **Backspace** key (often marked ⌫ or Back) defaults to Escape during
+performance and Back in navigation. It deletes a character in text entry.
+Map it separately from Escape or use **L** to learn it.
+
 **Quick Control Strip** keys work while playing pads. In **Calculator → Performance keys**,
 assign four keys to **Quick Control Strip Previous**, **Quick Control Strip Next**, **Quick Control Strip Increase** and
 **Quick Control Strip Decrease**. For example, use divide and multiply to browse, plus and

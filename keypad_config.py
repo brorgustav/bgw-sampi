@@ -62,7 +62,7 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
             typed = terminal_key(raw, True)
             if typed in ('q', 'Q', chr(27)):
                 return None
-            typed = {chr(10): 'Enter', chr(13): 'Enter', ',': '.'}.get(typed, typed)
+            typed = calculator.terminal_button(typed)
             if not device_only and typed in calculator.DEFAULTS:
                 return typed
         raise ValueError('No key received. Check the keypad or use Enter to choose manually.')
