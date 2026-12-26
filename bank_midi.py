@@ -3,6 +3,7 @@ import time
 from dataclasses import dataclass
 import live_controls as live
 import performance_cc
+from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX
 from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN, DEFAULTS
 
 HOLD_SECONDS = 0.6
@@ -148,7 +149,11 @@ class MidiRouting:
                     arrow = next((k for k in STRIP_ARROWS if mapping.get(k) == msg.control), None)
                 if msg.control == mapping.get('panel_menu'):
                     arrow = 'panel_menu'
-                if msg.value < CC_PRESS_MIN:
+                # A centered joystick must release a held arrow. Ignore jitter
+                # between the release and press thresholds.
+                directional = arrow in ARROWS or arrow in STRIP_ARROWS
+                release_max = ARROW_RELEASE_MAX if directional else CC_PRESS_MIN - 1
+                if msg.value <= release_max:
                     self.held_cc.discard(button)
                     self._arrow_release(button)
             if self.midi_editor is not None:
@@ -194,7 +199,8 @@ class MidiRouting:
                         self.strip_moves.append(event)
                     return
                 if arrow:
-                    if msg.value >= CC_PRESS_MIN and button not in self.held_cc:
+                    press_min = ARROW_PRESS_MIN if directional else CC_PRESS_MIN
+                    if msg.value >= press_min and button not in self.held_cc:
                         self.held_cc.add(button)
                         if arrow != 'panel_menu':
                             now = time.monotonic()

@@ -1446,7 +1446,10 @@ automatically allocated number.
 
 ### MIDI settings strip arrows
 
-Set the buttons to momentary. Send 2–127 on press and 0 or 1 on release.
+For strip and menu arrows, use momentary buttons sending 127 on press
+and 0 on release. Values 120–127 press, 0–110 release, and 111–119
+keep the current state to filter jitter. Returning to 64 stops repeats.
+The Menu button (CC68) still uses 2–127 for press and 0–1 for release.
 The same controls work in the TUI and headless panel in both CC button modes.
 
 **Dedicated strip buttons** act on press and repeat while held. CC90 selects

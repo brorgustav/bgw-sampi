@@ -24,12 +24,12 @@ class Navigation(unittest.TestCase):
         self.bank.poll_navigation(self.panel)
 
     def tap(self, cc):
-        self.send(cc,2)
+        self.send(cc, 120)
         self.send(cc,1)
         self.bank.poll_navigation(self.panel)
 
     def test_dedicated_strip_keys(self):
-        self.send(91, 2)
+        self.send(91, 120)
         self.poll(0)
         self.assertEqual(self.bank.strip_index, 1)
         self.poll(.61)
@@ -48,6 +48,27 @@ class Navigation(unittest.TestCase):
         self.assertFalse(self.panel.inside)
         self.assertEqual(self.bank.strip_index, 1)
 
+    def test_arrow_threshold_and_jitter(self):
+        for cc in (91, 99, 100):
+            for value in (2, 64, 110, 119):
+                self.send(cc, value)
+        self.poll(1)
+        self.assertFalse(self.bank.arrow_holds)
+        self.assertEqual(self.bank.strip_index, 0)
+        self.assertEqual(self.bank.levels[0], 100)
+        for value in (120, 119, 111, 127, 110):
+            self.send(91, value)
+        self.poll(2)
+        self.assertEqual(self.bank.strip_index, 1)
+        for value in (120, 119, 121, 64):
+            self.send(99, value)
+        self.poll(3)
+        self.assertEqual(self.bank.strip_index, 2)
+        self.assertFalse(self.panel.open)
+        self.send(68, 2)
+        self.poll(4)
+        self.assertTrue(self.panel.open)
+
     def test_strip_upgrade(self):
         import midi_settings as m
         old = {k:v for k,v in m.DEFAULTS.items() if k not in m.STRIP_ARROWS}
@@ -58,7 +79,7 @@ class Navigation(unittest.TestCase):
         self.assertEqual(custom['key_mode'], 90)
 
     def test_tap_and_hold(self):
-        self.send(99,2)
+        self.send(99, 120)
         self.poll(.599)
         self.assertEqual(self.bank.strip_index,0)
         self.send(99,127)
@@ -76,7 +97,7 @@ class Navigation(unittest.TestCase):
         self.tap(98)
         self.assertFalse(self.panel.inside)
         self.tap(99)
-        self.send(98,2)
+        self.send(98, 120)
         self.poll(1.41)
         self.assertFalse(self.panel.modal)
         self.send(98,0)
@@ -104,7 +125,7 @@ class Navigation(unittest.TestCase):
         self.assertFalse(self.panel.modal)
 
     def test_repeat_accelerates_and_stops(self):
-        self.send(100,2)
+        self.send(100, 120)
         self.poll(0)
         self.assertEqual(self.bank.levels[0],95)
         self.poll(.59)
@@ -121,8 +142,8 @@ class Navigation(unittest.TestCase):
 
     def test_remap_disconnect_and_stop(self):
         self.bank.mapping = dict(self.bank.mapping,right=20)
-        self.send(20,2,'BLE')
-        self.send(101,2)
+        self.send(20, 120,'BLE')
+        self.send(101, 120)
         self.poll(0)
         self.bank.disconnect('BLE')
         self.poll(1)
@@ -138,7 +159,7 @@ class Navigation(unittest.TestCase):
         b = self.bank
         b.strip = ('level', 'pitch', 'mute')
         self.send(69, 127)
-        self.send(99, 2)
+        self.send(99, 120)
         self.send(99, 0)
         self.send(69, 0)
         self.poll(0)

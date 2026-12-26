@@ -5,6 +5,8 @@ import audio_settings as settings
 from live_controls import CONTROLS
 
 CC_PRESS_MIN = 2
+ARROW_PRESS_MIN = 120
+ARROW_RELEASE_MAX = 110
 ARROWS = {"left": (-1, 0), "right": (1, 0), "down": (0, 1), "up": (0, -1)}
 
 STRIP_ARROWS = {'strip_' + k: delta for k, delta in ARROWS.items()}
