@@ -117,6 +117,8 @@ class Devices(unittest.TestCase):
         self.c.open_strip_menu()
         self.c.press('-')
         self.assertEqual(self.c.menu.group_row,1)
+        self.assertEqual(self.c.press('*'), 'settings')
+        self.c.press('-')
         self.c.press('*')
         self.assertIsNotNone(self.c.menu.group)
         self.c.press('/')

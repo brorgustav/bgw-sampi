@@ -11,6 +11,8 @@ from panel_tools import Tools, TOOLS
 
 class Panel(lcd_menu.Menu):
     groups = {
+        'General Settings': grid_keys.GENERAL_SETTINGS,
+        'Sampi Config': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
         'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
         'Recording': ('arm_record', 'record_pad', *lcd_menu.GROUPS['Recording']),
         'Banks': ('browse', 'save_bank', 'previous_bank', 'next_bank'),
@@ -19,7 +21,6 @@ class Panel(lcd_menu.Menu):
         'Audio': lcd_menu.GROUPS['Sound'],
         'MIDI': ('last_note', 'first_note', 'cc_mode'),
         'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input'),
-        'Settings': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
         'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep'),
     }
     titles = dict(lcd_menu.LABELS, connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
@@ -315,6 +316,8 @@ class Panel(lcd_menu.Menu):
             self.notice(exc)
 
     def edit_knob(self, key, raw):
+        if self.inside and self.category == 'General Settings':
+            return grid_keys.set_strip_value(self, raw, key)
         from midi_settings import CC_PRESS_MIN
         import performance_cc
         b = self.b
@@ -413,6 +416,8 @@ class Panel(lcd_menu.Menu):
                     b.trim(i,('trim_start','trim_end')[edge],x)
 
     def adjust(self,k,d):
+        if self.inside and self.category == 'General Settings':
+            return grid_keys.adjust_strip(self, d, key=k)
         if k == 'connections':
             self.connection_index = (getattr(self,'connection_index',0)+d)%4
             return
@@ -439,6 +444,8 @@ class Panel(lcd_menu.Menu):
             super().adjust(k,d)
 
     def value(self,k):
+        if self.inside and self.category == 'General Settings':
+            return grid_keys.strip_parts(self, k)[3]
         b = self.b
         if k in TOOLS:
             return 'Select'
@@ -528,6 +535,8 @@ class Panel(lcd_menu.Menu):
             super().press(pad)
 
     def title(self,key):
+        if self.inside and self.category == 'General Settings':
+            return grid_keys.strip_label(key)
         if key in lcd_menu.live.CONTROLS:
             return lcd_menu.live.CONTROLS[key].label
         return self.titles.get(key,key.replace('_',' ').title())

@@ -14,9 +14,23 @@ class Interface(unittest.TestCase):
         self.c.win = MagicMock()
         self.c.win.getmaxyx.return_value = (16, 60)
 
+    def test_general_menu(self):
+        c = self.c
+        c.open_strip_menu()
+        c.press(curses.KEY_RIGHT)
+        c.menu.draw(c.win, c, None)
+        for key in (curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_RIGHT, curses.KEY_UP):
+            c.press(key)
+        self.assertEqual(self.b.input_gain, 105)
+        c.press(curses.KEY_LEFT)
+        c.press(curses.KEY_LEFT)
+        self.assertIs(c.menu.open, True)
+        self.assertEqual(self.b.strip_index, 0)
+
     def test_return_and_favorite(self):
         c = self.c
         c.press(chr(9))
+        c.menu.group_row = interface.ROOT.index('Pads')
         c.press(chr(10))
         c.press(chr(10))
         self.assertEqual(c.mode, 'trim')
@@ -32,6 +46,7 @@ class Interface(unittest.TestCase):
         for record, expected in ((False, 'pitch'), (True, 'input_gain')):
             self.b.record_button.strip = record
             self.c.press(chr(9))
+            self.c.menu.group_row = interface.ROOT.index('Pads')
             self.c.press(chr(10))
             self.c.menu.row = self.c.menu.entries().index(('Control strip', 'strip'))
             self.c.press(chr(10))
@@ -78,6 +93,7 @@ class Interface(unittest.TestCase):
     def test_keypad_enter_selects_without_recording(self):
         self.c.press('j')
         self.c.press(chr(9))
+        self.c.menu.group_row = interface.ROOT.index('Pads')
         self.c.win.getch.return_value = curses.KEY_ENTER
         self.c.press(ui.terminal_key(self.c.win, True))
         self.c.press(ui.terminal_key(self.c.win, True))

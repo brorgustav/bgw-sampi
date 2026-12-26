@@ -541,8 +541,13 @@ recording and leave Key Mode before starting either next-empty action.
 
 In **Interface → Settings strip**, give each control a priority from 1 to 99.
 Lower numbers come first, ties follow the original order and zero hides a
-control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order. Master
-volume, tempo, monitoring level, choke and loop crossfade are included.
+control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order.
+The playback strip edits the selected sample. Open **Menu → General Settings**
+for master volume, tempo, input gain, monitoring and normalization.
+Use Up/Down to browse, Right to edit, Up/Down to adjust and Left to go back.
+**Menu → Sampi Config** opens the full configuration in the terminal and
+the onboard settings on standalone displays. The recording strip keeps
+its input controls.
 Use headphones before raising monitoring. Fine adjustment uses one frame
 for trim, one millisecond for envelopes and one point for pad level or gain.
 
@@ -577,7 +582,7 @@ Synced replays rejoin the grid after the clip.
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
 Start with slot level, then move right for pitch, fine tuning, pan, playback
 mode, attack, release, velocity, mute, solo, loop, clip start and clip end.
-Trim moves in 10 ms steps. Input gain and automatic normalization affect new recordings across slots. **:** then **Tab** opens the mixer.
+Trim steps scale with clip length. Input gain and automatic normalization affect new recordings across slots. **:** then **Tab** opens the mixer.
 **?** finds actions like Duplicate and Performance view. **H** opens help.
 
 Reassign the ten digit keys in **sampi-config → Interface → Grid

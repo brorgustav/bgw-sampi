@@ -208,6 +208,7 @@ class Controls:
             self.bank.panel.midi_menu(True)
         else:
             self.menu.group = None
+            self.menu.group_row = 0
             self.menu.open, self.menu.parent = True, False
 
     def strip_control(self, action, fine=False):

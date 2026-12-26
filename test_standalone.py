@@ -189,7 +189,7 @@ class Standalone(unittest.TestCase):
     def test_menu_and_editor(self):
         p,b = self.p,self.b
         p.action('Menu')
-        for key in 'BYYB':
+        for key in 'YYBYYB':
             p.navigate(key)
         self.assertEqual(p.editor,0)
         p.fine=True

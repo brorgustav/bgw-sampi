@@ -84,6 +84,9 @@ def progress(bank, slot):
         return next((v[1]/size for v in bank.voices.values() if v[0] == slot), 0)
 
 
+ROOT = ('General Settings', 'Sampi Config', *GROUPS)
+
+
 class Menu:
     def __init__(self):
         self.open = False
@@ -92,6 +95,8 @@ class Menu:
         self.parent = False
         self.group = None
         self.group_row = 0
+        self.general_row = 0
+        self.edit_general = False
         self.pinned = set()
 
     def entries(self):
@@ -99,6 +104,15 @@ class Menu:
         return sorted(items, key=lambda item: item[1] != self.favorite) if self.favorite else items
 
     def draw(self, win, controls, midi):
+        if self.open == 'general':
+            import grid_keys
+            rows = []
+            for key in grid_keys.GENERAL_SETTINGS:
+                _, _, label, value = grid_keys.strip_parts(controls, key)
+                rows.append(f'{label:<15} {value}')
+            screen(win, 'Sampi / General Settings', rows, self.general_row,
+                   'Changes apply immediately.', footer=('Up/Down adjust  Left done' if self.edit_general else 'Up/Down move  Right edit  Left back'))
+            return
         if self.open == 'history':
             bank = controls.bank
             with bank.lock:
@@ -129,7 +143,7 @@ class Menu:
                    'Use sampi-config to add devices and change mappings.', footer='Esc back  Up/Down scroll')
             return
         if self.group is None:
-            rows = [name + ' >' for name in GROUPS]
+            rows = [name + ' >' for name in ROOT]
             screen(win, 'Sampi / Main menu', rows, self.group_row,
                    'Choose a category. Audio stays live.', footer='Enter open  Tab close  Up/Down move')
             return
@@ -161,6 +175,22 @@ class Menu:
 
     def press(self, c, key):
         code = ord(key) if isinstance(key, str) and len(key) == 1 else key
+        if self.open == 'general' and code != 9:
+            import grid_keys
+            keys = grid_keys.GENERAL_SETTINGS
+            if code in CANCEL or code == curses.KEY_LEFT:
+                if self.edit_general:
+                    self.edit_general = False
+                else:
+                    self.open = True
+            elif code in ENTER or code == curses.KEY_RIGHT:
+                self.edit_general = not self.edit_general
+            elif self.edit_general:
+                if code in (curses.KEY_UP, curses.KEY_DOWN):
+                    grid_keys.adjust_strip(c, 1 if code == curses.KEY_UP else -1, key=keys[self.general_row])
+            elif code in NAV:
+                self.general_row = navigate(c.win, code, self.general_row, len(keys))
+            return
         if self.open != 'strip':
             if code == curses.KEY_LEFT:
                 code = 27
@@ -213,9 +243,16 @@ class Menu:
             if code in CANCEL:
                 self.open = self.parent = False
             elif code in NAV:
-                self.group_row = navigate(c.win, code, self.group_row, len(GROUPS))
+                self.group_row = navigate(c.win, code, self.group_row, len(ROOT))
             elif code in ENTER:
-                self.group = tuple(GROUPS)[self.group_row]
+                choice = ROOT[self.group_row]
+                if choice == 'General Settings':
+                    self.edit_general = False
+                    self.open = 'general'
+                    return
+                if choice == 'Sampi Config':
+                    return 'settings'
+                self.group = choice
                 self.row = 0
             return
         if code in CANCEL:

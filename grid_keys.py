@@ -253,8 +253,8 @@ def draw_help(c, line, height, width):
 
 
 STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
-         'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'input_gain', 'normalize',
-         'master', 'tempo', 'monitor', 'choke', 'crossfade')
+         'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade')
+GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize')
 STRIP = STRIP_SETTINGS + ('menu',)
 LABELS = {'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
 
@@ -285,10 +285,10 @@ def move_strip(c, dx, dy):
         adjust_strip(c, -dy)
 
 
-def strip_parts(c):
+def strip_parts(c, key=None):
     import live_controls as live
     b, i = c.bank, c.selected
-    key = strip_key(b)
+    key = key or strip_key(b)
     with b.lock:
         pad = b.pads[i]
         if key == 'menu':
@@ -410,11 +410,11 @@ def set_strip_value(c, raw, key=None):
             c.say(error)
 
 
-def adjust_strip(c, direction, fine=False):
+def adjust_strip(c, direction, fine=False, key=None):
     import live_controls as live
     import samples
     b, i = c.bank, c.selected
-    key = strip_key(b)
+    key = key or strip_key(b)
     if key == 'menu':
         if direction > 0 and not fine:
             c.open_strip_menu()

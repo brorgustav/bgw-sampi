@@ -165,7 +165,7 @@ SECTIONS['Loaded pad colors'] = {
     for slot in range(1, 17)
 }
 SECTIONS['Settings strip'] = {
-    'strip_'+key: number(key.replace('_',' ').title(), index, 0, 99)
+    'strip_'+key: number(key.replace('_',' ').title(), index + (5 if key in ('choke', 'crossfade') else 0), 0, 99)
     for index,key in enumerate(grid_keys.STRIP_SETTINGS, 1)
 }
 SECTIONS['Interface'] = {
@@ -236,6 +236,10 @@ def load():
         raise ValueError('Invalid defaults file')
     check_version(saved)
     upgrade_pad_actions(saved)
+    # Older users could hide every pad setting and keep just global controls.
+    if all(saved.get('strip_'+k) == 0 for k in grid_keys.STRIP_SETTINGS):
+        for k in grid_keys.STRIP_SETTINGS:
+            del saved['strip_'+k]
     for key in OPTIONS.intersection(saved):
         values[key] = saved[key]
         if key.startswith('keypad_') and saved[key] == 'Chromatic':

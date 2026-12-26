@@ -207,12 +207,17 @@ class Navigation(unittest.TestCase):
         self.poll(0)
         self.panel.poll()
 
+    def select_category(self, name):
+        groups = tuple(self.panel.groups)
+        self.knob((groups.index(name)*128 + len(groups)-1)//len(groups))
+        self.assertEqual(self.panel.category, name)
+
     def test_knob_browse_and_edit(self):
         p = self.panel
         self.tap(68)
         self.knob(127)
         self.assertEqual(p.category,'System')
-        self.knob(0)
+        self.select_category('Samples')
         self.tap(99)
         self.knob(127)
         self.assertEqual(p.key,'keys')
@@ -230,7 +235,7 @@ class Navigation(unittest.TestCase):
     def test_knob_steps_and_tools(self):
         p = self.panel
         self.tap(68)
-        self.knob(40)
+        self.select_category('Sequencer')
         self.tap(99)
         self.tap(99)
         self.knob(127)
@@ -242,7 +247,7 @@ class Navigation(unittest.TestCase):
         self.assertEqual(p.tool.index,8)
         self.tap(98)
         self.tap(98)
-        self.knob(105)
+        self.select_category('Sampi Config')
         self.tap(99)
         self.tap(99)
         self.knob(0)
