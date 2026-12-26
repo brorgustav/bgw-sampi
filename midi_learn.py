@@ -50,7 +50,7 @@ def learn(win, choose, key, mapping, port=None, channel=0, delay=-1):
     if event is None:
         return None
     number, received = event
-    proposal = dict(mapping, **{key: number})
+
     label = midi.LABELS[key]
     if key in ('play', 'loop'):
         if number > 112:
@@ -61,12 +61,13 @@ def learn(win, choose, key, mapping, port=None, channel=0, delay=-1):
     else:
         detail = f'Note {number}'
     accept = f'Assign {label}  {mapping[key]} -> {number}'
-    if key in midi.CC_KEYS:
-        other = next((k for k in midi.CC_KEYS if k != key and mapping[k] == number), None)
-        if other:
-            proposal[other] = mapping[key]
-            accept = f'Swap with {midi.LABELS[other]} ({number} -> {mapping[key]})'
+    proposal = midi.menu_assign(win, choose, mapping, key, number)
+    if proposal is None:
+        return None
     midi.validate(proposal)
+    # A two-control swap was already confirmed in menu_assign.
+    if any(proposal[k] != mapping[k] for k in midi.CC_KEYS if k != key):
+        return proposal
     if choose(win, 'MIDI Learn / ' + label, [accept, 'Cancel'],
               message=f'{detail}  Ch {received}  {port}') == 0:
         return proposal

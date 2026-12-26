@@ -307,6 +307,18 @@ def calculator_menu(win, values, original, running, focus):
 def edit(win, section, values, focus=None, original=None, running=False, page=None):
     if page and page.title == 'Calculator':
         return calculator_menu(win, values, original or deepcopy(values), running, focus)
+    import midi_settings
+
+    def change(key, value):
+        if key.startswith('midi_') and key[5:] in midi_settings.CC_KEYS:
+            schema.FIELDS[key].check(value)
+            mapping = {k: values['midi_'+k] for k in midi_settings.DEFAULTS}
+            proposal = midi_settings.menu_assign(win, choose, mapping, key[5:], value)
+            if proposal is not None:
+                values.update({'midi_'+k:v for k,v in proposal.items()})
+        else:
+            schema.set_value(values, key, value)
+
     fields = prefs.SECTIONS[section] if not page else {k:schema.FIELDS[k] for k in page.keys}
     basic = None if page else BASIC.get(section)
     keys = list(basic) if basic and (not focus or focus in basic) else list(fields)
@@ -438,7 +450,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             warning = wizard(win, values, choose)
             continue
         if code in (ord('d'), ord('D')):
-            schema.set_value(values, key, field.default)
+            change(key, field.default)
             continue
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
             continue
@@ -483,7 +495,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                         continue
                 else:
                     new = text
-            schema.set_value(values, key, new)
+            change(key, new)
         except (ValueError, RuntimeError, ImportError, OSError) as exc:
             warning = str(exc)
 

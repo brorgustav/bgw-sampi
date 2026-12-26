@@ -12,7 +12,7 @@ OLD_SWITCHES = ('key_mode', 'solo', 'mute', 'velocity')
 
 BASE = dict(play=48, loop=64, pedal=64, sync=94, root=60)
 CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 60, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 69,
-               **dict(zip(STRIP_ARROWS, range(90, 94))),
+               'strip_left': 90, 'strip_right': 91, 'strip_down': 92, 'strip_up': 93,
                **dict(zip(ARROWS, range(98, 102))), **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
@@ -51,6 +51,25 @@ def upgrade(mapping):
     return validate(mapping)
 
 
+def assign(mapping, key, number, confirm):
+    # Stage both sides together. Notes and CCs have independent namespaces.
+    other = next((k for k in CC_KEYS if k != key and mapping[k] == number), None) if key in CC_KEYS else None
+    proposal = dict(mapping, **{key: number})
+    if other:
+        title = f'Replace {LABELS[other]} {number}?'
+        detail = f'{LABELS[key]} {number}, {LABELS[other]} {mapping[key]}'
+        if not confirm(title, detail):
+            return None
+        proposal[other] = mapping[key]
+    return proposal
+
+
+def menu_assign(win, choose, mapping, key, number):
+    def confirm(title, detail):
+        return choose(win, title, ['Replace and swap', 'Cancel'], message=detail) == 0
+    return assign(mapping, key, number, confirm)
+
+
 def configure(mido):
     print('MIDI inputs:', *mido.get_input_names(), sep='\n  ')
     print('Enter a MIDI number or press Enter to keep the current value.')
@@ -62,7 +81,9 @@ def configure(mido):
     for key,label in LABELS.items():
         value = input(f'{label} [{mapping[key]}]: ').strip()
         if value:
-            mapping[key] = int(value)
+            def confirm(title, detail):
+                return input(f'{title} {detail} [y/N] ').strip().lower() in ('y', 'yes')
+            mapping = assign(mapping, key, int(value), confirm) or mapping
     settings.save('midi.json',json.dumps(validate(mapping)))
     print('Saved MIDI settings.')
 

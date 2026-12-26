@@ -708,6 +708,15 @@ def _configure(win, action, bank, controls, editor=None):
     fields = list(midi_settings.DEFAULTS)
     options = {k:list(range(113 if k in ('play','loop') else 128)) for k in fields}
     values = bank.mapping.copy()
+
+    def assign(key, number):
+        from sampi_config import choose
+        proposal = midi_settings.menu_assign(win, choose, values, key, number)
+        if proposal is None:
+            return False
+        values.update(proposal)
+        return True
+
     row, warning = 0, ''
     while True:
         if editor:
@@ -715,8 +724,8 @@ def _configure(win, action, bank, controls, editor=None):
             if learned:
                 field, number = learned
                 if number in options[field]:
-                    values[field] = number
-                    warning = f'Learned {number}. Enter saves, Esc cancels.'
+                    warning = (f'Learned {number}. Enter saves, Esc cancels.'
+                               if assign(field, number) else 'Mapping unchanged.')
                 else:
                     warning = 'Choose a first note from 0 to 112 for 16 slots.'
         height,width = win.getmaxyx()
@@ -763,7 +772,7 @@ def _configure(win, action, bank, controls, editor=None):
             row = (row+(1 if code==curses.KEY_DOWN else -1)) % len(fields)
         if code in (curses.KEY_LEFT,curses.KEY_RIGHT):
             opts = options[key]
-            values[key] = opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)]
+            assign(key, opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)])
         if code in (10,13,curses.KEY_ENTER):
             try:
                 import json

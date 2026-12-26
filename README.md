@@ -1422,6 +1422,10 @@ It stays visible after recording until you trigger a loaded pad for playback.
 
 ### MIDI strip knob
 
+The strip defaults are CC90 left, CC91 right, CC92 down and CC93 up.
+When a CC is taken, **Replace and swap** moves its current control to the
+CC you just freed. **Cancel** keeps both assignments. Save to persist changes.
+
 Assign an absolute 0–127 knob to **CC69**. Tap CC90 or CC91 to select a
 setting, then turn the knob to set its value. It follows the active pad and
 the recording strip. Pitch and pan centre at 64. Switches use 0–1 for off

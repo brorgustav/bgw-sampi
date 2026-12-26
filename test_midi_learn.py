@@ -57,6 +57,14 @@ class MidiLearn(unittest.TestCase):
         self.menu(ord('d'), 10)
         self.assertEqual(midi_settings.load(), midi_settings.DEFAULTS)
 
+    def test_replace_strip_cc(self):
+        keys = [curses.KEY_DOWN]*2 + [ord('L'), cc(90)]
+        self.menu(*keys, 27, 10)
+        self.assertEqual(self.bank.mapping, midi_settings.DEFAULTS)
+        self.menu(*keys, 10, 10)
+        saved = midi_settings.load()
+        self.assertEqual((saved['pedal'], saved['strip_left']), (90, 64))
+
     def test_pedal_and_loop(self):
         self.menu(curses.KEY_DOWN, ord('L'), note(80), curses.KEY_DOWN,
                   ord('L'), note(50), cc(123), cc(66), 10)

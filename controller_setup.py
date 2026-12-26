@@ -118,7 +118,10 @@ def edit_profile(win, values, choose, name, ids, ports, profiles):
                 if number is None:
                     continue
                 try:
-                    item['mapping'] = midi_settings.validate({**mapping, k:int(number)})
+                    proposal = midi_settings.menu_assign(win, choose, mapping, k, int(number))
+                    if proposal is None:
+                        continue
+                    item['mapping'] = midi_settings.validate(proposal)
                 except ValueError as exc:
                     message = str(exc)
                 break
