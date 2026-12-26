@@ -2,7 +2,7 @@
 import io
 import json
 from dataclasses import asdict, replace
-from samples import Pad
+from samples import Pad, read_pcm
 from sequencer import Sequencer
 from effects import FX, Bus
 import threading
@@ -160,6 +160,18 @@ def load(bank, rate, path):
         return _load(bank, rate, path)
 
 
+def rescale_ranges(pad, rate, source_rate, size):
+    def bounds(start, end):
+        # Zero end follows the clip. Keep short ranges at least one frame long.
+        first = min(size - 1, round(start * rate / source_rate))
+        last = min(size, max(first + 1, round(end * rate / source_rate))) if end else 0
+        return first, last
+    trim = bounds(pad.trim_start, pad.trim_end)
+    loop = bounds(pad.loop_start, pad.loop_end)
+    return replace(pad, trim_start=trim[0], trim_end=trim[1],
+                   loop_start=loop[0], loop_end=loop[1])
+
+
 def _load(bank, rate, path, switching=False):
     with bank.lock:
         version = bank.version
@@ -208,18 +220,24 @@ def _load(bank, rate, path, switching=False):
                 raise ValueError('Invalid sample or effect settings') from exc
         for i in range(16):
             entry = archive.getinfo(name(i))
-            if entry.file_size > audio.shape[1]*2 + 44:
-                raise ValueError(f'{entry.filename} exceeds recording capacity')
-            with wave.open(io.BytesIO(archive.read(entry)), 'rb') as wav:
-                if wav.getframerate() != rate:
-                    raise ValueError(f'Bank requires --rate {wav.getframerate()}')
-                n = wav.getnframes()
+            with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
+                hz, n = wav.getframerate(), wav.getnframes()
                 if (wav.getnchannels(), wav.getsampwidth()) != (1, 2) or entry.file_size != 44+2*n:
                     raise ValueError('Expected mono 16-bit Sampi WAV')
-                audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
-                if pads[i].loop_end > n or pads[i].trim_end > n or pads[i].trim_start >= max(1, n):
+                pad = pads[i]
+                if pad.loop_end > n or pad.trim_end > n or pad.trim_start >= max(1, n):
                     raise ValueError('Playback range outside clip')
-                lengths.append(n)
+                if hz <= 0 or hz > 384000:
+                    raise ValueError('Invalid bank sample rate')
+                size = max(1, round(n * rate / hz)) if n else 0
+                if size > audio.shape[1]:
+                    raise ValueError(f'{entry.filename} exceeds recording capacity')
+                if n and hz != rate:
+                    audio[i, :size] = read_pcm(wav, rate, audio.shape[1])
+                    pads[i] = rescale_ranges(pad, rate, hz, size)
+                elif n:
+                    audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
+                lengths.append(size)
     with bank.lock:
         if version != bank.version or bank.recording:
             raise ValueError('Bank changed during load')

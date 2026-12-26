@@ -56,8 +56,16 @@ class Persistence(unittest.TestCase):
         self.assertEqual(other.lengths[2], 1)
 
     def test_rate(self):
-        with self.assertRaisesRegex(ValueError, '48000'):
-            storage.load(self.bank, 44100, self.path)
+        from samples import Pad
+        self.bank.pads[0] = Pad(trim_start=1, trim_end=3, loop_start=1, loop_end=2, pitch=-5)
+        storage.save(self.bank, 48000, self.path)
+        before = self.path.read_bytes()
+        storage.load(self.bank, 96000, self.path)
+        self.assertEqual(self.bank.lengths[:2], [6, 0])
+        self.assertEqual(self.bank.pads[0], Pad(trim_start=2, trim_end=6, loop_start=2, loop_end=4, pitch=-5))
+        storage.load(self.bank, 8000, self.path)
+        self.assertEqual(self.bank.loop_bounds(0), (0, 1))
+        self.assertEqual(before, self.path.read_bytes())
 
     def test_recording(self):
         self.bank.record(3)

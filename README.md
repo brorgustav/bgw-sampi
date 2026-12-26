@@ -1780,7 +1780,21 @@ Use the **Python audio device list** at the end. Its numbers can differ from ALS
 .venv/bin/python sampler.py --input 2 --output 4 --rate 48000 --block 256
 ```
 
-Both devices need a common sample rate. Try `--rate 44100` if needed. Use `--in-channels 2` for stereo capture (left channel only) or `--out-channels 1` for mono output.
+**Auto sample rate** is on by default for new setups. At startup Sampi probes
+the selected output and active physical microphone at the configured channel
+counts, trying 48 kHz first, then 44.1 kHz and other supported rates. Apps and
+Bluetooth use the virtual capture rate. The startup log shows the engine rate.
+Restart after changing devices to probe again.
+
+Use `sampi --rate auto` to try it once. In **sampi-config → Advanced settings →
+Audio engine**, switch Auto sample rate off to enter a fixed rate, or pass
+`sampi --rate 44100`. Previously saved explicit rates remain manual.
+Banks convert in memory on load, including trim and loop positions. Saving or
+autosaving edits writes the bank at the active engine rate. To see the current
+ALSA hardware rates during playback or recording, run
+`grep -H '^rate:' /proc/asound/card*/pcm*/sub*/hw_params`.
+
+Use `--in-channels 2` for stereo capture (left channel only) or `--out-channels 1` for mono output.
 
 ### Change startup settings
 

@@ -52,6 +52,7 @@ SECTIONS = {
         'alsa_volume': number('Hardware volume %', 80, 0, 100),
         'alsa_remember': Field('Remember last hardware volume', False),
         'alsa_mixer': Field('Mixer name (blank = auto)', ''),
+        'auto_rate': Field('Auto sample rate', True),
         'rate': number('Sample rate Hz', 48000, 8000, 192000),
         'block': number('Buffer frames', 256, 16, 8192),
         'in_channels': Field('Input channels', 1, (1, 2)),
@@ -241,6 +242,8 @@ def load():
     if all(saved.get('strip_'+k) == 0 for k in grid_keys.STRIP_SETTINGS):
         for k in grid_keys.STRIP_SETTINGS:
             del saved['strip_'+k]
+    if 'rate' in saved and 'auto_rate' not in saved:
+        values['auto_rate'] = False  # Respect legacy manual rates.
     for key in OPTIONS.intersection(saved):
         values[key] = saved[key]
         if key.startswith('keypad_') and saved[key] == 'Chromatic':
@@ -350,6 +353,8 @@ def save(values, original):
     if options_changed:
         saved = {k:v for k,v in existing.items() if k not in OPTIONS}
         saved.update({k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default})
+        if 'rate' in saved:
+            saved['auto_rate'] = values['auto_rate']
         saved['schema_version'] = SCHEMA_VERSION
         if 'project' in saved:
             saved['project'] = str(Path(saved['project']).expanduser().absolute())
@@ -377,6 +382,9 @@ def apply(args):
     if args.demo or args.latency or args.optimize:
         for k in ('play_only', 'autosave', 'gpio'):
             v[k] = FIELDS[k].default
+    args.auto_rate = v['auto_rate'] if args.rate is None else args.rate == 'auto'
+    if args.rate == 'auto':
+        args.rate = None
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
               'button_matrix', 'joystick', 'cc_mode', 'normalize', 'gate_ms', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:

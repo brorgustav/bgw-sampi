@@ -11,7 +11,7 @@ import hardware
 import preferences
 from sampler_menu import screen, prompt, CANCEL
 
-AUDIO = ('audio','input','output','rate','block','in_channels','out_channels',
+AUDIO = ('audio','input','output','auto_rate','rate','block','in_channels','out_channels',
          'virtual_input','mixed_input','bluetooth_audio','performance','play_only')
 LAST = 'tested-audio.json'
 
@@ -125,10 +125,10 @@ def probe(win, values, choose, sd):
     if speaker is None:
         return ''
     speaker = audio_settings.output_device(sd, speaker)
-    fmt = formats(sd, mic, speaker, values['rate'])
-    if fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
+    fmt = formats(sd, mic, speaker, 48000 if values['auto_rate'] else values['rate'])
+    if not values['auto_rate'] and fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
             ['Keep existing rate and cancel', f"Use {fmt['rate']} Hz"],
-            message='Existing banks require the same sample rate.') != 1:
+            message='Banks will convert in memory when opened.') != 1:
         return ''
     block = 512 if 'Zero' in hardware.model() else 256
     if not test_streams(win, sd, mic, speaker, fmt, block):
@@ -157,6 +157,7 @@ def guided(win, values, choose):
                 if isinstance(data, dict):
                     data.setdefault('bluetooth_audio', False)
                     data.setdefault('mixed_input', False)
+                    data.setdefault('auto_rate', False)
                 if not isinstance(data, dict) or set(data) != set(AUDIO):
                     return 'No previous audio test. Run the wizard first.'
                 preferences.validate({**values, **data})

@@ -147,3 +147,36 @@ if __name__ == '__main__':
                 parser.error('Choose a volume from 0 to 100')
             save('volume', args.level)
         print(f'Sampi volume: {volume()}%')
+
+
+def detect_rate(sd, args, resolvers):
+    """Probe only active physical endpoints, before allocating the bank."""
+    checks = {}
+    rates = [48000, 44100, args.rate, 32000, 96000, 88200, 22050, 16000, 8000, 192000]
+    for side, channels in [('output', args.out_channels), ('input', args.in_channels)]:
+        if side == 'input' and (args.demo or args.play_only or
+                               (args.virtual_input and not args.mixed_input)):
+            continue
+        try:
+            device = resolvers[side]() if side in resolvers else getattr(args, side)
+        except (OSError, sd.PortAudioError):
+            continue  # Let the normal reconnect handler wait for missing hardware.
+        check = getattr(sd, f'check_{side}_settings', None)
+        if check is None:
+            continue
+        checks[side] = (check, device, channels)
+        try:
+            hz = int(sd.query_devices(device, side)['default_samplerate'])
+            if 8000 <= hz <= 192000:
+                rates.append(hz)
+        except (AttributeError, KeyError, TypeError, ValueError, OSError, sd.PortAudioError):
+            pass
+    for hz in dict.fromkeys(rates):
+        try:
+            for check, device, channels in checks.values():
+                check(device=device, channels=channels, dtype='int16', samplerate=hz)
+        except (ValueError, OSError, sd.PortAudioError):
+            continue
+        return hz
+    raise ValueError('No common 16-bit sample rate for the selected devices and channels. '
+                     'Try sampi-config --setup or choose a manual rate with --rate.')

@@ -34,6 +34,35 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_manual_rate_and_auto_override(self):
+        audio_settings.save('defaults.json', '{"rate": 44100}')
+        self.assertFalse(preferences.load()['auto_rate'])
+        self.assertEqual(self.launch('--no-midi')[1], 44100)
+        self.assertEqual(self.launch('--no-midi', '--rate', 'auto')[1], 48000)
+        self.save(auto_rate=True)
+        self.assertTrue(preferences.load()['auto_rate'])
+        self.assertEqual(self.launch('--no-midi', '--rate', '32000')[1], 32000)
+
+    def test_detect_common_rate(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(rate=48000, in_channels=1, out_channels=2,
+                               demo=False, play_only=False, virtual_input=False,
+                               mixed_input=False, input=1, output=2)
+        sd = MagicMock(PortAudioError=RuntimeError)
+        def mic(**opts):
+            if opts['samplerate'] != 44100:
+                raise RuntimeError('unsupported')
+        sd.check_input_settings.side_effect = mic
+        detect = audio_settings.detect_rate
+        self.assertEqual(detect(sd, args, {'input': lambda: 5}), 44100)
+        sd.check_input_settings.assert_called_with(device=5, channels=1, dtype='int16', samplerate=44100)
+        args.virtual_input = True
+        self.assertEqual(detect(sd, args, {}), 48000)
+        args.mixed_input = True
+        sd.check_output_settings.side_effect = ValueError('unsupported')
+        with self.assertRaisesRegex(ValueError, 'No common'):
+            detect(sd, args, {})
+
     def test_old_pad_actions(self):
         values = {'grid_1': 'Select pad 4', 'keypad_1': 'Select slot 8',
                   'extra_pads': [{'keys': {'1': 'Select slot 12'}}]}
@@ -152,7 +181,7 @@ class Config(unittest.TestCase):
 
     def test_launch_and_cli(self):
         project = str(self.root / 'saved.zip')
-        self.save(gain=140, seconds=2, rate=44100, sync=True, normalize=True,
+        self.save(gain=140, seconds=2, rate=44100, auto_rate=False, sync=True, normalize=True,
                   project=project, route='usb', usb_filter='Keys', chromatic=3)
         bank, rate, _, _, path, _, inputs = self.launch()
         self.assertEqual(rate, 44100)

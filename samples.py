@@ -90,29 +90,33 @@ def copy_slot(bank, i):
 
 def read_wav(path, rate, capacity):
     with wave.open(str(path), 'rb') as f:
-        n, hz, width, channels = f.getnframes(), f.getframerate(), f.getsampwidth(), f.getnchannels()
-        if channels not in (1, 2) or width not in (1, 2, 3, 4) or not 1 <= hz <= 384000:
-            raise ValueError('Use mono or stereo integer PCM WAV')
-        size = round(n * rate / hz)
-        if not n or size < 1 or size > capacity or n > capacity * 8:
-            raise ValueError('Empty or too long for this bank')
-        # Decode only the input window needed for each output chunk. Use
-        # absolute frame coordinates and one look-ahead frame at the join.
-        result = np.empty(size, dtype=np.int16)
-        for start in range(0, size, 4096):
-            end = min(start + 4096, size)
-            first = start * hz // rate
-            stop = min(n, (end - 1) * hz // rate + 2)
-            f.setpos(first)
-            raw = f.readframes(stop - first)
-            if len(raw) != (stop - first) * width * channels:
-                raise ValueError('Truncated WAV')
-            data = _decode_pcm(raw, width, channels)
-            if hz != rate:
-                points = np.arange(start, end) * (hz / rate) - first
-                data = np.interp(points, np.arange(len(data)), data)
-            result[start:end] = np.clip(np.rint(data[:end-start]), -32768, 32767)
-        return result
+        return read_pcm(f, rate, capacity)
+
+
+def read_pcm(f, rate, capacity):
+    n, hz, width, channels = f.getnframes(), f.getframerate(), f.getsampwidth(), f.getnchannels()
+    if channels not in (1, 2) or width not in (1, 2, 3, 4) or not 1 <= hz <= 384000:
+        raise ValueError('Use mono or stereo integer PCM WAV')
+    size = max(1, round(n * rate / hz))
+    if not n or size > capacity or n > capacity * 24:
+        raise ValueError('Empty or too long for this bank')
+    # Decode only the input window needed for each output chunk. Use
+    # absolute frame coordinates and one look-ahead frame at the join.
+    result = np.empty(size, dtype=np.int16)
+    for start in range(0, size, 4096):
+        end = min(start + 4096, size)
+        first = start * hz // rate
+        stop = min(n, (end - 1) * hz // rate + 2)
+        f.setpos(first)
+        raw = f.readframes(stop - first)
+        if len(raw) != (stop - first) * width * channels:
+            raise ValueError('Truncated WAV')
+        data = _decode_pcm(raw, width, channels)
+        if hz != rate:
+            points = np.arange(start, end) * (hz / rate) - first
+            data = np.interp(points, np.arange(len(data)), data)
+        result[start:end] = np.clip(np.rint(data[:end-start]), -32768, 32767)
+    return result
 
 
 def _decode_pcm(raw, width, channels):

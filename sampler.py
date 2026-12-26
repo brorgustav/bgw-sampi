@@ -94,7 +94,8 @@ def main(boot_marker=None):
     parser.add_argument('--virtual-input', action=argparse.BooleanOptionalAction,
                         help='record the Sampi-Input PipeWire/PulseAudio app output instead of the mic')
     parser.add_argument('--output', type=device)
-    parser.add_argument('--rate', type=int, default=None)
+    parser.add_argument('--rate', type=lambda v: 'auto' if v.lower() == 'auto' else int(v),
+                        help='auto or a fixed sample rate in Hz')
     import audio_settings as settings
     import hardware
     import midi_settings
@@ -288,6 +289,13 @@ def main(boot_marker=None):
             parser.error('Pirate DAC reserves GPIO 18-21 and 25.')
     if 'output' not in resolvers:
         args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
+    if args.auto_rate:
+        from audio_settings import detect_rate
+        try:
+            args.rate = detect_rate(sd, args, resolvers)
+        except ValueError as exc:
+            parser.error(str(exc))
+    print(f"Engine sample rate {args.rate} Hz ({'auto' if args.auto_rate else 'manual'})")
     if args.optimize:
         return hardware.optimize(sd,args)
     if args.latency:
@@ -324,7 +332,7 @@ def main(boot_marker=None):
             sampler.readonly = True
         # Display effective CLI values without writing them back on unrelated saves.
         sampler.launch_settings = {k:getattr(args, k) for k in (
-            'rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
+            'auto_rate','rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
             'pirate_audio','pirate_buttons','oled','oled_address',
             'button_matrix','joystick','joystick_threshold','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
         sampler.launch_settings['performance'] = args.effective_profile

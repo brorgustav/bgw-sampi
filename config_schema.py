@@ -102,7 +102,7 @@ MENU = {
     'System': (tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
                tool('Review changes')),
     'Advanced settings': (
-        Page('Audio engine', ('rate','in_channels','audio_report')),
+        Page('Audio engine', ('auto_rate','rate','in_channels','audio_report')),
         Page('Display timing', ('tui_fps','lcd_fps','oled_fps','rgb_fps','lcd_hold_ms')),
         Page('Display wiring', ('screen_rotate','oled_rotate','oled_address','rgb_rotation','rgb_zigzag')),
         Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
@@ -139,6 +139,8 @@ def set_value(values, key, value):
 
 
 def visible(key, v):
+    if key == 'rate':
+        return not v['auto_rate']
     if key in ('terminal_columns', 'terminal_rows'):
         return v['terminal_size'] == 'custom'
     if key in ('input','in_channels'):
