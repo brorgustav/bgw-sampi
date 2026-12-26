@@ -85,6 +85,22 @@ class Installer(unittest.TestCase):
         self.assertIn('swig', self.commands()[1])
         self.assertFalse(any('enable-startup.sh' in cmd or 'unittest' in cmd for cmd in self.commands()))
 
+    @patch.dict('os.environ', SAMPI_UPDATE='development')
+    def test_dev_update_skips_refresh_and_installed_packages(self):
+        with patch('pi_setup.subprocess.run') as query:
+            query.return_value.returncode = 0
+            query.return_value.stdout = 'git installed\npython3-venv installed\n'
+            with patch('pi_setup.packages', return_value=['git', 'python3-venv']):
+                self.launch()
+                self.assertFalse(any('apt-get' in cmd for cmd in self.commands()))
+                self.assertIn(('sh', 'install-commands.sh'), self.commands())
+                self.run.reset_mock()
+                query.return_value.returncode = 1
+                query.return_value.stdout = 'git installed\n'
+                self.launch()
+                self.assertEqual([cmd for cmd in self.commands() if 'apt-get' in cmd],
+                                 [('sudo','apt-get','install','-y','python3-venv')])
+
     def test_small_install_and_full_tests(self):
         self.launch('--drivers','selected','--tests','full','--audio','hdmi','--midi','usb')
         packages = self.commands()[1]

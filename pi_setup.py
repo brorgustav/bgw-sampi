@@ -299,12 +299,23 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
     validate(p)
     if receiver:
         run('python3', 'bluetooth_audio.py', 'preflight')
-    run('sudo', 'apt-get', 'update')
+    required = packages(p)
+    if os.getenv('SAMPI_UPDATE') == 'development' and not receiver:
+        print('Development update: skipping apt-get update.')
+        result = subprocess.run(
+            ['dpkg-query', '-W', '-f=${Package} ${db:Status-Status}\n', *required],
+            capture_output=True, text=True)
+        if result.returncode not in (0, 1):
+            raise ValueError(result.stderr.strip() or 'Cannot check installed packages')
+        installed = set(result.stdout.splitlines())
+        required = [name for name in required if name + ' installed' not in installed]
+    else:
+        run('sudo', 'apt-get', 'update')
     if receiver:
         run('sudo', 'apt-get', 'install', '--no-remove', '--no-install-recommends', '-y',
-            *packages(p), 'pipewire', 'pipewire-pulse', 'wireplumber')
-    else:
-        run('sudo', 'apt-get', 'install', '-y', *packages(p))
+            *required, 'pipewire', 'pipewire-pulse', 'wireplumber')
+    elif required:
+        run('sudo', 'apt-get', 'install', '-y', *required)
     run('sh', 'prepare-venv.sh')
     pip = ['sounddevice', 'mido']
     if p['pirate_audio']:
@@ -318,6 +329,7 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
         run(PYTHON, '-m', 'pip', 'install', '--no-deps', 'bluezero')
     with tempfile.TemporaryDirectory() as home:
         env = dict(os.environ, HOME=home)
+        env.pop("SAMPI_UPDATE", None)
         run(PYTHON, '-c', 'import sounddevice, mido, rtmidi, numpy, sampler, bank, terminal_ui, sampi_config', env=env)
         if p['tests'] == 'full':
             run(PYTHON, '-m', 'unittest', '-v', env=env)

@@ -1586,6 +1586,11 @@ edits, switching branches, installing or rebooting. This also applies to
 | `sampi-update dev --force` | Back up uncommitted changes and update development |
 | `sampi-update stable` | Return to the latest main branch |
 
+Development updates skip `apt-get update` and only run APT to install missing
+dependencies using cached package lists. If the cache is stale, run
+`sudo apt-get update` and retry `sampi-update dev`. Stable updates and
+manual installs still refresh package lists.
+
 Use `--check` with either branch to fetch and preview changes without
 switching branches, running setup or restarting the service. The full
 branch names `development` and `main` also work. Stable follows the latest
