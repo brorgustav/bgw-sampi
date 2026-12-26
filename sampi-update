@@ -69,8 +69,12 @@ update_sampi() {
         echo "$previous_commit" > "$pending"
         sync
         git switch --no-overwrite-ignore -C "$previous_branch" "$previous_commit"
-        SAMPI_UPDATE=1 bash setup-pi.sh
-        if systemctl --user is-active --quiet sampi.service; then
+        if ! SAMPI_UPDATE=1 bash setup-pi.sh; then
+            echo 'Previous source restored, setup still failed. Correct the installer error and rerun sampi-update.' >&2
+            return 1
+        fi
+        if [[ ${setup_recovery:-false} != true ]] &&
+           { [[ ${restart_previous:-false} == true ]] || systemctl --user is-active --quiet sampi.service; }; then
             systemctl --user restart sampi.service
         fi
         rm -f -- "$pending" "$journal"
@@ -172,13 +176,38 @@ update_sampi() {
     git diff --exit-code HEAD --
     sync
     if ! SAMPI_UPDATE=1 bash setup-pi.sh; then
-        echo 'Setup failed. Fix the error and rerun sampi-update. No service restarted.' >&2
+        echo 'Setup failed. No service restarted.' >&2
+        if [[ $old != "$new" && -s $journal && $(git rev-parse HEAD) == "$new" &&
+              $(git branch --show-current) == "$target" && -z $(git status --porcelain) ]]; then
+            echo 'Restoring the previous checkout and setup.' >&2
+            local setup_recovery=true
+            update_sampi --rollback
+        fi
         return 1
     fi
     if $active; then
-        systemctl --user restart sampi.service
-        sleep 3
-        systemctl --user is-active sampi.service
+        local healthy=false start_pid
+        if systemctl --user restart sampi.service; then
+            start_pid=$(systemctl --user show -p MainPID --value sampi.service || true)
+            sleep 8
+            if systemctl --user is-active --quiet sampi.service &&
+               [[ $start_pid =~ ^[1-9][0-9]*$ && $start_pid == "$(systemctl --user show -p MainPID --value sampi.service || true)" ]]; then
+                healthy=true
+            fi
+        fi
+        if ! $healthy; then
+            echo 'Updated service failed its startup check.' >&2
+            if [[ -s $journal && $(git rev-parse HEAD) == "$new" &&
+                  $(git branch --show-current) == "$target" && -z $(git status --porcelain) &&
+                  ( $current != "$target" || $old != "$new" ) ]]; then
+                echo 'Restoring previous build and restarting the service.' >&2
+                local restart_previous=true
+                update_sampi --rollback
+            else
+                echo 'No clean rollback target. Inspect git status and sampi-update --rollback --check.' >&2
+            fi
+            return 1
+        fi
     fi
     rm -f -- "$pending"
     sync

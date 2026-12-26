@@ -37,6 +37,19 @@ ssh yourname@sampi.local
 
 **Run the remaining installation commands on the Pi as your regular user.**
 
+### One-command development install
+
+On a fresh Pi with wget, run this as your regular user after the development
+branch has been published. The script downloads the repository and opens
+the installer. Existing checkouts are protected.
+
+```bash
+bash <(wget -qO- https://raw.githubusercontent.com/brorgustav/bgw-sampi/development/install-sampi.sh)
+```
+
+For an interactive wizard use a terminal for input. If you prefer to inspect
+the script first, download it to a file and run it with Bash.
+
 ### 2. Download Sampi
 
 For a fresh install, clone the repository so you can update it with Git.
@@ -1957,6 +1970,10 @@ bash setup-pi.sh --preset pirate-audio --plan
 bash setup-pi.sh --preset pirate-audio --wizard
 ```
 
+Use `--preset auto` to recognize a Pirate Audio Speaker or CrowPi2 from
+device-tree product information. Unidentified boards keep the existing setup.
+Some HATs lack identification data and need a manual preset.
+
 Choose **pirate-audio** for the Speaker HAT DAC and display, **crowpi2** for
 the LCD, RGB matrix, buttons and joystick, or **generic** for automatic audio
 without those peripherals. Presets reset the display, matrix and joystick
@@ -1973,15 +1990,18 @@ new Sampi images opens this wizard.
 With automatic audio, Sampi remembers working device names on exit and
 tolerates ALSA card renumbering. Explicit selections take priority. Bank mode
 can start without a microphone or speakers. The watchdog retries missing
-devices that PortAudio can see. If the driver keeps a stale list, save and
-restart Sampi. Use `sampi-config --setup` to select a device when several
+devices. On Linux, changes to ALSA devices trigger a PortAudio rescan when
+a stream is missing. This briefly reopens streams and waits for recording
+and working playback to stop. If a driver remains stuck, save and restart Sampi. Use `sampi-config --setup` to select a device when several
 match. Driver format errors and explicit CLI device errors still need attention.
 
 On clean exit Sampi remembers the last bank, selected pad, control strip item
 and main display page. Save edits separately. The Pads and Mixer screens show
 M for open MIDI ports and BT for routed Bluetooth input. In the standalone
 menu, **Samples → USB samples** scans mounted USB drives and their SAMPI
-folders. Select a WAV to preview or confirm loading it into the current pad.
+folders. Opening the USB browser also asks UDisks to mount unmounted FAT,
+exFAT and NTFS USB media read-only without prompting for permissions.
+If access is denied, mount the drive manually. Select a WAV to preview or confirm loading it into the current pad.
 
 In Pirate mappings, assign **Shutdown** to a two-button combination. Press
 the combination, then confirm with B or cancel with A. Finish recording and
@@ -2009,6 +2029,24 @@ trusted single-user Pi. Local users can access the page. Stop the server and
 tunnel with Ctrl+C when finished.
 
 ### Reconnection and recovery
+
+**System → Connections** on the standalone display shows audio, MIDI,
+Bluetooth audio and keypad status. Use the adjustment keys to cycle.
+Sampi probes keypad descriptors and reconnects stale MIDI ports. MIDI devices
+that send Active Sensing can be reopened after three seconds of silence.
+Controllers without heartbeat messages can sit idle indefinitely.
+
+Console autostart also uses safe mode after two consecutive failed starts
+within two minutes. It clears the failure count on the first successful draw.
+Safe mode ignores the normal bank and hardware defaults for that launch.
+
+When a new revision fails setup, the updater attempts to restore the prior
+checkout and rerun its setup. An already running headless service must stay
+active with the same process ID through an eight-second startup check.
+A failed check also triggers rollback. Local changes block automatic rollback.
+Review the error before retrying. System package and firmware changes are
+outside the source rollback.
+
 
 In **sampi-config → Bluetooth → Devices**, select a trusted audio source and
 choose **Auto-connect audio**. Sampi tries the saved device while Bluetooth

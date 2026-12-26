@@ -45,6 +45,28 @@ class Recovery(unittest.TestCase):
             self.audio.start('output', factory)
         self.assertEqual(factory.call_count, 1)
 
+    def test_refresh_cached_audio_only_when_idle(self):
+        a = self.audio
+        sd = a.sd
+        sd._initialized = 1
+        sd._initialize, sd._terminate = MagicMock(), MagicMock()
+        out = stream()
+        a.start('output',lambda:out)
+        a.identities['output'] = ('USB', 0)
+        a.specs['input'] = (MagicMock(),{})
+        a.devices = 'old'
+        with patch('audio_recovery.topology',return_value='new'):
+            a.pending['input'] = MagicMock()
+            a.refresh_devices(3)
+            sd._terminate.assert_not_called()
+            a.pending.clear()
+            a.refresh_devices(5)
+            out.close.assert_called_once()
+            sd._terminate.assert_called_once()
+            sd._initialize.assert_called_once()
+            a.refresh_devices(7)
+            sd._initialize.assert_called_once()
+
     def test_reconnect_only_failed_side(self):
         first, mic, replacement = stream(), stream(), stream()
         first.active = False

@@ -20,9 +20,9 @@ class Panel(lcd_menu.Menu):
         'MIDI': ('last_note', 'first_note', 'cc_mode'),
         'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input'),
         'Settings': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
-        'System': ('audio_status', 'version', 'stop_all', 'sleep'),
+        'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep'),
     }
-    titles = dict(lcd_menu.LABELS, **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
+    titles = dict(lcd_menu.LABELS, connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   arm_record='Arm / finish', save_bank='Save bank', save_defaults='Save rec prefs',
                   page_lock='Page lock', screen_light='Brightness', auto_screen='Follow activity',
                   bt_input='Use BT input', pair_phone='Pair phone', bt_status='BT route')
@@ -288,7 +288,7 @@ class Panel(lcd_menu.Menu):
     def menu_knob(self, raw):
         """Follow the visible panel. Never synthesize a confirm press."""
         self.touch()
-        if self.pairing or self.confirm or self.monitor.reconnecting:
+        if self.pairing or self.confirm:
             return
         self.until = 0
         try:
@@ -405,6 +405,9 @@ class Panel(lcd_menu.Menu):
                     b.trim(i,('trim_start','trim_end')[edge],x)
 
     def adjust(self,k,d):
+        if k == 'connections':
+            self.connection_index = (getattr(self,'connection_index',0)+d)%4
+            return
         b = self.b
         if k == 'page':
             self.turn(d)
@@ -450,6 +453,9 @@ class Panel(lcd_menu.Menu):
         if k == 'version':
             from version import VERSION
             return str(VERSION)
+        if k == 'connections':
+            from plug_detect import connections
+            return connections(b,self.monitor)[getattr(self,'connection_index',0)]
         if k == 'audio_status':
             return 'Warnings '+str(sum(self.monitor))
         if k in ('save_bank','save_defaults'):
@@ -578,7 +584,7 @@ class Panel(lcd_menu.Menu):
                 self.display = (self.category, 'A Back  B Open')
         else:
             self.detail = ()
-        if self.monitor.reconnecting:
+        if self.monitor.reconnecting and not self.modal and 'output' in self.monitor.reconnecting:
             self.detail = ('Audio offline',(str(self.monitor.reconnecting),),0,'Retrying')
             self.display = ('Audio offline','Retrying')
 

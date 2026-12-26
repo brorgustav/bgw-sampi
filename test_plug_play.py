@@ -50,6 +50,47 @@ class PlugPlay(unittest.TestCase):
             sampler.main()
         self.assertEqual(audio_settings.read('working-output',''), 'USB DAC')
 
+    def test_tui_fallback(self):
+        import sys
+        with patch.dict('os.environ', SAMPI_TTY_BOOT='1', XDG_RUNTIME_DIR=str(self.root)), patch.object(
+                sys,'argv',['sampler.py','--tui']), patch.object(audio_settings,'safe_mode',False):
+            for _ in range(3):
+                marker = boot_guard.launch()
+            self.assertIn('--no-defaults',sys.argv)
+            self.assertIn('--tui',sys.argv)
+            self.assertTrue(audio_settings.safe_mode)
+            boot_guard.ready(marker)
+            self.assertFalse(marker.exists())
+
+    def test_board_identity(self):
+        from plug_detect import preset
+        f = self.root/'proc/device-tree/hat/product'
+        f.parent.mkdir(parents=True)
+        for label, expected in [('Pirate Audio Speaker','pirate-audio'),('CrowPi2','crowpi2'),
+                                ('Pirate Audio Headphones',None)]:
+            f.write_text(label)
+            self.assertEqual(preset(self.root),expected)
+
+    def test_mount_is_read_only(self):
+        import json
+        import usb_bank
+        disk = dict(name='sdb',type='disk',tran='usb',fstype='exfat',mountpoints=[None])
+        def result(points):
+            return SimpleNamespace(stdout=json.dumps(dict(blockdevices=[dict(disk,mountpoints=points)])))
+        with patch('usb_bank.shutil.which',return_value='/bin/udisksctl'), patch(
+                'usb_bank.subprocess.run',side_effect=[result([]),None,result(['/media/kit'])]) as run:
+            self.assertEqual(usb_bank.volumes(), [Path('/media/kit')])
+            self.assertIn('ro,nosuid,nodev,noexec',run.call_args_list[1].args[0])
+
+    def test_media_filter(self):
+        from usb_bank import mount_candidates
+        part = dict(name='sda1',fstype='vfat',mountpoints=[None])
+        disk = dict(type='disk',tran='usb',children=[part])
+        self.assertEqual(mount_candidates(disk),['sda1'])
+        self.assertFalse(mount_candidates(dict(disk,tran='sata')))
+        disk['children'].append(dict(mountpoints=['/']))
+        self.assertFalse(mount_candidates(disk))
+
     def test_card_renumber(self):
         audio_settings.save('working-output','USB (hw:3,0)')
         sd = MagicMock()

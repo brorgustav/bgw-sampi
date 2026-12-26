@@ -21,6 +21,7 @@ class Update(unittest.TestCase):
         service = self.root / 'systemctl'
         service.write_text("""#!/bin/sh
 echo "$*" >> "$HOME/service"
+if [ "$2" = show ]; then echo 123; fi
 test -e "$HOME/active"
 """)
         service.chmod(0o755)
@@ -209,6 +210,26 @@ test -e "$HOME/active"
         self.update(reply='y\n')
         self.assertEqual(log.read_text().count('restart'), 1)
         self.assertEqual(self.git('rev-parse', '--abbrev-ref', '@{u}'), 'origin/development')
+
+    def test_bad_installer_restores_source(self):
+        old = self.git('rev-parse','HEAD')
+        (self.origin/'setup-pi.sh').write_text('exit 1\n')
+        self.commit('broken installer')
+        self.update(success=False)
+        self.assertEqual(self.git('rev-parse','HEAD'),old)
+        self.assertEqual((self.root/'installed').read_text().strip(),'main')
+
+    def test_failed_service_restores_previous_revision(self):
+        old = self.git('rev-parse','HEAD')
+        self.commit('broken')
+        (self.root/'systemctl').write_text('''#!/bin/sh
+echo "$*" >> "$HOME/service"
+if [ "$2" = restart ] && grep -q broken version; then exit 1; fi
+exit 0
+''')
+        self.update(success=False)
+        self.assertEqual(self.git('rev-parse','HEAD'),old)
+        self.assertEqual((self.root/'service').read_text().count('restart'),2)
 
     def test_updater_can_replace_itself(self):
         self.git('switch', 'development', origin=True)

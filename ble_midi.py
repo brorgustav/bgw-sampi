@@ -20,6 +20,7 @@ class Inputs:
                 raise ValueError('Invalid Bluetooth address')
         self.ports = {}
         self.activity = {}
+        self.heartbeat = {}
         self.connections = {}
         self.status = 'Waiting for MIDI'
         self.last_note = None
@@ -47,6 +48,7 @@ class Inputs:
     def close(self, source):
         self.connections.pop(source, None)
         self.activity.pop(source, None)
+        self.heartbeat.pop(source, None)
         port = self.ports.pop(source)
         try:
             port.close()
@@ -90,7 +92,9 @@ class Inputs:
         for source in list(self.ports):
             port = self.ports[source]
             try:
-                stale = port.closed or port.name != desired.get(source)
+                beat = self.heartbeat.get(source)
+                # Only watchdog a controller that explicitly sends Active Sensing.
+                stale = (beat is not None and time.monotonic()-beat > 3) or port.closed or port.name != desired.get(source)
             except (OSError, RuntimeError, ValueError):
                 stale = True
             if stale:
@@ -104,6 +108,8 @@ class Inputs:
 
                     def receive(msg, src=source, current=token):
                         if self.connections.get(src) is current:
+                            if msg.type == 'active_sensing' or src in self.heartbeat:
+                                self.heartbeat[src] = time.monotonic()
                             self.receive(msg, src)
 
                     try:

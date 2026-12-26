@@ -200,7 +200,11 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(0, 0, status, curses.A_BOLD)
     loaded = sum(bool(size) for _, size in pads)
     x = interface.monitor_button(line, controls, top)
-    line(1, x, f'{title}  |  {loaded}/16 pads  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
+    from plug_detect import connections
+    audio, midi_status, bt, pad = connections(b, glitches)
+    if getattr(b,'midi_host',None) is None:
+        midi_status = 'MIDI '+str(midi or 'off')
+    line(1, x, f'{title}  |  {loaded}/16 pads  |  {"[REC] " if pedal else ""}{midi_status} | {bt} | {pad}')
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
     if max(peak,b.out_peak) >= 32767:

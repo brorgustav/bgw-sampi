@@ -844,6 +844,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     elif router:
                         router.mirror(None)
                     draw(display, controls, rate, glitches, midi, pending is not None)
+                    if getattr(bank,'boot_marker',None):
+                        import boot_guard
+                        boot_guard.ready(bank.boot_marker)
+                        bank.boot_marker = None
                     next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
                 event = local.poll() if local and controls.calculator else None
                 if local and controls.calculator:
@@ -934,7 +938,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         else:
                             return
                     elif action == 'save' and not pending:
-                        pending = worker.submit(storage.save, bank, rate, bank.project)
+                        if bank.project:
+                            pending = worker.submit(storage.save, bank, rate, bank.project)
+                        else:
+                            controls.say('Temporary bank. Choose a bank file first.')
                 except NavigationLost:
                     router.lost = False
                     continue

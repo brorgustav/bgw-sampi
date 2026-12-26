@@ -2,6 +2,8 @@
 import io
 import json
 import os
+import re
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,10 +14,21 @@ import samples
 import storage
 
 
-def volumes():
+def mount_candidates(disk):
+    # Only ordinary sample media. Exclude entire drives containing a mounted OS.
+    if disk.get('tran') != 'usb' or disk.get('type') != 'disk':
+        return []
+    parts = disk.get('children') or [disk]
+    if any(p.get('children') or any(p.get('mountpoints') or []) for p in parts):
+        return []
+    return [p['name'] for p in parts if p.get('fstype') in ('vfat','exfat','ntfs')
+            and re.fullmatch(r'sd[a-z]+[0-9]*', p.get('name',''))]
+
+
+def volumes(automount=True):
     try:
         result = subprocess.run(
-            ['lsblk', '--json', '--tree', '-o', 'NAME,TRAN,MOUNTPOINTS'],
+            ['lsblk', '--json', '--tree', '-o', 'NAME,TYPE,TRAN,FSTYPE,MOUNTPOINTS'],
             capture_output=True, text=True, timeout=5, check=True)
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError('Cannot list USB drives. Check lsblk.') from exc
@@ -29,7 +42,23 @@ def volumes():
         for child in node.get('children', []):
             yield from mounted(child, usb)
 
-    return sorted({path for disk in json.loads(result.stdout)['blockdevices']
+    disks = json.loads(result.stdout)['blockdevices']
+    if automount and shutil.which('udisksctl'):
+        names = [name for disk in disks for name in mount_candidates(disk)]
+        if names:
+            errors = []
+            for name in names:
+                try:
+                    subprocess.run(['udisksctl','mount','--no-user-interaction','-b','/dev/'+name,
+                                    '-o','ro,nosuid,nodev,noexec'], check=True, timeout=8,
+                                   capture_output=True)
+                except (OSError, subprocess.SubprocessError):
+                    errors.append(name)
+            roots = volumes(False)
+            if errors and not roots:
+                raise ValueError('Mount USB manually: '+', '.join(errors))
+            return roots
+    return sorted({path for disk in disks
                    for path in mounted(disk)})
 
 

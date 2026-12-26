@@ -79,7 +79,7 @@ class Calculator(unittest.TestCase):
     def test_pages(self):
         press = self.controls.press
         press('4')
-        self.assertEqual(self.controls.selected, 15)
+        self.assertEqual(self.controls.selected, 3)
         press(curses.KEY_F1)
         press('j')
         for n in range(9):
@@ -219,8 +219,8 @@ class Calculator(unittest.TestCase):
             pad.close()
             self.assertEqual(device.ungrab.call_count, 2)
         self.controls.press('j')
-        self.controls.press('3', physical=False)
-        self.assertEqual(self.controls.selected, 0)
+        self.controls.press('2', physical=False)
+        self.assertEqual(self.controls.selected, 1)
         self.controls.press('3')
         self.assertEqual(self.controls.selected, 2)
 

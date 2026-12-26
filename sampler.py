@@ -231,7 +231,9 @@ def main(boot_marker=None):
     if standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
     service_bank = args.headless and args.bank and not args.no_defaults and not args.project
-    if args.project:
+    if settings.safe_mode:
+        args.project = None
+    elif args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
     elif (service_bank or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
@@ -506,6 +508,8 @@ def main(boot_marker=None):
 
         def open_mic():
             try:
+                if audio.init_failed:
+                    raise RuntimeError('Audio is restarting')
                 if 'input' in audio.specs and 'input' not in audio.streams:
                     return None
                 device = hardware.select(sd, 'input', None, profile) if args.virtual_input else args.input
@@ -564,7 +568,8 @@ def main(boot_marker=None):
 
         def active():
             nonlocal last_menu, output
-            audio.poll()
+            playing = 'output' in audio.streams and getattr(sampler, 'active_voices', 0)
+            audio.poll(allow_refresh=not (sampler.recording or mix_writer.active or playing))
             if output is None and 'output' in audio.streams:
                 output = audio.streams['output'][1]
                 hardware_volume.start(stack, sd, output, args.alsa_settings)
@@ -631,12 +636,16 @@ def main(boot_marker=None):
                     raise RuntimeError('No MIDI input detected')
             stack.enter_context(mido.open_input(name, callback=sampler.midi if args.bank else midi))
             print('MIDI', name)
+        sampler.midi_host = name
+        sampler.virtual_source = virtual
         if panel:
             panel.midi_host = name
             panel.virtual_source = virtual
         if args.project and args.bank and not args.demo:
             stack.callback(remember_bank, sampler, args.project)
-        if boot_marker:
+        if boot_marker and args.tui:
+            sampler.boot_marker = boot_marker
+        elif boot_marker:
             import boot_guard
             boot_guard.ready(boot_marker)
         print('Ready. Reported input/output latency (ms)',

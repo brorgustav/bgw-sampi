@@ -3,6 +3,7 @@ import contextlib
 import re
 import sys
 import time
+from plug_detect import topology
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -25,6 +26,9 @@ class AudioStreams:
         self.failures = {}
         self.heartbeat = {}
         self.generation = {}
+        self.devices = topology()
+        self.next_scan = 0
+        self.init_failed = False
         self.resolve = {}
         self.identities = {}
         self.input_changed = None
@@ -133,8 +137,60 @@ class AudioStreams:
             self.specs[side][1]['device'] = matches[0]
         return self._open(side)
 
-    def poll(self):
+    def refresh_devices(self, now):
+        # PortAudio caches the ALSA list at initialization. Never reset it
+        # while a worker owns a stream, or for unrelated USB changes.
+        if self.pending or now < self.next_scan or len(self.streams) == len(self.specs):
+            return
+        self.next_scan = now + 1
+        current = topology()
+        if current is None or current == self.devices:
+            return
+        if getattr(self.sd, '_initialized', 0) != 1 or not all(
+                callable(getattr(self.sd, fn, None)) for fn in ('_initialize','_terminate')):
+            return
+        if any(side not in self.identities for side in self.streams):
+            return
+        self.generation.clear()
+        for side, (manager, _) in list(self.streams.items()):
+            idx = int(side == 'output')
+            self.monitor.streams[idx] = None
+            if side == 'input' and self.input_changed:
+                self.input_changed(False)
+            with contextlib.suppress(self.sd.PortAudioError, OSError):
+                manager.close()
+            del self.streams[side]
+        # If initialization fails, leave a retryable state without calling
+        # PortAudio with a terminated library.
+        self.sd._terminate()
+        try:
+            self.sd._initialize()
+        except (self.sd.PortAudioError, OSError) as exc:
+            self.init_failed = True
+            self.monitor.transition(1, 'retry failed', str(exc)[:160])
+            return
+        self.devices = current
+        self.retry.clear()
+        self.failures.clear()
+
+    def poll(self, allow_refresh=True):
         now = time.monotonic()
+        if self.init_failed:
+            if now < self.next_scan:
+                return
+            self.next_scan = now + 2
+            try:
+                self.sd._initialize()
+            except (self.sd.PortAudioError, OSError):
+                return
+            self.init_failed = False
+            self.devices = topology()
+            self.retry.clear()
+        if allow_refresh:
+            self.refresh_devices(now)
+            if self.init_failed:
+                self.monitor.reconnecting = ', '.join(self.specs)
+                return
         for side in self.specs:
             idx = int(side == 'output')
             task = self.pending.get(side)
@@ -157,6 +213,8 @@ class AudioStreams:
                 if side not in self.identities:
                     self._identify(side, pair)
                 self.monitor.streams[idx] = pair[1]
+                if side in self.identities:
+                    self.monitor.names[idx] = self.identities[side][0]
                 if side == 'input' and self.input_changed:
                     self.input_changed(True)
                 self.failures[side] = 0

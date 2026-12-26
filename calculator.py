@@ -140,7 +140,7 @@ class LocalPad:
         self.path = path
         self.bluetooth = bluetooth_id(path)
         self.device = None
-        self.retry = 0
+        self.retry = self.health_check = 0
         self.keys = {}
         self.pending = deque()
         self.releases = False
@@ -222,6 +222,14 @@ class LocalPad:
                 self.next_connect = 0
                 label = 'Bluetooth' if self.bluetooth else 'USB'
                 self.status = label + (' isolated' if self.grabbed else ' keypad')
+            if time.monotonic() >= self.health_check:
+                self.health_check = time.monotonic()+2
+                if hasattr(self.device, 'active_keys'):
+                    self.device.active_keys()
+                if not self.bluetooth and hasattr(self.device,'fd') and isinstance(self.device.fd,int):
+                    import os
+                    if not os.path.samestat(os.stat(self.path), os.fstat(self.device.fd)):
+                        raise OSError('Input device replaced')
             for event in self.device.read():
                 if event.type != 1 or event.code not in self.keys:
                     continue

@@ -54,7 +54,7 @@ def parse(argv):
     mode.add_argument('--wizard', action='store_true', help='walk through hardware choices')
     mode.add_argument('--menu', action='store_true', help='show the hardware menu even with flags')
     mode.add_argument('--non-interactive', action='store_true', help='reuse saved settings')
-    parser.add_argument('--preset', choices=PRESETS)
+    parser.add_argument('--preset', choices=(*PRESETS, "auto"))
     parser.add_argument('--plan', action='store_true', help='print selections without installing')
     parser.add_argument('--ble', dest='bluetooth', choices=BLE)
     parser.add_argument('--midi', dest='route', choices=ROUTES)
@@ -79,6 +79,11 @@ def options(original, args):
              drivers=audio_settings.read('install-drivers', 'all'),
              bluetooth=audio_settings.read('install-ble', 'off'),
              tests=audio_settings.read('install-tests', 'quick'))
+    if args.preset == 'auto' or (not args.preset and args.wizard and
+                                 not any(original.get(k) for k in ('lcd','rgb','joystick','button_matrix','pirate_audio','oled'))):
+        from plug_detect import preset
+        args.preset = preset()
+        print('Detected preset:', args.preset or 'unknown, keeping current choices')
     if args.preset:
         p.update(dict.fromkeys(('lcd','rgb','button_matrix','joystick','pirate_audio','oled'), False))
         p.update(PRESETS[args.preset])
@@ -237,7 +242,7 @@ def bluetooth_required(p):
 
 
 def packages(p):
-    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils'.split()
+    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils udisks2'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
         if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
@@ -375,6 +380,8 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
 
 def main(argv):
     args = parse(argv)
+    if not argv and sys.stdin.isatty() and not os.getenv('SAMPI_UPDATE'):
+        args.wizard = True
     original = preferences.read_all()
     p = options(original, args)
     guided = args.wizard or (not argv and sys.stdin.isatty() and not os.getenv('SAMPI_UPDATE'))

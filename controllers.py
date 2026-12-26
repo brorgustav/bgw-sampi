@@ -70,6 +70,8 @@ class Hub:
                 pad.auto_connect = True
                 pad.releases = True
                 self.queue.append((pad, p, 'pad:' + p['path']))
+        if self.queue:
+            controls.bank.pad_hub = self
         self.exclusive = any(pad.exclusive for pad, _, _ in self.queue)
 
     def poll(self):

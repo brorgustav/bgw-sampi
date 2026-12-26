@@ -63,6 +63,19 @@ class BluetoothInputs(unittest.TestCase):
         self.inputs.ports['MIDI'].callback(self.pedal)
         self.assertTrue(self.b.pedal)
 
+    def test_watchdog_only_expires_sensing_ports(self):
+        self.poll('Keys')
+        port = self.inputs.ports['MIDI']
+        self.poll('Keys')
+        port.close.assert_not_called()
+        from unittest.mock import patch
+        with patch('ble_midi.time.monotonic',return_value=1):
+            port.callback(SimpleNamespace(type='active_sensing'))
+        with patch('ble_midi.time.monotonic',return_value=6):
+            self.poll('Keys')
+        port.close.assert_called_once()
+        self.assertIsNot(self.inputs.ports['MIDI'],port)
+
     def test_ambiguous(self):
         self.poll('nanoKEY:0','nanoKEY:1')
         self.assertIn('ambiguous',self.inputs.status)
