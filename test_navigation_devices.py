@@ -84,6 +84,56 @@ class Devices(unittest.TestCase):
         self.assertIsNone(self.c.strip_source)
         self.assertFalse(self.c.menu.open)
 
+    def test_strip_hold_opens_once_and_keeps_navigation(self):
+        self.router.options['nav_enabled'] = False
+        self.pad['keys']['+'] = 'Control strip'
+        self.send('+', 0)
+        self.send(calculator.KeyUp('+'), .1, 'pad:b')
+        self.router.tick(.54)
+        self.assertFalse(self.c.menu.open)
+        self.router.tick(.55)
+        self.assertTrue(self.c.menu.open)
+        self.assertIsNone(self.c.strip_source)
+        self.send(calculator.KeyUp('+'), .6)
+        self.send('2', .7)
+        self.assertEqual(self.c.menu.group_row, 1)
+        self.send('0', .8)
+        self.assertIsNone(self.router.owner)
+
+    def test_strip_tap_fine_and_delayed_release(self):
+        self.c.keymap['+'] = 'Control strip'
+        self.send('+', 0)
+        self.send(calculator.KeyUp('+'), .1)
+        self.router.tick(.9)
+        self.assertFalse(self.c.menu.open)
+        self.send('+', 1)
+        self.send('8', 1.1)
+        self.send(calculator.KeyUp('8'), 1.2)
+        self.router.tick(1.7)
+        self.assertEqual(self.b.levels[0], 101)
+        self.assertFalse(self.c.menu.open)
+        self.send(calculator.KeyUp('+'), 1.8)
+        self.send('+', 2)
+        self.send(calculator.KeyUp('+'), 2.6)
+        self.assertTrue(self.c.menu.open)
+
+    def test_headless_hold_and_disconnect(self):
+        from test_standalone import fixture
+        panel = fixture()
+        self.addCleanup(panel.close)
+        c = Controls(panel.b, panel.gain, True)
+        router = Router(controllers.Hub(c, '', False, []), {}, headless=True)
+        c.keymap['0'] = 'Control strip'
+        router.handle(('0', self.pad, 'pad:a'), 0)
+        router.disconnect('pad:a')
+        router.tick(1)
+        self.assertFalse(panel.open)
+        router.handle(('0', self.pad, 'pad:a'), 2)
+        router.tick(2.6)
+        router.handle((calculator.KeyUp('0'), self.pad, 'pad:a'), 2.7)
+        self.assertTrue(panel.open)
+        self.assertFalse(panel.inside)
+
     def test_headless_menu(self):
         from test_standalone import fixture
         panel = fixture()

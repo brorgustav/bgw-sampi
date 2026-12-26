@@ -635,8 +635,12 @@ binding. To choose which alias to replace, press **Enter**, then choose
 bindings remain in place. **R** reverts this page and **D** offers to restore
 the default strip keys.
 
-Assign **Control strip** to a performance key for one-press access in the
-TUI or headless mode. Previous **Open menu** assignments switch automatically.
+Assign **Control strip** to a performance key. Tap it to use the strip or
+hold it for **550 ms** to open the full menu in TUI or headless mode.
+This also works from inside the strip. Using another key on the same pad
+during the hold cancels the menu gesture so you can still use Fine.
+Hold detection requires a Pi-connected keypad with key releases. In an
+SSH terminal, use **Tab** to open the menu. Previous **Open menu** assignments switch automatically.
 Choose **Disabled** or restore the original action to remove the shortcut.
 **Hold for strip** is independent and can stay off. Tab still opens the full TUI menu.
 

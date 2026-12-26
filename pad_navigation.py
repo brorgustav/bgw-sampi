@@ -13,6 +13,7 @@ CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Stop':ord('s'), 'Save':ord('s'), 'Tab':9, 'Disabled':None, 'Fine':None}
 SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
          '+':'+','-':'-','Enter':chr(27)}
+HOLD_SECONDS = .55
 ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)
 
 
@@ -28,6 +29,7 @@ class Router:
         hub.on_disconnect = self.disconnect
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
+        self.strip_hold = None
         self.last = 0
         self.activity = {}
         self.lost = False
@@ -76,6 +78,7 @@ class Router:
         if self.owner and self.c.strip_source == self.owner:
             self.c.strip_focus(None)
         self.last_key = ''
+        self.strip_hold = None
         self.mirror(None)
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
@@ -107,6 +110,30 @@ class Router:
         self.c.menu.open = self.c.menu.parent = False
         self.c.strip_focus(source)
 
+    def check_strip_hold(self, now, released=False):
+        if not self.strip_hold:
+            return
+        key, deadline, tap = self.strip_hold
+        if not self.c.strip_source or self.c.mode or self.c.menu.open or self.c.monitor:
+            self.strip_hold = None
+        elif now >= deadline:
+            self.strip_hold = self.repeat = None
+            self.fine = False
+            self.last = now
+            self.last_key = f'{key}  Menu'
+            self.c.open_strip_menu()
+        elif released:
+            self.strip_hold = None
+            if tap:
+                self.strip_action(tap)
+
+    def strip_action(self, action):
+        self.c.strip_control(action, self.fine)
+        if not self.c.strip_source:
+            self.repeat = None
+            if not (self.c.menu.open or (self.headless and self.c.bank.panel.modal)):
+                self.reset()
+
     def plays_sample(self, event):
         key, config, _ = event
         action = config['keys'].get(key, self.c.keymap.get(key, ''))
@@ -117,22 +144,37 @@ class Router:
             return self.tick(now, nested)
         key, config, src = event
         self.activity[src] = now
-        if (not self.owner and not nested
-                and not isinstance(key, calculator.KeyUp)
-                and config['keys'].get(key, self.c.keymap.get(key)) == 'Control strip'):
-            self.open(src, now)
-            return
+        if nested:
+            self.strip_hold = None
+        elif not isinstance(key, calculator.KeyUp):
+            if self.owner == src:
+                # A second key uses the strip immediately, including Fine chords.
+                self.strip_hold = None
+            if config['keys'].get(key, self.c.keymap.get(key)) == 'Control strip':
+                if not self.owner:
+                    self.open(src, now)
+                    self.strip_hold = (key, now + HOLD_SECONDS, None)
+                    return
+                if self.c.strip_source == src:
+                    self.last = now
+                    self.repeat = None
+                    action = self.binding(key)
+                    self.fine = action == 'Fine'
+                    self.strip_hold = (key, now + HOLD_SECONDS, action)
+                    return
         if self.owner != src and (not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
         if isinstance(key, calculator.KeyUp):
             self.c.bank.record_button.release(self.c.bank, (src, key.key))
             self.c.bank.release_gate((src, key.key))
+            if self.owner == src and self.strip_hold and self.strip_hold[0] == key.key:
+                self.check_strip_hold(now, released=True)
             if self.repeat and self.repeat[:2] == (src, key.key):
                 self.repeat = None
             if self.held and self.held[0] == src and self.held[1][0] == key.key:
                 _, down, started = self.held
                 self.held = None
-                if now-started >= .55:
+                if now-started >= HOLD_SECONDS:
                     self.open(src, now)
                 elif self.options.get('nav_double'):
                     if self.last_tap and self.last_tap[0] == src and now-self.last_tap[2] <= .28:
@@ -171,12 +213,7 @@ class Router:
             if code in ARROWS:
                 self.repeat = (src, key, code, now+.43)
             if self.c.strip_source and not nested:
-                self.c.strip_control(action, self.fine)
-                if not self.c.strip_source:
-                    self.repeat = None
-                    if not (self.c.menu.open or (self.headless and self.c.bank.panel.modal)):
-                        self.reset()
-                return
+                return self.strip_action(action)
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
@@ -215,7 +252,11 @@ class Router:
         return result
 
     def tick(self, now, nested=False):
-        if self.held and now-self.held[2] >= .55:
+        if nested:
+            self.strip_hold = None
+        elif self.strip_hold:
+            self.check_strip_hold(now)
+        if self.held and now-self.held[2] >= HOLD_SECONDS:
             self.open(self.held[0], now)
         if self.last_tap and now-self.last_tap[2] > .28:
             src, down, _ = self.last_tap
