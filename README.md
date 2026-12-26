@@ -623,9 +623,21 @@ Recording replaces the selected take. Test your layout in demo mode first.
 4. Press **S** to save, exit settings and launch `sampi`. Press **H** to
    check the layout. MIDI assignments and F1–F16 are independent.
 
+For one-press menu access, assign **Open menu** to a key such as **Plus**.
+Choose **Disabled** or restore its old action to remove the shortcut.
+**Hold for menu** is independent and can stay off. On an isolated Pi keypad
+the menu uses your navigation bindings (8/2 move, 5 selects, 0 goes back).
+In headless mode the shortcut opens the standalone display menu.
+On a terminal keyboard use the arrow keys, Enter and Esc after opening.
+
 Example: map **1** to **Play slot 1**, **Enter** to **Play selected**,
 **0** to **Record / finish** and **Decimal** to **Stop all**. Keep an
-accessible stop key. Esc always stops playback on the grid.
+accessible stop key. Terminal Esc stops playback on the grid.
+
+Map a keypad button to **Escape** to go back or cancel without stopping
+playback on the grid. A physical **Escape** key on a directly connected Pi
+keypad is also assignable. In **Numpad navigation**, use **Back** for the
+same menu action. The navigation layout takes priority while it is active.
 
 #### Where to plug in the keypad
 

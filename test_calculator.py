@@ -280,6 +280,33 @@ class Calculator(unittest.TestCase):
             second.grab.assert_called_once()
             pad.close()
 
+    def test_menu_key_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(audio_settings, 'ROOT', Path(d)):
+            before = preferences.defaults()
+            prefs = dict(before, keypad_plus='Open menu', keypad_decimal='Escape',
+                         keypad_escape='Play selected', nav_enabled=False)
+            preferences.save(prefs, before)
+            loaded = preferences.read_all()
+            for key in ('keypad_plus','keypad_decimal','keypad_escape','nav_enabled'):
+                self.assertEqual(loaded[key], prefs[key])
+
+    def test_mapped_escape(self):
+        c = self.controls
+        c.calculator = True
+        c.keymap['.'] = 'Escape'
+        self.bank.toggle_loop(0)
+        c.menu.open = True
+        c.menu.group = 'Pads'
+        c.press('.')
+        self.assertIsNone(c.menu.group)
+        self.assertTrue(c.menu.open)
+        c.pad('Escape')
+        self.assertFalse(c.menu.open)
+        c.press('.')
+        self.assertTrue(self.bank.looping[0])
+        preferences.validate(dict(preferences.defaults(), keypad_decimal='Escape',
+                                  keypad_escape='Play selected'))
+
     def test_pi_pad_hotplug(self):
         evdev = MagicMock()
         codes = list(calculator.KEYS.values()) + [f'KEY_F{n}' for n in range(1,13)]
@@ -289,11 +316,12 @@ class Calculator(unittest.TestCase):
             return SimpleNamespace(type=1, value=value, code=code)
         device = evdev.InputDevice.return_value
         device.read.side_effect = [
-            [event(999), event(3, 0), event(3, 2), event(3), event(evdev.ecodes.KEY_F12)],
+            [event(999), event(3, 0), event(3, 2), event(3), event(evdev.ecodes.KEY_F12), event(evdev.ecodes.KEY_ESC)],
             OSError('unplugged'), [event(4)]]
         with patch.dict('sys.modules', evdev=evdev):
             self.assertEqual(pad.poll(), '3')
             self.assertEqual(pad.poll(), 12)
+            self.assertEqual(pad.poll(), 'Escape')
             self.assertIsNone(pad.poll())
             device.close.assert_called_once()
             pad.retry = 0

@@ -252,13 +252,15 @@ def validate(values):
     if values['first_screen'] not in panel.pages(values):
         raise ValueError('Enable the startup page by giving it a nonzero order')
     grid_keys.strip_order(values)
-    if values['nav_enabled']:
+    controllers.validate(values['keypad_device'], values['extra_pads'])
+    if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Open menu'
+                                     for k in calculator.DEFAULTS)
+            or any('Open menu' in pad['keys'].values() for pad in values['extra_pads'])):
         assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
         if not {'OK','Back','Up','Down'} <= assigned:
             raise ValueError('Numpad navigation needs OK, Back, Up and Down')
     import controller_setup
     controller_setup.validate(values['midi_devices'])
-    controllers.validate(values['keypad_device'], values['extra_pads'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')

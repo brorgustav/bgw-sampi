@@ -5,7 +5,7 @@ import calculator
 
 DEFAULTS = {'8':'Up', '2':'Down', '4':'Left', '6':'Right', '0':'Back', '5':'OK',
             'Enter':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
-            '+':'Fine', '-':'Back', '.':'Reset', '/':'Preview', '*':'Stop'}
+            '+':'Fine', '-':'Back', '.':'Reset', '/':'Preview', '*':'Stop', 'Escape':'Back'}
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Right':curses.KEY_RIGHT, 'Home':curses.KEY_HOME, 'End':curses.KEY_END,
          'Page up':curses.KEY_PPAGE, 'Page down':curses.KEY_NPAGE,
@@ -111,7 +111,14 @@ class Router:
             return self.tick(now, nested)
         key, config, src = event
         self.activity[src] = now
-        if not self.options.get('nav_enabled') or not config['isolated']:
+        if (config['isolated'] and not self.owner and not nested
+                and not isinstance(key, calculator.KeyUp)
+                and config['keys'].get(key, self.c.keymap.get(key)) == 'Open menu'):
+            self.open(src, now)
+            self.c.menu.group = None
+            self.last_key = f'{key}  Menu'
+            return
+        if not config['isolated'] or (not self.options.get('nav_enabled') and self.owner != src):
             return self.perform(event, nested)
         if isinstance(key, calculator.KeyUp):
             self.c.bank.record_button.release(self.c.bank, (src, key.key))
@@ -139,7 +146,7 @@ class Router:
             if hasattr(self.c.bank, 'panel'):
                 self.c.bank.panel.touch()
             if typing:
-                return {'Enter':10, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
+                return {'Enter':10, 'Escape':27, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
             action = self.binding(key)
             self.last_key = f'{key}  {action}' if action else ''
             if action == 'Fine':

@@ -622,6 +622,7 @@ def main():
             import storage
             sampler.project = args.project
             controls = Controls(sampler, gain, True, args.keymap)
+            controls.headless_nav = args.interface
             pads = Hub(controls, args.numpad, args.exclusive_numpad, args.extra_pads)
             stack.callback(pads.close)
             writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))

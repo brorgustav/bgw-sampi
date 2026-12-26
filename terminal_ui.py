@@ -186,6 +186,35 @@ class Controls:
 
     def pad(self, key):
         action = self.keymap[key]
+        if hasattr(self, 'headless_nav'):
+            panel = self.bank.panel
+            if panel.modal and getattr(self, 'menu_pad', None) == self.source:
+                import pad_navigation as nav
+                binding = self.headless_nav.get(nav.field(key), nav.DEFAULTS.get(key))
+                button = {'Up':'X', 'Down':'Y', 'OK':'B', 'Back':'A',
+                          'Left':'A', 'Right':'B'}.get(binding)
+                if button:
+                    panel.navigate(button)
+                if not panel.modal:
+                    self.menu_pad = None
+                return
+            if action == 'Open menu':
+                if not panel.modal:
+                    panel.midi_menu(True)
+                    self.menu_pad = self.source
+                return
+        if action == 'Open menu':
+            if not (self.mode or self.monitor or self.menu.open):
+                self.menu.group = None
+                self.menu.open = True
+            return
+        if action == 'Escape':
+            panel = getattr(self.bank, 'panel', None)
+            if self.monitor and not self.menu.parent:
+                self.monitor = False
+            elif self.mode or self.menu.open or self.monitor or (panel and panel.modal):
+                return self.press(chr(27), physical=False)
+            return
         i = self.selected
         if self.bank.chromatic is not None:
             if action == 'Switch page':
@@ -265,6 +294,8 @@ class Controls:
             self.say(str(exc))
 
     def press(self, key, *, physical=True):
+        if physical and self.calculator and self.keymap.get(key) == 'Escape':
+            return self.pad(key)
         panel = getattr(self.bank,'panel',None)
         if panel:
             panel.touch()

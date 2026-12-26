@@ -14,7 +14,7 @@ KeyUp = namedtuple("KeyUp", "key")
 DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 9)}
 DEFAULTS.update({'9': 'Play slot 9', '0': 'Switch page', '.': 'Loop',
                  '/': 'Key Mode', '*': 'Sync', '-': 'Reverse',
-                 '+': 'Tap tempo', 'Enter': 'Record / finish'})
+                 '+': 'Tap tempo', 'Enter': 'Record / finish', 'Escape': 'Escape'})
 COMMANDS = {
     'Play selected': 'p', 'Record / finish': 'r', 'Stop selected': 's',
     'Stop all': '\x1b', 'Loop': 'l', 'Sync': 't', 'Tap tempo': 'b',
@@ -22,13 +22,13 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-ACTIONS = ('Disabled', 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
+ACTIONS = ('Disabled', 'Escape', 'Open menu', 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
            *(f'Page pad {n}' for n in range(1, 10)),
            *(f'Play slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}
 KEYS = {str(n): f'KEY_KP{n}' for n in range(10)}
 KEYS.update({'.': 'KEY_KPDOT', '/': 'KEY_KPSLASH', '*': 'KEY_KPASTERISK',
-             '-': 'KEY_KPMINUS', '+': 'KEY_KPPLUS', 'Enter': 'KEY_KPENTER'})
+             '-': 'KEY_KPMINUS', '+': 'KEY_KPPLUS', 'Enter': 'KEY_KPENTER', 'Escape': 'KEY_ESC'})
 
 
 def field(key):

@@ -63,6 +63,33 @@ class Devices(unittest.TestCase):
         self.router.reset()
         self.assertIsNone(self.b.keypad_menu)
 
+    def test_press_menu_independent_of_hold(self):
+        self.router.options['nav_enabled'] = False
+        self.pad['keys']['+'] = 'Open menu'
+        self.send('+', 1)
+        self.assertTrue(self.c.menu.open)
+        self.send('2', 1.1)
+        self.assertEqual(self.c.menu.group_row, 1)
+        self.send('0', 1.2)
+        self.assertFalse(self.c.menu.open)
+        self.pad['keys']['+'] = 'Disabled'
+        self.send('+', 2)
+        self.assertFalse(self.c.menu.open)
+
+    def test_headless_menu(self):
+        from test_standalone import fixture
+        panel = fixture()
+        self.addCleanup(panel.close)
+        c = Controls(panel.b, panel.gain, True)
+        c.headless_nav = {}
+        c.keymap['+'] = 'Open menu'
+        c.pad('+')
+        self.assertTrue(panel.open)
+        c.pad('2')
+        self.assertEqual(panel.group, 1)
+        c.pad('Escape')
+        self.assertFalse(panel.open)
+
     def test_double_and_timeout(self):
         self.router.options.update(nav_double=True, nav_timeout=10)
         for t in (1,1.15):
