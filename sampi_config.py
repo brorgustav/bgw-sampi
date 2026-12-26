@@ -47,9 +47,9 @@ HINTS = {
     'monitor_level': 'Startup listening level only. Does not change recording gain.',
     'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
 
-    'nav_enabled': 'Isolated Pi pads only. Hold 0 for menus. Tap to turn pages.',
+    'nav_enabled': 'Isolated Pi pads only. Hold 0 for the strip. Tap to turn pages.',
     'nav_hold': 'Use a non-playing key. Hold and press Enter for panic.',
-    'nav_double': 'Double tap opens menus. Single tap waits 280 ms.',
+    'nav_double': 'Double tap opens the strip. Single tap waits 280 ms.',
     'nav_timeout': 'Return to pads after inactivity outside dialogs. Zero disables.',
     'alsa_start': 'Apply one shared percentage to the selected output when Sampi starts.',
     'alsa_volume': 'Fixed startup level. With Remember on, used until a last level is saved.',
@@ -143,7 +143,7 @@ def inactive(key, values):
     if key in ('voices','block','tui_fps','lcd_fps','rgb_fps') and values['performance'] != 'custom':
         return 'The performance profile overrides this. Choose Custom to use it.'
     if key in ('nav_hold','nav_double') and not values['nav_enabled']:
-        return 'Enable Hold for menu to use this shortcut.'
+        return 'Enable Hold for strip to use this shortcut.'
     if key == 'exclusive_numpad' and not calculator.stable_device(values['keypad_device']):
         return 'Choose a dedicated keypad with a stable ID before isolating it.'
     return ''
@@ -199,7 +199,7 @@ def find_setting(win, values, original, running):
                     name = category + ' > ' + page.title
                     label = field.title
                     if key.startswith('nav_keypad_'):
-                        label = f'Menu key {values[key]} ({key[11:]})'
+                        label = f'Strip key {values[key]} ({key[11:]})'
                     text = f'{label} {key} {name} {HINTS.get(key, "")}'.casefold()
                     if all(word in text for word in query.casefold().split()):
                         matches.append((category, page, key, label + ' / ' + name))
@@ -295,7 +295,7 @@ def calculator_menu(win, values, original, running, focus):
                 message = 'Close Sampi and use sampi-config to pair or manage devices.'
                 continue
             result = controllers_menu(win, values)
-        elif page.title == 'Menu keys':
+        elif page.title == 'Strip keys':
             result = keypad_config.menu_keys(win, values, original, choose, focus)
         else:
             result = edit(win, 'Calculator', values, focus, original, running, page)

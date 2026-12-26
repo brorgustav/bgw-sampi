@@ -622,8 +622,9 @@ def main():
             import storage
             sampler.project = args.project
             controls = Controls(sampler, gain, True, args.keymap)
-            controls.headless_nav = args.interface
+            from pad_navigation import Router
             pads = Hub(controls, args.numpad, args.exclusive_numpad, args.extra_pads)
+            pad_router = Router(pads, args.interface, headless=True)
             stack.callback(pads.close)
             writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             pending = None
@@ -649,8 +650,8 @@ def main():
                         print('Save failed', pending.exception(), flush=True)
                     pending = None
                 event = pads.poll()
-                if event:
-                    action = pads.dispatch(event)
+                action = pad_router.handle(event, time.monotonic())
+                if event or action:
                     if action == 'save' and not pending and sampler.project:
                         pending = writer.submit(storage.save, sampler, args.rate, sampler.project)
                 else:

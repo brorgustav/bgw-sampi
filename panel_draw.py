@@ -41,6 +41,13 @@ def render(lines, view, colour, theme='Mint'):
         if length:
             draw.rectangle((x,y,x+length-1,y+height-1),fill=ink)
 
+    if view.page == 'Strip':
+        label(22 if colour else 6, 'CONTROL STRIP', 16, mint)
+        label(86 if colour else 23, lines[0], 24, white)
+        label(145 if colour else 40, lines[1], 32, mint)
+        label(218 if colour else 58, view.title, 15, white)
+        return im
+
     if view.menu:
         title,items,index,hint = view.menu
         label(18 if colour else 5,title,18,mint)

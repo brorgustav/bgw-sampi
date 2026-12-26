@@ -336,6 +336,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     guide = '← →  Browse setting     ↑ ↓  Adjust'
     if controls.calculator:
         guide += f'   CALC {page}  {controls.pad_status}'
+    if getattr(b, 'strip_hint', ''):
+        guide = 'STRIP  ' + b.strip_hint + '   x = return to pads'
     line(footer_y+2, 0, guide, curses.A_BOLD)
     footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'
     if width >= 76:

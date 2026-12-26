@@ -32,9 +32,9 @@ class CalculatorMenu(TestCase):
         self.win.timeout.assert_called_with(-1)
 
     def test_performance_learn(self):
-        with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Open menu')):
+        with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Control strip')):
             self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('l'),ord('+'),ord('s')), 'save')
-        self.assertEqual(self.values[calculator.field('+')], 'Open menu')
+        self.assertEqual(self.values[calculator.field('+')], 'Control strip')
         self.assertEqual(self.values[nav.field('+')], 'Fine')
 
     def test_cancel_back_one_level(self):

@@ -68,6 +68,8 @@ def snapshot(panel, now):
         return Screen('Keypad', light, menu=keypad)
     if not light or menu:
         return Screen('Menu',light,menu=menu)
+    if getattr(b, 'strip_hint', '') and not panel.modal:
+        return Screen('Strip', light, title=b.strip_hint)
     if b.lcd_view == 'text' and panel.editor is None:
         return Screen('Text',light)
     editor = panel.editor
@@ -134,6 +136,8 @@ def snapshot(panel, now):
 
 
 def compact(view,lines):
+    if view.page == 'Strip':
+        return lines[0][:16], lines[1][:16]
     if view.page == 'Keypad':
         _, items, index, hint = view.menu
         compact_hint = hint.replace(' Up','^').replace(' Down','v')

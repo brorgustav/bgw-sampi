@@ -21,9 +21,10 @@ def field(key):
 
 
 class Router:
-    def __init__(self, hub, options):
+    def __init__(self, hub, options, *, headless=False):
         self.hub, self.c = hub, hub.controls
-        self.options = options
+        self.options = self.c.nav_options = options
+        self.headless = headless
         hub.on_disconnect = self.disconnect
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
@@ -70,6 +71,8 @@ class Router:
         return '  '.join(labels)
 
     def reset(self):
+        if self.owner and self.c.strip_source == self.owner:
+            self.c.strip_focus(None)
         self.last_key = ''
         self.mirror(None)
         self.owner = self.held = self.repeat = self.last_tap = None
@@ -99,7 +102,8 @@ class Router:
         if hasattr(self.c.bank, 'panel'):
             self.c.bank.panel.touch()
         self.c.mode, self.c.monitor = '', False
-        self.c.menu.open, self.c.menu.parent = True, False
+        self.c.menu.open = self.c.menu.parent = False
+        self.c.strip_focus(source)
 
     def plays_sample(self, event):
         key, config, _ = event
@@ -111,14 +115,12 @@ class Router:
             return self.tick(now, nested)
         key, config, src = event
         self.activity[src] = now
-        if (config['isolated'] and not self.owner and not nested
+        if (not self.owner and not nested
                 and not isinstance(key, calculator.KeyUp)
-                and config['keys'].get(key, self.c.keymap.get(key)) == 'Open menu'):
+                and config['keys'].get(key, self.c.keymap.get(key)) == 'Control strip'):
             self.open(src, now)
-            self.c.menu.group = None
-            self.last_key = f'{key}  Menu'
             return
-        if not config['isolated'] or (not self.options.get('nav_enabled') and self.owner != src):
+        if self.owner != src and (not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
         if isinstance(key, calculator.KeyUp):
             self.c.bank.record_button.release(self.c.bank, (src, key.key))
@@ -157,6 +159,11 @@ class Router:
                 code = 127 if self.c.mode == 'trim' else None
             if code in ARROWS:
                 self.repeat = (src, key, code, now+.43)
+            if self.c.strip_source and not nested:
+                self.c.strip_control(action, self.fine)
+                if not self.c.strip_source:
+                    self.reset()
+                return
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
@@ -173,6 +180,8 @@ class Router:
                 self.c.bank.stop()
                 self.c.say('All sounds stopped')
                 return
+            if self.headless:
+                return self.perform(event, nested)
             self.owner, self.last = src, now
             return self.send(ord(SHIFT[key]))
         return self.perform(event, nested)
@@ -211,6 +220,13 @@ class Router:
             if self.repeat and now >= self.repeat[3]:
                 src, key, code, _ = self.repeat
                 self.repeat = (src,key,code,now+(.18 if self.fine else .08))
+                panel = getattr(self.c.bank, 'panel', None)
+                if self.c.strip_source and code in ARROWS[:2] and panel and not panel.repeat_allowed():
+                    self.repeat = None
+                    return
+                if self.c.strip_source and not nested:
+                    self.c.strip_control(self.binding(key), self.fine)
+                    return
                 return self.send(code, nested)
 
 

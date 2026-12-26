@@ -78,9 +78,9 @@ def menu_keys(win, values, original, choose, focus=None):
     while True:
         action = ACTIONS[row]
         rows = [columns(win, ('* ' if assigned(values,a) != assigned(original,a) else '')
-                        + 'Menu key ' + a, ', '.join(assigned(values,a)) or 'Off')
+                        + 'Strip key ' + a, ', '.join(assigned(values,a)) or 'Off')
                 for a in ACTIONS]
-        screen(win, 'Calculator / Menu keys', rows, row,
+        screen(win, 'Calculator / Strip keys', rows, row,
                warning or 'Select an action. L learns a press. Enter lists keys. Occupied keys swap.',
                footer='L learn  Enter choose  Esc back  S save  D default  R revert')
         code = win.getch()
@@ -99,7 +99,7 @@ def menu_keys(win, values, original, choose, focus=None):
                 values[nav.field(k)] = original[nav.field(k)]
             continue
         if code in (ord('d'), ord('D')):
-            if choose(win, 'Restore all menu keys?', ['Cancel','Restore defaults']) == 1:
+            if choose(win, 'Restore all strip keys?', ['Cancel','Restore defaults']) == 1:
                 values.update({nav.field(k): a for k,a in nav.DEFAULTS.items()})
             continue
         if code not in (*ENTER, ord('l'), ord('L')):
@@ -116,13 +116,13 @@ def menu_keys(win, values, original, choose, focus=None):
             if code in ENTER:
                 keys = list(nav.DEFAULTS) + [None]
                 labels = ['Learn key'] + [k + '  ' + values[nav.field(k)] for k in nav.DEFAULTS] + ['Unassign']
-                pick = choose(win, 'Menu key ' + action, labels)
+                pick = choose(win, 'Strip key ' + action, labels)
                 if pick is None:
                     continue
                 if pick:
                     new = keys[pick-1]
             if not pick:
-                new = capture(win, values, 'Learn menu key ' + action)
+                new = capture(win, values, 'Learn strip key ' + action)
                 if new is None:
                     continue
             if new in current:

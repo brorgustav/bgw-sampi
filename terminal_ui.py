@@ -72,6 +72,8 @@ class Controls:
         self.connections = self.take = self.adjustment = None
         self.device_rows = []
         self.navigator = ''
+        self.strip_source = None
+        self.nav_options = {}
         self.deferred_save = False
         self.virtual = None
         from sequence_ui import Editor
@@ -184,29 +186,48 @@ class Controls:
             return self.play_key(index, ('pad', index))
         self.select(index)
 
+    def strip_focus(self, source):
+        import pad_navigation as nav
+        self.strip_source = source
+        hint = ''
+        if source:
+            keys = {}
+            for key, default in nav.DEFAULTS.items():
+                keys.setdefault(self.nav_options.get(nav.field(key), default), key)
+            hint = ' '.join(keys.get(a, '?') + mark for a, mark in
+                            [('Left','<'), ('Right','>'), ('Up','+'), ('Down','-'), ('Back','x')])
+        self.bank.strip_hint = hint
+        panel = getattr(self.bank, 'panel', None)
+        if panel:
+            panel.touch()
+            panel.until = 0
+
+    def strip_control(self, action, fine=False):
+        panel = getattr(self.bank, 'panel', None)
+        if action in ('Back', 'OK', 'Tab'):
+            self.strip_focus(None)
+            return
+        if panel:
+            panel.touch()
+        if action in ('Left', 'Right'):
+            grid_keys.move_strip(self, 1 if action == 'Right' else -1, 0)
+        elif action in ('Up', 'Down'):
+            grid_keys.adjust_strip(self, 1 if action == 'Up' else -1, fine=fine)
+        elif action in ('Home', 'End'):
+            _, pos, count = grid_keys.strip_heading(self.bank)
+            step = (1 if action == 'Home' else count) - pos
+            if step:
+                grid_keys.move_strip(self, step, 0)
+
     def pad(self, key):
         action = self.keymap[key]
-        if hasattr(self, 'headless_nav'):
-            panel = self.bank.panel
-            if panel.modal and getattr(self, 'menu_pad', None) == self.source:
-                import pad_navigation as nav
-                binding = self.headless_nav.get(nav.field(key), nav.DEFAULTS.get(key))
-                button = {'Up':'X', 'Down':'Y', 'OK':'B', 'Back':'A',
-                          'Left':'A', 'Right':'B'}.get(binding)
-                if button:
-                    panel.navigate(button)
-                if not panel.modal:
-                    self.menu_pad = None
-                return
-            if action == 'Open menu':
-                if not panel.modal:
-                    panel.midi_menu(True)
-                    self.menu_pad = self.source
-                return
-        if action == 'Open menu':
-            if not (self.mode or self.monitor or self.menu.open):
-                self.menu.group = None
-                self.menu.open = True
+        if self.strip_source == self.source:
+            import pad_navigation as nav
+            self.strip_control(self.nav_options.get(nav.field(key), nav.DEFAULTS.get(key)))
+            return
+        if action == 'Control strip':
+            if not (self.strip_source or self.mode or self.monitor or self.menu.open):
+                self.strip_focus(self.source)
             return
         if action == 'Escape':
             panel = getattr(self.bank, 'panel', None)
@@ -294,6 +315,12 @@ class Controls:
             self.say(str(exc))
 
     def press(self, key, *, physical=True):
+        if self.strip_source == 'terminal' and physical:
+            mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
+            if mapped in self.keymap:
+                return self.pad(mapped)
+            if key == chr(27):
+                return self.strip_focus(None)
         if physical and self.calculator and self.keymap.get(key) == 'Escape':
             return self.pad(key)
         panel = getattr(self.bank,'panel',None)
@@ -457,6 +484,7 @@ class Controls:
             self.pad_key(FUNCTIONS[key])
             return
         if key in ('j', 'J'):
+            self.strip_focus(None)
             self.calculator = self.bank.calculator_mode = not self.calculator
             self.mode = ''
             self.say('Calculator ' + ('on' if self.calculator else 'off'))
@@ -719,6 +747,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}
+    controls.nav_options = opts
     controls.terminal_options = {key: opts[key] for key in
                                  ('terminal_size','terminal_columns','terminal_rows') if key in opts}
     controls.view = opts.get('view', 'auto')
@@ -901,7 +930,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         bank.joystick.events.clear()
                 if from_menu and menu:
                     controls.menu.open = True
-                if router and router.owner and not (controls.menu.open or controls.mode or controls.monitor):
+                if router and router.owner and not (controls.strip_source or controls.menu.open or controls.mode or controls.monitor):
                     router.reset()
                 if menu and router:
                     router.last = time.monotonic()

@@ -628,19 +628,17 @@ choosing **Enter → Learn a key press**. Press a key, choose its action and
 press **S** to save. This edits the shared layout. For a device-specific
 override use **Devices and pairing**.
 
-**Calculator → Menu keys** lists actions first. Highlight **Menu key Back**
+**Calculator → Strip keys** lists actions first. Highlight **Strip key Back**
 and press **L**, then press the desired key. This replaces the first listed
 binding. To choose which alias to replace, press **Enter**, then choose
 **Learn key** or pick a key manually. Occupied keys swap actions. Other
 bindings remain in place. **R** reverts this page and **D** offers to restore
-the default menu layout.
+the default strip keys.
 
-For one-press menu access, assign **Open menu** to a key such as **Plus**.
-Choose **Disabled** or restore its old action to remove the shortcut.
-**Hold for menu** is independent and can stay off. On an isolated Pi keypad
-the menu uses your navigation bindings (8/2 move, 5 selects, 0 goes back).
-In headless mode the shortcut opens the standalone display menu.
-On a terminal keyboard use the arrow keys, Enter and Esc after opening.
+Assign **Control strip** to a performance key for one-press access in the
+TUI or headless mode. Previous **Open menu** assignments switch automatically.
+Choose **Disabled** or restore the original action to remove the shortcut.
+**Hold for strip** is independent and can stay off. Tab still opens the full TUI menu.
 
 Example: map **1** to **Play slot 1**, **Enter** to **Play selected**,
 **0** to **Record / finish** and **Decimal** to **Stop all**. Keep an
@@ -648,7 +646,7 @@ accessible stop key. Terminal Esc stops playback on the grid.
 
 Map a keypad button to **Escape** to go back or cancel without stopping
 playback on the grid. A physical **Escape** key on a directly connected Pi
-keypad is also assignable. In **Calculator → Menu keys**, use **Back** for the
+keypad is also assignable. In **Calculator → Strip keys**, use **Back** for the
 same menu action. The navigation layout takes priority while it is active.
 
 #### Where to plug in the keypad
@@ -1799,27 +1797,21 @@ Identically named ports with the same port number share a profile. Choose
 **Calculator → Devices and pairing → Test or map a keypad key** to press a physical key before assigning it.
 Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
 
-Under **Calculator → Menu access**, enable **Hold for menu** for a dedicated
-isolated Pi numpad. This is optional and applies to the TUI. Tap 0 as
-usual or hold it for 550 ms to open the menu. Optional double-tap adds
-280 ms to single taps of that key. The initiating pad navigates while
-other pads keep playing.
+Under **Calculator → Strip access**, enable **Hold for strip** on an isolated
+Pi keypad. Tap **0** to change pages or hold it for 550 ms to control the strip.
+Optional double-tap adds 280 ms to single taps of that key. The initiating
+keypad controls the strip while other controllers keep playing.
 
-The TUI shows your mapped menu keys in the footer and the last key and action
-in the header. Pirate Audio and OLED screens mirror the menu selection and
-key guide. The two-line LCD shows the selected item and compact key guide.
-Text entry stays on the terminal.
-
-- **8/2/4/6** move, **5** or **Enter** selects, **0** goes back.
-- **7/9** jump to the ends, **1/3** page. Hold arrows to repeat.
-  Hold **+** for slower repeats and frame steps in trim.
-- Before the menu opens, hold **0** and press **Enter** for stop all,
+- **4/6** browse settings. **8/2** increase or decrease the current value.
+- **7/9** jump to the first or last item. Hold **+** for finer adjustments.
+- **0**, **5**, **Enter** or **Escape** return to playing. The idle timeout
+  also releases the keypad. Set it to zero to disable automatic return.
+- The same keys operate the recording strip when it is active.
+- Change bindings under **Calculator → Strip keys**. The displays show
+  your directions and exit key. For example, `0x` means 0 exits the strip.
+- In the TUI, before the strip opens, hold **0** and press **Enter** for stop all,
   **1** trim, **2** live, **3** edit, **4** loop, **5** play, **6** stop,
   **7** undo, **8** save, **9** Key Mode or **+/-** volume.
-- In text prompts, Enter applies, / cancels, * clears and minus deletes.
-  Use a normal keyboard for letters and file paths.
-- Change bindings under **Calculator → Menu keys** and idle timeout under **Menu access**. The timeout
-  returns to performance outside nested dialogs.
 
 ### Automatic playback mode
 

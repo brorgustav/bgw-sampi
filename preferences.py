@@ -180,11 +180,11 @@ SECTIONS['Interface'] = {
     'show_notes': Field('Pad MIDI labels', False),
 }
 SECTIONS['Numpad navigation'] = {
-    'nav_enabled': Field('Hold for menu', False),
-    'nav_hold': Field('Menu / Shift key', '0', tuple(calculator.DEFAULTS)),
-    'nav_double': Field('Double tap menu', False),
+    'nav_enabled': Field('Hold for strip', False),
+    'nav_hold': Field('Strip / Shift key', '0', tuple(calculator.DEFAULTS)),
+    'nav_double': Field('Double tap strip', False),
     'nav_timeout': number('Idle return seconds', 60, 0, 600),
-    **{nav.field(k): Field('Menu key ' + k, action, tuple(nav.CODES))
+    **{nav.field(k): Field('Strip key ' + k, action, tuple(nav.CODES))
        for k, action in nav.DEFAULTS.items()},
 }
 FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
@@ -201,6 +201,8 @@ def defaults():
 def upgrade_pad_actions(values):
     # Old shortcuts retain their slot number and now trigger the pad.
     def upgrade(action):
+        if action == 'Open menu':
+            return 'Control strip'
         if isinstance(action, str) and re.fullmatch(r'Select (pad|slot) ([1-9]|1[0-6])', action):
             return 'Play slot ' + action.split()[-1]
         return action
@@ -253,9 +255,9 @@ def validate(values):
         raise ValueError('Enable the startup page by giving it a nonzero order')
     grid_keys.strip_order(values)
     controllers.validate(values['keypad_device'], values['extra_pads'])
-    if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Open menu'
+    if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Control strip'
                                      for k in calculator.DEFAULTS)
-            or any('Open menu' in pad['keys'].values() for pad in values['extra_pads'])):
+            or any('Control strip' in pad['keys'].values() for pad in values['extra_pads'])):
         assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
         if not {'OK','Back','Up','Down'} <= assigned:
             raise ValueError('Numpad navigation needs OK, Back, Up and Down')
