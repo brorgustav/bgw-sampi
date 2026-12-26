@@ -243,6 +243,8 @@ class Tools:
             else:
                 choices = tuple(pad_layout.LAYOUTS if self.field==0 else pad_layout.ORIGINS)
                 value = choices[(choices.index(getattr(b,key))+d)%len(choices)]
+                if key == 'pad_layout' and value == '3x3' and b.pad_layout != value:
+                    b.pad_origin = 'Bottom left'
                 setattr(b,key,value)
 
 

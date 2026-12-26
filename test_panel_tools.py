@@ -104,6 +104,24 @@ class TestPanelTools(unittest.TestCase):
         self.assertEqual(self.b.seq.edit,1)
         self.assertEqual(self.p.tool.slot,1)
 
+    def test_switch_to_calculator_origin(self):
+        import config_schema
+        import pad_layout
+        for layout in ('4x2', '4x4'):
+            values = dict(pad_layout=layout, pad_origin='Top left')
+            config_schema.set_value(values, 'pad_layout', '3x3')
+            self.assertEqual(values['pad_origin'], 'Bottom left')
+            config_schema.set_value(values, 'pad_origin', 'Top left')
+            config_schema.set_value(values, 'pad_layout', '3x3')
+            self.assertEqual(values['pad_origin'], 'Top left')
+        self.open('style')
+        self.b.pad_layout, self.b.pad_origin = '4x4', 'Top left'
+        self.keys('BX')
+        grid = pad_layout.grid(self.b)
+        self.assertEqual(grid.cell(0), (2, 0))
+        self.assertEqual(grid.cell(3), (1, 0))
+        self.assertEqual(grid.cell(9), (2, 0))
+
     def test_appearance(self):
         self.open('style')
         self.keys('BXBYBXBYBXXB')

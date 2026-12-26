@@ -125,6 +125,8 @@ def set_value(values, key, value):
     else:
         if key == 'keypad_device' and values[key] != value:
             values['exclusive_numpad'] = False
+        if key == 'pad_layout' and value == '3x3' and values[key] != value:
+            values['pad_origin'] = 'Bottom left'
         values[key] = value
 
 
