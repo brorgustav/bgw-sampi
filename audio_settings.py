@@ -10,7 +10,12 @@ ROOT = Path.home() / '.config' / 'sampi'
 PROFILES = ('auto', 'system', 'hdmi', 'usb', 'i2s', 'pirate-dac')
 
 
+safe_mode = False
+
+
 def read(key, default):
+    if safe_mode and key in ('audio', 'input', 'output', 'working-input', 'working-output', 'block'):
+        return default
     try:
         return (ROOT / key).read_text().strip()
     except FileNotFoundError:

@@ -25,6 +25,7 @@ class AudioStreams:
         self.failures = {}
         self.heartbeat = {}
         self.generation = {}
+        self.resolve = {}
         self.identities = {}
         self.input_changed = None
 
@@ -64,16 +65,26 @@ class AudioStreams:
                 raw.close()
             raise
 
-    def start(self, side, factory, **options):
+    def start(self, side, factory, resolve=None, **options):
+        if resolve:
+            self.resolve[side] = resolve
         self.specs[side] = factory, options
         for delay in (0, .25, .75, 1.5):
             if delay:
                 time.sleep(delay)
             try:
+                if resolve:
+                    options['device'] = resolve()
                 pair = self._open(side)
             except (self.sd.PortAudioError, OSError) as exc:
                 self.generation.pop(side, None)
                 self.monitor.transition(int(side == 'output'), 'open failed', str(exc)[:160])
+                if resolve and (isinstance(exc, FileNotFoundError) or
+                                (transient(exc) and delay == 1.5)):
+                    print(f'Waiting for audio {side}: {exc}', file=sys.stderr)
+                    if side == 'input' and self.input_changed:
+                        self.input_changed(False)
+                    return None
                 if not transient(exc) or delay == 1.5:
                     hint = ('Check the USB cable and close other audio apps.' if transient(exc)
                             else 'Check the selected device, sample rate and channel count.')
@@ -87,21 +98,26 @@ class AudioStreams:
                     print(f'Trying higher {side} latency for this session.', file=sys.stderr)
             else:
                 self.streams[side] = pair
-                if hasattr(self.sd, 'query_devices'):
-                    try:
-                        info = self.sd.query_devices(pair[1].device)
-                        name = info['name']
-                        if isinstance(name, str) and name:
-                            self.identities[side] = (name, info.get('hostapi'))
-                    except (self.sd.PortAudioError, AttributeError, LookupError, TypeError, ValueError, OSError):
-                        pass
+                self._identify(side, pair)
                 return pair[1]
+
+    def _identify(self, side, pair):
+        if hasattr(self.sd, 'query_devices'):
+            try:
+                info = self.sd.query_devices(pair[1].device)
+                name = info['name']
+                if isinstance(name, str) and name:
+                    self.identities[side] = (name, info.get('hostapi'))
+            except (self.sd.PortAudioError, AttributeError, LookupError, TypeError, ValueError, OSError):
+                pass
 
     def _replace(self, side, old):
         if old is not None:
             with contextlib.suppress(self.sd.PortAudioError, OSError):
                 old[0].close()
-        if hasattr(self.sd, 'query_devices'):
+        if side in self.resolve and side not in self.identities:
+            self.specs[side][1]['device'] = self.resolve[side]()
+        elif hasattr(self.sd, 'query_devices'):
             if side not in self.identities:
                 raise OSError('Original device unknown. Check audio settings and restart Sampi.')
             name, host = self.identities[side]
@@ -134,10 +150,12 @@ class AudioStreams:
                     count = self.failures.get(side, 0) + 1
                     self.failures[side] = count
                     self.retry[side] = now + min(8, 2 ** min(count-1, 3))
-                    if count == 2:
+                    if count == 2 and not isinstance(exc, FileNotFoundError):
                         self.specs[side][1]['latency'] = 'high'
                     continue
                 self.streams[side] = pair
+                if side not in self.identities:
+                    self._identify(side, pair)
                 self.monitor.streams[idx] = pair[1]
                 if side == 'input' and self.input_changed:
                     self.input_changed(True)

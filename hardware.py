@@ -35,10 +35,26 @@ def select(sd, direction, requested, profile):
     saved = settings.read(direction, '')
     if not saved and (profile not in ('usb', 'i2s') or
                       (profile == 'i2s' and direction == 'input')):
+        if profile == 'auto':
+            last = settings.read('working-' + direction, '')
+            if last:
+                def stable(name):
+                    return re.sub(r'[(]hw:[0-9]+,', '(hw:*,', name)
+                found = [i for i, d in enumerate(sd.query_devices())
+                         if d[key] and stable(d['name']) == stable(last)]
+                if len(found) == 1:
+                    return found[0]
         if profile == 'auto' and sd.default.device[int(direction == 'output')] == -1:
-            available = [i for i, d in enumerate(sd.query_devices()) if d[key]]
+            devices = sd.query_devices()
+            available = [i for i, d in enumerate(devices) if d[key]]
             if len(available) == 1:
                 return available[0]
+            for word in ('hifiberry', 'usb', 'sampihdmi', 'vc4-hdmi'):
+                matches = [i for i in available if word in devices[i]['name'].lower()]
+                if len(matches) == 1:
+                    return matches[0]
+                if matches:
+                    break
         return None
 
     names = {i: d['name'] for i, d in enumerate(sd.query_devices()) if d[key]}

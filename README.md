@@ -17,7 +17,7 @@ Play **16 pads** from a terminal, a MIDI controller or both. Each pad holds up t
 
 ## Install on Raspberry Pi
 
-You need a Pi running Raspberry Pi OS, internet access, a USB microphone and headphones or speakers. The first test works without MIDI. For the standalone tutorial, connect a USB MIDI controller with a sustain pedal.
+You need a Pi running Raspberry Pi OS, internet access and headphones or speakers. Connect a microphone to record physical input. The first test works without MIDI. For the standalone tutorial, connect a USB MIDI controller with a sustain pedal.
 
 > **CrowPi2 status** — The built-in 4×4 buttons have an optional SPI driver and calibration tool. Physical verification is pending. Audio routing and latency still need testing on the device.
 
@@ -1947,6 +1947,66 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 - **E → Tools → Time stretch** replaces the trimmed sound with 50–200% of
   its duration and resets its loop and trim points. Processing happens offline.
   U undoes the edit.
+
+### Plug and play
+
+From the repository, preview a hardware preset before applying it.
+
+```bash
+bash setup-pi.sh --preset pirate-audio --plan
+bash setup-pi.sh --preset pirate-audio --wizard
+```
+
+Choose **pirate-audio** for the Speaker HAT DAC and display, **crowpi2** for
+the LCD, RGB matrix, buttons and joystick, or **generic** for automatic audio
+without those peripherals. Presets reset the display, matrix and joystick
+switches. Extra flags override them. They leave existing boot overlays in
+place. The Pirate display disables SPI0 readback, so check the boot overlays
+before switching back to a CrowPi2 joystick. Reboot after changing overlays.
+
+The wizard shows the reported HAT product when available and checks SPI
+and I2C availability. Verify the actual wiring yourself. With evdev installed,
+the wizard flags likely dedicated numeric keypads. Enable Calculator, choose
+the device, then select isolation if desired. The first login installer on
+new Sampi images opens this wizard.
+
+With automatic audio, Sampi remembers working device names on exit and
+tolerates ALSA card renumbering. Explicit selections take priority. Bank mode
+can start without a microphone or speakers. The watchdog retries missing
+devices that PortAudio can see. If the driver keeps a stale list, save and
+restart Sampi. Use `sampi-config --setup` to select a device when several
+match. Driver format errors and explicit CLI device errors still need attention.
+
+On clean exit Sampi remembers the last bank, selected pad, control strip item
+and main display page. Save edits separately. The Pads and Mixer screens show
+M for open MIDI ports and BT for routed Bluetooth input. In the standalone
+menu, **Samples → USB samples** scans mounted USB drives and their SAMPI
+folders. Select a WAV to preview or confirm loading it into the current pad.
+
+In Pirate mappings, assign **Shutdown** to a two-button combination. Press
+the combination, then confirm with B or cancel with A. Finish recording and
+save the bank first. Shutdown requires local system permission.
+
+For existing headless installations, save and quit first. Run
+`bash enable-startup.sh headless` to install the updated service and restart it.
+After two consecutive failed starts less than two minutes apart, the next
+service attempt uses automatic audio, all MIDI inputs and an empty temporary
+bank. Check `journalctl --user -u sampi.service -b`, correct settings, then run
+`systemctl --user restart sampi.service` after safe mode reports ready.
+
+### Browser quick settings
+
+On the Pi run `sampi-config --web`. For remote access open a second terminal
+on your computer and forward the local port, replacing the account and host.
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 yourname@sampi.local
+```
+
+Open http://127.0.0.1:8765/ on that computer. The page edits audio, monitoring,
+performance and display defaults for the next launch. Only run this on a
+trusted single-user Pi. Local users can access the page. Stop the server and
+tunnel with Ctrl+C when finished.
 
 ### Reconnection and recovery
 

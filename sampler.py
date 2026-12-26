@@ -7,6 +7,7 @@ import time
 
 
 import audio_settings
+import session_restore
 from audio_settings import OutputLevel, adjust, output_device, prepare_audio, scale
 
 
@@ -75,11 +76,13 @@ def remember_bank(bank, initial):
     path = Path(bank.project or initial).absolute()
     try:
         audio_settings.save('last-bank', path)
+        if hasattr(bank, 'strip_index'):
+            session_restore.remember(bank, path)
     except OSError as error:
         print(f'Could not remember bank {path}: {error}', flush=True)
 
 
-def main():
+def main(boot_marker=None):
     parser = argparse.ArgumentParser(description=__doc__)
     from version import VERSION
     parser.add_argument('--version', action='version', version='Sampi ' + VERSION)
@@ -227,10 +230,11 @@ def main():
         args.numpad or any(p['enabled'] for p in args.extra_pads))
     if standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
+    service_bank = args.headless and args.bank and not args.no_defaults and not args.project
     if args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (service_bank or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = startup_bank()
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -256,7 +260,22 @@ def main():
     if min(args.rate, args.block, args.seconds) <= 0:
         parser.error('Rate, block and seconds must be positive')
     profile = settings.read('audio','auto')
-    if not args.demo and not args.play_only and not args.virtual_input:
+    resolvers = {}
+    if args.bank and not (args.optimize or args.latency or args.demo):
+        def resolve(side):
+            try:
+                index = hardware.select(sd, side, None, profile)
+                if side == 'output':
+                    index = output_device(sd, index)
+            except SystemExit as exc:
+                raise FileNotFoundError(str(exc)) from exc
+            if index is None and sd.default.device[int(side == 'output')] == -1:
+                raise FileNotFoundError('No default ' + side)
+            return index
+        for side in ('input', 'output'):
+            if getattr(args, side) is None and not (side == 'input' and args.virtual_input):
+                resolvers[side] = lambda side=side: resolve(side)
+    if 'input' not in resolvers and not args.demo and not args.play_only and not args.virtual_input:
         args.input = hardware.select(sd,'input',args.input,profile)
     speaker = None
     if profile == 'pirate-dac' and args.output is None:
@@ -265,7 +284,8 @@ def main():
         args.out_channels = 2
         if set(args.gpio or ()) & {18, 19, 20, 21, 25}:
             parser.error('Pirate DAC reserves GPIO 18-21 and 25.')
-    args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
+    if 'output' not in resolvers:
+        args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
     if args.optimize:
         return hardware.optimize(sd,args)
     if args.latency:
@@ -291,7 +311,7 @@ def main():
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
+            elif args.play_only or not (service_bank or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -358,6 +378,8 @@ def main():
         if args.lcd or graphics or stick:
             lcd_menu = sampler.lcd_menu = panel
 
+    if args.bank and args.project and not args.no_defaults:
+        session_restore.restore(sampler, args.project, panel)
     strip_menu = panel
     if args.bank and strip_menu is None:
         from lcd_menu import Menu
@@ -412,7 +434,7 @@ def main():
     with contextlib.ExitStack() as stack:
         stopping = False
         dynamic_inputs = (args.tui or lcd_menu is not None or monitor_start) and not (args.demo or args.play_only)
-        if ((args.autosave or args.audio_report) and args.headless) or args.virtual_input or dynamic_inputs:
+        if args.headless or args.virtual_input or dynamic_inputs:
             import signal
 
             def request_stop(signum, frame):
@@ -450,6 +472,8 @@ def main():
                     args.pirate_audio, args.oled, args.oled_address, args.panel_options))
             except Exception as exc:
                 parser.error(f'Display failed: {exc}. Check SPI/I2C, wiring and setup-pi.sh display options.')
+        if mirror:
+            mirror(('SAMPI starting', ('Pirate LCD' if args.pirate_audio else 'OLED') + ' / Audio'))
         if args.lcd or graphics:
             try:
                 stack.enter_context(hardware.LCD(sampler, gain, mirror=mirror, character=args.lcd))
@@ -466,19 +490,27 @@ def main():
         from audio_recovery import AudioStreams
         audio = AudioStreams(sd, glitches)
         stack.callback(mix_writer.close)
+        if profile == 'auto' and not args.no_defaults:
+            automatic = [side for side in resolvers if not settings.read(side, '')]
+            stack.callback(session_restore.remember_audio, audio, automatic)
         stack.callback(audio.close)
         if args.bank:
             audio.input_changed = sampler.input_changed
         output = audio.start('output', sd.RawOutputStream, device=args.output,
+            resolve=resolvers.get('output'),
             channels=args.out_channels, callback=render, **options)
         import hardware_volume
-        hardware_volume.start(stack, sd, output, args.alsa_settings)
+        if output is not None:
+            hardware_volume.start(stack, sd, output, args.alsa_settings)
         mic = virtual = None
 
         def open_mic():
             try:
+                if 'input' in audio.specs and 'input' not in audio.streams:
+                    return None
                 device = hardware.select(sd, 'input', None, profile) if args.virtual_input else args.input
                 stream = audio.start('input', sd.RawInputStream, device=device,
+                                     resolve=resolvers.get('input'),
                                      channels=args.in_channels, callback=capture, **options)
             except (SystemExit, ValueError, OSError, sd.PortAudioError) as exc:
                 audio.specs.pop('input', None)
@@ -531,8 +563,13 @@ def main():
         last_menu = None
 
         def active():
-            nonlocal last_menu
+            nonlocal last_menu, output
             audio.poll()
+            if output is None and 'output' in audio.streams:
+                output = audio.streams['output'][1]
+                hardware_volume.start(stack, sd, output, args.alsa_settings)
+            if inputs and 'input' in audio.streams:
+                inputs.mic = audio.streams['input'][1]
             if strip_menu:
                 import performance_cc
                 sampler.poll_navigation(strip_menu)
@@ -594,10 +631,16 @@ def main():
                     raise RuntimeError('No MIDI input detected')
             stack.enter_context(mido.open_input(name, callback=sampler.midi if args.bank else midi))
             print('MIDI', name)
+        if panel:
+            panel.midi_host = name
+            panel.virtual_source = virtual
         if args.project and args.bank and not args.demo:
             stack.callback(remember_bank, sampler, args.project)
+        if boot_marker:
+            import boot_guard
+            boot_guard.ready(boot_marker)
         print('Ready. Reported input/output latency (ms)',
-              round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1), flush=True)
+              round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1) if output is not None else 'waiting', flush=True)
         if standalone:
             print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
             if lcd_menu and (stick or args.button_matrix):
@@ -678,7 +721,8 @@ def main():
 
 if __name__ == '__main__':
     try:
-        request = main()
+        import boot_guard
+        request = main(boot_guard.launch())
         # The ExitStack has now closed audio streams, MIDI, GPIO and virtual routes.
         if request is not None:
             from runtime_config import Restart, relaunch

@@ -113,7 +113,7 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertEqual(p.light,100)
         p.action('Record')
-        b.trigger(5)
+        b.trigger(5, key=('pad',5))
         b.capture(np.full(1024,12000,'i2'),1)
         p.poll()
         v = snapshot(p,0)
@@ -123,6 +123,8 @@ class Standalone(unittest.TestCase):
         p.update_page(p.activity+6)
         self.assertFalse(p.sleeping)
         p.release('Record')
+        self.assertTrue(b.recording)
+        b.release_gate(('pad',5))
         p.poll()
         self.assertEqual(p.page,'Waveform')
 

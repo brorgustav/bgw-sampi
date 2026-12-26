@@ -17,7 +17,7 @@ import storage
 from sequencer import Hit
 from ui_errors import ERRORS, explain
 
-TOOLS = {'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
+TOOLS = {'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
          'steps': 'Edit steps', 'devices': 'Devices', 'style': 'Pad appearance'}
 
 
@@ -99,6 +99,10 @@ class Tools:
                 raise ValueError('No bank folder')
             self.files = sorted((p for p in Path(self.project).parent.glob('*.zip')
                                  if p.is_file() and not p.is_symlink()),key=lambda p:p.name.casefold())
+        self.job_title = 'USB samples' if kind == 'usb_files' else 'Bluetooth'
+        if kind == 'usb_files':
+            from usb_bank import loose_samples
+            self.run(loose_samples)
         if kind == 'library':
             self.files = samples.library_files(bank)
         if kind == 'devices':
@@ -106,7 +110,7 @@ class Tools:
 
     def run(self, fn, *args):
         if not self.pool:
-            self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='Panel Bluetooth')
+            self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='Panel tools')
         self.job = self.pool.submit(fn,*args)
 
     def close(self):
@@ -134,6 +138,8 @@ class Tools:
             return self.address[-8:], ['Reconnect audio','Disconnect','Forget']
         if k == 'confirm':
             return self.question, ['Cancel', 'Confirm']
+        if k == 'usb_files':
+            return f'USB > pad {i+1:02}', [f'{p.stem} / {p.parent.name}' for p in self.files]
         if k in ('library','browse'):
             return ('Bank files' if k=='browse' else f'Files > pad {i+1:02}'), [
                 'Save bank' if k=='browse' else f'Save pad {i+1:02} WAV', *(p.stem for p in self.files)]
@@ -158,12 +164,17 @@ class Tools:
     def screen(self):
         if self.job:
             if not self.job.done():
-                return 'Bluetooth',('Working...',),0,'A Back'
+                return self.job_title,('Working...',),0,'A Back'
             future,self.job = self.job,None
             try:
                 result = future.result()
             except ERRORS + (subprocess.SubprocessError,) as exc:
                 result = explain(exc)
+            if self.kind == 'usb_files' and isinstance(result, list):
+                if result:
+                    self.files = result
+                    return self.screen()
+                result = 'No WAVs on mounted USB drives'
             if isinstance(result,dict):
                 self.devices = result
             else:
@@ -173,7 +184,7 @@ class Tools:
         if self.kind == 'result':
             import textwrap
             lines = textwrap.wrap(self.result,16) or ['Failed']
-            return 'Bluetooth',tuple(lines),self.index,'A Back'
+            return self.job_title,tuple(lines),self.index,'A Back'
         title,rows = self.rows()
         hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<16 else 'A Back  B Open'
         return title,tuple(rows),self.index,hint
@@ -334,6 +345,10 @@ class Tools:
             else:
                 split(b,i,self.count,self.first,self.version)
                 return 'Slices created'
+        elif k == 'usb_files':
+            self.is_bank = False
+            self.path = self.files[j]
+            self.push('file')
         elif k in ('library','browse'):
             if not j:
                 if k=='browse':

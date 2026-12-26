@@ -41,12 +41,20 @@ FIELDS = {
 LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
 
 
+PRESETS = {
+    'generic': dict(audio='auto'),
+    'pirate-audio': dict(audio='pirate-dac', pirate_audio=True),
+    'crowpi2': dict(audio='auto', lcd=True, rgb=True, button_matrix=True, joystick=True),
+}
+
+
 def parse(argv):
     parser = argparse.ArgumentParser(prog='bash setup-pi.sh', description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--wizard', action='store_true', help='walk through hardware choices')
     mode.add_argument('--menu', action='store_true', help='show the hardware menu even with flags')
     mode.add_argument('--non-interactive', action='store_true', help='reuse saved settings')
+    parser.add_argument('--preset', choices=PRESETS)
     parser.add_argument('--plan', action='store_true', help='print selections without installing')
     parser.add_argument('--ble', dest='bluetooth', choices=BLE)
     parser.add_argument('--midi', dest='route', choices=ROUTES)
@@ -71,6 +79,9 @@ def options(original, args):
              drivers=audio_settings.read('install-drivers', 'all'),
              bluetooth=audio_settings.read('install-ble', 'off'),
              tests=audio_settings.read('install-tests', 'quick'))
+    if args.preset:
+        p.update(dict.fromkeys(('lcd','rgb','button_matrix','joystick','pirate_audio','oled'), False))
+        p.update(PRESETS[args.preset])
     for key in FIELDS:
         value = getattr(args, key)
         if value is None:
@@ -343,7 +354,7 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
         pirate_dac_overlay()
     if configure_hat:
         pirate_overlay()
-    if p['oled'] and not Path('/dev/i2c-1').exists():
+    if (p['oled'] or p['lcd']) and not Path('/dev/i2c-1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_i2c', '0')
     if (p['button_matrix'] or p['joystick'] or p['pirate_audio']) and not Path('/dev/spidev0.1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_spi', '0')
@@ -378,9 +389,9 @@ def main(argv):
     if not args.plan:
         # An update should never switch the user's audio session or restart WirePlumber.
         receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
-        configure_hat = p['pirate_audio'] and (args.pirate_audio or not original['pirate_audio'])
+        configure_hat = p['pirate_audio'] and (args.preset == "pirate-audio" or args.pirate_audio or not original['pirate_audio'])
         configure_dac = p['audio'] == 'pirate-dac' and (
-            args.audio == 'pirate-dac' or original['audio'] != 'pirate-dac')
+            args.preset == 'pirate-audio' or args.audio == 'pirate-dac' or original['audio'] != 'pirate-dac')
         install(p, original, receiver=receiver, configure_hat=configure_hat, configure_dac=configure_dac)
 
 

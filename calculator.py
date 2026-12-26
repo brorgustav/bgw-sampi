@@ -81,6 +81,22 @@ def open_bluetooth(evdev, identity):
     raise FileNotFoundError('Waiting for Bluetooth keypad')
 
 
+def dedicated(path):
+    # A full keyboard typically has the same numeric keys. Never grab on detection.
+    try:
+        import evdev
+        dev = open_bluetooth(evdev, path) if bluetooth_id(path) else evdev.InputDevice(path)
+        try:
+            codes = set(dev.capabilities().get(evdev.ecodes.EV_KEY, ()))
+            return (all(getattr(evdev.ecodes, 'KEY_KP'+str(i)) in codes for i in range(10))
+                    and not codes.intersection({evdev.ecodes.KEY_A, evdev.ecodes.KEY_Z,
+                                               evdev.ecodes.KEY_SPACE}))
+        finally:
+            dev.close()
+    except (ImportError, OSError, ValueError):
+        return False
+
+
 def devices():
     paths = sorted(str(p) for p in Path('/dev/input/by-id').glob('*-event-kbd'))
     try:

@@ -53,6 +53,20 @@ class TestPanelTools(unittest.TestCase):
         self.assertTrue(self.b.restore())
         self.assertFalse(self.b.lengths[6])
 
+    def test_usb_sample(self):
+        self.open('library')
+        self.keys('B')
+        self.b.select_slot(6)
+        with patch('usb_bank.volumes', return_value=[Path(self.b.sample_dir)]):
+            tool = self.open('usb_files')
+            if tool.job:
+                tool.job.result(timeout=2)
+            self.p.poll()
+            self.keys('BB')
+            self.assertEqual(len(self.b.library_preview),10700)
+            self.keys('YBYB')
+            self.assertEqual(self.b.lengths[6],10700)
+
     def test_bank(self):
         self.open('browse')
         self.keys('BYB')

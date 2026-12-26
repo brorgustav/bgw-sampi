@@ -86,6 +86,12 @@ def snapshot(panel, now):
         seq = b.seq
         tempo = b.tempo
         title = f'{i+1:02}   {tempo or "--"} BPM   {panel.gain.level}%'
+        midi = getattr(panel, 'midi_host', None)
+        source = getattr(getattr(b, 'inputs', None), 'virtual', getattr(panel, 'virtual_source', None))
+        flags = ('M' if getattr(midi, 'ports', None) else '') + (
+            'BT' if getattr(source, 'bt_status', '') == 'Bluetooth routed' else '')
+        if flags:
+            title = title.replace('   ', ' ') + ' ' + flags
         if b.recording:
             title = ('ARM ' if b.armed else 'REC ') + title
         if panel.locked:

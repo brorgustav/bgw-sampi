@@ -89,7 +89,11 @@ class Inputs:
             desired['MIDI'] = next((n for n in available if self.usb in ('auto', n)), None)
         for source in list(self.ports):
             port = self.ports[source]
-            if port.closed or port.name != desired.get(source):
+            try:
+                stale = port.closed or port.name != desired.get(source)
+            except (OSError, RuntimeError, ValueError):
+                stale = True
+            if stale:
                 self.close(source)
         states = []
         for source, name in desired.items():

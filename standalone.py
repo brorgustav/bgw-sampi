@@ -11,7 +11,7 @@ from panel_tools import Tools, TOOLS
 
 class Panel(lcd_menu.Menu):
     groups = {
-        'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
+        'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
         'Recording': ('arm_record', 'record_pad', *lcd_menu.GROUPS['Recording']),
         'Banks': ('browse', 'save_bank', 'previous_bank', 'next_bank'),
         'Sequencer': ('steps', 'sequence', 'tempo', 'click', 'sync', 'overdub'),
@@ -214,6 +214,8 @@ class Panel(lcd_menu.Menu):
                 import samples
                 samples.copy_slot(b,i)
                 self.notice(f'Copied pad {i+1:02}')
+            elif action == 'Shutdown':
+                self.confirm = ('shutdown', i, b.version)
             elif action == 'Paste':
                 if b.clipboard is None:
                     raise ValueError('Copy a pad first')
@@ -250,7 +252,20 @@ class Panel(lcd_menu.Menu):
                 self.confirm = None
                 if key == 'B':
                     import samples
-                    if op == 'paste':
+                    if op == 'shutdown':
+                        import subprocess
+                        b = self.b
+                        with b.lock:
+                            if (b.recording or b.record_button.source or any(b.pending_take)
+                                    or b.version != b.saved_version or version != b.version
+                                    or getattr(getattr(b, 'mix_writer', None), 'active', False)):
+                                raise ValueError('Finish & save first')
+                        try:
+                            subprocess.run(['systemctl', '--no-ask-password', '--no-block', 'poweroff'],
+                                           check=True, timeout=4)
+                        except subprocess.SubprocessError as exc:
+                            raise ValueError('Shutdown failed') from exc
+                    elif op == 'paste':
                         samples.edit(self.b,i,'paste',None,expected_version=version)
                         self.notice(f'Pasted pad {i+1:02}')
                     else:
@@ -534,7 +549,7 @@ class Panel(lcd_menu.Menu):
             self.detail = ('Bluetooth',tuple(lines),0,'A Back')
             self.display = (lines[0][:16],(lines[1] if len(lines)>1 else 'A Back')[:16])
         elif self.confirm:
-            text = self.confirm[0].title()+' pad %02d?' % (self.confirm[1]+1)
+            text = 'Power off Pi?' if self.confirm[0] == 'shutdown' else self.confirm[0].title()+' pad %02d?' % (self.confirm[1]+1)
             self.display = (text,'A Back  B Yes')
             self.detail = ('Confirm', (text,), 0, self.display[1])
         elif now < self.until:

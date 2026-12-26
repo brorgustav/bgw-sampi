@@ -12,7 +12,7 @@ if [ -t 0 ] && [ "$(id -u)" = 1000 ] && [ ! -e "$HOME/.sampi-installed" ]; then
                     mv -T "$stage" "$HOME/bgw-sampi" || exit 1
                 fi
                 cd "$HOME/bgw-sampi" || exit 1
-                bash setup-pi.sh --non-interactive --tests quick || exit 1
+                bash setup-pi.sh --wizard --tests quick || exit 1
                 touch "$HOME/.sampi-installed"
             ); then
                 export PATH="$HOME/.local/bin:$PATH"

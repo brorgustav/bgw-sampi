@@ -33,6 +33,18 @@ def volumes():
                    for path in mounted(disk)})
 
 
+def loose_samples():
+    files = []
+    for drive in volumes():
+        for directory in (drive, drive/'SAMPI'):
+            if directory.is_symlink() or not directory.is_dir():
+                continue
+            files.extend(path for path in directory.iterdir()
+                         if path.suffix.casefold() == '.wav' and not path.is_symlink()
+                         and path.is_file() and path.name.isprintable())
+    return sorted(files, key=lambda p: str(p).casefold())
+
+
 def tracks(root):
     folder = root / 'SAMPI'
     if folder.is_symlink():

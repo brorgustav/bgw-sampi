@@ -991,11 +991,15 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
 
 def main():
     parser = argparse.ArgumentParser(prog='sampi-config', description=__doc__)
+    parser.add_argument('--web', action='store_true', help='serve quick settings on loopback port 8765')
     parser.add_argument('--setup', action='store_true', help='start with the audio setup wizard')
     parser.add_argument('--show', action='store_true', help='print current settings without opening devices')
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error('Run sampi-config as the sampler user without sudo.')
+    if args.web:
+        import config_web
+        return config_web.run()
     if args.show:
         try:
             values = prefs.read_all()
