@@ -1392,7 +1392,7 @@ Record or another pad does not finish the take. For example, tap keypad
 For hands-free recording, **double-tap Record within 400 ms**, then tap
 the pad. Press the same Record button once more to finish. Arming alone
 leaves existing audio intact. Press Record again after the double-tap
-window to disarm before choosing a pad.
+window before choosing a pad to disarm and return to the pad view.
 
 An SSH terminal cannot report key releases. Use **R → number → R** there.
 A dedicated Pi keypad or MIDI keyboard still reports releases during SSH.

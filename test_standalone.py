@@ -101,6 +101,21 @@ class Standalone(unittest.TestCase):
         self.assertEqual(b.rgb_wake.set.call_count,3)
         self.assertEqual(b.control_slot,2)
 
+    def test_cancel_arm_returns_to_pads_immediately(self):
+        p = self.p
+        with patch('record_button.time.monotonic', return_value=100):
+            p.action('Record')
+            p.release('Record')
+            p.poll()
+            self.assertEqual(p.page, 'Recording')
+        with patch('record_button.time.monotonic', return_value=100.5):
+            p.action('Record')
+            p.release('Record')
+            p.poll()
+            self.assertEqual(p.page, 'Pads')
+            self.assertFalse(p.detail)
+            self.assertFalse(self.b.record_button.strip)
+
     def test_record_sleep_wake(self):
         p,b = self.p,self.b
         p.options.update(screen_dim=2,screen_sleep=5,sleep_play=True)

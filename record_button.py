@@ -8,11 +8,18 @@ class RecordButton:
     def __init__(self):
         self.strip = False
         self.index = 0
+        self.disarms = 0
         self.reset()
 
     def reset(self):
         self.pad_key = self.source = self.down = self.last = None
         self.latched = self.used = False
+
+    def disarm(self):
+        self.reset()
+        self.strip = False
+        self.disarms += 1
+        return 'Disarmed'
 
     def press(self, bank, source, release_events=True):
         with bank.lock:
@@ -30,8 +37,7 @@ class RecordButton:
                 return 'Take finished'
             double = self.source == source and self.last is not None and now <= self.last + self.DOUBLE_TAP_SECONDS
             if self.source is not None and not double:
-                self.reset()
-                return 'Disarmed'
+                return self.disarm()
             self.source = source
             self.strip = True
             self.used = False

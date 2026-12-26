@@ -49,6 +49,7 @@ class Panel(lcd_menu.Menu):
         self.detail = ()
         self.levels = (0,0)
         self.last = None
+        self.disarms = bank.record_button.disarms
         self.refresh_pending = True
         self.revision = 0
         self.editor_source = None
@@ -102,6 +103,14 @@ class Panel(lcd_menu.Menu):
         armed = b.record_button.source is not None and not b.record_button.used
         if b.recording or armed:
             self.follow('Recording', now)
+        if self.disarms != b.record_button.disarms:
+            self.disarms = b.record_button.disarms
+            if not (armed or b.recording):
+                self.temporary = None
+                self.quick_strip_until = self.until = 0
+                if not self.locked and 'Pads' in self.pages:
+                    self.base = 'Pads'
+                self.refresh_pending = True
         if self.editor is not None:
             self.page = 'Waveform'
         elif not self.locked and self.temporary and now < self.expires:
@@ -194,8 +203,7 @@ class Panel(lcd_menu.Menu):
                     if b.recording:
                         self.notice(b.record_button.press(b,'hat-latch',False))
                     else:
-                        b.record_button.reset()
-                        self.notice('Disarmed')
+                        b.record_button.disarm()
                     return
                 message = b.record_button.press(b,'hat')
                 if b.record_button.source != 'hat' and message:
@@ -487,8 +495,8 @@ class Panel(lcd_menu.Menu):
             self.action({'copy':'Copy','paste':'Paste','wave_editor':'Wave editor','stop_all':'Stop'}[key])
         elif key in ('arm_record','record_pad'):
             if b.record_button.source == 'hat-latch' and not b.recording:
-                b.record_button.reset()
-                self.notice('Disarmed')
+                b.record_button.disarm()
+                self.open = False
             elif key == 'record_pad' and not b.recording:
                 self.confirm = ('record',b.control_slot,b.version)
             else:

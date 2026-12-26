@@ -67,6 +67,17 @@ class RecordGestures(unittest.TestCase):
                 self.assertEqual(r.source, 'gpio' if expected else None)
                 self.assertFalse(self.b.recording)
 
+    def test_cancel_returns_to_pad_strip(self):
+        c = Controls(self.b, SimpleNamespace(level=50))
+        self.b.strip_index = 1
+        c.press('r')
+        self.clock.return_value = .5
+        c.press('r')
+        self.assertIsNone(self.r.source)
+        self.assertFalse(self.r.strip)
+        self.assertEqual(grid_keys.strip_key(self.b), 'pitch')
+        self.assertFalse(self.b.recording)
+
     def test_terminal_double_press_only_arms(self):
         c = Controls(self.b, SimpleNamespace(level=50))
         c.press('r')
