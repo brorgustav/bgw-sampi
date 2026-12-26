@@ -31,6 +31,29 @@ class Learn(unittest.TestCase):
             self.assertEqual((self.v['midi_strip_left'], self.v['midi_strip_right']), expected)
             preferences.validate(self.v)
 
+    def test_all_inputs(self):
+        self.m.get_input_names.return_value = ['Midi Through:0', 'USB', 'Gone', 'BLE']
+        usb, ble = MagicMock(), MagicMock()
+        self.m.open_input.side_effect = [usb, OSError('gone'), ble]
+        usb.__enter__.return_value.poll.return_value = SimpleNamespace(type='clock')
+        ble.__enter__.return_value.poll.return_value = SimpleNamespace(type='control_change', control=3, channel=9)
+        self.edit('pedal', -1, 10)
+        self.assertEqual(self.v['midi_pedal'], 3)
+        usb.__enter__.return_value.poll.assert_called_once()
+        usb.__exit__.assert_called_once()
+        ble.__exit__.assert_called_once()
+
+    def test_disconnect_and_cancel(self):
+        self.m.get_input_names.return_value = ['USB', 'BLE']
+        usb, ble = MagicMock(), MagicMock()
+        self.m.open_input.side_effect = [usb, ble]
+        usb.__enter__.return_value.poll.side_effect = OSError('gone')
+        ble.__enter__.return_value.poll.return_value = None
+        self.edit('pedal', -1, 27)
+        self.assertEqual(self.v, preferences.defaults())
+        usb.__exit__.assert_called_once()
+        ble.__exit__.assert_called_once()
+
     def test_global(self):
         self.device.poll.side_effect = [
             SimpleNamespace(type='note_on', note=50, velocity=0, channel=0),

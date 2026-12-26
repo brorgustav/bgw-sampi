@@ -1902,7 +1902,7 @@ Save with **K** from the grid.
 ### MIDI Learn in sampi-config
 
 1. Connect the MIDI controller and open **MIDI & Controllers → MIDI assignments**.
-2. Highlight an action and press **L**. Choose the input if several are connected.
+2. Highlight an action and press **L**. Sampi listens on all available MIDI inputs and channels. The first matching message wins.
 3. Play a note for the first play note, first loop note or Key Mode root.
    For a CC, turn a knob or press a pedal. Confirm with **Enter** or cancel
    with **Esc**. A CC conflict offers a swap. The two 16-note ranges cannot overlap.
