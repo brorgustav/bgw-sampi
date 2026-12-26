@@ -84,6 +84,17 @@ FINE = {
 CONTROLS = {**SESSION, **SLOTS, **TRIM, **FINE}
 
 
+def trim_step(length, *, zoom=1, speed=1, fine=False):
+    # Use the full source so reversing a move uses the same step after trimming.
+    return 1 if fine else max(1, round(length * speed / (100 * zoom)))
+
+
+def move_trim(bank, slot, key, direction, *, fine=False):
+    edge = int(key == 'trim_end')
+    step = trim_step(bank.lengths[slot], fine=fine)
+    return bank.trim(slot, key, bank.bounds(slot)[edge] + direction * step)
+
+
 def read(bank, key):
     if key in FINE:
         i = bank.trim_slot

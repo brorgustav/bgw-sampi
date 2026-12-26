@@ -1825,6 +1825,12 @@ The top meters show input and output peaks. **W** opens detailed warnings.
 
 ### Clip editing shortcuts
 
+Clip start and end move by 1% of the original sample per normal step, rounded
+to the nearest frame with a one-frame minimum. A 100 ms hit moves by 1 ms
+and a 10 second loop by 100 ms. Waveform zoom reduces the step for clip and
+loop markers. Use **,** and **.** in the clip editor for exact one-frame moves.
+Absolute MIDI controls still span the sample and fine encoders nudge by frames.
+
 In **Z**, press **H** for help. **+/-** zoom, **A** follows playback,
 **F** changes arrow speed, and **N** snaps coarse moves to nearby zero
 crossings. **U** undoes up to 32 marker edits per clip in memory. **T**

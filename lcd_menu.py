@@ -106,6 +106,9 @@ class Menu:
     def value(self, k):
         b = self.b
         i = b.control_slot
+        if k in live.TRIM:
+            frame = b.bounds(b.trim_slot)[int(k == 'trim_end')]
+            return f'{frame} fr'
         if k in live.CONTROLS:
             return live.CONTROLS[k].format(live.read(b, k))
         if k in ('pitch', 'fine', 'mode'):
@@ -228,7 +231,11 @@ class Menu:
             return
         with b.lock:
             i = b.control_slot
-            if k in live.CONTROLS:
+            if k in live.TRIM:
+                error = live.move_trim(b, b.trim_slot, k, d)
+                if error:
+                    raise ValueError(error)
+            elif k in live.CONTROLS:
                 spec = live.CONTROLS[k]
                 value = spec.step(live.read(b, k), d)
                 error = live.apply(b, k, value)

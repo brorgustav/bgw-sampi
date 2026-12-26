@@ -392,7 +392,7 @@ class Panel(lcd_menu.Menu):
                 a,z = b.loop_bounds(i) if loop else b.bounds(i)
                 low,high = (a+1,n) if edge else (0,z-1)
                 old = (a,z)[edge]
-                step = 1 if self.fine else max(1,n//(100*self.zoom))
+                step = lcd_menu.live.trim_step(n, zoom=self.zoom, fine=self.fine)
                 if raw is not None:
                     x = low + round(raw*(high-low)/127)
                     if x == old:

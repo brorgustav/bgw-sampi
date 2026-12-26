@@ -2,6 +2,7 @@
 import curses
 import time
 import numpy as np
+from live_controls import trim_step
 
 
 def snap(audio, frame, low, high, radius=256):
@@ -72,7 +73,7 @@ class Editor:
                 return
             a, end = b.bounds(i)
             coarse = key not in (',', '.')
-            delta = max(1, round(n*self.speed/(100*self.zoom))) if coarse else 1
+            delta = trim_step(n, zoom=self.zoom, speed=self.speed, fine=not coarse)
             delta *= -1 if key in (curses.KEY_LEFT, ',') else 1
             edge = c.trim_edge
             low, high = (a+1, n) if edge else (0, end-1)

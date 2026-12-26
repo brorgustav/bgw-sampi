@@ -28,6 +28,30 @@ class LiveTrim(unittest.TestCase):
     def cc(self, control, value):
         self.b.midi(SimpleNamespace(type='control_change', control=control, value=value))
 
+    def test_relative_trim_scales_across_strip_editor_and_lcd(self):
+        import grid_keys
+        import lcd_menu
+        for n, step in ((8,1),(4800,48),(480000,4800)):
+            with self.subTest(length=n):
+                b = Bank(n,32,48000)
+                b.lengths[0] = n
+                c = Controls(b,None)
+                menu = lcd_menu.Menu(b,None,None)
+                b.strip_index = grid_keys.control_items(b).index('trim_start')
+                grid_keys.adjust_strip(c,1)
+                menu.adjust('trim_end',-1)
+                self.assertEqual(b.bounds(0),(step,n-step))
+                menu.adjust('trim_start',-1)
+                b.strip_index = grid_keys.control_items(b).index('trim_end')
+                grid_keys.adjust_strip(c,1)
+                self.assertEqual(b.bounds(0),(0,n))
+                grid_keys.adjust_strip(c,-1,fine=True)
+                self.assertEqual(b.bounds(0),(0,n-1))
+                c.clip.zoom = 2
+                c.trim_edge = 0
+                c.clip.key(c,curses.KEY_RIGHT)
+                self.assertEqual(b.bounds(0)[0],max(1,step//2))
+
     def test_automatic_trim_only_at_finish_and_replay(self):
         b = self.b = Bank(512, 64, 1000, preroll_ms=0, trim_db=-30)
         tone = list(range(2000, 2020))

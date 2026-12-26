@@ -307,7 +307,8 @@ def strip_parts(c):
             enabled = b.looping[i] if key == 'loop' else i in getattr(b, key)
             value = 'On' if enabled else 'Off'
         elif key in ('trim_start', 'trim_end'):
-            value = f'{b.bounds(i)[int(key == "trim_end")]/b.sample_rate:.3f}s'
+            frame = b.bounds(i)[int(key == 'trim_end')]
+            value = f'{frame}fr' if b.lengths[i] < b.sample_rate // 10 else f'{frame/b.sample_rate:.3f}s'
         elif key in LABELS:
             value = str(getattr(pad, key)) + {'fine':' ct', 'pitch':' st', 'mode':''}[key]
         else:
@@ -459,8 +460,7 @@ def adjust_strip(c, direction, fine=False):
             if error:
                 c.say(error)
         elif key in ('trim_start','trim_end'):
-            frame = b.bounds(i)[int(key == 'trim_end')] + direction*(1 if fine else max(1,b.sample_rate//100))
-            error = b.trim(i, key, frame)
+            error = live.move_trim(b, i, key, direction, fine=fine)
             if error:
                 c.say(error)
         else:
