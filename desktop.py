@@ -177,6 +177,8 @@ def run(bank, rate, active, glitches, project=None):
                     pg.draw.rect(screen,color,rect,2,border_radius=9)
                 x,y = rect.topleft
                 label(KEYS[i].upper(),x+13,y+11,ink,34)
+                if i == bank.key_slot:
+                    label('KEY',x+60,y+13,ink)
                 if loops[i]:
                     label('WAIT' if queued[i] else 'LOOP',x+60,y+13,ink)
                     pg.draw.rect(screen,ink,(x+12,y+68,0 if queued[i] else int(130*positions[i]/lengths[i]),3))

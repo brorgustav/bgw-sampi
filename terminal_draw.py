@@ -274,8 +274,9 @@ def draw(win, controls, rate, glitches, midi, saving):
             bars = max(1, cell-12)
             filled = round(bars*interface.progress(b, i))
             tail = '#'*filled + '.'*(bars-filled)
+        status = 'KEY>' if i == b.key_slot and state == 'PLAY' else 'KEY' if i == b.key_slot else state
         if performing:
-            details = [f'{mark} {state}', b.pads[i].name or f'{size/rate:.2f}s',
+            details = [f'{mark} {status}', b.pads[i].name or f'{size/rate:.2f}s',
                        f'{b.pads[i].mode} {b.levels[i]}%']
             if i in b.mute or i in b.solo:
                 details[1] = ('MUTE ' if i in b.mute else 'SOLO ') + details[1]
@@ -286,7 +287,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 text = details[offset] if offset < len(details) else ''
                 line(y+offset, x, text[:cell-1].center(cell-1), attr)
             continue
-        heading = f'{mark} {state:5} {tail}'
+        heading = f'{mark} {status:5} {tail}'
         line(y, x, heading[:cell-1].ljust(cell-1), attr)
         desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
         desc = b.pads[i].name or desc

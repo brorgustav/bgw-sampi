@@ -424,7 +424,7 @@ def compact(line, c, pads, selected, dirty, width, height):
     for i in grid.slots(selected):
         row, col = grid.cell(i)
         state = pads[i][0]
-        label = f'{i+1:02}' + ('-' if state == 'EMPTY' else state[:3])
+        label = f'{i+1:02}' + ('KEY' if i == b.key_slot else '-' if state == 'EMPTY' else state[:3])
         line(2+row, col*((width-1)//grid.cols), label,
              pad_attr(c,i,state,i==selected))
     info = c.notice if c.until > time.monotonic() else (

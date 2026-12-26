@@ -761,6 +761,11 @@ class Bank(MidiRouting, Capture, Renderer):
             return f'Key Mode | Slot {self.chromatic+1:02} | All inputs | Numpad +{self.key_octave} oct'
 
     @property
+    def key_slot(self):
+        """Slices also use chromatic routing but are not Key Mode."""
+        return None if self.slice_count else self.chromatic
+
+    @property
     def control_slot(self):
         return self.selected if self.chromatic is None else self.chromatic
 

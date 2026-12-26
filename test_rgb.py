@@ -22,6 +22,21 @@ class MatrixTest(unittest.TestCase):
     def pixels(self):
         return rgb.draw(self.b, 0)[0]
 
+    def test_key_marker_tracks_source_and_excludes_slices(self):
+        from hardware import character_lines
+        b = self.b
+        b.lengths[0] = b.positions[0] = 500
+        b.key_mode(True)
+        b.trigger(3, key=('test', 3))
+        view = rgb.snapshot(b, 0)
+        self.assertEqual(view.key_slot, 0)
+        self.assertIn('K', character_lines(('',''), view)[0])
+        self.assertEqual(self.pixels()[view.grid.pixel(0)+8], 0xffffff)
+        b.slice_count = 4
+        self.assertIsNone(rgb.snapshot(b, 0).key_slot)
+        b.key_mode(False)
+        self.assertIsNone(rgb.snapshot(b, 0).key_slot)
+
     def test_static_selection(self):
         self.b.lengths[:2] = self.b.positions[:2] = [100, 100]
         self.b.pad_colors = rgb.palette({'color_selected': 'Orange', 'color_loaded': 'Red'})

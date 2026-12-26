@@ -54,6 +54,8 @@ def draw_matrix(draw, view, colour):
                 draw.rounded_rectangle((x,y,right,bottom), radius=6, outline=edge, width=2)
                 draw.rounded_rectangle((x+2,y+2,right-2,bottom-2), radius=4, outline=ink)
             text = f'{slot+1:02}'
+            if slot == view.key_slot:
+                draw.text((x+9,y+9), 'K', font=font_at(12), anchor='mm', fill=ink)
             if state not in ('+', '-'):
                 draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
             if state in ('M','S'):
@@ -64,6 +66,8 @@ def draw_matrix(draw, view, colour):
             draw.rectangle((x,y,right,bottom), outline=1, fill=int(filled))
             ink = int(not filled)
             text = f'{slot+1:02}' if state in ('+', '-') else state
+            if slot == view.key_slot:
+                text = 'K'
             if selected:
                 draw.line((x,bottom+1,right,bottom+1),fill=1)
         draw.text(((x+right)//2,(y+bottom)//2), text,

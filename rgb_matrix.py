@@ -76,6 +76,7 @@ class Display:
     selected: int = -1
     grid: object = None
     accent: int | None = None
+    key_slot: int | None = None
 
 
 def draw(bank, now):
@@ -95,6 +96,7 @@ def snapshot(bank, now, *, leds=False):
         return Display(tuple(waveform(wave)), bank.rgb_brightness, 'trim')
     with bank.lock:
         selected = bank.control_slot
+        key_slot = bank.key_slot
         grid = pad_layout.grid(bank)
         colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()
@@ -173,8 +175,11 @@ def snapshot(bank, now, *, leds=False):
                 # A 2x2 pad has no room for an outline. Reserve the opposite
                 # corner from the mute/solo marker for the selection accent.
                 pixels[start+1] = highlight
+            if leds and i == key_slot:
+                # Leave selection and mute/solo corners intact.
+                pixels[start+8] = 0xffffff if color != 0xffffff else 0x00ffff
             pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
-    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'))
+    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot)
 
 
 def connect():

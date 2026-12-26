@@ -208,7 +208,7 @@ def character_lines(lines, view):
         row = [' '] * view.grid.size
         for slot, state in view.pads:
             y, x = view.grid.cell(slot)
-            row[y * view.grid.cols + x] = state
+            row[y * view.grid.cols + x] = 'K' if slot == view.key_slot else state
         top = ''.join(row)
         if len(top) < 16:
             top = f'{view.selected+1:02} ' + top
