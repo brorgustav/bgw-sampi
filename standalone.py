@@ -33,6 +33,7 @@ class Panel(lcd_menu.Menu):
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Undo trim','Clear loop','Done')
 
     def __init__(self, bank, gain, project, options, monitor):
+        self.missing_sample = False
         self.back_selected = False
         self.tool = None
         self.options = dict(options)
@@ -65,7 +66,7 @@ class Panel(lcd_menu.Menu):
 
     @property
     def modal(self):
-        return self.open or self.editor is not None or self.confirm is not None or self.pairing is not None
+        return self.missing_sample or self.open or self.editor is not None or self.confirm is not None or self.pairing is not None
 
     def touch(self):
         self.activity = time.monotonic()
@@ -167,6 +168,7 @@ class Panel(lcd_menu.Menu):
         if self.tool:
             self.tool.close()
             self.tool = None
+        self.missing_sample = False
         self.confirm = self.editor = None
         self.open = self.inside = self.edit = False
         self.until = 0
@@ -248,8 +250,11 @@ class Panel(lcd_menu.Menu):
                     raise ValueError('Copy a pad first')
                 self.confirm = ('paste', i, b.version)
             elif action == 'Wave editor':
-                if not b.lengths[i] or b.recording:
-                    raise ValueError('No finished pad')
+                if b.recording:
+                    raise ValueError('Finish recording')
+                if not b.lengths[i]:
+                    self.missing_sample = True
+                    return
                 self.editor = i
                 self.editor_source = b.audio.clips[i]
                 self.wave_index, self.zoom = 0,1
@@ -261,6 +266,10 @@ class Panel(lcd_menu.Menu):
         self.touch()
         self.until = 0
         try:
+            if self.missing_sample:
+                if key in ('A','B'):
+                    self.missing_sample = False
+                return
             if self.pairing:
                 session = self.pairing
                 if key == 'A':
@@ -315,7 +324,7 @@ class Panel(lcd_menu.Menu):
     def menu_knob(self, raw):
         """Follow the visible panel. Never synthesize a confirm press."""
         self.touch()
-        if self.pairing or self.confirm:
+        if self.missing_sample or self.pairing or self.confirm:
             return
         self.until = 0
         self.back_selected = False
@@ -506,6 +515,10 @@ class Panel(lcd_menu.Menu):
 
     def press(self,pad):
         b = self.b
+        if self.missing_sample:
+            if pad in (0, 3):
+                self.missing_sample = False
+            return
         if self.tool:
             if pad in range(4):
                 result = self.tool.key('AXYB'[pad])
@@ -534,7 +547,9 @@ class Panel(lcd_menu.Menu):
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
-        if key in TOOLS:
+        if key in ('slices','trim_start','trim_end') and not b.lengths[b.control_slot]:
+            self.missing_sample = True
+        elif key in TOOLS:
             self.tool = Tools(b,key)
         elif key == 'preview':
             b.preview(b.control_slot)
@@ -603,7 +618,10 @@ class Panel(lcd_menu.Menu):
             super().poll()
         except ERRORS as exc:
             self.notice(exc)
-        if self.tool and now >= self.until:
+        if self.missing_sample:
+            self.display = ('ERROR 404', 'SAMPLE NOT FOUND')
+            self.detail = (self.display[0], (self.display[1],), 0, 'A/B Back')
+        elif self.tool and now >= self.until:
             self.detail = self.tool.screen()
             title,items,index,hint = self.detail
             self.display = (title[:16],items[index][:16])

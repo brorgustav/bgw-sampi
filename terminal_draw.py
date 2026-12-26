@@ -69,6 +69,11 @@ def draw(win, controls, rate, glitches, midi, saving):
         input_view.draw(controls, line, height, width)
         win.refresh()
         return
+    if controls.mode == 'trim' and not controls.bank.lengths[controls.selected]:
+        from sampler_menu import screen
+        screen(win, 'ERROR 404', ['Back'], message='SAMPLE NOT FOUND',
+               footer='Enter Back   E load sample')
+        return
     if controls.mode == 'seq':
         controls.sequence.draw(controls, line, height, width)
         win.refresh()

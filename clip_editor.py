@@ -29,6 +29,8 @@ class Editor:
     def key(self, c, key):
         b = c.bank
         i = c.selected if self.locked is None else b.trim_slot
+        if not b.lengths[i] and key != 't':
+            return
         if key in ('+', '=', '-'):
             # Keep zoom steps reversible, down to one source frame per column.
             maximum = 1 << ((max(1, b.lengths[i])-1)//WIDTH).bit_length()
@@ -122,7 +124,7 @@ class Editor:
         line(0, 0, f'Clip {i+1:02}  {pad.name[:12]}  {pad.mode}  {self.zoom}x  ' +
              ('LOCK' if self.locked is not None else 'FOLLOW') + '  H help', curses.A_BOLD)
         if not n:
-            line(3, 0, 'Choose a finished pad. T unlocks. Enter Back')
+            line(3, 0, 'ERROR 404 SAMPLE NOT FOUND   Enter Back')
             return
         line(1, 0, f'Step {self.speed}% / zoom   Snap {"on" if self.snap else "off"}   ' +
              ('Scroll  ' if self.scroll else '') + source[:16])

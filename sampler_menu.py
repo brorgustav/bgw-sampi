@@ -341,6 +341,39 @@ MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (
               limiter='Limiter ceiling %', crusher='Bitcrusher %', saturation='Saturation %', reset='Bypass all effects')
 
 
+def empty_sample(win, bank, slot):
+    """Keep the library and paste paths available on an unrecorded pad."""
+    choices = [('Back', None), ('Load from library', 'load_sample'), ('Import WAV', 'import')]
+    if bank.clipboard:
+        choices.extend([('Paste sample', 'paste'), ('Paste audio only', 'paste_audio')])
+    index = 0
+    message = f'Pad {slot+1:02} is empty. Press R on the grid to record.'
+    while not bank.lengths[slot]:
+        screen(win, 'ERROR 404', [item[0] for item in choices], index,
+               'SAMPLE NOT FOUND  ' + message, footer='Enter select   L library   V paste')
+        code = win.getch()
+        if code in CANCEL:
+            return False
+        if code in NAV:
+            index = navigate(win, code, index, len(choices))
+            continue
+        if code in ENTER:
+            action = choices[index][1]
+            if action is None:
+                return False
+        elif code in (ord('L'), ord('l')):
+            action = 'load_sample'
+        elif code in (ord('V'), ord('v')):
+            action = 'paste'
+        else:
+            continue
+        try:
+            sample_action(win, bank, slot, action)
+        except ERRORS as exc:
+            message = explain(exc)
+    return True
+
+
 def edit_menu(win, controls, master=False):
     bank, i = controls.bank, controls.selected
     if controls.mode == 'trim' and controls.clip.locked is not None:
@@ -348,6 +381,8 @@ def edit_menu(win, controls, master=False):
     index, message = 0, ''
     tab = 0
     while True:
+        if not master and not bank.lengths[i] and not empty_sample(win, bank, i):
+            return
         title_tab = list(TABS)[tab]
         fields = MASTER if master else {k:SAMPLE[k] for k in TABS[title_tab]}
         settings = bank.bus.fx if master else bank.pads[i]
