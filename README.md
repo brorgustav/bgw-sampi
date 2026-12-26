@@ -2332,7 +2332,7 @@ It skips existing files and leaves your startup bank alone.
   with 1–4 or bass lines with 9–12. Pads 5–8 and 13–16 layer freely.
 * **Slow Glass** — 64 BPM. Start with 1 and 6, then bring in 13 for a reverse swell.
 
-Tap a loop pad again to stop it. Each loop lasts four beats at its original pitch.
+All pads play once by default. Enable Loop to repeat a four-beat sample at its original pitch.
 Enable Sync for beat-aligned starts. Loading a WAV individually gives you the
-audio only. Open the bank for loop settings and choke groups.
+audio only. Open the bank for tempo and choke groups.
 See [sound sources and CC0 credits](starter/README.md).

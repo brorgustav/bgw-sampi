@@ -38,7 +38,7 @@ def install(folder, library, rate, kit='Pocket Orchestra'):
         if bpm:
             # Switch between breaks or bass lines while keeping other layers.
             group = (1 if i < 4 else 2 if 8 <= i < 12 else 0) if kit == 'Tape Cuts' else 0
-            pad = samples.Pad(name=name, mode='loop', choke=group)
+            pad = samples.Pad(name=name, mode='one-shot', choke=group)
         else:
             pad = samples.Pad(name=name, choke=int(i in (2, 3)))
         samples.put(bank, i, data, pad, 100)

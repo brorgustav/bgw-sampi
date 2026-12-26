@@ -38,15 +38,20 @@ class StarterKit(unittest.TestCase):
                 frames = 48000 * 240 // bpm
                 for i in range(16):
                     self.assertEqual(bank.lengths[i], frames)
+                    self.assertEqual(bank.pads[i].mode, 'one-shot')
                     bank.trigger(i)
+                    self.assertFalse(bank.looping[i])
                     out = np.empty(frames + 2048, np.int16)
+                    bank.render(out, 1)
+                    self.assertFalse(out[frames:].any())
+                    self.assertTrue(bank.toggle_loop(i))
                     bank.render(out, 1)
                     self.assertTrue(bank.looping[i])
                     self.assertGreater(np.abs(out).max(), 1000)
                     np.testing.assert_array_equal(out[512:2048], out[frames+512:])
-                    bank.trigger(i)
+                    bank.toggle_loop(i)
                     self.assertFalse(bank.looping[i])
                 if kit == 'Tape Cuts':
                     for i in (0, 8, 1, 9):
-                        bank.trigger(i)
+                        bank.toggle_loop(i)
                     self.assertEqual([i for i in range(16) if bank.looping[i]], [1, 9])
