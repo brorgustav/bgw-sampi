@@ -1,0 +1,68 @@
+import curses
+from unittest import TestCase
+from unittest.mock import MagicMock, patch
+
+import calculator
+import keypad_config as keys
+import pad_navigation as nav
+import preferences
+import sampi_config as config
+
+
+class CalculatorMenu(TestCase):
+    def setUp(self):
+        self.win = MagicMock()
+        self.win.getmaxyx.return_value = (14, 50)
+        self.win.getdelay.return_value = -1
+        self.original = preferences.defaults()
+        self.values = self.original.copy()
+
+    def run_menu(self, *codes):
+        self.win.getch.side_effect = codes
+        return config.calculator_menu(self.win, self.values, self.original, False, None)
+
+    def test_learn_back_swaps_and_keeps_aliases(self):
+        down = curses.KEY_DOWN
+        result = self.run_menu(down,down,down,10,ord('l'),ord('7'),ord('s'))
+        self.assertEqual(result, 'save')
+        self.assertEqual(keys.assigned(self.values, 'Back'), ['7','-','Escape'])
+        self.assertEqual(self.values[nav.field('0')], 'Home')
+        self.assertEqual(self.values[calculator.field('7')], 'Page pad 7')
+        preferences.validate(self.values)
+        self.win.timeout.assert_called_with(-1)
+
+    def test_performance_learn(self):
+        with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Open menu')):
+            self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('l'),ord('+'),ord('s')), 'save')
+        self.assertEqual(self.values[calculator.field('+')], 'Open menu')
+        self.assertEqual(self.values[nav.field('+')], 'Fine')
+
+    def test_cancel_back_one_level(self):
+        self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('l'),27,-1,27,ord('s')), 'save')
+        self.assertEqual(self.values, self.original)
+
+    def test_required_key_protected(self):
+        with self.assertRaises(ValueError):
+            keys.bind(self.values, 'Save', None, '8')
+        self.assertEqual(self.values, self.original)
+
+    def test_running_hub_raw_key(self):
+        router = MagicMock(owner=None)
+        router.hub.poll.return_value = ('5', {}, 'usb')
+        win = nav.Window(self.win, router, lambda: True)
+        self.assertEqual(keys.capture(win, self.values, 'Learn'), '5')
+        router.handle.assert_not_called()
+        self.win.timeout.assert_called_with(-1)
+
+    def test_enter_learn_alias(self):
+        down = curses.KEY_DOWN
+        self.run_menu(down,down,down,10,10,down,10,10,ord('6'),ord('s'))
+        self.assertCountEqual(keys.assigned(self.values, 'Back'), ['0','6','Escape'])
+        self.assertEqual(self.values[nav.field('-')], 'Right')
+
+    def test_device_cleanup(self):
+        self.values.update(keypad_device='/dev/input/by-id/usb-Pad-event-kbd', exclusive_numpad=True)
+        with patch.object(calculator, 'LocalPad') as pad:
+            pad.return_value.poll.return_value = 'Escape'
+            self.assertEqual(keys.capture(self.win, self.values, 'Learn'), 'Escape')
+            pad.return_value.close.assert_called_once()

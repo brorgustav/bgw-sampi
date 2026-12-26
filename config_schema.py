@@ -46,6 +46,16 @@ TOOL_GROUPS = {
 }
 
 
+CALCULATOR = (
+    Page('Setup', ('calculator','keypad_device','exclusive_numpad')),
+    Page('Performance keys', tuple(k for k in prefs.SECTIONS['Calculator controls']
+                                   if k.startswith('keypad_') and k != 'keypad_device')),
+    Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
+    Page('Menu keys', tuple(k for k in prefs.SECTIONS['Numpad navigation']
+                            if k.startswith('nav_keypad_'))),
+    tool('Devices and pairing'),
+)
+
 MENU = {
     'Audio': (
         Page('Input', ('input_mode','input','gain','monitor_default','monitor_level','monitoring')),
@@ -58,11 +68,9 @@ MENU = {
         Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
         Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
-        section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
-        Page('Calculator controls', ('calculator','keypad_device','exclusive_numpad')),
-        Page('Keypad mappings', tuple(k for k in prefs.SECTIONS['Calculator controls']
-                                      if k not in ('calculator','keypad_device','exclusive_numpad'))),
-        section('Numpad navigation','Numpad navigation')),
+        section('MIDI assignments', 'MIDI assignments'),
+        Page('MIDI devices and profiles', action='Controllers'),
+        Page('Calculator', tuple(k for page in CALCULATOR for k in page.keys))),
     'Hardware': (
         Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
         section('Screen pages', 'Screen pages'),

@@ -180,34 +180,26 @@ def bluetooth_info(path):
 
 
 def learn_pad(win, values, choose):
-    from sampler_menu import screen, CANCEL
+    from keypad_config import capture
     paths = [values['keypad_device']] + [p['path'] for p in values['extra_pads']]
     if not any(paths):
-        return 'Add a Pi keypad under Numpad devices first.'
+        return 'Choose a keypad in Calculator > Setup first.'
     selection = choose(win, 'Test or map a key', [p or 'No primary device' for p in paths])
     if selection is None or not paths[selection]:
         return ''
-    pad = calculator.LocalPad(paths[selection])
-    info = bluetooth_info(pad.path)
+    info = bluetooth_info(paths[selection])
     overrides = values['extra_pads'][selection-1]['keys'] if selection else {}
     layout = {k: overrides.get(k, values[calculator.field(k)]) for k in calculator.DEFAULTS}
     duplicates = Counter(layout.values())
-    win.timeout(80)
-    try:
-        while True:
-            key = pad.poll()
-            rows = ['  '.join(k + ('*' if duplicates[layout[k]] > 1 else ' ') for k in row)
-                    for row in (('/', '*', '-'), ('7','8','9'), ('4','5','6'), ('1','2','3'),
-                                ('0','.', '+'), ('Enter',))]
-            screen(win, 'Press a keypad key to test or assign', rows, message=info or pad.status,
-                   footer='Esc back   * repeated assignment')
-            if key in layout:
-                break
-            if win.getch() in CANCEL:
-                return ''
-    finally:
-        pad.close()
-        win.timeout(-1)
+    rows = ['  '.join(k + ('*' if duplicates[layout[k]] > 1 else ' ') for k in row)
+            for row in (('/', '*', '-'), ('7','8','9'), ('4','5','6'), ('1','2','3'),
+                        ('0','.', '+'), ('Enter','Escape'))]
+    isolated = values['extra_pads'][selection-1]['isolated'] if selection else values['exclusive_numpad']
+    device = dict(keypad_device=paths[selection], exclusive_numpad=isolated)
+    key = capture(win, device, 'Test or map a keypad key', device_only=True,
+                  rows=rows, info=info or '* repeated assignment')
+    if key is None:
+        return ''
     current = layout[key]
     options = ['Keep current mapping'] + list(calculator.ACTIONS)
     choice = choose(win, f'Key {key} / {current}', options, message=info)

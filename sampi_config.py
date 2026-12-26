@@ -142,8 +142,8 @@ def inactive(key, values):
         return 'Enable the RGB matrix to use this setting.'
     if key in ('voices','block','tui_fps','lcd_fps','rgb_fps') and values['performance'] != 'custom':
         return 'The performance profile overrides this. Choose Custom to use it.'
-    if key.startswith('nav_') and key != 'nav_enabled' and not values['nav_enabled']:
-        return 'Enable Hold for menu to use these bindings.'
+    if key in ('nav_hold','nav_double') and not values['nav_enabled']:
+        return 'Enable Hold for menu to use this shortcut.'
     if key == 'exclusive_numpad' and not calculator.stable_device(values['keypad_device']):
         return 'Choose a dedicated keypad with a stable ID before isolating it.'
     return ''
@@ -197,9 +197,12 @@ def find_setting(win, values, original, running):
                         continue
                     field = schema.FIELDS[key]
                     name = category + ' > ' + page.title
-                    text = f'{field.title} {key} {name} {HINTS.get(key, "")}'.casefold()
+                    label = field.title
+                    if key.startswith('nav_keypad_'):
+                        label = f'Menu key {values[key]} ({key[11:]})'
+                    text = f'{label} {key} {name} {HINTS.get(key, "")}'.casefold()
                     if all(word in text for word in query.casefold().split()):
-                        matches.append((category, page, key, field.title + ' / ' + name))
+                        matches.append((category, page, key, label + ' / ' + name))
         if not matches:
             choose(win, 'Search results', ['No matching settings'])
             continue
@@ -260,7 +263,50 @@ def exit_choice(win):
     return {1: 'save_exit', 2: 'discard'}.get(decision)
 
 
+def calculator_menu(win, values, original, running, focus):
+    import keypad_config
+    pages = schema.CALCULATOR
+    row = next((i for i,p in enumerate(pages) if focus in p.keys), 0)
+    message = ''
+    while True:
+        if not focus:
+            changes = schema.pending(original, values)
+            labels = [('* ' if schema.dirty(p.keys or ('extra_pads',), changes) else '')
+                      + p.title for p in pages]
+            screen(win, 'MIDI & Controllers > Calculator', labels, row,
+                   message or 'Setup, key mappings and connected keypads.',
+                   footer='Enter open  Esc back  S save  Q exit')
+            message = ''
+            code = next_key(win)
+            if code == 27:
+                return
+            if code in (ord('s'), ord('S')):
+                return 'save'
+            if code in (ord('q'), ord('Q')):
+                return exit_choice(win) if changes else 'exit'
+            if code in NAV:
+                row = navigate(win, code, row, len(labels))
+                continue
+            if code not in ENTER:
+                continue
+        page = pages[row]
+        if page.action:
+            if running:
+                message = 'Close Sampi and use sampi-config to pair or manage devices.'
+                continue
+            result = controllers_menu(win, values)
+        elif page.title == 'Menu keys':
+            result = keypad_config.menu_keys(win, values, original, choose, focus)
+        else:
+            result = edit(win, 'Calculator', values, focus, original, running, page)
+        focus = None
+        if result:
+            return result
+
+
 def edit(win, section, values, focus=None, original=None, running=False, page=None):
+    if page and page.title == 'Calculator':
+        return calculator_menu(win, values, original or deepcopy(values), running, focus)
     fields = prefs.SECTIONS[section] if not page else {k:schema.FIELDS[k] for k in page.keys}
     basic = None if page else BASIC.get(section)
     keys = list(basic) if basic and (not focus or focus in basic) else list(fields)
@@ -310,6 +356,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
+        if 'keypad_1' in fields:
+            extra += '  L learn'
+            hint = 'L learns a key press, then choose its action. Enter maps the highlighted key.'
         if 'grid_0' in fields:
             hint = 'Extra grid keys. Calculator mode keeps its numpad layout. D restores this key.'
         if 'midi_play' in fields:
@@ -324,7 +373,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
         title = section + (' > '+page.title if page else extra)
         screen(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
-               footer='S save  Esc back  D default  R revert  H help  Q exit'+extra,
+               footer=extra.strip()+'  S save  Esc back  D default  R revert  H help  Q exit',
                dim={n for n,k in enumerate(keys) if inactive(k, values)})
         code = next_key(win)
         warning = ''
@@ -342,6 +391,25 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             continue
         if code in (ord('s'), ord('S')):
             return 'save'
+        if page and page.title == 'Performance keys' and code in ENTER:
+            pick = choose(win, field.title, ['Choose action', 'Learn a key press'])
+            if pick is None:
+                continue
+            if pick:
+                code = ord('l')
+        if 'keypad_1' in fields and code in (ord('l'), ord('L')):
+            import keypad_config
+            try:
+                learned = keypad_config.capture(win, values, 'Learn performance key')
+                if learned is None:
+                    continue
+                key = calculator.field(learned)
+                row = keys.index(key)
+                field = fields[key]
+                code = 10
+            except (ValueError, ImportError, OSError) as exc:
+                warning = str(exc)
+                continue
         if 'midi_play' in fields and code in (ord('l'), ord('L')):
             import midi_learn
             mapping = {k[5:]:values[k] for k in keys}
@@ -639,29 +707,23 @@ def controllers_menu(win, values):
         paths = calculator.devices()
         primary = values['keypad_device']
         pads = values['extra_pads']
-        labels = ['Primary and default keys  ' + (primary or 'Terminal'),
-                  'Add USB or paired numpad', 'Connect Bluetooth numpad']
+        labels = ['Add USB or paired keypad', 'Pair Bluetooth keypad']
         for pad in pads:
             state = 'connected' if pad['path'] in paths else 'offline'
             labels.append((state if pad['enabled'] else 'disabled') + '  ' +
                           (pad['name'] or pad['path']))
-        labels.extend(['MIDI devices and profiles', 'Test or map a numpad key'])
-        row = choose(win, 'Controllers', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
+        labels.append('Test or map a keypad key')
+        row = choose(win, 'Calculator / Devices and pairing', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
         message = ''
         if row is None:
             return
-        if row >= len(labels)-2:
+        if row == len(labels)-1:
             import controller_setup
             try:
-                tool = controller_setup.learn_pad if row == len(labels)-1 else controller_setup.midi_menu
-                message = tool(win, values, choose)
+                message = controller_setup.learn_pad(win, values, choose)
             except (OSError, ValueError, ImportError, RuntimeError) as error:
                 message = explain(error)
         elif row == 0:
-            result = edit(win, 'Calculator controls', values)
-            if result:
-                return result
-        elif row == 1:
             used = {controllers.identity(p['path']) for p in pads}
             if primary:
                 used.add(controllers.identity(primary))
@@ -674,10 +736,10 @@ def controllers_menu(win, values):
             if pick is not None:
                 controllers.remember(values, available[pick], True, False)
                 message = 'Added in shared mode. Edit the device to isolate it.'
-        elif row == 2:
+        elif row == 1:
             message = wizard(win, values, choose)
         else:
-            edit_pad(win, values, row - 3)
+            edit_pad(win, values, row - 2)
 
 
 def save_with_hardware(win, values, original):
@@ -752,7 +814,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             items = [pages[n]] if pages else schema.MENU[label]
             keys = {k for page in items for k in page.keys}
             if any(page.action == 'Controllers' for page in items):
-                keys.update(('midi_devices','extra_pads'))
+                keys.add('midi_devices')
+            if 'calculator' in keys:
+                keys.add('extra_pads')
             mark = '* ' if schema.dirty(keys, pending) else ''
             number = (n + 1) % 10
             rows.append(f'{mark}{number}. {label} >')
@@ -817,7 +881,12 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             else:
                 action = page.action
         if action == 'Controllers':
-            action = controllers_menu(win, values)
+            import controller_setup
+            try:
+                message = controller_setup.midi_menu(win, values, choose)
+            except (OSError, ValueError, ImportError, RuntimeError) as error:
+                message = explain(error)
+            continue
         if not action:
             continue
         pending = schema.pending(original, values)

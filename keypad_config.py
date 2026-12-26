@@ -1,0 +1,134 @@
+"""Calculator setup. Keep the saved per-key format for both mapping layers."""
+import time
+
+import calculator
+import pad_navigation as nav
+from sampler_menu import screen, columns, ENTER, NAV, navigate
+
+ACTIONS = ('Back', 'OK', 'Up', 'Down', 'Left', 'Right', 'Home', 'End',
+           'Page up', 'Page down', 'Fine', 'Reset', 'Preview', 'Stop', 'Save', 'Tab')
+REQUIRED = {'Back', 'OK', 'Up', 'Down'}
+
+
+def assigned(values, action):
+    return [k for k in nav.DEFAULTS if values[nav.field(k)] == action]
+
+
+def bind(values, action, old, key):
+    """Move one binding, swapping occupied keys without losing other aliases."""
+    if old == key:
+        return
+    displaced = values[nav.field(key)] if key else 'Disabled'
+    if not old and displaced in REQUIRED and len(assigned(values, displaced)) == 1:
+        raise ValueError(f'Keep a key for {displaced}. Choose another key.')
+    if not key and action in REQUIRED and len(assigned(values, action)) == 1:
+        raise ValueError(f'Keep a key for {action}. Choose another key.')
+    if old:
+        values[nav.field(old)] = displaced
+    if key:
+        values[nav.field(key)] = action
+
+
+def capture(win, values, title, *, device_only=False, rows=None, info=None):
+    """Read the raw key before menu translation, including from a running Hub."""
+    from terminal_ui import terminal_key
+    running = isinstance(win, nav.Window)
+    raw = win.win if running else win
+    path = values['keypad_device']
+    pad = calculator.LocalPad(path, values['exclusive_numpad']) if path and not running else None
+    delay = raw.getdelay() if hasattr(raw, 'getdelay') else (-1 if not running else 10)
+    screen(win, title, rows or ['Press a calculator key'], message=info or 'Waiting up to 15 seconds.',
+           footer='Esc or Q cancel')
+    raw.timeout(40)
+    try:
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            key = None
+            if running:
+                if not win.active():
+                    raise RuntimeError('Audio stream stopped')
+                router = win.router
+                router.repeat = None
+                event = router.hub.poll()
+                if event:
+                    if isinstance(event[0], calculator.KeyUp):
+                        router.handle(event, time.monotonic(), nested=True)
+                    else:
+                        key = event[0]
+            elif pad:
+                key = pad.poll()
+            if key in calculator.DEFAULTS:
+                return key
+            typed = terminal_key(raw, True)
+            if typed in ('q', 'Q', chr(27)):
+                return None
+            typed = {chr(10): 'Enter', chr(13): 'Enter', ',': '.'}.get(typed, typed)
+            if not device_only and typed in calculator.DEFAULTS:
+                return typed
+        raise ValueError('No key received. Check the keypad or use Enter to choose manually.')
+    finally:
+        raw.timeout(delay)
+        if pad:
+            pad.close()
+
+
+def menu_keys(win, values, original, choose, focus=None):
+    row = ACTIONS.index(values[focus]) if focus and values[focus] in ACTIONS else 0
+    warning = ''
+    while True:
+        action = ACTIONS[row]
+        rows = [columns(win, ('* ' if assigned(values,a) != assigned(original,a) else '')
+                        + 'Menu key ' + a, ', '.join(assigned(values,a)) or 'Off')
+                for a in ACTIONS]
+        screen(win, 'Calculator / Menu keys', rows, row,
+               warning or 'Select an action. L learns a press. Enter lists keys. Occupied keys swap.',
+               footer='L learn  Enter choose  Esc back  S save  D default  R revert')
+        code = win.getch()
+        while code == -1:
+            code = win.getch()
+        warning = ''
+        if code in (27, ord('q'), ord('Q')):
+            return
+        if code in (ord('s'), ord('S')):
+            return 'save'
+        if code in NAV:
+            row = navigate(win, code, row, len(rows))
+            continue
+        if code in (ord('r'), ord('R')):
+            for k in nav.DEFAULTS:
+                values[nav.field(k)] = original[nav.field(k)]
+            continue
+        if code in (ord('d'), ord('D')):
+            if choose(win, 'Restore all menu keys?', ['Cancel','Restore defaults']) == 1:
+                values.update({nav.field(k): a for k,a in nav.DEFAULTS.items()})
+            continue
+        if code not in (*ENTER, ord('l'), ord('L')):
+            continue
+        current = assigned(values, action)
+        old = current[0] if current else None
+        if len(current) > 1 and code in ENTER:
+            pick = choose(win, 'Replace which ' + action + ' key?', current)
+            if pick is None:
+                continue
+            old = current[pick]
+        try:
+            pick = 0
+            if code in ENTER:
+                keys = list(nav.DEFAULTS) + [None]
+                labels = ['Learn key'] + [k + '  ' + values[nav.field(k)] for k in nav.DEFAULTS] + ['Unassign']
+                pick = choose(win, 'Menu key ' + action, labels)
+                if pick is None:
+                    continue
+                if pick:
+                    new = keys[pick-1]
+            if not pick:
+                new = capture(win, values, 'Learn menu key ' + action)
+                if new is None:
+                    continue
+            if new in current:
+                warning = f'{new} already controls {action}.'
+                continue
+            bind(values, action, old, new)
+            warning = f'{action} = {new or "Off"}. S saves.'
+        except (ValueError, ImportError, OSError) as exc:
+            warning = str(exc)
