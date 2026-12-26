@@ -126,7 +126,7 @@ class Panel(lcd_menu.Menu):
         if self.editor is not None:
             return self.wave_index < 5
         if not self.open:
-            return grid_keys.strip_key(self.b) not in ('input_source','normalize','velocity','mute','solo','loop')
+            return grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop')
         return True
 
     def midi_menu(self, opened):

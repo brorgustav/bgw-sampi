@@ -46,7 +46,7 @@ class Navigation(unittest.TestCase):
         for key in grid_keys.STRIP:
             m.poll()
             _, _, label, value = grid_keys.strip_parts(c)
-            self.assertEqual(m.display, (label[:16], value[:16]))
+            self.assertEqual(m.display, ('Sample #7', f'{label} {value}'))
             self.stick.events.append('right')
             self.stick.lcd(m)
         c.press(curses.KEY_RIGHT)

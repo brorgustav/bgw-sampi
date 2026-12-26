@@ -70,7 +70,7 @@ class Config(unittest.TestCase):
 
         def start(bank, matrix):
             self.assertFalse(matrix)
-            self.assertIn('Slot level', bank.lcd_menu.display[0])
+            self.assertIn('Slot level', bank.lcd_menu.display[1])
             for t, x in [(0, 512), (.1, 1023), (.15, 1023)]:
                 bank.joystick.update(x, 512, t)
             return MagicMock()
@@ -80,7 +80,7 @@ class Config(unittest.TestCase):
                 'pathlib.Path.home', return_value=self.root), patch('sampler.time.sleep', side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 sampler.main()
-            self.assertIn('Pitch', buttons.call_args.args[0].lcd_menu.display[0])
+            self.assertIn('Pitch', buttons.call_args.args[0].lcd_menu.display[1])
 
     def test_tui_joystick_drives_lcd(self):
         def navigate(bank, rate, active, *args, **kwargs):
@@ -89,7 +89,8 @@ class Config(unittest.TestCase):
             self.assertTrue(active())
             self.assertFalse(bank.lcd_menu.open)
             self.assertEqual(bank.levels[2], 105)
-            self.assertIn('03 Pitch', bank.lcd_menu.display[0])
+            self.assertEqual(bank.lcd_menu.display[0], 'Sample #3')
+            self.assertIn('Pitch', bank.lcd_menu.display[1])
             self.assertFalse(bank.joystick.events)
 
         with patch('hardware.LCD'), patch('button_matrix.Buttons'), patch.dict(

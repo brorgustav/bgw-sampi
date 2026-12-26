@@ -199,6 +199,13 @@ def character_lines(lines, view):
     else:
         levels = [sum(bool(view.pixels[y*8+x]) for y in range(8)) for x in range(8)]
         top = view.mode[:6].upper() + ' ' + ''.join(chr(min(7,n)) if n else ' ' for n in levels)
+    if lines[0].startswith('Sample #'):
+        sample = lines[0].split()[1]
+        width = 15 - len(sample)
+        text = lines[1]
+        if len(text) > width:
+            text = text[:width-8] + '~' + text[-7:]
+        return top, sample + ' ' + text
     label = lines[0].split(' ', 1)[-1]
     value = lines[1].split(' ', 1)[-1]
     return top, (label[:max(0, 15-len(value))] + ' ' + value)[-16:]

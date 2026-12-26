@@ -202,7 +202,17 @@ class Controls:
             panel.touch()
             panel.until = 0
 
+    def open_strip_menu(self):
+        self.strip_focus(None)
+        if getattr(self, 'headless', False):
+            self.bank.panel.midi_menu(True)
+        else:
+            self.menu.group = None
+            self.menu.open, self.menu.parent = True, False
+
     def strip_control(self, action, fine=False):
+        if action == 'OK' and grid_keys.strip_key(self.bank) == 'menu':
+            return self.open_strip_menu()
         panel = getattr(self.bank, 'panel', None)
         if action in ('Back', 'OK', 'Tab'):
             self.strip_focus(None)
@@ -315,6 +325,11 @@ class Controls:
             self.say(str(exc))
 
     def press(self, key, *, physical=True):
+        if (key in ('Enter', chr(10), chr(13)) and not self.mode and not self.monitor
+                and not self.menu.open and not getattr(getattr(self.bank, 'panel', None), 'modal', False)
+                and (not self.calculator or self.strip_source == 'terminal')
+                and grid_keys.strip_key(self.bank) == 'menu'):
+            return self.open_strip_menu()
         if self.strip_source == 'terminal' and physical:
             mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
             if mapped in self.keymap:

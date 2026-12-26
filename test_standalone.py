@@ -55,6 +55,21 @@ class Standalone(unittest.TestCase):
         with self.assertRaises(ValueError):
             preferences.validate(dict(preferences.defaults(),page_pads=0))
 
+    def test_record_destination_and_strip_menu(self):
+        import grid_keys
+        b, p = self.b, self.p
+        b.record_button.press(b, 'hat-latch', False)
+        b.record_button.slot(b, 7)
+        p.poll()
+        self.assertIn('Sample #8', p.display[0])
+        b.record_button.index = len(grid_keys.RECORD_STRIP)-1
+        p.poll()
+        self.assertIn('Menu', p.display[1])
+        self.assertFalse(p.repeat_allowed())
+        p.move(0, -1)
+        self.assertTrue(p.open)
+        self.assertEqual(b.target, 7)
+
     def test_finish_menu_take_from_chord(self):
         b = self.b
         b.record_button.press(b,'hat-latch',False)

@@ -102,6 +102,33 @@ class Devices(unittest.TestCase):
         self.assertIsNone(c.strip_source)
         self.assertFalse(panel.b.strip_hint)
 
+    def test_menu_from_strip(self):
+        self.router.open('pad:a', 0)
+        self.send('9', .1)
+        self.send('5', .2)
+        self.assertTrue(self.c.menu.open)
+        self.assertIsNone(self.c.strip_source)
+        self.send('2', .3)
+        self.assertEqual(self.c.menu.group_row, 1)
+        self.send('0', .4)
+        self.assertFalse(self.c.menu.open)
+        self.assertIsNone(self.router.owner)
+
+    def test_headless_strip_opens_panel(self):
+        from test_standalone import fixture
+        panel = fixture()
+        self.addCleanup(panel.close)
+        c = Controls(panel.b, panel.gain, True)
+        router = Router(controllers.Hub(c, '', False, []), {}, headless=True)
+        router.open('pad:a', 0)
+        for i, key in enumerate(['9', '8', '2']):
+            router.handle((key, self.pad, 'pad:a'), i)
+        self.assertTrue(panel.open)
+        self.assertEqual(panel.group, 1)
+        router.handle(('0', self.pad, 'pad:a'), 3)
+        self.assertFalse(panel.open)
+        self.assertIsNone(router.owner)
+
     def test_double_and_timeout(self):
         self.router.options.update(nav_double=True, nav_timeout=10)
         for t in (1,1.15):

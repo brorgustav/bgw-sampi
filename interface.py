@@ -188,7 +188,10 @@ class Menu:
             elif code in CANCEL:
                 self.open = True
             elif code in ENTER:
-                self.open = self.parent = False
+                if current == 'menu':
+                    c.open_strip_menu()
+                else:
+                    self.open = self.parent = False
             elif code in NAV:
                 _, position, count = grid_keys.strip_heading(bank)
                 index = navigate(c.win, code, position-1, count)

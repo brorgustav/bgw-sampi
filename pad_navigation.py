@@ -24,7 +24,7 @@ class Router:
     def __init__(self, hub, options, *, headless=False):
         self.hub, self.c = hub, hub.controls
         self.options = self.c.nav_options = options
-        self.headless = headless
+        self.headless = self.c.headless = headless
         hub.on_disconnect = self.disconnect
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
@@ -71,6 +71,8 @@ class Router:
         return '  '.join(labels)
 
     def reset(self):
+        if self.headless and self.owner and not self.c.strip_source and self.c.bank.panel.modal:
+            self.c.bank.panel.midi_menu(False)
         if self.owner and self.c.strip_source == self.owner:
             self.c.strip_focus(None)
         self.last_key = ''
@@ -151,6 +153,15 @@ class Router:
                 return {'Enter':10, 'Escape':27, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
             action = self.binding(key)
             self.last_key = f'{key}  {action}' if action else ''
+            if self.headless and not self.c.strip_source:
+                panel = self.c.bank.panel
+                button = {'Up':'X', 'Down':'Y', 'OK':'B', 'Back':'A',
+                          'Left':'A', 'Right':'B'}.get(action)
+                if button and panel.modal:
+                    panel.navigate(button)
+                if not panel.modal:
+                    self.reset()
+                return
             if action == 'Fine':
                 self.fine = True
                 return
@@ -162,7 +173,9 @@ class Router:
             if self.c.strip_source and not nested:
                 self.c.strip_control(action, self.fine)
                 if not self.c.strip_source:
-                    self.reset()
+                    self.repeat = None
+                    if not (self.c.menu.open or (self.headless and self.c.bank.panel.modal)):
+                        self.reset()
                 return
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
@@ -210,6 +223,8 @@ class Router:
             if not self.plays_sample(down):
                 self.hub.dispatch(down)
                 self.c.bank.release_gate((src,down[0]))
+        if self.headless and self.owner and not self.c.strip_source and not self.c.bank.panel.modal:
+            self.reset()
         if self.owner:
             timeout = self.options.get('nav_timeout', 60)
             if timeout and now-self.last > timeout and not nested:

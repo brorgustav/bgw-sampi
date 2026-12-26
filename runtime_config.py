@@ -175,7 +175,7 @@ class Runtime:
                     c.gain.level = value
                 elif key.startswith('strip_'):
                     import grid_keys
-                    current = getattr(b, 'strip', grid_keys.STRIP)[b.strip_index]
+                    current = grid_keys.control_items(b)[b.strip_index]
                     b.strip = grid_keys.strip_order(values)
                     b.strip_index = b.strip.index(current) if current in b.strip else 0
                 elif key in ('pad_layout', 'pad_origin', 'lcd_view'):

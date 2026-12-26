@@ -251,26 +251,27 @@ def draw_help(c, line, height, width):
     line(height-1, 0, footer if width >= 30 else 'H back  ←→ page ↑↓ move', curses.A_BOLD)
 
 
-STRIP = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
+STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'input_gain', 'normalize',
          'master', 'tempo', 'monitor', 'choke', 'crossfade')
-LABELS = {'input_source':'Input', 'master':'Master', 'monitor':'Monitor', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
+STRIP = STRIP_SETTINGS + ('menu',)
+LABELS = {'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
 
 
 def strip_order(values):
-    keys = [k for k in STRIP if values['strip_'+k]]
+    keys = [k for k in STRIP_SETTINGS if values['strip_'+k]]
     if not keys:
         raise ValueError('Keep at least one setting on the strip')
-    return tuple(sorted(keys, key=lambda k: values['strip_'+k]))
+    return tuple(sorted(keys, key=lambda k: values['strip_'+k])) + ('menu',)
 
 
-RECORD_STRIP = ('input_source', 'input_gain', 'monitor', 'trigger_db', 'preroll_ms', 'trim_db', 'normalize')
+RECORD_STRIP = ('input_source', 'input_gain', 'monitor', 'trigger_db', 'preroll_ms', 'trim_db', 'normalize', 'menu')
 
 
 def strip_key(bank):
     if bank.record_button.strip:
         return RECORD_STRIP[bank.record_button.index]
-    return getattr(bank, 'strip', STRIP)[bank.strip_index]
+    return control_items(bank)[bank.strip_index]
 
 
 def move_strip(c, dx, dy):
@@ -278,7 +279,7 @@ def move_strip(c, dx, dy):
         button = c.bank.record_button
         button.index = (button.index + dx) % len(RECORD_STRIP)
     elif dx:
-        c.bank.strip_index = (c.bank.strip_index + dx) % len(getattr(c.bank, 'strip', STRIP))
+        c.bank.strip_index = (c.bank.strip_index + dx) % len(control_items(c.bank))
     else:
         adjust_strip(c, -dy)
 
@@ -289,7 +290,9 @@ def strip_parts(c):
     key = strip_key(b)
     with b.lock:
         pad = b.pads[i]
-        if key == 'input_source':
+        if key == 'menu':
+            value = 'Up to open'
+        elif key == 'input_source':
             value = b.inputs.mode if getattr(b, 'inputs', None) else 'Default'
         elif key == 'master':
             value = f'{c.gain.level}%'
@@ -313,10 +316,12 @@ def strip_parts(c):
     label = strip_label(key)
     page = b.key_octave if b.chromatic is not None else i//pad_layout.grid(b).size
     tag = ('Oct' if b.chromatic is not None else 'Pg') + str(page+1)
-    return ('REC' if b.record_button.strip else tag), i+1, label, value
+    slot = b.target if b.target is not None else i
+    return ('REC' if b.record_button.strip else tag), slot+1, label, value
 
 
 STRIP_GROUPS = {
+    'Navigation': ('menu',),
     'Mix': ('level', 'pan', 'velocity', 'mute', 'solo', 'master'),
     'Pitch': ('pitch', 'fine'),
     'Playback': ('mode', 'loop', 'choke', 'crossfade', 'tempo'),
@@ -329,8 +334,13 @@ def strip_group(key):
     return next(group for group, keys in STRIP_GROUPS.items() if key in keys)
 
 
+def control_items(bank):
+    keys = getattr(bank, 'strip', STRIP)
+    return keys if keys and keys[-1] == 'menu' else (*keys, 'menu')
+
+
 def strip_items(bank):
-    return RECORD_STRIP if bank.record_button.strip else getattr(bank, 'strip', STRIP)
+    return RECORD_STRIP if bank.record_button.strip else control_items(bank)
 
 
 def strip_label(key):
@@ -341,16 +351,17 @@ def strip_label(key):
 def strip_heading(bank):
     if bank.record_button.strip:
         return 'Record', bank.record_button.index + 1, len(RECORD_STRIP)
-    return 'Control', bank.strip_index + 1, len(getattr(bank, 'strip', STRIP))
+    return 'Control', bank.strip_index + 1, len(control_items(bank))
 
 
 def strip_text(c, width=None):
     _, slot, label, value = strip_parts(c)
-    name, position, count = strip_heading(c.bank)
-    short = f'{label}  {value}'
-    full = f'{name} {position}/{count}  |  Pad {slot:02}  |  < {short} >'
+    name, _, _ = strip_heading(c.bank)
+    sample = f'Sample #{slot}'
+    short = f'{sample}  {label}  {value}'
+    full = f'{sample}  |  {name}  |  < {label}  {value} >'
     if width and len(full) >= width:
-        return f'{name[0]} {position}/{count} {short}' if len(short)+8 < width else short
+        return short
     return full
 
 
@@ -361,6 +372,8 @@ def set_strip_value(c, raw, key=None):
     from midi_settings import CC_PRESS_MIN
     b = c.bank
     key = key or strip_key(b)
+    if key == 'menu':
+        return  # Absolute knobs must never open a menu.
     if key == 'input_source':
         router = getattr(b, 'inputs', None)
         if not router or not router.modes:
@@ -400,6 +413,10 @@ def adjust_strip(c, direction, fine=False):
     import samples
     b, i = c.bank, c.selected
     key = strip_key(b)
+    if key == 'menu':
+        if direction > 0 and not fine:
+            c.open_strip_menu()
+        return
     if key == 'input_source':
         router = getattr(b, 'inputs', None)
         if not router:

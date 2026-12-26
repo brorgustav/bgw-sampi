@@ -62,6 +62,21 @@ class Shortcuts(unittest.TestCase):
             self.c.press(curses.KEY_RIGHT)
             self.assertTrue(grid_keys.strip_text(self.c))
 
+    def test_sample_and_menu_on_both_strips(self):
+        import grid_keys
+        self.b.strip = ('level', 'pan')
+        self.b.select_slot(11)
+        for recording in (False, True):
+            self.b.record_button.strip = recording
+            self.assertIn('Sample #12', grid_keys.strip_text(self.c, 32))
+            self.c.press(curses.KEY_LEFT)
+            self.assertEqual(grid_keys.strip_key(self.b), 'menu')
+            grid_keys.set_strip_value(self.c, 127)
+            self.assertFalse(self.c.menu.open)
+            self.c.press(chr(10))
+            self.assertTrue(self.c.menu.open)
+            self.c.press(chr(27))
+
     def test_switches(self):
         self.c.shortcuts.update({'5':'Mute','6':'Solo','7':'Playback mode'})
         self.keys('567')

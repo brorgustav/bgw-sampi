@@ -43,17 +43,18 @@ class Menu:
         button = self.bank.record_button
         target = self.bank.target
         _, slot, label, value = grid_keys.strip_parts(self)
-        if not button.strip and button.source is None and target is None:
-            self.display = (label[:16], value[:16])
-            return
-        name, position, count = grid_keys.strip_heading(self.bank)
-        heading = f'{slot:02} {label}'
+        status = 'REC' if button.strip else ''
         if button.source is not None and not button.used:
-            heading = 'ARM ' + label
+            status = 'ARM'
         elif target is not None:
-            prefix = 'WAIT' if self.bank.armed else f'{100*self.bank.lengths[target]/self.bank.audio.shape[1]:.0f}%'
-            heading = f'R{target+1:02} {prefix} {label}'
-        self.display = (heading[:16], f'{name[0]}{position}/{count} {value}'[:16])
+            status = 'WAIT' if self.bank.armed else f'{100*self.bank.lengths[target]/self.bank.audio.shape[1]:.0f}%'
+        heading = f'Sample #{slot} {status}'.rstrip()
+        # Reserve room for the value even on the two-line character LCD.
+        self.display = (heading, f'{label} {value}')
+
+    def open_strip_menu(self):
+        if not self.open:
+            self.enter()
 
     def say(self, text):
         self.notice(text)

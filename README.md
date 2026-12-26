@@ -528,7 +528,7 @@ recording and leave Key Mode before starting either next-empty action.
 
 In **Interface → Settings strip**, give each control a priority from 1 to 99.
 Lower numbers come first, ties follow the original order and zero hides a
-control. Keep at least one visible. The LCD follows the same order. Master
+control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order. Master
 volume, tempo, monitoring level, choke and loop crossfade are included.
 Use headphones before raising monitoring. Fine adjustment uses one frame
 for trim, one millisecond for envelopes and one point for pad level or gain.
@@ -1088,10 +1088,12 @@ Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshol
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
 Tab opens the TUI main menu. Choose **Pads → Control strip** (or **Pads → Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
 at a time. Record arms a take and switches to the Record strip. Both show
-the current item number and total. On the LCD, C means Control and R means Record. Move left
-or right to browse and up or down to adjust. The keyboard arrows and joystick
-share the same position. The stick only operates this strip, even without
-an LCD. It never sends Enter, Back or navigation keys to other menus.
+**Sample #** followed by the current sample number, including the destination
+during a take. Move left or right to browse and up or down to adjust.
+The keyboard arrows and joystick share the same position. On the final
+**Menu** item, press **Up** or keyboard **Enter** to open the main menu.
+The Pi display controls open the standalone menu. The absolute strip knob
+does nothing on this item.
 Desktop shows the strip in its title bar. Without an LCD, headless and line
 modes print changes to the console.
 
@@ -1809,7 +1811,9 @@ keypad controls the strip while other controllers keep playing.
 
 - **4/6** browse settings. **8/2** increase or decrease the current value.
 - **7/9** jump to the first or last item. Hold **+** for finer adjustments.
-- **0**, **5**, **Enter** or **Escape** return to playing. The idle timeout
+- Press **9** then **5** to open **Menu** in the TUI or on the standalone
+  display. **8/2** browse, **5** selects, and **0** goes back.
+- **0** or **Escape** leaves the strip. **5** and **Enter** also exit except on **Menu**. The idle timeout
   also releases the keypad. Set it to zero to disable automatic return.
 - The same keys operate the recording strip when it is active.
 - Change bindings under **Calculator → Strip keys**. The displays show

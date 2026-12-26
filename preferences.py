@@ -166,7 +166,7 @@ SECTIONS['Loaded pad colors'] = {
 }
 SECTIONS['Settings strip'] = {
     'strip_'+key: number(key.replace('_',' ').title(), index, 0, 99)
-    for index,key in enumerate(grid_keys.STRIP, 1)
+    for index,key in enumerate(grid_keys.STRIP_SETTINGS, 1)
 }
 SECTIONS['Interface'] = {
     'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),

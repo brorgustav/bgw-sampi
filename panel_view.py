@@ -136,8 +136,12 @@ def snapshot(panel, now):
 
 
 def compact(view,lines):
-    if view.page == 'Strip':
-        return lines[0][:16], lines[1][:16]
+    if view.page in ('Text', 'Strip') and lines[0].startswith('Sample #'):
+        top, bottom = lines
+        if len(bottom) > 16:
+            bottom = bottom[:6] + '~' + bottom[-9:]
+        lines = (top[:16], bottom)
+        return lines
     if view.page == 'Keypad':
         _, items, index, hint = view.menu
         compact_hint = hint.replace(' Up','^').replace(' Down','v')
