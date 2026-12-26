@@ -235,6 +235,19 @@ class Controls:
             import pad_navigation as nav
             self.strip_control(self.nav_options.get(nav.field(key), nav.DEFAULTS.get(key)))
             return
+        if action in calculator.QUICK_STRIP:
+            direction = calculator.QUICK_STRIP[action]
+            # Dedicated performance keys never enter navigation or open Menu.
+            if direction in ('Up', 'Down') and grid_keys.strip_key(self.bank) == 'menu':
+                return
+            self.strip_control(direction)
+            if direction in ('Left', 'Right') and grid_keys.strip_key(self.bank) == 'menu':
+                self.strip_control(direction)
+            panel = getattr(self.bank, 'panel', None)
+            if panel and not panel.modal:
+                panel.quick_strip_until = time.monotonic() + 1.5
+                panel.refresh_pending = True
+            return
         if action == 'Control strip':
             if not (self.strip_source or self.mode or self.monitor or self.menu.open):
                 self.strip_focus(self.source)

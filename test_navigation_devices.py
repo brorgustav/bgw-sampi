@@ -23,6 +23,39 @@ class Devices(unittest.TestCase):
     def send(self, key, now, source='pad:a'):
         return self.router.handle((key, self.pad, source), now)
 
+    def test_quick_strip_without_navigation(self):
+        import grid_keys
+        self.pad['keys'].update({'0':'Strip previous','*':'Strip next',
+                                 '+':'Strip increase','-':'Strip decrease'})
+        self.send('-',0)
+        self.assertEqual(self.b.levels[0],95)
+        self.send('+',.1)
+        self.assertEqual(self.b.levels[0],100)
+        self.send('0',.2)
+        self.assertEqual(grid_keys.strip_key(self.b),'crossfade')
+        self.router.tick(1)
+        self.send('*',1.1)
+        self.assertEqual(grid_keys.strip_key(self.b),'level')
+        self.assertIsNone(self.router.owner)
+        self.assertIsNone(self.c.strip_source)
+        self.assertFalse(self.c.menu.open)
+        self.b.positions[1] = self.b.lengths[1] = 8
+        self.send('2',1.2)
+        self.assertEqual(self.b.trigger_count,1)
+        self.b.record_button.strip = True
+        self.b.record_button.index = 0
+        self.send('*',1.3)
+        self.assertEqual(grid_keys.strip_key(self.b),'input_gain')
+        self.assertEqual(self.b.strip_index,0)
+
+    def test_quick_terminal_keys(self):
+        self.c.keymap = dict(self.c.keymap, **{'/':'Strip next','*':'Strip previous'})
+        self.c.press('/')
+        self.assertEqual(self.b.strip_index,1)
+        self.c.press('*')
+        self.assertEqual(self.b.strip_index,0)
+        self.assertIsNone(self.c.strip_source)
+
     def test_tap_hold_and_other_pad(self):
         self.send('0', 0)
         self.send(calculator.KeyUp('0'), .1)

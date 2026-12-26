@@ -70,6 +70,8 @@ def snapshot(panel, now):
         return Screen('Menu',light,menu=menu)
     if getattr(b, 'strip_hint', '') and not panel.modal:
         return Screen('Strip', light, title=b.strip_hint)
+    if not panel.modal and now < getattr(panel, 'quick_strip_until', 0):
+        return Screen('Strip', light, title='Quick adjustment')
     if b.lcd_view == 'text' and panel.editor is None:
         return Screen('Text',light)
     editor = panel.editor

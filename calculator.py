@@ -22,7 +22,9 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-ACTIONS = ('Disabled', 'Escape', 'Control strip', 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
+QUICK_STRIP = {'Strip previous': 'Left', 'Strip next': 'Right',
+               'Strip increase': 'Up', 'Strip decrease': 'Down'}
+ACTIONS = ('Disabled', 'Escape', 'Control strip', *QUICK_STRIP, 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
            *(f'Page pad {n}' for n in range(1, 10)),
            *(f'Play slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}

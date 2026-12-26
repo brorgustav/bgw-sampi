@@ -641,6 +641,13 @@ choosing **Enter → Learn a key press**. Press a key, choose its action and
 press **S** to save. This edits the shared layout. For a device-specific
 override use **Devices and pairing**.
 
+**Quick strip controls** work while playing pads. In **Calculator → Performance keys**,
+assign four keys to **Strip previous**, **Strip next**, **Strip increase** and
+**Strip decrease**. For example, use divide and multiply to browse, plus and
+minus to adjust. These replace the old actions on those keys. Press **S** to save.
+The keys follow the current TUI or recording strip and skip Menu. Other pads
+remain playable. The dedicated keys require no hold or strip mode.
+
 **Calculator → Strip keys** lists actions first. Highlight **Strip key Back**
 and press **L**, then press the desired key. This replaces the first listed
 binding. To choose which alias to replace, press **Enter**, then choose

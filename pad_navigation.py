@@ -150,7 +150,10 @@ class Router:
             if self.owner == src:
                 # A second key uses the strip immediately, including Fine chords.
                 self.strip_hold = None
-            if config['keys'].get(key, self.c.keymap.get(key)) == 'Control strip':
+            mapped = config['keys'].get(key, self.c.keymap.get(key))
+            if not self.owner and not self.held and mapped in calculator.QUICK_STRIP:
+                return self.perform(event, nested)
+            if mapped == 'Control strip':
                 if not self.owner:
                     self.open(src, now)
                     self.strip_hold = (key, now + HOLD_SECONDS, None)
