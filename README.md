@@ -1781,6 +1781,11 @@ usual or hold it for 550 ms to open the menu. Optional double-tap adds
 280 ms to single taps of that key. The initiating pad navigates while
 other pads keep playing.
 
+The TUI shows your mapped menu keys in the footer and the last key and action
+in the header. Pirate Audio and OLED screens mirror the menu selection and
+key guide. The two-line LCD shows the selected item and compact key guide.
+Text entry stays on the terminal.
+
 - **8/2/4/6** move, **5** or **Enter** selects, **0** goes back.
 - **7/9** jump to the ends, **1/3** page. Hold arrows to repeat.
   Hold **+** for slower repeats and frame steps in trim.

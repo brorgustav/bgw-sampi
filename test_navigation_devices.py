@@ -31,15 +31,37 @@ class Devices(unittest.TestCase):
         self.router.tick(1.6)
         self.assertTrue(self.c.menu.open)
         self.send('2', 2)
-        self.assertEqual(self.c.menu.row, 1)
+        self.assertEqual(self.c.menu.group_row, 1)
         self.send('1', 2.1, 'pad:b')
         self.assertTrue(self.c.menu.open)
-        self.assertEqual(self.c.menu.row, 1)
+        self.assertEqual(self.c.menu.group_row, 1)
         self.router.tick(2.5)
-        self.assertEqual(self.c.menu.row, 2)
+        self.assertEqual(self.c.menu.group_row, 2)
         self.hub.on_disconnect('pad:a')
         self.assertIsNone(self.router.owner)
         self.assertIsNone(self.router.repeat)
+
+    def test_key_guide_follows_remap_and_clears(self):
+        from pad_navigation import Window, field
+        from panel_view import snapshot, compact
+        from sampler_menu import screen
+        self.router.options.update({field('2'): 'Home', field('7'): 'Down'})
+        self.router.open('pad:a', 0)
+        self.send('7', .1)
+        win = Window(self.c.win, self.router, lambda: True)
+        self.c.menu.draw(win, self.c, None)
+        drawn = ' '.join(call.args[2] for call in self.c.win.addnstr.call_args_list)
+        self.assertIn('7  Down', drawn)
+        self.assertIn('8 Up  7 Down  5 OK  0 Back', drawn)
+        panel = SimpleNamespace(b=self.b, page='Pads', light=100, detail=(),
+                                modal=False, monitor=SimpleNamespace(reconnecting=False))
+        view = snapshot(panel, .1)
+        self.assertEqual(view.menu[2], 1)
+        self.assertEqual(compact(view, ()), (view.menu[1][1][:16], '8^ 7v 5OK 0Back'))
+        screen(win, 'Name', ['private input'], text_entry=True)
+        self.assertNotIn('private input', str(self.b.keypad_menu))
+        self.router.reset()
+        self.assertIsNone(self.b.keypad_menu)
 
     def test_double_and_timeout(self):
         self.router.options.update(nav_double=True, nav_timeout=10)
@@ -67,6 +89,11 @@ class Devices(unittest.TestCase):
         self.send('0', 1)
         self.send('Enter', 1.1)
         self.assertFalse(any(self.b.looping))
+        self.assertIsNone(self.b.record_button.source)
+        self.send(calculator.KeyUp('Enter'), 1.2)
+        self.send(calculator.KeyUp('0'), 1.3)
+        self.send('Enter', 2)
+        self.assertIsNotNone(self.b.record_button.source)
 
     def test_midi_profile(self):
         self.assertEqual(port_id('Keys 20:0'), port_id('Keys 34:0'))

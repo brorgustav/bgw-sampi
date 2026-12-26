@@ -49,6 +49,12 @@ def columns(win, label, value):
 
 
 def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=False, dim=()):
+    from pad_navigation import Window
+    if isinstance(win, Window) and win.router.owner:
+        guide = win.router.guide(title, rows, selected, text_entry)
+        if not text_entry and win.router.last_key:
+            title = win.router.last_key + '  |  ' + title
+        footer = guide + '  ' + (footer or '')
     height, width = win.getmaxyx()
     win.erase()
     width = max(0, width-1)

@@ -63,6 +63,9 @@ def playhead(b,i):
 def snapshot(panel, now):
     b = panel.b
     page,light,menu = panel.page,panel.light,panel.detail
+    keypad = getattr(b, 'keypad_menu', None)
+    if keypad and light and not panel.modal and not panel.monitor.reconnecting:
+        return Screen('Keypad', light, menu=keypad)
     if not light or menu:
         return Screen('Menu',light,menu=menu)
     if b.lcd_view == 'text' and panel.editor is None:
@@ -131,6 +134,10 @@ def snapshot(panel, now):
 
 
 def compact(view,lines):
+    if view.page == 'Keypad':
+        _, items, index, hint = view.menu
+        compact_hint = hint.replace(' Up','^').replace(' Down','v')
+        return items[index][:16], compact_hint.replace(' OK','OK').replace(' Back','Back')[:16]
     if view.menu or view.page == 'Text':
         return lines
     if view.matrix:

@@ -30,6 +30,7 @@ class Router:
         self.last = 0
         self.activity = {}
         self.lost = False
+        self.last_key = ''
 
     def disconnect(self, src):
         if self.owner == src:
@@ -43,7 +44,34 @@ class Router:
         if self.last_tap and self.last_tap[0] == src:
             self.last_tap = None
 
+    def mirror(self, detail):
+        bank = self.c.bank
+        if getattr(bank, 'keypad_menu', None) != detail:
+            bank.keypad_menu = detail
+            if hasattr(bank, 'lcd_wake'):
+                bank.lcd_wake.set()
+
+    def guide(self, title, rows, selected, typing):
+        if typing:
+            self.mirror(('Text entry', ('Use terminal',), 0, 'Enter OK / Back'))
+            return 'Enter apply  / cancel  * clear  - delete'
+        keys = {}
+        for key in DEFAULTS:
+            keys.setdefault(self.binding(key), key)
+        labels = [f'{keys[a]} {a}' for a in ('Up','Down','OK','Back','Left','Right','Fine')
+                  if a in keys]
+        hint = ' '.join(labels[:4])
+        heading = self.last_key or title.split(' / ')[-1]
+        if rows and 0 <= selected < len(rows):
+            items = tuple(' '.join(row.split()) for row in rows)
+            self.mirror((heading, items, selected, hint))
+        else:
+            self.mirror(None)
+        return '  '.join(labels)
+
     def reset(self):
+        self.last_key = ''
+        self.mirror(None)
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
 
@@ -68,6 +96,8 @@ class Router:
         self.reset()
         self.lost = False
         self.owner, self.last = source, now
+        if hasattr(self.c.bank, 'panel'):
+            self.c.bank.panel.touch()
         self.c.mode, self.c.monitor = '', False
         self.c.menu.open, self.c.menu.parent = True, False
 
@@ -106,9 +136,12 @@ class Router:
             return
         if self.owner == src:
             self.last = now
+            if hasattr(self.c.bank, 'panel'):
+                self.c.bank.panel.touch()
             if typing:
                 return {'Enter':10, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
             action = self.binding(key)
+            self.last_key = f'{key}  {action}' if action else ''
             if action == 'Fine':
                 self.fine = True
                 return
@@ -118,7 +151,9 @@ class Router:
             if code in ARROWS:
                 self.repeat = (src, key, code, now+.43)
             return self.send(code, nested)
-        if not self.owner and not nested and config['keys'].get(key, self.c.keymap.get(key)) == 'Record / finish':
+        panic = self.held and src == self.held[0] and key == 'Enter'
+        if (not self.owner and not nested and not panic
+                and config['keys'].get(key, self.c.keymap.get(key)) == 'Record / finish'):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)

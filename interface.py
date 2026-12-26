@@ -155,7 +155,7 @@ class Menu:
         elif self.group == 'Banks':
             hint = 'K saves your bank. G opens the bank browser.'
         if controls.navigator:
-            hint = 'Keypad navigation active. Use your menu bindings. Other pads play.'
+            hint = 'Keypad navigation active. Other pads keep playing.'
         screen(win, 'Sampi / Main menu / ' + self.group, rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  Up/Down move')
 

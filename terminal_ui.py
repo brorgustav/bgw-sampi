@@ -763,7 +763,12 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         for src, (stamp, label, event_text) in getattr(midi, 'activity', {}).copy().items():
                             rows.append(('* ' if now-stamp < .5 else '  ') + label + ' ' + event_text)
                         controls.device_rows = rows
-                    draw(win, controls, rate, glitches, midi, pending is not None)
+                    display = win
+                    if router and router.owner and controls.menu.open:
+                        display = Window(win, router, active)
+                    elif router:
+                        router.mirror(None)
+                    draw(display, controls, rate, glitches, midi, pending is not None)
                     next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
                 event = local.poll() if local and controls.calculator else None
                 if local and controls.calculator:
@@ -859,6 +864,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     router.lost = False
                     continue
                 finally:
+                    if menu and router:
+                        router.mirror(None)
                     if menu and getattr(bank, 'joystick', None):
                         bank.joystick.events.clear()
                 if from_menu and menu:
