@@ -24,3 +24,29 @@ class StarterKit(unittest.TestCase):
             self.assertEqual(install(folder, library, 44100), (path, False, 0))
             for file in (hit, path):
                 self.assertEqual(file.read_bytes(), b'custom')
+
+    def test_loops_repeat_and_stop(self):
+        import numpy as np
+        for kit, bpm in [('Tape Cuts', 96), ('Slow Glass', 64)]:
+            with self.subTest(kit=kit), TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                path, created, count = install(folder, folder / 'Samples', 48000, kit)
+                self.assertEqual((created, count), (True, 16))
+                bank = Bank(192000, 512, 48000)
+                storage.load(bank, 48000, path)
+                self.assertEqual(bank.tempo, bpm)
+                frames = 48000 * 240 // bpm
+                for i in range(16):
+                    self.assertEqual(bank.lengths[i], frames)
+                    bank.trigger(i)
+                    out = np.empty(frames + 2048, np.int16)
+                    bank.render(out, 1)
+                    self.assertTrue(bank.looping[i])
+                    self.assertGreater(np.abs(out).max(), 1000)
+                    np.testing.assert_array_equal(out[512:2048], out[frames+512:])
+                    bank.trigger(i)
+                    self.assertFalse(bank.looping[i])
+                if kit == 'Tape Cuts':
+                    for i in (0, 8, 1, 9):
+                        bank.trigger(i)
+                    self.assertEqual([i for i in range(16) if bank.looping[i]], [1, 9])

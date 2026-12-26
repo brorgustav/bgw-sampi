@@ -22,3 +22,10 @@ Pad | Sound and original file
 14 | [Horn F4](https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/stac/MOHorn_stac_F4_v2_rr1.wav)
 15 | [Trumpet C5](https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v1_rr1.wav)
 16 | [Triangle](https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Percussion/Triangle3-HitFM_v1_rr1_Sum.wav)
+
+## Loop banks
+
+Tape Cuts and Slow Glass are original edits of the CC0 sounds above, also released under CC0.
+Tape Cuts layers, repitches and reverses the hits into 2.5-second loops at 96 BPM.
+Slow Glass overlaps short, windowed fragments of the acoustic hits into 3.75-second
+textures at 64 BPM. Both use circular mixing so tails wrap into the next pass.

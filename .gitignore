@@ -32,3 +32,5 @@ banks/
 *.log
 
 !/starter/*.wav
+
+!/starter/*/*.wav

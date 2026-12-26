@@ -1,4 +1,4 @@
-"""Install a separate Pocket Orchestra bank and individual library hits."""
+"""Install starter banks and individual library sounds without replacing user files."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import shutil
@@ -20,16 +20,29 @@ def copy_new(source, target):
     return True
 
 
-def install(folder, library, rate):
-    files = sorted(SOURCE.glob('Pocket *.wav'))
+KITS = {'Pocket Orchestra': 0, 'Tape Cuts': 96, 'Slow Glass': 64}
+
+
+def install(folder, library, rate, kit='Pocket Orchestra'):
+    bpm = KITS[kit]
+    source = SOURCE / kit if bpm else SOURCE
+    prefix = kit if bpm else 'Pocket'
+    files = sorted(source.glob(f'{prefix} *.wav'))
     if len(files) != 16:
-        raise ValueError('Expected 16 starter WAVs. Check the Sampi installation.')
+        raise ValueError(f'Expected 16 WAVs for {kit}. Check the Sampi installation.')
     bank = Bank(rate * 4, 256, rate)
+    bank.tempo = bpm
     for i, path in enumerate(files):
         data = samples.read_wav(path, rate, rate * 4)
-        pad = samples.Pad(name=path.stem.split(' ', 2)[2], choke=int(i in (2, 3)))
+        name = path.stem[len(prefix) + 4:]
+        if bpm:
+            # Switch between breaks or bass lines while keeping other layers.
+            group = (1 if i < 4 else 2 if 8 <= i < 12 else 0) if kit == 'Tape Cuts' else 0
+            pad = samples.Pad(name=name, mode='loop', choke=group)
+        else:
+            pad = samples.Pad(name=name, choke=int(i in (2, 3)))
         samples.put(bank, i, data, pad, 100)
-    target = folder / 'Pocket Orchestra.zip'
+    target = folder / f'{kit}.zip'
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / target.name
         storage.save(bank, rate, path)
@@ -44,6 +57,8 @@ if __name__ == '__main__':
     settings = preferences.read_all()
     project = Path(settings['project']).expanduser() if settings['project'] else startup_bank()
     library = Path(settings['sample_dir'] or samples.DEFAULT_LIBRARY).expanduser()
-    path, created, count = install(project.parent, library, settings['rate'])
-    print('Created' if created else 'Kept existing bank', path)
-    print(f'Added {count} WAVs to {library}. Open Pocket Orchestra from Banks.')
+    for kit in KITS:
+        path, created, count = install(project.parent, library, settings['rate'], kit)
+        print('Created' if created else 'Kept existing bank', path)
+        print(f'Added {count} WAVs to {library}.')
+    print('Open a starter bank from Banks.')

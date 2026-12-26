@@ -2321,11 +2321,18 @@ Sampi clips the layout and displays a size warning. Press **Ctrl+L** on the
 main screen to fit temporarily. Press it again to restore the saved dimensions.
 This setting doesn't change the SSH client's font size or keep sessions alive.
 
-### Pocket Orchestra starter sounds
+### Starter banks
 
-Run `sampi-kit` once and open **Banks → Pocket Orchestra**. This optional command
-creates a separate bank at your configured sample rate and adds 16 individual
-WAVs to your sample library. Existing files and your startup bank stay untouched.
-Pads 1–8 are drums and percussion. Pads 9–16 include plucked strings, mallets,
-winds, brass and triangle. Try alternating pads 4 and 3 to cut the open hat short.
+Run `sampi-kit` and choose a bank from **Banks**. This optional command adds
+three banks at your configured rate and 48 individual WAVs to your library.
+It skips existing files and leaves your startup bank alone.
+
+* **Pocket Orchestra** — 16 one-shots. Play pad 3 to cut the open hat on pad 4.
+* **Tape Cuts** — 96 BPM. Try pads 1, 5, 9 and 13 together. Switch breaks
+  with 1–4 or bass lines with 9–12. Pads 5–8 and 13–16 layer freely.
+* **Slow Glass** — 64 BPM. Start with 1 and 6, then bring in 13 for a reverse swell.
+
+Tap a loop pad again to stop it. Each loop lasts four beats at its original pitch.
+Enable Sync for beat-aligned starts. Loading a WAV individually gives you the
+audio only. Open the bank for loop settings and choke groups.
 See [sound sources and CC0 credits](starter/README.md).
