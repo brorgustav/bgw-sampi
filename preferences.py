@@ -201,6 +201,8 @@ def defaults():
 def upgrade_pad_actions(values):
     # Old shortcuts retain their slot number and now trigger the pad.
     def upgrade(action):
+        if action in ('Strip previous', 'Strip next', 'Strip increase', 'Strip decrease'):
+            return 'Quick Control Strip ' + action.split()[-1].title()
         if action == 'Open menu':
             return 'Control strip'
         if isinstance(action, str) and re.fullmatch(r'Select (pad|slot) ([1-9]|1[0-6])', action):

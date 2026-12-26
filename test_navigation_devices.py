@@ -25,8 +25,8 @@ class Devices(unittest.TestCase):
 
     def test_quick_strip_without_navigation(self):
         import grid_keys
-        self.pad['keys'].update({'0':'Strip previous','*':'Strip next',
-                                 '+':'Strip increase','-':'Strip decrease'})
+        self.pad['keys'].update({'0':'Quick Control Strip Previous','*':'Quick Control Strip Next',
+                                 '+':'Quick Control Strip Increase','-':'Quick Control Strip Decrease'})
         self.send('-',0)
         self.assertEqual(self.b.levels[0],95)
         self.send('+',.1)
@@ -48,8 +48,14 @@ class Devices(unittest.TestCase):
         self.assertEqual(grid_keys.strip_key(self.b),'input_gain')
         self.assertEqual(self.b.strip_index,0)
 
+    def test_quick_strip_old_names(self):
+        saved = {'keypad_1': 'Strip previous', 'extra_pads': [{'keys': {'+': 'Strip increase'}}]}
+        preferences.upgrade_pad_actions(saved)
+        self.assertEqual(saved['keypad_1'], 'Quick Control Strip Previous')
+        self.assertEqual(saved['extra_pads'][0]['keys']['+'], 'Quick Control Strip Increase')
+
     def test_quick_terminal_keys(self):
-        self.c.keymap = dict(self.c.keymap, **{'/':'Strip next','*':'Strip previous'})
+        self.c.keymap = dict(self.c.keymap, **{'/':'Quick Control Strip Next','*':'Quick Control Strip Previous'})
         self.c.press('/')
         self.assertEqual(self.b.strip_index,1)
         self.c.press('*')
