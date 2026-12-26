@@ -661,8 +661,11 @@ to browse the strip, plus and minus to adjust. Press **S** to save. Previous
 Quick Control Strip mappings carry over automatically.
 
 - Tap Left or Right to browse the current strip. Tap Up or Down to adjust.
-- **Hold any Navigate key or Switch page (default 0) for 550 ms** on a
-  Pi-connected keypad to open the main menu. The hold skips the tap action.
+- On a Pi-connected keypad, Navigate acts immediately. Hold for 360 ms
+  to repeat, speeding up after 1.2 seconds. Level, input gain, monitoring
+  and crossfade repeat in single steps. Toggles and mode changes fire once.
+- Hold **Switch page** (default 0) for 550 ms to open the main menu instead
+  of turning the page.
 - In menus these keys act as arrows. Explicit navigation remaps take priority.
   Use **5** to select and **0** to go back with the default navigation layout.
 - In an SSH terminal use **Tab** to open the menu. Terminal key releases

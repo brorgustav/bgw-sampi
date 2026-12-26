@@ -93,7 +93,7 @@ class Hub:
         count = sum(p.device is not None for p, _, _ in self.queue)
         return f'Pads {count}/{len(self.queue)}'
 
-    def dispatch(self, event):
+    def dispatch(self, event, *, fine=False):
         key, config, source = event
         c = self.controls
         if isinstance(key, calculator.KeyUp):
@@ -110,7 +110,7 @@ class Hub:
             if isinstance(key, int):
                 c.hit_slot(key - 1)
             else:
-                return c.pad(key)
+                return c.pad(key, fine=True) if fine else c.pad(key)
         finally:
             if c.bank.chromatic is None:
                 self.slots[source] = c.selected

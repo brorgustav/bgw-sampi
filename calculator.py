@@ -22,7 +22,7 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-HOLD_HINT = 'Hold Navigate or Switch page 550 ms for main menu. Tap Navigate for strip or menu arrows.'
+HOLD_HINT = 'Hold Navigate to repeat. Hold Switch page 550 ms for main menu.'
 QUICK_STRIP = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
 ACTIONS = ('Disabled', 'Escape', 'Control strip', *QUICK_STRIP, 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,

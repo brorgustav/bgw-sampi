@@ -60,33 +60,59 @@ class Devices(unittest.TestCase):
         self.assertEqual(saved['keypad_2'], 'Navigate Right')
         self.assertEqual(saved['extra_pads'][0]['keys']['+'], 'Navigate Up')
 
-    def test_quick_and_page_hold_open_without_adjusting(self):
-        for action in (*calculator.QUICK_STRIP, 'Switch page'):
-            with self.subTest(action=action):
-                self.setUp()
-                self.pad['keys']['-'] = action
-                self.pad['isolated'] = False
-                self.send('-', 0)
-                self.send(calculator.KeyUp('-'), .2, 'pad:b')
-                self.router.tick(.54)
-                self.assertFalse(self.c.menu.open)
-                self.router.tick(.55)
-                self.send(calculator.KeyUp('-'), .7)
-                self.assertTrue(self.c.menu.open)
-                self.assertEqual(self.c.selected, 0)
-                self.assertEqual(self.b.strip_index, 0)
-                self.assertEqual(self.b.levels[0], 100)
+    def test_page_hold_without_isolation(self):
+        self.pad['keys']['-'] = 'Switch page'
+        self.pad['isolated'] = False
+        self.send('-', 0)
+        self.router.tick(.55)
+        self.send(calculator.KeyUp('-'), .7)
+        self.assertTrue(self.c.menu.open)
+        self.assertEqual(self.c.selected, 0)
+
+    def test_quick_hold_fine_repeat_and_release(self):
+        self.pad['keys']['-'] = 'Navigate Down'
+        self.pad['isolated'] = False
+        self.send('-', 0)
+        self.assertEqual(self.b.levels[0], 95)
+        self.send(calculator.KeyUp('-'), .2, 'pad:b')
+        self.router.tick(.35)
+        self.assertEqual(self.b.levels[0], 95)
+        self.router.tick(.36)
+        self.router.tick(.44)
+        self.assertEqual(self.b.levels[0], 94)
+        self.router.tick(1.3)
+        self.router.tick(1.38)
+        self.assertEqual(self.b.levels[0], 92)
+        self.send(calculator.KeyUp('-'), 1.4)
+        self.router.tick(2)
+        self.assertEqual(self.b.levels[0], 92)
+        self.assertFalse(self.c.menu.open)
 
     def test_quick_disconnect_and_delayed_release(self):
         self.pad['keys']['*'] = 'Navigate Right'
         self.send('*', 0)
         self.hub.on_disconnect('pad:a')
         self.router.tick(.6)
-        self.assertFalse(self.c.menu.open)
-        self.send('*',1)
+        self.assertEqual(self.b.strip_index, 1)
+        self.send('*', 1)
+        self.router.tick(1.4)
         self.send(calculator.KeyUp('*'),1.6)
-        self.assertTrue(self.c.menu.open)
-        self.assertEqual(self.b.strip_index,0)
+        self.router.tick(2)
+        self.assertFalse(self.c.menu.open)
+        self.assertEqual(self.b.strip_index, 3)
+
+    def test_quick_skip_menu_and_no_toggle_repeat(self):
+        import grid_keys
+        self.pad['keys'].update({'0':'Navigate Left', '+':'Navigate Up'})
+        self.send('0', 0)
+        self.router.tick(.6)
+        self.assertEqual(grid_keys.strip_key(self.b), 'choke')
+        self.send(calculator.KeyUp('0'), .7)
+        self.b.strip_index = grid_keys.control_items(self.b).index('mode')
+        self.send('+', 1)
+        self.router.tick(2)
+        self.assertIsNone(self.router.quick_repeat)
+        self.assertFalse(self.c.menu.open)
 
     def test_default_page_hold_headless(self):
         from test_standalone import fixture

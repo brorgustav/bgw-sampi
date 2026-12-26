@@ -15,6 +15,8 @@ CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
 SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
+QUICK_DELAY = .36
+SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'input_source', 'normalize'}
 ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)
 
 
@@ -45,6 +47,7 @@ class Router:
         self.menu_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
+        self.quick_repeat = None
         self.menu_hold = None
         self.strip_hold = None
         self.last = 0
@@ -53,6 +56,8 @@ class Router:
         self.last_key = ''
 
     def disconnect(self, src):
+        if self.quick_repeat and self.quick_repeat[0][2] == src:
+            self.quick_repeat = None
         if self.menu_hold and self.menu_hold[0][2] == src:
             self.menu_hold = None
         if self.owner == src:
@@ -97,6 +102,7 @@ class Router:
         if self.owner and self.c.strip_source == self.owner:
             self.c.strip_focus(None)
         self.last_key = ''
+        self.quick_repeat = None
         self.menu_hold = None
         self.strip_hold = None
         self.mirror(None)
@@ -171,7 +177,7 @@ class Router:
         key, config, src = event
         self.open(src, now)
         self.menu_keys = config['keys']
-        if config['keys'].get(key, self.c.keymap.get(key)) in (*calculator.QUICK_STRIP, 'Switch page'):
+        if config['keys'].get(key, self.c.keymap.get(key)) == 'Switch page':
             self.c.open_strip_menu()
 
     def check_menu_hold(self, now, released=False):
@@ -184,11 +190,28 @@ class Router:
             self.menu_hold = None
             self.hub.dispatch(event)
 
+    def repeat_quick(self, now):
+        event, target, browsing, started, deadline = self.quick_repeat
+        if target is None or self.quick_target() != target:
+            self.quick_repeat = None
+        elif now >= deadline:
+            # One step per poll. A delayed frame must never produce a burst.
+            fast = now - started >= 1.2
+            interval = (.14 if fast else .21) if browsing else (.065 if fast else .13)
+            fine = not browsing and target[2] in ('level', 'input_gain', 'monitor', 'crossfade')
+            self.hub.dispatch(event, fine=fine)
+            self.quick_repeat = (event, self.quick_target(), browsing, started, now + interval)
+
     def handle(self, event, now, nested=False, typing=False):
         if not event:
             return self.tick(now, nested)
         key, config, src = event
         self.activity[src] = now
+        if self.quick_repeat:
+            previous = self.quick_repeat[0]
+            if (nested or not isinstance(key, calculator.KeyUp) or
+                    (src == previous[2] and key.key == previous[0])):
+                self.quick_repeat = None
         panel = getattr(self.c.bank, 'panel', None)
         in_menu = nested or self.c.menu.open or self.c.mode or self.c.monitor or (panel and panel.modal)
         if not self.owner and in_menu and not typing and not isinstance(key, calculator.KeyUp):
@@ -213,8 +236,14 @@ class Router:
             mapped = config['keys'].get(key, self.c.keymap.get(key))
             shift = (config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
-            if not self.owner and not self.held and (
-                    mapped in calculator.QUICK_STRIP or (mapped == 'Switch page' and not shift)):
+            if not self.owner and not self.held and mapped in calculator.QUICK_STRIP:
+                result = self.perform(event, nested)
+                target = self.quick_target()
+                browsing = calculator.QUICK_STRIP[mapped] in ('Left', 'Right')
+                if target and (browsing or target[2] not in SINGLE_PRESS):
+                    self.quick_repeat = (event, target, browsing, now, now + QUICK_DELAY)
+                return result
+            if not self.owner and not self.held and mapped == 'Switch page' and not shift:
                 target = self.quick_target()
                 if target:
                     self.menu_hold = (event, target, now + HOLD_SECONDS)
@@ -327,6 +356,10 @@ class Router:
         return result
 
     def tick(self, now, nested=False):
+        if nested:
+            self.quick_repeat = None
+        elif self.quick_repeat:
+            self.repeat_quick(now)
         if nested:
             self.menu_hold = None
         elif self.menu_hold:

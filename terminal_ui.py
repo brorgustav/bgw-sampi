@@ -231,7 +231,7 @@ class Controls:
             if step:
                 grid_keys.move_strip(self, step, 0)
 
-    def pad(self, key):
+    def pad(self, key, *, fine=False):
         action = self.keymap[key]
         if self.strip_source == self.source:
             import pad_navigation as nav
@@ -239,10 +239,10 @@ class Controls:
             return
         if action in calculator.QUICK_STRIP:
             direction = calculator.QUICK_STRIP[action]
-            # Quick taps skip Menu. The keypad router handles long presses.
+            # Skip Menu on both initial presses and repeats.
             if direction in ('Up', 'Down') and grid_keys.strip_key(self.bank) == 'menu':
                 return
-            self.strip_control(direction)
+            self.strip_control(direction, fine=fine)
             if direction in ('Left', 'Right') and grid_keys.strip_key(self.bank) == 'menu':
                 self.strip_control(direction)
             panel = getattr(self.bank, 'panel', None)
