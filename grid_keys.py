@@ -364,7 +364,12 @@ def strip_text(c, width=None):
     name, _, _ = strip_heading(c.bank)
     sample = f'Sample #{slot}'
     short = f'{sample}  {label}  {value}'
-    full = f'{sample}  |  {name}  |  < {label}  {value} >'
+    keys = strip_items(c.bank)
+    current = strip_key(c.bank)
+    index = keys.index(current)
+    previous = strip_label(keys[(index-1) % len(keys)])
+    following = strip_label(keys[(index+1) % len(keys)])
+    full = f'{sample}  |  {previous}  < {label}  {value} >  {following}'
     if width and len(full) >= width:
         return short
     return full

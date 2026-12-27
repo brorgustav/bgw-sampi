@@ -247,6 +247,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(3, 0, f'REC {100*n/b.audio.shape[1]:3.0f}%  {bars}')
     elif b.seq.bar_take:
         line(3, 0, f'Count-in  {4 - b.seq.step//4} beats to recording')
+    elif b.record_button.source is not None:
+        line(3, 0, 'RECORD READY  |  ' + b.record_button.prompt, curses.A_BOLD)
     else:
         line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
     layout = pad_layout.grid(b)
