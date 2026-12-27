@@ -936,6 +936,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
     values.setdefault('monitoring', 'Off')
     if saved:
         original.setdefault('monitoring', 'Off')
+    if not running:
+        import interface
+        interface.palette(values['theme'])
     import setup_ui
     message = setup_ui.guided(win, values, choose) if setup else ''
     positions = {None: list(schema.MENU).index(category) if category else 0}
@@ -1097,6 +1100,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 if action == 'save_exit' or running:
                     return
                 saved = prefs.read_all()
+                interface.palette(saved['theme'])
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
                 message = 'Saved. Reboot for SPI.' if (values['button_matrix'] or values['joystick']) and not Path('/dev/spidev0.1').exists() else 'Settings saved.'

@@ -28,6 +28,10 @@ class Canvas:
     def getmaxyx(self):
         return self.dimensions
 
+    def bkgdset(self, *args):
+        self.pad.bkgdset(*args)
+        self.screen.bkgdset(*args)
+
     def erase(self):
         self.pad.erase()
 

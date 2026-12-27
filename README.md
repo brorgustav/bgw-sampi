@@ -634,6 +634,14 @@ If warnings keep climbing, finish recording, save and quit. Try
 `sampi --block 512` if you currently use 256 frames, then repeat the same
 test. Larger buffers can reduce dropouts at the cost of more latency.
 
+### Terminal colors
+
+**Interface → Display → Color theme** offers Studio, classic, bright and
+mono. Studio uses colored pad tiles, a highlighted live value and a
+separate armed state on 256-color terminals. It falls back to basic colors
+when needed. You can still identify states by their labels. The active pad
+keeps its playback color and gains a highlighted background.
+
 ### Fast sampling and pad editing
 
 On the main grid, use the following shortcuts. The first five actions also

@@ -29,12 +29,16 @@ GROUPS = {
 
 
 def palette(theme):
+    import terminal_style
+    terminal_style.stop()
     if theme == 'mono':
         return {}
     colors = [4, 2, 1, 3, 5, 6] if theme == 'classic' else [6, 2, 1, 3, 4, 5]
     try:
         if not curses.has_colors():
             return {}
+        if theme == 'studio' and getattr(curses,'COLORS',0) >= 256 and getattr(curses,'COLOR_PAIRS',0) >= 48:
+            return terminal_style.studio()
         try:
             curses.use_default_colors()
             background = -1
@@ -387,12 +391,16 @@ def monitor_button(line, c, top=0, compact=False):
     if compact:
         label = label.replace('LIVE ', '').replace('REC ', 'R')
     text = "[' " + ('MON' if compact else 'Monitor') + ' ' + label + ']'
-    line(1, 0, text, curses.A_REVERSE | curses.A_BOLD)
+    line(1, 0, text, c.colors.get('focus' if getattr(router,'level',0) else 'card_detail',
+                                curses.A_REVERSE) | curses.A_BOLD)
     c.monitor_button = (top+1, 0, len(text))
     return len(text)+1
 
 
 def draw_strip(line, controls, row, width):
+    if 'focus' in controls.colors:
+        import terminal_style
+        return terminal_style.strip(line,controls,row,width)
     import grid_keys
     text = grid_keys.strip_text(controls, width)
     line(row, 0, text.center(width-1), curses.A_REVERSE | curses.A_BOLD)
@@ -405,6 +413,8 @@ def pad_attr(c, i, state, selected):
     rgb = colors.get(key)
     if state=='READY':
         rgb = colors.get(f'pad_{i+1}',rgb)
+    if selected and 'selected' in c.colors:
+        return c.colors.get(('selected',rgb),c.colors.get(('selected',state),c.colors['selected'])) | curses.A_BOLD
     attr = c.colors.get(rgb,c.colors.get(state,0))
     return attr | curses.A_UNDERLINE | curses.A_BOLD if selected else attr
 
@@ -419,14 +429,17 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         dirty = 'UNSAVED'
     suffix = f' {selected+1:02} {dirty}  {c.gain.level}%'
     title = title[:max(1, width-len(suffix)-1)]
-    line(0, 0, title + suffix, curses.A_BOLD)
+    line(0, 0, (title + suffix).ljust(width-1), curses.A_BOLD | c.colors.get('header',0))
     x = monitor_button(line, c, compact=True)
     import record_feedback
     warning = record_feedback.warning(b)
     take = record_feedback.snapshot(b)
     if take:
         detail = f' {take.remaining:.1f}s left' if take.state != 'WAIT' else f' {b.trigger_db}dB'
-        line(1, x, take.short() + detail, curses.A_BOLD | c.colors.get('REC',0))
+        status = take.short() + detail
+        if take.clipped and width-x <= len(take.short()):
+            status = f'CLIP {take.percent}%'
+        line(1, x, status, curses.A_BOLD | c.colors.get('REC',0))
     elif warning:
         line(1, x, warning + '  '+meter(b.peak, 4), curses.A_BOLD | c.colors.get('REC',0))
     elif width-x < 24:
@@ -440,8 +453,14 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         row, col = grid.cell(i)
         state = pads[i][0]
         label = f'{i+1:02}' + ('KEY' if i == b.key_slot else '-' if state == 'EMPTY' else state[:3])
-        line(2+row, col*((width-1)//grid.cols), label,
-             pad_attr(c,i,state,i==selected))
+        cell = (width-1)//grid.cols
+        if 'focus' in c.colors:
+            tag = '>' if i==selected else ' '
+            if cell >= 9:
+                role = 'KEY' if i == b.key_slot else {'READY':'RDY','EMPTY':'·'}.get(state,state)
+                label = f'{i+1:02} {role}'
+            label = (tag+label)[:cell].ljust(max(0,cell-1))
+        line(2+row, col*cell, label, pad_attr(c,i,state,i==selected))
     from plug_detect import connections
     audio = connections(b, glitches)[0]
     router = getattr(b, 'inputs', None)
@@ -470,4 +489,5 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         line(height-3, 0, info)
     draw_strip(line, c, height-2, width)
     import grid_keys
-    line(height-1, 0, grid_keys.hints(c,'←→ Browse  ↑↓ Adjust  H Help'), curses.A_BOLD)
+    guide = '←→ Browse  ↑↓ Adjust  H Help' if width >= 29 else '←→ Pick  ↑↓ Set  H Help'
+    line(height-1, 0, grid_keys.hints(c,guide), curses.A_BOLD | c.colors.get('section',0))

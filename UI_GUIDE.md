@@ -8,6 +8,19 @@ Press **Tab** for the menu or **H** for all controls.
 
 ## Read the grid
 
+**Interface → Display → Color theme** starts with Studio. On 256-color
+terminals the blue tile follows your active pad, the high-contrast control
+in the strip is the one you can change, and amber marks Record settings.
+Play, loop, clip and offline indicators also use text. Simpler terminals
+fall back to basic colors or monochrome. Choose classic, bright or mono
+to set the look explicitly.
+
+**Interface → Letter shortcuts** remaps the grid alphabet. Choosing a
+command already assigned to a letter swaps the two. The help pages and
+action search follow your bindings. Editor and menu controls stay fixed.
+**Interface → Quick Settings** orders the same quick menu on the terminal
+and physical screens. Set entries to zero to hide them.
+
 The header shows the bank and save state. The last pad you play becomes the
 active pad. At 80×24, loaded pads also show mode, level and pitch. The large
 logo appears in the standard view at 36 rows or more when it fits.

@@ -55,7 +55,9 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
         if not text_entry and win.router.last_key:
             title = win.router.last_key + '  |  ' + title
         footer = guide + '  ' + (footer or '')
+    import terminal_style as style
     height, width = win.getmaxyx()
+    style.background(win,style.current)
     win.erase()
     width = max(0, width-1)
 
@@ -72,7 +74,7 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
         return
     counter = f'{selected+1}/{len(rows)}' if len(rows) > 1 else ''
     header = shorten(title, width-len(counter)-1)
-    line(0, header.ljust(width-len(counter)) + counter, curses.A_BOLD)
+    line(0, header.ljust(width-len(counter)) + counter, curses.A_BOLD | style.menu('header'))
     hints = textwrap.wrap(message, width)[:2 if height >= 8 else 1]
     top = 2 if height >= 12 else 1
     visible = max(1, height-top-len(hints)-1)
@@ -82,9 +84,10 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
         prefix = '' if text_entry else ('> ' if active else '  ')
         text = prefix + shorten(row, width-len(prefix))
         line(top+i-start, text.ljust(width) if active else text,
-             curses.A_REVERSE | curses.A_BOLD if active else curses.A_DIM if i in dim else 0)
+             (style.menu('focus',curses.A_REVERSE) | curses.A_BOLD) if active else
+             style.menu('muted',curses.A_DIM) if i in dim else style.menu('warn') if row.startswith('*') else 0)
     for n, hint in enumerate(hints):
-        line(height-1-len(hints)+n, hint)
+        line(height-1-len(hints)+n, hint, style.menu('section'))
     if footer is None:
         footer = 'Enter select   Esc back   Up/Down move   PgUp/PgDn jump'
     shortcuts = []
@@ -92,7 +95,7 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
         candidate = shortcuts + [shortcut.strip()]
         if len('  '.join(candidate)) <= width:
             shortcuts = candidate
-    line(height-1, '  '.join(shortcuts), curses.A_BOLD)
+    line(height-1, '  '.join(shortcuts).ljust(width), curses.A_BOLD | style.menu('footer'))
     win.refresh()
 
 

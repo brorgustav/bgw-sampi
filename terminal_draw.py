@@ -23,15 +23,21 @@ LOGO = (
 
 def draw(win, controls, rate, glitches, midi, saving):
     pads, selected, sync, clock, cycle, pedal, peak, version = controls.snapshot()
+    import terminal_style as style
     height, width = win.getmaxyx()
+    colors = controls.colors
+    studio = 'focus' in colors
+    style.background(win,colors)
     win.erase()
 
     top = 0
 
     def line(y, x, text, attr=0):
         y += top
-        if y < height and x < width-1:
+        if 0 <= y < height and 0 <= x < width-1:
             try:
+                if studio and attr & curses.A_REVERSE:
+                    attr = colors['focus'] | curses.A_BOLD
                 win.addnstr(y, x, text, width-x-1, attr)
             except curses.error:
                 pass  # A resize can race with drawing.
@@ -205,7 +211,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.view != 'performance' and height >= 36 and width >= max(map(len, LOGO)):
         left = (width - max(map(len, LOGO))) // 2
         for row, text in enumerate(LOGO):
-            line(row, left, text, curses.A_BOLD)
+            line(row, left, text, curses.A_BOLD | colors.get('accent',0))
         top = len(LOGO)
     else:
         brand = f'// SAMPI {VERSION}' if len(status) + 15 < width else 'SAMPI'
@@ -213,14 +219,32 @@ def draw(win, controls, rate, glitches, midi, saving):
     power = getattr(b, 'power', None)
     if power and power.reading.badge:
         status = power.reading.badge + '  ' + status
-    line(0, 0, status, curses.A_BOLD)
+    if studio:
+        tag = f' {rate/1000:g} kHz  {b.pad_layout} '
+        if len(status)+2 > width:
+            status = f'SAMPI {project[:12]}  {dirty}  Vol {controls.gain.level}%'
+        if len(status)+len(tag)+2 > width:
+            tag = ''
+        status = (' '+status).ljust(width-1-len(tag))+tag
+    line(0, 0, status, curses.A_BOLD | colors.get('header',0))
     loaded = sum(bool(size) for _, size in pads)
     x = interface.monitor_button(line, controls, top)
     from plug_detect import connections
     audio, midi_status, bt, pad = connections(b, glitches)
     if getattr(b,'midi_host',None) is None:
         midi_status = 'MIDI '+str(midi or 'off')
-    line(1, x, f'{title}  |  {loaded}/16 pads  |  {"[REC] " if pedal else ""}{midi_status} | {bt} | {pad}')
+    title = grid_keys.hints(controls,title)
+    route = f'{title}  |  {loaded}/16 pads'
+    for label in (('[REC] ' if pedal else '')+midi_status,bt,pad):
+        room = width-x-len(route)-4
+        if room < 6:
+            break
+        if len(label)>room:
+            if room >= 10:
+                route += ' | ' + label[:room-1] + '…'
+            break
+        route += ' | ' + label
+    line(1, x, route, colors.get('warn' if 'OFF' in title else 'section',0))
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
     import record_feedback
@@ -230,7 +254,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         meter = warning + '  ' + meter
     target = take.slot if take else None
     if take:
-        meter += '  ' + take.detail()
+        meter += '  ' + (f'Take {take.elapsed:.1f}s' if take.state != 'WAIT' else 'Waiting for input')
     elif warnings_in or warnings_out:
         meter += f'  W warnings {warnings_in}/{warnings_out}'
     elif cycle:
@@ -239,7 +263,10 @@ def draw(win, controls, rate, glitches, midi, saving):
         meter = 'Reconnecting ' + glitches.reconnecting + ' | Check cable | W details'
     elif audio == 'Output unavailable':
         meter = 'OUTPUT OFF | Check audio device | W details'
-    line(2, 0, meter, (curses.A_BOLD | controls.colors.get('REC',0)) if warning else 0)
+    if warnings_in or warnings_out or audio=='Output unavailable' or getattr(glitches,'reconnecting',''):
+        meter = grid_keys.hints(controls,meter)
+    meter_style = 'warn' if warnings_in or warnings_out or 'OFF' in meter or 'Reconnecting' in meter else 'meter'
+    line(2, 0, meter, (curses.A_BOLD | colors.get('record',colors.get('REC',0))) if warning else colors.get(meter_style,0))
     mapping = b.last_device_map or b.mapping
     channel = b.last_note_channel
     first = b.first_play_note(channel, mapping)
@@ -257,15 +284,21 @@ def draw(win, controls, rate, glitches, midi, saving):
             bins = recent[-(len(recent)//cols)*cols:].reshape(cols, -1)
             peaks = np.abs(bins.astype(np.int32)).max(axis=1)
             bars = ''.join(' .:-=+*#%@'[min(9, int(v)//3277)] for v in peaks)
-        line(3, 0, progress+bars, curses.A_BOLD | controls.colors.get('REC',0))
+        line(3, 0, progress+bars, curses.A_BOLD | colors.get('REC',0))
     elif take:
         line(3, 0, f'WAIT {target+1:02}  Threshold {b.trigger_db} dBFS  |  Listening', curses.A_BOLD)
     elif b.seq.bar_take:
         line(3, 0, f'Count-in  {4 - b.seq.step//4} beats to recording')
     elif b.record_button.source is not None:
-        line(3, 0, 'RECORD READY  |  ' + b.record_button.prompt, curses.A_BOLD)
+        line(3, 0, 'RECORD READY  |  ' + grid_keys.hints(controls, b.record_button.prompt),
+             curses.A_BOLD | colors.get('armed',0))
     else:
-        line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
+        heading = grid_keys.hints(controls, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
+        if studio:
+            page = selected//pad_layout.grid(b).size + 1
+            right = f'  Page {page}/2 ' if b.pad_layout != '4x4' else '  All pads '
+            heading = heading.ljust(width-len(right)-1) + right if len(heading)+len(right)<width else heading
+        line(3, 0, heading, colors.get('muted',0))
     layout = pad_layout.grid(b)
     visible = layout.slots(selected)
     cell = (width-1)//layout.cols
@@ -276,16 +309,16 @@ def draw(win, controls, rate, glitches, midi, saving):
         rows = layout.rows
         stride = (height-8)//rows
         footer_y = height-4
-    elif top == 0 and height >= 22:
+    elif (top == 0 or studio) and height-top >= 22:
         # Reserve two rows for the waveform and four for selected controls.
-        stride = min(4, max(2, (height-10)//layout.rows))
+        stride = min(4, max(2, (height-top-10)//layout.rows))
         footer_y = 4 + stride*layout.rows
     for i in visible:
         state, size = pads[i]
         row, col = layout.cell(i)
         y, x = 4+stride*row, cell*col
         attr = interface.pad_attr(controls,i,state,i==selected)
-        if i != selected and state == 'EMPTY':
+        if not studio and i != selected and state == 'EMPTY':
             attr |= curses.A_DIM
         if state in ('ARM', 'REC', 'PLAY','LOOP'):
             attr |= curses.A_BOLD
@@ -297,8 +330,9 @@ def draw(win, controls, rate, glitches, midi, saving):
             tail = '#'*filled + '.'*(bars-filled)
         status = 'KEY>' if i == b.key_slot and state == 'PLAY' else 'KEY' if i == b.key_slot else state
         if performing:
-            details = [f'{mark} {status}', b.pads[i].name or f'{size/rate:.2f}s',
-                       f'{b.pads[i].mode} {b.levels[i]}%']
+            name = b.pads[i].name or (b.names[i] if b.names else f'{size/rate:.2f}s')
+            details = [f'{mark} {status}', name if size else '',
+                       f'{b.pads[i].mode} {b.levels[i]}%' if size else '']
             if i in b.mute or i in b.solo:
                 details[1] = ('MUTE ' if i in b.mute else 'SOLO ') + details[1]
             if stride >= 4 and state in ('PLAY', 'LOOP'):
@@ -314,18 +348,27 @@ def draw(win, controls, rate, glitches, midi, saving):
         desc = b.pads[i].name or desc
         flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
         if state == 'EMPTY':
-            desc = 'R record' if i == selected and not b.readonly else ''
+            desc = grid_keys.hints(controls,'R record') if i == selected and not b.readonly else ''
+        elif target == i and take:
+            desc = take.short() if not b.armed else 'Listening...'
         elif b.pads[i].name and cell >= 20:
             duration = f'{size/rate:.2f}s'
             desc = desc[:cell-5-len(duration)].ljust(cell-4-len(duration)) + duration
         detail = (f' {flag} ' + desc[:cell-4]).ljust(cell-1)
-        style = curses.A_BOLD if flag.strip() else curses.A_DIM if not size else 0
-        line(y+1, x, detail, attr if i == selected else style)
-        if stride >= 3 and size:
+        detail_style = curses.A_BOLD if flag.strip() else curses.A_DIM if not size else 0
+        if studio:
+            detail_style = colors['selected' if i==selected else 'card' if size else 'empty']
+            if size or flag.strip():
+                detail_style |= curses.A_BOLD
+        line(y+1, x, detail, attr if i == selected and not studio else detail_style)
+        if stride >= 3 and (size or studio):
             pad = b.pads[i]
-            extra = f'{pad.mode.upper()}  {b.levels[i]}%  {pad.pitch:+}st'
-            line(y+2, x, ('   ' + extra)[:cell-1].ljust(cell-1),
-                 attr if i == selected else curses.A_DIM)
+            extra = f'{pad.mode.upper()}  {b.levels[i]}%  {pad.pitch:+}st' if size else ''
+            if studio and len(extra)+3 >= cell and size:
+                extra = f'{pad.mode[:4].upper()} {b.levels[i]}% {pad.pitch:+}st'
+            extra_style = (colors['selected_detail' if i==selected else 'card_detail' if size else 'empty']
+                           if studio else attr if i==selected else curses.A_DIM)
+            line(y+2, x, ('  ' + extra)[:cell-1].ljust(cell-1),extra_style)
     info = f'Slot {selected+1:02}  |  MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop'
     info = f'{b.pads[selected].mode.upper()}  ' + info
     if controls.view == 'performance':
@@ -374,7 +417,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     strip_y = footer_y + 1
     if height - (top + footer_y) >= 5:
         section = ' RECORD SETTINGS ' if b.record_button.strip else ' PAD SETTINGS '
-        line(strip_y, 0, section.center(width-1, '-'), curses.A_DIM)
+        line(strip_y, 0, section.center(width-1, '-'), colors.get('section',curses.A_DIM))
         strip_y += 1
     interface.draw_strip(line, controls, strip_y, width)
     guide = '← →  Browse setting     ↑ ↓  Adjust'
@@ -389,9 +432,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         guide += f'   NUMPAD {page}{turn}  {controls.pad_status}'
     if getattr(b, 'strip_hint', ''):
         guide = 'STRIP  ' + b.strip_hint + '   x = return to pads'
-    line(strip_y+1, 0, guide, curses.A_BOLD)
+    line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
     footer = 'R rec  Tab menu  H help  G banks  +/- vol  Esc stop  Q quit'
     if width >= 76:
         footer = footer.replace('G banks', 'G banks  ; steps  E edit')
-    line(strip_y+2, 0, grid_keys.hints(controls, footer), curses.A_BOLD)
+    line(strip_y+2, 0, grid_keys.hints(controls, footer).ljust(width-1), curses.A_BOLD | colors.get('footer',0))
     win.refresh()

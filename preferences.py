@@ -195,7 +195,7 @@ SECTIONS['Settings strip'] = {
 SECTIONS['Interface'] = {
     'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
     'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS)),
-    'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
+    'theme': Field('Color theme', 'studio', ('studio', 'classic', 'bright', 'mono')),
     'terminal_size': Field('Terminal resolution', 'auto', TERMINAL_SIZES),
     'terminal_columns': number('Terminal columns', 100, 60, 300),
     'terminal_rows': number('Terminal rows', 32, 16, 120),

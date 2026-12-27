@@ -148,11 +148,13 @@ def waveform(c, line, y, width, rate):
         c.overview = data, n, cols, wave
     wave = c.overview[3]
     left, right = start*cols//n, (end-1)*cols//n
-    line(y, 0, f'Pad {slot+1:02}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim')
+    import grid_keys
+    label = f'Pad {slot+1:02}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim'
+    line(y, 0, grid_keys.hints(c,label), c.colors.get('muted',0))
     line(y+1, 0, wave, curses.A_DIM)
-    line(y+1, left, wave[left:right+1], curses.A_REVERSE)
+    line(y+1, left, wave[left:right+1], c.colors.get('accent',curses.A_REVERSE))
     line(y+1, left, '[' if left != right else '|', curses.A_BOLD)
     if left != right:
         line(y+1, right, ']', curses.A_BOLD)
     if pos is not None:
-        line(y+1, min(right, max(left, int(pos*cols/n))), '|', curses.A_BOLD)
+        line(y+1, min(right, max(left, int(pos*cols/n))), '|', curses.A_BOLD | c.colors.get('focus',0))
