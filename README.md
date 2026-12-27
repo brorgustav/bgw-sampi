@@ -147,8 +147,15 @@ Use **1–9** for the usual categories or **0** for **Advanced settings**.
 Use ↑/↓ to select, Enter to open and ←/→ to adjust. **Esc** goes back
 one level. **/** finds a setting and **H** shows help.
 
-An asterisk marks edits. **Tab** on a category list reviews them. **D**
-restores a field's default, **R** reverts all edits, **S** saves and **Q**
+**Inside Sampi, settings save automatically.** Press **V** on the grid
+or open **Settings** on the standalone display. Each arrow adjustment in
+the TUI saves immediately. On the panel, confirm a value with **OK** (**B**)
+or use **Back** (**A**) to cancel before accepting it. You can keep editing
+or leave without a separate save step.
+
+When you run `sampi-config` from the shell, **S** still saves your edits.
+An asterisk marks unsaved changes. **Tab** on a category list reviews them.
+**R** reverts unsaved changes, **D** restores the selected default, and **Q**
 exits. In text fields use **Ctrl+U** to clear the value.
 
 | Key | Category | Settings |
@@ -172,8 +179,9 @@ audio. The source name shows the full combination on the sampler.
 during a session leaves that default alone.
 
 The selected setting shows when it takes effect. **Next launch** applies
-when you next start Sampi. Inside the running sampler, **Live** applies on
-save, **Restart** asks to relaunch and **Session** lasts until exit.
+when you next start Sampi. Inside the running sampler, **Live** takes effect
+immediately. **Restart** saves now and takes effect on relaunch. **Session**
+lasts until exit.
 **System** indicates a Pi-wide change, including Bluetooth radio power.
 
 Select Custom in **Performance** to edit buffer size and voice count. Adjust refresh rates under **Advanced settings → Display timing**.
@@ -181,13 +189,15 @@ The FPS settings control background animation. The panel requests a fresh
 frame as soon as it processes a control change. Rapid inputs can share one
 frame while the screen is busy. Hold and double-tap detection still apply.
 
-Inside Sampi, **S** applies supported live edits such as input switching,
-gain, monitoring, MIDI mappings and grid appearance. For launch-only changes
-such as the output device or buffer size, confirm **Save and restart**.
-Finish recording and release pedals first. If your bank has unsaved edits,
-the confirmation includes saving the bank. Cancel keeps your draft.
-Sampi closes its streams and reopens the current bank unless you chose
-another path. In **sampi-config → Audio → Input**, set **Monitoring at startup** to
+Gain, MIDI assignments, input switching and grid appearance can change live.
+For settings such as the output device or buffer size, Sampi offers **Later**
+or **Restart now** when you leave settings. **Later** keeps playback running.
+Finish recording and release pedals before restarting. If the bank has
+unsaved edits, Sampi asks before saving it and restarting. It reopens the
+current bank unless you chose another path. A failed save leaves a star on
+pending edits so you can correct, retry or discard them.
+
+In **sampi-config → Audio → Input**, set **Monitoring at startup** to
 **Off** (default), **Record only** or **Live**. For either enabled mode,
 choose **Startup monitor %** (default 25%) and save. This applies on launch
 in terminal and headless modes, including Bluetooth and microphone input.
@@ -228,7 +238,8 @@ flags in `sampi.env` if you want the menu defaults to apply there.
   any saved reconnect address. Redact those details before sharing output.
 - `sampi --no-defaults` skips the new launch defaults for one session.
   Existing audio device, buffer, volume and MIDI assignment files still apply.
-- **Reset settings to defaults** requires typing `reset` and pressing **S**.
+- **Reset settings to defaults** requires typing `reset`. In the shell editor,
+  also press **S** to save.
   It leaves sample banks, Bluetooth pairings and startup service files intact.
 
 
@@ -809,8 +820,8 @@ Trim steps scale with clip length. Input gain and automatic normalization affect
 Open **sampi-config → Interface** or the same settings inside Sampi.
 Choose **Grid shortcuts** for digits or **Letter shortcuts** for A–Z.
 Pick an action to swap it with its previous letter. **Off** frees the key.
-Press **D** to restore one key, **R** to revert edits and **S** to save.
-The grid picks up changes immediately when saved inside the sampler.
+Press **D** to restore one key. The grid updates immediately inside Sampi.
+In the shell editor, **R** reverts unsaved changes and **S** saves.
 Letter bindings apply to the grid. Text input, editor shortcuts and numpad
 assignments remain independent. **?** finds actions by name and shows
 the current bindings. **Esc** on the grid always stops all audio.
@@ -1244,9 +1255,9 @@ Use a bank to preserve those settings.
 #### Auto-save recordings
 
 **Off by default.** Choose **Storage → Sample library → Auto-save recordings**
-in `sampi-config` or press **V** on the grid. Turn it **On** and save with
-**S**. Finish any current recording first. On the standalone display use
-**Settings → Storage → Sample library**, then **Review & save**.
+after finishing any current recording. Turn it **On** under **V** on the
+grid or **Settings** on the standalone display. Only the separate
+`sampi-config` command needs **S** to save.
 
 1. Record a pad as usual. The pad is playable as soon as the take ends.
 2. Look for **WAV saved** and the pad number. Each take gets its own
@@ -1581,7 +1592,7 @@ In **Interface → Pad state colors**, choose colors for empty, loaded,
 playing, looped, queued, selected, muted, solo, armed and recording states.
 Under **Interface → Loaded pad colors**, assign any of the 16 slots its own
 idle color. **Default** follows the loaded color. These settings apply across
-banks. Press **V** in the TUI to change colors live and save with **S**.
+banks. Press **V** in the TUI to change colors live. Each choice saves automatically.
 
 Each 2×2 square represents one sample. By default, empty slots are dark, loaded slots blue,
 playing slots green, loops purple and queued loops cyan. The selected pad stays steady at full configured brightness.
@@ -1897,9 +1908,10 @@ numbers are preserved. Check the quick controls for the actual CCs after upgradi
 ### Capture the start of a sound
 
 Open **Sampler → Recording** in `sampi-config` or with **V** on the grid.
-Save with **S**. Changes to the thresholds and silence duration from the
-running sampler apply to the next take. The settings work with microphone,
-application, Bluetooth and mixed input in bank mode.
+In the shell editor, save with **S**. Inside the sampler, threshold and
+silence duration changes save automatically and apply to the next take.
+These settings work with microphone, application, Bluetooth and mixed input
+in bank mode.
 
 - **Trigger dBFS** waits for sound after you press **R**. Try `sampi --trigger-db -30` or `sampi --virtual-input --trigger-db -30`. **ARM** means waiting. Press **R** again while waiting to cancel and keep the previous sample. When input reaches the threshold after gain, **REC** appears. Press **R** to finish. For a gated take, hold the destination pad until finished. The default 0 starts immediately. Triggering works in raw mode too.
 - **Pre-roll ms** keeps up to 250 ms from before you press record. The default is 50 ms. Set it to 0 to start at the trigger or button press.
@@ -2438,8 +2450,8 @@ Shutdown requires confirmation, an idle recorder and a saved bank.
 
 **Open the hardware menu** with Tab or Ctrl+G on the grid, Tab on the desktop,
 or a hold on B on the default Pirate HAT layout. Choose **Settings** to edit
-your launch settings using four buttons. Select **Review & save** to apply
-them. **System → Startup mode** inside that editor can change the next boot
+your launch settings using four buttons. **B** accepts and saves the value.
+**System → Startup mode** inside that editor can change the next boot
 without interrupting this session. See the [standalone editing guide](UI_GUIDE.md#change-settings-without-ssh).
 
 Startup reports display, audio and controller progress. The RGB matrix

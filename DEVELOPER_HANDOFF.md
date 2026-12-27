@@ -21,6 +21,21 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## In-app settings
+
+- `runtime_config.AutoSave` is shared by the TUI (`sampi_config.menu` with
+  a running sampler) and the headless panel (`panel_settings.Settings`).
+  Submit accepted values only. Keep the saved defaults and the runtime
+  snapshot separate so unrelated CLI flags and temporary monitoring never
+  become defaults. The separate `sampi-config` command still stages edits.
+- Live changes apply after a successful write. Input switching is tested
+  before writing and rolls back on failure. Deferred settings are saved
+  immediately. The bank's in-memory `restart_settings` tracks prior values
+  across menu visits. A restart rechecks recording state, external changes
+  and bank edits before closing the streams. No bank format change.
+- `test_shared_config.py` and `test_panel_settings.py` cover both paths,
+  including cancelled entry, controller assignments and deferred restarts.
+
 ## Recording auto-save
 
 - `sample_autosave` defaults to false. The shared Storage → Sample library

@@ -301,7 +301,7 @@ def guided(win, values, choose):
                 return 'Setup did not finish. Previous Sampi settings kept.'
 
 
-def profiles(win, values, choose):
+def profiles(win, values, choose, *, auto=False):
     action = 0
     while True:
         action = choose(win, 'Configuration profiles', ['Export current settings', 'Import settings'],
@@ -313,12 +313,12 @@ def profiles(win, values, choose):
             text = prompt(win, 'Profile JSON file', text)
             if not text:
                 break
-            result = profile_file(win, values, choose, action, text)
+            result = profile_file(win, values, choose, action, text, auto=auto)
             if result is not None:
                 return result
 
 
-def profile_file(win, values, choose, action, text):
+def profile_file(win, values, choose, action, text, *, auto=False):
     path = Path(text).expanduser()
     if path.suffix.lower() != '.json':
         return 'Use a .json filename.'
@@ -353,10 +353,14 @@ def profile_file(win, values, choose, action, text):
     if not isinstance(data, dict) or set(data) != set(preferences.FIELDS):
         return 'Profile fields do not match this build.'
     preferences.validate(data)
-    if choose(win, 'Stage settings from this trusted file?', ['Cancel','Import'],
-              message='Check keypad isolation and bank paths before saving.') == 1:
+    title = 'Import and save these settings?' if auto else 'Stage settings from this trusted file?'
+    hint = ('Use trusted files only. Replaces keypad isolation and bank paths.' if auto else
+            'Check keypad isolation and bank paths before saving.')
+    if choose(win, title, ['Cancel','Import'], message=hint) == 1:
+        if auto and data == values:
+            return 'Settings already match.'
         values.update(data)
-        return 'Imported. Review changes before saving.'
+        return 'Imported.' if auto else 'Imported. Review changes before saving.'
     return None
 
 

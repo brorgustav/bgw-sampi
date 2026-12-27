@@ -44,7 +44,7 @@ def monitor(win, port):
         win.timeout(-1)
 
 
-def midi_menu(win, values, choose):
+def midi_menu(win, values, choose, on_change=None):
     import mido
     ports = [name for name in mido.get_input_names() if not name.startswith('Midi Through')]
     ids = [port_id(p) for p in ports]
@@ -61,14 +61,14 @@ def midi_menu(win, values, choose):
             'Shared notes and CCs. Enable Use device mappings under MIDI input for custom maps.'))
         if pick is None:
             return ''
-        message = edit_profile(win, values, choose, names[pick], ids, ports, profiles)
+        message = edit_profile(win, values, choose, names[pick], ids, ports, profiles, on_change)
         names = list(dict.fromkeys([*ids, *profiles]))
         if not names:
             return message
         pick = min(pick,len(names)-1)
 
 
-def edit_profile(win, values, choose, name, ids, ports, profiles):
+def edit_profile(win, values, choose, name, ids, ports, profiles, on_change=None):
     from sampler_menu import prompt
     if ids.count(name) > 1:
         return 'Identical port names. Profiles apply to both. Disconnect one to edit.'
@@ -81,7 +81,8 @@ def edit_profile(win, values, choose, name, ids, ports, profiles):
                   'Channel  ' + str(item['channel'] or 'All'),
                   'Assignments  ' + ('Custom' if item['mapping'] else 'Global'),
                   'Test input', 'Forget profile', 'MIDI Learn']
-        index = choose(win, name, labels, index, message or 'Esc returns. S saves on the main screen.')
+        hint = 'Auto-save. Esc returns.' if on_change else 'Esc returns. S saves on the main screen.'
+        index = choose(win, name, labels, index, message or hint)
         message = ''
         if index is None:
             return ''
@@ -160,11 +161,13 @@ def edit_profile(win, values, choose, name, ids, ports, profiles):
             if choose(win, 'Remove saved profile?', ['Keep', 'Remove']) == 1:
                 profiles.pop(name, None)
                 values['midi_devices'] = profiles
-                return 'Profile removed. Press S to save.'
+                return on_change() if on_change else 'Profile removed. Press S to save.'
             continue
         profiles[name] = item.copy()
         validate(profiles)
         values['midi_devices'] = profiles.copy()
+        if on_change:
+            message = on_change()
 
 
 def bluetooth_info(path):

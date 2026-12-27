@@ -72,7 +72,7 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
             pad.close()
 
 
-def learn_navigation(win, values, choose, *, strip=False):
+def learn_navigation(win, values, choose, *, strip=False, on_change=None):
     """Learn common navigation actions, staging changes until all keys succeed."""
     draft = dict(values)
     actions = tuple(calculator.NAVIGATE) if strip else ('Left', 'Right', 'Up', 'Down', 'OK', 'Back')
@@ -85,7 +85,7 @@ def learn_navigation(win, values, choose, *, strip=False):
     try:
         for action in actions:
             key = capture(win, draft, 'Press key for ' + action,
-                          info='Esc cancels. Mappings are staged after the final key.')
+                          info='Esc cancels. Complete all keys to apply.')
             if key is None:
                 return 'Learning cancelled. Mappings unchanged.'
             if key in seen:
@@ -102,15 +102,15 @@ def learn_navigation(win, values, choose, *, strip=False):
         if choose(win, 'Replace these performance keys?', ['Apply', 'Cancel'], message=summary) != 0:
             return 'Learning cancelled. Mappings unchanged.'
         values.update({calculator.field(key): action for action, key in learned.items()})
-        return 'Control strip keys learned. Press S to save.'
+        return on_change() if on_change else 'Control strip keys learned. Press S to save.'
     if any(draft[nav.field(key)] != action for action, key in learned.items()):
         return 'These keys conflict with existing mappings. Mappings unchanged.'
     for key in nav.DEFAULTS:
         values[nav.field(key)] = draft[nav.field(key)]
-    return 'Navigation learned. Press S to save.'
+    return on_change() if on_change else 'Navigation learned. Press S to save.'
 
 
-def menu_keys(win, values, original, choose, focus=None):
+def menu_keys(win, values, original, choose, focus=None, on_change=None):
     row = ACTIONS.index(values[focus]) if focus and values[focus] in ACTIONS else 0
     warning = ''
     while True:
@@ -120,7 +120,7 @@ def menu_keys(win, values, original, choose, focus=None):
                 for a in ACTIONS]
         code = menu_key(win, 'Numpad / Menu keys', rows, row,
                warning or 'Select an action. L learns a press. Enter lists keys. Occupied keys swap.',
-               footer='L learn  G guided  Enter choose  Esc back  S save')
+               footer='L learn  G guided  Enter choose  Esc back  '+('Auto-save' if on_change else 'S save'))
         warning = ''
         if code in (27, ord('q'), ord('Q')):
             return
@@ -130,7 +130,7 @@ def menu_keys(win, values, original, choose, focus=None):
             row = navigate(win, code, row, len(rows))
             continue
         if code in (ord('g'), ord('G')):
-            warning = learn_navigation(win, values, choose)
+            warning = learn_navigation(win, values, choose, on_change=on_change)
             continue
         if code in (ord('r'), ord('R')):
             for k in nav.DEFAULTS:
@@ -139,6 +139,8 @@ def menu_keys(win, values, original, choose, focus=None):
         if code in (ord('d'), ord('D')):
             if choose(win, 'Restore all menu keys?', ['Cancel','Restore defaults']) == 1:
                 values.update({nav.field(k): a for k,a in nav.DEFAULTS.items()})
+                if on_change:
+                    warning = on_change()
             continue
         if code not in (*ENTER, ord('l'), ord('L')):
             continue
@@ -167,6 +169,6 @@ def menu_keys(win, values, original, choose, focus=None):
                 warning = f'{new} already controls {action}.'
                 continue
             bind(values, action, old, new)
-            warning = f'{action} = {new or "Off"}. S saves.'
+            warning = on_change() if on_change else f'{action} = {new or "Off"}. S saves.'
         except (ValueError, ImportError, OSError) as exc:
             warning = str(exc)

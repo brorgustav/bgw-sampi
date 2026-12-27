@@ -75,9 +75,9 @@ class Editor(unittest.TestCase):
         b = self.p.b
         self.addCleanup(b.close_library)
         self.open('Storage', 'Sample library', 'Auto-save recordings', 'On')
-        self.assertIsNone(b.library_writer)
-        self.send('A', 'A')
-        self.open('Review & save', 'Save changes', 'Save & apply')
+        self.assertIsNotNone(b.library_writer)
+        self.assertFalse(self.s.changes)
+        self.assertIs(self.p.tool, self.s)
         self.assertFalse(self.p.restart_request)
         self.assertTrue(b.sample_autosave)
         self.assertTrue(preferences.read_all()['sample_autosave'])
@@ -86,10 +86,13 @@ class Editor(unittest.TestCase):
     def test_volume_save_does_not_promote_live_overrides(self):
         audio_settings.save('defaults.json', '{"later":42}')
         self.open('Audio','Output','Sampi master')
-        self.send('X','B','A','A')
+        self.send('X')
         self.assertEqual(self.p.gain.level,75)
-        self.open('Review & save','Save changes','Save & apply')
-        self.assertIsNone(self.p.tool)
+        self.assertFalse((self.root/'volume').exists())
+        self.send('B')
+        self.assertIs(self.p.tool,self.s)
+        self.assertEqual(self.s.kind, 'fields')
+        self.assertIn('Saved', self.p.detail[-1])
         self.assertEqual(self.p.gain.level,76)
         self.assertEqual(preferences.read_all()['volume'],76)
         self.assertEqual(json.loads((self.root/'defaults.json').read_text())['later'],42)
@@ -97,59 +100,126 @@ class Editor(unittest.TestCase):
 
     def test_shared_accent_applies_without_restart(self):
         self.open('Interface', 'Display', 'Screen accent', 'Pink')
-        self.assertEqual(self.p.options['screen_theme'], 'Mint')
-        self.send('A', 'A')
-        self.open('Review & save', 'Save changes', 'Save & apply')
+        self.assertFalse(self.s.changes)
+        self.assertEqual(self.s.page.title, 'Display')
         self.assertFalse(self.p.restart_request)
         self.assertEqual(self.p.options['screen_theme'], 'Pink')
         self.assertEqual(preferences.read_all()['screen_theme'], 'Pink')
 
-    def test_leave_and_midi_close_protect_edits(self):
+    def test_midi_close_after_live_edit_needs_no_save(self):
         self.open('Interface','Display','Color theme','mono')
         self.p.midi_menu(False)
-        self.assertIs(self.p.tool,self.s)
-        self.open('Keep editing')
-        self.assertTrue(self.s.changes)
-        self.send('A','A','A')
-        self.open('Discard & exit')
-        self.assertFalse(self.p.tool)
-        self.assertFalse(list(self.root.iterdir()))
+        self.assertIsNone(self.p.tool)
+        self.assertEqual(preferences.read_all()['theme'], 'mono')
 
-    def test_restart_passes_only_after_save(self):
+    def test_restart_passes_only_after_confirmation(self):
         self.p.b.version += 1
         self.open('Performance','Profile and limits','Buffer frames','512')
-        self.send('A','A')
-        self.open('Review & save','Save changes')
+        self.assertEqual(preferences.read_all()['block'],512)
+        self.assertFalse(self.p.b.project.exists())
+        self.send('A','A','A')
         self.assertFalse(self.p.restart_request)
         self.assertFalse(self.p.repeat_allowed())
         self.open('Save bank + restart')
         self.assertTrue(self.p.b.project.is_file())
         self.assertEqual(self.p.take_restart().changed,{'block'})
         self.assertIsNone(self.p.take_restart())
-        self.assertEqual(preferences.read_all()['block'],512)
+
+    def test_deferred_restart_and_live_changes_can_be_combined(self):
+        self.p.b.launch_settings = {'block':256}
+        self.s.assign('block',512)
+        self.s.assign('block',1024)
+        self.s.assign('gain',150)
+        self.assertEqual(self.p.b.input_gain,150)
+        self.assertFalse(self.p.restart_request)
+        self.p.midi_menu(False)
+        self.assertEqual(self.s.page.title, 'Restart Sampi?')
+        self.open('Later')
+        self.assertIsNone(self.p.tool)
+        self.assertEqual(preferences.read_all()['block'],1024)
+        self.s = Settings(self.p)
+        self.addCleanup(self.s.close)
+        self.assertEqual(self.s.values['block'],1024)
+        self.s.assign('block',256)
+        self.assertFalse(self.s.restart_pending)
+        self.assertEqual(self.s.leave(), '')
+
+    def test_check_new_capacity_against_the_saved_startup_bank(self):
+        from bank import Bank
+        import storage
+        path = self.root/'long-takes.zip'
+        other = Bank(36000,128,12000)
+        other.lengths[0] = 36000
+        other.audio[0,0] = 10
+        storage.save(other,12000,path)
+        self.s.assign('seconds',4)
+        self.s.assign('project',str(path))
+        with self.assertRaisesRegex(ValueError,'too short'):
+            self.s.assign('seconds',2)
+        self.assertEqual(preferences.read_all()['seconds'],4)
+        self.assertEqual(preferences.read_all()['project'],str(path))
+        self.assertEqual(self.p.b.project,self.root/'sounds.zip')
+        self.assertFalse(self.p.b.project.exists())
+
+    def test_failed_edit_can_retry_without_repeating_other_saves(self):
+        self.s.assign('gate_ms',750)
+        with patch.object(preferences,'save',side_effect=OSError('no space')):
+            self.open('Audio','Output','Sampi master')
+            self.send('X','B')
+        self.assertEqual(self.s.changes,['volume'])
+        self.assertEqual(self.p.gain.level,75)
+        self.send('A','A','A')
+        self.open('Unsaved','Retry save')
+        self.assertEqual(self.p.gain.level,76)
+        self.assertEqual(preferences.read_all()['volume'],76)
+        self.assertEqual(preferences.read_all()['gate_ms'],750)
+        self.assertFalse(self.s.changes)
+        self.assertIs(self.p.tool,self.s)
 
     def test_changed_bank_after_confirmation(self):
         self.s.assign('block',512)
-        self.open('Review & save','Save changes')
+        self.open('Restart Sampi')
         self.p.b.version += 1
-        self.open('Save + restart')
+        self.open('Restart now')
         self.assertIsNone(self.p.take_restart())
         self.assertFalse(self.p.b.project.exists())
         self.assertEqual(self.s.page.title,'Check settings')
-        self.assertEqual(preferences.read_all()['block'],256)
+        self.assertEqual(preferences.read_all()['block'],512)
 
     def test_mix_writer_and_conflicting_updates(self):
         self.s.assign('voices',2)
         self.p.b.mix_writer = Mock(active=True)
-        self.open('Review & save','Save changes','Save + restart')
+        self.open('Restart Sampi','Restart now')
         self.assertEqual(self.s.page.title,'Check settings')
         self.p.b.mix_writer.active = False
         self.send('A')
         audio_settings.save('volume',43)
-        self.open('Save changes','Save + restart')
+        self.open('Restart now')
         self.assertEqual(self.s.page.title,'Check settings')
         self.assertFalse(self.p.restart_request)
         self.assertEqual(preferences.read_all()['volume'],43)
+
+    def test_external_change_does_not_get_overwritten(self):
+        self.open('Audio','Output','Sampi master')
+        audio_settings.save('volume',43)
+        self.send('X','B')
+        self.assertEqual(self.s.page.title,'Check settings')
+        self.assertEqual(self.p.gain.level,75)
+        self.assertEqual(preferences.read_all()['volume'],43)
+        self.p.midi_menu(False)
+        self.open('Discard unsaved')
+        self.assertIsNone(self.p.tool)
+        self.assertEqual(preferences.read_all()['volume'],43)
+
+    def test_invalid_pair_saves_together_after_correction(self):
+        self.open('MIDI & Controllers','MIDI input','MIDI input','named')
+        self.assertEqual(self.s.page.title,'Check settings')
+        self.assertEqual(preferences.read_all()['route'],'default')
+        self.send('A')
+        self.s.assign('port','Keys')
+        self.assertEqual(preferences.read_all()['route'],'named')
+        self.assertEqual(preferences.read_all()['port'],'Keys')
+        self.assertFalse(self.s.changes)
 
     def test_cc_swap_confirmation_and_profiles(self):
         self.s.assign('midi_strip_right',90)
@@ -168,7 +238,9 @@ class Editor(unittest.TestCase):
         profile = self.s.values['midi_devices']['Piano port 1']
         self.assertEqual(profile['role'],'Controls only')
         self.assertEqual(profile['mapping']['play'],midi_settings.DEFAULTS['play']-1)
-        self.assertEqual(self.s.original['midi_devices'],{})
+        self.assertEqual(preferences.read_all()['midi_devices']['Piano port 1'],profile)
+        self.assertEqual(preferences.read_all()['midi_strip_right'],90)
+        self.assertFalse(self.s.changes)
         preferences.validate(self.s.values)
 
     @patch('sampi_config.device_names',return_value=[])
@@ -202,16 +274,19 @@ class Editor(unittest.TestCase):
         self.send('B','A')
         self.open('Apply text')
         self.assertEqual(self.s.values['ble'],'bb')
+        self.assertEqual(preferences.read_all()['ble'],'bb')
 
     def test_explicit_radio_confirmation_and_rollback(self):
         self.s.assign('bluetooth_enabled',False)
-        self.open('Review & save','Save changes')
         self.assertEqual(self.s.page.title,'All Bluetooth')
         with patch('bluetooth_power.set_radio') as radio, patch.object(preferences,'save',side_effect=OSError):
-            self.open('Disconnect all')
+            self.open('Cancel')
             radio.assert_not_called()
-            self.open('Save + restart')
+            self.s.assign('bluetooth_enabled',False)
+            self.open('Disconnect all')
             self.assertEqual([call.args for call in radio.call_args_list],[(False,),(True,)])
+        self.assertTrue(self.s.values['bluetooth_enabled'])
+        self.assertFalse(self.s.changes)
         self.assertFalse(self.p.restart_request)
 
     def test_device_scan_and_manual_path(self):
@@ -226,7 +301,8 @@ class Editor(unittest.TestCase):
         self.s.add_pad('bt:AA:BB:CC:DD:EE:FF')
         self.open('Isolated','On')
         self.assertTrue(self.s.values['extra_pads'][0]['isolated'])
-        self.assertEqual(self.s.original['extra_pads'],[])
+        self.assertEqual(preferences.read_all()['extra_pads'], self.s.values['extra_pads'])
+        self.assertFalse(self.s.changes)
         preferences.validate(self.s.values)
 
     def test_startup_change_is_separate_and_confirmed(self):

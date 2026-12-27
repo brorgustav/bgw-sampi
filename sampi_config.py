@@ -125,7 +125,7 @@ HINTS = {
     'pirate_buttons': 'A/B browse, X/Y increase/decrease. Legacy uses GPIO 20 for Y instead of 24.',
     'pirate_audio': 'SPI0 CE1 colour screen. Run bash setup-pi.sh --pirate-audio first.',
     'oled': 'I2C SSD1306 128x64. Run bash setup-pi.sh --oled first.',
-    'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
+    'lcd': 'Enable I2C. Applies on next launch, including startup.',
     'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
     'raw': 'Keep the recording without automatic trimming or fades.',
     'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
@@ -207,7 +207,7 @@ def review(win, original, values, pending):
     return ''
 
 
-def find_setting(win, values, original, running):
+def find_setting(win, values, original, running, on_change=None):
     query = ''
     while True:
         query = prompt(win, 'Find a setting', query, hint='Try volume, trim, Bluetooth, MIDI or LCD')
@@ -240,7 +240,7 @@ def find_setting(win, values, original, running):
                 message = inactive(key, values) or 'Unavailable with current settings.'
                 continue
             message = ''
-            result = edit(win, 'SAMPI CONFIG > '+category, values, key, original, running, page)
+            result = edit(win, 'SAMPI CONFIG > '+category, values, key, original, running, page, on_change)
             if result:
                 return result
 
@@ -367,7 +367,7 @@ def exit_choice(win):
     return {1: 'save_exit', 2: 'discard'}.get(decision)
 
 
-def calculator_menu(win, values, original, running, focus):
+def calculator_menu(win, values, original, running, focus, on_change=None):
     import keypad_config
     pages = schema.CALCULATOR
     row = next((i for i,p in enumerate(pages) if focus in p.keys), 0)
@@ -379,7 +379,8 @@ def calculator_menu(win, values, original, running, focus):
                       + p.title for p in pages]
             code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
                    message or 'Numpad setup, key mappings and connected devices.',
-                   footer='Enter open  Esc back  S save  Q exit', read=next_key, browse=True)
+                   footer=('Auto-save  Esc back  Q done' if on_change else
+                           'Enter open  Esc back  S save  Q exit'), read=next_key, browse=True)
             message = ''
             if code == 27:
                 return
@@ -399,17 +400,17 @@ def calculator_menu(win, values, original, running, focus):
                 continue
             result = controllers_menu(win, values)
         elif page.title == 'Menu keys':
-            result = keypad_config.menu_keys(win, values, original, choose, focus)
+            result = keypad_config.menu_keys(win, values, original, choose, focus, on_change)
         else:
-            result = edit(win, 'Calculator', values, focus, original, running, page)
+            result = edit(win, 'Calculator', values, focus, original, running, page, on_change)
         focus = None
         if result:
             return result
 
 
-def edit(win, section, values, focus=None, original=None, running=False, page=None):
+def edit(win, section, values, focus=None, original=None, running=False, page=None, on_change=None):
     if page and page.title in ('Calculator', 'Numpad'):
-        return calculator_menu(win, values, original or deepcopy(values), running, focus)
+        return calculator_menu(win, values, original or deepcopy(values), running, focus, on_change)
     import midi_settings
 
     def change(key, value):
@@ -419,8 +420,11 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             proposal = midi_settings.menu_assign(win, choose, mapping, key[5:], value)
             if proposal is not None:
                 values.update({'midi_'+k:v for k,v in proposal.items()})
+            else:
+                return ''
         else:
             schema.set_value(values, key, value)
+        return on_change() if on_change else ''
 
     fields = prefs.SECTIONS[section] if not page else {k:schema.FIELDS[k] for k in page.keys}
     basic = None if page else BASIC.get(section)
@@ -495,11 +499,14 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if running and key == 'input_mode':
             hint = 'Switch inputs live. Entering or leaving playback only restarts Sampi.'
         elif key == 'bluetooth_enabled':
-            hint = 'Saving changes Bluetooth power for the whole Pi, including keyboards.'
+            hint = 'Changing Bluetooth power affects the whole Pi, including keyboards.'
         hint = f'[{schema.scope(key, original, values, running)}] {hint}'
         title = section + (' > '+page.title if page else extra)
+        footer = 'S save settings  Esc back  D default  R revert  H help  Q exit'
+        if on_change:
+            footer = ('S retry  R revert' if changed else 'Auto-save')+'  Esc back  Q done  D default  H help'
         code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
-               footer=extra.strip()+'  S save settings  Esc back  D default  R revert  H help  Q exit',
+               footer=extra.strip()+'  '+footer,
                dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=next_key)
         warning = ''
         if code == 27:
@@ -518,7 +525,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             return 'save'
         if 'keypad_1' in fields and code in (ord('g'), ord('G')):
             import keypad_config
-            warning = keypad_config.learn_navigation(win, values, choose, strip=True)
+            warning = keypad_config.learn_navigation(win, values, choose, strip=True, on_change=on_change)
             continue
         if page and page.title == 'Performance keys' and code in ENTER:
             pick = choose(win, field.title, ['Choose action', 'Learn a key press'])
@@ -546,7 +553,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 result = midi_learn.learn(win, choose, key[5:], mapping, delay=10 if running else -1)
                 if result is not None:
                     values.update({'midi_'+k:v for k,v in result.items()})
-                    warning = f'Learned {field.title} {values[key]}. S saves for the next launch.'
+                    warning = on_change() if on_change else f'Learned {field.title} {values[key]}. S saves for the next launch.'
             except (ImportError, RuntimeError, OSError, ValueError, EOFError) as error:
                 warning = str(error)
             continue
@@ -567,7 +574,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             warning = wizard(win, values, choose)
             continue
         if code in (ord('d'), ord('D')):
-            change(key, field.default)
+            warning = change(key, field.default)
             continue
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
             continue
@@ -616,7 +623,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                         continue
                 else:
                     new = text
-            change(key, new)
+            warning = change(key, new)
         except (ValueError, RuntimeError, ImportError, OSError) as exc:
             warning = str(exc)
 
@@ -879,13 +886,13 @@ def controllers_menu(win, values):
             edit_pad(win, values, row - 2)
 
 
-def save_with_hardware(win, values, original):
+def save_with_hardware(win, values, original, *, auto=False):
     """Check settings before making any system changes or writing preferences."""
     problem = conflicts(values)
     if problem:
         raise ValueError(problem)
     prefs.validate(values)
-    if values['button_matrix'] or values['joystick']:
+    if any(values[k] and (not auto or not original.get(k)) for k in ('button_matrix', 'joystick')):
         import importlib.util
         missing_driver = importlib.util.find_spec('spidev') is None
         missing_spi = not Path('/dev/spidev0.1').exists()
@@ -954,6 +961,30 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             return
         saved = {}
     original = runtime.snapshot(saved) if runtime and saved else deepcopy(saved)
+    resetting = False
+
+    def write(draft, previous):
+        if resetting and previous:
+            prefs.backup()
+        return save_with_hardware(win, draft, previous, auto=bool(session))
+
+    def commit():
+        nonlocal resetting
+        try:
+            result = session.commit(values)
+            resetting = False
+            return result
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
+            # Never repeat a cancelled hardware operation on an unrelated edit.
+            for key in ('bluetooth_enabled', 'button_matrix', 'joystick'):
+                values[key] = original[key]
+            return 'Not saved. ' + explain(error)
+
+    session = None
+    if running and runtime and saved:
+        from runtime_config import AutoSave
+        session = AutoSave(runtime, saved, original, write)
+    on_change = commit if session else None
     values = deepcopy(original or prefs.defaults())
     values.setdefault('monitoring', 'Off')
     if saved:
@@ -964,7 +995,6 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
     import setup_ui
     message = setup_ui.guided(win, values, choose) if setup else ''
     positions = {None: list(schema.MENU).index(category) if category else 0}
-    resetting = False
     while True:
         pending = schema.pending(original, values)
         pages = schema.MENU.get(category)
@@ -1001,11 +1031,16 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
                 'Reset settings to defaults', 'System overview', 'Audio status', 'Open sampler for pad settings, FX and MIDI Learn'):
             hint = 'Close Sampi and use sampi-config for this tool.'
+        footer = 'S save settings  Q exit  / find  H help  R revert  Tab review'
+        if session:
+            footer = ('S retry  R revert' if pending else 'Auto-save')+'  Q done  / find  H help'
+            if session.restart:
+                hint = 'Saved. Restart on exit or later. ' + hint
         if pending:
             hint = 'Unsaved changes. ' + hint
         code = menu_key(win, title, rows, row, message or hint,
                browse=not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS,
-               footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save settings  Q exit  / find  H help  R revert  Tab review', read=next_key)
+               footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=next_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))
@@ -1022,11 +1057,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             values = deepcopy(original or prefs.defaults())
             values.setdefault('monitoring', 'Off')
             resetting = False
-            message = 'Edits reverted.'
+            message = 'Unsaved edits reverted.' if pending else 'No unsaved edits.'
             continue
         focus = page = None
         if code == ord('/'):
-            action = find_setting(win, values, original, running)
+            action = find_setting(win, values, original, running, on_change)
         elif code in ENTER or ord('1') <= code <= ord('9') or (not pages and code == ord('0')):
             if code not in ENTER:
                 row = (code - ord('1')) % 10
@@ -1050,13 +1085,13 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 if focus and not schema.visible(focus, values):
                     message = inactive(focus, values) or 'Unavailable for the current input or MIDI mode.'
                     continue
-                action = edit(win, 'SAMPI CONFIG > '+group, values, focus, original, running, page)
+                action = edit(win, 'SAMPI CONFIG > '+group, values, focus, original, running, page, on_change)
             else:
                 action = page.action
         if action == 'Controllers':
             import controller_setup
             try:
-                message = controller_setup.midi_menu(win, values, choose)
+                message = controller_setup.midi_menu(win, values, choose, on_change)
             except (OSError, ValueError, ImportError, RuntimeError) as error:
                 message = explain(error)
             continue
@@ -1082,16 +1117,39 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             message = review(win, original, values, pending)
             continue
         if action == 'Reset settings to defaults':
-            if prompt(win, 'Reset preferences only? Type reset then S to save') == 'reset':
-                values = dict(prefs.defaults(), monitoring='Off')
+            hint = 'Reset and save preferences? Type reset' if session else 'Reset preferences only? Type reset then S to save'
+            if prompt(win, hint) == 'reset':
+                values = dict(prefs.defaults(), monitoring=original.get('monitoring', 'Off'))
                 resetting = True
+                if session:
+                    message = commit()
             continue
-        if action == 'exit':
-            if not pending:
-                return
+        if action == 'exit' and pending:
             action = exit_choice(win)
             if not action:
                 continue
+        if session and action in ('save','save_exit','exit','discard'):
+            if action == 'discard':
+                values = deepcopy(original)
+                resetting = False
+            elif pending:
+                message = commit()
+                if schema.pending(original, values):
+                    continue
+            if session.restart:
+                bank = runtime.bank
+                dirty = not bank.readonly and bank.version != bank.saved_version
+                label = 'Save bank and restart' if dirty else 'Restart now'
+                if choose(win, 'Restart Sampi?', ['Later', label],
+                          message='Settings saved. Restart stops playback.') == 1:
+                    try:
+                        return session.request_restart(dirty)
+                    except (ValueError, RuntimeError, OSError) as exc:
+                        message = explain(exc)
+                        continue
+            return
+        if action == 'exit':
+            return
         if action == 'discard':
             return
         try:
@@ -1106,11 +1164,6 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                     return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
                                   message='Stops playback. Uses startup monitoring.') == 1
 
-                def write(draft, saved):
-                    if resetting and saved:
-                        prefs.backup()
-                    return save_with_hardware(win, draft, saved)
-
                 request = persist(runtime, saved, original, values, pending, confirm, write)
                 resetting = False
                 if request:
@@ -1124,8 +1177,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Saved. Reboot for SPI.' if (values['button_matrix'] or values['joystick']) and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
             elif action == 'Configuration profiles':
                 profile = {k:values[k] for k in prefs.FIELDS}
-                message = setup_ui.profiles(win, profile, choose)
-                values.update(profile)
+                message = setup_ui.profiles(win, profile, choose, auto=bool(session))
+                if any(values[k] != v for k,v in profile.items()):
+                    values.update(profile)
+                    if session:
+                        message = commit() or 'Settings already match.'
             elif action == 'Power readings':
                 import power_monitor
                 reading = power_monitor.measure(values['power_mode'], values['battery_low'])

@@ -21,7 +21,7 @@ to set the look explicitly.
 
 **Interface → Display → Screen accent** controls highlights in Studio,
 the desktop and the Pirate Audio color display. Choose Mint, Amber, White
-or Pink. Save inside Sampi to apply it immediately. Monochrome screens
+or Pink. Inside Sampi the choice saves and applies immediately. Monochrome screens
 keep their existing contrast. Pad state colors and red recording warnings
 are independent.
 
@@ -105,8 +105,8 @@ take until you play another pad. **P** listens, **K** saves the bank and
 **U** undoes. The grid follows your letter assignments.
 
 To finish a take automatically, open **V → Sampler → Recording**. Set
-**Trim dBFS** to **−42** and **Stop after silence ms** to **750**. Save
-with **S**. Each new sound restarts the wait. Initial quiet and pre-roll
+**Trim dBFS** to **−42** and **Stop after silence ms** to **750**. These save
+automatically. Each new sound restarts the wait. Initial quiet and pre-roll
 do not start the timer. **0** disables automatic stopping. Timed takes,
 resampling and raw recording keep their usual behavior.
 
@@ -149,8 +149,8 @@ to install optional starter banks and WAVs without replacing existing files.
 
 ### Keep each recorded take
 
-In **V → Storage → Sample library** turn on **Auto-save recordings** and
-press **S**. It starts off. Each finished take gets a separate WAV in the
+In **V → Storage → Sample library** turn on **Auto-save recordings**.
+It starts off. Each finished take gets a separate WAV in the
 **Recordings** category. The default folder is `~/Sampi/Samples/Recordings/`.
 **WAV not saved** means you should save the sound manually before replacing
 that pad. Bank autosave is a separate setting for keeping pad assignments,
@@ -203,10 +203,15 @@ sampler, MIDI and numpad, hardware, interface, storage, Bluetooth, performance,
 system and advanced options. An asterisk marks unsaved changes. Actions carry
 a dot. Back returns to the previous menu and its selection.
 
+**V** on the grid and **Settings** on the panel save each accepted change.
+In the TUI, Left/Right adjusts and saves a value. For a typed value, use
+Enter to accept or Esc to cancel. The separate `sampi-config` command
+lets you review edits before **S** saves them.
+
 | Label | Effect |
 |---|---|
-| Live | Applied when you save inside Sampi |
-| Restart | Asks you to save and relaunch the sampler |
+| Live | Saved and applied immediately inside Sampi |
+| Restart | Saved now. Choose Later or restart when leaving settings |
 | Next launch | Saved in the separate config tool |
 | Session | Temporary monitoring in this session |
 | System | Changes the Pi, including radio power |
@@ -303,8 +308,8 @@ on a MIDI device, start with **CC97** for recording, **CC96** for playback and
 See [Step sequencer](README.md#step-sequencer) for remapping.
 
 **K** saves the bank on the terminal grid. Inside Banks, **S** saves the bank
-and **C** copies without switching. Inside Settings, **S** saves preferences. On the
-desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the bank.
+and **C** copies without switching. Sampi saves in-app settings automatically.
+On the desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the bank.
 
 | Task | Keyboard | Numpad action | HAT at default rotation |
 | --- | --- | --- | --- |
@@ -318,8 +323,9 @@ The desktop also has four clickable controls. In the terminal, **Right** opens a
 
 1. Open the panel menu and choose **Settings**. For live appearance changes use **Interface → Live controls → Pad appearance**.
 2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back cancels the value. On the 16×2 display the field name is above its value.
-3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Choose **Apply text** to stage your entry. For device fields you can also select a detected name.
-4. Back out to **Settings → Review & save**. A star marks changes. Inspect the old and new values, then select **Save changes**. The sampler asks before applying a change or saving the current bank and restarting. Leave with unsaved edits to keep editing, review or discard them.
+3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Choose **Apply text** to save your entry. For device fields you can also select a detected name.
+4. Confirm a number or choice with **OK** (**B**) to save it. Back out when done. If a restart is needed, choose **Later** to keep playing or **Restart now** to use the new settings. Unsaved bank edits need separate confirmation.
+5. If saving fails, fix the highlighted settings or use **Settings → Unsaved** to retry. **Revert unsaved** leaves previously saved changes intact.
 
 MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision offers a swap. The Bluetooth power switch affects the whole Pi and can disconnect your controller. Use a wired control for this change. A permission error leaves the setting unchanged.
 

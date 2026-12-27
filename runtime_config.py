@@ -1,4 +1,5 @@
 """Translate saved changes to live engine operations or a clean TUI relaunch."""
+from copy import deepcopy
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -98,19 +99,85 @@ def draft_settings(saved, pending, values):
 def persist(runtime, saved, original, values, pending, confirm, write):
     draft = draft_settings(saved, pending, values)
     request = runtime.prepare(pending, draft, confirm) if runtime else None
-    switch = runtime and not request and set(pending).intersection(schema.INPUT_KEYS)
+    # An imported profile or a previously invalid pair of fields may contain
+    # both live and restart-only edits. Apply the live part after one write.
+    applying = [k for k in pending if not request or k not in request.changed]
+    switch = runtime and set(applying).intersection(schema.INPUT_KEYS)
     if switch:
         runtime.switch(draft)
     try:
         if pending != ['monitoring'] and not write(draft, saved):
-            raise ValueError('Setup cancelled. Changes are still pending.')
+            raise ValueError('Setup cancelled.' if confirm is None else 'Setup cancelled. Changes are still pending.')
     except Exception:
         if switch:
             runtime.switch(original)
         raise
-    if runtime and not request:
-        runtime.apply(pending, values)
+    if runtime and applying:
+        runtime.apply(applying, values)
     return request
+
+
+class AutoSave:
+    """Commit accepted in-app edits, independently of stopping the sampler.
+
+    The running snapshot includes temporary overrides. Only keys the player
+    changed may become defaults. Keep the pre-edit values of deferred keys on
+    the running bank so both interfaces can offer one restart on exit.
+    """
+
+    def __init__(self, runtime, saved, original, write):
+        self.runtime, self.saved, self.original = runtime, saved, original
+        self.write = write
+        bank = runtime.bank
+        if not hasattr(bank, 'restart_settings'):
+            bank.restart_settings = {}
+        self.restart = bank.restart_settings
+        for key, before in list(self.restart.items()):
+            if key not in saved or saved[key] == before:
+                del self.restart[key]
+            else:
+                original[key] = deepcopy(saved[key])
+
+    def check_current(self):
+        if self.saved and preferences.read_all() != self.saved:
+            raise ValueError('Settings changed elsewhere. Reopen Settings.')
+
+    def commit(self, values):
+        changes = schema.pending(self.original, values)
+        if not changes:
+            return ''
+        session_only = changes == ['monitoring']
+        if not session_only:
+            self.check_current()
+        # Validate restart settings now, but leave playback and the current
+        # bank alone until the user actually chooses to restart.
+        request = persist(self.runtime, self.saved, self.original, values, changes, None, self.write)
+        if not session_only:
+            saved = preferences.read_all()
+            self.saved.clear()
+            self.saved.update(saved)
+        for key in changes:
+            if key in preferences.FIELDS:
+                if request and key in request.changed:
+                    self.restart.setdefault(key, deepcopy(self.original.get(key)))
+                    if self.restart[key] != values[key]:
+                        continue
+                self.restart.pop(key, None)
+        self.original.clear()
+        self.original.update(deepcopy(values))
+        if session_only:
+            return 'Session only. Monitoring applied.'
+        return 'Saved. Restart needed.' if self.restart else 'Saved.'
+
+    def request_restart(self, allow_bank_save):
+        if not self.restart:
+            return
+        self.check_current()
+        def confirm(dirty):
+            if dirty and not allow_bank_save:
+                raise ValueError('Bank changed. Confirm again to save it.')
+            return True
+        return self.runtime.prepare(set(self.restart), self.saved, confirm)
 
 
 class Runtime:
@@ -149,23 +216,26 @@ class Runtime:
     def can_switch(self, values):
         return bool(getattr(self.bank, 'inputs', None)) and not values['play_only']
 
-    def needs_restart(self, changes, values):
+    def restart_keys(self, changes, values):
         restart = set(changes) - schema.LIVE
         if self.can_switch(values):
             restart.difference_update(schema.INPUT_KEYS)
-        return bool(restart)
+        return restart
+
+    def needs_restart(self, changes, values):
+        return bool(self.restart_keys(changes, values))
 
     def prepare(self, changes, values, confirm):
         b = self.bank
-        restart = self.needs_restart(changes, values)
+        restart = self.restart_keys(changes, values)
         if set(changes).intersection(preferences.SECTIONS['MIDI assignments']) and (b.pedal or b.sustain or b.recording):
             raise ValueError('Release pedals and finish recording before changing MIDI mappings.')
         switching = set(changes).intersection(schema.INPUT_KEYS) and self.can_switch(values)
-        if 'monitoring' in changes and (restart or not getattr(b, 'inputs', None)):
+        if 'monitoring' in changes and not self.can_switch(values):
             raise ValueError('Set session monitoring after opening the new input.')
         if 'sync' in changes and any(b.looping):
             raise ValueError('Stop loops before changing sync.')
-        if not restart:
+        if not restart or confirm is None:
             if {'sample_autosave', 'sample_dir'}.intersection(changes) and b.recording:
                 raise ValueError('Finish recording before changing library settings.')
             if 'sample_autosave' in changes and values['sample_autosave']:
@@ -174,16 +244,22 @@ class Runtime:
                 b.prepare_library()
             if switching and (b.recording or b.pedal):
                 raise ValueError('Finish recording and release the pedal before switching inputs.')
+        if not restart:
             return None
         if busy(b):
             raise ValueError('Finish recording and release the pedal before restarting.')
         if b.names:
             raise ValueError('Exit the demo before changing launch settings.')
+        # Multiple accepted edits can target one future launch. Validate
+        # against the chosen bank and capacity, even before a restart.
+        launch = set(changes)
+        if confirm is None:
+            launch.update(getattr(b, 'restart_settings', ()))
         path = b.project
-        if 'project' in changes:
+        if 'project' in launch:
             path = Path(values['project']).expanduser() if values['project'] else Path.home()/'Sampi/bank.zip'
         if path and Path(path).exists() and set(changes).intersection(('rate','seconds','project')):
-            seconds = values['seconds'] if 'seconds' in changes else b.audio.shape[1]/b.sample_rate
+            seconds = values['seconds'] if 'seconds' in launch else b.audio.shape[1]/b.sample_rate
             try:
                 with zipfile.ZipFile(path) as archive:
                     for i in range(16):
@@ -196,10 +272,12 @@ class Runtime:
         if dirty and not b.project:
             raise ValueError('Choose a path and save your bank before restarting.')
         if dirty and path == b.project:
-            if 'seconds' in changes and max(b.lengths) > b.sample_rate*values['seconds']:
+            if 'seconds' in launch and max(b.lengths) > b.sample_rate*values['seconds']:
                 raise ValueError('Seconds per pad is too short for this bank.')
         if values['play_only'] and not (dirty and path == b.project) and (not path or not Path(path).is_file()):
             raise ValueError('Playback only needs an existing bank. Save with K first.')
+        if confirm is None:
+            return Restart(frozenset(restart), path)
         if not confirm(dirty):
             raise ValueError('Restart cancelled. Changes are still pending.')
         if dirty:

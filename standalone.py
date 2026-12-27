@@ -252,7 +252,7 @@ class Panel(lcd_menu.Menu):
         if self.tool:
             if self.tool.kind == 'working':
                 return
-            if getattr(self.tool, 'changes', ()):
+            if getattr(self.tool, 'changes', ()) or getattr(self.tool, 'restart_pending', False):
                 self.tool.ask_exit()
                 return
             self.tool.close()

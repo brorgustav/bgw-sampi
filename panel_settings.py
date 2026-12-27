@@ -13,7 +13,7 @@ import controllers
 import midi_settings as midi
 import preferences as prefs
 from panel_forms import Form, Item, show
-from runtime_config import Runtime, persist, draft_settings
+from runtime_config import Runtime, AutoSave
 from ui_errors import explain
 
 DEVICES = ('input','output','bluetooth_adapter','keypad_device','clock_output','port')
@@ -44,6 +44,9 @@ def startup(mode, route):
 
 def write(draft, saved):
     """No privilege prompt on hardware. Revert the radio on a failed write."""
+    from sampi_config import conflicts
+    if problem := conflicts(draft):
+        raise ValueError(problem)
     if draft['bluetooth_enabled'] == saved['bluetooth_enabled']:
         prefs.save(draft, saved)
         return True
@@ -68,7 +71,9 @@ class Settings(Form):
         self.saved = prefs.read_all()
         prefs.validate(self.saved)
         self.original = self.runtime.snapshot(self.saved)
+        self.autosave = AutoSave(self.runtime, self.saved, self.original, write)
         self.values = deepcopy(self.original)
+        self.notice = ""
         self.pool = self.job = self.operation = None
         self.push('Settings', self.root)
 
@@ -80,7 +85,7 @@ class Settings(Form):
         changes = self.changes
         for title, pages in schema.MENU.items():
             if title == 'System':
-                yield Item(title,partial(self.push,title,self.system),'Next startup and review')
+                yield Item(title,partial(self.push,title,self.system),'Startup and live controls')
                 continue
             keys = {k for page in pages for k in page.keys}
             if 'calculator' in keys:
@@ -88,8 +93,11 @@ class Settings(Form):
             mark = '* ' if schema.dirty(keys, changes) else ''
             yield Item(mark+title, partial(self.push, title, partial(self.category, pages, title)),
                        schema.CATEGORY_HELP[title])
-        yield Item(f'Review & save ({len(changes)})', self.review)
-        yield Item('Revert edits', lambda: self.confirm('Revert edits?', 'Revert', self.revert))
+        if changes:
+            yield Item(f'Unsaved ({len(changes)})', self.review)
+            yield Item('Revert unsaved', lambda: self.confirm('Revert unsaved?', 'Revert', self.revert))
+        elif self.restart_pending:
+            yield Item('Restart Sampi', self.ask_exit, 'Settings already saved')
 
     def live(self, category):
         if self.changes:
@@ -99,7 +107,8 @@ class Settings(Form):
     def system(self):
         yield Item('Live controls', partial(self.live, 'System'), 'Status, recovery and power')
         yield Item('Startup mode',partial(self.startup,'status'),'Applies separately')
-        yield Item('Review & save',self.review)
+        if self.restart_pending and not self.changes:
+            yield Item('Restart Sampi',self.ask_exit,'Settings already saved')
 
     def startup(self,mode):
         if self.changes:
@@ -150,12 +159,15 @@ class Settings(Form):
             field = schema.FIELDS[key]
             value = schema.read(self.values, key)
             mark = '* ' if schema.dirty((key,),changes) else ''
-            hint = 'Live on save' if key in schema.LIVE else 'Restart on save'
-            if key == 'input_mode':
+            hint = 'Auto-save / ' + schema.scope(key, self.original, self.values, True)
+            if key == 'monitoring':
+                hint = 'Session only'
+            elif key == 'input_mode':
                 hint = 'Restart for playback only'
             elif key == 'bluetooth_enabled':
                 hint = 'Whole Pi, including keyboards'
-            yield Item(f'{mark}{field.title}  {show(value)}', partial(self.edit,key), hint)
+            yield Item(f'{mark}{field.title}  {show(value)}', partial(self.edit,key),
+                       'Not saved' if mark else hint)
         if not page.visible(self.values):
             yield Item('No active fields', self.back, 'Enable the device first')
 
@@ -174,15 +186,32 @@ class Settings(Form):
         else:
             self.text(field.title,value,apply)
 
+    def commit(self):
+        try:
+            self.notice = self.autosave.commit(self.values)
+        except Exception:
+            # A failed radio change requires another explicit confirmation.
+            self.values['bluetooth_enabled'] = self.original['bluetooth_enabled']
+            self.notice = ''
+            raise
+        finally:
+            self.refresh()
+
     def assign(self, key, value):
         if key in prefs.SECTIONS['MIDI assignments']:
             def update(mapping):
                 self.values.update({'midi_'+k:v for k,v in mapping.items()})
-                self.refresh()
+                self.commit()
             self.map_number(self.global_map(),key[5:],value,update)
+        elif key == 'bluetooth_enabled' and value != self.values[key]:
+            self.confirm('All Bluetooth', 'Enable radio' if value else 'Disconnect all',
+                         partial(self.set_field,key,value), 'Affects the whole Pi')
         else:
-            schema.set_value(self.values,key,value)
-            self.refresh()
+            self.set_field(key,value)
+
+    def set_field(self, key, value):
+        schema.set_value(self.values,key,value)
+        self.commit()
 
     def global_map(self):
         return {k:self.values['midi_'+k] for k in midi.DEFAULTS}
@@ -228,9 +257,13 @@ class Settings(Form):
             except Exception as exc:
                 self.refresh()
                 self.message('Device list',explain(exc))
-        return super().screen()
+        detail = super().screen()
+        if self.notice and self.kind not in ('confirm', 'working'):
+            return (*detail[:3], self.notice)
+        return detail
 
     def key(self,key):
+        self.notice = ''
         if not self.operation:
             return super().key(key)
 
@@ -256,10 +289,11 @@ class Settings(Form):
         profiles = self.values['midi_devices']
         if name not in profiles:
             profiles[name] = dict(alias='',role='Normal',channel=0,mapping=None)
+            self.commit()
         profile = profiles[name]
         def assign(key,value):
             profile[key] = value
-            self.refresh()
+            self.commit()
         def mappings():
             mapping = profile['mapping'] or self.global_map()
             yield Item('Use global map',partial(assign,'mapping',None))
@@ -271,6 +305,7 @@ class Settings(Form):
         def remove():
             del profiles[name]
             self.back()
+            self.commit()
         def rows():
             yield Item('Name  '+(profile['alias'] or name),lambda: self.text('Name',profile['alias'],partial(assign,'alias')))
             yield Item('Role  '+profile['role'],lambda: self.choices('Role',controller_setup.ROLES,profile['role'],partial(assign,'role')))
@@ -289,6 +324,7 @@ class Settings(Form):
         pad = controllers.profile(path)
         controllers.validate(self.values['keypad_device'], [*pads,pad])
         pads.append(pad)
+        self.commit()
         self.pad(pad)
 
     def pad(self,pad):
@@ -297,7 +333,7 @@ class Settings(Form):
                 pad['keys'].pop(key,None)
             else:
                 pad['keys'][key] = value
-            self.refresh()
+            self.commit()
         def mappings():
             for key in calculator.DEFAULTS:
                 name = calculator.LABELS.get(key,key)
@@ -306,10 +342,11 @@ class Settings(Form):
                                                    value,partial(set_key,key)))
         def assign(key,value):
             pad[key] = value
-            self.refresh()
+            self.commit()
         def remove():
             self.values['extra_pads'].remove(pad)
             self.back()
+            self.commit()
         def rows():
             yield Item('Name  '+show(pad['name']),lambda: self.text('Name',pad['name'],partial(assign,'name')))
             for name in ('enabled','isolated','independent'):
@@ -319,17 +356,39 @@ class Settings(Form):
             yield Item('Remove numpad',lambda: self.confirm('Remove numpad?', 'Remove', remove))
         self.push(pad['path'],rows)
 
+    @property
+    def restart_pending(self):
+        return bool(self.autosave.restart)
+
     def leave(self):
-        if not self.changes:
-            return ''
-        self.ask_exit()
+        if self.changes or self.restart_pending:
+            return self.ask_exit()
+        return ''
 
     def ask_exit(self):
-        if self.kind != 'exit':
-            self.push('Unsaved changes',lambda: [
-                Item('Keep editing',self.back),
-                Item('Review & save',self.review),
-                Item('Discard & exit',lambda: '')],kind='exit')
+        if self.changes:
+            if self.kind != 'exit':
+                self.push('Unsaved changes',lambda: [
+                    Item('Keep editing',self.back),
+                    Item('Review & retry',self.review),
+                    Item('Discard unsaved',self.discard)],kind='exit')
+        elif self.restart_pending and self.page.title != 'Restart Sampi?':
+            b = self.panel.b
+            dirty = not b.readonly and b.version != b.saved_version
+            label = 'Save bank + restart' if dirty else 'Restart now'
+            self.push('Restart Sampi?', lambda: [
+                Item('Later', lambda: '', 'Saved for next launch'),
+                Item(label, partial(self.restart, dirty), 'Stops playback')], kind='confirm')
+
+    def discard(self):
+        # Remove pages whose callbacks still reference the discarded draft.
+        del self.stack[1:]
+        self.revert()
+        return self.leave()
+
+    def restart(self, allow_bank_save):
+        self.panel.restart_request = self.autosave.request_restart(allow_bank_save)
+        return 'Restarting'
 
     def revert(self):
         self.values = deepcopy(self.original)
@@ -341,7 +400,7 @@ class Settings(Form):
             self.message('All settings','No changes.')
             return
         def rows():
-            yield Item('Save changes',self.verify,'Review below')
+            yield Item('Retry save',self.retry,'Review below')
             for k in changes:
                 if k in schema.INPUT_KEYS:
                     continue
@@ -356,32 +415,8 @@ class Settings(Form):
                 yield Item('Input  '+detail,partial(self.message,'Input mode',detail))
         self.push('Review changes',rows)
 
-    def verify(self):
-        changes = self.changes
-        draft = draft_settings(self.saved,changes,self.values)
-        from sampi_config import conflicts
-        if problem := conflicts(draft):
-            raise ValueError(problem)
-        bank = self.panel.b
-        dirty = not bank.readonly and bank.version != bank.saved_version
-        def ask():
-            if self.runtime.needs_restart(changes,draft):
-                self.confirm('Stop playback?', 'Save bank + restart' if dirty else 'Save + restart',
-                             partial(self.save,dirty),'Applies on relaunch')
-            else:
-                self.confirm('Apply live?', 'Save & apply',partial(self.save,False))
-        if 'bluetooth_enabled' in changes:
-            self.confirm('All Bluetooth', 'Enable radio' if draft['bluetooth_enabled'] else 'Disconnect all',
-                         ask,'Affects the whole Pi')
-        else:
-            ask()
-
-    def save(self,allow_bank_save):
-        if prefs.read_all() != self.saved:
-            raise ValueError('Settings changed elsewhere. Reopen All settings.')
-        request = persist(self.runtime, self.saved, self.original, self.values, self.changes,
-                          lambda dirty: not dirty or allow_bank_save, write)
-        if request:
-            self.panel.restart_request = request
-            return 'Restarting'
-        return 'Settings saved'
+    def retry(self):
+        self.back()
+        if self.kind == 'exit':
+            self.back()
+        self.commit()

@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Settings inside Sampi](README.md#configure-sampi) now save each accepted
+  change in the TUI and headless panel. Keep playing or restart on exit for
+  launch settings. The separate `sampi-config` command still uses **S**.
 - Moving [clip edges](README.md#trim-a-clip-while-listening) previews up to
   250 ms inside the cut, including after playback ends. Live loops stay in time.
 - The [control strip](README.md#guided-numpad-navigation) uses the same

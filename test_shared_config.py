@@ -167,7 +167,7 @@ class SharedMenu(unittest.TestCase):
 
     def test_cancel_exit_stays_in_editor(self):
         with patch('sampler_menu.screen') as screen:
-            self.menu('2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q',27,'r',27,27,'q')
+            self.menu('2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q',27,'r',27,27,'q',running=False)
         calls = screen.call_args_list
         index = next(i for i,c in enumerate(calls) if c.args[1]=='Unsaved changes')
         self.assertIn('Sampler > Recording',calls[index+1].args[1])
@@ -271,6 +271,58 @@ class SharedMenu(unittest.TestCase):
         self.assertFalse(schema.visible('rgb_rotation',values))
         self.assertFalse(schema.visible('block',values))
 
+    def test_auto_save_before_next_key_and_no_writes_while_browsing(self):
+        before = self.b.gate_ms
+        keys = iter([ord('2'),ord('1'),curses.KEY_DOWN,curses.KEY_RIGHT,
+                     curses.KEY_RIGHT,27,27,27])
+        checked = []
+        def read():
+            key = next(keys)
+            if key == curses.KEY_RIGHT or (key == 27 and len(checked) == 2):
+                checked.append((self.b.gate_ms,preferences.read_all()['gate_ms']))
+            return key
+        self.win.getch.side_effect = read
+        with patch('curses.curs_set'),patch('sampler_menu.screen') as screen, \
+                patch('preferences.save',wraps=preferences.save) as save:
+            self.assertIsNone(sampi_config.menu(self.win,running=True,runtime=self.runtime))
+        self.assertEqual(checked,[(before+i,before+i) for i in range(3)])
+        self.assertEqual(save.call_count,2)
+        self.assertNotIn('Unsaved changes',[c.args[1] for c in screen.call_args_list])
+
+    def test_saved_restart_edits_reopen_and_restart_without_extra_write(self):
+        self.b.launch_settings = {'block':256}
+        self.b.version += 1
+        self.assertIsNone(self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,curses.KEY_RIGHT,'q',10))
+        self.assertEqual(preferences.read_all()['block'],258)
+        self.assertEqual(self.b.launch_settings['block'],256)
+        self.assertFalse(self.b.project.exists())
+        with patch('preferences.save') as save:
+            request = self.menu('q',curses.KEY_DOWN,10)
+        self.assertEqual(request.changed,{'block'})
+        self.assertTrue(self.b.project.exists())
+        save.assert_not_called()
+
+    def test_failed_input_save_rolls_back_and_can_be_retried(self):
+        with patch('preferences.save',side_effect=OSError('no space')):
+            self.menu('1','1',curses.KEY_RIGHT,'r','q')
+        self.assertEqual(self.b.inputs.mode,'Mic')
+        self.assertFalse(preferences.read_all()['virtual_input'])
+        self.menu('1','1',curses.KEY_RIGHT,'q')
+        self.assertEqual(self.b.inputs.mode,'Apps')
+        self.assertTrue(preferences.read_all()['virtual_input'])
+
+    def test_mixed_profile_applies_live_and_defers_only_launch_settings(self):
+        profile = self.root/'settings.json'
+        profile.write_text(json.dumps(dict(preferences.defaults(),block=512,gate_ms=800,virtual_input=True)))
+        with patch('setup_ui.prompt',return_value=str(profile)), \
+                patch('sampi_config.choose',side_effect=[1,1,0]) as choose:
+            self.menu('6','4','q')
+        self.assertEqual(choose.call_args_list[1].args[1],'Import and save these settings?')
+        self.assertEqual(preferences.read_all()['block'],512)
+        self.assertEqual(self.b.inputs.mode,'Apps')
+        self.assertEqual(self.b.gate_ms,800)
+        self.assertEqual(set(self.b.restart_settings),{'block'})
+
     def test_live_library_toggle_and_mid_take_guard(self):
         self.addCleanup(self.b.close_library)
         self.menu('6','2',curses.KEY_DOWN,curses.KEY_RIGHT,'s')
@@ -299,13 +351,45 @@ class SharedMenu(unittest.TestCase):
         self.b.record(0)
         self.assertEqual(self.b.silence_frames, 36000)
 
+    def test_cancelled_radio_change_stays_cancelled_on_next_edit(self):
+        with patch('sampi_config.choose',return_value=0) as choice, \
+                patch('bluetooth_power.set_radio') as radio:
+            self.menu('7','5',10,27,27,'2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q')
+        self.assertEqual(choice.call_count,1)
+        radio.assert_not_called()
+        self.assertTrue(preferences.read_all()['bluetooth_enabled'])
+        self.assertEqual(preferences.read_all()['gate_ms'],1001)
+
+    def test_session_monitor_does_not_write_configuration(self):
+        with patch('preferences.save') as save:
+            self.menu('1','1',curses.KEY_END,curses.KEY_RIGHT,'q')
+        self.assertGreater(self.b.inputs.level,0)
+        save.assert_not_called()
+        self.assertFalse(self.b.restart_settings)
+
+    def test_navigation_learn_saves_only_after_confirmation(self):
+        import calculator
+        keys = ('3','4',curses.KEY_DOWN,10,'g')
+        with patch('keypad_config.capture',side_effect=['1',None]), \
+                patch('sampi_config.choose',return_value=0), \
+                patch('preferences.save') as save:
+            self.menu(*keys,'q')
+        save.assert_not_called()
+        with patch('keypad_config.capture',side_effect='1234'), \
+                patch('sampi_config.choose',return_value=0), \
+                patch('preferences.save',wraps=preferences.save) as save:
+            self.menu(*keys,'q')
+        self.assertEqual(save.call_count,1)
+        saved = preferences.read_all()
+        self.assertEqual([saved[calculator.field(k)] for k in '1234'],list(calculator.NAVIGATE))
+
     def test_live_input_and_monitor(self):
-        self.menu('1','1',curses.KEY_RIGHT,curses.KEY_RIGHT,curses.KEY_END,curses.KEY_RIGHT,'s')
+        self.menu('1','1',curses.KEY_RIGHT,curses.KEY_RIGHT,curses.KEY_END,curses.KEY_RIGHT,'q')
         self.assertEqual(self.b.inputs.mode, 'Bluetooth')
         self.assertEqual(self.b.inputs.level,25)
         self.assertTrue(preferences.read_all()['bluetooth_audio'])
         self.assertNotIn('monitoring', json.loads((self.root/'defaults.json').read_text()))
-        self.menu('1','1','d','s')
+        self.menu('1','1','d','q')
         self.assertEqual(self.b.inputs.mode, 'Mic')
         self.assertFalse(preferences.read_all()['virtual_input'])
 
@@ -320,8 +404,8 @@ class SharedMenu(unittest.TestCase):
         self.assertFalse(self.b.project.exists())
 
     def test_revert_and_cancel(self):
-        self.menu('2','1',curses.KEY_RIGHT,'r','q')
-        self.menu('1','2',curses.KEY_DOWN,curses.KEY_RIGHT,'s',27,'q',curses.KEY_END,10)
+        self.menu('2','1',curses.KEY_RIGHT,'r','q',running=False)
+        self.menu('1','2',curses.KEY_DOWN,curses.KEY_RIGHT,'q',curses.KEY_END,10,running=False)
         self.assertFalse(list(self.root.iterdir()))
 
     def test_dirty_restart_confirm_and_preserve_project(self):
@@ -376,7 +460,7 @@ class SharedMenu(unittest.TestCase):
         sd.RawOutputStream.return_value.__exit__.assert_called_once()
 
     def test_no_restart_for_midi_mapping(self):
-        self.menu('3','2',curses.KEY_LEFT,'s')
+        self.menu('3','2',curses.KEY_LEFT,'q')
         self.assertEqual(self.b.mapping['play'],47)
         self.assertEqual(preferences.read_all()['midi_play'],47)
 
