@@ -70,7 +70,7 @@ MENU = {
         Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
         section('MIDI assignments', 'MIDI assignments'),
         Page('MIDI devices and profiles', action='Controllers'),
-        Page('Calculator', tuple(k for page in CALCULATOR for k in page.keys))),
+        Page('Numpad', tuple(k for page in CALCULATOR for k in page.keys))),
     'Hardware': (
         Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
         section('Screen pages', 'Screen pages'),

@@ -651,8 +651,8 @@ Recording replaces the selected take. Test your layout in demo mode first.
 
 #### Map your own keypad
 
-1. Run `sampi-config` and open **MIDI & Controllers → Calculator → Setup**.
-2. Turn **Calculator mode** on. Press **Esc**, open **Performance keys** and select a key.
+1. Run `sampi-config` and open **MIDI & Controllers → Numpad → Setup**.
+2. Turn **Numpad mode** on. Press **Esc**, open **Performance keys** and select a key.
 3. Pick an action. **Page pad** follows the current group of nine.
    **Play slot** always triggers a specific slot. Old select-only mappings now play their original slots. All 16 slots are available. Choose **Disabled**
    to ignore a key or press **D** on the key row to restore its default.
@@ -668,7 +668,7 @@ The **Backspace** key (often marked ⌫ or Back) defaults to Escape during
 performance and Back in navigation. It deletes a character in text entry.
 Map it separately from Escape or use **L** to learn it.
 
-In **Calculator → Performance keys**, assign **Navigate Left**, **Navigate Right**,
+In **Numpad → Performance keys**, assign **Navigate Left**, **Navigate Right**,
 **Navigate Up** and **Navigate Down**. For example, use divide and multiply
 to browse the strip, plus and minus to adjust. Press **S** to save. Previous
 Quick Control Strip mappings carry over automatically.
@@ -684,7 +684,7 @@ Quick Control Strip mappings carry over automatically.
 - In an SSH terminal use **Tab** to open the menu. Terminal key releases
   are unavailable.
 
-**Calculator → Strip keys** lists actions first. Highlight **Strip key Back**
+**Numpad → Strip keys** lists actions first. Highlight **Strip key Back**
 and press **L**, then press the desired key. This replaces the first listed
 binding. To choose which alias to replace, press **Enter**, then choose
 **Learn key** or pick a key manually. Occupied keys swap actions. Other
@@ -706,7 +706,7 @@ accessible stop key. Terminal Esc stops playback on the grid.
 
 Map a keypad button to **Escape** to go back or cancel without stopping
 playback on the grid. A physical **Escape** key on a directly connected Pi
-keypad is also assignable. In **Calculator → Strip keys**, use **Back** for the
+keypad is also assignable. In **Numpad → Strip keys**, use **Back** for the
 same menu action. The navigation layout takes priority while it is active.
 
 #### Where to plug in the keypad
@@ -715,7 +715,7 @@ same menu action. The navigation layout takes priority while it is active.
   **Pi keypad (SSH)** blank. This works over SSH. Terminals often send
   the same characters for number-row and numpad keys. Both use the map,
   including Return and either decimal separator. Tap keys to avoid repeat.
-- **Keypad attached directly to the Pi while using SSH:** in **MIDI & Controllers → Calculator → Setup**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
+- **Keypad attached directly to the Pi while using SSH:** in **MIDI & Controllers → Numpad → Setup**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
   needs read access to that input device. The installer includes
   `python3-evdev`. For one session, list devices with
   `ls /dev/input/by-id/*-event-kbd` and pass the chosen path to
@@ -723,7 +723,7 @@ same menu action. The navigation layout takes priority while it is active.
   mode and retries the selected path after unplugging. Only keypad and
   function key presses are mapped. Other keys and repeats are ignored.
   To block typing and double triggers, select the dedicated USB numpad by ID
-  and turn on **Isolate keypad** in **MIDI & Controllers → Calculator → Setup**. Save with S
+  and turn on **Isolate keypad** in **MIDI & Controllers → Numpad → Setup**. Save with S
   and relaunch. Check for **USB isolated** on the grid. This grabs every key
   from that one input interface while calculator mode is active, including
   during menus. A separate keyboard and SSH remain available. Never choose
@@ -734,12 +734,12 @@ same menu action. The navigation layout takes priority while it is active.
 
 #### Use multiple controllers together
 
-1. Run `sampi-config` and open **MIDI & Controllers → Calculator → Devices and pairing**. Keep the primary keypad and
+1. Run `sampi-config` and open **MIDI & Controllers → Numpad → Devices and pairing**. Keep the primary keypad and
    add a USB or already paired numpad, or choose **Pair Bluetooth keypad**.
    Each needs a distinct stable ID. Two identical USB devices that expose
    the same ID cannot be assigned separately.
 2. Select an additional pad to name, enable, isolate or remap it. Keys inherit
-   **Calculator → Performance keys** until overridden. Use isolation for dedicated
+   **Numpad → Performance keys** until overridden. Use isolation for dedicated
    pads on the local console to prevent duplicate keystrokes.
 3. Enable **Independent selection** on a second pad to give it its own
    selected slot and page. For example, press **0** on that pad to reach
@@ -761,7 +761,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 
 1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
 2. Run `sampi-config` and select **Bluetooth → Pair numpad**. You can also
-   press **B** under **MIDI & Controllers → Calculator → Setup**.
+   press **B** under **MIDI & Controllers → Numpad → Setup**.
 3. Choose **Scan for numpads** or **Show known devices**. The list includes
    other Bluetooth devices. Check the name and address before connecting.
 4. Confirm pairing and trust. If shown a passkey, type it on the numpad and
@@ -785,7 +785,7 @@ saved paired and trusted Bluetooth address every 15 seconds. Check
 
 Pairing and trust apply to the Pi immediately. Cancelling leaves the Sampi
 settings unchanged but does not remove a Bluetooth bond. To return to USB,
-select your USB device in **MIDI & Controllers → Calculator → Setup** and save again.
+select your USB device in **MIDI & Controllers → Numpad → Setup** and save again.
 
 ##### Manual setup and missing packages
 
@@ -810,7 +810,7 @@ scan off
 quit
 ```
 
-Run `sampi-config` → **MIDI & Controllers → Calculator → Setup**, enable **Calculator mode** and
+Run `sampi-config` → **MIDI & Controllers → Numpad → Setup**, enable **Numpad mode** and
 select **Pi keypad (SSH)** → `bt:AA:BB:CC:DD:EE:FF`. For a dedicated pad,
 enable **Isolate keypad** to prevent double input. Save with **S** and start
 `sampi`. Or try `sampi --demo --numpad bt:AA:BB:CC:DD:EE:FF --exclusive-numpad`.
@@ -1905,10 +1905,10 @@ In **sampi-config → MIDI & Controllers → MIDI devices and profiles**
 to name a port, restrict its channel, select a role, test incoming messages
 or assign notes and CCs. Port names survive ALSA client renumbering.
 Identically named ports with the same port number share a profile. Choose
-**Calculator → Devices and pairing → Test or map a keypad key** to press a physical key before assigning it.
+**Numpad → Devices and pairing → Test or map a keypad key** to press a physical key before assigning it.
 Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
 
-Under **Calculator → Strip access**, enable **Hold for strip** on an isolated
+Under **Numpad → Strip access**, enable **Hold for strip** on an isolated
 Pi keypad. The default **0** still opens the main menu on hold. Choose a different
 Strip / Shift key to hold for the strip.
 Optional double-tap adds 280 ms to single taps of that key. The initiating
@@ -1921,7 +1921,7 @@ keypad controls the strip while other controllers keep playing.
 - **0** or **Escape** leaves the strip. **5** and **Enter** also exit except on **Menu**. The idle timeout
   also releases the keypad. Set it to zero to disable automatic return.
 - The same keys operate the recording strip when it is active.
-- Change bindings under **Calculator → Strip keys**. The displays show
+- Change bindings under **Numpad → Strip keys**. The displays show
   your directions and exit key. For example, `0x` means 0 exits the strip.
 - In the TUI, before the strip opens, hold **0** and press **Enter** for stop all,
   **1** trim, **2** live, **3** edit, **4** loop, **5** play, **6** stop,
@@ -2066,7 +2066,7 @@ logic. Sampi never pairs unknown devices automatically.
 With evdev available and no saved keypad, the TUI checks for dedicated
 numpads every five seconds. Press **Ctrl+B** on the grid to enable one for
 this session. Choose **Use and isolate** to keep it from typing elsewhere.
-For persistent setup use the installer or **MIDI & Controllers → Calculator →
+For persistent setup use the installer or **MIDI & Controllers → Numpad →
 Devices and pairing** and save. Full keyboards require manual selection.
 Connection changes appear briefly on the grid and attached displays.
 
@@ -2382,7 +2382,7 @@ See [sound sources and CC0 credits](starter/README.md).
 
 ### Guided numpad navigation
 
-In **sampi-config → MIDI & Controllers → Calculator → Strip keys**, press **G**
+In **sampi-config → MIDI & Controllers → Numpad → Strip keys**, press **G**
 to learn Left, Right, Up, Down, OK and Back in sequence. Cancel at any step
 to keep the existing mappings. Press **S** to save the completed setup.
 

@@ -91,7 +91,7 @@ SECTIONS = {
         for k, v in midi_settings.DEFAULTS.items()
     },
     'Calculator controls': {
-        'calculator': Field('Calculator mode', False),
+        'calculator': Field('Numpad mode', False),
         'keypad_device': Field('Pi keypad (SSH)', ''),
         **{calculator.field(k): Field('Key ' + calculator.LABELS.get(k, k), action, calculator.ACTIONS)
            for k, action in calculator.DEFAULTS.items()},

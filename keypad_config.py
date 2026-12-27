@@ -110,7 +110,7 @@ def menu_keys(win, values, original, choose, focus=None):
         rows = [columns(win, ('* ' if assigned(values,a) != assigned(original,a) else '')
                         + 'Strip key ' + a, ', '.join(assigned(values,a)) or 'Off')
                 for a in ACTIONS]
-        code = menu_key(win, 'Calculator / Strip keys', rows, row,
+        code = menu_key(win, 'Numpad / Strip keys', rows, row,
                warning or 'Select an action. L learns a press. Enter lists keys. Occupied keys swap.',
                footer='L learn  G guided  Enter choose  Esc back  S save')
         warning = ''

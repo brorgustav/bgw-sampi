@@ -294,7 +294,7 @@ def calculator_menu(win, values, original, running, focus):
             changes = schema.pending(original, values)
             labels = [('* ' if schema.dirty(p.keys or ('extra_pads',), changes) else '')
                       + p.title for p in pages]
-            code = menu_key(win, 'MIDI & Controllers > Calculator', labels, row,
+            code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
                    message or 'Numpad setup, key mappings and connected devices.',
                    footer='Enter open  Esc back  S save  Q exit', read=next_key)
             message = ''
@@ -325,7 +325,7 @@ def calculator_menu(win, values, original, running, focus):
 
 
 def edit(win, section, values, focus=None, original=None, running=False, page=None):
-    if page and page.title == 'Calculator':
+    if page and page.title in ('Calculator', 'Numpad'):
         return calculator_menu(win, values, original or deepcopy(values), running, focus)
     import midi_settings
 
@@ -392,7 +392,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             extra += '  L learn'
             hint = calculator.HOLD_HINT + ' L learns a key. Enter maps it.'
         if 'grid_0' in fields:
-            hint = 'Extra grid keys. Calculator mode keeps its numpad layout. D restores this key.'
+            hint = 'Extra grid keys. Numpad mode keeps its layout. D restores this key.'
         if 'midi_play' in fields:
             extra = '  L learn'
             hint = 'L learns from a connected MIDI device. Enter edits the number.'
@@ -747,7 +747,7 @@ def controllers_menu(win, values):
             labels.append((state if pad['enabled'] else 'disabled') + '  ' +
                           (pad['name'] or pad['path']))
         labels.append('Test or map a keypad key')
-        row = choose(win, 'Calculator / Devices and pairing', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
+        row = choose(win, 'Numpad / Devices and pairing', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
         message = ''
         if row is None:
             return
