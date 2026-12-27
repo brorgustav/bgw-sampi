@@ -168,6 +168,14 @@ The updater's integrity checks remain enabled. The startup script passed
 `bash -n`. A curses pseudo-terminal exercised all three pad layouts at
 25×8, 40×12, 60×16 and 80×24. LCD and OLED previews used simulated state.
 
+Two temporary local CoreMIDI receivers verified message delivery on the Mac.
+At 120 BPM the clock receiver counted one Start, 48 ticks in one second and
+one Stop. With external sync enabled it received no echo. The second receiver
+passed note-on/off, sustain, pitch bend, knob pickup and Program Change to
+the sampler. A gate stayed open under sustain, the wheel returned to center
+at a fractional sample position and a dirty bank resisted switching until
+saved. These tests used disposable ZIPs and no physical or Bluetooth devices.
+
 The following commands run without opening sound devices or reading a bank.
 
 ```bash
