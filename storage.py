@@ -181,11 +181,11 @@ def _load(bank, rate, path, switching=False, discard_version=None):
             raise ValueError('Save your bank with K before switching')
         if bank.recording or any(bank.pending_take):
             raise ValueError('Finish recording before loading')
-    prepared = prepare_bank(path, rate, bank.audio.shape[1])
+    prepared = prepare_bank(path, rate, bank.audio.shape[1], len(bank.mix))
     install_bank(bank, rate, path, prepared, version, switching)
 
 
-def prepare_bank(path, rate, capacity):
+def prepare_bank(path, rate, capacity, block):
     """Read and validate a complete replacement without holding the audio lock."""
     from recording import Rows
     audio = Rows(capacity)
@@ -246,17 +246,16 @@ def prepare_bank(path, rate, capacity):
                 elif n:
                     audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
                 lengths.append(size)
-    return audio, lengths, levels, pads, fx, seq, tempo
+    return audio, lengths, levels, pads, Bus(fx, rate, block), seq, tempo
 
 
 def install_bank(bank, rate, path, prepared, version, switching=True):
     """Caller owns storage_lock. Recheck the edit version at publication."""
-    audio, lengths, levels, pads, fx, seq, tempo = prepared
-    bus = Bus(fx, rate, len(bank.mix))
+    audio, lengths, levels, pads, bus, seq, tempo = prepared
     with bank.lock:
         if version != bank.version or bank.recording or any(bank.pending_take):
             raise ValueError('Bank changed during load')
-        bank.stop()
+        bank.stop(replacement_bus=bus)
         bank.undo_stack.clear()
         bank.redo_stack.clear()
         bank.previous = bank.raw = None
@@ -271,7 +270,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.audio = audio
         bank.variation = [1.0]*16
         bank.sample_rate = rate
-        bank.pads, bank.bus = pads, bus
+        bank.pads = pads
         bank.selected = 0
         bank.mute.clear()
         bank.solo.clear()

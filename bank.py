@@ -737,7 +737,7 @@ class Bank(MidiRouting, Capture, Renderer):
                 self.positions[i] = start
             return True
 
-    def stop(self):
+    def stop(self, *, replacement_bus=None):
         with self.lock:
             if self.recording:
                 self.release(self.owner)
@@ -761,7 +761,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self.seq.stop()
             self.voices.clear()
             self.gates[:] = [None]*16
-            self.bus = Bus(self.bus.fx, self.sample_rate, len(self.mix))
+            self.bus = (replacement_bus if replacement_bus is not None
+                        else Bus(self.bus.fx, self.sample_rate, len(self.mix)))
 
     @property
     def pedal(self):

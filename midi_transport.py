@@ -100,12 +100,12 @@ def resolve_bank(folder, mode, program):
     raise ValueError(f'No bank for program {program}')
 
 
-def prepare(request, mode, rate, capacity):
+def prepare(request, mode, rate, capacity, block):
     program, _, current = request
     path = resolve_bank(Path(current).parent, mode, program)
     if path == current:
         return path, None
-    return path, storage.prepare_bank(path, rate, capacity)
+    return path, storage.prepare_bank(path, rate, capacity, block)
 
 
 class Programs:
@@ -129,7 +129,10 @@ class Programs:
             raise ValueError('Bank changed. Retry program.')
         if b.version != b.saved_version:
             raise ValueError('Save bank before Program Change')
-        if getattr(getattr(b, 'panel', None), 'modal', False) or b.midi_editor:
+        panel = getattr(b, 'panel', None)
+        controls = getattr(panel, 'controls', None)
+        if (getattr(panel, 'modal', False) or b.midi_editor or
+                (controls and (controls.mode or controls.menu.open or controls.monitor))):
             raise ValueError('Close menu before Program Change')
 
     def poll(self):
@@ -161,7 +164,8 @@ class Programs:
                 request, b.program_request = b.program_request, None
                 self.check(request)
             self.request = request
-            self.job = self.worker.submit(prepare, request, b.bank_program, b.sample_rate, b.audio.shape[1])
+            self.job = self.worker.submit(prepare, request, b.bank_program, b.sample_rate,
+                                          b.audio.shape[1], len(b.mix))
         except ERRORS + (MemoryError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as error:
             self.notice(explain(error))
 

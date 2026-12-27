@@ -831,11 +831,12 @@ def _configure(win, action, bank, controls, editor=None):
                 import json
                 midi_settings.validate(values)
                 with bank.lock:
-                    if bank.recording or bank.pedal:
+                    if bank.recording or bank.pedal or bank.sustain:
                         raise ValueError('Release pedals and finish recording')
                 settings.save('midi.json',json.dumps(values))
                 with bank.lock:
                     bank.mapping = values
+                    bank.pickup_state.clear()
                 controls.say('MIDI mapping saved')
                 return
             except (ValueError,OSError) as exc:

@@ -19,6 +19,11 @@ class BluetoothInputs(unittest.TestCase):
         self.m.get_input_names.return_value = ['Midi Through:0', *names]
         self.inputs.poll()
 
+    def test_auto_does_not_follow_its_own_clock(self):
+        self.b.clock_out = SimpleNamespace(target='Virtual: Sampi Clock')
+        self.poll('RtMidi Output Client:Sampi Clock 128:0','USB piano 24:0')
+        self.assertEqual(self.inputs.ports['MIDI'].name,'USB piano 24:0')
+
     def test_advertiser_alongside_usb(self):
         from unittest.mock import patch
         self.inputs.usb, self.inputs.usb_filter = 'all', ''

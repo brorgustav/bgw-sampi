@@ -65,6 +65,10 @@ class Inputs:
             # outputs here, so one disappearing port need not affect our inputs.
             self.status = 'MIDI scan failed, retrying'
             return
+        # A local virtual clock output also appears as an ALSA MIDI source.
+        # Never let auto mode pick it in place of a physical keyboard.
+        if getattr(getattr(self.bank,'clock_out',None),'target',None) == 'Virtual: Sampi Clock':
+            names = [n for n in names if not re.fullmatch(r'(?:[^:]+:)?Sampi Clock(?: [0-9]+:[0-9]+)?', n)]
         matches = [n for n in names if self.ble and self.ble in n.casefold()]
         desired = {}
         if self.ble:

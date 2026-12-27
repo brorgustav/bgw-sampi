@@ -156,7 +156,7 @@ class Runtime:
     def prepare(self, changes, values, confirm):
         b = self.bank
         restart = self.needs_restart(changes, values)
-        if set(changes).intersection(preferences.SECTIONS['MIDI assignments']) and (b.pedal or b.recording):
+        if set(changes).intersection(preferences.SECTIONS['MIDI assignments']) and (b.pedal or b.sustain or b.recording):
             raise ValueError('Release pedals and finish recording before changing MIDI mappings.')
         switching = set(changes).intersection(schema.INPUT_KEYS) and self.can_switch(values)
         if 'monitoring' in changes and (restart or not getattr(b, 'inputs', None)):
@@ -214,6 +214,7 @@ class Runtime:
         with b.lock:
             if set(changes).intersection(preferences.SECTIONS['MIDI assignments']):
                 b.mapping = {k[5:]:values[k] for k in preferences.SECTIONS['MIDI assignments']}
+                b.pickup_state.clear()
             if any(k.startswith('quick_') for k in changes) and getattr(b,'panel',None):
                 b.panel.set_quick(values)
             for key in changes:

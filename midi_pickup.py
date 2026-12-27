@@ -12,8 +12,9 @@ def target(bank, key, strip=False):
     if key in live.TRIM:
         i = slot if strip else bank.trim_slot
         edge = int(key == 'trim_end')
-        position = (bank.bounds(i)[edge]-edge) * 127 / max(1, bank.lengths[i]-1)
-        return (key, i), max(0, round(position))
+        frame = bank.bounds(i)[edge]-edge
+        position = frame * 127 / max(1, bank.lengths[i]-1)
+        return (key, i), max(0, round(position)), frame
     if key in live.CONTROLS:
         spec = live.CONTROLS[key]
         low, high = spec.low, spec.high
@@ -50,7 +51,16 @@ def target(bank, key, strip=False):
         raw = 64 + value*(64 if value < 0 else 63)/high
     else:
         raw = (value-low)*127/(high-low)
-    return (key, scope), max(0, min(127, round(raw)))
+    return (key, scope), max(0, min(127, round(raw))), value
+
+
+def mapped_value(bank, identity, raw):
+    key, slot = identity
+    if key in live.TRIM:
+        return round(raw * (bank.lengths[slot]-1) / 127)
+    if key in live.CONTROLS:
+        return live.CONTROLS[key].decode(raw)
+    return cc.decode(key, raw)
 
 
 def allow(bank, button, key, raw, *, strip=False):
@@ -59,13 +69,19 @@ def allow(bank, button, key, raw, *, strip=False):
     wanted = target(bank, key, strip)
     if wanted is None:
         return True
-    identity, position = wanted
+    identity, position, value = wanted
     previous = bank.pickup_state.get(button)
     near = abs(raw-position) <= 1
     if previous and previous[0] == identity:
         _, last, caught = previous
-        near |= (last-position)*(raw-position) <= 0 or (caught and abs(last-position) <= 1)
+        # Several raw positions may represent one semitone, choke group,
+        # etc. Stay caught throughout that range, until another control
+        # changes the value or the knob is assigned a different target.
+        near |= ((last-position)*(raw-position) <= 0 or
+                 (caught and mapped_value(bank, identity, last) == value))
     bank.pickup_state[button] = (identity, raw, near)
+    if near and previous and not previous[2] and previous[0] == identity:
+        bank.last_adjustment = (time.monotonic(), 'Picked up ' + key.replace('_',' '))
     if not near:
         message = f'Pickup {key.replace("_"," ")}: {raw} {"up to" if raw < position else "down to"} {position}'
         bank.live_notice = message

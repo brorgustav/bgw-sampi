@@ -21,12 +21,16 @@ FIELDS = {**PAD, **OUTPUT, **FX, 'loop_latch': (115,'Loop latch',0,1),
           'gate_ms': (118,'Gate duration threshold',0,60000), 'monitor_mode': (119,'Monitor mode',0,2)}
 
 
-def apply(bank, key, button, raw):
-    _, label, low, high = FIELDS[key]
+def decode(key, raw):
+    _, _, low, high = FIELDS[key]
     if low < 0:
-        value = round((raw-64)*high/(64 if raw < 64 else 63))
-    else:
-        value = low + round(raw*(high-low)/127)
+        return round((raw-64)*high/(64 if raw < 64 else 63))
+    return low + round(raw*(high-low)/127)
+
+
+def apply(bank, key, button, raw):
+    label = FIELDS[key][1]
+    value = decode(key, raw)
     i = bank.control_slot
     if key in PAD:
         from samples import edit

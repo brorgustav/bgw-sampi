@@ -155,8 +155,10 @@ class Features(unittest.TestCase):
         self.assertEqual(hardware.select(sd, 'input', None, 'auto'), 1)
         self.assertIsNone(hardware.select(sd, 'input', None, 'system'))
 
+    @patch('bluetooth_adapter.selected',return_value='')
     @patch('ble_midi.subprocess.run')
-    def test_reconnect_only_when_disconnected(self, run):
+    def test_reconnect_only_when_disconnected(self, run, adapter):
+        run.return_value.returncode = 0
         address = '00:00:00:00:00:01'
         for status, expected in [('yes', 1), ('no', 2)]:
             run.reset_mock()

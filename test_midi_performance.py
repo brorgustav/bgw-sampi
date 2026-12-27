@@ -99,6 +99,64 @@ class PerformanceMidi(unittest.TestCase):
         self.cc('master', 100)
         self.assertEqual(b.pending_cc['master'], 79)
 
+    def test_pickup_survives_coarse_steps_and_external_edits(self):
+        from dataclasses import replace
+        b = self.b
+        b.knob_pickup = True
+        self.cc('choke', 90)
+        self.assertIn('Pickup',b.last_adjustment[1])
+        for raw in range(25):
+            self.cc('choke',raw)
+            self.assertEqual(b.pads[0].choke,round(16*raw/127))
+        self.assertNotIn('Pickup',b.last_adjustment[1])
+        b.pads[0] = replace(b.pads[0],choke=14)
+        self.cc('choke',25)
+        self.assertEqual(b.pads[0].choke,14)
+        self.assertIn('Pickup',b.last_adjustment[1])
+        self.cc('choke',111)
+        self.cc('choke',0)
+        self.assertEqual(b.pads[0].choke,0)
+
+    def test_remap_requires_sustain_release(self):
+        import midi_settings, preferences, runtime_config
+        b = self.b
+        b.pedal_action = 'Sustain'
+        self.cc('pedal',127)
+        runtime = runtime_config.Runtime(SimpleNamespace(bank=b),None)
+        with self.assertRaisesRegex(ValueError,'Release pedals'):
+            runtime.prepare(['midi_pedal'],preferences.defaults(),lambda dirty: True)
+        with self.assertRaisesRegex(ValueError,'Release pedals'), midi_settings.Editor(b):
+            self.fail('Changed assignments with the sustain pedal down')
+        self.cc('pedal',0)
+        with midi_settings.Editor(b):
+            self.assertIsNotNone(b.midi_editor)
+
+    def test_program_load_prepares_effects_off_the_control_thread(self):
+        import threading
+        from unittest.mock import patch
+        b = self.b
+        with TemporaryDirectory() as d:
+            b.bank_program = 'Numbered'
+            b.project = Path(d)/'001 First.zip'
+            storage.save(b,48000,b.project)
+            other = Path(d)/'002 Second.zip'
+            storage.save(b,48000,other)
+            player = midi_transport.Programs(b)
+            self.addCleanup(player.close)
+            self.send('program_change',program=1)
+            constructor = storage.Bus
+            workers = []
+            def prepare(*args):
+                workers.append(threading.current_thread())
+                return constructor(*args)
+            with patch.object(storage,'Bus',side_effect=prepare),patch('bank.Bus',side_effect=AssertionError):
+                player.poll()
+                player.job.result(2)
+                player.poll()
+            self.assertEqual(b.project,other)
+            self.assertEqual(len(workers),1)
+            self.assertNotEqual(workers[0],threading.current_thread())
+
     def test_program_switch_protects_edits_and_rechecks_after_loading(self):
         b = self.b
         with TemporaryDirectory() as d:
