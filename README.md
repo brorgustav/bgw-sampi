@@ -2402,3 +2402,9 @@ A bank contains its pad assignments and settings. The sample library contains
 individual WAV files. Choose their locations under **Storage**. Save bank edits
 before switching or quitting. An empty pad's edit screen offers library loading,
 WAV import and available paste actions.
+
+In **Audio setup**, choose **Getting started** for a short checklist of audio,
+controller, display and sampler controls. The checklist can be reopened and
+makes no changes. In the bank picker, **S** saves the current bank before you
+open or create another one. The picker marks unsaved edits and still prevents
+switching until they are saved.

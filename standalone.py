@@ -487,7 +487,8 @@ class Panel(lcd_menu.Menu):
         in_loss = stats[0].counts[0] if len(stats) > 0 else 0
         out_gaps = stats[1].counts[2] if len(stats) > 1 else 0
         return (f'{b.sample_rate} Hz', f'Input {mode}', f'Monitor {level}',
-                f'In lost {in_loss}', f'Out gaps {out_gaps}')
+                f'In lost {in_loss}', f'Out gaps {out_gaps}',
+                'In ' + str(monitor.names[0]), 'Out ' + str(monitor.names[1]))
 
     def value(self,k):
         if self.inside and self.category == 'General Settings':

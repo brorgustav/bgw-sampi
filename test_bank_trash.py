@@ -40,6 +40,19 @@ class BankTrash(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
         self.assertTrue(self.bank.project.exists())
 
+    def test_save_dirty_bank_from_picker(self):
+        win = MagicMock()
+        win.getmaxyx.return_value = (24, 80)
+        win.getch.side_effect = [ord('s'), 27]
+        self.bank.levels[0] = 77
+        self.bank.version += 1
+        controls = MagicMock(bank=self.bank)
+        sampler_menu.banks(win, controls, 48000)
+        restored = Bank(64, 8)
+        storage.load(restored, 48000, self.bank.project)
+        self.assertEqual(restored.levels[0], 77)
+        self.assertEqual(self.bank.saved_version, self.bank.version)
+
     def test_protected_files(self):
         link = self.root / 'alias.zip'
         link.symlink_to(self.other)

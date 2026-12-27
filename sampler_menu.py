@@ -488,12 +488,21 @@ def banks(win, controls, rate):
     while True:
         rows = ['+ New empty bank'] + [path.name for path in choices]
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
+        if bank.version != bank.saved_version:
+            hint = 'Unsaved edits. S saves before switching. ' + hint
         code = menu_key(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('H history   U import USB   ' + hint))
         if code in CANCEL:
             return
         if code in NAV:
             index = navigate(win, code, index, len(rows))
             message = ''
+        if code in (ord('s'), ord('S')):
+            try:
+                controls.saved = storage.save(bank, rate, bank.project)
+                message = 'Bank saved: ' + Path(bank.project).name
+            except ERRORS as error:
+                message = str(error) or 'Could not save bank'
+            continue
         if code in (ord('h'), ord('H')):
             from sampi_config import choose
             try:

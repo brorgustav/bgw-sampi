@@ -27,6 +27,13 @@ class Setup(unittest.TestCase):
         self.win.getmaxyx.return_value = (18, 60)
         self.v = preferences.defaults()
 
+    def test_getting_started_returns_to_setup(self):
+        choose = MagicMock(side_effect=[3, None, None])
+        before = self.v.copy()
+        self.assertEqual(setup_ui.guided(self.win, self.v, choose), '')
+        self.assertEqual(self.v, before)
+        self.assertEqual(choose.call_args_list[1].args[1], 'Getting started')
+
     def test_formats(self):
         def check(**kw):
             if kw['samplerate'] != 44100 or kw['channels'] != 1:

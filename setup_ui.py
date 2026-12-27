@@ -145,7 +145,7 @@ def guided(win, values, choose):
     while True:
         action = choose(win, 'Audio setup / close other samplers first',
                         ['Select and test microphone and output', 'Restore last tested devices',
-                         'Detect hardware and recommend a performance profile'],
+                         'Detect hardware and recommend a performance profile', 'Getting started'],
                         message='Choose a task. Audio tests use the mic. Esc returns without changing settings.')
         if action is None:
             return ''
@@ -163,6 +163,15 @@ def guided(win, values, choose):
                 preferences.validate({**values, **data})
                 values.update(data)
                 return 'Last tested settings staged. Press S to save.'
+            if action == 3:
+                choose(win, 'Getting started', [
+                    '1. Test audio input and output',
+                    '2. Connect MIDI or set up a numpad',
+                    '3. Choose a display in Hardware',
+                    '4. Save settings, then run sampi',
+                    '5. Play a pad, R records, H opens help'],
+                    message='Each step is optional. Reopen this guide from Audio setup.')
+                continue
             model = hardware.model()
             import performance
             recommended = performance.recommended(model)
