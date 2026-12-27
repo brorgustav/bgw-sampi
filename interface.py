@@ -379,6 +379,15 @@ def update(c, midi):
             c.say('Take finished')
         c.take = b.target
     c.capturing = b.recording and not b.armed
+    event = b.capture_notice
+    if event is not getattr(c, 'capture_notice', None):
+        c.capture_notice = event
+        if event:
+            import grid_keys
+            title, status, partial = event
+            action = grid_keys.letter_tag(c, 'o')
+            hint = f'  {action} then V for partial take' if action != '–' else '  Inputs > V'
+            c.say(f'{title}  {status}' + (hint if partial else ''))
     if b.last_adjustment != c.adjustment:
         c.adjustment = b.last_adjustment
         c.say(c.adjustment[1])
@@ -613,6 +622,12 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         'INPUT/OUTPUT OFF | O W' if input_offline and output_offline else
         'INPUT OFF | O input' if input_offline else
         'OUTPUT OFF | W details' if output_offline else '')
+    connection_notice = grid_keys.hints(c, connection_notice)
+    # V is local to Inputs, only the grid shortcut for opening Inputs is remapped.
+    if input_offline and b.interrupted and not output_offline:
+        action = grid_keys.letter_tag(c, 'o')
+        route = f'{action} V' if action != '–' else 'Inputs V'
+        connection_notice = f'INPUT OFF  {route} take {b.interrupted.slot+1:02}'
     take_text = take_hint(c, width)
     if take and take.silence_ms:
         auto = f'  Auto {take.silence_ms}ms'
@@ -621,7 +636,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     page_hint = ''
     if grid.size < 16 and switch:
         page_hint = f'{switch} Page  {selected//grid.size+1}/2'
-    info = (take_text or grid_keys.hints(c, connection_notice) or
+    info = (take_text or connection_notice or
             (c.notice if c.until > time.monotonic() else '') or
             b.loop_label(selected, compact=width < 36) or
             grid_keys.hints(c, 'Empty | R record' if not b.lengths[selected] and not b.readonly else

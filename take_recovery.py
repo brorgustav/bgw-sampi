@@ -1,10 +1,21 @@
 """Keep a failed capture separate from both the original pad and its undo history."""
 from dataclasses import dataclass, replace
 from pathlib import Path
+import os
+import tempfile
 import time
 import wave
 
+from durable import publish_new
 import samples
+
+
+def report(bank, slot, status, partial=False):
+    # The TUI and the standalone panel consume this event independently.
+    bank.capture_notice = (f'Input lost {slot+1:02}', status, partial)
+    bank.live_notice = f'Input lost on pad {slot+1:02}. {status}.'
+    if partial:
+        bank.live_notice += ' O then V for partial take.'
 
 
 @dataclass(eq=False)
@@ -31,16 +42,22 @@ class InterruptedTake:
             if folder.is_symlink():
                 raise OSError('Recovered cannot be a shortcut')
             folder.mkdir(parents=True, exist_ok=True)
-            with path.open('xb') as f:
-                with wave.open(f, 'wb') as out:
-                    out.setparams((1, 2, self.rate, 0, 'NONE', ''))
-                    out.writeframes(self.audio.astype('<i2', copy=False).tobytes())
-            self.identity = self._identity(path)
-            self.path = path
+            with tempfile.TemporaryDirectory(dir=folder) as temp:
+                draft = Path(temp) / 'capture.wav'
+                with draft.open('xb') as f:
+                    with wave.open(f, 'wb') as out:
+                        out.setparams((1, 2, self.rate, 0, 'NONE', ''))
+                        out.writeframes(memoryview(self.audio.astype('<i2', copy=False)))
+                    f.flush()
+                    os.fsync(f.fileno())
+                publish_new(draft, path)
+                self.identity = self._identity(path)
+                self.path = path
         except (OSError, wave.Error) as exc:
             self.error = str(exc)
-            if bank.interrupted is self:
-                bank.live_notice = 'Partial take in memory only. O then V to review.'
+            with bank.lock:
+                if bank.interrupted is self and self.path is None:
+                    report(bank, self.slot, 'Partial in RAM', True)
 
     def keep(self, bank):
         with bank.lock:
@@ -56,7 +73,7 @@ class InterruptedTake:
             samples.put(bank, i, self.audio, pad, bank.levels[i])
             bank.raw = None
             bank.version += 1
-            bank.interrupted = None
+            bank.interrupted = bank.capture_notice = None
             bank.stop_preview(self.audio)
 
     def discard(self, bank):
@@ -73,21 +90,21 @@ class InterruptedTake:
                 pass
         with bank.lock:
             if bank.interrupted is self:
-                bank.interrupted = None
+                bank.interrupted = bank.capture_notice = None
             bank.stop_preview(self.audio)
 
 
 def interrupt(bank):
     """Called under the bank lock by device recovery, never by the render callback."""
     i, owner = bank.target, bank.owner
-    bank.live_notice = 'Input lost. Cancelled interrupted take.'
+    report(bank, i, 'Take cancelled')
     if bank.armed:
         bank.release(owner)
         return
     original = bank.previous[0][1]
     if not len(original) and bank.lengths[i]:
         bank.release(owner)
-        bank.live_notice = f'Input lost. Partial take on pad {i+1:02}.'
+        report(bank, i, 'Partial on pad')
         return
     bank.target = bank.owner = None
     # Undo already snapshots the interrupted frames and restores the original
@@ -98,6 +115,6 @@ def interrupt(bank):
     if not len(audio):
         return
     take = bank.interrupted = InterruptedTake(i, audio, bank.sample_rate, bank.version)
-    bank.live_notice = f'Pad {i+1:02} restored. O then V for partial take.'
+    report(bank, i, 'Original kept', True)
     if bank.processing is not None:
         take.job = bank.processing.submit(take.archive, samples.library_path(bank), bank)

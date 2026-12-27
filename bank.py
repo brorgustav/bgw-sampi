@@ -44,7 +44,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.loop_stop_events = self.key_voice_steals = 0
         self.max_wait = self.max_fx = 0.
         self.input_offline = False
-        self.interrupted = None
+        self.interrupted = self.capture_notice = None
         self.gate_ms = 1000
         self.take_id = 0
         self.mix = np.zeros((block, 2), dtype=np.float32)

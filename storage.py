@@ -263,7 +263,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.undo_stack.clear()
         bank.redo_stack.clear()
         bank.previous = bank.raw = None
-        bank.interrupted = None
+        bank.interrupted = bank.capture_notice = None
         bank.available = 0
         bank.pending_take = [None]*16
         for history in bank.trim_history:

@@ -813,6 +813,11 @@ class Panel(lcd_menu.Menu):
     def _update(self):
         now = time.monotonic()
         self.update_page(now)
+        event = self.b.capture_notice
+        if event is not getattr(self, 'capture_notice', None) and not self.modal:
+            self.capture_notice = event
+            if event:
+                self.notice(event[0].ljust(16) + event[1])
         if self.open and self.inside and self.category == 'Pad' and not (self.edit or self.tool):
             items = self.pad_items()
             if items != self.groups['Pad']:

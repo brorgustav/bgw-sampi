@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import wave
 
 import numpy as np
@@ -104,6 +105,46 @@ class Recovery(unittest.TestCase):
         self.c.press('d')
         self.assertFalse(take.path.exists())
         self.assertIsNone(self.b.interrupted)
+
+    def test_capture_loss_wins_over_finished_notice_on_both_displays(self):
+        import interface
+        import preferences
+        from standalone import Panel
+        from warning_monitor import WarningMonitor
+        from terminal_ui import draw
+        from test_ui_simplicity import Screen
+        b, c = self.b, self.c
+        c.letters['o'], c.letters['v'] = c.letters['v'], c.letters['o']
+        panel = Panel(b, c.gain, b.project, preferences.defaults(), WarningMonitor(48000, 256))
+        self.addCleanup(panel.close)
+        panel.poll()
+        c.take, c.capturing = 0, True
+        self.lose_input()
+        interface.update(c, None)
+        self.assertIn('Original kept', c.notice)
+        self.assertIn('V then V', c.notice)
+        panel.poll()
+        self.assertEqual([s.rstrip() for s in panel.display], ['Input lost 01', 'Original kept'])
+        for size in ((25,8), (32,10), (40,12), (80,24)):
+            win = Screen(*size)
+            draw(win, c, 48000, (0,0), '', False)
+            rows = ' '.join(win.rows)
+            self.assertNotIn('Take finished', rows)
+            self.assertIn('V V take 01' if size[0] < 60 else 'V then V', rows)
+
+    def test_archive_failure_keeps_memory_and_does_not_publish_partial_file(self):
+        b = self.b
+        with patch('take_recovery.os.fsync', side_effect=OSError('full drive')), \
+                ThreadPoolExecutor(1) as b.processing:
+            self.lose_input()
+        take = b.interrupted
+        self.assertIn('full drive', take.error)
+        self.assertIsNone(take.path)
+        self.assertFalse(list((Path(b.sample_dir) / 'Recovered').iterdir()))
+        self.assertEqual(b.capture_notice[1], 'Partial in RAM')
+        self.assertEqual(b.lengths[0], 12000)
+        take.keep(b)
+        self.assertEqual(b.lengths[0], 256)
 
     def test_reject_stale_snapshot_and_replaced_file(self):
         b = self.b
