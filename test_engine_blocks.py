@@ -36,6 +36,26 @@ class EngineBlocks(unittest.TestCase):
                         actual = render(512, pitch, crossfade, sync)
                         np.testing.assert_allclose(actual, expected, atol=3, rtol=0)
 
+    def test_short_envelopes_match_shaped_playback_in_one_shot_and_loop(self):
+        from samples import Pad, put
+        source = (8000*np.sin(np.arange(1024)*.1)).astype(np.int16)
+        for looping in (False, True):
+            outputs = []
+            for shaped_path in (False, True):
+                b = Bank(2048, 256, 48000)
+                # Velocity enabled with full velocity forces the shaped path
+                # while leaving its gain identical.
+                put(b, 0, source, Pad(attack=2, release=3, velocity=shaped_path), 100)
+                if looping:
+                    b.toggle_loop(0)
+                else:
+                    b.trigger(0)
+                out = np.empty((2048, 2), np.int16)
+                b.render(out, 2)
+                outputs.append(out)
+            with self.subTest(looping=looping):
+                np.testing.assert_array_equal(outputs[0], outputs[1])
+
     def test_ring_and_interruption(self):
         b = Bank(128, 16, 1000, preroll_ms=5, trim_db=0)
         b.capture(np.arange(4, dtype='i2'), 1)

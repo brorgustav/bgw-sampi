@@ -104,10 +104,13 @@ bank, audio hardware, long-term behavior or CPU load.
 
 Some generated Tape Cuts and Slow Glass WAVs begin or end with amplitudes
 above 1000 PCM units. A one-shot can click at such an edge. Their waveform
-edges were designed to loop; any declick proposal must preserve loop behavior,
-sample compatibility and user banks. No envelope change was made during this
-handoff. Distinguish an edge click from repeated output underflows before
-claiming a fix.
+edges were designed to loop. Newly created Tape Cuts and Slow Glass banks now
+use a 2 ms attack and 3 ms natural-end release to soften one-shot edges. The
+loop release is bypassed during continuous looping, and the WAVs are unchanged.
+The renderer can use its contiguous fast path after attack and before release;
+`test_engine_blocks` compares that path against shaped rendering. Existing
+banks are not overwritten. Distinguish an edge click from repeated output
+underflows before claiming a fix.
 
 Useful Pi comparisons are `sampi --audio-latency high --block 1024`, a
 playback-only session, and the normal configuration. In each session reset the

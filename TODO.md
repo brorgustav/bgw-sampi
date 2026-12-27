@@ -2,6 +2,34 @@
 
 Original feature numbers. Selection indicates priority, not verification.
 
+## Current planning notes
+
+The numbered lists below preserve the original wishlist and priorities. They are
+not a current implementation checklist. Several entries still under Backlog
+now exist in the source, including:
+
+- 19, 22, 29–30 and 34–35 — choke groups, metronome, polyphony, slices,
+  saturation and bitcrusher.
+- 39–50 — master effects, monitoring, the step sequencer, patterns and
+  chaining, swing, performance WAV capture, loop points, crossfades, mute/solo
+  and count-in. These are distinct from per-sample effects or audio overdubs.
+- 53 and 59 — incoming MIDI clock and configurable MIDI channels. MIDI clock
+  output and program-change bank switching remain separate wishlist items.
+- 62, 67–70 and 72–79 — MIDI monitoring, waveform and level displays, sample
+  names, system status, settings, help, mappings, bank/sample editors, startup
+  progress and compact-display support.
+- 83, 86–87, 89 and 94 — CrowPi2 buttons, Pirate Audio, GPIO buttons, OLED
+  and a configurable shutdown action.
+- 101–103, 107, 109, 111–113 and 115–116 — audio warning monitoring,
+  reconnection and recovery paths, diagnostics, installation, hardware presets,
+  versioning, changelog, update rollback and configuration backup.
+
+These notes describe code availability, not verification on every Pi or
+controller. Review [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) for the open
+Realtek audio issue, Bluetooth limitations, test status and current priorities.
+The flashable OS image remains deferred. The browser configuration page was
+excluded from the user's current plug-and-play request.
+
 ## Selected (24)
 
 - 01 · Per-sample volume

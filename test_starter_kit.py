@@ -25,6 +25,26 @@ class StarterKit(unittest.TestCase):
             for file in (hit, path):
                 self.assertEqual(file.read_bytes(), b'custom')
 
+    def test_loop_bank_resamples_and_preserves_existing_bank(self):
+        import numpy as np
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path, created, count = install(folder, folder/'Samples', 44100, 'Slow Glass')
+            self.assertTrue(created)
+            self.assertEqual(count, 16)
+            bank = Bank(44100*4, 512, 44100)
+            storage.load(bank, 44100, path)
+            self.assertEqual(bank.lengths[3], 165375)
+            self.assertEqual((bank.pads[3].attack, bank.pads[3].release), (2, 3))
+            out = np.empty(bank.lengths[3] + 512, np.int16)
+            bank.trigger(3)
+            bank.render(out, 1)
+            self.assertEqual(out[0], 0)
+            self.assertLess(abs(int(out[bank.lengths[3]-1])), 100)
+            before = path.read_bytes()
+            self.assertEqual(install(folder, folder/'Samples', 44100, 'Slow Glass'), (path, False, 0))
+            self.assertEqual(path.read_bytes(), before)
+
     def test_loops_repeat_and_stop(self):
         import numpy as np
         for kit, bpm in [('Tape Cuts', 96), ('Slow Glass', 64)]:
@@ -39,10 +59,13 @@ class StarterKit(unittest.TestCase):
                 for i in range(16):
                     self.assertEqual(bank.lengths[i], frames)
                     self.assertEqual(bank.pads[i].mode, 'one-shot')
+                    self.assertEqual((bank.pads[i].attack, bank.pads[i].release), (2, 3))
                     bank.trigger(i)
                     self.assertFalse(bank.looping[i])
                     out = np.empty(frames + 2048, np.int16)
                     bank.render(out, 1)
+                    self.assertEqual(out[0], 0)
+                    self.assertLess(abs(int(out[frames-1])), 100)
                     self.assertFalse(out[frames:].any())
                     self.assertTrue(bank.toggle_loop(i))
                     bank.render(out, 1)

@@ -82,9 +82,12 @@ class Renderer:
                          if self.looping[i] and self.starts[i] is None else 0)
                 if width and speed == 1 and width <= pos and pos+len(out) <= size-width:
                     width = 0
-                if (not width and speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
-                        and not pad.release and not pad.velocity and not pad.random_velocity and env.release_at is None
-                        and env.transition is None and self.levels[i] == 100 and not pad.pan):
+                attack_done = not pad.attack or env.age >= round(pad.attack*self.sample_rate/1000)
+                before_release = (not pad.release or self.looping[i] or
+                                  size-pos > round(pad.release*self.sample_rate/1000) + len(out))
+                if (not width and speed == 1 and self.starts[i] is None and pos+len(out) < size
+                        and attack_done and before_release and not pad.velocity and not pad.random_velocity
+                        and env.release_at is None and env.transition is None and self.levels[i] == 100 and not pad.pan):
                     chunk = source[pos:pos+len(out)]
                     self.positions[i] = start + pos + len(out)
                     env.age += len(out)

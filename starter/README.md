@@ -29,3 +29,8 @@ Tape Cuts and Slow Glass are original edits of the CC0 sounds above, also releas
 Tape Cuts layers, repitches and reverses the hits into 2.5-second loops at 96 BPM.
 Slow Glass overlaps short, windowed fragments of the acoustic hits into 3.75-second
 textures at 64 BPM. Both use circular mixing so tails wrap into the next pass.
+
+Newly created Tape Cuts and Slow Glass banks apply a 2 ms attack and 3 ms
+natural-end release to soften one-shot edges. Continuous loops bypass the
+natural-end release. Individual WAVs are unchanged. Existing installed banks
+are never replaced by the installer.
