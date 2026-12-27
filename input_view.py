@@ -5,6 +5,53 @@ import numpy as np
 from interface import meter, progress
 
 
+def recovery_offer(c, key):
+    """Review the exact take that was visible, even if a device drops again."""
+    b, take = c.bank, c.recovery
+    pending, c.recovery_confirm = c.recovery_confirm, ''
+    if key in (27, chr(27), 'q', 'Q', 'v', 'V', 'Enter', chr(10), chr(13), curses.KEY_ENTER):
+        b.stop_preview(take.audio)
+        c.recovery = None
+    elif b.interrupted is not take:
+        c.recovery = None
+        c.say('Take changed. Reopen review.')
+    elif key in ('p', 'P'):
+        if not b.stop_preview(take.audio):
+            b.start_preview(take.audio)
+    elif key in ('s', 'S'):
+        b.stop_preview(take.audio)
+    elif key in ('d', 'D', 'k', 'K'):
+        if pending != key.lower():
+            c.recovery_confirm = key.lower()
+            return
+        try:
+            if pending == 'k':
+                take.keep(b)
+                c.say(f'Partial take on pad {take.slot+1:02}. U undoes.')
+            else:
+                take.discard(b)
+                c.say('Partial take discarded. Original kept.')
+            c.recovery = None
+        except (ValueError, OSError) as exc:
+            c.recovery_error = str(exc)
+
+
+def recovery_view(c, line, height, width):
+    take = c.recovery
+    line(0, 0, f'Interrupted take · Pad {take.slot+1:02}', curses.A_BOLD)
+    line(1, 0, f'{len(take.audio)/take.rate:.2f}s   Original restored')
+    state = 'Library / Recovered' if take.path else 'In memory'
+    if take.job and not take.job.done():
+        state = 'Saving recovery WAV…'
+    line(2, 0, state)
+    line(3, 0, 'P Preview / stop')
+    line(4, 0, 'K Replace original')
+    line(5, 0, 'D Discard partial WAV')
+    hint = {'k': 'K again to replace', 'd': 'D again to discard'}.get(c.recovery_confirm)
+    line(height-2, 0, hint or c.recovery_error or take.error, curses.A_BOLD)
+    line(height-1, 0, 'Enter Back · Esc Later')
+
+
 def press(c, key):
     r = c.bank.inputs
     session = getattr(c, 'pair_session', None)
@@ -18,6 +65,12 @@ def press(c, key):
               and session.screen[0] == 'Trust for reconnect?' and not session.answer.is_set()):
             session.trust = key.lower() == 'y'
             session.answer.set()
+        return
+    if getattr(c, 'recovery', None):
+        return recovery_offer(c, key)
+    if key in ('v', 'V') and c.bank.interrupted:
+        c.recovery = c.bank.interrupted
+        c.recovery_confirm = c.recovery_error = ''
         return
     if c.input_row == 4 and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
         c.input_row = 0
@@ -91,6 +144,8 @@ def draw(c, line, height, width):
                     y += 1
         line(height-1, 0, 'Esc cancel' if running else 'Esc back')
         return
+    if getattr(c, 'recovery', None):
+        return recovery_view(c, line, height, width)
     import record_feedback
     take = record_feedback.snapshot(b)
     action = record_feedback.instruction(b, c, fixed_keys=True)
@@ -144,7 +199,10 @@ def draw(c, line, height, width):
     if c.input_row == 4:
         hint = 'Enter Back'
     line(height-2, 0, action or (status if height < 11 and status else hint), curses.A_BOLD)
-    line(height-1, 0, 'B Pair  A Apps  Esc Back' if narrow else '↑↓ Move   B Pair   A Apps   Esc Back')
+    if b.interrupted:
+        line(height-1, 0, 'V Partial take  Esc Back', curses.A_BOLD)
+    else:
+        line(height-1, 0, 'B Pair  A Apps  Esc Back' if narrow else '↑↓ Move   B Pair   A Apps   Esc Back')
 
 
 def waveform(c, line, y, width, rate, *, caption=True):

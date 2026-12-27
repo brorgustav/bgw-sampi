@@ -68,10 +68,10 @@ class Inputs:
             self.mix.blocks.clear()
             self.listen = Queue()
             self.peaks[1] = 0
-            if b.recording and b.owner != 'resample':
-                b.release(b.owner)
+            interrupted = b.recording and b.owner != 'resample'
             b.input_changed(False)
-            b.live_notice = 'Input offline. O then Enter to retry.'
+            if not interrupted:
+                b.live_notice = 'Input offline. O then Enter to retry.'
 
     def switch(self, mode):
         b = self.bank

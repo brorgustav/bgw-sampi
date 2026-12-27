@@ -43,6 +43,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.loop_stop_events = self.key_voice_steals = 0
         self.max_wait = self.max_fx = 0.
         self.input_offline = False
+        self.interrupted = None
         self.gate_ms = 1000
         self.take_id = 0
         self.mix = np.zeros((block, 2), dtype=np.float32)
@@ -648,12 +649,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self.available = self.peak = 0
             self.input_clip_until = 0.
             if not online and self.recording and self.owner != 'resample':
-                armed = self.armed
-                self.armed = False
-                self.target = self.owner = None
-                if not armed:
-                    self.restore()
-                self.live_notice = 'Input lost. Cancelled interrupted take.'
+                from take_recovery import interrupt
+                interrupt(self)
 
     def restore(self, raw=False):
         with self.lock:
