@@ -56,6 +56,23 @@ inspect `git status -sb` and `git log` for the current state.
 - `test_display_worker.py` spawns an isolated fake display. Other tests cover
   exact pixels, the write path, fallback, live themes and startup failures.
 
+## Pitched loop timing
+
+- `recording.Interpolator` reuses space for two neighbours per frame.
+  At a loop boundary it calculates their crossfades together. At unit
+  speed from a whole-sample position the left sample alone is enough.
+  Preserve the float32 rounding on the left and float64 mix. The source
+  can change between calls, so never cache samples across renders.
+- `test_engine_blocks.py` compares the output to a scalar mix at full-scale
+  positive and negative edges, including tiny clips and fractional positions.
+  The change also matched the old renderer in 86,400 local comparisons.
+- In one low-priority Pi Zero 2 W run of `performance.loop_probe` at 48 kHz,
+  512 frames, eight loops, −5 semitones, 2 ms crossfade and dry FX, the
+  99th percentile went from 11.90 to 8.50 ms. Late blocks went from 3 to
+  0 out of 215 per version. Neither run lost a voice. This synthetic test
+  measures render time in memory. Confirm live I/O separately with
+  `sampi --safemode` and the usual sampler at the same block size.
+
 ## Local controller discovery
 
 - `controller_discovery.start_pads` starts `local_hid.Discovery`. Its

@@ -34,8 +34,14 @@ class Rows:
 class Interpolator:
     def __init__(self, block):
         self.points = np.empty(block, np.float64)
-        self.index = np.empty(block, np.intp)
-        self.samples = np.empty(block, np.int16)
+        # At a loop seam we blend both interpolation neighbours together.
+        # Reserve the second half up front instead of allocating per voice.
+        self.index = np.empty(2*block, np.intp)
+        self.samples = np.empty(2*block, np.int16)
+        self.opposite = np.empty(2*block, np.intp)
+        self.mirror = np.empty(2*block, np.int16)
+        self.weight = np.empty(2*block, np.float64)
+        self.blended = np.empty(2*block, np.float64)
         self.left = np.empty(block, np.float32)
         self.wave = np.empty(block, np.float64)
 
@@ -79,31 +85,55 @@ class Interpolator:
         index, samples = self.index[:n], self.samples[:n]
         left, wave = self.left[:n], self.wave[:n]
         index[:] = points
-        source.take(index, mode='clip', out=samples)
-        left[:] = samples
-        if crossfade:
-            self.blend(source, index, left, crossfade)
         points -= index
-        index += 1
-        source.take(index, mode='wrap' if loop else 'clip', out=samples)
         if crossfade:
-            wave[:] = samples
-            self.blend(source, index % len(source), wave, crossfade)
-            wave -= left
+            whole = step == 1 and pos == int(pos)
+            values = self._blend(source, n, loop, crossfade, whole)
+            left[:] = values[:n]
+            if whole:
+                wave[:] = left
+            else:
+                np.subtract(values[n:], left, out=wave)
+                wave *= points
+                wave += left
         else:
+            source.take(index, mode='clip', out=samples)
+            left[:] = samples
+            index += 1
+            source.take(index, mode='wrap' if loop else 'clip', out=samples)
             np.subtract(samples, left, out=wave)
-        wave *= points
-        wave += left
+            wave *= points
+            wave += left
         if period is not None:
             wave[silent] = 0
             if fade >= 2:
                 wave *= gain
         return wave
 
-    @staticmethod
-    def blend(source, index, values, width):
-        # Blend opposite edges toward their shared midpoint without changing BPM.
-        edge = np.minimum(index, len(source)-1-index)
-        weight = np.clip(1 - edge / width, 0, 1) * .5
-        opposite = source.take(len(source)-1-index, mode='clip')
-        values += (opposite-values)*weight
+    def _blend(self, source, n, loop, width, whole):
+        # The first n indices are already populated. At unit speed and a
+        # whole-sample position the right neighbour contributes nothing.
+        size = n if whole else 2*n
+        index = self.index[:size]
+        if not whole:
+            np.add(index[:n], 1, out=index[n:])
+        samples, mirror = self.samples[:size], self.mirror[:size]
+        source.take(index, mode='wrap' if loop else 'clip', out=samples)
+        if not whole:
+            np.remainder(index[n:], len(source), out=index[n:])
+
+        # Blend toward the opposite edge. The weight falls from 1/2 to 0
+        # over "width" samples. Reuse the consumed indices for edge distance.
+        opposite, weight = self.opposite[:size], self.weight[:size]
+        np.subtract(len(source)-1, index, out=opposite)
+        source.take(opposite, mode='clip', out=mirror)
+        np.minimum(index, opposite, out=index)
+        np.clip(index, 0, width, out=index)
+        np.divide(index, width, out=weight)
+        np.subtract(1., weight, out=weight)
+        weight *= .5
+        values = self.blended[:size]
+        np.subtract(mirror, samples, out=values, dtype=np.float64)
+        values *= weight
+        values += samples
+        return values

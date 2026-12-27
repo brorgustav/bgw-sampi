@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Loop crossfades reuse audio buffers and process both sides of each pitch
+  interpolation together. This reduces processing spikes when several pads
+  reach a loop boundary at once.
+
 - `sampi --safemode` runs a temporary audio and MIDI/HID diagnostic with
   all displays off. Ctrl+C prints callback times and dropout counts.
 

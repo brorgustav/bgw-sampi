@@ -36,6 +36,36 @@ class EngineBlocks(unittest.TestCase):
                         actual = render(512, pitch, crossfade, sync)
                         np.testing.assert_allclose(actual, expected, atol=3, rtol=0)
 
+    def test_loop_edges_match_scalar_mix_across_reused_blocks(self):
+        from recording import Interpolator
+        sampler = Interpolator(512)
+        rng = np.random.default_rng(42)
+        for size in (3, 17, 257, 6000):
+            source = rng.integers(-32768, 32768, size, dtype=np.int16)
+            source[0], source[-1] = -32768, 32767
+            width = min(size//2, 96)
+
+            def blend(i):
+                distance = min(i, size-1-i)
+                weight = .5 * max(0., 1-distance/width)
+                a, b = int(source[i]), int(source[-1-i])
+                return a + (b-a)*weight
+
+            # Reuse the same buffers for full, partial and multi-wrap blocks.
+            for step, pos, n in ((1, size-2, 512), (1, size-.25, 7),
+                                 (.75, size-.5, 65), (1.5, 0, 257), (1, 0, 1)):
+                with self.subTest(size=size, step=step, pos=pos, n=n):
+                    expected = []
+                    for frame in range(n):
+                        x = (pos + frame*step) % size
+                        i = int(x)
+                        left = float(np.float32(blend(i)))
+                        right = blend((i+1) % size)
+                        expected.append(left + (right-left)*(x-i))
+                    actual = sampler.render(source, np.arange(n), pos, step, True,
+                                            crossfade=width)
+                    np.testing.assert_array_equal(actual, expected)
+
     def test_short_envelopes_match_shaped_playback_in_one_shot_and_loop(self):
         from samples import Pad, put
         source = (8000*np.sin(np.arange(1024)*.1)).astype(np.int16)
