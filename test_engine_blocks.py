@@ -9,6 +9,33 @@ from warning_monitor import WarningMonitor
 
 
 class EngineBlocks(unittest.TestCase):
+    def test_pitched_loops_are_consistent_across_audio_block_sizes(self):
+        from samples import Pad, put
+
+        def render(block, pitch, crossfade, sync):
+            b = Bank(1024, block, 48000)
+            n = 257  # Deliberately does not divide the audio block sizes.
+            source = (6000 + 3500*np.sin(np.arange(n)*.23)).astype(np.int16)
+            put(b, 0, source, Pad(pitch=pitch, crossfade=crossfade), 100)
+            b.set_sync(sync)
+            b.toggle_loop(0)
+            result = np.empty(2048, np.int16)
+            for start in range(0, len(result), block):
+                out = np.zeros((min(block, len(result)-start), 2), np.int16)
+                b.render(out, 2)
+                result[start:start+len(out)] = out[:, 0]
+            self.assertTrue(b.looping[0])
+            self.assertGreater(np.abs(result[-256:].astype(np.int32)).mean(), 1000)
+            return result.astype(np.int32)
+
+        for sync in (False, True):
+            for pitch in (-12, 0, 7):
+                for crossfade in (0, 2):
+                    with self.subTest(sync=sync, pitch=pitch, crossfade=crossfade):
+                        expected = render(1, pitch, crossfade, sync)
+                        actual = render(512, pitch, crossfade, sync)
+                        np.testing.assert_allclose(actual, expected, atol=3, rtol=0)
+
     def test_ring_and_interruption(self):
         b = Bank(128, 16, 1000, preroll_ms=5, trim_db=0)
         b.capture(np.arange(4, dtype='i2'), 1)

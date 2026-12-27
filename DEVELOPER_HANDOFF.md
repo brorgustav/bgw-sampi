@@ -90,7 +90,8 @@ A local synthetic check compared looped output rendered in one-frame blocks
 against 64, 256 and 512-frame blocks. It used a 257-frame synthetic sample,
 48 kHz, pitches -12, -5, 0 and +7 semitones, crossfades of 0 and 2 ms, and
 both synchronized and unsynchronized loops. It found no differences greater
-than three PCM units over 4096 frames. This does not test the user's actual
+than three PCM units over 4096 frames. `test_engine_blocks` also checks a
+shorter version of this comparison as a regression test. This does not test the user's actual
 bank, audio hardware, long-term behavior or CPU load.
 
 Some generated Tape Cuts and Slow Glass WAVs begin or end with amplitudes
