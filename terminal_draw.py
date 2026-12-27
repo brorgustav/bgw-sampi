@@ -351,7 +351,13 @@ def draw(win, controls, rate, glitches, midi, saving):
     interface.draw_strip(line, controls, footer_y+1, width)
     guide = '← →  Browse setting     ↑ ↓  Adjust'
     if controls.calculator:
-        guide += f'   CALC {page}  {controls.pad_status}'
+        import calculator
+        assigned = {action: key for key, action in controls.keymap.items()
+                    if action in calculator.QUICK_STRIP}
+        if all(action in assigned for action in calculator.QUICK_STRIP):
+            left, right, up, down = (assigned[a] for a in calculator.QUICK_STRIP)
+            guide = f'{left}/{right} browse  {up}/{down} adjust'
+        guide += f'   NUMPAD {page}  {controls.pad_status}'
     if getattr(b, 'strip_hint', ''):
         guide = 'STRIP  ' + b.strip_hint + '   x = return to pads'
     line(footer_y+2, 0, guide, curses.A_BOLD)
