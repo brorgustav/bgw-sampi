@@ -67,3 +67,8 @@ voice steals are counted separately. These event totals are session-wide and
 exclude sequencer-generated events. Z resets the warning measurements; it does
 not reset the session event totals. None of these counters confirms that sound
 reached the physical speakers.
+
+In callback diagnostics, the deadline uses the frames actually delivered by the
+audio driver. **late/wait** counts callbacks that exceeded that deadline while
+the callback thread used less than 40% of the elapsed time as CPU. It indicates
+waiting or descheduling, but it does not identify the cause.

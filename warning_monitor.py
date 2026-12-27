@@ -18,7 +18,8 @@ class StreamStats:
         self.durations = deque(maxlen=1024)
         self.elapsed = 0.
         self.longest = 0.
-        self.over_budget = 0
+        self.longest_frames = 0
+        self.over_budget = self.waiting_over_budget = 0
         self.last_stream = self.last_start = None
         self.last_period = self.max_gap = self.longest_cpu = 0.
         self.late_intervals = 0
@@ -44,8 +45,11 @@ class StreamStats:
         if elapsed > self.longest:
             self.longest = elapsed
             self.longest_cpu = cpu
+            self.longest_frames = frames
         if frames and elapsed * rate > frames:
             self.over_budget += 1
+            if start is not None and cpu < elapsed * .4:
+                self.waiting_over_budget += 1
 
     def timing_line(self, label):
         # Copy under the GIL, then sort only in the reporting thread.
@@ -206,8 +210,9 @@ class WarningMonitor:
             lines.append(self.vitals)
         for label, stat in (('In', a), ('Out', b)):
             if stat.last_start is not None:
-                lines.append(f'{label} max gap {stat.max_gap*1000:.1f} ms | >1.5 blocks {stat.late_intervals}'
-                             f' | CPU at worst {stat.longest_cpu*1000:.2f} ms')
+                lines.append(f'{label} max gap {stat.max_gap*1000:.1f} ms | >1.5 blocks {stat.late_intervals}')
+                lines.append(f'{label} worst {stat.longest_frames} frames | CPU {stat.longest_cpu*1000:.2f} ms'
+                             f' | late/wait {stat.waiting_over_budget}')
         notes = self.advice()
         if notes:
             lines.append('Suggested checks')
@@ -233,8 +238,7 @@ class WarningMonitor:
             notes.append('Output gaps: compare high audio latency or a larger buffer.')
         if incoming.counts[0] and outgoing.counts[2] and all(self.streams):
             notes.append('Compare playback-only to check whether capture contributes.')
-        if any(stat.last_start is not None and stat.longest > self.block/self.rate
-               and stat.longest_cpu < stat.longest * .4 for stat in self.stats):
+        if any(stat.waiting_over_budget for stat in self.stats):
             notes.append('A long callback spent much of its time waiting or descheduled.')
         return notes
 

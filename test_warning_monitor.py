@@ -43,6 +43,21 @@ class MonitorTests(unittest.TestCase):
         self.monitor.reset()
         self.assertEqual(self.monitor.advice(), [])
 
+    def test_advice_uses_actual_callback_size(self):
+        stat = self.monitor.stats[1]
+        # 15 ms exceeds the configured 256-frame deadline, but not the
+        # 1024-frame callback's real deadline of 21.3 ms.
+        stat.timed(.015, 1024, 48000, start=1.0, cpu=.001, stream=self.out)
+        self.assertEqual(stat.over_budget, 0)
+        self.assertNotIn('waiting or descheduled', ' '.join(self.monitor.advice()))
+        # A shorter callback can miss its own deadline despite not being the
+        # longest wall-clock callback.
+        stat.timed(.007, 256, 48000, start=1.03, cpu=.001, stream=self.out)
+        self.assertEqual(stat.over_budget, 1)
+        self.assertEqual(stat.waiting_over_budget, 1)
+        self.assertEqual(stat.longest_frames, 1024)
+        self.assertIn('waiting or descheduled', ' '.join(self.monitor.advice()))
+
     def test_bounded_history_and_window(self):
         stat = self.monitor.stats[0]
         for i in range(1000):
@@ -91,7 +106,9 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(stat.late_intervals, 1)
         self.assertAlmostEqual(stat.max_gap, .040)
         self.assertEqual(stat.longest_cpu, .002)
-        self.assertIn('In max gap 40.0 ms', '\n'.join(self.monitor.report()))
+        report = '\n'.join(self.monitor.report())
+        self.assertIn('In max gap 40.0 ms', report)
+        self.assertIn('In worst 240 frames | CPU 2.00 ms | late/wait 1', report)
         self.monitor.reset()
         self.assertEqual(self.monitor.stats[0].late_intervals, 0)
 

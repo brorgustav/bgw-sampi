@@ -93,6 +93,27 @@ class ReverbPlayback(unittest.TestCase):
         self.assertIn('Pad level zero 1', report)
         self.assertIn('Key Mode voice steals 1', report)
 
+    def test_midi_loop_and_pad_counters_track_the_events(self):
+        from types import SimpleNamespace
+        b = Bank(256, 64, 48000)
+        b.audio[0, :128] = 1000
+        b.positions[0] = b.lengths[0] = 128
+        def note(number, velocity=127):
+            b.midi(SimpleNamespace(type='note_on', channel=0, note=number,
+                                   velocity=velocity), 'USB')
+        note(b.mapping['loop'])
+        self.assertTrue(b.looping[0])
+        note(b.mapping['loop'])
+        self.assertFalse(b.looping[0])
+        self.assertEqual(b.loop_stop_events, 1)
+        b.mute.add(0)
+        note(b.mapping['play'])
+        self.assertEqual(b.inaudible_triggers, 1)
+        note(b.mapping['play'], 0)
+        self.assertEqual(b.trigger_count, 3)
+        note(b.mapping['loop'] + 1)
+        self.assertEqual(b.rejected, 1)
+
     def test_timing_and_failure(self):
         monitor = WarningMonitor(48000, 512)
         stats = monitor.stats[1]

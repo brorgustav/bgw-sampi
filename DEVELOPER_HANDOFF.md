@@ -17,9 +17,9 @@ fast-forwarded to the local `development` branch. The user publishes the
 branch with `sampi-commit`. Do not push or modify the Raspberry Pi without
 checking the current request and preserving the user's running session.
 
-At the time of writing, local `development` points to `e6558b0` and is 19
-commits ahead of `origin/development`. This document itself may be committed
-later, so inspect `git status -sb` and `git log` for the current state.
+For a feature-by-feature history with relevant commits, see
+[DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
+inspect `git status -sb` and `git log` for the current state.
 
 ## Recent implementation
 
@@ -53,12 +53,16 @@ later, so inspect `git status -sb` and `git log` for the current state.
   an existing file. Bank loading checks for recording, changed versions and
   pending take processing before replacing in-memory state.
 - `warning_monitor.py` displays and exports PortAudio warnings, callback timing,
-  callback start gaps, CPU time and contextual checks. Its terminal view can
+  callback start gaps, CPU time and contextual checks. Callback deadline advice
+  uses the actual number of frames, including when a shorter callback overruns
+  while a longer callback remains within its budget. The late/wait count uses
+  per-callback wall time and thread CPU time; it does not identify the cause.
+  Its terminal view can
   scroll. `--audio-latency high` requests additional PortAudio buffering for
   one launch. The low-latency default remains unchanged. Direct pad event
   diagnostics distinguish rejected events, mute/solo suppression, zero-level
-  pads, loop-stop presses and Key Mode voice stealing. These are session counters and do not
-  include sequencer-generated events or prove that audio reached the speaker.
+  pads, loop-stop presses and Key Mode voice stealing. These session counters
+  exclude sequencer-generated events and do not prove audio reached the speaker.
 - `audio_settings.detect_rate` can probe active physical devices at startup.
   A manual `--rate` overrides automatic selection. `storage.py` rescales
   compatible bank audio and trim/loop points in memory when the engine rate
