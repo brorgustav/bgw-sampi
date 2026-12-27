@@ -194,6 +194,15 @@ and Bluetooth gaps on the Pi before choosing a nonzero default.
 
 The [interface guide](UI_GUIDE.md#banks-and-samples) covers the shortcuts.
 
+- Interactive edits call `Bank.trim(..., preview=True)`. Only a changed
+  boundary starts `bank_render.CutPreview`. The low-level trim operation
+  stays silent by default. Pinned loop changes in the standalone wave
+  editor also use `Bank.cue_cut`. The cue references the existing audio
+  row, lasts up to 250 ms at pad pitch and replaces an ordinary play-through.
+  `Renderer.pad_output` routes just that pad’s loop, key and sequencer voices
+  through a reusable mix buffer so they stay in phase without doubling.
+  Keep new sample replacement paths on `Bank.forget_voices` to cancel a cue
+  before reusing its row. See `test_cut_preview.py` and `test_live_trim.py`.
 - `clip_editor.JoinPreview` snapshots a finished clip under the bank lock,
   renders a half-second mono loop join on the control thread, then checks
   the clip and version before starting the preview. It uses the pad pitch,

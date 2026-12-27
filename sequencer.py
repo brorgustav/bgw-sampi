@@ -295,7 +295,8 @@ class Sequencer:
                 if bank.audible(i):
                     wave = bank.interpolator.render(bank.audio[i, :end], bank.frames[:n], pos, speed, False)
                     env.apply(wave, bank.frames[:len(wave)], pad, bank.sample_rate, (end-pos)/speed)
-                    pan(total[offset:offset+len(wave)], wave, pad, bank.levels[i]*velocity/127, stereo)
+                    dest = bank.pad_output(i, total)
+                    pan(dest[offset:offset+len(wave)], wave, pad, bank.levels[i]*velocity/127, stereo)
                 pos += speed*n
                 if pos >= end:
                     del self.voices[i]

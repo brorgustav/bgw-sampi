@@ -112,6 +112,8 @@ def snapshot(bank, now, *, leds=False):
         lengths, pos = bank.lengths[:], bank.positions[:]
         loops, starts = bank.looping[:], bank.starts[:]
         voices = {v[0] for v in bank.voices.values()}
+        if bank.cut_preview is not None:
+            voices.add(bank.cut_preview.slot)
         peak, clock, cycle = bank.peak, bank.clock, bank.cycle
         rate, tempo, capacity = bank.sample_rate, bank.tempo, bank.audio.shape[1]
     pixels = [BLACK]*64

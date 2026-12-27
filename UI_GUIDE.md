@@ -173,6 +173,11 @@ file to preview it, load it or change its star.
 
 ### Check the loop and prepare a live mix
 
+- On the strip or in **Z**, move **Start** to hear the first 250 ms
+  you kept. Move **End** to hear the last 250 ms. A shorter cut plays
+  once. Every adjustment replaces the previous preview, even while idle.
+  The same gestures work on the panel and with MIDI.
+
 - A label such as **Sync · 941 ms rest** is the pause before the next
   grid repeat. Choose **E → Playback → Free loop** to repeat this pad
   continuously at the selected pitch. Save the choice with **K**.

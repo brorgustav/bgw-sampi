@@ -744,7 +744,7 @@ class Controls:
                     state = 'ARM' if b.armed else 'REC'
                 elif b.looping[i]:
                     state = 'WAIT' if b.starts[i] is not None and b.starts[i] > b.clock else 'LOOP'
-                elif b.positions[i] < size or any(v[0] == i for v in b.voices.values()):
+                elif b.display_position(i) < size or any(v[0] == i for v in b.voices.values()):
                     state = 'PLAY'
                 pads.append((state, size))
             return pads, self.selected, b.sync, b.clock, b.cycle, b.pedal, b.peak, b.version

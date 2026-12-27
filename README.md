@@ -297,7 +297,15 @@ prompt use `sampi --line` with r, s, p and q followed by Enter.
 ### Trim a clip while listening
 
 Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
-Press **P** to replay from the start marker or **L** to loop. **J** previews
+Each time you move **Start** or **End**, Sampi plays up to **250 ms** of the
+audio you’re keeping. Start plays forward from the cut. End plays up to it.
+This works even after playback finishes. A new adjustment replaces the
+previous preview. Repeating the same value stays quiet.
+
+The control strip, waveform, MIDI knobs and standalone wave editor all work
+this way. The preview follows the pad’s pitch, level, pan and mute settings.
+A running loop or sequence keeps time underneath and returns after the
+preview. Press **P** to replay from the start marker or **L** to loop. **J** previews
 the **seam only**. This half-second mono preview plays across the loop join
 at the pad’s pitch and level with its crossfade. It skips any Sync rest. It uses the pinned loop if set, otherwise the trim.
 It leaves playing voices and the loop switch alone. **S** stops an active
@@ -2267,7 +2275,7 @@ crossings. **U** undoes up to 32 marker edits per clip in memory. **T**
 locks the editor and MIDI trim CCs to a pad. **E** opens its settings.
 Use **[** and **]** to hear the first or last quarter-second, **I** for
 the whole recorded clip before manual trims and **P** for edited playback.
-Edge and whole-clip auditions stop that pad's loop. **B** pins the current
+These manual **[**, **]** and **I** auditions stop that pad's loop. **B** pins the current
 markers as independent pad loop points. Adjust the regular markers for
 one-shot playback or press **B** again to unpin. Save with K on the grid.
 

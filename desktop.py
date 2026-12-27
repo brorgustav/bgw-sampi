@@ -222,6 +222,8 @@ def run(bank, rate, active, glitches, project=None):
                         queued[i] = frame < start
                         if not queued[i]:
                             positions[i] = min(lengths[i], int(((frame-start) % bank.period(bank.duration(i, lengths[i]))) * bank.pads[i].speed))
+                if bank.cut_preview is not None:
+                    positions[bank.cut_preview.slot] = int(bank.cut_preview.position)
             n = lengths[selected]
             color = RED if target is not None else accent
             pg.draw.rect(screen, '#1c242c', (28,70,646,130), border_radius=10)

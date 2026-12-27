@@ -92,7 +92,7 @@ def trim_step(length, *, zoom=1, speed=1, fine=False):
 def move_trim(bank, slot, key, direction, *, fine=False):
     edge = int(key == 'trim_end')
     step = trim_step(bank.lengths[slot], fine=fine)
-    return bank.trim(slot, key, bank.bounds(slot)[edge] + direction * step)
+    return bank.trim(slot, key, bank.bounds(slot)[edge] + direction * step, preview=True)
 
 
 def read(bank, key):
@@ -156,7 +156,7 @@ def apply(bank, key, value):
             frame = bank.bounds(i)[edge] + (value if value < 64 else value-128)
         else:
             frame = round(value * (bank.lengths[i]-1) / 127) + edge
-        error = bank.trim(i, ('trim_start', 'trim_end')[edge], frame)
+        error = bank.trim(i, ('trim_start', 'trim_end')[edge], frame, preview=True)
         if not error:
             bank.trim_edge = edge
             bank.trim_flash = (i, time.monotonic()+3, key in FINE)

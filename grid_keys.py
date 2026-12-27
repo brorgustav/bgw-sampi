@@ -551,7 +551,7 @@ def set_strip_value(c, raw, key=None):
         if key in live.TRIM:
             # Follow the strip pad even when the separate trim editor is locked.
             frame = round(raw * (b.lengths[i]-1) / 127) + int(key == 'trim_end')
-            error = b.trim(i, key, frame)
+            error = b.trim(i, key, frame, preview=True)
         else:
             spec = live.CONTROLS[key]
             value = raw >= CC_PRESS_MIN if spec.high == 1 else spec.decode(raw)

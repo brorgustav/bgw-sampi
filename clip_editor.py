@@ -114,7 +114,7 @@ class Editor:
             finally:
                 c.private_slot = prior
         elif key in ('0', chr(8), chr(127)):
-            b.trim(i)
+            b.trim(i, preview=True)
         elif key in (curses.KEY_UP, curses.KEY_DOWN):
             c.trim_edge = int(key == curses.KEY_DOWN)
         elif key in (curses.KEY_LEFT, curses.KEY_RIGHT, ',', '.'):
@@ -132,7 +132,7 @@ class Editor:
             if self.snap and coarse and low < frame < high:
                 frame = snap(b.audio[i, :n], frame, max(low, old+1) if delta > 0 else low,
                              min(high, old-1) if delta < 0 else high)
-            b.trim(i, ('trim_start','trim_end')[edge], frame)
+            b.trim(i, ('trim_start','trim_end')[edge], frame, preview=True)
 
     def draw(self, line, c):
         b, width = c.bank, WIDTH
@@ -144,7 +144,8 @@ class Editor:
                     '[ start preview   ] end preview   I full clip   P play',
                     'J seam only at pitch, with crossfade. Skips Sync rests.',
                     'S/E trim   [ ] pinned loop   | playhead',
-                    'Edge and full previews stop the slot loop.',
+                    'Move a marker to hear up to 250 ms inside the cut.',
+                    'Manual [ ] and I previews stop the slot loop.',
                     'L loop    B pin/unpin loop to current markers',
                     'U undo trim    Backspace reset    T lock this clip',
                     f"Fine CC {b.mapping['fine_start']}/{b.mapping['fine_end']} start/end   1 forward   127 back",
@@ -156,7 +157,7 @@ class Editor:
             n = b.lengths[i] if b.target != i else 0
             start, end = b.bounds(i)
             pad = b.pads[i]
-            pos = int(b.positions[i])
+            pos = int(b.display_position(i))
             if n and b.starts[i] is not None and b.clock >= b.starts[i] and pos == n:
                 a, z = b.loop_bounds(i)
                 phase = int(((b.clock-b.starts[i]) % b.period(b.duration(i, z-a))) * pad.speed * b.variation[i])

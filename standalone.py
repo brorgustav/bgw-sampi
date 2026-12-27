@@ -523,6 +523,8 @@ class Panel(lcd_menu.Menu):
             if b.recording or not b.lengths[i] or b.audio.clips[i] is not self.editor_source:
                 self.editor = None
                 return
+            if b.pending_take[i] is not None:
+                raise ValueError('Wait for sample processing')
             if key == 'B':
                 self.wave_index = (self.wave_index+1)%len(self.editor_items)
                 return
@@ -571,6 +573,8 @@ class Panel(lcd_menu.Menu):
                 if self.trim_snap and not self.fine and low < x < high:
                     from clip_editor import snap
                     x = snap(b.audio.clips[i][:n], x, old+1 if d>0 else low, old-1 if d<0 else high)
+                if x == old:
+                    return
                 if loop:
                     b._anchor_repeat(i)
                     b.pads[i] = replace(b.pads[i],loop_start=a if edge else x,loop_end=x if edge else z)
@@ -579,9 +583,10 @@ class Panel(lcd_menu.Menu):
                     # cursor off the end would mix a second copy into the loop.
                     if b.looping[i] and b.starts[i] is None and not a <= b.positions[i] < z:
                         b.positions[i] = a
+                    b.cue_cut(i, a, z, edge)
                     b.version += 1
                 else:
-                    b.trim(i,('trim_start','trim_end')[edge],x)
+                    b.trim(i,('trim_start','trim_end')[edge],x, preview=True)
 
     def adjust(self,k,d):
         if k == 'startup_checks':

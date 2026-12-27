@@ -70,9 +70,9 @@ def progress(bank, slot):
         size = end-start
         if not size:
             return 0
-        pos = bank.positions[slot]
+        pos = bank.display_position(slot)
         if pos < bank.lengths[slot]:
-            return (pos-start)/size
+            return min(1, max(0, (pos-start)/size))
         if bank.starts[slot] is not None:
             elapsed = bank.clock - bank.starts[slot]
             size = bank.duration(slot, size)

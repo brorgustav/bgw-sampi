@@ -4,6 +4,12 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Moving [clip edges](README.md#trim-a-clip-while-listening) previews up to
+  250 ms inside the cut, including after playback ends. Live loops stay in time.
+- The [control strip](README.md#guided-numpad-navigation) uses the same
+  four directions on the numpad and TUI. Press **G** in **Numpad →
+  Performance keys** to learn them. Former strip mode keys open the main menu.
+
 - [Auto-save recordings](README.md#auto-save-recordings) optionally writes
   each finished take to the sample library in the background. Enable it under
   **Storage → Sample library**. It defaults to off and works independently

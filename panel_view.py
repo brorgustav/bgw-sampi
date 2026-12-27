@@ -45,6 +45,8 @@ def peaks(panel, source, first, end, live):
 def playhead(b,i):
     if not b.lengths[i] or i == b.target:
         return -1
+    if b.cut_preview is not None and b.cut_preview.slot == i:
+        return b.cut_preview.position
     if i in b.seq.voices:
         return b.seq.voices[i][0]
     if b.positions[i] < b.lengths[i]:

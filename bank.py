@@ -15,7 +15,7 @@ from sequencer import Sequencer
 
 from bank_midi import KEYS, MidiRouting
 from bank_capture import Capture
-from bank_render import Renderer
+from bank_render import CutPreview, Renderer
 
 
 class Bank(MidiRouting, Capture, Renderer):
@@ -52,6 +52,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.gate_ms = 1000
         self.take_id = 0
         self.mix = np.zeros((block, 2), dtype=np.float32)
+        self.cut_preview = None
+        self.cut_mix = np.empty_like(self.mix)
         self.looping = [False]*16
         self.sync = False
         self.muted_choke = False
@@ -201,6 +203,7 @@ class Bank(MidiRouting, Capture, Renderer):
     def start_preview(self, audio):
         """Hand off prepared mono audio without disturbing any pad playheads."""
         with self.lock:
+            self.cut_preview = None
             self.library_position = 0
             self.library_preview = audio
 
@@ -229,20 +232,45 @@ class Bank(MidiRouting, Capture, Renderer):
             self.auditions[i] = (start, end)
             self.positions[i] = start
 
+    def display_position(self, i):
+        """Show the audition cursor without moving a loop's transport."""
+        cut = self.cut_preview
+        return cut.position if cut is not None and cut.slot == i else self.positions[i]
+
+    def _cancel_cut(self, i):
+        if self.cut_preview is not None and self.cut_preview.slot == i:
+            self.cut_preview = None
+
+    def cue_cut(self, i, start, end, at_end):
+        """Audition one retained edge under the bank lock, without firing a pad."""
+        if start >= end or self.target == i or self.pending_take[i] is not None:
+            return
+        previous = None
+        if self.cut_preview is not None and self.cut_preview.slot == i:
+            previous = self.cut_preview.last
+        if not self.looping[i] and self.positions[i] != self.lengths[i]:
+            # Replace an ordinary play-through. A loop or a held pitched note
+            # keeps its own clock and becomes audible again after the cue.
+            previous = self.envelopes[i].last
+            self.positions[i] = self.lengths[i]
+            self.auditions[i] = self.gates[i] = None
+        self.library_preview = None
+        self.cut_preview = CutPreview(self, i, start, end, at_end, previous)
+
     def undo_trim(self, i):
         with self.lock:
             if self.trim_history[i] and self.target != i:
                 a, b = self.trim_history[i].pop()
-                self.trim(i, 'restore', (a, b))
+                self.trim(i, 'restore', (a, b), preview=True)
 
-    def trim(self, i, edge=None, frame=0):
+    def trim(self, i, edge=None, frame=0, *, preview=False):
         """Move one marker or reset both. Keep active playheads in source coordinates."""
         with self.lock:
             n = self.lengths[i]
-            if not n or self.target == i:
+            if not n or self.target == i or (preview and self.pending_take[i] is not None):
                 return 'Choose a finished sample'
-            old, end = self.bounds(i)
-            start = old
+            old, old_end = self.bounds(i)
+            start, end = old, old_end
             if edge == 'trim_start':
                 start = max(0, min(frame, end-1))
             elif edge == 'trim_end':
@@ -253,10 +281,10 @@ class Bank(MidiRouting, Capture, Renderer):
                 start, end = 0, n
             else:
                 raise ValueError(edge)
-            if (start, end) == self.bounds(i):
+            if (start, end) == (old, old_end):
                 return ''
             if edge != 'restore':
-                self.trim_history[i].append(self.bounds(i))
+                self.trim_history[i].append((old, old_end))
             self.auditions[i] = None
             self._anchor_repeat(i)
             self.pads[i] = replace(self.pads[i], trim_start=start, trim_end=end if end < n else 0)
@@ -270,6 +298,11 @@ class Bank(MidiRouting, Capture, Renderer):
                     absolute = old + pos
                     offset = absolute-start if start <= absolute < end else 0.
                     self.voices[key] = (slot, offset, step, env)
+            if preview:
+                at_end = end != old_end and (start == old or self.trim_edge == 1)
+                self.cue_cut(i, start, end, at_end)
+            else:
+                self._cancel_cut(i)
             if not self.readonly:
                 self.version += 1
             return ''
@@ -300,6 +333,7 @@ class Bank(MidiRouting, Capture, Renderer):
         """Start a voice in semitones relative to the locked sample, under lock."""
         self.last_source = str(key[0])
         i = self.chromatic
+        self._cancel_cut(i)
         if self.slice_count and self.lengths[i] and self.target != i:
             start, end = self.bounds(i)
             valid = 0 <= offset < self.slice_count
@@ -414,6 +448,7 @@ class Bank(MidiRouting, Capture, Renderer):
             return True
 
     def forget_voices(self, i):
+        self._cancel_cut(i)
         self.seq.voices.pop(i, None)
         self.auditions[i] = None
         self.gates[i] = None
@@ -575,6 +610,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if self.pads[pad].locked:
                 self.live_notice = 'Pad locked. Unlock in Pads.'
                 return
+            self._cancel_cut(pad)
             self.select_slot(pad)
             self.target = pad
             self.owner = owner
@@ -766,6 +802,7 @@ class Bank(MidiRouting, Capture, Renderer):
     def play(self, pad=0, velocity=127, key=None):
         with self.lock:
             if pad != self.target:
+                self._cancel_cut(pad)
                 self.choke(pad)
                 if self.lengths[pad]:
                     self.select_slot(pad)
@@ -862,6 +899,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if i == self.chromatic or i == self.target or not self.lengths[i]:
                 return False
             self.select_slot(i)
+            self._cancel_cut(i)
             if self.looping[i]:
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
@@ -883,7 +921,7 @@ class Bank(MidiRouting, Capture, Renderer):
         with self.lock:
             if self.recording:
                 self.release(self.owner)
-            self.library_preview = None
+            self.library_preview = self.cut_preview = None
             self.auditions[:] = [None]*16
             self.looping[:] = [False]*16
             self.starts[:] = [None]*16

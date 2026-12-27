@@ -160,11 +160,15 @@ class LiveTrim(unittest.TestCase):
             self.ui.press(key)
         self.assertEqual(self.render(7), [3, 4, 5, 6, 7, 3, 4])
         self.ui.press(',')
+        # This whole loop fits in an edge preview. Hear it once from the
+        # new cut, then rejoin the still-running loop at its original phase.
+        self.assertEqual(self.render(4), [3, 4, 5, 6])
         self.assertEqual(self.render(4), [5, 6, 3, 4])
         self.ui.press('p')
         self.assertEqual(self.render(1), [3])
         self.ui.press('0')
-        self.assertEqual(self.render(2), [4, 5])
+        self.assertEqual(self.render(2), [1, 2])
+        self.assertTrue(self.b.looping[0])
         self.ui.press('s')
         self.assertEqual(self.render(2), [0, 0])
         draw_trim(lambda *args: None, self.ui)

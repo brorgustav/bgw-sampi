@@ -1,0 +1,226 @@
+"""Sample-accurate edge previews using the real mixer, without audio hardware."""
+import curses
+from dataclasses import replace
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+
+from bank import Bank
+import grid_keys
+import lcd_menu
+from panel_view import playhead
+import samples
+from sequencer import Hit
+from terminal_ui import Controls
+
+
+class CutPreviewTests(unittest.TestCase):
+    def setUp(self):
+        # 40 Hz gives 10 frames per quarter second, across 7-frame callbacks.
+        b = self.b = Bank(128, 7)
+        b.sample_rate = 40
+        self.original = np.arange(1, 81, dtype=np.int16)
+        samples.put(b, 0, self.original, samples.Pad(), 100)
+        self.ui = Controls(b, None)
+
+    def render(self, frames, channels=1):
+        output = np.empty((frames, channels), np.int16)
+        self.b.render(output, channels)
+        return output[:, 0].tolist() if channels == 1 else output
+
+    def strip(self, item, arrow):
+        self.b.strip_index = grid_keys.control_items(self.b).index(item)
+        self.ui.press(arrow)
+
+    def cc(self, key, value):
+        self.b.midi(SimpleNamespace(type='control_change', control=self.b.mapping[key], value=value))
+
+    def test_strip_after_playback_ends_and_after_every_cue(self):
+        self.b.preview(0)
+        self.assertEqual(self.render(81), self.original.tolist()+[0])
+        self.strip('trim_start', curses.KEY_UP)
+        self.assertEqual(self.render(12), list(range(2, 12))+[0, 0])
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertEqual(self.render(12), list(range(70, 80))+[0, 0])
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertEqual(self.render(11), list(range(69, 79))+[0])
+        self.assertIsNone(self.b.cut_preview)
+        self.assertEqual(self.b.trigger_count, 0)
+        self.assertEqual(self.b.bounds(0), (1, 78))
+        np.testing.assert_array_equal(self.b.audio[0, :80], self.original)
+
+    def test_wave_edits_interrupt_playback_and_replace_each_other(self):
+        self.ui.press('z')
+        self.ui.press('p')
+        self.assertEqual(self.render(34), list(range(1, 35)))
+        self.ui.press('.')
+        self.assertEqual(self.render(3), [2, 3, 4])
+        self.assertEqual(playhead(self.b, 0), 4)
+        self.ui.press(curses.KEY_DOWN)
+        self.ui.press(',')
+        self.assertEqual(self.render(13), list(range(70, 80))+[0]*3)
+        self.ui.press('u')
+        self.assertEqual(self.render(10), list(range(71, 81)))
+        self.ui.press(chr(127))
+        self.assertEqual(self.render(11), list(range(1, 11))+[0])
+        self.assertEqual(playhead(self.b, 0), -1)
+
+    def test_clamped_values_do_not_retrigger_or_extend_a_cue(self):
+        self.cc('trim_start', 0)
+        self.assertEqual(self.render(3), [0]*3)
+        self.cc('trim_end', 64)
+        end = self.b.bounds(0)[1]
+        self.assertEqual(self.render(4), list(range(end-9, end-5)))
+        self.cc('trim_end', 64)
+        self.assertEqual(self.render(7), list(range(end-5, end+1))+[0])
+        self.cc('trim_start', 127)
+        self.assertEqual(self.render(3), [end, 0, 0])
+        self.cc('fine_start', 1)
+        self.assertEqual(self.render(3), [0]*3)
+        self.cc('fine_start', 127)
+        self.assertEqual(self.render(3), [end-1, end, 0])
+
+    def test_knob_and_lcd_follow_pitch_and_play_only_the_kept_side(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], pitch=12, pan=-100)
+        grid_keys.set_strip_value(self.ui, 63, 'trim_start')
+        start = b.bounds(0)[0]
+        wave = self.render(12, 2)
+        self.assertEqual(wave[:, 0].tolist(), list(range(start+1, start+21, 2))+[0, 0])
+        self.assertFalse(wave[:, 1].any())
+        b.pads[0] = replace(b.pads[0], pitch=-12, pan=0)
+        lcd_menu.Menu(b, None, None).adjust('trim_end', -1)
+        self.assertEqual(self.render(11), [75,75,76,76,77,77,78,78,79,79,0])
+
+    def test_explicit_play_stop_and_replacement_take_priority(self):
+        b = self.b
+        self.strip('trim_end', curses.KEY_DOWN)
+        b.trigger(0)
+        self.assertEqual(self.render(12), list(range(1, 13)))
+        self.strip('trim_start', curses.KEY_UP)
+        self.ui.press('s')
+        self.assertEqual(self.render(4), [0]*4)
+        self.strip('trim_end', curses.KEY_DOWN)
+        samples.put(b, 0, self.original, samples.Pad(), 100)
+        self.assertIsNone(b.cut_preview)
+        self.strip('trim_start', curses.KEY_UP)
+        b.stop()
+        self.assertEqual(self.render(3), [0]*3)
+        self.strip('trim_start', curses.KEY_UP)
+        b.record(0)
+        self.assertIsNone(b.cut_preview)
+        self.assertTrue(b.trim(0, 'trim_start', 1, preview=True))
+        self.assertIsNone(b.cut_preview)
+
+    def test_loop_phase_and_unrelated_pad_survive_preview(self):
+        for sync in (False, True):
+            with self.subTest(sync=sync):
+                b = self.b
+                b.stop()
+                b.trim(0)
+                b.set_sync(sync)
+                samples.put(b, 1, np.full(80, 100, 'i2'), samples.Pad(), 100)
+                b.play(1)
+                b.toggle_loop(0)
+                self.assertEqual(self.render(3), [101,102,103])
+                self.strip('trim_end', curses.KEY_DOWN)
+                self.assertEqual(self.render(14), list(range(170,180)) + [114,115,116,117])
+                self.assertTrue(b.looping[0])
+                self.assertEqual(b.positions[1], 17)
+                self.assertIsNone(b.cut_preview)
+
+    def test_sequence_and_pitched_notes_do_not_double_or_get_recorded(self):
+        b = self.b
+        b.seq.bars[0][0][0] = Hit()
+        b.seq.record(True)
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertEqual(self.render(13), list(range(70,80)) + [11,12,13])
+        self.assertEqual(sum(len(step) for step in b.seq.bars[0]), 1)
+        b.stop()
+        b.key_mode(True)
+        b.trigger(0, key=('keys', 1))
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertEqual(self.render(13), list(range(69,79)) + [11,12,13])
+        self.assertIn(('keys', 1), b.voices)
+
+    def test_keypad_feedback_and_normal_pad_hit(self):
+        import interface
+        import rgb_matrix
+        b, c = self.b, self.ui
+        c.calculator = True
+        c.keymap['+'] = 'Navigate Up'
+        b.strip_index = grid_keys.control_items(b).index('trim_start')
+        c.press('+')
+        self.assertEqual(self.render(3), [2,3,4])
+        self.assertEqual(c.snapshot()[0][0][0], 'PLAY')
+        self.assertEqual(dict(rgb_matrix.snapshot(b, 0).pads)[0], '>')
+        self.assertAlmostEqual(interface.progress(b, 0), 3/79)
+        c.press('1')
+        self.assertIsNone(b.cut_preview)
+        self.assertEqual(self.render(12), list(range(2, 14)))
+
+    def test_panel_waveform_and_pinned_loop_edges(self):
+        from test_standalone import fixture
+        panel = fixture()
+        self.addCleanup(panel.close)
+        panel.action('Wave editor')
+        b = panel.b
+        for item, button in (('Start','X'), ('End','Y'), ('Loop start','X'), ('Loop end','Y')):
+            with self.subTest(item=item):
+                panel.wave_index = panel.editor_items.index(item)
+                panel.wave_press(button)
+                a, z = b.loop_bounds(0) if item.startswith('Loop') else b.bounds(0)
+                offset = z - 3000 if item.lower().endswith('end') else a
+                wave = np.empty(3100, 'i2')
+                b.render(wave, 1)
+                np.testing.assert_array_equal(wave[12:2988], b.audio[0, offset+12:offset+2988])
+                self.assertFalse(wave[3000:].any())
+
+    def test_fades_and_rapid_changes_are_block_independent(self):
+        # The second adjustment arrives during the first fade and changes
+        # polarity. Both the attack and the tail span several tiny blocks.
+        outputs = []
+        for block in (17, 256, 512, 1024):
+            b = Bank(48000, block, 48000)
+            source = np.full(48000, 12000, 'i2')
+            source[18000:] = -12000
+            samples.put(b, 0, source, samples.Pad(), 100)
+            b.trim(0, 'trim_start', 10, preview=True)
+            out = np.empty((12100, 2), 'i2')
+            b.render(out[:23], 2)
+            b.trim(0, 'trim_end', 44000, preview=True)
+            self.assertTrue(np.shares_memory(b.cut_preview.source, b.audio[0]))
+            b.render(out[23:], 2)
+            self.assertIsNone(b.cut_preview)
+            np.testing.assert_array_equal(out[:, 0], out[:, 1])
+            self.assertEqual(out[22, 0], out[23, 0])
+            self.assertTrue(np.all(out[100:11960] == -12000))
+            self.assertFalse(out[12023:].any())
+            self.assertLess(np.abs(np.diff(out[:, 0])).max(), 512)
+            outputs.append(out)
+        for out in outputs[1:]:
+            np.testing.assert_array_equal(out, outputs[0])
+
+    def test_boundary_in_sync_rest_does_not_move_the_clock(self):
+        b = self.b
+        b.tempo = 30
+        b.set_sync(True)
+        b.trim(0, 'trim_end', 25)
+        b.toggle_loop(0)
+        self.assertEqual(self.render(30)[-1], 0)
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertEqual(self.render(12), list(range(15, 25))+[0, 0])
+        self.assertEqual((b.clock, b.cycle, b.starts[0]), (42, 80, 0))
+        self.assertEqual(self.render(39), [0]*38+[1])
+
+    def test_short_latched_and_muted_pads(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], mode='loop', trim_end=5)
+        self.strip('trim_start', curses.KEY_UP)
+        self.assertEqual(self.render(6), [2,3,4,5,0,0])
+        self.assertFalse(b.looping[0])
+        b.mute.add(0)
+        self.strip('trim_start', curses.KEY_UP)
+        self.assertEqual(self.render(12), [0]*12)
+        self.assertIsNone(b.cut_preview)

@@ -1,7 +1,62 @@
 """Audio output callback and synchronized loop mixer for Bank."""
+from math import ceil
 import time
 import numpy as np
 from effects import pan
+
+
+class CutPreview:
+    """One replaceable, pitch-aware quarter second on the kept side of a cut."""
+
+    def __init__(self, bank, slot, start, end, at_end, previous):
+        self.slot = slot
+        self.speed = bank.pads[slot].speed
+        budget = max(1, bank.sample_rate // 4)
+        width = min(end - start, max(1, int(budget * self.speed)))
+        self.start = end - width if at_end else start
+        # A view of the existing row. Never copy or resample a clip on edit.
+        self.source = bank.audio[slot, self.start:self.start + width]
+        self.length = min(budget, ceil(width / self.speed))
+        self.age = 0
+        self.previous = self.last = previous
+
+    @property
+    def position(self):
+        return self.start + self.age * self.speed
+
+    def mix(self, bank, total, stereo):
+        i = self.slot
+        n = min(len(total), self.length - self.age)
+        if bank.audible(i):
+            wave = bank.interpolator.render(self.source, bank.frames[:n],
+                                             self.age * self.speed, self.speed, False)
+            # Only this pad was routed to cut_mix. Crossfade its running
+            # voices back in at the exact end, even in the middle of a block.
+            bed = bank.cut_mix[:len(total)]
+            fade = bank.fade
+            width = len(fade) if 1 < len(fade) <= self.length // 4 else 0
+            head = min(n, max(0, width - self.age))
+            tail = min(n, max(0, self.age + n + width - self.length))
+            if head:
+                ramp = fade[self.age:self.age+head]
+                if self.previous is None:
+                    bed[:head] *= fade[::-1][self.age:self.age+head, None]
+                    wave[:head] *= ramp
+                else:
+                    bed[:head].fill(0)
+                    wave[:head] -= self.previous
+                    wave[:head] *= ramp
+                    wave[:head] += self.previous
+            bed[head:n-tail].fill(0)
+            if tail:
+                offset = self.age + n - tail + width - self.length
+                bed[n-tail:n] *= fade[offset:offset+tail, None]
+                wave[n-tail:n] *= fade[::-1][offset:offset+tail]
+            self.last = float(wave[-1])
+            total += bed
+            pan(total[:n], wave, bank.pads[i], bank.levels[i], stereo)
+        self.age += n
+        return self.age >= self.length
 
 
 class Renderer:
@@ -44,6 +99,13 @@ class Renderer:
             np.multiply(samples, gain, out=samples, casting='unsafe')
         dest += samples
 
+    def pad_output(self, slot, total):
+        # Keep the edited pad separate so its preview can replace its sound
+        # while the underlying loop, keys and sequence advance as usual.
+        if self.cut_preview is not None and self.cut_preview.slot == slot:
+            return self.cut_mix[:len(total)]
+        return total
+
     def render(self, block, channels, silence=None):
         out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
         if not len(out):
@@ -59,12 +121,15 @@ class Renderer:
         with self.lock:
             self.max_wait = max(self.max_wait, time.monotonic()-waiting)
             active = rendered = rests = 0
-            if (not self.voices and not self.seq.running and self.library_preview is None
+            cut = self.cut_preview
+            if (cut is None and not self.voices and not self.seq.running and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
                     and not self.cycle and self.owner != 'resample' and not self.bus.has_tail):
                 self.active_voices = self.rendered_pads = self.grid_rests = 0
                 out.fill(0)
                 return
+            if cut is not None:
+                self.cut_mix[:len(total)].fill(0)
             for i, pos in enumerate(self.positions):
                 size = self.lengths[i]
                 if pos == size and not self.looping[i]:
@@ -105,8 +170,9 @@ class Renderer:
                     env.age += len(out)
                     env.last = float(chunk[-1])
                     if self.audible(i):
-                        total[:, 0] += chunk
-                        total[:, 1] += chunk
+                        dest = self.pad_output(i, total)
+                        dest[:, 0] += chunk
+                        dest[:, 1] += chunk
                     continue
                 mix = self.voice_mix[:len(out)]
                 mix.fill(0)
@@ -143,7 +209,7 @@ class Renderer:
                     self.auditions[i] = None
                     self.gates[i] = None
                 if self.audible(i):
-                    pan(total, mix, pad, self.levels[i], channels == 2)
+                    pan(self.pad_output(i, total), mix, pad, self.levels[i], channels == 2)
             for key, (i, pos, step, env) in list(self.voices.items()):
                 rendered |= 1 << i
                 rests &= ~(1 << i)
@@ -163,7 +229,7 @@ class Renderer:
                     wave = self.interpolator.render(source, self.frames[:len(out)], pos, rate, False)
                     remaining = (size-pos)/rate
                     done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
-                    pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
+                    pan(self.pad_output(i, total)[:len(wave)], wave, pad, self.levels[i], channels == 2)
                 pos += rate*len(out)
                 if done or pos >= size:
                     del self.voices[key]
@@ -183,6 +249,12 @@ class Renderer:
                     click = self.click_mix[:len(out)]
                     click.fill(0)
                 self.seq.render(self, total, channels == 2, click)
+            if cut is not None and cut is self.cut_preview:
+                active += 1
+                self.rendered_pads |= 1 << cut.slot
+                self.grid_rests &= ~(1 << cut.slot)
+                if cut.mix(self, total, channels == 2):
+                    self.cut_preview = None
             if self.cycle:
                 self.clock += len(out)
             self.active_voices = active + len(self.voices) + len(self.seq.voices)

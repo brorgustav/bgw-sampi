@@ -309,8 +309,8 @@ class Tools:
             if b.recording or b.version != self.version or z-a < self.count:
                 raise ValueError('Sample changed or too short')
             segment = np.array_split(b.audio[i,a:z],self.count)[self.part]
-            self.preview = b.library_preview = segment.copy()
-            b.library_position = 0
+            self.preview = segment.copy()
+            b.start_preview(self.preview)
 
     def key(self,key):
         """Return a notice when the tool should close. None keeps it open."""
