@@ -5,11 +5,33 @@ permissions:
 jobs:
   sampler:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install numpy mido sounddevice
-      - run: python sampler.py --simulate
-      - run: python -m unittest test_performance_tools test_samples test_processing test_interface test_effects test_bluetooth_audio test_update test_recovery_tools
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libportaudio2 fonts-dejavu-core
+          python -m pip install numpy mido sounddevice pillow pygame-ce
+      - name: Simulate the sampler and run focused checks
+        run: |
+          HOME="$(mktemp -d "$RUNNER_TEMP/sampi-smoke.XXXXXXXX")"
+          export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+          python sampler.py --simulate
+          python -m unittest -q \
+            test_performance_tools test_samples test_processing test_interface \
+            test_effects test_bluetooth_audio test_update test_recovery_tools \
+            test_take_recovery test_loop_timing test_dialog_poll test_shared_config \
+            test_signal_diagnostics test_portable_storage test_effect_continuity test_ui_simplicity
+      - name: Discover all offline tests in a fresh home
+        run: |
+          HOME="$(mktemp -d "$RUNNER_TEMP/sampi-tests.XXXXXXXX")"
+          export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+          python -m unittest discover -s . -p 'test_*.py' -q
