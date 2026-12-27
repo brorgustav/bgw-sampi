@@ -1,5 +1,9 @@
 # Sampi · Standalone sampler plan
 
+For the separate Apple Notes checklist, see the
+[development review for items 2, 4, 6 and phases 3–4](DEVELOPMENT_HISTORY.md#audio-reliability-standalone-ui-and-midi-hardware).
+The P and W numbers below keep their original meanings.
+
 ## The vision
 
 **Turn it on, record a sound, play it immediately, shape it by ear and make music.** Sampi should feel like an instrument you could buy, put on a desk and use at a gig. Every routine task must work from the front panel without a computer, serial console, SSH or network connection.

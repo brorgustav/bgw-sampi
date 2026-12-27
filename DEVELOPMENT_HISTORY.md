@@ -5,6 +5,49 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## Audio reliability, standalone UI and MIDI hardware
+
+These IDs follow the 48-item Apple Notes checklist. The older numbers in
+[TODO.md](TODO.md) belong to a different list. The tables track the selected
+21 changes on development. The [handoff](DEVELOPER_HANDOFF.md#verification)
+covers software checks and the remaining physical tests.
+
+### Selected reliability work
+
+| ID | Change | Where to review |
+| --- | --- | --- |
+| 02 | Save bounded incident reports for input overflow, output underflow, stream loss, callback errors and sustained silent output with active voices. The last signal can be intentional. | `0320f36`, `1f7fcdc` · `warning_monitor.py`, `audio_recovery.py`, `test_audio_learning.py` |
+| 04 | Avoid wrapping or blending unaffected interior samples, skip work on idle blocks and retain FX tails. Compare the cost of pitching down and crossfading with an offline test. | `0320f36`, `8d6dd5c` · `recording.py`, `bank_render.py`, `performance.py`, `test_engine_blocks.py` |
+| 06 | Remember a larger buffer after two stressed windows. The setting is optional, keyed by audio setup and applied on the next launch. Explicit block size wins. | `0320f36` · `buffer_calibration.py`, `hardware.py`, `preferences.py`, `test_audio_learning.py` |
+
+### Phase 3 · UI and standalone use
+
+| ID | Change | Where to review |
+| --- | --- | --- |
+| 17 | Studio color theme, state-aware pad selection, compact layouts and clearer strip focus. | `773584a`, `aa8dec9` · `terminal_style.py`, `terminal_draw.py`, `interface.py` |
+| 18 | Reassign or disable grid letters. Swapping actions also updates help and action search. | `ac148d6` · `grid_keys.py`, `test_custom_access.py` |
+| 19 | Share on-demand Bluetooth device, role, battery and capture status across screens. | `d07f61d` · `bluetooth_dashboard.py`, `test_bluetooth_adapter.py` |
+| 20 | Share one panel cursor and Back behavior across the desktop, terminal, keypad and physical displays. | `1373ebb` · `standalone.py`, `panel_controls.py`, `desktop.py`, `test_screen_navigation.py` |
+| 21 | Show trigger wait, time left, timed-take progress and source-specific clipping. Clip checks include pre-roll and stop at the recorded boundary. | `e027142`, `1f7fcdc`, `aa8dec9` · `record_feedback.py`, `bank_capture.py`, `test_record_feedback.py` |
+| 22 | Open live startup checks and retry missing streams. Recover before audio opens with an alternate bank, settings repair or temporary safe mode. | `c221fe8` · `startup_recovery.py`, `sampler.py`, `test_startup_recovery.py` |
+| 23 | Choose and order Quick Settings for both the terminal and standalone panel. | `ac148d6` · `quick_settings.py`, `config_schema.py`, `test_custom_access.py` |
+| 24 | Edit the shared settings with four buttons, review changes and confirm any needed restart. Choosing the next boot mode leaves playback running. | `f94060e` · `panel_forms.py`, `panel_settings.py`, `runtime_config.py`, `enable-startup.sh`, `test_panel_settings.py` |
+
+### Phase 4 · MIDI and hardware
+
+| ID | Change | Where to review |
+| --- | --- | --- |
+| 25 | Send Start, Stop and 24 ticks per quarter note from the internal sequencer. Skip late ticks and avoid echoing external clock. | `8cabc78`, `26f5547` · `midi_transport.Clock`, `ble_midi.py` |
+| 26 | Resolve numbered or alphabetical program banks, prepare audio and effects on a worker and recheck edits before switching. Guard queued saves against a changed bank. | `8cabc78`, `26f5547`, `6bcd778` · `midi_transport.Programs`, `storage.py`, `test_desktop.py` |
+| 27 | Apply bend by MIDI source and channel. Keep fractional sample positions when the wheel centers. Synced loops keep their timing. | `8cabc78`, `1f7fcdc` · `bank_midi.py`, `bank_render.py` |
+| 28 | Keep Record as the pedal default. Add Sustain and Off, with cleanup on release, retrigger and disconnect. | `8cabc78`, `26f5547` · `bank_midi.py`, `midi_settings.py` |
+| 29 | Identify the selected Bluetooth radio by address across HCI renumbering. Filter automatic capture to sources associated with that radio. | `d07f61d` · `bluetooth_adapter.py`, `virtual_input.py`, `test_bluetooth_adapter.py` |
+| 30 | Read two independent rotary encoders with optional switches and reversible directions. | `0495b9f` · `physical_controls.py`, `test_physical_controls.py` |
+| 31 | Assign three GPIO status LEDs, validate pin use and release the outputs on exit. | `0495b9f` · `physical_controls.py`, `pi_setup.py` |
+| 32 | Add a dedicated footswitch, including gated playback and hold-to-record. | `0495b9f` · `physical_controls.py`, `test_physical_controls.py` |
+| 33 | Read compatible Linux batteries, UPS devices and INA sensors away from audio callbacks. The warning has no shutdown action. | `0495b9f` · `power_monitor.py`, `test_physical_controls.py` |
+| 34 | Wait for an absolute MIDI knob to meet or cross the current value. Re-arm on manual changes. Leave relative controls immediate. | `8cabc78`, `26f5547` · `midi_pickup.py`, `test_midi_performance.py` |
+
 ## Sampler and recordings
 
 - `bec26c2` added per-pad tuning, sequencer metronome support and automatic

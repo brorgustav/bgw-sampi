@@ -4,6 +4,22 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Audio reliability](README.md#automatic-dropout-reports-and-buffer-calibration)
+  adds optional dropout reports and next-launch buffer calibration. Pitched
+  loops skip unnecessary work between seams. Compare them on your Pi with
+  `sampi-benchmark --loop-test --voices 4 --block 512`.
+- [Studio and the shared menu](UI_GUIDE.md#read-the-grid) add a color grid,
+  remappable letters, ordered Quick Settings, take progress and clip warnings.
+  The four-button panel now edits saved settings. Use `sampi --startup` for
+  device checks and `sampi --recovery` to repair a failed terminal launch.
+- [MIDI controls](README.md#expressive-midi-and-clock) add clock output,
+  Program Change bank selection, pitch bend, sustain and knob pickup.
+  The pedal still defaults to Record. Queued saves check the active bank.
+- [Bluetooth](README.md#bluetooth-adapters-and-connections) gains a shared
+  connection dashboard and adapter selection. [Optional hardware](README.md#external-controls-and-power)
+  includes two encoders, three status LEDs, a footswitch and battery or
+  power sensor readings.
+
 - [Bluetooth power](README.md#bluetooth-power) replaces Stop nanoKEY in
   configuration. Saving Off blocks Bluetooth across the Pi, including HID
   devices. Use a wired keyboard or SSH to turn it back on.

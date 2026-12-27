@@ -4,6 +4,11 @@ Original feature numbers. Selection indicates priority, not verification.
 
 ## Current planning notes
 
+For the separate Apple Notes checklist, see the
+[implementation map](DEVELOPMENT_HISTORY.md#audio-reliability-standalone-ui-and-midi-hardware).
+It covers 2, 4, 6 and all of phases 3 and 4, with a
+[Pi verification checklist](DEVELOPER_HANDOFF.md#physical-verification-still-needed).
+
 The numbered lists below preserve the original wishlist and priorities. They are
 not a current implementation checklist. Several entries still under Backlog
 now exist in the source, including:
@@ -13,13 +18,16 @@ now exist in the source, including:
 - 39–50 — master effects, monitoring, the step sequencer, patterns and
   chaining, swing, performance WAV capture, loop points, crossfades, mute/solo
   and count-in. These are distinct from per-sample effects or audio overdubs.
-- 53 and 59 — incoming MIDI clock and configurable MIDI channels. MIDI clock
-  output and program-change bank switching remain separate wishlist items.
-- 62, 67–70 and 72–79 — MIDI monitoring, waveform and level displays, sample
+- 53–54 and 59–61 — MIDI clock input and output, configurable channels,
+  Program Change bank switching and pedal behavior.
+- 64 — Bluetooth adapter selection and a live connection dashboard.
+- 62, 66–70 and 72–79 — MIDI monitoring, waveform and level displays, sample
   names, system status, settings, help, mappings, bank/sample editors, startup
   progress and compact-display support.
-- 83, 86–87, 89 and 94 — CrowPi2 buttons, Pirate Audio, GPIO buttons, OLED
-  and a configurable shutdown action.
+- 83, 86–91 and 94–95 — CrowPi2 buttons, Pirate Audio, GPIO buttons, rotary
+  encoders, OLED, LEDs, footswitch, shutdown and power monitoring.
+- 98 — optimized idle and pitched playback with a repeatable comparison.
+  Zero 2 W performance still needs physical measurements.
 - 101–103, 107, 109, 111–113 and 115–116 — audio warning monitoring,
   reconnection and recovery paths, diagnostics, installation, hardware presets,
   versioning, changelog, update rollback and configuration backup.
@@ -171,13 +179,13 @@ excluded from the user's current plug-and-play request.
 
 ## Live sampling wishlist
 
-1. Audio dropout capture
+1. Audio dropout capture (implemented, opt-in)
 2. One-button loop audition
 3. Undo last pad edit
 4. Sequencer count-in and bar-length recording (implemented)
 5. Chromatic sample slices (implemented)
 6. Sample-library audition (implemented)
-7. Combined Bluetooth connection screen
+7. Combined Bluetooth connection screen (implemented)
 8. Recallable mute groups
 9. Favorite strip settings
 10. Record the stereo performance to WAV

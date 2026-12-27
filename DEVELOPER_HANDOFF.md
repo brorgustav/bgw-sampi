@@ -21,6 +21,31 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Latest development batch
+
+See the [21-item review map](DEVELOPMENT_HISTORY.md#audio-reliability-standalone-ui-and-midi-hardware)
+for Apple Notes items 2, 4, 6 and 17–34. The original wishlist has different
+numbers. Use the [front panel guide](UI_GUIDE.md#one-menu-across-screens) to
+exercise the same settings on a desktop or terminal.
+
+- Keep incident marking bounded. The callback records a short event. The
+  control loop creates the snapshot and a worker writes it. Calibration
+  learns a single step per session and never reopens a stream mid-take.
+  Both options start disabled.
+- `panel_settings.Settings` and the terminal share schema, persistence and
+  restart decisions. All 347 persistent fields are represented, some through
+  grouped selectors. Device setup and operations that need a password or
+  exclusive access still use the local terminal. Keep those actions separate
+  from editing a saved setting.
+- Hardware events enter the control loop through `physical_controls.py`.
+  Bluetooth, power polling, clock output and bank preparation run outside
+  the audio callback. A selected Bluetooth adapter must not silently fall
+  back to another one. The Bluetooth power switch still affects the whole Pi.
+- Program Change prepares a bank on a worker and checks the current path,
+  edit version and recorder state again before replacing it. Asynchronous
+  saves must use `storage.save_current` with the path selected when the save
+  was requested. Keep `storage.save` for operations with an explicit destination.
+
 ## Recent implementation
 
 - `terminal_draw.py`, `interface.py` and `grid_keys.py` draw the pad grid,
@@ -134,6 +159,47 @@ Do not treat the working report as proof that all devices or boot scenarios
 work. Pairing changes persist independently of staged Sampi settings.
 
 ## Verification
+
+At `8d6dd5c`, all 697 tests passed on macOS with Python 3.14.7, temporary
+settings and banks, Pillow and a dummy SDL driver for the desktop tests.
+The updater round trip used GitHub Desktop Git 2.56.1. Apple Git 2.54.0
+reported a pack index error in the disposable repository during `git fsck`.
+The updater's integrity checks remain enabled. The startup script passed
+`bash -n`. A curses pseudo-terminal exercised all three pad layouts at
+25×8, 40×12, 60×16 and 80×24. LCD and OLED previews used simulated state.
+
+The following commands run without opening sound devices or reading a bank.
+
+```bash
+sampi-benchmark --loop-test --voices 4 --block 512
+sampi-benchmark --reverb-test
+```
+
+On this Mac, four downward-pitched loops with a 5 ms crossfade at 48 kHz
+took 0.059 ms median and 0.147 ms P99. Adding 50% reverb gave 0.090 ms
+median and 0.177 ms P99. All five loop cases reported zero late or bad
+blocks. The A–E probe reported zero missed onsets across 3,000 triggers.
+These are offline render measurements. USB, system scheduling, thermal
+limits and end-to-end Pi playback remain unverified.
+
+### Physical verification still needed
+
+1. On a Zero 2 W and Pi 5, run both probes. Compare temperature, throttling,
+   late blocks and P99 at the same sample rate and block size. For the live
+   comparison, use a test bank, record the actual input and output device
+   names and compare the same loops with A2DP off and on. Enable **Capture
+   dropouts** and inspect **W**. Confirm that calibration stays out of an
+   explicitly sized session and that any learned size applies on relaunch.
+2. On the panel, exercise **Startup**, **Device checks**, **All settings**,
+   Back, review, live apply and a confirmed restart. Verify the next boot
+   mode after a deliberate reboot. With a wired fallback available, check
+   the Bluetooth dashboard, selected radio and reconnect after unplugging it.
+3. With a test controller and two disposable banks, check MIDI transport,
+   Program Change while clean and dirty, bend, pedal release and knob pickup.
+   Check direction and switch presses on each encoder, each LED role,
+   footswitch release and power readings against the connected hardware.
+
+### Earlier verification
 
 The terminal layout and compact status changes passed 141 focused tests.
 The pager change passed 16 updater tests using temporary Git repositories
