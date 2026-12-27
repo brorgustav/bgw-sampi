@@ -63,7 +63,11 @@ Use **L** for a live loop. **Playback** sets the pad’s saved behavior.
 | Reconnecting | Check the cable while Sampi retries. |
 | BANK UNSAVED | Press **K** on the grid to save the current bank. |
 
-The compact grid fits 25×8. With extra rows it shows the selected sample's
+The compact grid fits 25×8. The meter line identifies the selected source
+before you arm. **MIC** and **APPS** are separate inputs. **BT+APPS** also
+routes phone audio. **MIC+APPS** and **MIC+APPS+BT** mix in the microphone.
+A route label tells you which inputs you chose. Check **O** for receiver
+status. With extra rows it shows the selected sample's
 name, length, level and pitch. During a take that space shows elapsed time
 and a progress bar. When there is room for a status line, recording
 prompts and device faults take priority over routine notices. Trim, live
@@ -83,8 +87,10 @@ the temporary fit option.
 For example, to record pad 10 from page one of the default grid, press
 **0** to change pages, press **R**, then **1**. Press **R** to finish.
 
-Open **O** for the input screen. On **Source**, preview Mic, Apps, Bluetooth
-or Mix with **Left/Right**, then press **Enter** to switch. **Up/Down** moves
+Open **O** for the input screen. On **Source**, use **Left/Right** to preview
+the input, then **Enter** to apply it. Choose **Mic + Apps + BT** for all
+three sources. To save that choice, select **Mixed** in **Audio → Input**
+and switch on **Include Bluetooth**. **Up/Down** moves
 between the rows. Choose a **Monitor mode** with Left/Right, then adjust
 **Monitor level** to hear the input. **Record only** stays silent until
 capture actually starts. **Live** also monitors between takes. Use headphones
@@ -104,6 +110,13 @@ resampling and raw recording keep their usual behavior.
 
 Arming alone leaves the pad intact. To cancel before choosing a pad, wait
 more than 400 ms and press Record again. Finish a take before changing banks.
+
+If the input drops while replacing a sound, the original stays on its pad.
+Use **O → V** to review the interrupted take. **P** previews or stops,
+**K** twice accepts it and **D** twice discards it. **Esc** postpones the
+decision. The library’s **Recovered** folder holds archived WAVs. If the
+display says **Partial in RAM**, review the take before changing banks or
+quitting. A previously empty pad keeps the partial sound directly.
 
 Under **Tab → Record**, choose **Arm a pad** for a normal take.
 **Resample mix to pad** puts the sampler output on an empty pad.
@@ -141,17 +154,25 @@ empty pad. On a used pad the first choice keeps your original sound. Choose
 **Replace** explicitly to use the preview. **Esc** cancels.
 
 Save a sound as `Drums/Kick` to create `Drums/Kick.wav` in the sample
-library. The browser reads one folder level. Favorites remember paths,
-so moving a file means starring it again. On the panel, open **Pad →
+library. The browser reads one folder level. Favorites remember the path
+inside the library. You can [move the library](README.md#back-up-and-move-your-library)
+without losing stars. Moving an individual file changes its relative path. On the panel, open **Pad →
 Sample files**. Choose **Filter files** to browse by category, or open a
 file to preview it, load it or change its star.
 
 ### Check the loop and prepare a live mix
 
-- **Z → J** previews half a second across the loop join, including the
+- A label such as **Sync · 941 ms rest** is the pause before the next
+  grid repeat. Choose **E → Playback → Free loop** to repeat this pad
+  continuously at the selected pitch. Save the choice with **K**.
+- **Z → J** previews the seam only. It skips any grid rest and plays
+  half a second across the loop join, including the
   pad’s pitch and crossfade. It uses the trim region until you pin a loop.
   Press **S** during the preview to stop just the preview. On the panel
   choose **Pad → Wave editor → Hear join**, then **X** to play or **Y** to stop.
+- A muted or solo-excluded pad leaves other pads in its choke group playing.
+  Turn on **Sampler → Playback → Muted hits can choke other pads** to use
+  silent hits as stop buttons.
 - Inside the slot mixer (**:** then **Tab**), press **G**, then **1–4** to
   store or replace a combination of mutes and solos. Press **1–4** alone
   to recall it. **Z** clears the live switches. Playing loops keep their
@@ -164,8 +185,20 @@ file to preview it, load it or change its star.
 Run `sampi-config`, or open configuration from Sampi. The categories group audio,
 sampler, MIDI and numpad, hardware, interface, storage, Bluetooth, performance,
 system and advanced options. An asterisk marks unsaved changes. Actions carry
-a dot, and settings that require a running sampler to restart say so when edited.
-Back returns to the previous menu and its selection.
+a dot. Back returns to the previous menu and its selection.
+
+| Label | Effect |
+|---|---|
+| Live | Applied when you save inside Sampi |
+| Restart | Asks you to save and relaunch the sampler |
+| Next launch | Saved in the separate config tool |
+| Session | Temporary monitoring in this session |
+| System | Changes the Pi, including radio power |
+| Bank | Pad and effect edits belong to the bank you save with **K** |
+
+Audio recovery and live controller adjustments continue in the terminal’s
+Banks, Pad Edit and FX dialogs. The open dialog keeps keyboard focus and
+blocks background bank changes.
 
 On the grid press **M** and move a MIDI control. The editor displays its
 number, value, channel, source and assignment. **F** jumps to the matching
@@ -207,6 +240,13 @@ display, **Settings → System → Live controls → Audio status** cycles throu
 loss counts, device names and reported latency. Menu position indicators show
 where you are in longer lists. Actual latency and hardware behavior depend on the Pi,
 audio devices and their drivers.
+
+Check **Grid wait**, **Muted or solo excluded** and **Pad level zero** before
+troubleshooting a silent pad. **Mix** and **Monitor** each show dropped frames
+and frames filled with zeros. If a level meter moves but the speaker stays
+quiet, check **Out**, master volume and **Hardware mixer**. The hardware
+reading appears on supported ALSA devices without changing any levels.
+**W → V** saves recent playback history and context around the latest incident.
 
 The warning report also lists direct pad events that were rejected, suppressed
 by mute or solo, sent to a zero-level pad, or used to stop a loop. Key Mode

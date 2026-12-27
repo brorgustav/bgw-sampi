@@ -4,6 +4,25 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Interrupted recording recovery](README.md#recover-an-interrupted-recording)
+  protects occupied pads across mic, app and Bluetooth capture. Review
+  partial takes with **O → V**. Headless banks retry stopped virtual readers.
+- [Loop timing](README.md#synchronized-loops) shows Sync rests and adds
+  per-pad Free loop. Muted hits stop other pads only with the opt-in setting.
+  Moving a synchronized loop marker on the LCD keeps one voice playing.
+- The [compact grid](UI_GUIDE.md#read-the-grid) shows the current sources
+  and recording gestures. Mix with Bluetooth is an explicit choice.
+  The input knob splits the former Mix range at 112.
+- Keyboard dialogs keep audio recovery and live CCs running. **W** separates
+  expected silence, queue gaps and stream warnings. Its report includes
+  recent incident context and available hardware volume readings.
+- Live FX edits retain compatible effect tails. Reverb and delay skip work
+  after the last tail decays.
+- [Portable backups](README.md#back-up-and-move-your-library) preview the
+  contents, optionally include neighboring banks and templates, and move
+  favorites with the library. Bank creation supports drives without hard links.
+- GitHub checks now run the complete offline suite in an isolated home.
+
 - `sampi-update` waits for Git to finish repacking downloaded objects
   before checking them. The update still stops if the integrity check fails.
 

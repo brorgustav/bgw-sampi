@@ -5,6 +5,23 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## Reliability and performance
+
+The [engineering notes](DEVELOPER_HANDOFF.md#reliability-and-performance-review-after-e4017bd)
+cover the design, test commands and physical checks.
+
+| Commits | Changes | Main regression tests |
+|---|---|---|
+| `9c8d989`, `54dd1a5` | Restore occupied pads, review partial WAVs, display loss | `test_take_recovery` |
+| `0adb125`, `9ef7c2d` | Per-pad timing, choke policy and LCD marker editing | `test_loop_timing` |
+| `6c46731`, `6b80bbc` | Dialog polling, reconnects and focus | `test_dialog_poll` |
+| `978617c`, `6c74a14` | Explicit mixed routes, source knob and headless recovery | `test_shared_config`, `test_input_router`, `test_config` |
+| `0ffd63b`, `a9fb342` | Stream, queue, mixer and incident measurements | `test_signal_diagnostics` |
+| `81df315`, `7116cf8` | Portable backups, legacy restore and removable storage | `test_portable_storage` |
+| `ee63b0e` | Reusable effects, wet ramps and idle bypass | `test_effect_continuity` |
+| `7840982` | Compact terminal hints and setting scope | `test_ui_simplicity`, `test_shared_config` |
+| `04c9365` | Isolated simulation and full CI test discovery | `.github/workflows/checks.yml` |
+
 ## Capture timing and shared accent
 
 `0da4042` added optional silence stop, using the existing trim detector

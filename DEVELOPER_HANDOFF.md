@@ -21,6 +21,100 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Reliability and performance review after e4017bd
+
+The [player guide](UI_GUIDE.md) describes the on-device controls. See
+[implementation history](DEVELOPMENT_HISTORY.md#reliability-and-performance)
+for the commits. The changes preserve the audio profiles, existing bank ZIP
+layout, BLE MIDI, sample rates and callback sizes. This work requires no new
+Pi system packages.
+
+### Recording and routing
+
+- All bank capture modes use `Bank.input_changed` for loss. An occupied pad
+  restores its previous row before autosave. `take_recovery.interrupt` moves
+  the interrupted PCM out of redo history. The take worker writes a complete
+  WAV to `Recovered` under the configured library. An archive failure leaves
+  the fragment in RAM. The grid and panel independently consume the loss
+  notice. `input_view.py` guards Keep by bank version and Discard by file
+  identity. A successful Keep adds undo history.
+- `input_modes.py` names the five routes. Saved Mixed uses the existing
+  virtual, mixed and Bluetooth flags. The two mixed choices are explicit.
+  Both CC22 source selectors use the same ranges. Values 96–111 select mic
+  and apps, and 112–127 also enable automatic Bluetooth routing.
+- `Inputs.poll` distinguishes a dead reader, a wait for PCM and silent
+  samples. It runs from the control loop. Headless virtual readers retry
+  with backoff. An interrupted recording never resumes over the original pad.
+  TUI users retain manual retry through the input page.
+
+### Playback, controls and measurements
+
+- `Bank.starts` is authoritative for grid participation. A free loop can
+  coexist with synchronized pads. Changes to pitch and markers anchor the
+  current repeat to the old period. The LCD editor must leave a synced
+  one-shot cursor at its sentinel. Otherwise a marker movement can mix the
+  clip twice. `free_loops` is an optional 16-boolean list in the bank comment.
+  Older readers ignore it and can discard it on save.
+- `Bank.choke` is shared by direct triggers and the sequencer. Muted and
+  solo-excluded hits skip choking unless `muted_choke` is enabled.
+- `effects.Bus` snapshots reuse compatible render-owned state. Wet changes
+  use a 3 ms ramp. The inactivity threshold is below a single 16-bit step,
+  with a hold that includes the full delay time. Reset, disabling an effect
+  or changing delay length intentionally clears the affected history.
+- `PollingWindow` runs the maintenance callback once per timed read in both
+  plain and keypad dialogs. `dialog_open` prevents pending navigation or
+  Program Change from acting behind the dialog. Keep Learn handling ahead
+  of the Program Change guard.
+- `WarningMonitor` tracks actual flag counts, grid waits, pad suppression,
+  Mix and monitor frame loss and a bounded incident window. The queue checks
+  producer frame numbers on consumption. Counters do not include intentional
+  clears. The optional ALSA mixer lookup uses a separate worker on demand.
+  File operations and hardware commands stay out of audio callbacks.
+
+### Storage and verification
+
+- `sampi_backup.Inventory` previews and writes the same file list.
+  Version 2 uses relative archive locations for preferences and session
+  hints. Restore accepts version 1. `durable.publish_new` first tries a hard
+  link, then an exclusive copy on unsupported storage. Copy fallback avoids
+  replacement and cleans up errors. It cannot provide an atomic rename on
+  an abrupt power loss.
+- The GitHub workflow runs simulation, focused regressions and full discovery
+  with isolated homes and dummy display and audio drivers. These checks stay
+  off the Pi updater. To rerun offline from the project root, activate the
+  development virtual environment and use a temporary home.
+
+```bash
+(
+  set -e
+  HOME="$(mktemp -d)"
+  export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+  export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+  python -B sampler.py --simulate
+  python -B -m unittest discover -s . -p 'test_*.py' -q
+)
+```
+
+The local Mac run used Python 3.14, synthetic audio and fake devices. The
+workflow’s simulation and 153 focused checks passed. Full discovery passed
+798 tests, including the focused checks. All changed Python files parsed
+with the Python 3.13 grammar. The Ubuntu workflow and physical Pi still
+need their own runs.
+
+A one-second loop pitched
+down one semitone while playing on a one-second grid showed a 941 ms rest.
+Free loop removed the wait at 128, 512, 1024 and 2048 frames. Changing the
+limiter kept the delayed pulse at 4800. A two-second delay at 1% wet still
+produced its return at four seconds. A cross-version check loaded audio,
+trim, pitch, FX and saved settings in both directions against `e4017bd`.
+
+On a Pi, use a disposable bank to check unplug and reconnect through **G**,
+**E** and **Y**, archive playback after restarting, and a real removable
+drive. Compare **W → V** at the same sample rate and block size with Sync
+on and off, then with reverb at 0%, 1% and 50%. Check both speaker channels,
+actual Bluetooth capture and hardware mixer state. Software tests cannot
+establish USB stability, physical output or thermal performance.
+
 ## Updater verification after 667a98f
 
 A temporary updater checkout occasionally failed `git fsck` with a missing

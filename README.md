@@ -165,12 +165,17 @@ exits. In text fields use **Ctrl+U** to clear the value.
 | 0 | Advanced settings | Audio engine, display timing and wiring, terminal size, hardware tests, calibration, benchmarks, diagnostics and reset |
 
 **Audio → Input** offers Microphone, Application, Bluetooth + apps, Mixed and
-Disabled (playback only, requires a saved bank and autosave off). Bluetooth
-already accepts simultaneous application audio through Sampi-Input. For mic
-plus apps save **Mixed** or use **O → Mix** during a session. Monitoring is session-only.
-If app or Bluetooth capture stops while the TUI is running, Sampi keeps
-the bank open and ends the current take. Press **O → Enter** to retry
-the selected input or choose **Mic**. Save the bank with **K** before quitting.
+Disabled (playback only, requires a saved bank and autosave off). Choose
+**Mixed** for microphone and apps. Set **Include Bluetooth** to add phone
+audio. The source name shows the full combination on the sampler.
+**Monitoring at startup** sets the default. Changing the live monitor
+during a session leaves that default alone.
+
+The selected setting shows when it takes effect. **Next launch** applies
+when you next start Sampi. Inside the running sampler, **Live** applies on
+save, **Restart** asks to relaunch and **Session** lasts until exit.
+**System** indicates a Pi-wide change, including Bluetooth radio power.
+
 Select Custom in **Performance** to edit buffer size and voice count. Adjust refresh rates under **Advanced settings → Display timing**.
 The FPS settings control background animation. The panel requests a fresh
 frame as soon as it processes a control change. Rapid inputs can share one
@@ -292,9 +297,9 @@ prompt use `sampi --line` with r, s, p and q followed by Enter.
 ### Trim a clip while listening
 
 Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
-Press **P** to replay from the start marker or **L** to loop. **J** plays a
-half-second mono preview across the loop join at the pad’s pitch and level
-with its crossfade. It uses the pinned loop if set, otherwise the trim.
+Press **P** to replay from the start marker or **L** to loop. **J** previews
+the **seam only**. This half-second mono preview plays across the loop join
+at the pad’s pitch and level with its crossfade. It skips any Sync rest. It uses the pinned loop if set, otherwise the trim.
 It leaves playing voices and the loop switch alone. **S** stops an active
 join preview first, or stops the slot when there is no preview.
 
@@ -497,9 +502,19 @@ before their null sink. Never remove unrelated modules.
 ### Switch recording sources during a session
 
 Press **O** on the terminal grid. On the **Source** row, use **←/→** to
-preview Mic, Apps, Bluetooth or Mix and **Enter** to apply. Use **↑/↓**
-to select a row. Mix combines the mic and app audio in equal parts. Mix keeps Bluetooth routing
-if you came from Bluetooth. Finish recording and release the pedal before switching.
+preview the source and **Enter** to apply. Use **↑/↓** to select a row.
+Finish recording and release the pedal before switching.
+
+| Source | What you record |
+|---|---|
+| Mic | Physical microphone |
+| Apps | Applications sent to Sampi-Input |
+| Bluetooth | Incoming Bluetooth audio and apps sent to Sampi-Input |
+| Mic + Apps | Equal parts mic and Sampi-Input |
+| Mic + Apps + BT | The same mix with automatic Bluetooth routing |
+
+The BT label shows the chosen route. Open **O** for receiver status.
+
 Use headphones to avoid microphone feedback. Monitoring starts muted unless you change **Audio → Input → Monitoring at startup**.
 
 - Click **Monitor** on the main pad grid in mouse-enabled terminals, or press
@@ -512,6 +527,26 @@ Use headphones to avoid microphone feedback. Monitoring starts muted unless you 
 
 **R** arms a take. Press a pad and then **R** to finish. **P** previews and **S** stops playback. **Esc** goes back. Opened sources stay available until exit.
 The main view shows a cached waveform and trim markers when space permits.
+
+### Recover an interrupted recording
+
+If a microphone disappears or the virtual capture reader stops during a
+take, an occupied pad keeps its original sound. A pad that was empty keeps
+the captured fragment. A take still waiting for its threshold is cancelled.
+
+1. Open **O → V** to review the latest partial take from an occupied pad.
+2. Press **P** to preview or stop. **Esc** returns without deciding.
+3. Press **K** twice to replace the original. **U** on the grid undoes it.
+   **D** twice discards the partial take and its unchanged recovery WAV.
+4. For virtual input, go back to **O → Source** and press **Enter** to retry.
+   For a microphone, reconnect it. **K** on the grid saves your bank.
+
+Sampi writes a WAV under **Recovered** in your sample library in the
+background, including in headless mode. If the bank has changed or you
+restarted Sampi, load that WAV through **E → L**. A **Partial in RAM**
+warning means the recovery file could not be saved. Review the take
+before quitting or changing banks. Headless bank sessions retry a stopped
+virtual reader after two seconds, with longer waits up to 30 seconds.
 
 ### Record audio from another Pi application
 
@@ -648,8 +683,19 @@ and Out counts during playback and synchronized loops.
 1. Press **Z** in the monitor to clear counters and history after startup.
 2. Play or record for 20–30 seconds. Check whether input or output rises.
 3. Press **V** to save a report in `~/Sampi/warnings-*.txt`. The report
-   contains audio device names and timing statistics. Review names before
-   sharing. No recordings, MIDI events or SSH credentials are included.
+   includes device names, trigger sources, pad numbers and timing. Review
+   names before sharing. The report contains no recorded audio.
+
+The monitor identifies pads waiting for Sync, muted or excluded by solo,
+or set to zero level. It counts dropped and zero-filled frames separately
+for the microphone/app mix and the monitor feed. A quiet PCM block still
+counts as input. **Waiting for virtual PCM** means data has stopped arriving.
+
+If the meter moves but the speaker stays quiet, check the selected output,
+master volume and **Hardware mixer**. The mixer lookup runs in the background
+and only reads supported ALSA playback controls. A report keeps recent
+output snapshots and a short window around the latest incident. The meter
+measures the outgoing samples. Only a listening test checks the speakers.
 
 The monitor shows flagged audio callbacks since reset and roughly the last
 ten seconds, the stream load and sampled peak, reported latency and recent
@@ -717,7 +763,9 @@ for trim, one millisecond for envelopes and one point for pad level or gain.
 
 Under **E → Playback**, assign matching choke groups (1–16) to pads that
 should cut each other off, such as open and closed hi-hats. Zero disables
-choking. For audible loop seams, start with a 5 ms crossfade. It blends the
+choking. Muted and solo-excluded hits leave other pads playing. If you use
+a silent pad as a stop button, turn on **Sampler → Playback → Muted hits
+can choke other pads** in `sampi-config`. For audible loop seams, start with a 5 ms crossfade. It blends the
 two edges without changing loop length and is limited to half the clip.
 Both options start off and are stored in the bank.
 
@@ -1224,8 +1272,10 @@ Press **Y** to adjust the stereo mix while playing MIDI. The signal passes
 through high-pass and low-pass filters, feedback delay, reverb, compression
 and a peak limiter. Set filter frequencies in Hz, delay time in milliseconds
 and amounts in percent. A limiter ceiling of 90 caps the signal at 90% of
-full scale. Zero disables each filter, send or dynamics control. Changing a
-setting resets the effect tails. Choose **Bypass all effects** for dry sound.
+full scale. Zero disables each filter, send or dynamics control. Changing
+the limiter keeps pending echoes and reverb. Adjusting an active wet level
+ramps over 3 ms. Changing delay time starts a fresh delay line. **Bypass
+all effects** returns to dry sound. Idle effects sleep after tails decay.
 
 New banks start with effects and velocity scaling off, centered pan and
 one-shot playback. Existing 16-WAV banks still load. **K** saves the
@@ -1616,9 +1666,24 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 
 ### Synchronized loops
 
-With `--sync`, the first loop sets the cycle. Other loops wait for the next boundary. A shorter recording rests until the cycle repeats. A longer one uses as many whole cycles as needed. Playback keeps the original pitch and speed.
+With `--sync`, the first synchronized loop sets the cycle unless a tempo
+already supplies the beat. Each pad takes as many whole cycles as needed.
+The grid and clip editor show the rest between the end of the sound and its
+next repeat. The LCD abbreviates it as **+941ms**, for example.
 
-Tap a pad to play immediately over the loops. Stopping the first loop leaves the others in time. Stop every loop to reset the clock. Omit `--sync` for independent loops.
+Lowering an already looping one-second clip by a semitone makes it last
+about 1.059 seconds. On a one-second grid the next start falls at two
+seconds, leaving about **941 ms of rest**. **Z → J** previews the seam
+without that wait. Use **L** to hear how the actual loop repeats.
+
+For immediate repeats on one pad, enable **E → Playback → Free loop
+(ignore Sync)**. Other pads stay on the grid. Press **K** on the grid to
+save this choice in the bank. Add **Free loop** under **Interface → Settings
+strip** for quick access. Existing banks follow Sync until you opt in.
+
+Tap a pad to play immediately over the loops. Stopping the last synchronized
+loop resets the grid clock. Free loops keep playing. Omit `--sync` for
+independent loops when Sync is off in your saved settings.
 
 ### Record button and recording strip
 
@@ -1637,8 +1702,8 @@ A dedicated Pi keypad or MIDI keyboard still reports releases during SSH.
 The 400 ms window runs from the first press to the second. Holding Record
 keeps the recorder armed and never changes the single-press behavior.
 
-The recording strip shows input source, gain, monitoring, recording threshold,
-pre-roll, silence trim and normalization. Left/right browses and up/down adjusts.
+The recording strip shows input source, gain, monitoring, recording threshold
+and Menu. Left/right browses and up/down adjusts.
 It stays visible after recording until you trigger a loaded pad for playback.
 
 ### Recording tips
@@ -1652,8 +1717,9 @@ CC you just freed. **Cancel** keeps both assignments. Save to persist changes.
 Assign an absolute 0–127 knob to **CC22**. Tap CC90 or CC91 to select a
 setting, then turn the knob to set its value. It follows the active pad and
 the recording strip. Pitch and pan centre at 64. Switches use 0–1 for off
-and 2–127 for on, even in toggle mode. Input source selects Mic, Apps,
-Bluetooth or Mix in four equal ranges.
+and 2–127 for on, even in toggle mode. Input source uses 0–31 for Mic,
+32–63 for Apps, 64–95 for Bluetooth, 96–111 for Mic + Apps and 112–127
+for Mic + Apps + BT. Only the former Mix range has changed.
 
 In the standalone menu, turn CC22 to highlight a category, setting or file.
 Tap CC99 to open it, then turn CC22 to edit the value. Tap CC98 to go back.
@@ -2453,11 +2519,33 @@ The W screen counts digital silence with active voices. Muting and silent
 samples can also cause this. Interrupted performance WAVs are repaired when
 the next performance recording begins. The last unflushed frames can be lost.
 
-Close Sampi before backup or restore. Run `sampi-backup ~/sampi.zip` and
-`sampi-backup --restore ~/sampi.zip` using an archive you created. Existing
-directories move to dated siblings. The archive includes ~/Sampi, Sampi
-preferences, external library WAVs and the configured external project.
-Bluetooth system pairing keys are managed separately by the OS.
+### Back up and move your library
+
+Close Sampi before backing up or restoring. Preview what will travel.
+
+```bash
+sampi-backup --dry-run
+sampi-backup --dry-run --include-bank-folder
+```
+
+The summary lists banks, templates, WAVs, matched favorites and omitted
+external banks. The standard backup includes `~/Sampi`, preferences, external
+library WAVs and the configured external bank or, if unset, the last bank.
+Choose a new ZIP filename outside those folders.
+
+```bash
+sampi-backup --include-bank-folder ~/sampi.zip
+```
+
+The flag includes neighboring Sampi banks and their **Templates** folder.
+Without it, an interactive backup asks before including those files.
+Noninteractive backups omit them by default. To restore an archive you made,
+run `sampi-backup --restore ~/sampi.zip` and confirm. Existing data moves to
+dated sibling directories. External content restores under
+`~/Sampi/restored-…`, and included bank paths and favorites follow the move.
+The operating system manages Bluetooth pairing separately.
+
+### Git recovery
 
 An update can restore empty loose Git objects that are still available
 on origin. The repair preserves the empty files for inspection. Local-only
