@@ -2,21 +2,45 @@
 
 ## Start playing
 
-Run `sampi`. The grid shows the current bank, its save state and its pads.
-Number keys play pads, and 0 changes page when the current layout has pages.
-The color display also shows loaded sample names on its pad grid. The control strip shows the selected setting and value. On a typical 80×24
-terminal, loaded pads also show their playback mode, level and pitch. The large
-logo appears on taller screens. Both the main and compact views flag missing
-audio devices; active recording prompts take priority in the compact view. Use Left and Right to browse the strip, and Up
-and Down to adjust. The last played pad is the active pad.
-Press H for the complete controls and Tab for the main menu.
+Run `sampi`. On the default grid, **1–9** play pads and **0** changes pages.
+Page two uses **1–7** for pads 10–16. **F1–F12** play pads 1–12 directly.
+Press **Tab** for the menu or **H** for all controls.
+
+## Read the grid
+
+The header shows the bank and save state. The last pad you play becomes the
+active pad. At 80×24, loaded pads also show mode, level and pitch. The large
+logo appears in the standard view at 36 rows or more when it fits.
+The color display shows loaded sample names on its grid.
+
+Use **Left/Right** to browse the control strip and **Up/Down** to adjust.
+The strip switches from pad settings to recording controls when you arm a take.
+
+| Message | What to do |
+|---|---|
+| INPUT OFF | Press **O** to check the source or retry the input. |
+| OUTPUT OFF | Check the speaker or DAC connection. Press **W** for details. |
+| Reconnecting | Check the cable while Sampi retries. |
+| BANK UNSAVED | Press **K** on the grid to save the current bank. |
+
+The compact grid fits 25×8. When there is room for a status line, recording
+prompts and temporary notices take priority over device messages. Enlarge the
+terminal to at least 60×16 for the full warning report.
 
 ## Record
 
-Press R to enter recording mode. Follow the prompt to hold a pad or double-tap
-the record control for a latched take. The recording strip shows input and
-monitoring settings. The standalone recording page shows the current action,
-input and monitoring state. Finish the take before changing banks.
+| Controller | Start and finish a take |
+|---|---|
+| Terminal or SSH | Press **R**, press the pad key on the current page, then press **R** to finish. |
+| Dedicated keypad or MIDI | Tap Record, hold the destination pad, then release that pad to finish. |
+| Hands-free | Tap Record twice within 400 ms, tap a pad, then press the same Record control to finish. |
+
+For example, to record pad 10 from page one of the default grid, press
+**0** to change pages, press **R**, then **1**. Press **R** to finish.
+
+Arming alone leaves the pad intact. To cancel before choosing a pad, wait
+more than 400 ms and press Record again. Press **P** to preview a finished
+take and **K** to save the bank. Finish a take before changing banks.
 
 ## Banks and samples
 
@@ -41,8 +65,10 @@ a dot, and settings that require a running sampler to restart say so when edited
 Back returns to the previous menu and its selection.
 
 Use Audio → Audio setup → Guided first setup for audio, MIDI, numpad and display
-choices, plus an optional starter-sound preview. Bluetooth pairing and optional
-starter-sound installation take effect immediately and persist if setup is cancelled. Review and stage the choices, then press S to save. Physical display
+choices, plus an optional starter-sound preview. Review the choices,
+select **Apply choices** and press **S** to save. Bluetooth pairing and optional
+starter-sound installation take effect immediately and persist if setup is
+cancelled. Physical display
 drivers and wiring are handled by the installer. In MIDI & Controllers → Numpad
 → Strip keys, press G to learn navigation keys in sequence. Isolation applies
 only to the chosen dedicated device.

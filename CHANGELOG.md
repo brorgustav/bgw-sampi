@@ -2,7 +2,21 @@
 
 Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
-Development period: 14–17 December 2026. 67 commits retrieved. Latest commit: [`faa15d7`](https://github.com/brorgustav/bgw-sampi/commit/faa15d737588348c1a571688eff031fd7ecf932a).
+## Unreleased on development
+
+- The terminal grid gives pads and settings more space at 80×24. Full and
+  compact views report missing audio devices and reconnection.
+- Guided setup includes MIDI and optional starter sounds. The bank picker
+  offers Save As and a choice to save, discard or cancel when switching.
+- The warning report separates direct pad events, muted pads, zero levels,
+  loop stops and Key Mode voice steals. It also shows callback timing.
+- Newly installed Tape Cuts and Slow Glass banks soften one-shot edges.
+- [Sampi updates](README.md#update-sampi) stream Git and systemd output
+  without pausing at `(END)`. Development installs automatically. Main asks
+  before installation.
+
+See the [interface guide](UI_GUIDE.md) for controls and the
+[implementation history](DEVELOPMENT_HISTORY.md) for code references.
 
 ## Sampi 1.1.0-dev
 

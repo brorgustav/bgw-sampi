@@ -106,6 +106,20 @@ in an earlier commit title. Read the current code before making changes.
   bank status, non-overwriting Save As and explicit dirty-bank choices.
   `UI_GUIDE.md` documents the current user-facing workflows.
 
+## Recent changes to review
+
+- `7056078` separates silent pad events and Key Mode voice steals in the
+  warning report. `e97e015` corrects advice for variable callback sizes.
+- `c039b25` sets short one-shot envelopes when creating Tape Cuts and Slow
+  Glass banks. Existing banks and source WAVs are preserved.
+- `efc6156` changes the full grid spacing and strip headings in
+  `terminal_draw.py`. `ddeb73d` adds compact connection notices in
+  `interface.py`. See `test_terminal_ui.py` for layout coverage.
+- `3a3ec56` sets Git, systemd and fallback pagers to `cat` in `sampi-update`.
+  The running shell parses the updater before it replaces itself. An older
+  updater can still pause while fetching this change. See the
+  [upgrade instructions](README.md#update-sampi) and `test_update.py`.
+
 ## Practices for follow-up work
 
 Check `git status` in both worktrees before editing. Work in WIP, preserve

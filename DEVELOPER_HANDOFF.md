@@ -135,7 +135,12 @@ work. Pairing changes persist independently of staged Sampi settings.
 
 ## Verification
 
-The latest combined software run covered 275 focused UI, configuration, bank,
+The terminal layout and compact status changes passed 141 focused tests.
+The pager change passed 16 updater tests using temporary Git repositories
+and simulated installation and service commands. These runs overlap earlier
+coverage. See [recent changes](DEVELOPMENT_HISTORY.md#recent-changes-to-review).
+
+An earlier combined software run covered 275 focused UI, configuration, bank,
 audio-recovery, BLE, Bluetooth audio and virtual-input tests. It passed with
 no skips after installing Pillow into a temporary Mac directory and using a
 Mac font for display tests. The test runner patched `Path.home()` to a temporary

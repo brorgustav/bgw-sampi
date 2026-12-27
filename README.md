@@ -6,14 +6,14 @@
   (  (  )     \__ \/ /| | / /|_/ / /_/ // /       (  )  )
  ( )  ) )(   ___/ / ___ |/ /  / / ____// /       )( (  ( )
   \(_/\_)/  /____/_/  |_/_/  /_/_/   /___/       \(_/\_)/
-   '----'              ///  v100  ///             '----'
+   '----'            ///  SAMPI  ///              '----'
 ```
 
 Record a sound through a USB microphone, release the destination pad, and play it back at its original pitch. Sampi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
 Play **16 pads** from a terminal, a MIDI controller or both. Each pad holds up to 30 seconds by default. You can layer sounds and synchronize loops.
 
-[Listen to the demo](./Sampi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
+[Interface guide](UI_GUIDE.md) · [Update Sampi](#update-sampi) · [What changed](CHANGELOG.md) · [Listen to the demo](./Sampi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
 
 ## Install on Raspberry Pi
 
@@ -257,7 +257,11 @@ Run `sampi` from any directory. Use `sampi --help` for options.
 sampi
 ```
 
-Use a terminal at least 60 columns wide and 16 lines tall.
+Start at **80×24** for a grid with pad names, playback modes, levels and pitch.
+Below 60 columns or 16 rows, Sampi switches to the compact grid. The minimum
+is 25×8. Expand to at least 60×16 to use the waveform editor or warning report.
+See the [screen guide](UI_GUIDE.md#read-the-grid) for status messages.
+
 Try `sampi --demo` without a microphone. Use **Interface → Pad layout**
 in `sampi-config` or press **V** in Sampi. Layout changes keep MIDI notes,
 sample slots and controller assignments intact. Pad 1 is at bottom left.
@@ -276,8 +280,8 @@ clicking a pad. **J** toggles calculator mappings independently of layout.
 2. Tap **P** or **Space** to play. Pick another pad and record another take.
 3. Press **L** to loop the selected sound. Select another pad and play over it.
 4. **S** stops the selected slot. **Esc** stops all. **T** toggles sync while idle.
-5. Press **K** to save to `~/Sampi/bank.zip` or the file given by
-   `--project`. Wait for Saved. The same file loads on the next launch.
+5. Press **K** to save the current bank. Wait for **SAVED**. See
+   [Switch banks](#switch-banks-with-g) for how Sampi chooses the startup bank.
 6. Press **Q** to exit. If prompted, press **Q** again to discard unsaved takes.
 
 Recording replaces the selected slot. Moving during recording leaves the
@@ -500,7 +504,7 @@ reported latency to see what the driver supplied. The default remains low.
 **Max gap** measures time between callback starts. **>1.5 blocks** counts
 intervals longer than 1.5 times the previous block duration. These intervals
 can include driver buffering or scheduling delays and do not count lost
-samples. **CPU at worst** shows the callback thread's CPU time during the
+samples. **CPU** on each **worst** row shows the callback thread's CPU time during the
 longest callback. A much shorter CPU time than elapsed time suggests that
 the thread spent much of that callback waiting or descheduled.
 
@@ -1023,11 +1027,16 @@ banks. Existing loops can keep playing.
 
 #### Switch banks with G
 
-Press **K** and wait for the save to finish. Press **G** to open a bank
-or create an empty one next to the current ZIP. This switches all 16 pads
-and effects together. Autosave follows the bank you opened. On the next
-launch Sampi recalls the bank open at quit. An explicit project or configured startup bank takes priority.
-Plain `sampi` starts with `~/Sampi/bank.zip`.
+Press **G** to open a bank or create an empty one next to the current ZIP.
+Finish recording first. If you have unsaved edits, choose **Save and open**,
+**Discard and open**, or **Cancel**. To keep a separate copy, use **A** in
+the bank picker before switching. Save As refuses to overwrite an existing file.
+
+Opening a bank switches all 16 pads and effects together. Autosave follows
+the bank you opened. On the next launch Sampi recalls the bank open at quit.
+An explicit project or configured startup bank takes priority.
+If there is no remembered bank or its file is missing, Sampi falls back to
+`~/Sampi/bank.zip`.
 
 #### Import a USB bank with G then U
 
@@ -1667,6 +1676,17 @@ manual installs still refresh package lists.
 `sampi-update` streams command output directly, so Git and systemd output
 does not pause in a pager at `(END)`. This only affects the update process.
 
+If an older updater pauses at **(END)**, press **q** to close the viewer and
+let the update continue. To fetch the fix on a device running an older
+development updater, use this once after the fix is published.
+
+```bash
+GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat sampi-update dev
+```
+
+Use `stable` instead of `dev` to stay on main. Each device needs a version
+containing the fix before plain `sampi-update` handles paging automatically.
+
 Use `--check` with either branch to fetch and preview changes without
 switching branches, running setup or restarting the service. The full
 branch names `development` and `main` also work. Stable follows the latest
@@ -1695,8 +1715,10 @@ Recordings, settings and the Python environment are separate.
 A branch switch runs setup even when both branches point to the same commit.
 Development installs skip the install prompt, including plain `sampi-update`
 on development. Main still requires confirmation. Save recordings first.
-A running service restarts after successful setup. If setup fails, fix the error and rerun
-`sampi-update` to retry.
+A running service restarts after successful setup. If setup or the service
+startup check fails, the updater tries to restore the previous build when it
+has a clean checkout and a saved revision. Read the result before retrying.
+Use `sampi-update --rollback --check` to preview an available rollback.
 
 If `sampi-update --help` only lists `--check`, the installed updater still
 supports main only. Once the branch-aware updater is published on main,
@@ -2381,6 +2403,9 @@ It skips existing files and leaves your startup bank alone.
 All pads play once by default. Enable Loop to repeat a four-beat sample at its original pitch.
 Enable Sync for beat-aligned starts. Loading a WAV individually gives you the
 audio only. Open the bank for tempo and choke groups.
+New Tape Cuts and Slow Glass banks use a 2 ms attack and 3 ms release to
+soften one-shot edges. These settings live in the bank. Running `sampi-kit`
+again preserves existing banks and WAVs.
 See [sound sources and CC0 credits](starter/README.md).
 
 ### Guided numpad navigation
@@ -2403,22 +2428,22 @@ input/output loss counts using the adjustment buttons.
 
 A bank contains its pad assignments and settings. The sample library contains
 individual WAV files. Choose their locations under **Storage**. Save bank edits
-before switching or quitting. An empty pad's edit screen offers library loading,
-WAV import and available paste actions.
+before quitting. Press **E** on an empty pad to record, load from the library,
+import a WAV or paste from the clipboard when available.
 
 In **Audio setup**, choose **Getting started** for a short checklist of audio,
 controller, display and sampler controls. The checklist can be reopened and
 makes no changes. In the bank picker, **S** saves the current bank before you
-open or create another one. The picker marks unsaved edits and still prevents
-switching until they are saved.
+open or create another one.
 
 In the bank picker, **A** saves the current bank under a new name and makes it
 the active bank. Existing files are never overwritten by Save As.
 
 For a guided setup, open **sampi-config → Audio → Audio setup → Guided first
-setup**. The steps cover audio testing, numpad use and the display. They can be
-skipped, and cancelling leaves settings unchanged. Review the choices and press
-**S** in configuration to save. Install display drivers and configure the
+setup**. Review audio, numpad, MIDI and display choices. Choose **Apply choices**
+and press **S** in configuration to save. Cancelling discards staged settings.
+Bluetooth pairing and starter sounds you install take effect immediately
+and remain after cancellation. Install display drivers and configure the
 hardware wiring with the installer before enabling a physical display.
 
 When opening or creating a bank with unsaved edits, Sampi offers **Save and
