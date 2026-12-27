@@ -1,11 +1,13 @@
-"""Learn one assignment from a selected MIDI port without opening audio."""
+"""Learn one assignment from any connected MIDI input without opening audio."""
+from contextlib import ExitStack
 import time
 
 import midi_settings as midi
 from sampler_menu import CANCEL, screen
 
 
-def capture(win, device, port, key, channel, current, delay):
+def capture(win, devices, key, channel, current, delay):
+    port = next(iter(devices)) if len(devices) == 1 else f'All MIDI inputs ({len(devices)})'
     kind = 'Move a knob or press a pedal' if key in midi.CC_KEYS else 'Play a note'
     scope = f'Channel {channel}' if channel else 'All channels'
     deadline = time.monotonic() + 30
@@ -17,16 +19,30 @@ def capture(win, device, port, key, channel, current, delay):
                    message=kind, footer='Esc cancel   Listening for 30 seconds')
             if win.getch() in CANCEL:
                 return None
-            # Bound work even if MIDI clock or aftertouch is flooding the port.
+            # Poll one message per input per round so clock traffic cannot
+            # starve another controller or keep Esc from being processed.
+            active = list(devices)
             for _ in range(64):
-                msg = device.poll()
-                if msg is None:
+                busy = []
+                for name in active:
+                    try:
+                        msg = devices[name].poll()
+                    except (OSError, RuntimeError, ValueError, EOFError):
+                        del devices[name]
+                        if not devices:
+                            raise ValueError('MIDI inputs disconnected. Reconnect and retry.')
+                        continue
+                    if msg is None:
+                        continue
+                    busy.append(name)
+                    if channel and getattr(msg, 'channel', -1) != channel - 1:
+                        continue
+                    number = midi.learn_number(key, msg)
+                    if number is not None:
+                        return number, msg.channel + 1, name
+                if not busy:
                     break
-                if channel and getattr(msg, 'channel', -1) != channel - 1:
-                    continue
-                number = midi.learn_number(key, msg)
-                if number is not None:
-                    return number, msg.channel + 1
+                active = busy
         raise ValueError('No matching MIDI input in 30 seconds. Check the channel and device.')
     finally:
         win.timeout(delay)
@@ -34,23 +50,24 @@ def capture(win, device, port, key, channel, current, delay):
 
 def learn(win, choose, key, mapping, port=None, channel=0, delay=-1):
     import mido
-    if port is None:
-        ports = [p for p in mido.get_input_names() if not p.startswith('Midi Through')]
-        if not ports:
-            raise ValueError('No MIDI input found. Connect a controller and retry.')
-        if len(ports) == 1:
-            port = ports[0]
-        else:
-            index = choose(win, 'MIDI Learn / Select input', ports)
-            if index is None:
-                return None
-            port = ports[index]
-    with mido.open_input(port) as device:
-        event = capture(win, device, port, key, channel, mapping[key], delay)
+    ports = [port] if port is not None else [
+        name for name in mido.get_input_names() if not name.startswith('Midi Through')]
+    if not ports:
+        raise ValueError('No MIDI input found. Connect a controller and retry.')
+    with ExitStack() as stack:
+        devices = {}
+        for name in dict.fromkeys(ports):
+            try:
+                devices[name] = stack.enter_context(mido.open_input(name))
+            except (OSError, RuntimeError, ValueError, EOFError) as exc:
+                problem = str(exc)
+        if not devices:
+            raise ValueError(f'Cannot open MIDI inputs: {problem}')
+        event = capture(win, devices, key, channel, mapping[key], delay)
     if event is None:
         return None
-    number, received = event
-    proposal = dict(mapping, **{key: number})
+    number, received, port = event
+
     label = midi.LABELS[key]
     if key in ('play', 'loop'):
         if number > 112:
@@ -61,12 +78,13 @@ def learn(win, choose, key, mapping, port=None, channel=0, delay=-1):
     else:
         detail = f'Note {number}'
     accept = f'Assign {label}  {mapping[key]} -> {number}'
-    if key in midi.CC_KEYS:
-        other = next((k for k in midi.CC_KEYS if k != key and mapping[k] == number), None)
-        if other:
-            proposal[other] = mapping[key]
-            accept = f'Swap with {midi.LABELS[other]} ({number} -> {mapping[key]})'
+    proposal = midi.menu_assign(win, choose, mapping, key, number)
+    if proposal is None:
+        return None
     midi.validate(proposal)
+    # A two-control swap was already confirmed in menu_assign.
+    if any(proposal[k] != mapping[k] for k in midi.CC_KEYS if k != key):
+        return proposal
     if choose(win, 'MIDI Learn / ' + label, [accept, 'Cancel'],
               message=f'{detail}  Ch {received}  {port}') == 0:
         return proposal

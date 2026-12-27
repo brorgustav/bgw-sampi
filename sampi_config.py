@@ -7,21 +7,28 @@ import subprocess
 import sys
 
 import audio_settings
+from ui_errors import explain
 import config_schema as schema
 from copy import deepcopy
 import calculator
 import preferences as prefs
-from sampler_menu import screen, prompt, ENTER, CANCEL, NAV, navigate, columns
+from sampler_menu import menu_key, prompt, ENTER, CANCEL, NAV, navigate, columns
 
 
 ROOT = Path(__file__).resolve().parent
 TOOLS = {
+    'Test joystick (close sampler first)': ('joystick.py', '--test'),
+    'Calibrate joystick (close sampler first)': ('joystick.py', '--calibrate'),
+    'Reset joystick calibration (close sampler first)': ('joystick.py', '--reset'),
+    'Test 4x4 buttons (close sampler first)': ('button_matrix.py',),
+    'Calibrate 4x4 buttons (close sampler first)': ('button_matrix.py', '--calibrate'),
     'Run benchmark': ('performance.py',),
     'Reverb benchmark': ('performance.py', '--reverb-test'),
     'System diagnostics': ('doctor.py',),
     'Open sampler for pad settings, FX and MIDI Learn': ('sampler.py', '--tui'),
     'List audio and MIDI devices': ('sampler.py', '--list'),
     'Bluetooth audio receiver': ('bluetooth_audio.py',),
+    'Forget paired device': ('bluetooth_audio.py', 'remove'),
     'Bluetooth status': ('ble_midi.py', 'status'),
     'Scan and connect Bluetooth MIDI': ('ble_midi.py', 'scan'),
     'Stop nanoKEY bridge': ('ble_midi.py', 'stop-bridge'),
@@ -36,12 +43,18 @@ TOOLS = {
 }
 HINTS = {
     'input_mode': 'Bluetooth uses Sampi-Input and can mix app audio. Disabled is playback only.',
+    'monitor_default': 'Use headphones to avoid feedback. Live also monitors when idle.',
+    'monitor_level': 'Startup listening level only. Does not change recording gain.',
     'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
 
-    'nav_enabled': 'Isolated Pi pads only. Hold 0 for menus. Tap to turn pages.',
+    'nav_enabled': 'Isolated Pi pads only. Hold 0 for the strip. Tap to turn pages.',
     'nav_hold': 'Use a non-playing key. Hold and press Enter for panic.',
-    'nav_double': 'Double tap opens menus. Single tap waits 280 ms.',
+    'nav_double': 'Double tap opens the strip. Single tap waits 280 ms.',
     'nav_timeout': 'Return to pads after inactivity outside dialogs. Zero disables.',
+    'alsa_start': 'Apply one shared percentage to the selected output when Sampi starts.',
+    'alsa_volume': 'Fixed startup level. With Remember on, used until a last level is saved.',
+    'alsa_remember': 'Reuse the hardware level from normal exit across all outputs. Requires Apply.',
+    'alsa_mixer': 'Blank detects a playback mixer. Enter a control name only to override.',
     'volume': 'Master playback level. Saving applies volume immediately.',
     'block': 'Smaller buffers reduce delay. Increase if you hear dropouts.',
     'gain': '100% leaves the microphone level unchanged. Reduce if it clips.',
@@ -53,28 +66,48 @@ HINTS = {
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
     'keypad_device': 'Choose the dedicated Pi USB or Bluetooth pad. Blank uses terminal keys.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
-    'audio': 'Saved devices below override automatic routing.',
+    'audio': 'pirate-dac uses the Speaker HAT instead of saved output. Install with setup-pi.sh --pirate-dac.',
     'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
     'input': 'Enter selects hardware. D clears the override.',
     'output': 'Enter selects hardware. D clears the override.',
-    'rate': 'Existing banks require their original rate.',
+    'auto_rate': 'Try 48000 then 44100 Hz at startup. Turn off to choose a rate.',
+    'rate': 'Banks convert to this rate in memory when opened.',
     'preroll_ms': 'Keep 0–250 ms before record. Raw recording bypasses this.',
     'trigger_db': 'Arm until input reaches this level. Try -30 dBFS. 0 starts immediately.',
     'trim_db': 'Higher values cut louder edges. 0 disables trimming. Raw bypasses this.',
     'raw': 'Skip automatic trim, pre-roll and fades.',
     'device_maps': 'Off uses global notes and CCs on all inputs. On enables profile maps and filters. Disabled ports stay off.',
-    'cc_mode': 'Toggle once per press, or follow value (64-127 on, 0-63 off). CC64 stays a pedal.',
+    'cc_mode': 'Toggle once per press, or follow value (2-127 on, 0-1 off). CC64 stays a pedal.',
     'route': 'Default follows launch mode. BLE alone selects Bluetooth only.',
     'port': 'Choose named mode to use this input.',
     'usb_filter': 'USB mode only. Blank includes all USB keyboards.',
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
+    'auto_controllers': 'Retry paired, trusted MIDI devices and named numpads every 45 seconds. Explicit routes take priority.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
+    'pad_layout': '3x3 and 4x2 use two pages. 4x4 shows all 16. J changes keypad controls only.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
+    'audio_report': 'Save audio statistics after 30 minutes or on earlier exit.',
+    'terminal_size': 'Fixed columns x rows for Sampi only. Ctrl+L on the main screen toggles fit.',
+    'terminal_columns': 'Width in character cells.',
+    'terminal_rows': 'Height in terminal lines.',
+    'first_screen': 'Choose an enabled screen. Set page order to 0 to hide a page.',
+    'lock_screen': 'Keep the chosen screen during recording, trim and playback.',
+    'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',
+    'double_ms': 'Single taps wait this long for a second tap. Set a double action to Off for faster response.',
+    'hold_ms': 'B opens the handheld menu. Inside it, A backs out, B confirms and X/Y move.',
+    'lcd_view': 'Matrix shares the RGB pad grid and modes. Text shows only the settings strip.',
+    'rgb_mode': 'Shared by RGB LEDs and LCD matrix view, even without the LED board.',
+    'lcd_hold_ms': 'Hold button 16 for this long to open the LCD menu.',
+    'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',
+    'joystick': 'Settings strip only. Left/right browse, up/down adjust.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
+    'pirate_buttons': 'A/B browse, X/Y increase/decrease. Legacy uses GPIO 20 for Y instead of 24.',
+    'pirate_audio': 'SPI0 CE1 colour screen. Run bash setup-pi.sh --pirate-audio first.',
+    'oled': 'I2C SSD1306 128x64. Run bash setup-pi.sh --oled first.',
     'lcd': 'Enable I2C. Save with S. Applies on next launch, including startup.',
     'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
     'raw': 'Keep the recording without automatic trimming or fades.',
@@ -105,12 +138,14 @@ def inactive(key, values):
         return 'Raw recording bypasses this setting.'
     if key in ('input','gain','trigger_db','in_channels') and values['play_only']:
         return 'Playback only disables the mic.'
+    if key == 'rgb_mode' and (values['lcd'] or values['oled'] or values['pirate_audio']):
+        return ''
     if key.startswith('rgb_') and not values['rgb']:
         return 'Enable the RGB matrix to use this setting.'
     if key in ('voices','block','tui_fps','lcd_fps','rgb_fps') and values['performance'] != 'custom':
         return 'The performance profile overrides this. Choose Custom to use it.'
-    if key.startswith('nav_') and key != 'nav_enabled' and not values['nav_enabled']:
-        return 'Enable Hold for menu to use these bindings.'
+    if key in ('nav_hold','nav_double') and not values['nav_enabled']:
+        return 'Enable Hold for strip to use this shortcut.'
     if key == 'exclusive_numpad' and not calculator.stable_device(values['keypad_device']):
         return 'Choose a dedicated keypad with a stable ID before isolating it.'
     return ''
@@ -150,30 +185,47 @@ def review(win, original, values, pending):
     return ''
 
 
-def find_setting(win):
-    query = prompt(win, 'Find a setting', hint='Try volume, trim, Bluetooth, MIDI or LCD')
-    if not query:
-        return
-    matches = []
-    for category, pages in schema.MENU.items():
-        for page in pages:
-            for key in page.keys:
-                field = schema.FIELDS[key]
-                name = category + ' > ' + page.title
-                text = f'{field.title} {key} {name} {HINTS.get(key, "")}'.casefold()
-                if all(word in text for word in query.casefold().split()):
-                    matches.append((category, page, key, field.title + ' / ' + name))
-    if not matches:
-        return False
-    pick = choose(win, 'Search results', [m[2] for m in matches])
-    if pick is not None:
-        return matches[pick][:3]
+def find_setting(win, values, original, running):
+    query = ''
+    while True:
+        query = prompt(win, 'Find a setting', query, hint='Try volume, trim, Bluetooth, MIDI or LCD')
+        if not query:
+            return None
+        matches = []
+        for category, pages in schema.MENU.items():
+            for page in pages:
+                for key in page.keys:
+                    if key == 'monitoring' and not running:
+                        continue
+                    field = schema.FIELDS[key]
+                    name = category + ' > ' + page.title
+                    label = field.title
+                    if key.startswith('nav_keypad_'):
+                        label = f'Strip key {values[key]} ({key[11:]})'
+                    text = f'{label} {key} {name} {HINTS.get(key, "")}'.casefold()
+                    if all(word in text for word in query.casefold().split()):
+                        matches.append((category, page, key, label + ' / ' + name))
+        if not matches:
+            choose(win, 'Search results', ['No matching settings'])
+            continue
+        pick, message = 0, ''
+        while True:
+            pick = choose(win, 'Search results', [m[3] for m in matches], pick, message)
+            if pick is None:
+                break
+            category, page, key, _ = matches[pick]
+            if not schema.visible(key, values):
+                message = inactive(key, values) or 'Unavailable with current settings.'
+                continue
+            message = ''
+            result = edit(win, 'SAMPI CONFIG > '+category, values, key, original, running, page)
+            if result:
+                return result
 
 
 def choose(win, title, labels, index=0, message=''):
     while True:
-        screen(win, title, labels, index, message or labels[index])
-        key = next_key(win)
+        key = menu_key(win, title, labels, index, message or labels[index], read=next_key)
         if key in CANCEL:
             return None
         if key in ENTER:
@@ -207,7 +259,66 @@ BASIC = {
 }
 
 
+def exit_choice(win):
+    decision = choose(win, 'Unsaved changes', ['Cancel', 'Save and exit', 'Discard and exit'])
+    return {1: 'save_exit', 2: 'discard'}.get(decision)
+
+
+def calculator_menu(win, values, original, running, focus):
+    import keypad_config
+    pages = schema.CALCULATOR
+    row = next((i for i,p in enumerate(pages) if focus in p.keys), 0)
+    message = ''
+    while True:
+        if not focus:
+            changes = schema.pending(original, values)
+            labels = [('* ' if schema.dirty(p.keys or ('extra_pads',), changes) else '')
+                      + p.title for p in pages]
+            code = menu_key(win, 'MIDI & Controllers > Calculator', labels, row,
+                   message or 'Setup, key mappings and connected keypads.',
+                   footer='Enter open  Esc back  S save  Q exit', read=next_key)
+            message = ''
+            if code == 27:
+                return
+            if code in (ord('s'), ord('S')):
+                return 'save'
+            if code in (ord('q'), ord('Q')):
+                return exit_choice(win) if changes else 'exit'
+            if code in NAV:
+                row = navigate(win, code, row, len(labels))
+                continue
+            if code not in ENTER:
+                continue
+        page = pages[row]
+        if page.action:
+            if running:
+                message = 'Close Sampi and use sampi-config to pair or manage devices.'
+                continue
+            result = controllers_menu(win, values)
+        elif page.title == 'Strip keys':
+            result = keypad_config.menu_keys(win, values, original, choose, focus)
+        else:
+            result = edit(win, 'Calculator', values, focus, original, running, page)
+        focus = None
+        if result:
+            return result
+
+
 def edit(win, section, values, focus=None, original=None, running=False, page=None):
+    if page and page.title == 'Calculator':
+        return calculator_menu(win, values, original or deepcopy(values), running, focus)
+    import midi_settings
+
+    def change(key, value):
+        if key.startswith('midi_') and key[5:] in midi_settings.CC_KEYS:
+            schema.FIELDS[key].check(value)
+            mapping = {k: values['midi_'+k] for k in midi_settings.DEFAULTS}
+            proposal = midi_settings.menu_assign(win, choose, mapping, key[5:], value)
+            if proposal is not None:
+                values.update({'midi_'+k:v for k,v in proposal.items()})
+        else:
+            schema.set_value(values, key, value)
+
     fields = prefs.SECTIONS[section] if not page else {k:schema.FIELDS[k] for k in page.keys}
     basic = None if page else BASIC.get(section)
     keys = list(basic) if basic and (not focus or focus in basic) else list(fields)
@@ -217,7 +328,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
     while True:
         if page:
             current = keys[row]
-            keys = page.visible(values)
+            keys = [k for k in page.visible(values) if running or k != 'monitoring']
+            if not keys:
+                help_page(win, page.title, 'Enable the relevant display under Hardware or choose Custom under Performance.')
+                return
             row = keys.index(current) if current in keys else 0
         key = keys[row]
         field = fields[key]
@@ -225,6 +339,14 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') + fields[k].title,
                         display(schema.read(values,k))) for k in keys]
         hint = HINTS.get(key, '')
+        if key.startswith('strip_'):
+            hint = '0 hides. Lower numbers appear first. Equal ranks use default order.'
+        elif key == 'color_selected':
+            hint = 'LCD border and LED corner color. Default uses brightness on LEDs. Off disables LED highlighting.'
+        elif key.startswith('color_pad_'):
+            hint = 'Idle loaded pad. Default follows the Loaded state color.'
+        elif key.startswith('color_'):
+            hint = 'RGB pad colors. Enable the RGB matrix to see changes.'
         if field.limits:
             hint = hint or f'Range {field.limits[0]} to {field.limits[1]}. Left/Right adjusts by 1.'
         elif field.choices:
@@ -238,13 +360,17 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             from performance import PROFILES
             profile = values[key]
             if profile == 'auto':
-                profile = 'economy' if 'Zero' in hardware.model() else 'balanced'
+                import performance
+                profile = performance.recommended(hardware.model())
             frames, voices, fps, _, _ = PROFILES[profile]
             hint = f'{profile.title()} uses {frames} frames, {voices} voices, {fps} FPS. Custom unlocks limits.'
         if key == 'seconds':
             mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
+        if 'keypad_1' in fields:
+            extra += '  L learn'
+            hint = calculator.HOLD_HINT + ' L learns a key. Enter maps it.'
         if 'grid_0' in fields:
             hint = 'Extra grid keys. Calculator mode keeps its numpad layout. D restores this key.'
         if 'midi_play' in fields:
@@ -253,27 +379,48 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if basic:
             extra = '  Tab ' + ('advanced' if len(keys) == len(basic) else 'basic')
         hint = inactive(key, values) or hint
-        if key == 'monitoring' and not running:
-            hint = 'Session only. Open V in Sampi or use the grid monitor button.'
-        elif running and key == 'input_mode':
+        if running and key == 'input_mode':
             hint = 'Switches live between active inputs. Entering or leaving playback only restarts.'
         elif running:
             hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
         title = section + (' > '+page.title if page else extra)
-        screen(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
-               footer='S save  Esc back  D default  R revert  H help  Q exit'+extra,
-               dim={n for n,k in enumerate(keys) if inactive(k, values)})
-        code = next_key(win)
+        code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
+               footer=extra.strip()+'  S save  Esc back  D default  R revert  H help  Q exit',
+               dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=next_key)
         warning = ''
         if code == 27:
             return
         if code in (ord('q'),ord('Q')):
-            return 'exit'
+            if not changed or not page:
+                return 'exit'
+            decision = exit_choice(win)
+            if decision:
+                return decision
+            continue
         if code in (ord('h'),ord('H')):
             help_page(win, field.title, hint)
             continue
         if code in (ord('s'), ord('S')):
             return 'save'
+        if page and page.title == 'Performance keys' and code in ENTER:
+            pick = choose(win, field.title, ['Choose action', 'Learn a key press'])
+            if pick is None:
+                continue
+            if pick:
+                code = ord('l')
+        if 'keypad_1' in fields and code in (ord('l'), ord('L')):
+            import keypad_config
+            try:
+                learned = keypad_config.capture(win, values, 'Learn performance key')
+                if learned is None:
+                    continue
+                key = calculator.field(learned)
+                row = keys.index(key)
+                field = fields[key]
+                code = 10
+            except (ValueError, ImportError, OSError) as exc:
+                warning = str(exc)
+                continue
         if 'midi_play' in fields and code in (ord('l'), ord('L')):
             import midi_learn
             mapping = {k[5:]:values[k] for k in keys}
@@ -297,15 +444,12 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             values.update(deepcopy(original or prefs.defaults()))
             row = 0
             continue
-        if key == 'monitoring' and not running:
-            warning = hint
-            continue
         if not running and 'calculator' in fields and code in (ord('b'), ord('B')):
             from numpad_wizard import wizard
             warning = wizard(win, values, choose)
             continue
         if code in (ord('d'), ord('D')):
-            schema.set_value(values, key, field.default)
+            change(key, field.default)
             continue
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
             continue
@@ -350,9 +494,94 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                         continue
                 else:
                     new = text
-            schema.set_value(values, key, new)
+            change(key, new)
         except (ValueError, RuntimeError, ImportError, OSError) as exc:
             warning = str(exc)
+
+
+def pick_paired_device(win):
+    result = subprocess.run(['bluetoothctl', 'devices', 'Paired'], capture_output=True,
+                            text=True, timeout=8, check=True)
+    devices = []
+    for line in result.stdout.splitlines():
+        parts = line.split(maxsplit=2)
+        if len(parts) >= 2 and parts[0] == 'Device':
+            address = parts[1]
+            name = parts[2] if len(parts) == 3 else 'Unnamed device'
+            devices.append((address, f'{name} ({address})'))
+    if not devices:
+        choose(win, 'Bluetooth', ['No paired devices'])
+        return None
+    index = choose(win, 'Choose paired Bluetooth device', [label for _, label in devices])
+    return devices[index][0] if index is not None else None
+
+
+def bluetooth_devices(win):
+    import bluetooth_audio
+    devices = bluetooth_audio.paired_devices()
+    if not devices:
+        choose(win, 'Devices', ['No paired devices'],
+               message='Pair a phone, MIDI controller or numpad first.')
+        return
+    addresses = sorted(devices, key=lambda a: devices[a].casefold())
+    labels = []
+    for address in addresses:
+        try:
+            state = bluetooth_audio.query('bluetoothctl', 'info', address)
+            connected = 'Connected: yes' in state
+            roles = [label for uuid, label in (('0000110a-', 'Audio'), ('03b80e5a-', 'MIDI'),
+                     ('00001812-', 'Keyboard'), ('00001124-', 'HID')) if uuid in state.lower()]
+            role = '/'.join(roles) or 'Device'
+            labels.append(f"{role}  {devices[address]}  {'Connected' if connected else 'Offline'}")
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            labels.append(devices[address] + '  Unknown')
+    selected = 0
+    while True:
+        selected = choose(win, 'Bluetooth devices', labels, selected)
+        if selected is None:
+            return
+        address = addresses[selected]
+        action = 0
+        while True:
+            action = choose(win, devices[address] + ' ' + address,
+                            ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect', 'Back'], action)
+            if action is None or action == 5:
+                break
+            result = device_action(win, devices, address, action)
+            if result is not None:
+                return result
+
+
+def device_action(win, devices, address, action):
+    import bluetooth_audio
+    path = bluetooth_audio.reconnect_path()
+    if action == 3:
+        state = bluetooth_audio.query('bluetoothctl', 'info', address)
+        if '0000110a-' not in state.lower() or 'Trusted: yes' not in state:
+            return 'Choose a trusted phone or tablet with Audio Source support.'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(address)
+        return 'Auto-connect enabled for ' + devices[address]
+    if action == 4:
+        path.unlink(missing_ok=True)
+        return 'Audio auto-connect disabled.'
+    if action == 2 and choose(win, 'Forget ' + devices[address] + '?',
+                              ['Cancel', 'Forget device']) != 1:
+        return None
+    operation = ('connect', 'disconnect', 'remove')[action]
+    if operation == 'connect':
+        state = bluetooth_audio.query('bluetoothctl', 'info', address)
+        if 'Trusted: no' in state:
+            if choose(win, 'Allow reconnection?', ['Cancel', 'Trust and connect']) != 1:
+                return
+            bluetooth_audio.query('bluetoothctl', 'trust', address)
+    if operation == 'connect' and '0000110a-' in state.lower():
+        bluetooth_audio.request_audio_profile(address)
+    else:
+        bluetooth_audio.query('bluetoothctl', operation, address)
+    if action in (1, 2) and path.exists() and path.read_text().strip() == address:
+        path.unlink(missing_ok=True)
+    return devices[address] + ' — ' + ('Connected', 'Disconnected', 'Forgotten')[action]
 
 
 def tools_menu(win, label=None):
@@ -363,27 +592,37 @@ def tools_menu(win, label=None):
             return
         label = names[selected]
     args = TOOLS[label]
+    if args == ('joystick.py', '--reset') and prompt(win, 'Type yes to erase joystick calibration') != 'yes':
+        return
+    if label == 'Forget paired device':
+        address = pick_paired_device(win)
+        if address is None:
+            return
+        args += (address,)
     if label == 'Bluetooth audio receiver':
         actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
-        selection = choose(win, label, ['Status, routes and paired devices', 'Pair phone / set name',
-                           'Connect', 'Disconnect', 'Forget device', 'Apply capture-only rule (requires PipeWire)'])
-        if selection is None:
-            return
-        action = actions[selection]
-        args = (*args, action)
-        if action == 'pair':
-            name = prompt(win, 'Receiver name (blank keeps current name)')
-            if name is None:
+        selection = 0
+        while True:
+            selection = choose(win, 'Audio receiver', ['Status', 'Pair phone', 'Connect',
+                               'Disconnect', 'Forget device', 'Set up receiver'], selection)
+            if selection is None:
                 return
-            if name.strip():
-                args += (name.strip(),)
-        elif action in ('connect', 'disconnect', 'remove'):
-            address = prompt(win, 'Device address from receiver status')
-            if not address:
-                return
-            args += (address.strip(),)
-        elif action == 'setup' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
-            return
+            action = actions[selection]
+            extra = ()
+            if action == 'pair':
+                name = prompt(win, 'Receiver name (blank keeps current name)')
+                if name is None:
+                    continue
+                if name.strip():
+                    extra = (name.strip(),)
+            elif action in ('connect', 'disconnect', 'remove'):
+                address = pick_paired_device(win)
+                if not address:
+                    continue
+                extra = (address.strip(),)
+            elif action == 'setup' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
+                continue
+            run_tool(win, (*args, action, *extra))
     if label == 'Startup mode':
         modes = ['tui', 'headless', 'console']
         labels = ['Terminal UI on local tty1 login', 'Headless MIDI host at boot',
@@ -391,14 +630,18 @@ def tools_menu(win, label=None):
         current = subprocess.run((*args, 'status'), cwd=ROOT, capture_output=True,
                                  text=True).stdout.strip()
         index = modes.index(current) if current in modes else 2
-        selection = choose(win, 'Startup mode | current: ' + current, labels, index,
+        while True:
+            index = choose(win, 'Startup mode | current: ' + current, labels, index,
                            'TUI needs console autologin for unattended boot')
-        if selection is None:
-            return
-        args = (*args, modes[selection])
+            if index is None:
+                return
+            if prompt(win, 'Unsaved recordings may be lost. Type yes to continue') == 'yes':
+                args = (*args, modes[index])
+                break
+    run_tool(win, args)
 
-        if prompt(win, 'Unsaved recordings may be lost. Type yes to continue') != 'yes':
-            return
+
+def run_tool(win, args):
     if args[0].endswith('.py'):
         args = (sys.executable, *args)
     curses.def_prog_mode()
@@ -457,7 +700,7 @@ def edit_pad(win, values, index):
             key = keys[row - 5]
             options = ['Inherit default', *calculator.ACTIONS]
             choice = choose(win, 'Map ' + key, options,
-                            options.index(pad['keys'].get(key, options[0])))
+                            options.index(pad['keys'].get(key, options[0])), calculator.HOLD_HINT)
             if choice is not None:
                 pad['keys'] = pad['keys'].copy()
                 if choice:
@@ -470,33 +713,31 @@ def controllers_menu(win, values):
     import controllers
     from numpad_wizard import wizard
     message = ''
+    import controller_discovery
+    if controller_discovery.offer(win, values, choose):
+        return 'Numpad selected. Save to apply.'
+    row = 0
     while True:
         paths = calculator.devices()
         primary = values['keypad_device']
         pads = values['extra_pads']
-        labels = ['Primary and default keys  ' + (primary or 'Terminal'),
-                  'Add USB or paired numpad', 'Connect Bluetooth numpad']
+        labels = ['Add USB or paired keypad', 'Pair Bluetooth keypad']
         for pad in pads:
             state = 'connected' if pad['path'] in paths else 'offline'
             labels.append((state if pad['enabled'] else 'disabled') + '  ' +
                           (pad['name'] or pad['path']))
-        labels.extend(['MIDI devices and profiles', 'Test or map a numpad key'])
-        row = choose(win, 'Controllers', labels, message=message or 'Esc back | S on main screen saves')
+        labels.append('Test or map a keypad key')
+        row = choose(win, 'Calculator / Devices and pairing', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
         message = ''
         if row is None:
             return
-        if row >= len(labels)-2:
+        if row == len(labels)-1:
             import controller_setup
             try:
-                tool = controller_setup.learn_pad if row == len(labels)-1 else controller_setup.midi_menu
-                message = tool(win, values, choose)
+                message = controller_setup.learn_pad(win, values, choose)
             except (OSError, ValueError, ImportError, RuntimeError) as error:
-                message = str(error)
+                message = explain(error)
         elif row == 0:
-            result = edit(win, 'Calculator controls', values)
-            if result:
-                return result
-        elif row == 1:
             used = {controllers.identity(p['path']) for p in pads}
             if primary:
                 used.add(controllers.identity(primary))
@@ -507,12 +748,20 @@ def controllers_menu(win, values):
                 continue
             pick = choose(win, 'Add and enable calculator mode', available)
             if pick is not None:
-                controllers.remember(values, available[pick], True, False)
-                message = 'Added in shared mode. Edit the device to isolate it.'
-        elif row == 2:
+                selected = available[pick]
+                isolated = False
+                if calculator.dedicated(selected):
+                    mode = choose(win, 'Dedicated numpad', ['Use and isolate', 'Use shared'],
+                                  message='Isolation stops this keypad typing into other apps.')
+                    if mode is None:
+                        continue
+                    isolated = mode == 0
+                controllers.remember(values, selected, True, isolated)
+                message = 'Added keypad. Save to apply.'
+        elif row == 1:
             message = wizard(win, values, choose)
         else:
-            edit_pad(win, values, row - 3)
+            edit_pad(win, values, row - 2)
 
 
 def save_with_hardware(win, values, original):
@@ -521,7 +770,7 @@ def save_with_hardware(win, values, original):
     if problem:
         raise ValueError(problem)
     prefs.validate(values)
-    if values['button_matrix']:
+    if values['button_matrix'] or values['joystick']:
         import importlib.util
         missing_driver = importlib.util.find_spec('spidev') is None
         missing_spi = not Path('/dev/spidev0.1').exists()
@@ -531,7 +780,7 @@ def save_with_hardware(win, values, original):
         if missing_spi:
             tasks.append('enable SPI0')
         if tasks:
-            if choose(win, 'CrowPi2 button support', ['Keep editing', 'Install support and save'],
+            if choose(win, 'CrowPi2 SPI support', ['Keep editing', 'Install support and save'],
                       message='Use sudo to ' + ' and '.join(tasks) + '? A reboot may be needed.') != 1:
                 return False
             curses.def_prog_mode()
@@ -575,7 +824,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         original.setdefault('monitoring', 'Off')
     import setup_ui
     message = setup_ui.guided(win, values, choose) if setup else ''
-    positions = {}
+    positions = {None: list(schema.MENU).index(category) if category else 0}
     resetting = False
     while True:
         pending = schema.pending(original, values)
@@ -587,20 +836,24 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             items = [pages[n]] if pages else schema.MENU[label]
             keys = {k for page in items for k in page.keys}
             if any(page.action == 'Controllers' for page in items):
-                keys.update(('midi_devices','extra_pads'))
+                keys.add('midi_devices')
+            if 'calculator' in keys:
+                keys.add('extra_pads')
             mark = '* ' if schema.dirty(keys, pending) else ''
-            rows.append(f'{mark}{n+1}. {label} >')
+            number = (n + 1) % 10
+            rows.append(f'{mark}{number}. {label} >')
         title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
         hint = 'Enter opens '+names[row]
+        if not pages:
+            hint = ', '.join(p.title for p in schema.MENU[names[row]])
         if running and pages and pages[row].action and pages[row].action not in (
                 'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
                 'Reset settings to defaults', 'Open sampler for pad settings, FX and MIDI Learn'):
             hint = 'Close Sampi and use sampi-config for this tool.'
         if pending:
             hint = 'Unsaved changes. ' + hint
-        screen(win, title, rows, row, message or hint,
-               footer='S save  R revert  Q exit  H help  / find  Tab review')
-        code = next_key(win)
+        code = menu_key(win, title, rows, row, message or hint,
+               footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save  Q exit  / find  H help  R revert  Tab review', read=next_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))
@@ -621,14 +874,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             continue
         focus = page = None
         if code == ord('/'):
-            match = find_setting(win)
-            if not match:
-                message = 'No matching settings.' if match is False else ''
-                continue
-            group, page, focus = match
-        elif code in ENTER or ord('1') <= code <= ord('9'):
+            action = find_setting(win, values, original, running)
+        elif code in ENTER or ord('1') <= code <= ord('9') or (not pages and code == ord('0')):
             if code not in ENTER:
-                row = code-ord('1')
+                row = (code - ord('1')) % 10
                 if row >= len(names):
                     continue
                 positions[category] = row
@@ -653,7 +902,12 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             else:
                 action = page.action
         if action == 'Controllers':
-            action = controllers_menu(win, values)
+            import controller_setup
+            try:
+                message = controller_setup.midi_menu(win, values, choose)
+            except (OSError, ValueError, ImportError, RuntimeError) as error:
+                message = explain(error)
+            continue
         if not action:
             continue
         pending = schema.pending(original, values)
@@ -668,13 +922,13 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         if action == 'exit':
             if not pending:
                 return
-            decision = choose(win, 'Unsaved changes', ['Cancel', 'Save and exit', 'Discard and exit'])
-            if decision == 2:
-                return
-            if decision != 1:
+            action = exit_choice(win)
+            if not action:
                 continue
+        if action == 'discard':
+            return
         try:
-            if action in ('save','exit'):
+            if action in ('save','save_exit'):
                 if not pending:
                     message = 'No changes.'
                     continue
@@ -689,7 +943,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                     def confirm(dirty):
                         label = 'Save bank and settings, then restart' if dirty else 'Save settings and restart'
                         return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
-                                      message='Stops playback. Session monitoring returns to off.') == 1
+                                      message='Stops playback. Uses startup monitoring.') == 1
                     request = runtime.prepare(pending, draft, confirm)
                 if resetting and saved:
                     prefs.backup()
@@ -708,13 +962,12 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                     return request
                 if runtime:
                     runtime.apply(pending, values)
-                if action == 'exit' or running:
+                if action == 'save_exit' or running:
                     return
                 saved = prefs.read_all()
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
-                category = None
-                message = 'Saved. Reboot for SPI.' if values['button_matrix'] and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
+                message = 'Saved. Reboot for SPI.' if (values['button_matrix'] or values['joystick']) and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
             elif action == 'Configuration profiles':
                 profile = {k:values[k] for k in prefs.FIELDS}
                 message = setup_ui.profiles(win, profile, choose)
@@ -728,6 +981,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Return to the grid. E edits pads, Y edits FX and M opens MIDI Learn.'
             elif running:
                 message = 'Close Sampi and use sampi-config for this tool.'
+            elif action == 'Bluetooth devices':
+                message = bluetooth_devices(win) or ''
             elif action == 'Audio setup':
                 message = setup_ui.guided(win, values, choose)
             elif action == 'Connect Bluetooth numpad':
@@ -737,22 +992,35 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Save or revert edits before running system tools.'
             elif action == 'Restart headless Sampi':
                 message = setup_ui.restart(win, choose)
-            elif action in TOOLS:
-                tools_menu(win, action)
+            elif action in TOOLS or action in schema.TOOL_GROUPS:
+                if action in schema.TOOL_GROUPS:
+                    tools = schema.TOOL_GROUPS[action]
+                    pick = 0
+                    while True:
+                        pick = choose(win, action, list(tools), pick, 'Runs with saved settings')
+                        if pick is None:
+                            break
+                        tools_menu(win, tools[pick])
+                else:
+                    tools_menu(win, action)
                 saved = prefs.read_all()
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
-            message = str(error)
+            message = explain(error)
 
 
 def main():
     parser = argparse.ArgumentParser(prog='sampi-config', description=__doc__)
+    parser.add_argument('--web', action='store_true', help='serve quick settings on loopback port 8765')
     parser.add_argument('--setup', action='store_true', help='start with the audio setup wizard')
     parser.add_argument('--show', action='store_true', help='print current settings without opening devices')
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error('Run sampi-config as the sampler user without sudo.')
+    if args.web:
+        import config_web
+        return config_web.run()
     if args.show:
         try:
             values = prefs.read_all()

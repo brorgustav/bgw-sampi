@@ -21,6 +21,8 @@ class Restart:
 def launch_args(argv, request):
     """Retain unrelated launch overrides, including flags with attached values."""
     changed = set(request.changed)
+    if 'auto_rate' in changed:
+        changed.add('rate')
     if 'performance' in changed:
         changed.update(('voices','block'))
     if 'keypad_device' in changed:
@@ -59,6 +61,8 @@ def relaunch(request):
             if word.startswith('--resume-settings='):
                 keys.update(word.split('=', 1)[1].split(','))
                 args.remove(word)
+        if keys.intersection(('auto_rate', 'rate')):
+            keys.update(('auto_rate', 'rate'))
         if keys.intersection(schema.INPUT_KEYS):
             keys.update(schema.INPUT_KEYS)
         if keys & preferences.OPTIONS:
@@ -78,12 +82,14 @@ class Runtime:
         c, b = self.controls, self.bank
         values = defaults.copy()
         values.update(getattr(b, 'launch_settings', {}))
+        values.update(getattr(c, 'terminal_options', {}))
         with b.lock:
             for key in ('sample_dir','normalize','gate_ms','trigger_db','trim_db','preroll_ms','cc_mode','sync'):
                 values[key] = getattr(b, key)
-            values.update(gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
+            values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
-            if values['rgb']:
+            values['lcd_view'] = getattr(b, 'lcd_view', values['lcd_view'])
+            if values['rgb'] or values['lcd'] or values['pirate_audio'] or values['oled']:
                 values.update(rgb_mode=live.MODES[b.rgb_mode], rgb_brightness=b.rgb_brightness)
             inputs = getattr(b, 'inputs', None)
             if inputs:
@@ -125,22 +131,19 @@ class Runtime:
         if 'project' in changes:
             path = Path(values['project']).expanduser() if values['project'] else Path.home()/'Sampi/bank.zip'
         if path and Path(path).exists() and restart.intersection(('rate','seconds','project')):
-            rate = values['rate'] if 'rate' in changes else b.sample_rate
-            capacity = rate*values['seconds'] if 'seconds' in changes else round(rate*b.audio.shape[1]/b.sample_rate)
+            seconds = values['seconds'] if 'seconds' in changes else b.audio.shape[1]/b.sample_rate
             try:
                 with zipfile.ZipFile(path) as archive:
                     for i in range(16):
                         with archive.open(storage.name(i)) as f, wave.open(f) as wav:
-                            if wav.getframerate() != rate or wav.getnframes() > capacity:
-                                raise ValueError('Bank requires its original rate and enough seconds per pad.')
+                            if wav.getnframes() > round(seconds * wav.getframerate()):
+                                raise ValueError('Seconds per pad is too short for this bank.')
             except (KeyError, wave.Error, EOFError, zipfile.BadZipFile) as exc:
                 raise ValueError('Check the selected bank before restarting.') from exc
         dirty = not b.readonly and b.version != b.saved_version
         if dirty and not b.project:
             raise ValueError('Choose a path and save your bank before restarting.')
         if dirty and path == b.project:
-            if 'rate' in changes and values['rate'] != b.sample_rate:
-                raise ValueError('Choose a different bank for a new sample rate.')
             if 'seconds' in changes and max(b.lengths) > b.sample_rate*values['seconds']:
                 raise ValueError('Seconds per pad is too short for this bank.')
         if values['play_only'] and not (dirty and path == b.project) and (not path or not Path(path).is_file()):
@@ -171,6 +174,18 @@ class Runtime:
                 value = values[key]
                 if key == 'volume':
                     c.gain.level = value
+                elif key.startswith('strip_'):
+                    import grid_keys
+                    current = grid_keys.control_items(b)[b.strip_index]
+                    b.strip = grid_keys.strip_order(values)
+                    b.strip_index = b.strip.index(current) if current in b.strip else 0
+                elif key in ('pad_layout', 'pad_origin', 'lcd_view'):
+                    setattr(b, key, value)
+                elif key.startswith('color_'):
+                    b.pad_colors = preferences.palette(values)
+                elif key in ('terminal_size','terminal_columns','terminal_rows'):
+                    c.terminal_options[key] = value
+                    c.fit_terminal = False
                 elif key in ('view','show_notes'):
                     setattr(c, key, value)
                 elif key == 'theme':

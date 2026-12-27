@@ -23,13 +23,38 @@ def select(sd, direction, requested, profile):
     if requested is not None:
         return requested
     key = f'max_{direction}_channels'
+    if direction == 'output' and profile == 'pirate-dac':
+        # The Speaker HAT uses the plain HiFiBerry DAC overlay. Never guess a card number.
+        matches = [i for i, d in enumerate(sd.query_devices())
+                   if d[key] >= 2 and re.search(r'hifiberry[ _-]*dac(?![a-z0-9+])', d['name'], re.I)
+                   and '(hw:' in d['name']]
+        if len(matches) != 1:
+            raise SystemExit('Pirate DAC unavailable or ambiguous. Run bash setup-pi.sh --pirate-dac '
+                             'and reboot, or use sampi-audio auto.')
+        return matches[0]
     saved = settings.read(direction, '')
     if not saved and (profile not in ('usb', 'i2s') or
                       (profile == 'i2s' and direction == 'input')):
+        if profile == 'auto':
+            last = settings.read('working-' + direction, '')
+            if last:
+                def stable(name):
+                    return re.sub(r'[(]hw:[0-9]+,', '(hw:*,', name)
+                found = [i for i, d in enumerate(sd.query_devices())
+                         if d[key] and stable(d['name']) == stable(last)]
+                if len(found) == 1:
+                    return found[0]
         if profile == 'auto' and sd.default.device[int(direction == 'output')] == -1:
-            available = [i for i, d in enumerate(sd.query_devices()) if d[key]]
+            devices = sd.query_devices()
+            available = [i for i, d in enumerate(devices) if d[key]]
             if len(available) == 1:
                 return available[0]
+            for word in ('hifiberry', 'usb', 'sampihdmi', 'vc4-hdmi'):
+                matches = [i for i in available if word in devices[i]['name'].lower()]
+                if len(matches) == 1:
+                    return matches[0]
+                if matches:
+                    break
         return None
 
     names = {i: d['name'] for i, d in enumerate(sd.query_devices()) if d[key]}
@@ -177,11 +202,40 @@ def crowpi_lcd():
                    auto_linebreaks=False, backlight_enabled=True)
 
 
+def character_lines(lines, view):
+    """One status character per pad in visual row order, then the active control."""
+    if view.pads:
+        row = [' '] * view.grid.size
+        for slot, state in view.pads:
+            y, x = view.grid.cell(slot)
+            row[y * view.grid.cols + x] = 'K' if slot == view.key_slot else state
+        top = ''.join(row)
+        if len(top) < 16:
+            top = f'{view.selected+1:02} ' + top
+    else:
+        levels = [sum(bool(view.pixels[y*8+x]) for y in range(8)) for x in range(8)]
+        top = view.mode[:6].upper() + ' ' + ''.join(chr(min(7,n)) if n else ' ' for n in levels)
+    if lines[0].startswith('Sample #'):
+        sample = lines[0].split()[1]
+        width = 15 - len(sample)
+        text = lines[1]
+        if len(text) > width:
+            text = text[:width-8] + '~' + text[-7:]
+        return top, sample + ' ' + text
+    label = lines[0].split(' ', 1)[-1]
+    value = lines[1].split(' ', 1)[-1]
+    return top, (label[:max(0, 15-len(value))] + ' ' + value)[-16:]
+
+
 class LCD:
-    def __init__(self, bank, gain):
-        self.screen = crowpi_lcd()
+    def __init__(self, bank, gain, *, mirror=None, character=True):
+        self.mirror = mirror
+        self.screen = crowpi_lcd() if character else None
         self.bank, self.gain = bank, gain
         self.done = threading.Event()
+        self.wake = threading.Event()
+        if bank is not None:
+            bank.lcd_wake = self.wake
         self.thread = threading.Thread(target=self.refresh,daemon=True)
 
     def lines(self, now):
@@ -204,11 +258,49 @@ class LCD:
 
     def refresh(self):
         # CGRAM slots 1..7 hold bottom-aligned waveform bars.
-        for height in range(1, 8):
+        for height in range(1, 8) if self.screen else ():
             self.screen.create_char(height, (0,)*(8-height) + (31,)*height)
         previous = (None, None)
-        while not self.done.wait(1 / self.bank.lcd_fps):
-            lines = self.lines(time.monotonic())
+        light_on = True
+        import rgb_matrix
+        while True:
+            urgent = False
+            if hasattr(self.bank, 'lcd_menu'):
+                panel = getattr(self.bank, 'panel', None)
+                fps = max(self.bank.lcd_fps, panel.options['oled_fps'] if panel and self.mirror else 1)
+                urgent = self.wake.wait(1 / fps)
+                if urgent:
+                    self.wake.clear()
+                if self.done.is_set():
+                    break
+            elif self.done.wait(1 / self.bank.lcd_fps):
+                break
+            now = time.monotonic()
+            lines = self.lines(now)
+            menu = getattr(self.bank, 'lcd_menu', None)
+            view = None
+            panel = getattr(self.bank,'panel',None)
+            if panel:
+                import panel_view
+                view = panel_view.snapshot(panel,now)
+            elif (getattr(self.bank, 'lcd_view', 'text') == 'matrix' and menu
+                    and not menu.open and now >= menu.until):
+                view = rgb_matrix.snapshot(self.bank, now)
+            if self.mirror:
+                try:
+                    self.mirror(lines,view,self.bank.lcd_fps,urgent=urgent)
+                except Exception as exc:
+                    import sys
+                    print(f'Display stopped: {exc}', file=sys.stderr)
+                    self.mirror = None
+            if not self.screen:
+                continue
+            if panel:
+                if light_on != bool(view.light):
+                    light_on = self.screen.backlight_enabled = bool(view.light)
+                lines = panel_view.compact(view,lines) if light_on else ('','')
+            elif view:
+                lines = character_lines(lines, view)
             for row, line in enumerate(lines):
                 if line == previous[row]:
                     continue
@@ -227,5 +319,7 @@ class LCD:
 
     def __exit__(self,*exc):
         self.done.set()
+        self.wake.set()
         self.thread.join()
-        self.screen.close(clear=True)
+        if self.screen:
+            self.screen.close(clear=True)

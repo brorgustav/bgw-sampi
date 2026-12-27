@@ -55,6 +55,7 @@ class DesktopTest(unittest.TestCase):
             from demo import kit
             pg = desktop.pg
             bank = kit(48000)
+            bank.pad_layout = "4x4"
             frames = iter(range(3))
 
             def active():
@@ -62,7 +63,7 @@ class DesktopTest(unittest.TestCase):
                 if frame == 0:
                     pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_t))
                     pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=3,
-                                                 pos=desktop.PADS[12].center))
+                                                 pos=dict(desktop.pad_rects(bank))[12].center))
                 elif frame == 1:
                     self.assertTrue(bank.sync)
                     self.assertTrue(bank.looping[12])

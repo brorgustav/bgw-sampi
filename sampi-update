@@ -2,8 +2,8 @@
 set -euo pipefail
 
 usage() {
-    echo 'Usage: sampi-update [dev|stable] [--check] [--force] [--reboot]'
-    echo 'Confirm with y or yes before installing. Enter cancels. --check only previews.'
+    echo 'Usage: sampi-update [dev|stable] [--rollback] [--check] [--force] [--reboot]'
+    echo 'Development installs automatically. Main asks for confirmation. --check only previews.'
     echo '--reboot runs sudo reboot after a successful installation without asking.'
     echo '--force backs up local edits and untracked files in a Git stash before updating.'
     echo 'Without a branch, update the current main or development checkout.'
@@ -11,11 +11,13 @@ usage() {
 
 # Parse the entire function before Git can replace this script.
 update_sampi() {
+    local rollback=false journal previous_branch previous_commit
     local target='' check=false current old new changes remote active=false
     local backup reply pending force=false reboot=false stash_id
     for option in "$@"; do
         case "$option" in
             -h|--help) usage; return ;;
+            --rollback) rollback=true ;;
             --force) force=true ;;
             --reboot) reboot=true ;;
             --check) check=true ;;
@@ -34,10 +36,50 @@ update_sampi() {
         echo 'No Git checkout. Follow the README section on switching from SFTP.' >&2
         return 1
     fi
+    if ! $check && [[ -f repair_git.py ]]; then
+        python3 repair_git.py
+    fi
     current=$(git branch --show-current)
     if [[ $current != main && $current != development ]]; then
         echo 'Start on main or development. Backup branches and detached checkouts are protected.' >&2
         return 1
+    fi
+    journal=$(git rev-parse --git-path sampi-rollback)
+    pending=$(git rev-parse --git-path sampi-setup-pending)
+    if $rollback; then
+        if [[ -n $target || $force == true || ! -s $journal ]]; then
+            echo 'Use sampi-update --rollback after an update with a saved revision.' >&2
+            return 1
+        fi
+        read -r previous_branch previous_commit < "$journal"
+        [[ $previous_branch == main || $previous_branch == development ]] || return 1
+        git fsck --full --no-dangling
+        git cat-file -e "$previous_commit^{commit}"
+        echo "Restore $previous_branch at $previous_commit"
+        if $check; then return; fi
+        if [[ -n $(git status --porcelain) ]]; then
+            echo 'Save local changes before rolling back.' >&2
+            return 1
+        fi
+        if [[ $current != "$previous_branch" && $(git rev-parse "refs/heads/$previous_branch") != "$previous_commit" ]]; then
+            echo 'Previous branch has moved. Inspect its changes before restoring.' >&2
+            return 1
+        fi
+        git branch "sampi-before-rollback-$(date +%s)-$$" HEAD
+        echo "$previous_commit" > "$pending"
+        sync
+        git switch --no-overwrite-ignore -C "$previous_branch" "$previous_commit"
+        if ! SAMPI_UPDATE=1 bash setup-pi.sh; then
+            echo 'Previous source restored, setup still failed. Correct the installer error and rerun sampi-update.' >&2
+            return 1
+        fi
+        if [[ ${setup_recovery:-false} != true ]] &&
+           { [[ ${restart_previous:-false} == true ]] || systemctl --user is-active --quiet sampi.service; }; then
+            systemctl --user restart sampi.service
+        fi
+        rm -f -- "$pending" "$journal"
+        sync
+        return
     fi
     target=${target:-$current}
     changes=$(git status --porcelain --untracked-files=normal)
@@ -49,9 +91,9 @@ update_sampi() {
 
     old=$(git rev-parse HEAD)
     remote="refs/remotes/origin/$target"
-    git fetch origin "refs/heads/$target:$remote"
+    git -c fetch.fsckObjects=true fetch origin "refs/heads/$target:$remote"
     new=$(git rev-parse "$remote")
-    pending=$(git rev-parse --git-path sampi-setup-pending)
+    git fsck --full --no-dangling
     echo "Installed: $current ${old:0:10}  Target: $target ${new:0:10}"
     if git show-ref --verify --quiet "refs/heads/$target" &&
        ! git merge-base --is-ancestor "refs/heads/$target" "$new"; then
@@ -87,10 +129,12 @@ update_sampi() {
     if $reboot; then
         echo 'A successful installation will reboot the Pi and disconnect SSH.'
     fi
-    printf 'Install Sampi %s at %s now? [y/N] ' "$target" "${new:0:10}"
-    if ! read -r reply || [[ ! $reply =~ ^[Yy]([Ee][Ss])?$ ]]; then
-        echo 'Update cancelled. No installation changes made.'
-        return 1
+    if [[ $target != development ]]; then
+        printf 'Install Sampi %s at %s now? [y/N] ' "$target" "${new:0:10}"
+        if ! read -r reply || [[ ! $reply =~ ^[Yy]([Ee][Ss])?$ ]]; then
+            echo 'Update cancelled. No installation changes made.'
+            return 1
+        fi
     fi
     if [[ -n $changes ]]; then
         # A playback-only Pi may have no Git author configured.
@@ -108,6 +152,10 @@ update_sampi() {
     if [[ $current != "$target" || $old != "$new" ]]; then
         backup="sampi-backup-$(date +%Y%m%d-%H%M%S)-$$"
         git branch "$backup" "$old"
+        echo "$current $old" > "$journal.tmp"
+        mv "$journal.tmp" "$journal"
+        echo "$new" > "$pending"
+        sync
         echo "Previous source saved on local branch $backup"
         if [[ $current != "$target" ]]; then
             if git show-ref --verify --quiet "refs/heads/$target"; then
@@ -125,16 +173,44 @@ update_sampi() {
         printf '%s\n' "$new" > "$pending"
         git merge --ff-only --no-overwrite-ignore "$new"
     fi
+    git diff --exit-code HEAD --
+    sync
     if ! SAMPI_UPDATE=1 bash setup-pi.sh; then
-        echo 'Setup failed. Fix the error and rerun sampi-update. No service restarted.' >&2
+        echo 'Setup failed. No service restarted.' >&2
+        if [[ $old != "$new" && -s $journal && $(git rev-parse HEAD) == "$new" &&
+              $(git branch --show-current) == "$target" && -z $(git status --porcelain) ]]; then
+            echo 'Restoring the previous checkout and setup.' >&2
+            local setup_recovery=true
+            update_sampi --rollback
+        fi
         return 1
     fi
     if $active; then
-        systemctl --user restart sampi.service
-        sleep 3
-        systemctl --user is-active sampi.service
+        local healthy=false start_pid
+        if systemctl --user restart sampi.service; then
+            start_pid=$(systemctl --user show -p MainPID --value sampi.service || true)
+            sleep 8
+            if systemctl --user is-active --quiet sampi.service &&
+               [[ $start_pid =~ ^[1-9][0-9]*$ && $start_pid == "$(systemctl --user show -p MainPID --value sampi.service || true)" ]]; then
+                healthy=true
+            fi
+        fi
+        if ! $healthy; then
+            echo 'Updated service failed its startup check.' >&2
+            if [[ -s $journal && $(git rev-parse HEAD) == "$new" &&
+                  $(git branch --show-current) == "$target" && -z $(git status --porcelain) &&
+                  ( $current != "$target" || $old != "$new" ) ]]; then
+                echo 'Restoring previous build and restarting the service.' >&2
+                local restart_previous=true
+                update_sampi --rollback
+            else
+                echo 'No clean rollback target. Inspect git status and sampi-update --rollback --check.' >&2
+            fi
+            return 1
+        fi
     fi
     rm -f -- "$pending"
+    sync
     echo "Sampi updated to $target ${new:0:10}"
     if ! $reboot && [[ -t 0 ]]; then
         if read -rp 'Reboot the Pi now? SSH will disconnect and unsaved work will be lost. [y/N] ' reply; then

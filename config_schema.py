@@ -10,7 +10,9 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
 LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
-                  'monitoring','sync', *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
+                  'terminal_size','terminal_columns','terminal_rows','lcd_view',
+                  'monitoring','sync','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
+                  *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
 
 
 @dataclass(frozen=True)
@@ -31,38 +33,81 @@ def tool(name):
     return Page(name, action=name)
 
 
+TOOL_GROUPS = {
+    'Hardware tests': (
+        'Test joystick (close sampler first)', 'Test 4x4 buttons (close sampler first)',
+        'Test RGB matrix (close sampler first)', 'Test CrowPi2 LCD (close sampler first)'),
+    'Calibration': (
+        'Calibrate joystick (close sampler first)', 'Calibrate 4x4 buttons (close sampler first)',
+        'Reset joystick calibration (close sampler first)'),
+    'Audio tools': (
+        'List audio and MIDI devices', 'Measure latency (plays a short pulse)',
+        'Optimize buffer (saves best result)', 'Run benchmark', 'Reverb benchmark'),
+}
+
+
+CALCULATOR = (
+    Page('Setup', ('calculator','keypad_device','exclusive_numpad')),
+    Page('Performance keys', tuple(k for k in prefs.SECTIONS['Calculator controls']
+                                   if k.startswith('keypad_') and k != 'keypad_device')),
+    Page('Strip access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
+    Page('Strip keys', tuple(k for k in prefs.SECTIONS['Numpad navigation']
+                            if k.startswith('nav_keypad_'))),
+    tool('Devices and pairing'),
+)
+
 MENU = {
     'Audio': (
-        Page('Input', ('input_mode','input','in_channels','gain','monitoring')),
+        Page('Input', ('input_mode','input','gain','monitor_default','monitor_level','monitoring')),
         Page('Output', ('output','audio','volume','out_channels')),
-        Page('Engine', ('rate','performance','block')),
-        tool('Audio setup'), tool('List audio and MIDI devices'),
-        tool('Measure latency (plays a short pulse)'), tool('Optimize buffer (saves best result)')),
+        Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
+        tool('Audio setup')),
     'Sampler': (
-        Page('Recording', ('gain','seconds','normalize','raw','gate_ms','preroll_ms','trigger_db','trim_db')),
-        Page('Playback', ('sync','chromatic','performance','voices')),
-        tool('Open sampler for pad settings, FX and MIDI Learn')),
+        Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','preroll_ms','raw')),
+        Page('Playback', ('sync','chromatic')),
+        Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
-        section('MIDI input', 'Controllers and Bluetooth'),
-        section('MIDI assignments', 'MIDI assignments'), tool('Controllers'),
-        tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad')),
+        Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
+        section('MIDI assignments', 'MIDI assignments'),
+        Page('MIDI devices and profiles', action='Controllers'),
+        Page('Calculator', tuple(k for page in CALCULATOR for k in page.keys))),
     'Hardware': (
-        Page('Buttons and GPIO', ('button_matrix','gpio')),
-        Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag')),
-        Page('LCD display', ('lcd',)), tool('Install RGB matrix helper (sudo)'),
-        tool('Test RGB matrix (close sampler first)'), tool('Test CrowPi2 LCD (close sampler first)')),
+        Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
+        section('Screen pages', 'Screen pages'),
+        Page('Display power', ('screen_theme','screen_light','screen_dim','screen_sleep','sleep_play','wake_midi')),
+        section('Pirate mappings', 'Pirate mappings'),
+        Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
+        Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness')),
+        tool('Install RGB matrix helper (sudo)')),
     'Interface': (
-        section('Display', 'Interface'), section('Calculator controls','Calculator controls'),
-        section('Numpad navigation','Numpad navigation'), section('Grid shortcuts','Grid shortcuts')),
+        Page('Display', ('view','startup_view','theme','show_notes')),
+        Page('Pad layout', ('pad_layout','pad_origin')),
+        section('Pad state colors', 'Pad state colors'),
+        section('Loaded pad colors', 'Loaded pad colors'),
+        section('Settings strip','Settings strip'),
+        section('Grid shortcuts','Grid shortcuts')),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)), tool('Configuration profiles')),
-    'Connectivity': (tool('Bluetooth audio receiver'), tool('Bluetooth status'),
-                     tool('Scan and connect Bluetooth MIDI'), tool('Connect Bluetooth numpad'),
-                     tool('Stop nanoKEY bridge'), tool('Start BLE receiver until Ctrl+C')),
+    'Bluetooth': (Page('Devices', action='Bluetooth devices'),
+                  Page('Status', action='Bluetooth status'),
+                  Page('Audio receiver', action='Bluetooth audio receiver'),
+                  Page('Find MIDI device', action='Scan and connect Bluetooth MIDI'),
+                  Page('MIDI settings', ('ble','reconnect','auto_controllers')),
+                  Page('Pair numpad', action='Connect Bluetooth numpad'),
+                  Page('Advertise MIDI', action='Start BLE receiver until Ctrl+C'),
+                  Page('Stop nanoKEY', action='Stop nanoKEY bridge'),
+                  Page('Forget device', action='Forget paired device')),
     'Performance': (
-        Page('Profile and limits', ('performance','block','voices','tui_fps','rgb_fps','lcd_fps')),
-        tool('Audio diagnostics'), tool('Run benchmark'), tool('Reverb benchmark')),
+        Page('Profile and limits', ('performance','voices','block')),
+        tool('Audio diagnostics')),
     'System': (tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
-               tool('System diagnostics'), tool('Review changes'), tool('Reset settings to defaults')),
+               tool('Review changes')),
+    'Advanced settings': (
+        Page('Audio engine', ('auto_rate','rate','in_channels','audio_report')),
+        Page('Display timing', ('tui_fps','lcd_fps','oled_fps','rgb_fps','lcd_hold_ms')),
+        Page('Display wiring', ('screen_rotate','oled_rotate','oled_address','rgb_rotation','rgb_zigzag')),
+        Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
+        tool('Hardware tests'), tool('Calibration'), tool('Audio tools'),
+        tool('System diagnostics'), tool('Reset settings to defaults')),
 }
 
 
@@ -88,22 +133,42 @@ def set_value(values, key, value):
     else:
         if key == 'keypad_device' and values[key] != value:
             values['exclusive_numpad'] = False
+        if key == 'pad_layout' and value == '3x3' and values[key] != value:
+            values['pad_origin'] = 'Bottom left'
         values[key] = value
 
 
 def visible(key, v):
+    if key == 'rate':
+        return not v['auto_rate']
+    if key in ('terminal_columns', 'terminal_rows'):
+        return v['terminal_size'] == 'custom'
     if key in ('input','in_channels'):
         return input_mode(v) in ('Microphone','Mixed')
-    if key in ('gain','monitoring','trigger_db') and v['play_only']:
+    if key == 'monitor_level':
+        return not v['play_only'] and v['monitor_default'] != 'Off'
+    if key in ('gain','monitor_default','monitoring','trigger_db') and v['play_only']:
         return False
     if key in ('trim_db','preroll_ms') and v['raw']:
         return False
     if key in ('block','voices','tui_fps','rgb_fps','lcd_fps') and v['performance'] != 'custom':
         return False
+    if key == 'lcd_view':
+        return v['lcd'] or v['pirate_audio'] or v['oled']
+    if key == 'rgb_mode' and (v['lcd'] or v['pirate_audio'] or v['oled']):
+        return True
     if key.startswith('rgb_'):
         return v['rgb']
+    if key == 'joystick_threshold':
+        return v['joystick']
+    if key == 'pirate_buttons':
+        return v['pirate_audio']
+    if key == 'oled_address':
+        return v['oled']
+    if key == 'lcd_hold_ms':
+        return (v['lcd'] or v['oled']) and v['button_matrix']
     if key == 'lcd_fps':
-        return v['lcd']
+        return v['lcd'] or v['oled'] or v['pirate_audio']
     if key == 'port':
         return v['route'] == 'named'
     if key == 'usb_filter':

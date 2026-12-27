@@ -19,6 +19,18 @@ class BluetoothInputs(unittest.TestCase):
         self.m.get_input_names.return_value = ['Midi Through:0', *names]
         self.inputs.poll()
 
+    def test_advertiser_alongside_usb(self):
+        from unittest.mock import patch
+        self.inputs.usb, self.inputs.usb_filter = 'all', ''
+        name = 'RtMidi Output Client:Sampi BLE 129:0'
+        with patch('usb_midi.inputs', return_value=['Keyboard']):
+            self.poll(name, 'Keyboard')
+        self.assertEqual(self.m.open_input.call_count, 2)
+        callback = next(call.kwargs['callback'] for call in self.m.open_input.call_args_list
+                        if call.args == (name,))
+        callback(self.note)
+        self.assertEqual(self.inputs.last_note, 48)
+
     def test_disconnect_and_return(self):
         self.poll('USB')
         self.assertIn('waiting', self.inputs.status)
@@ -51,6 +63,19 @@ class BluetoothInputs(unittest.TestCase):
         self.inputs.ports['MIDI'].callback(self.pedal)
         self.assertTrue(self.b.pedal)
 
+    def test_watchdog_only_expires_sensing_ports(self):
+        self.poll('Keys')
+        port = self.inputs.ports['MIDI']
+        self.poll('Keys')
+        port.close.assert_not_called()
+        from unittest.mock import patch
+        with patch('ble_midi.time.monotonic',return_value=1):
+            port.callback(SimpleNamespace(type='active_sensing'))
+        with patch('ble_midi.time.monotonic',return_value=6):
+            self.poll('Keys')
+        port.close.assert_called_once()
+        self.assertIsNot(self.inputs.ports['MIDI'],port)
+
     def test_ambiguous(self):
         self.poll('nanoKEY:0','nanoKEY:1')
         self.assertIn('ambiguous',self.inputs.status)
@@ -74,3 +99,31 @@ class BluetoothInputs(unittest.TestCase):
         self.assertIn('Note 48', str(self.inputs))
         self.poll()
         self.assertFalse(self.inputs.ports)
+
+    def test_scan_race_keeps_working_inputs_and_recovers(self):
+        self.poll('Keys')
+        usb = self.inputs.ports['MIDI']
+        self.m.get_input_names.side_effect = [
+            ValueError('MidiOutAlsa::getPortName'), ['Keys', 'nanoKEY']]
+        self.inputs.poll()
+        self.assertIn('retrying', self.inputs.status)
+        usb.close.assert_not_called()
+        usb.callback(self.note)
+        self.assertEqual(self.inputs.last_note, 48)
+        self.inputs.poll()
+        self.assertIs(self.inputs.ports['MIDI'], usb)
+        self.assertIn('BLE', self.inputs.ports)
+
+    def test_invalid_port_on_open_and_close(self):
+        create = self.m.open_input.side_effect
+        self.m.open_input.side_effect = ValueError('Invalid port')
+        self.poll('Keys')
+        self.assertFalse(self.inputs.connections)
+        self.m.open_input.side_effect = create
+        self.poll('Keys')
+        port = self.inputs.ports['MIDI']
+        port.callback(self.pedal)
+        port.close.side_effect = ValueError('Invalid port')
+        self.poll('New keys')
+        self.assertFalse(self.b.pedal)
+        self.assertEqual(self.inputs.ports['MIDI'].name, 'New keys')

@@ -1,6 +1,7 @@
 """Terminal installer. Only use modules available before the first installation."""
 import curses
 import textwrap
+from pathlib import Path
 
 import calculator
 import hardware
@@ -77,6 +78,23 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
         pass
     model = hardware.model()
     board = f'{model} / {hardware.bluetooth_profile(model)[0]}'
+    import controller_discovery
+    from sampi_config import choose
+    pads = controller_discovery.candidates()
+    controller_discovery.offer(win, p, choose, pads)
+    hints = dict(hints)
+    if pads:
+        hints['calculator'] = f'{len(pads)} likely dedicated keypad(s). Enable to choose one and optionally isolate it.'
+    try:
+        product = Path('/proc/device-tree/hat/product').read_text().strip('\0\n')
+        board = f'{model} / HAT {product}'
+        hints['pirate_audio'] = f'HAT reports {product}. ' + hints['pirate_audio']
+    except OSError:
+        pass
+    for key, node in [('lcd','i2c-1'),('oled','i2c-1'),('pirate_audio','spidev0.1'),
+                      ('button_matrix','spidev0.1'),('joystick','spidev0.1')]:
+        found = Path('/dev', node).exists()
+        hints[key] = node + (' available. ' if found else ' unavailable. ') + hints[key]
     page = row = 0
     focus = editing = None
     warning = ''
@@ -93,6 +111,8 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
                 for k in keys]
         buttons = ['Next' if not review else ('Finish preview' if plan else 'Install'), 'Back', 'Cancel']
         help_text = hints[key]
+        if key == 'keypad_device' and p[key] in pads:
+            help_text = 'Likely dedicated numpad. Enable isolation below to prevent terminal typing.'
         if fields[key][1]:
             help_text += ' Choices: ' + ' / '.join(fields[key][1])
         if key == 'keypad_device' and p[key]:

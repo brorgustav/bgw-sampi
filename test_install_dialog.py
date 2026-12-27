@@ -21,7 +21,7 @@ class Wizard(TestCase):
                                              pi_setup.HELP, pi_setup.validate, plan)
 
     def test_select_buttons_and_review(self):
-        self.assertTrue(self.run_keys([9, 10]*2 + [32, curses.KEY_DOWN, 32] + [9, 10]*4))
+        self.assertTrue(self.run_keys([9, 10]*2 + [32, curses.KEY_DOWN, curses.KEY_DOWN, 32] + [9, 10]*4))
         self.assertTrue(self.values['button_matrix'])
         self.assertTrue(self.values['rgb'])
         self.assertFalse(self.values['lcd'])

@@ -1,15 +1,18 @@
 """Portable bank format: 16 mono PCM WAV files, including empty pads."""
 import io
 import json
-from dataclasses import asdict
-from samples import Pad
+from dataclasses import asdict, replace
+from samples import Pad, read_pcm
 from sequencer import Sequencer
 from effects import FX, Bus
 import threading
 import sys
 import os
+from durable import publish
 from pathlib import Path
 import tempfile
+import shutil
+from datetime import datetime
 import wave
 import zipfile
 
@@ -18,6 +21,62 @@ import numpy as np
 
 def name(i):
     return f'pad-{i+1:02}.wav'
+
+
+def history(path):
+    path = Path(path)
+    folder = path.parent / '.sampi-history' / path.name
+    if folder.is_symlink() or folder.parent.is_symlink():
+        raise ValueError('Bank history cannot be a shortcut')
+    return sorted((entry for entry in folder.glob('save-????????-??????-??????.zip')
+                   if entry.is_file() and not entry.is_symlink()), reverse=True)
+
+
+def backup(path):
+    if not path.is_file():
+        return None, []
+    if path.is_symlink():
+        raise ValueError('Choose a bank file instead of a shortcut')
+    older = history(path)
+    folder = path.parent / '.sampi-history' / path.name
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / datetime.now().strftime('save-%Y%m%d-%H%M%S-%f.zip')
+    try:
+        # Bank saves replace files atomically, so a link keeps the old contents.
+        os.link(path, dest)
+    except OSError:
+        with path.open('rb') as src, dest.open('xb') as dst:
+            try:
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+            except OSError:
+                dest.unlink(missing_ok=True)
+                raise
+    return dest, older[4:]
+
+
+def restore_copy(bank, rate, source):
+    current = Path(bank.project)
+    if source not in history(current) or source.is_symlink():
+        raise ValueError('Choose a saved bank version')
+    with tempfile.NamedTemporaryFile(dir=current.parent, prefix=current.stem+'-restored-',
+                                     suffix='.zip', delete=False) as out:
+        dest = Path(out.name)
+    try:
+        shutil.copyfile(source, dest)
+        switch(bank, rate, dest)
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+
+
+def adjacent(bank, rate, direction):
+    current = Path(bank.project)
+    paths = sorted({current} | {p for p in current.parent.glob('*.zip')
+                               if p.is_file() and not p.is_symlink()}, key=lambda p:p.name.casefold())
+    if len(paths) < 2:
+        raise ValueError('No other banks in this folder')
+    switch(bank, rate, paths[(paths.index(current)+direction) % len(paths)])
 
 
 def save(bank, rate, path):
@@ -59,12 +118,34 @@ def _save(bank, rate, path):
             loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
             slot_pitch = [[p.pop('pitch'), p.pop('fine')] for p in pad_data]
-            metadata = dict(slot_pitch=slot_pitch, pads=pad_data, fx=asdict(fx), loop_ranges=loops, tuning=tuning)
+            performance = [[p.pop('choke'), p.pop('crossfade')] for p in pad_data]
+            variation = [[p.pop('locked'), p.pop('random_pitch'), p.pop('random_velocity')]
+                         for p in pad_data]
+            master = asdict(fx)
+            color = {key: master.pop(key) for key in ('crusher', 'saturation')}
+            metadata = dict(performance=performance, slot_pitch=slot_pitch, pads=pad_data,
+                            fx=master, loop_ranges=loops, tuning=tuning, variation=variation, color=color)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version:
                 raise ValueError('Bank changed during save. Try again')
-        os.replace(temp, path)
+        previous, expired = backup(path)
+        try:
+            publish(temp, path)
+        except OSError:
+            if previous is not None:
+                previous.unlink(missing_ok=True)
+                for folder in (previous.parent, previous.parent.parent):
+                    try:
+                        folder.rmdir()
+                    except OSError:
+                        break  # Other saves still use this directory.
+            raise
+        for old in expired:
+            try:
+                old.unlink(missing_ok=True)
+            except OSError as error:
+                print(f'Could not prune bank history: {error}', file=sys.stderr)
         with bank.lock:
             # Edits during replacement remain dirty for the next save.
             bank.saved_version = version
@@ -77,6 +158,18 @@ def _save(bank, rate, path):
 def load(bank, rate, path):
     with bank.storage_lock:
         return _load(bank, rate, path)
+
+
+def rescale_ranges(pad, rate, source_rate, size):
+    def bounds(start, end):
+        # Zero end follows the clip. Keep short ranges at least one frame long.
+        first = min(size - 1, round(start * rate / source_rate))
+        last = min(size, max(first + 1, round(end * rate / source_rate))) if end else 0
+        return first, last
+    trim = bounds(pad.trim_start, pad.trim_end)
+    loop = bounds(pad.loop_start, pad.loop_end)
+    return replace(pad, trim_start=trim[0], trim_end=trim[1],
+                   loop_start=loop[0], loop_end=loop[1])
 
 
 def _load(bank, rate, path, switching=False):
@@ -110,31 +203,47 @@ def _load(bank, rate, path, switching=False):
                 slot_pitch = obj.get('slot_pitch', [[0, 0]]*16)
                 if len(slot_pitch) != 16 or len(loops) != 16 or len(obj['pads']) != 16 or len(tuning) != 16:
                     raise ValueError('Expected 16 loop ranges')
-                pads = [Pad(**item, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
-                        for item, (a, b), (t, c), (p, f) in zip(obj['pads'], loops, tuning, slot_pitch)]
-                fx = FX(**obj['fx'])
+                performance = obj.get('performance', [[0, 0]]*16)
+                if len(performance) != 16:
+                    raise ValueError('Expected 16 performance settings')
+                pads = [Pad(**item, choke=g, crossfade=w, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
+                        for item, (a, b), (t, c), (p, f), (g, w) in zip(obj['pads'], loops, tuning, slot_pitch, performance)]
+                variation = obj.get('variation', [[False, 0, 0]]*16)
+                if len(variation) != 16:
+                    raise ValueError('Expected 16 variation settings')
+                pads = [replace(pad, locked=locked, random_pitch=pitch, random_velocity=velocity)
+                        for pad, (locked, pitch, velocity) in zip(pads, variation)]
+                fx = FX(**obj['fx'], **obj.get('color', {}))
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')
             except (TypeError, KeyError, ValueError, RecursionError) as exc:
                 raise ValueError('Invalid sample or effect settings') from exc
         for i in range(16):
             entry = archive.getinfo(name(i))
-            if entry.file_size > audio.shape[1]*2 + 44:
-                raise ValueError(f'{entry.filename} exceeds recording capacity')
-            with wave.open(io.BytesIO(archive.read(entry)), 'rb') as wav:
-                if wav.getframerate() != rate:
-                    raise ValueError(f'Bank requires --rate {wav.getframerate()}')
-                n = wav.getnframes()
+            with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
+                hz, n = wav.getframerate(), wav.getnframes()
                 if (wav.getnchannels(), wav.getsampwidth()) != (1, 2) or entry.file_size != 44+2*n:
                     raise ValueError('Expected mono 16-bit Sampi WAV')
-                audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
-                if pads[i].loop_end > n or pads[i].trim_end > n or pads[i].trim_start >= max(1, n):
+                pad = pads[i]
+                if pad.loop_end > n or pad.trim_end > n or pad.trim_start >= max(1, n):
                     raise ValueError('Playback range outside clip')
-                lengths.append(n)
+                if hz <= 0 or hz > 384000:
+                    raise ValueError('Invalid bank sample rate')
+                size = max(1, round(n * rate / hz)) if n else 0
+                if size > audio.shape[1]:
+                    raise ValueError(f'{entry.filename} exceeds recording capacity')
+                if n and hz != rate:
+                    audio[i, :size] = read_pcm(wav, rate, audio.shape[1])
+                    pads[i] = rescale_ranges(pad, rate, hz, size)
+                elif n:
+                    audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
+                lengths.append(size)
     with bank.lock:
         if version != bank.version or bank.recording:
             raise ValueError('Bank changed during load')
         bank.stop()
+        bank.undo_stack.clear()
+        bank.redo_stack.clear()
         bank.previous = bank.raw = None
         bank.available = 0
         bank.pending_take = [None]*16
@@ -145,6 +254,7 @@ def _load(bank, rate, path, switching=False):
         bank.seq, bank.tempo = seq, tempo
         bank.taps.clear()
         bank.audio = audio
+        bank.variation = [1.0]*16
         bank.sample_rate = rate
         bank.pads, bank.bus = pads, Bus(fx, rate, len(bank.mix))
         bank.selected = 0

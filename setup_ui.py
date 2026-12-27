@@ -11,7 +11,7 @@ import hardware
 import preferences
 from sampler_menu import screen, prompt, CANCEL
 
-AUDIO = ('audio','input','output','rate','block','in_channels','out_channels',
+AUDIO = ('audio','input','output','auto_rate','rate','block','in_channels','out_channels',
          'virtual_input','mixed_input','bluetooth_audio','performance','play_only')
 LAST = 'tested-audio.json'
 
@@ -125,10 +125,10 @@ def probe(win, values, choose, sd):
     if speaker is None:
         return ''
     speaker = audio_settings.output_device(sd, speaker)
-    fmt = formats(sd, mic, speaker, values['rate'])
-    if fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
+    fmt = formats(sd, mic, speaker, 48000 if values['auto_rate'] else values['rate'])
+    if not values['auto_rate'] and fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
             ['Keep existing rate and cancel', f"Use {fmt['rate']} Hz"],
-            message='Existing banks require the same sample rate.') != 1:
+            message='Banks will convert in memory when opened.') != 1:
         return ''
     block = 512 if 'Zero' in hardware.model() else 256
     if not test_streams(win, sd, mic, speaker, fmt, block):
@@ -157,13 +157,15 @@ def guided(win, values, choose):
                 if isinstance(data, dict):
                     data.setdefault('bluetooth_audio', False)
                     data.setdefault('mixed_input', False)
+                    data.setdefault('auto_rate', False)
                 if not isinstance(data, dict) or set(data) != set(AUDIO):
                     return 'No previous audio test. Run the wizard first.'
                 preferences.validate({**values, **data})
                 values.update(data)
                 return 'Last tested settings staged. Press S to save.'
             model = hardware.model()
-            recommended = 'economy' if 'Zero' in model else 'balanced'
+            import performance
+            recommended = performance.recommended(model)
             hints = [model, f'{len(calculator.devices())} keypad interfaces',
                      'I2C bus available' if Path('/dev/i2c-1').exists() else 'I2C bus unavailable']
             if choose(win, 'Detected hardware', ['Keep current profile', 'Use '+recommended],
@@ -177,13 +179,23 @@ def guided(win, values, choose):
 
 
 def profiles(win, values, choose):
-    action = choose(win, 'Configuration profiles', ['Export current settings', 'Import settings'],
-                    message='Includes device names and paths. Keep the file private.')
-    if action is None:
-        return ''
-    text = prompt(win, 'Profile JSON file', '~/Sampi/settings.json')
-    if not text:
-        return ''
+    action = 0
+    while True:
+        action = choose(win, 'Configuration profiles', ['Export current settings', 'Import settings'],
+                        action, 'Includes device names and paths. Keep the file private.')
+        if action is None:
+            return ''
+        text = '~/Sampi/settings.json'
+        while True:
+            text = prompt(win, 'Profile JSON file', text)
+            if not text:
+                break
+            result = profile_file(win, values, choose, action, text)
+            if result is not None:
+                return result
+
+
+def profile_file(win, values, choose, action, text):
     path = Path(text).expanduser()
     if path.suffix.lower() != '.json':
         return 'Use a .json filename.'
@@ -202,6 +214,15 @@ def profiles(win, values, choose):
     if isinstance(data, dict):
         data.setdefault('sample_dir', '')
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
+        preferences.upgrade_pad_actions(data)
+        data.pop('joystick_target', None)  # Legacy routing is now always the strip.
+        for key in ('joystick_threshold', 'lcd_hold_ms', 'audio_report', 'monitor_default', 'monitor_level'):
+            data.setdefault(key, preferences.FIELDS[key].default)
+        data.setdefault('pad_layout', '3x3')
+        for section in ('Pad state colors', 'Loaded pad colors', 'Settings strip'):
+            for key, field in preferences.SECTIONS[section].items():
+                data.setdefault(key, field.default)
+        data.setdefault('joystick', False)
         data.setdefault('button_matrix', False)
         data.setdefault('mixed_input', False)
     if isinstance(data, dict) and set(data) == set(preferences.FIELDS) - set(shortcuts):
@@ -213,7 +234,7 @@ def profiles(win, values, choose):
               message='Check keypad isolation and bank paths before saving.') == 1:
         values.update(data)
         return 'Imported. Review changes before saving.'
-    return ''
+    return None
 
 
 def restart(win, choose):

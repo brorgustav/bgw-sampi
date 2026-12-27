@@ -9,9 +9,12 @@ import midi_settings
 from copy import deepcopy
 import calculator
 import grid_keys
+import panel_controls as panel
+from terminal_size import PRESETS as TERMINAL_SIZES
 import controllers
 import pad_navigation as nav
-from rgb_matrix import MODES
+from rgb_matrix import MODES, COLORS, STATES, palette
+from pad_layout import LAYOUTS, ORIGINS
 
 
 @dataclass(frozen=True)
@@ -44,13 +47,20 @@ SECTIONS = {
         'mixed_input': Field('Mix microphone and apps', False),
         'virtual_input': Field('Record app audio', False),
         'output': Field('Speakers / DAC', ''),
-        'volume': number('Master volume %', 100, 0, 100),
+        'volume': number('Sampi master volume %', 100, 0, 100),
+        'alsa_start': Field('Apply ALSA volume at startup', False),
+        'alsa_volume': number('Hardware volume %', 80, 0, 100),
+        'alsa_remember': Field('Remember last hardware volume', False),
+        'alsa_mixer': Field('Mixer name (blank = auto)', ''),
+        'auto_rate': Field('Auto sample rate', True),
         'rate': number('Sample rate Hz', 48000, 8000, 192000),
         'block': number('Buffer frames', 256, 16, 8192),
         'in_channels': Field('Input channels', 1, (1, 2)),
         'out_channels': Field('Output channels', 2, (1, 2)),
     },
     'Recording and playback': {
+        'monitor_default': Field('Monitoring at startup', 'Off', ('Off', 'Live', 'Record only')),
+        'monitor_level': number('Startup monitor %', 25, 1, 100),
         'gain': number('Mic gain %', 100, 0, 400),
         'seconds': number('Seconds per pad', 30, 1, 300),
         'normalize': Field('Normalize takes', False),
@@ -73,6 +83,7 @@ SECTIONS = {
         'port': Field('Exact MIDI name', ''),
         'usb_filter': Field('USB name filter', ''),
         'ble': Field('BLE name filter', ''),
+        'auto_controllers': Field('Reconnect trusted controllers', True),
         'reconnect': Field('BLE reconnect address', ''),
     },
     'MIDI assignments': {
@@ -92,7 +103,15 @@ SECTIONS = {
         'rgb_brightness': number('RGB brightness', 20, 0, 20),
         'rgb_rotation': Field('RGB rotation', 0, (0, 90, 180, 270)),
         'rgb_zigzag': Field('RGB zigzag wiring', False),
+        'pirate_buttons': Field('Pirate buttons', 'standard', ('standard', 'legacy', 'off')),
+        'pirate_audio': Field('Pirate Audio Speaker LCD', False),
+        'oled': Field('SSD1306 OLED 128x64', False),
+        'oled_address': Field('OLED address', '0x3c', ('0x3c', '0x3d')),
+        'lcd_view': Field('LCD view', 'matrix', ('matrix', 'text')),
         'lcd': Field('CrowPi2 LCD', False),
+        'lcd_hold_ms': number('Button 16 hold (ms)', 1200, 300, 3000),
+        'joystick_threshold': number('Stick threshold %', 82, 50, 95),
+        'joystick': Field('CrowPi2 joystick', False),
         'button_matrix': Field('CrowPi2 4x4 buttons', False),
         'gpio': Field('BCM record,play pins', ''),
     },
@@ -101,25 +120,73 @@ SECTIONS = {
         'voices': number('Key Mode voices', 16, 1, 16),
         'tui_fps': number('Terminal FPS', 20, 4, 40),
         'rgb_fps': number('Matrix FPS', 20, 2, 30),
+        'audio_report': Field('Save audio report', False),
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
 }
+SECTIONS['Screen pages'] = {
+    'first_screen': Field('Startup page', 'Pads', panel.PAGES),
+    'auto_screen': Field('Follow activity', True),
+    'page_delay': number('Return after (sec)', 3, 1, 30),
+    'lock_screen': Field('Lock page on start', False),
+    **{'page_'+name.lower(): number(name+' order (0 off)', i, 0, 20)
+       for i,name in enumerate(panel.PAGES,1)},
+}
+SECTIONS['Display power'] = {
+    'screen_theme': Field('Screen accent', 'Mint', ('Mint','Amber','White','Pink')),
+    'screen_light': number('Brightness %', 100, 5, 100),
+    'screen_rotate': Field('Pirate rotation', 90, (0,90,180,270)),
+    'oled_rotate': Field('OLED rotation', 0, (0,180)),
+    'oled_fps': number('OLED FPS', 5, 1, 15),
+    'screen_dim': number('Dim seconds (0 off)', 0, 0, 3600),
+    'screen_sleep': number('Sleep sec (0 off)', 0, 0, 3600),
+    'sleep_play': Field('Sleep during playback', False),
+    'wake_midi': Field('Wake on MIDI', True),
+}
+SECTIONS['Pirate mappings'] = {
+    'hold_ms': number('Hold time (ms)', 450, 250, 1500),
+    'hat_double_tap': Field('Enable double tap', True),
+    'double_ms': number('Double tap (ms)', 230, 100, 500),
+    **{'hat_'+name: Field(name.replace('_',' ').title() if '_' in name else '+'.join(name),
+                          action, panel.ACTIONS + (('Shutdown',) if name in panel.CHORDS else ()) + (('Shift','Repeat') if name.startswith('hold_') else ()))
+       for name,action in panel.GESTURES.items()},
+}
+PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings')
+                     for k in SECTIONS[group])
 SECTIONS['Grid shortcuts'] = {
     'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS)
     for key, action in grid_keys.DEFAULTS.items()
 }
+SECTIONS['Pad state colors'] = {
+    'color_'+state: Field(state.title(), default,
+                          ('Default', *COLORS) if state == 'selected' else tuple(COLORS))
+    for state, default in STATES.items()
+}
+SECTIONS['Loaded pad colors'] = {
+    f'color_pad_{slot}': Field(f'Pad {slot:02}', 'Default', ('Default', *COLORS))
+    for slot in range(1, 17)
+}
+SECTIONS['Settings strip'] = {
+    'strip_'+key: number(key.replace('_',' ').title(), index + (5 if key in ('choke', 'crossfade') else 0), 0, 99)
+    for index,key in enumerate(grid_keys.STRIP_SETTINGS, 1)
+}
 SECTIONS['Interface'] = {
+    'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
+    'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS)),
     'theme': Field('Color theme', 'classic', ('classic', 'bright', 'mono')),
-    'view': Field('Grid layout', 'auto', ('auto', 'compact', 'performance', 'beginner')),
+    'terminal_size': Field('Terminal resolution', 'auto', TERMINAL_SIZES),
+    'terminal_columns': number('Terminal columns', 100, 60, 300),
+    'terminal_rows': number('Terminal rows', 32, 16, 120),
+    'view': Field('Grid view', 'auto', ('auto', 'compact', 'performance', 'beginner')),
     'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim')),
     'show_notes': Field('Pad MIDI labels', False),
 }
 SECTIONS['Numpad navigation'] = {
-    'nav_enabled': Field('Hold for menu', False),
-    'nav_hold': Field('Menu / Shift key', '0', tuple(calculator.DEFAULTS)),
-    'nav_double': Field('Double tap menu', False),
+    'nav_enabled': Field('Hold for strip', False),
+    'nav_hold': Field('Strip / Shift key', '0', tuple(calculator.DEFAULTS)),
+    'nav_double': Field('Double tap strip', False),
     'nav_timeout': number('Idle return seconds', 60, 0, 600),
-    **{nav.field(k): Field('Menu key ' + k, action, tuple(nav.CODES))
+    **{nav.field(k): Field('Strip key ' + k, action, tuple(nav.CODES))
        for k, action in nav.DEFAULTS.items()},
 }
 FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
@@ -133,11 +200,50 @@ def defaults():
     return {key: deepcopy(field.default) for key, field in FIELDS.items()}
 
 
+def upgrade_pad_actions(values):
+    # Old shortcuts retain their slot number and now trigger the pad.
+    def upgrade(action):
+        for old, direction in (('Previous','Left'), ('Next','Right'), ('Increase','Up'), ('Decrease','Down')):
+            if action in ('Strip ' + old.lower(), 'Quick Control Strip ' + old):
+                return 'Navigate ' + direction
+        if action == 'Open menu':
+            return 'Control strip'
+        if isinstance(action, str) and re.fullmatch(r'Select (pad|slot) ([1-9]|1[0-6])', action):
+            return 'Play slot ' + action.split()[-1]
+        return action
+
+    keys = set(SECTIONS['Grid shortcuts']) | {calculator.field(k) for k in calculator.DEFAULTS}
+    for key in keys.intersection(values):
+        values[key] = upgrade(values[key])
+    pads = values.get('extra_pads')
+    if isinstance(pads, list):
+        for pad in pads:
+            if isinstance(pad, dict) and isinstance(pad.get('keys'), dict):
+                pad['keys'] = {k: upgrade(v) for k, v in pad['keys'].items()}
+
+
+SCHEMA_VERSION = 1
+
+
+def check_version(saved):
+    version = saved.get('schema_version', 0)
+    if type(version) is not int or not 0 <= version <= SCHEMA_VERSION:
+        raise ValueError('Unsupported settings version. Update Sampi before editing.')
+
+
 def load():
     values = defaults()
     saved = json.loads(settings.read('defaults.json', '{}'))
     if not isinstance(saved, dict):
         raise ValueError('Invalid defaults file')
+    check_version(saved)
+    upgrade_pad_actions(saved)
+    # Older users could hide every pad setting and keep just global controls.
+    if all(saved.get('strip_'+k) == 0 for k in grid_keys.STRIP_SETTINGS):
+        for k in grid_keys.STRIP_SETTINGS:
+            del saved['strip_'+k]
+    if 'rate' in saved and 'auto_rate' not in saved:
+        values['auto_rate'] = False  # Respect legacy manual rates.
     for key in OPTIONS.intersection(saved):
         values[key] = saved[key]
         if key.startswith('keypad_') and saved[key] == 'Chromatic':
@@ -156,13 +262,18 @@ def read_all():
 def validate(values):
     for k, field in FIELDS.items():
         field.check(values[k])
-    if values['nav_enabled']:
+    if values['first_screen'] not in panel.pages(values):
+        raise ValueError('Enable the startup page by giving it a nonzero order')
+    grid_keys.strip_order(values)
+    controllers.validate(values['keypad_device'], values['extra_pads'])
+    if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Control strip'
+                                     for k in calculator.DEFAULTS)
+            or any('Control strip' in pad['keys'].values() for pad in values['extra_pads'])):
         assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
         if not {'OK','Back','Up','Down'} <= assigned:
             raise ValueError('Numpad navigation needs OK, Back, Up and Down')
     import controller_setup
     controller_setup.validate(values['midi_devices'])
-    controllers.validate(values['keypad_device'], values['extra_pads'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')
@@ -189,12 +300,18 @@ def validate(values):
         if not re.fullmatch(r'\d{1,2},\s*\d{1,2}', values['gpio']):
             raise ValueError('Enter two free BCM pins separated by a comma')
         pins = list(map(int, values['gpio'].split(',')))
-        if values['button_matrix'] and set(pins).intersection(range(7, 12)):
+        if (values['button_matrix'] or values['joystick']) and set(pins).intersection(range(7, 12)):
             raise ValueError('CrowPi2 buttons use SPI0. Keep GPIO 7-11 free.')
+        if values['audio'] == 'pirate-dac' and set(pins) & {18, 19, 20, 21, 25}:
+            raise ValueError('Pirate DAC reserves GPIO 18-21 and 25.')
         if values['rgb'] and 12 in pins:
             raise ValueError('GPIO 12 is reserved for the RGB matrix')
         if max(pins) > 27 or pins[0] == pins[1]:
             raise ValueError('Choose two different BCM pins from 0 to 27')
+
+    import graphic_display
+    graphic_display.validate(values['pirate_audio'], values['oled'], values['button_matrix'],
+                             values['joystick'], pins if values['gpio'] else ())
 
 
 def backup():
@@ -224,7 +341,8 @@ def save(values, original):
             if original:
                 raise ValueError('Invalid defaults file')
             existing = {}
-    if not original or any(k.startswith('keypad_') and v == 'Chromatic' for k,v in existing.items()):
+    check_version(existing)
+    if not original or (existing and 'schema_version' not in existing) or any(k.startswith('keypad_') and v == 'Chromatic' for k,v in existing.items()):
         backup()
     for k in LEGACY:
         if values[k] != original.get(k):
@@ -235,6 +353,9 @@ def save(values, original):
     if options_changed:
         saved = {k:v for k,v in existing.items() if k not in OPTIONS}
         saved.update({k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default})
+        if 'rate' in saved:
+            saved['auto_rate'] = values['auto_rate']
+        saved['schema_version'] = SCHEMA_VERSION
         if 'project' in saved:
             saved['project'] = str(Path(saved['project']).expanduser().absolute())
         settings.save('defaults.json', json.dumps(saved, sort_keys=True))
@@ -244,11 +365,16 @@ def apply(args):
     """Fill omitted CLI arguments. Explicit controller flags replace the whole saved route."""
     skip = args.no_defaults or args.list or args.devices or args.midi_config or args.line
     v = defaults() if skip else load()
+    if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
+        saved = load()
+        for key in (*PANEL_FIELDS, 'alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd_view', 'rgb_mode', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+            v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:
         saved = load()
         v.update({k: saved[k] for k in resume})
     validate(v)
+    args.alsa_settings = {key: value for key, value in v.items() if key.startswith("alsa_")}
     import performance, hardware
     v['block'] = int(settings.read('block', '256'))
     args.effective_profile = args.performance or v['performance']
@@ -256,15 +382,28 @@ def apply(args):
     if args.demo or args.latency or args.optimize:
         for k in ('play_only', 'autosave', 'gpio'):
             v[k] = FIELDS[k].default
+    args.auto_rate = v['auto_rate'] if args.rate is None else args.rate == 'auto'
+    if args.rate == 'auto':
+        args.rate = None
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
-              'button_matrix', 'cc_mode', 'normalize', 'gate_ms', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
+              'button_matrix', 'joystick', 'cc_mode', 'normalize', 'gate_ms', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
+    for key in ('pirate_audio', 'pirate_buttons', 'oled', 'oled_address'):
+        if getattr(args, key, None) is None:
+            setattr(args, key, v[key])
     if args.rgb is None:
         args.rgb = v['rgb']
     for k in ('rgb_mode', 'rgb_brightness', 'rgb_rotation', 'rgb_zigzag'):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
+    args.joystick_threshold = v['joystick_threshold']
+    args.lcd_view = v['lcd_view']
+    args.lcd_hold_ms = v['lcd_hold_ms']
+    if getattr(args, 'audio_report', None) is None:
+        args.audio_report = v['audio_report']
+    args.monitor_default = v['monitor_default']
+    args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']
     args.mixed_input = (v.get('mixed_input', False) and v['virtual_input']
                         and args.virtual_input is None and getattr(args, 'bluetooth_audio', None) is None
@@ -288,8 +427,12 @@ def apply(args):
         args.exclusive_numpad = v['exclusive_numpad'] and args.numpad == v['keypad_device']
     if args.exclusive_numpad and not calculator.stable_device(args.numpad):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
+    args.auto_controllers = not skip and v['auto_controllers']
     args.midi_devices = v['midi_devices']
     args.device_maps = v['device_maps']
+    args.panel_options = {k:v[k] for k in PANEL_FIELDS}
+    args.pad_colors = palette(v)
+    args.strip = grid_keys.strip_order(v)
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
     args.interface['shortcuts'] = {key:v['grid_'+key] for key in grid_keys.DEFAULTS}

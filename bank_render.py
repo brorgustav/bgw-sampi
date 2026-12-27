@@ -1,0 +1,191 @@
+"""Audio output callback and synchronized loop mixer for Bank."""
+import time
+import numpy as np
+from effects import pan
+
+
+class Renderer:
+    def _mix_synced(self, i, source, mix):
+        size = len(source)
+        # Absolute frame offsets keep scheduling independent of callback size.
+        elapsed = self.clock - self.starts[i]
+        skip = max(0, -elapsed)
+        if skip >= len(mix):
+            return
+        dest = mix[skip:]
+        speed = self.pads[i].speed * self.variation[i]
+        period = self.period(self.duration(i, size))
+        pos = (elapsed + skip) % period
+        fade = min(self.edge_frames, size // 4)
+        width = min(size//2, self.pads[i].crossfade*self.sample_rate//1000)
+        if width and period == self.duration(i, size):
+            dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
+                                             True, period=period, crossfade=width)
+            return
+        if speed != 1:
+            dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
+                                             False, period=period, fade=fade)
+            return
+        if pos >= fade and pos + len(dest) <= size - fade:
+            dest += source[pos:pos+len(dest)]
+            return
+        if pos >= size and pos + len(dest) <= period:
+            return
+        idx = self.indices[:len(dest)]
+        np.add(self.frames[:len(dest)], pos, out=idx)
+        np.remainder(idx, period, out=idx)
+        samples = self.wrapped[:len(dest)]
+        np.take(source, idx, out=samples, mode='clip')
+        samples[idx >= size] = 0
+        if fade >= 2:
+            distance = np.minimum(idx, size - 1 - idx)
+            gain = np.clip(distance, 0, fade - 1) / (fade - 1)
+            np.multiply(samples, gain, out=samples, casting='unsafe')
+        dest += samples
+
+    def render(self, block, channels, silence=None):
+        out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
+        if not len(out):
+            return
+        if len(out) > len(self.mix):
+            # A backend may deliver a larger block after changing latency.
+            for offset in range(0, len(out), len(self.mix)):
+                self.render(out[offset:offset+len(self.mix)], channels)
+            return
+        total = self.mix[:len(out)]
+        total.fill(0)
+        waiting = time.monotonic()
+        with self.lock:
+            self.max_wait = max(self.max_wait, time.monotonic()-waiting)
+            active = 0
+            for i, pos in enumerate(self.positions):
+                size = self.lengths[i]
+                if pos == size and not self.looping[i]:
+                    continue
+                active += 1
+                full = size
+                start, end = self.auditions[i] or self.bounds(i)
+                if self.looping[i] and self.starts[i] is None:
+                    start, end = self.loop_bounds(i)
+                if pos != full and not start <= pos < end:
+                    pos = start
+                source = self.audio[i, start:end]
+                size = end-start
+                pos = size if pos == full else pos-start
+                pad = self.pads[i]
+                env = self.envelopes[i]
+                speed = pad.speed * self.variation[i]
+                if speed == 1:
+                    pos = int(pos)
+                # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
+                width = (min(size//2, pad.crossfade*self.sample_rate//1000)
+                         if self.looping[i] and self.starts[i] is None else 0)
+                if width and speed == 1 and width <= pos and pos+len(out) <= size-width:
+                    width = 0
+                if (not width and speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
+                        and not pad.release and not pad.velocity and not pad.random_velocity and env.release_at is None
+                        and env.transition is None and self.levels[i] == 100 and not pad.pan):
+                    chunk = source[pos:pos+len(out)]
+                    self.positions[i] = start + pos + len(out)
+                    env.age += len(out)
+                    env.last = float(chunk[-1])
+                    if self.audible(i):
+                        total[:, 0] += chunk
+                        total[:, 1] += chunk
+                    continue
+                mix = self.voice_mix[:len(out)]
+                mix.fill(0)
+                if self.starts[i] is not None:
+                    a, b = self.loop_bounds(i)
+                    self._mix_synced(i, self.audio[i, a:b], mix)
+                if (width or speed != 1) and pos < size:
+                    loop = self.starts[i] is None and self.looping[i]
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop, crossfade=width)
+                    mix[:len(wave)] += wave
+                    following = pos + speed*len(out)
+                    if loop:
+                        following %= size
+                    self.positions[i] = full if following >= size else start + following
+                elif self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
+                    idx = self.indices[:len(out)]
+                    np.add(self.frames[:len(out)], pos, out=idx)
+                    wrapped = self.wrapped[:len(out)]
+                    np.take(source, idx, out=wrapped, mode='wrap')
+                    mix += wrapped
+                    self.positions[i] = start + (pos + len(out)) % size
+                else:
+                    n = min(len(out), size-pos)
+                    mix[:n] += source[pos:pos+n]
+                    self.positions[i] = full if pos+n == size else start+pos+n
+                remaining = None if self.looping[i] else (size-pos)/speed
+                skip = 0 if self.starts[i] is None or pos < size else min(len(out), max(0, self.starts[i]-self.clock))
+                if self.envelopes[i].apply(mix[skip:], self.frames[:len(out)-skip], pad,
+                                           self.sample_rate, remaining):
+                    self.positions[i] = full
+                if self.positions[i] == full:
+                    self.auditions[i] = None
+                    self.gates[i] = None
+                if self.audible(i):
+                    pan(total, mix, pad, self.levels[i], channels == 2)
+            for key, (i, pos, step, env) in list(self.voices.items()):
+                start, end = self.bounds(i)
+                source = self.audio[i, start:end]
+                size = end-start
+                pad = self.pads[i]
+                # Pitched notes never latch, even on a saved Loop pad.
+                if not self.audible(i):
+                    # Muted notes keep time and release without resampling.
+                    env.age += len(out)
+                    env.transition = env.last = None
+                    done = (env.release_at is not None and
+                            env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
+                else:
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, False)
+                    remaining = (size-pos)/step
+                    done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
+                    pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
+                pos += step*len(out)
+                if done or pos >= size:
+                    del self.voices[key]
+                else:
+                    self.voices[key] = (i, pos, step, env)
+            if self.library_preview is not None:
+                pos = self.library_position
+                chunk = self.library_preview[pos:pos+len(out)]
+                total[:len(chunk)] += chunk[:, None]
+                self.library_position += len(chunk)
+                if self.library_position >= len(self.library_preview):
+                    self.library_preview = None
+            click = None
+            if self.seq.running:
+                if self.seq.metronome or self.seq.bar_take:
+                    click = self.click_mix[:len(out)]
+                    click.fill(0)
+                self.seq.render(self, total, channels == 2, click)
+            if self.cycle:
+                self.clock += len(out)
+            self.active_voices = active + len(self.voices) + len(self.seq.voices)
+            resample = self.take_id if self.owner == 'resample' else None
+            bus = self.bus
+        started = time.monotonic()
+        bus.process(total)
+        self.max_fx = max(self.max_fx, time.monotonic()-started)
+        if resample is not None:
+            mono = self.voice_mix[:len(out)]
+            if channels == 2:
+                np.add(total[:, 0], total[:, 1], out=mono)
+                mono *= .5
+            else:
+                mono[:] = total[:, 0]
+            np.clip(mono, -32768, 32767, out=mono)
+            take = self.resample_buffer[:len(out)]
+            take[:] = mono
+            with self.lock:
+                if self.owner == 'resample' and resample == self.take_id:
+                    self._append(take)
+        if click is not None:
+            total[:, 0] += click
+            if channels == 2:
+                total[:, 1] += click
+        np.clip(total, -32768, 32767, out=total)
+        out[:] = total[:, :channels]

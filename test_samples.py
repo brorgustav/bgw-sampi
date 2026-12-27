@@ -91,7 +91,7 @@ class Samples(unittest.TestCase):
         run([ord('v'),27])
         self.assertEqual(b.audio[1,0],20)
         c.selected = 2
-        run([ord('l'), curses.KEY_END, 10, 10])
+        run([ord('l'), curses.KEY_END, 10])
         self.assertEqual(b.lengths[2],64)
 
     def test_move_and_copy_restore(self):
@@ -254,7 +254,7 @@ class Samples(unittest.TestCase):
         win.getch.side_effect = [10, 21, ord('4'), ord('0'), 10, 27]
         sampler_menu.edit_menu(win, controls, master=True)
         self.assertEqual(self.b.bus.fx.reverb, 40)
-        win.getch.side_effect = [curses.KEY_UP, 10, 27]
+        win.getch.side_effect = [curses.KEY_END, 10, 27]
         sampler_menu.edit_menu(win, controls, master=True)
         self.assertEqual(self.b.bus.fx, FX())
 

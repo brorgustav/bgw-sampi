@@ -1,0 +1,96 @@
+import unittest
+from unittest.mock import MagicMock, patch
+import graphic_display as graphics
+
+
+class Screens(unittest.TestCase):
+    def test_both_and_cleanup(self):
+        spi, serial, oled = MagicMock(), MagicMock(), MagicMock()
+        with patch.dict('sys.modules', {'st7789': spi, 'luma.core.interface.serial': serial,
+                                        'luma.oled.device': oled}), patch.object(graphics, 'frame') as frame:
+            with graphics.outputs(True, True, '0x3d') as show:
+                show(('01 Pitch', '-3.00 st'))
+            serial.i2c.assert_called_once_with(port=1, address=61)
+            self.assertEqual(spi.ST7789.call_args.kwargs['cs'], 1)
+            self.assertEqual(spi.ST7789.return_value.display.call_count, 2)
+            self.assertEqual(oled.ssd1306.return_value.display.call_count, 2)
+            spi.ST7789.return_value.set_backlight.assert_called_once_with(False)
+            oled.ssd1306.return_value.cleanup.assert_called_once()
+
+    def test_input_bypasses_frame_timer_but_not_deduplication(self):
+        from panel_view import Screen
+        spi, serial, oled = MagicMock(), MagicMock(), MagicMock()
+        with patch.dict('sys.modules', {'st7789': spi, 'luma.core.interface.serial': serial,
+                                        'luma.oled.device': oled}), patch.object(graphics, 'frame'), \
+                patch('panel_draw.render'), patch.object(graphics.time,'monotonic',return_value=1):
+            with graphics.outputs(True, True, '0x3c') as show:
+                lines = ('Pad','Level')
+                first = Screen('Pads',100,title='01')
+                second = Screen('Pads',100,title='02')
+                show(lines,first,1)
+                show(lines,second,1)
+                for device in (spi.ST7789.return_value, oled.ssd1306.return_value):
+                    self.assertEqual(device.display.call_count,2)
+                show(lines,second,1,urgent=True)
+                show(lines,second,1,urgent=True)
+                for device in (spi.ST7789.return_value, oled.ssd1306.return_value):
+                    self.assertEqual(device.display.call_count,3)
+
+    def test_shared_states(self):
+        from bank import Bank
+        from hardware import character_lines
+        import rgb_matrix as rgb
+        b = Bank(1000,64,1000)
+        b.pad_layout = '4x2'
+        b.pad_origin = 'Top left'
+        b.lengths[9] = 100
+        b.play(9)
+        b.mute.add(10)
+        v = rgb.snapshot(b,0)
+        self.assertEqual(v.selected, 9)
+        self.assertEqual(v.pads[:3], ((8,'-'),(9,'>'),(10,'M')))
+        self.assertEqual(v.pixels[v.grid.pixel(9)], rgb.GREEN)
+        self.assertEqual(character_lines(('10 Pitch','C3/24 -3 st'),v),
+                         ('10 ->M-----','Pitch -3 st'))
+        b.record(2)
+        self.assertEqual(rgb.snapshot(b,0).mode,'recording')
+        b.release()
+        self.assertEqual(rgb.snapshot(b,0).mode,'pads')
+
+    def test_no_led_board_required(self):
+        import config_schema
+        import preferences
+        for key in ('pirate_audio', 'oled', 'lcd'):
+            values = dict(preferences.defaults(), rgb=False)
+            values[key] = True
+            self.assertTrue(config_schema.visible('lcd_view', values))
+            self.assertTrue(config_schema.visible('rgb_mode', values))
+            self.assertFalse(config_schema.visible('rgb_rotation', values))
+
+    def test_sizes(self):
+        from pathlib import Path
+        try:
+            from PIL import ImageFont
+        except ImportError:
+            self.skipTest('Optional Pillow unavailable')
+        if Path('/System/Library/Fonts/SFNSMono.ttf').exists():
+            fonts = patch.object(graphics, 'font_at', lambda px: ImageFont.truetype(
+                '/System/Library/Fonts/SFNSMono.ttf', px))
+            fonts.start()
+            self.addCleanup(fonts.stop)
+        elif not Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf').exists():
+            self.skipTest('Display font unavailable')
+        for colour, size, mode in [(True, (240,240), 'RGB'), (False, (128,64), '1')]:
+            image = graphics.frame(('01 Pitch', '-3.00 st'), colour)
+            self.assertEqual((image.size, image.mode), (size, mode))
+            self.assertGreater(len(image.getcolors(maxcolors=240*240)), 1)
+            from bank import Bank
+            import rgb_matrix
+            b = Bank(1000,64,1000)
+            for layout in ('3x3','4x2','4x4'):
+                b.pad_layout = layout
+                for b.rgb_mode in range(len(rgb_matrix.MODES)):
+                    v = rgb_matrix.snapshot(b,0)
+                    picture = graphics.frame(('01 Pitch','C3/24 -3.00 st'),colour,v)
+                    self.assertEqual((picture.size,picture.mode),(size,mode))
+                    self.assertNotEqual(picture.tobytes(), image.tobytes())

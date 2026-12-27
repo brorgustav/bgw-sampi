@@ -16,19 +16,63 @@ from terminal_ui import Controls
 class MatrixTest(unittest.TestCase):
     def setUp(self):
         self.b = Bank(1000, 64, 1000)
+        self.b.pad_layout = "4x4"
         self.ui = Controls(self.b, SimpleNamespace(level=25))
 
     def pixels(self):
         return rgb.draw(self.b, 0)[0]
 
+    def test_key_marker_tracks_source_and_excludes_slices(self):
+        from hardware import character_lines
+        b = self.b
+        b.lengths[0] = b.positions[0] = 500
+        b.key_mode(True)
+        b.trigger(3, key=('test', 3))
+        view = rgb.snapshot(b, 0)
+        self.assertEqual(view.key_slot, 0)
+        self.assertIn('K', character_lines(('',''), view)[0])
+        self.assertEqual(self.pixels()[view.grid.pixel(0)+8], 0xffffff)
+        b.slice_count = 4
+        self.assertIsNone(rgb.snapshot(b, 0).key_slot)
+        b.key_mode(False)
+        self.assertIsNone(rgb.snapshot(b, 0).key_slot)
+
+    def test_static_selection(self):
+        self.b.lengths[:2] = self.b.positions[:2] = [100, 100]
+        self.b.pad_colors = rgb.palette({'color_selected': 'Orange', 'color_loaded': 'Red'})
+        frame = self.pixels()
+        self.assertEqual(frame, rgb.draw(self.b, 1.5)[0])
+        self.assertEqual([frame[i] for i in (48,49,56,57)], [rgb.RED,rgb.COLORS['Orange'],rgb.RED,rgb.RED])
+        self.assertEqual(frame[50], 0xd80000)
+        self.b.pad_colors = rgb.palette({'color_selected': 'Default', 'color_loaded': 'Red'})
+        self.assertEqual(self.pixels()[48], rgb.RED)
+        self.b.pad_colors['selected'] = 0
+        self.assertEqual(self.pixels()[50], rgb.RED)
+
+    def test_dynamic_selection(self):
+        self.b.pad_colors = rgb.palette({'color_selected': 'Orange', 'color_pad_1': 'Pink'})
+        self.b.lengths[0] = self.b.positions[0] = 100
+        for expected in (rgb.COLORS['Pink'],rgb.GREEN,rgb.PURPLE,rgb.CYAN):
+            if expected == rgb.GREEN:
+                self.b.play(0)
+            elif expected == rgb.PURPLE:
+                self.b.toggle_loop(0)
+            elif expected == rgb.CYAN:
+                self.b.starts[0] = 200
+            screen = rgb.snapshot(self.b,0)
+            self.assertEqual(screen.accent,rgb.COLORS['Orange'])
+            self.assertEqual(screen.pixels[48:50],(expected,expected))
+            self.assertEqual(self.pixels()[48:50],[expected,rgb.COLORS['Orange']])
+
     def test_pads(self):
-        self.ui.press(curses.KEY_RIGHT)
+        self.ui.press('2')
         self.assertEqual(self.pixels()[48], 0)
         self.assertNotEqual(self.pixels()[50], 0)
         self.b.lengths[4] = self.b.positions[4] = 100
         for index in (32, 33, 40, 41):
-            self.assertEqual(self.pixels()[index], rgb.BLUE)
+            self.assertEqual(self.pixels()[index], rgb.dim(rgb.BLUE))
         self.b.play(4)
+        self.assertEqual(self.b.control_slot, 4)
         self.assertEqual(self.pixels()[32], rgb.GREEN)
         self.b.toggle_loop(4)
         self.assertEqual(self.pixels()[32], rgb.PURPLE)
@@ -99,12 +143,33 @@ class MatrixTest(unittest.TestCase):
         self.ui.press(curses.KEY_LEFT)
         self.assertEqual(self.b.rgb_brightness, 19)
 
+    def test_layout_colors(self):
+        import preferences
+        import pad_layout
+        import runtime_config
+        values = dict(preferences.defaults(), pad_layout='4x2', color_loaded='Yellow',
+                      color_pad_10='Pink', color_playing='Mint')
+        runtime_config.Runtime(self.ui, MagicMock()).apply(
+            ['pad_layout','color_loaded','color_pad_10','color_playing'], values)
+        self.b.lengths[9] = self.b.positions[9] = 100
+        self.ui.press('0')
+        start = pad_layout.grid(self.b).pixel(9)
+        self.assertEqual(self.pixels()[start], rgb.dim(rgb.COLORS['Pink']))
+        self.ui.press('2')
+        self.assertEqual(self.pixels()[start+1], rgb.COLORS['Mint'])
+        for grid in pad_layout.LAYOUTS.values():
+            for page in range(0, 16, grid.size):
+                leds = [grid.pixel(i)+d for i in grid.slots(page) for d in (0,1,8,9)]
+                self.assertEqual(len(set(leds)), len(leds))
+                self.assertTrue(all(0 <= n < 64 for n in leds))
+
     def test_calculator_pages(self):
+        self.b.pad_layout = '3x3'
         self.ui.press('j')
         self.ui.press('3')
         self.assertNotEqual(self.pixels()[54], 0)
         self.b.lengths[0] = self.b.positions[0] = 100
-        self.assertEqual(self.pixels()[48], rgb.BLUE)
+        self.assertEqual(self.pixels()[48], rgb.dim(rgb.BLUE))
         self.ui.press('0')
         self.assertEqual(self.ui.selected, 11)
         self.assertEqual(self.pixels()[48], rgb.BLACK)

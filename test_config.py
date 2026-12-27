@@ -34,6 +34,113 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_manual_rate_and_auto_override(self):
+        audio_settings.save('defaults.json', '{"rate": 44100}')
+        self.assertFalse(preferences.load()['auto_rate'])
+        self.assertEqual(self.launch('--no-midi')[1], 44100)
+        self.assertEqual(self.launch('--no-midi', '--rate', 'auto')[1], 48000)
+        self.save(auto_rate=True)
+        self.assertTrue(preferences.load()['auto_rate'])
+        self.assertEqual(self.launch('--no-midi', '--rate', '32000')[1], 32000)
+
+    def test_detect_common_rate(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(rate=48000, in_channels=1, out_channels=2,
+                               demo=False, play_only=False, virtual_input=False,
+                               mixed_input=False, input=1, output=2)
+        sd = MagicMock(PortAudioError=RuntimeError)
+        def mic(**opts):
+            if opts['samplerate'] != 44100:
+                raise RuntimeError('unsupported')
+        sd.check_input_settings.side_effect = mic
+        detect = audio_settings.detect_rate
+        self.assertEqual(detect(sd, args, {'input': lambda: 5}), 44100)
+        sd.check_input_settings.assert_called_with(device=5, channels=1, dtype='int16', samplerate=44100)
+        args.virtual_input = True
+        self.assertEqual(detect(sd, args, {}), 48000)
+        args.mixed_input = True
+        sd.check_output_settings.side_effect = ValueError('unsupported')
+        with self.assertRaisesRegex(ValueError, 'No common'):
+            detect(sd, args, {})
+
+    def test_launcher_replaces_only_playback(self):
+        with patch('sampi_quit.replace_session') as replace:
+            self.launch('--replace-session', '--no-midi')
+            replace.assert_called_once_with(False)
+            with patch.dict('sys.modules', sounddevice=MagicMock(), mido=MagicMock()), \
+                    patch('sys.argv', ['sampler.py', '--tui', '--replace-session', '--list']):
+                sampler.main()
+            replace.assert_called_once()
+
+    def test_old_pad_actions(self):
+        values = {'grid_1': 'Select pad 4', 'keypad_1': 'Select slot 8',
+                  'extra_pads': [{'keys': {'1': 'Select slot 12'}}]}
+        preferences.upgrade_pad_actions(values)
+        self.assertEqual(values['grid_1'], 'Play slot 4')
+        self.assertEqual(values['keypad_1'], 'Play slot 8')
+        self.assertEqual(values['extra_pads'][0]['keys']['1'], 'Play slot 12')
+
+    def test_startup_monitor(self):
+        for mode, level in [('Live', 37), ('Record only', 37), ('Off', 0)]:
+            self.save(monitor_default=mode, monitor_level=37)
+            inputs = self.launch('--no-midi')[0].inputs
+            self.assertEqual(inputs.level, level)
+            self.assertEqual(inputs.record_only, mode == 'Record only')
+            inputs.toggle_monitor()
+            self.assertEqual(preferences.read_all()['monitor_default'], mode)
+
+    def test_strip_with_matrix_lcd(self):
+        self.save(lcd=True, joystick=True,
+                  button_matrix=True, lcd_hold_ms=800, audio_report=True)
+        with patch('hardware.LCD'), patch('button_matrix.Buttons'), patch('warning_monitor.SessionReport') as report:
+            bank = self.launch('--no-midi', '--no-audio-report')[0]
+            report.assert_not_called()
+            self.assertIsNotNone(bank.joystick)
+            self.assertIsNotNone(bank.lcd_menu)
+            self.assertEqual(bank.lcd_hold_ms, 800)
+            self.assertTrue(preferences.read_all()['audio_report'])
+
+    def test_headless_joystick_without_lcd(self):
+        self.save(joystick=True, lcd=False)
+        sd = MagicMock()
+        for stream in (sd.RawInputStream, sd.RawOutputStream):
+            stream.return_value.__enter__.return_value.latency = .01
+
+        def start(bank, matrix):
+            self.assertFalse(matrix)
+            self.assertIn('Slot level', bank.lcd_menu.display[1])
+            for t, x in [(0, 512), (.1, 1023), (.15, 1023)]:
+                bank.joystick.update(x, 512, t)
+            return MagicMock()
+
+        with patch('button_matrix.Buttons', side_effect=start) as buttons, patch.dict(
+                'sys.modules', sounddevice=sd), patch('sys.argv', ['sampler.py', '--headless', '--no-midi']), patch(
+                'pathlib.Path.home', return_value=self.root), patch('sampler.time.sleep', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                sampler.main()
+            self.assertIn('Pitch', buttons.call_args.args[0].lcd_menu.display[1])
+
+    def test_tui_joystick_drives_lcd(self):
+        def navigate(bank, rate, active, *args, **kwargs):
+            bank.select_slot(2)
+            bank.joystick.events.extend(['up', 'right'])
+            self.assertTrue(active())
+            self.assertFalse(bank.lcd_menu.open)
+            self.assertEqual(bank.levels[2], 105)
+            self.assertEqual(bank.lcd_menu.display[0], 'Sample #3')
+            self.assertIn('Pitch', bank.lcd_menu.display[1])
+            self.assertFalse(bank.joystick.events)
+
+        with patch('hardware.LCD'), patch('button_matrix.Buttons'), patch.dict(
+                'sys.modules', terminal_ui=MagicMock(run=navigate), sounddevice=MagicMock()), patch(
+                'sys.argv', ['sampler.py', '--tui', '--lcd', '--joystick', '--no-midi']), patch(
+                'pathlib.Path.home', return_value=self.root):
+            import sys
+            sd = sys.modules['sounddevice']
+            for stream in (sd.RawInputStream, sd.RawOutputStream):
+                stream.return_value.__enter__.return_value.latency = .01
+            sampler.main()
+
     def test_button_matrix_override(self):
         self.save(button_matrix=True)
         with patch('button_matrix.Buttons') as driver:
@@ -71,7 +178,7 @@ class Config(unittest.TestCase):
         self.assertEqual(values['block'], 128)
         self.assertEqual(values['input'], 'Mic')
         self.assertTrue(values['sync'])
-        self.assertEqual(values['midi_sync'], 80)
+        self.assertEqual(values['midi_sync'], midi_settings.DEFAULTS['sync'])
 
     def test_reject_before_write(self):
         for changes in (dict(sync=1), dict(volume=101), dict(midi_play=63),
@@ -83,7 +190,7 @@ class Config(unittest.TestCase):
 
     def test_launch_and_cli(self):
         project = str(self.root / 'saved.zip')
-        self.save(gain=140, seconds=2, rate=44100, sync=True, normalize=True,
+        self.save(gain=140, seconds=2, rate=44100, auto_rate=False, sync=True, normalize=True,
                   project=project, route='usb', usb_filter='Keys', chromatic=3)
         bank, rate, _, _, path, _, inputs = self.launch()
         self.assertEqual(rate, 44100)
@@ -159,9 +266,9 @@ class Config(unittest.TestCase):
             win.getch.side_effect = keys
             with patch('curses.curs_set'):
                 sampi_config.menu(win)
-        run(curses.KEY_DOWN, 10, 10, 10, 21, ord('8'), ord('5'), 10, ord('s'), 27)
+        run(ord('1'),ord('1'),curses.KEY_DOWN,curses.KEY_DOWN,10,21,ord('8'),ord('5'),10,ord('s'),27,27)
         self.assertEqual(preferences.read_all()['gain'], 85)
-        run(curses.KEY_DOWN, 10, 10, ord('d'), ord('q'), curses.KEY_END, 10)
+        run(ord('1'),ord('1'),curses.KEY_DOWN,curses.KEY_DOWN,ord('d'),ord('q'),curses.KEY_END,10)
         self.assertEqual(preferences.read_all()['gain'], 85)
 
     def test_unchanged_files_preserved(self):

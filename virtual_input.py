@@ -92,6 +92,9 @@ class VirtualInput:
         self.error = ''
         self.closing = False
         self.bluetooth = bluetooth
+        self.connector = None
+        self.next_connect = 0
+        self.connection_status = ""
         self.bt_stop = threading.Event()
         self.bt_wake = threading.Event()
         self.bt_muted = set()
@@ -204,12 +207,34 @@ class VirtualInput:
             self.bt_thread.start()
         self.bt_wake.set()
 
+    def connect_peer(self):
+        import bluetooth_audio
+        try:
+            self.connection_status = bluetooth_audio.reconnect_audio()
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            self.connection_status = str(exc)
+        self.bt_wake.set()
+
     def watch_bluetooth(self):
         while not self.bt_stop.is_set():
             self.bt_wake.clear()
             try:
                 if self.bluetooth:
-                    self.bt_status = self.route_bluetooth()
+                    status = self.route_bluetooth()
+                    if status == 'Waiting for Bluetooth playback':
+                        import bluetooth_audio
+                        import time
+                        if time.monotonic() >= self.next_connect:
+                            self.next_connect = time.monotonic() + 60
+                            if bluetooth_audio.reconnect_path().exists() and not (
+                                    self.connector and self.connector.is_alive()):
+                                self.connector = threading.Thread(target=self.connect_peer, daemon=True)
+                                self.connector.start()
+                        status = self.connection_status or status
+                    else:
+                        self.next_connect = 0
+                        self.connection_status = ""
+                    self.bt_status = status
                 else:
                     self.drop_loop()
                     self.silence_legacy()
@@ -220,7 +245,7 @@ class VirtualInput:
                     continue
             except (RuntimeError, ValueError, OSError) as exc:
                 self.bt_status = f'Bluetooth retrying – {exc}'
-            self.bt_wake.wait(2)
+            self.bt_wake.wait(5 if self.bt_status == 'Bluetooth routed' else 2)
 
     def read(self):
         try:
@@ -320,7 +345,7 @@ class VirtualInput:
 
 def choose(win, source):
     import curses
-    from sampler_menu import screen, ENTER, CANCEL
+    from sampler_menu import menu_key, screen, ENTER, CANCEL
     index = 0
     message = ''
     refresh = True
@@ -330,15 +355,16 @@ def choose(win, source):
             index = max(0, min(index, len(apps)-1))
             refresh = False
         rows = [f'{"[IN]" if a.output == source.sink_id else "[  ]"} {a.index} {a.name}' for a in apps]
-        screen(win, 'Sampi Input | Enter routes or returns an app',
+        code = menu_key(win, 'Sampi Input | Enter routes or returns an app',
                rows or ['Play audio in another app, then press R.'], index,
                message or source.bt_status or 'R refresh | Routed apps leave their speakers')
-        code = win.getch()
         if code in CANCEL:
             return
         if code in (ord('r'), ord('R')):
             refresh = True
             message = ''
+        elif apps and code in (curses.KEY_HOME, curses.KEY_END):
+            index = 0 if code == curses.KEY_HOME else len(apps)-1
         elif apps and code in (curses.KEY_UP, curses.KEY_DOWN):
             index = (index + (1 if code == curses.KEY_DOWN else -1)) % len(apps)
         elif apps and code in ENTER:

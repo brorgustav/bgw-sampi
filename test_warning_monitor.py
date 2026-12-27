@@ -57,6 +57,7 @@ class MonitorTests(unittest.TestCase):
         bank = Bank(16, 8)
         controls = terminal_ui.Controls(bank, SimpleNamespace(level=50))
         controls.press('r')
+        controls.press('1')
         controls.press('W')
         self.assertTrue(controls.monitor)
         self.assertEqual(controls.press('z'), 'reset_warnings')
@@ -66,6 +67,20 @@ class MonitorTests(unittest.TestCase):
         self.assertFalse(bank.recording)
         controls.press('w')
         self.assertFalse(controls.monitor)
+
+    def test_callback_spacing_and_cpu(self):
+        stat = self.monitor.stats[0]
+        for start, n, wall, cpu, stream in [(0,480,.001,.001,self.mic),
+                                             (.012,240,.030,.002,self.mic),
+                                             (.052,480,.001,.001,self.mic),
+                                             (1,480,.001,.001,self.out)]:
+            stat.timed(wall,n,48000,start=start,cpu=cpu,stream=stream)
+        self.assertEqual(stat.late_intervals, 1)
+        self.assertAlmostEqual(stat.max_gap, .040)
+        self.assertEqual(stat.longest_cpu, .002)
+        self.assertIn('In max gap 40.0 ms', '\n'.join(self.monitor.report()))
+        self.monitor.reset()
+        self.assertEqual(self.monitor.stats[0].late_intervals, 0)
 
     def test_callbacks_and_grid(self):
         sd, ui = MagicMock(), MagicMock()
@@ -77,8 +92,10 @@ class MonitorTests(unittest.TestCase):
         ui.run.side_effect = during_stream
         with tempfile.TemporaryDirectory() as d, patch('pathlib.Path.home', return_value=Path(d)), \
              patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui), \
-             patch('sys.argv', ['sampler.py', '--tui', '--no-midi', '--no-defaults']):
+             patch('sys.argv', ['sampler.py', '--tui', '--no-midi', '--no-defaults', '--audio-latency', 'high']):
             sampler.main()
+        for factory in (sd.RawInputStream, sd.RawOutputStream):
+            self.assertEqual(factory.call_args.kwargs['latency'], 'high')
         bank, rate, _, monitor = ui.run.call_args.args[:4]
         self.assertEqual(list(monitor), [1, 1])
         win = MagicMock()

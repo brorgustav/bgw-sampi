@@ -139,3 +139,17 @@ Original feature numbers. Selection indicates priority, not verification.
 - 126 · Remote configuration
 - 127 · Network MIDI
 - 128 · Remote audio preview
+
+
+## Live sampling wishlist
+
+1. Audio dropout capture
+2. One-button loop audition
+3. Undo last pad edit
+4. Sequencer count-in and bar-length recording (implemented)
+5. Chromatic sample slices (implemented)
+6. Sample-library audition (implemented)
+7. Combined Bluetooth connection screen
+8. Recallable mute groups
+9. Favorite strip settings
+10. Record the stereo performance to WAV

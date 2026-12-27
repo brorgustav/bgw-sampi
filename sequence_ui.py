@@ -9,11 +9,23 @@ FIELDS = {'v': ('velocity', 1, 127, 5), 'c': ('chance', 0, 100, 5),
 class Editor:
     def __init__(self):
         self.lane = self.step = 0
+        self.back = False
+        self.bars = 1
 
     def key(self, c, key):
         b = c.bank
         with b.lock:
             q = b.seq
+            if self.back:
+                if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER, ';', 'q', 'Q', chr(27)):
+                    self.back = False
+                    key = chr(27)
+                elif key in (curses.KEY_DOWN, curses.KEY_UP):
+                    self.lane = 0 if key == curses.KEY_DOWN else 15
+                    self.back = False
+                    return
+                else:
+                    return
             if key in ('h', 'H'):
                 c.help_return = 'seq'
                 c.help_page = list(__import__('grid_keys').HELP).index('Sequencer (;)')
@@ -25,7 +37,28 @@ class Editor:
             elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
                 self.step = (self.step + (1 if key == curses.KEY_RIGHT else -1)) % 16
             elif key in (curses.KEY_UP, curses.KEY_DOWN):
-                self.lane = (self.lane + (1 if key == curses.KEY_DOWN else -1)) % 16
+                lane = self.lane + (1 if key == curses.KEY_DOWN else -1)
+                if 0 <= lane < 16:
+                    self.lane = lane
+                else:
+                    self.back = True
+            elif key in ('n', 'N'):
+                self.bars = {1:2, 2:4, 4:8, 8:0, 0:1}[self.bars]
+            elif key in ('y', 'Y'):
+                if isinstance(b.owner, tuple) and b.owner[0] == 'bar-take':
+                    b.release(b.owner)
+                    return c.say('Take finished')
+                if q.bar_take:
+                    q.bar_take = None
+                    return c.say('Count-in cancelled')
+                length = round(b.sample_rate * 240 * self.bars / (b.tempo or 120)) if self.bars else b.audio.shape[1]
+                if q.external or b.input_offline or b.readonly or b.recording or b.lengths[self.lane]:
+                    return c.say('Choose an empty lane, internal clock and available input')
+                if length > b.audio.shape[1]:
+                    return c.say('Increase recording capacity or choose fewer bars')
+                if not q.running:
+                    q.start()
+                q.bar_take = (self.lane, length, True)
             elif key == ' ':
                 q.stop() if q.running else q.start()
             elif key in ('g', 'G'):
@@ -96,11 +129,11 @@ class Editor:
             i = first+y
             line(y+2, 0, f'{i+1:02}', curses.A_BOLD if i == self.lane else 0)
             for x, row in enumerate(bar):
-                attr = curses.A_REVERSE if (i, x) == (self.lane, self.step) else 0
+                attr = curses.A_REVERSE if not self.back and (i, x) == (self.lane, self.step) else 0
                 line(y+2, 3+x*3+(x//4)*2 if width >= 62 else x+3+x//4, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
         hit = bar[self.step].get(self.lane)
         detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {hit.balance}' if hit else 'Empty'
         line(count+2, 0, f'{self.lane+1:02}/{self.step+1:02} {detail}  {name}')
-        line(count+3, 0, 'Arrows move  Enter hit  Space play  G click  H help')
+        line(count+3, 0, 'Back  |  Enter to return' if self.back else 'Arrows move  Enter hit  Space play  G click  H help', curses.A_REVERSE if self.back else 0)
         line(count+4, 0, '[] pattern  A append  Backspace pop  +/- tempo  T tap  M clock')
-        line(count+5, 0, 'v/V velocity  c/C chance  p/P pitch  b/B pan  s/S swing  K save')
+        line(count+5, 0, f'N length {str(self.bars) + " bars" if self.bars else "manual"}  Y count-in/record  ' + ('Count-in armed' if q.bar_take else c.notice if c.until else 'K save'))

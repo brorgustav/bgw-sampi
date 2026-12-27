@@ -5,6 +5,7 @@ StartLimitIntervalSec=0
 
 [Service]
 WorkingDirectory=%h/bgw-sampi
+Environment=SAMPI_SERVICE=1
 EnvironmentFile=%h/bgw-sampi/sampi.env
 ExecStart=%h/bgw-sampi/.venv/bin/python -u sampler.py --headless $OPTIONS
 Restart=on-failure

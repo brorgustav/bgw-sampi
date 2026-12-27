@@ -2,11 +2,17 @@
 set -eu
 root=$(dirname "$(readlink -f "$0")")
 case "${0##*/}" in
-    sampi) exec "$root/.venv/bin/python" "$root/sampler.py" --tui "$@" ;;
+    sampi) exec "$root/.venv/bin/python" "$root/sampler.py" --tui --replace-session "$@" ;;
+    sampi-kit) exec "$root/.venv/bin/python" "$root/starter_kit.py" "$@" ;;
+    sampi-backup) exec "$root/.venv/bin/python" "$root/sampi_backup.py" "$@" ;;
     sampi-quit|sampti-quit) exec "$root/.venv/bin/python" "$root/sampi_quit.py" "$@" ;;
     sampi-benchmark) exec "$root/.venv/bin/python" "$root/performance.py" "$@" ;;
+    sampi-midimon) exec "$root/.venv/bin/python" "$root/midimon.py" "$@" ;;
     sampi-doctor) exec "$root/.venv/bin/python" "$root/doctor.py" "$@" ;;
     sampi-rgb-test) exec "$root/.venv/bin/python" "$root/rgb_matrix.py" "$@" ;;
+    sampi-joystick-calibrate)
+        if [ "$#" -eq 0 ]; then set -- --calibrate; fi
+        exec "$root/.venv/bin/python" "$root/joystick.py" "$@" ;;
     sampi-buttons-test) exec "$root/.venv/bin/python" "$root/button_matrix.py" "$@" ;;
     sampi-lcd-test) exec "$root/.venv/bin/python" "$root/lcd_test.py" "$@" ;;
     sampi-config) exec "$root/.venv/bin/python" "$root/sampi_config.py" "$@" ;;

@@ -39,11 +39,11 @@ class Interpolator:
         self.left = np.empty(block, np.float32)
         self.wave = np.empty(block, np.float64)
 
-    def render(self, source, frames, pos, step, loop, period=None, fade=0):
+    def render(self, source, frames, pos, step, loop, period=None, fade=0, crossfade=0):
         n = len(frames)
         if not n:
             return self.wave[:0]
-        if step == 1 and pos + n <= len(source):
+        if step == 1 and crossfade <= pos and pos + n <= len(source)-crossfade:
             self.wave[:n] = source[int(pos):int(pos)+n]
             return self.wave[:n]
         points = self.points[:n]
@@ -66,10 +66,17 @@ class Interpolator:
         index[:] = points
         source.take(index, mode='clip', out=samples)
         left[:] = samples
+        if crossfade:
+            self.blend(source, index, left, crossfade)
         points -= index
         index += 1
         source.take(index, mode='wrap' if loop else 'clip', out=samples)
-        np.subtract(samples, left, out=wave)
+        if crossfade:
+            wave[:] = samples
+            self.blend(source, index % len(source), wave, crossfade)
+            wave -= left
+        else:
+            np.subtract(samples, left, out=wave)
         wave *= points
         wave += left
         if period is not None:
@@ -77,3 +84,11 @@ class Interpolator:
             if fade >= 2:
                 wave *= gain
         return wave
+
+    @staticmethod
+    def blend(source, index, values, width):
+        # Blend opposite edges toward their shared midpoint without changing BPM.
+        edge = np.minimum(index, len(source)-1-index)
+        weight = np.clip(1 - edge / width, 0, 1) * .5
+        opposite = source.take(len(source)-1-index, mode='clip')
+        values += (opposite-values)*weight

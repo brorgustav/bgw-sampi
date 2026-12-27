@@ -1,4 +1,5 @@
 """User-side CrowPi2 matrix. Only the display thread waits for hardware."""
+from dataclasses import dataclass
 import math
 import pad_layout
 import trim_display
@@ -8,9 +9,27 @@ import threading
 import time
 
 SOCKET = '/run/sampi-rgb.sock'
-MODES = ('pads', 'meter', 'progress', 'beat')
+MODES = ('pads', 'meter', 'progress', 'beat', 'sequencer')
 BLACK, BLUE, GREEN = 0, 0x0040ff, 0x00ff28
 PURPLE, RED, YELLOW, CYAN = 0xb000ff, 0xff0000, 0xffb000, 0x00ffff
+
+
+COLORS = {'Off': BLACK, 'Blue': BLUE, 'Green': GREEN, 'Purple': PURPLE,
+          'Red': RED, 'Yellow': YELLOW, 'Cyan': CYAN, 'White': 0xffffff,
+          'Orange': 0xff5000, 'Pink': 0xff0080, 'Mint': 0x00ff88}
+STATES = {'empty': 'Off', 'loaded': 'Blue', 'playing': 'Green', 'loop': 'Purple',
+          'queued': 'Cyan', 'selected': 'Default', 'muted': 'Orange', 'solo': 'White',
+          'armed': 'Yellow', 'recording': 'Red'}
+
+
+def dim(color):
+    # Leave headroom for selection without exceeding the user's brightness.
+    return sum((((color >> shift) & 255)*85//100) << shift for shift in (0, 8, 16))
+
+
+def palette(values):
+    return {key[6:]: COLORS[name] for key, name in values.items()
+            if key.startswith('color_') and name != 'Default'}
 
 
 def layout(rotation, zigzag):
@@ -48,15 +67,45 @@ def waveform(wave):
     return pixels
 
 
+@dataclass(frozen=True)
+class Display:
+    pixels: tuple
+    brightness: int
+    mode: str
+    pads: tuple = ()
+    selected: int = -1
+    grid: object = None
+    accent: int | None = None
+    key_slot: int | None = None
+
+
 def draw(bank, now):
+    view = snapshot(bank, now, leds=True)
+    return list(view.pixels), view.brightness
+
+
+def snapshot(bank, now, *, leds=False):
+    """Logical display before any physical LED rotation or wiring corrections."""
+    status = getattr(bank, 'hardware_status', None)
+    stage = status.stage if status else None
+    if stage:
+        lit = 16 * stage[0]
+        return Display(tuple([0x00aa66]*lit + [0]* (64-lit)), bank.rgb_brightness, 'startup')
     wave = trim_display.snapshot(bank, now, matrix=True)
     if wave is not None:
-        return waveform(wave), bank.rgb_brightness
+        return Display(tuple(waveform(wave)), bank.rgb_brightness, 'trim')
     with bank.lock:
-        selected = getattr(bank, 'terminal_slot', bank.control_slot)
-        calc = getattr(bank, "calculator_mode", False)
+        selected = bank.control_slot
+        key_slot = bank.key_slot
+        grid = pad_layout.grid(bank)
+        colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness
+        if mode == 4:
+            seq = bank.seq
+            bar = seq.bars[seq.pattern if seq.running else seq.edit]
+            steps = [(bool(row), selected in row) for row in bar]
+            cursor = seq.step if seq.running else -1
         target, armed = bank.target, bank.armed
         lengths, pos = bank.lengths[:], bank.positions[:]
         loops, starts = bank.looping[:], bank.starts[:]
@@ -64,45 +113,73 @@ def draw(bank, now):
         peak, clock, cycle = bank.peak, bank.clock, bank.cycle
         rate, tempo, capacity = bank.sample_rate, bank.tempo, bank.audio.shape[1]
     pixels = [BLACK]*64
-    pulse = int(130 + 100*math.sin(5*now))
+    pads = []
+    kind = MODES[mode]
     # Override only this frame so mode changes during a take survive release.
     if mode == 1 or target is not None:
+        kind = 'meter' if target is None else 'armed' if armed else 'recording'
         bars = max(0, min(8, math.ceil(8 + 20*math.log10(max(1, peak)/32768)/6)))
         for row in range(bars):
             color = RED if row == 7 else YELLOW if row >= 5 else GREEN
             pixels[(7-row)*8:(8-row)*8] = [color]*8
         if target is not None:
-            pixels[0] = YELLOW if armed else RED
+            pixels[0] = colors.get('armed', YELLOW) if armed else colors.get('recording', RED)
             if mode == 2 and not armed:
                 rows = math.ceil(8 * lengths[target] / capacity)
                 for row in range(8):
-                    pixels[63 - 8*row] = RED if row < rows else BLACK
+                    pixels[63 - 8*row] = colors.get('recording', RED) if row < rows else BLACK
+    elif mode == 4:
+        for step, (used, hit) in enumerate(steps):
+            color = GREEN if hit else BLUE if used else BLACK
+            if step == cursor:
+                color = YELLOW if hit else CYAN
+            for index in pad_layout.pixels(step):
+                pixels[index] = color
     elif mode == 3 and (cycle or tempo):
         phase = clock % cycle / cycle if cycle else (now * tempo / 60) % 1
         for y in range(8):
             pixels[8*y + int(phase*8)] = CYAN if phase < .125 else PURPLE
     else:
-        visible = pad_layout.page_slots(selected) if calc else range(16)
-        for i in visible:
+        kind = 'pads'
+        for i in grid.slots(selected):
             if loops[i]:
-                color = CYAN if starts[i] is not None and starts[i] > clock else PURPLE
+                queued = starts[i] is not None and starts[i] > clock
+                state = 'Q' if queued else 'L'
+                color = colors.get('queued', CYAN) if queued else colors.get('loop', PURPLE)
             elif pos[i] < lengths[i] or i in voices:
-                color = GREEN
+                state = '>'
+                color = colors.get('playing', GREEN)
+            elif lengths[i]:
+                state = '+'
+                color = colors.get(f'pad_{i+1}', colors.get('loaded', BLUE))
             else:
-                color = BLUE if lengths[i] else BLACK
-            start = (pad_layout.calculator_pixels(i) if calc else pad_layout.pixels(i))[0]
+                state = '-'
+                color = colors.get('empty', BLACK)
+            highlight = colors.get('selected')
+            if leds and highlight != BLACK:
+                if i == selected:
+                    color = color or 0x303030
+                else:
+                    color = dim(color)
+            start = grid.pixel(i)
             for offset in (0, 1, 8, 9):
                 pixels[start+offset] = color
             if i in muted:
-                pixels[start+9] = 0xff5000
+                pixels[start+9] = colors.get('muted', 0xff5000)
             elif i in solo:
-                pixels[start+9] = 0xffffff
+                pixels[start+9] = colors.get('solo', 0xffffff)
             elif solo:
                 for offset in (0, 1, 8, 9):
                     pixels[start+offset] = (color >> 2) & 0x3f3f3f
-            if i == selected:
-                pixels[start] = pulse * 0x010101
-    return pixels, brightness
+            if leds and i == selected and highlight:
+                # A 2x2 pad has no room for an outline. Reserve the opposite
+                # corner from the mute/solo marker for the selection accent.
+                pixels[start+1] = highlight
+            if leds and i == key_slot:
+                # Leave selection and mute/solo corners intact.
+                pixels[start+8] = 0xffffff if color != 0xffffff else 0x00ffff
+            pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
+    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot)
 
 
 def connect():
@@ -129,6 +206,7 @@ class Matrix:
         self.bank = bank
         self.order = layout(rotation, zigzag)
         self.done = threading.Event()
+        self.wake = bank.rgb_wake = threading.Event()
         self.thread = threading.Thread(target=self.refresh, daemon=True, name='Sampi RGB')
 
     def __enter__(self):
@@ -152,7 +230,8 @@ class Matrix:
                         fps = self.bank.rgb_fps
                         if self.bank.rgb_mode == 0 and not self.bank.recording:
                             fps = min(fps, 10)
-                        self.done.wait(1/fps)
+                        if self.wake.wait(1/fps):
+                            self.wake.clear()
             except OSError as exc:
                 if self.bank.rgb_status != 'offline':
                     print(f'RGB offline: {exc}. Check sampi-rgb-test.', file=sys.stderr)
@@ -161,6 +240,7 @@ class Matrix:
 
     def __exit__(self, *exc):
         self.done.set()
+        self.wake.set()
         self.thread.join(timeout=3.5)
 
 

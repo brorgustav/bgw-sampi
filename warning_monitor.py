@@ -19,18 +19,31 @@ class StreamStats:
         self.elapsed = 0.
         self.longest = 0.
         self.over_budget = 0
+        self.last_stream = self.last_start = None
+        self.last_period = self.max_gap = self.longest_cpu = 0.
+        self.late_intervals = 0
         self.counts = [0] * len(FLAGS)
         self.priming = 0
         self.unknown = 0
         self.events = deque(maxlen=32)
         self.seconds = deque(maxlen=11)
 
-    def timed(self, elapsed, frames, rate):
+    def timed(self, elapsed, frames, rate, *, start=None, cpu=0., stream=None):
+        if start is not None and frames:
+            if self.last_stream is stream and self.last_start is not None:
+                gap = start - self.last_start
+                self.max_gap = max(self.max_gap, gap)
+                if gap > 1.5 * self.last_period:
+                    self.late_intervals += 1
+            self.last_stream = stream
+            self.last_start = start
+            self.last_period = frames / rate
         self.callbacks += 1
         self.elapsed += elapsed
         self.durations.append(elapsed)
         if elapsed > self.longest:
             self.longest = elapsed
+            self.longest_cpu = cpu
         if frames and elapsed * rate > frames:
             self.over_budget += 1
 
@@ -80,6 +93,8 @@ class WarningMonitor:
         self.stats = (StreamStats(), StreamStats())
         self.losses = [0, 0]
         self.restored = [0, 0]
+        self.zero_frames = self.silent_runs = 0
+        self.dropouts = deque(maxlen=32)
         self.recovery = deque(maxlen=32)
         self.refresh = 0
         self.vitals = ""
@@ -101,7 +116,23 @@ class WarningMonitor:
         return iter((self.stats[0].total, self.stats[1].total))
 
     def record(self, direction, status):
-        self.stats[direction].record(status, time.monotonic())
+        now = time.monotonic()
+        stats = self.stats[direction]
+        stats.record(status, now)
+        bank = getattr(self, 'bank', None)
+        if direction and getattr(status, 'output_underflow', False) and bank is not None:
+            self.dropouts.append((now-self.start, bank.control_slot+1, bank.trigger_count,
+                                  bank.rejected, len(bank.voices), bank.bus.fx.reverb,
+                                  stats.durations[-1] if stats.durations else 0))
+
+    def observe_output(self, frames, peak):
+        bank = getattr(self, 'bank', None)
+        if peak or bank is None or not bank.active_voices:
+            self.zero_frames = 0
+            return
+        self.zero_frames += frames
+        if self.zero_frames-frames < self.rate <= self.zero_frames:
+            self.silent_runs += 1
 
     def transition(self, idx, state, detail=''):
         if state == 'lost':
@@ -142,6 +173,7 @@ class WarningMonitor:
                 lines.append(f'{label:<10} {stat.total:8} {stat.recent(now):6}   '
                              f'{self.loads[i]:5.0%} / {self.peaks[i]:4.0%}    {stream.latency*1000:6.1f} ms')
         lines.extend([
+            f'Active voices with zero output for 1s: {self.silent_runs}',
             f'Worst callback ms  In {a.longest*1000:.3f}  Out {b.longest*1000:.3f}',
             f'Over budget In {a.over_budget}/{a.callbacks}  Out {b.over_budget}/{b.callbacks}',
             f'Recovered/lost In {self.restored[0]}/{self.losses[0]}  Out {self.restored[1]}/{self.losses[1]}',
@@ -164,6 +196,10 @@ class WarningMonitor:
             ])
         if self.vitals:
             lines.append(self.vitals)
+        for label, stat in (('In', a), ('Out', b)):
+            if stat.last_start is not None:
+                lines.append(f'{label} max gap {stat.max_gap*1000:.1f} ms | >1.5 blocks {stat.late_intervals}'
+                             f' | CPU at worst {stat.longest_cpu*1000:.2f} ms')
         events = [(t, side, flags) for side, stat in zip(('IN', 'OUT'), (a,b))
                   for t, flags in tuple(stat.events)]
         if events:
@@ -178,6 +214,9 @@ class WarningMonitor:
     def report(self):
         from hardware import model
         lines = ['Sampi audio warnings', model(), *self.lines()]
+        for stamp, pad, hits, rejected, voices, reverb, elapsed in tuple(self.dropouts):
+            lines.append(f'Dropout {stamp:.3f}s pad {pad} triggers {hits} rejected {rejected} '
+                         f'pitched voices {voices} reverb {reverb}% prior callback {elapsed*1000:.2f}ms')
         if self.recovery:
             lines.append('Stream recovery history (seconds since reset)')
             for stamp, idx, state, detail in self.recovery:
@@ -206,13 +245,21 @@ class SessionReport:
         self.monitor = monitor
         self.folder = folder
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi report')
+        self.last_capture = -60
         self.pending = None
         self.error = None
 
     def poll(self):
         now = time.monotonic()
         self.monitor.sample_load(now)
-        if self.pending is None and not self.error and now-self.monitor.start >= 1800:
+        events = self.monitor.dropouts
+        event = events[-1][0] if events else None
+        capture = event is not None and event >= self.last_capture+60
+        if capture and self.pending and self.pending.done():
+            self.pending = None
+        if self.pending is None and not self.error and (capture or now-self.monitor.start >= 1800):
+            if capture:
+                self.last_capture = event
             try:
                 self.pending = self.worker.submit(write_report, self.monitor.report(), self.folder)
             except (OSError, RuntimeError, ValueError) as error:

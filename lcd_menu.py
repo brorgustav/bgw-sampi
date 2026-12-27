@@ -4,13 +4,15 @@ from queue import SimpleQueue
 import time
 
 import live_controls as live
+import grid_keys
+import performance_cc
 
 GROUPS = {
     'Sound': ('volume', 'input', 'monitor', 'input_gain'),
-    'Sample': (*live.SLOTS, 'mode', 'pitch', 'fine', 'trim_start', 'trim_end'),
+    'Sample': (*live.MIXER, 'mode', 'pitch', 'fine', 'trim_start', 'trim_end'),
     'Recording': ('gate_ms', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db'),
     'Performance': ('keys', 'loop', 'sync', 'tempo', 'sequence', 'click'),
-    'Effects': ('reverb', 'delay', 'feedback', 'delay_ms', 'lowpass', 'highpass', 'compressor', 'limiter'),
+    'Effects': (*performance_cc.FX, 'crusher', 'saturation'),
     'Lights': ('rgb_mode', 'rgb_brightness'),
     'Save': ('save_bank', 'save_defaults'),
 }
@@ -23,12 +25,48 @@ LABELS = {'gate_ms': 'Gate from ms', 'pitch': 'Semitones', 'fine': 'Cents',
 
 
 class Menu:
+    groups = GROUPS
+
     def __init__(self, bank, gain, project):
         self.b, self.gain, self.project = bank, gain, project
         self.events = SimpleQueue()
         self.open = False
-        self.display = None
+        self.bank = bank
         self.until = 0
+        self.home()
+
+    @property
+    def selected(self):
+        return self.b.control_slot
+
+    def home(self):
+        button = self.bank.record_button
+        target = self.bank.target
+        _, slot, label, value = grid_keys.strip_parts(self)
+        status = 'REC' if button.strip else ''
+        if button.source is not None and not button.used:
+            status = 'LATCH' if button.latched else 'ARM'
+        elif target is not None:
+            status = 'WAIT' if self.bank.armed else f'{100*self.bank.lengths[target]/self.bank.audio.shape[1]:.0f}%'
+        heading = f'Sample #{slot} {status}'.rstrip()
+        # Reserve room for the value even on the two-line character LCD.
+        self.display = (heading, f'{label} {value}')
+
+    def open_strip_menu(self):
+        if not self.open:
+            self.enter()
+
+    def say(self, text):
+        self.notice(text)
+
+    def move(self, dx, dy):
+        if self.open or dx == dy == 0:
+            return  # Matrix-only actions cannot be driven by the stick.
+        self.until = 0
+        grid_keys.move_strip(self, dx, dy)
+        self.poll()
+        if not hasattr(self.b, 'panel') and hasattr(self.b, 'lcd_wake'):
+            self.b.lcd_wake.set()
 
     def enter(self):
         self.group = self.row = 0
@@ -43,6 +81,8 @@ class Menu:
 
     def poll(self):
         if not self.open:
+            if time.monotonic() >= self.until:
+                self.home()
             return
         try:
             while not self.events.empty():
@@ -57,15 +97,18 @@ class Menu:
 
     @property
     def category(self):
-        return tuple(GROUPS)[self.group]
+        return tuple(self.groups)[self.group]
 
     @property
     def key(self):
-        return GROUPS[self.category][self.row]
+        return self.groups[self.category][self.row]
 
     def value(self, k):
         b = self.b
         i = b.control_slot
+        if k in live.TRIM:
+            frame = b.bounds(b.trim_slot)[int(k == 'trim_end')]
+            return f'{frame} fr'
         if k in live.CONTROLS:
             return live.CONTROLS[k].format(live.read(b, k))
         if k in ('pitch', 'fine', 'mode'):
@@ -93,12 +136,12 @@ class Menu:
 
     def refresh(self):
         target = self.b.target
-        if target is not None and self.b.owner == 'lcd':
+        if target is not None and self.b.owner == ('record-button', 'lcd'):
             state = 'ARM' if self.b.armed else 'REC'
             self.display = (f'{state} slot {target+1:02}', '5 Finish')
             return
         if not self.inside:
-            self.display = (f'{self.group+1}/{len(GROUPS)} {self.category}', '1< 2- 3+ 4Open')
+            self.display = (f'{self.group+1}/{len(self.groups)} {self.category}', '1< 2- 3+ 4Open')
             return
         k = self.key
         label = live.CONTROLS[k].label if k in live.CONTROLS else LABELS.get(k, k.title())
@@ -109,7 +152,7 @@ class Menu:
 
     def press(self, pad):
         b = self.b
-        if b.recording and b.owner == 'lcd' and pad not in (4, 6):
+        if b.recording and b.owner == ('record-button', 'lcd') and pad not in (4, 6):
             return
         if pad == 0:
             if self.edit:
@@ -118,7 +161,7 @@ class Menu:
                 self.inside = False
             else:
                 self.open = False
-                self.display = None
+                self.home()
                 while not self.events.empty():
                     self.events.get_nowait()
             return
@@ -127,9 +170,9 @@ class Menu:
             if self.edit:
                 self.adjust(self.key, d)
             elif self.inside:
-                self.row = (self.row+d) % len(GROUPS[self.category])
+                self.row = (self.row+d) % len(self.groups[self.category])
             else:
-                self.group = (self.group+d) % len(GROUPS)
+                self.group = (self.group+d) % len(self.groups)
             return
         if pad == 3:
             if not self.inside:
@@ -150,32 +193,19 @@ class Menu:
                 self.edit = not self.edit
             return
         if pad == 7:
-            self.group = tuple(GROUPS).index('Save')
+            self.group = tuple(self.groups).index('Save')
             self.inside, self.row, self.edit = True, 0, False
             return
         with b.lock:
             if pad == 4:
-                if b.recording:
-                    if b.owner != 'lcd':
-                        raise ValueError('Other recorder')
-                    b.release('lcd')
-                    self.notice('Take finished')
-                else:
-                    b.record(b.control_slot, 'lcd')
-                    if not b.recording:
-                        raise ValueError('Cannot record')
+                self.notice(b.record_button.press(b, 'lcd', release_events=False))
             elif pad == 5:
                 b.preview(b.control_slot)
             elif pad == 6:
-                if b.recording and b.owner != 'lcd':
+                if b.recording and b.owner != ('record-button', 'lcd'):
                     raise ValueError('Other recorder')
                 b.stop()
                 self.notice('Stopped')
-            elif pad in (8, 9):
-                if b.recording:
-                    raise ValueError('Finish recording')
-                self.adjust('slot', -1 if pad == 8 else 1)
-                self.notice(f'Slot {b.control_slot+1:02}')
 
     def adjust(self, k, d):
         b = self.b
@@ -201,7 +231,11 @@ class Menu:
             return
         with b.lock:
             i = b.control_slot
-            if k in live.CONTROLS:
+            if k in live.TRIM:
+                error = live.move_trim(b, b.trim_slot, k, d)
+                if error:
+                    raise ValueError(error)
+            elif k in live.CONTROLS:
                 spec = live.CONTROLS[k]
                 value = spec.step(live.read(b, k), d)
                 error = live.apply(b, k, value)

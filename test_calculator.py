@@ -20,6 +20,31 @@ class Calculator(unittest.TestCase):
         self.bank.positions[:] = [8]*16
         self.controls = ui.Controls(self.bank, SimpleNamespace(level=50))
 
+    def test_gate_pad_retriggers(self):
+        import numpy as np
+        from samples import Pad
+        c, b = self.controls, self.bank
+        b.pads[0] = Pad(mode='gate')
+        b.audio[0, :8] = 2000
+        out = np.empty(2, dtype='i2')
+        for calc, key in [(False, '1'), (False, curses.KEY_F1), (True, '1')]:
+            c.calculator = calc
+            for _ in range(6):
+                c.press(key)
+                b.render(out, 1)
+                self.assertTrue(out.any(), (calc, key))
+                if key == '1':
+                    c.press(key)
+                    b.render(out, 1)
+                    self.assertFalse(out.any())
+                    continue
+                self.assertEqual(b.positions[0], 2)
+            if key != '1':
+                c.press('p')
+            b.render(out, 1)
+            self.assertFalse(out.any())
+        self.assertEqual(b.trigger_count, 18)
+
     def test_function_selection(self):
         for i in range(12):
             self.controls.press('d')
@@ -29,14 +54,32 @@ class Calculator(unittest.TestCase):
         self.assertEqual(self.bank.positions, self.bank.lengths)
         self.controls.press('r')
         self.controls.press(curses.KEY_F1)
-        self.assertEqual(self.bank.target, 11)
+        self.assertEqual(self.bank.target, 0)
         self.controls.press('r')
         self.assertFalse(self.bank.recording)
+
+    def test_layout_function_play(self):
+        c, b = self.controls, self.bank
+        for calc in (False, True):
+            c.calculator = calc
+            for layout, start in [('3x3',9), ('4x2',8), ('4x4',0)]:
+                b.pad_layout = layout
+                c.select(0)
+                c.press('0')
+                self.assertEqual(c.selected, start)
+                c.press('2')
+                self.assertEqual(c.selected, start+1)
+                b.stop()
+                for n in range(12):
+                    c.press(curses.KEY_F1+n)
+                    self.assertEqual(c.selected, n)
+                    self.assertEqual(b.positions[n], 0)
+                    b.stop()
 
     def test_pages(self):
         press = self.controls.press
         press('4')
-        self.assertEqual(self.controls.selected, 15)
+        self.assertEqual(self.controls.selected, 3)
         press(curses.KEY_F1)
         press('j')
         for n in range(9):
@@ -79,6 +122,7 @@ class Calculator(unittest.TestCase):
         press('-')
         self.assertEqual(self.bank.audio[9,:8].tolist(), list(reversed(range(8))))
         press(chr(10))
+        press('1')
         self.assertEqual(self.bank.target, 9)
         press(chr(13))
         self.assertFalse(self.bank.recording)
@@ -89,13 +133,13 @@ class Calculator(unittest.TestCase):
     def test_three_columns(self):
         c = self.controls
         c.press('j')
-        c.press(curses.KEY_UP)
-        self.assertEqual(c.selected, 3)
-        c.press('0')
-        self.assertEqual(c.selected, 12)
-        c.press(curses.KEY_UP)
-        self.assertEqual(c.selected, 15)
         c.press(curses.KEY_RIGHT)
+        self.assertEqual(self.bank.strip_index, 1)
+        c.press(curses.KEY_UP)
+        self.assertEqual(self.bank.pads[0].pitch, 1)
+        self.assertEqual(c.selected, 0)
+        c.press('0')
+        c.press('7')
         self.assertEqual(c.selected, 15)
         win = MagicMock()
         win.getmaxyx.return_value = (16, 60)
@@ -110,12 +154,12 @@ class Calculator(unittest.TestCase):
     def test_custom_map(self):
         press = self.controls.press
         press('J')
-        self.controls.keymap.update({'0': 'Select slot 16', '1': 'Play slot 3',
+        self.controls.keymap.update({'0': 'Play slot 16', '1': 'Play slot 3',
                                      'Enter': 'Next slot', '/': 'Disabled',
                                      '2': 'Gain up', '.': 'Record / finish'})
         press('0')
         self.assertEqual(self.controls.selected, 15)
-        self.assertEqual(self.bank.positions[15], 8)
+        self.assertEqual(self.bank.positions[15], 0)
         press(chr(10))
         self.assertEqual(self.controls.selected, 0)
         press('1')
@@ -175,8 +219,8 @@ class Calculator(unittest.TestCase):
             pad.close()
             self.assertEqual(device.ungrab.call_count, 2)
         self.controls.press('j')
-        self.controls.press('3', physical=False)
-        self.assertEqual(self.controls.selected, 0)
+        self.controls.press('2', physical=False)
+        self.assertEqual(self.controls.selected, 1)
         self.controls.press('3')
         self.assertEqual(self.controls.selected, 2)
 
@@ -187,6 +231,21 @@ class Calculator(unittest.TestCase):
             modules['evdev'].InputDevice.assert_not_called()
         with self.assertRaises(ValueError):
             preferences.validate(dict(preferences.defaults(), exclusive_numpad=True))
+
+    def test_trusted_pad_retry(self):
+        import threading
+        identity = 'bt:AA:BB:CC:DD:EE:FF'
+        stop = threading.Event()
+        with patch('ble_picker.ctl') as ctl:
+            ctl.return_value = 'Paired: yes\nTrusted: no\nConnected: no'
+            calculator.reconnect_pad(identity, stop)
+            ctl.assert_called_once_with('info', identity[3:], seconds=4)
+            ctl.return_value = 'Paired: yes\nTrusted: yes\nConnected: no'
+            calculator.reconnect_pad(identity, stop)
+            ctl.assert_called_with('connect', identity[3:], seconds=10)
+            stop.set()
+            calculator.reconnect_pad(identity, stop)
+            self.assertEqual(ctl.call_count, 4)
 
     def test_bluetooth_reconnect_by_identity(self):
         identity = 'bt:AA:BB:CC:DD:EE:FF'
@@ -221,6 +280,33 @@ class Calculator(unittest.TestCase):
             second.grab.assert_called_once()
             pad.close()
 
+    def test_menu_key_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(audio_settings, 'ROOT', Path(d)):
+            before = preferences.defaults()
+            prefs = dict(before, keypad_plus='Control strip', keypad_decimal='Escape',
+                         keypad_escape='Play selected', nav_enabled=False)
+            preferences.save(prefs, before)
+            loaded = preferences.read_all()
+            for key in ('keypad_plus','keypad_decimal','keypad_escape','nav_enabled'):
+                self.assertEqual(loaded[key], prefs[key])
+
+    def test_mapped_escape(self):
+        c = self.controls
+        c.calculator = True
+        c.keymap['.'] = 'Escape'
+        self.bank.toggle_loop(0)
+        c.menu.open = True
+        c.menu.group = 'Pads'
+        c.press('.')
+        self.assertIsNone(c.menu.group)
+        self.assertTrue(c.menu.open)
+        c.pad('Escape')
+        self.assertFalse(c.menu.open)
+        c.press('.')
+        self.assertTrue(self.bank.looping[0])
+        preferences.validate(dict(preferences.defaults(), keypad_decimal='Escape',
+                                  keypad_escape='Play selected'))
+
     def test_pi_pad_hotplug(self):
         evdev = MagicMock()
         codes = list(calculator.KEYS.values()) + [f'KEY_F{n}' for n in range(1,13)]
@@ -230,11 +316,13 @@ class Calculator(unittest.TestCase):
             return SimpleNamespace(type=1, value=value, code=code)
         device = evdev.InputDevice.return_value
         device.read.side_effect = [
-            [event(999), event(3, 0), event(3, 2), event(3), event(evdev.ecodes.KEY_F12)],
+            [event(999), event(3, 0), event(3, 2), event(3), event(evdev.ecodes.KEY_F12), event(evdev.ecodes.KEY_ESC), event(evdev.ecodes.KEY_BACKSPACE)],
             OSError('unplugged'), [event(4)]]
         with patch.dict('sys.modules', evdev=evdev):
             self.assertEqual(pad.poll(), '3')
             self.assertEqual(pad.poll(), 12)
+            self.assertEqual(pad.poll(), 'Escape')
+            self.assertEqual(pad.poll(), 'Backspace')
             self.assertIsNone(pad.poll())
             device.close.assert_called_once()
             pad.retry = 0

@@ -99,9 +99,11 @@ def choose(win, devices):
             state = 'connected' if d.connected else 'paired' if d.paired else 'seen' if d.seen else 'cached'
             line(i-start+2, f'{i+1:2}  {"MIDI" if d.midi else " ?  "}  {state:9}  {d.name}',
                  curses.A_REVERSE if index == i else 0)
+        if start <= len(rows) < start+count:
+            line(len(rows)-start+2, 'Back', curses.A_REVERSE if index == len(rows) else 0)
         if not rows:
-            line(2, 'No matches. Enable pairing mode and press R.')
-        elif index >= 0:
+            line(height-4, 'No matches. Enable pairing mode and press R.')
+        elif 0 <= index < len(rows):
             line(height-4, f'{rows[index].address}  {rows[index].name}')
         hint = 'Up/down or number   Enter connect   P pair   D disconnect'
         line(height-3, message or ('Number: '+digits if digits else hint))
@@ -118,6 +120,8 @@ def choose(win, devices):
             show_all = not show_all
             index, digits = 0, ''
             continue
+        if index == len(rows) and key in (10, 13, curses.KEY_ENTER):
+            return None
         if not rows:
             continue
         if ord('0') <= key <= ord('9'):
@@ -131,8 +135,8 @@ def choose(win, devices):
             continue
         digits = ''
         if key in (curses.KEY_UP, curses.KEY_DOWN):
-            index = max(0, min(len(rows)-1, index + (1 if key == curses.KEY_DOWN else -1)))
-        elif index >= 0:
+            index = (index + (1 if key == curses.KEY_DOWN else -1)) % (len(rows)+1)
+        elif 0 <= index < len(rows):
             if key in (10, 13, curses.KEY_ENTER):
                 return 'connect', rows[index]
             if key in (ord('g'), ord('G')):

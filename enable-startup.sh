@@ -47,7 +47,7 @@ if [[ $mode == tui ]]; then
 if [ -f "$HOME/.config/sampi/tty1" ] && [ -z "${SSH_CONNECTION:-}" ] &&
    [ -t 0 ] && [ "$(tty)" = /dev/tty1 ] && [ -x "$HOME/.local/bin/sampi" ]; then
     if ! systemctl --user is-active --quiet sampi.service; then
-        flock -n "$HOME/.config/sampi/tty1.lock" "$HOME/.local/bin/sampi" ||
+        SAMPI_TTY_BOOT=1 flock -n "$HOME/.config/sampi/tty1.lock" "$HOME/.local/bin/sampi" ||
             echo 'Sampi exited or is already running. Returning to the console.'
     fi
 fi

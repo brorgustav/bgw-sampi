@@ -36,7 +36,8 @@ class Standalone(unittest.TestCase):
         self.send(None)
         self.assertTrue(self.menu.open)
         self.tap(3, 4, 4, 2)
-        self.assertEqual(self.b.selected, 14)
+        self.assertEqual(self.b.selected, 15)
+        self.assertEqual(self.b.levels[15], 99)
         self.tap(1, 1, 1)
         self.assertFalse(self.menu.open)
         self.tap(2)
@@ -44,7 +45,7 @@ class Standalone(unittest.TestCase):
 
     def test_record_tune_save(self):
         self.menu.enter()
-        self.tap(5)
+        self.tap(5, 5, 1)
         self.b.capture(np.full(16, 2000, 'i2'), 1)
         self.tap(5)
         self.assertEqual(self.b.lengths[0], 16)

@@ -46,21 +46,30 @@ def monitor(win, port):
 
 def midi_menu(win, values, choose):
     import mido
-    from sampler_menu import prompt
     ports = [name for name in mido.get_input_names() if not name.startswith('Midi Through')]
     ids = [port_id(p) for p in ports]
     profiles = values['midi_devices'].copy()
     names = list(dict.fromkeys([*ids, *profiles]))
     if not names:
         return 'No MIDI devices. Connect a keyboard and try again.'
-    labels = [('Offline' if name not in ids else 'Connected') + '  ' +
-              (profiles.get(name, {}).get('alias') or name) for name in names]
-    pick = choose(win, 'MIDI device profiles', labels, message=(
-        'Device mappings enabled.' if values.get('device_maps') else
-        'Shared notes and CCs. Enable Use device mappings in MIDI inputs & Bluetooth for custom maps.'))
-    if pick is None:
-        return ''
-    name = names[pick]
+    pick, message = 0, ''
+    while True:
+        labels = [('Offline' if name not in ids else 'Connected') + '  ' +
+                  (profiles.get(name, {}).get('alias') or name) for name in names]
+        pick = choose(win, 'MIDI device profiles', labels, pick, message or (
+            'Device mappings enabled.' if values.get('device_maps') else
+            'Shared notes and CCs. Enable Use device mappings under MIDI input for custom maps.'))
+        if pick is None:
+            return ''
+        message = edit_profile(win, values, choose, names[pick], ids, ports, profiles)
+        names = list(dict.fromkeys([*ids, *profiles]))
+        if not names:
+            return message
+        pick = min(pick,len(names)-1)
+
+
+def edit_profile(win, values, choose, name, ids, ports, profiles):
+    from sampler_menu import prompt
     if ids.count(name) > 1:
         return 'Identical port names. Profiles apply to both. Disconnect one to edit.'
     item = profiles.get(name, dict(alias='', channel=0, role='Normal', mapping=None)).copy()
@@ -95,22 +104,29 @@ def midi_menu(win, values, choose):
         elif index == 3:
             mapping = item['mapping'] or {k: values['midi_'+k] for k in midi_settings.DEFAULTS}
             fields = list(midi_settings.LABELS)
-            choice = choose(win, 'Device assignments', ['Use global assignments'] +
-                            [f'{midi_settings.LABELS[k]}  {mapping[k]}' for k in fields])
-            if choice is None:
-                continue
-            if choice:
+            choice = 0
+            while True:
+                choice = choose(win, 'Device assignments', ['Use global assignments'] +
+                                [f'{midi_settings.LABELS[k]}  {mapping[k]}' for k in fields], choice)
+                if choice is None:
+                    break
+                if choice == 0:
+                    item['mapping'] = None
+                    break
                 k = fields[choice-1]
                 number = prompt(win, midi_settings.LABELS[k], mapping[k])
                 if number is None:
                     continue
                 try:
-                    item['mapping'] = midi_settings.validate({**mapping, k:int(number)})
+                    proposal = midi_settings.menu_assign(win, choose, mapping, k, int(number))
+                    if proposal is None:
+                        continue
+                    item['mapping'] = midi_settings.validate(proposal)
                 except ValueError as exc:
                     message = str(exc)
-                    continue
-            else:
-                item['mapping'] = None
+                break
+            if choice is None or message:
+                continue
         elif index == 6:
             import midi_learn
             if name not in ids:
@@ -118,16 +134,18 @@ def midi_menu(win, values, choose):
                 continue
             mapping = item['mapping'] or {k: values['midi_'+k] for k in midi_settings.DEFAULTS}
             fields = list(midi_settings.LABELS)
-            choice = choose(win, 'MIDI Learn / Choose action',
-                            [f'{midi_settings.LABELS[k]}  {mapping[k]}' for k in fields])
-            if choice is None:
-                continue
-            try:
-                result = midi_learn.learn(win, choose, fields[choice], mapping,
-                                          ports[ids.index(name)], item['channel'])
-            except (ValueError, RuntimeError, OSError, EOFError) as exc:
-                message = str(exc)
-                continue
+            choice, result = 0, None
+            while result is None:
+                choice = choose(win, 'MIDI Learn / Choose action',
+                                [f'{midi_settings.LABELS[k]}  {mapping[k]}' for k in fields], choice)
+                if choice is None:
+                    break
+                try:
+                    result = midi_learn.learn(win, choose, fields[choice], mapping,
+                                              ports[ids.index(name)], item['channel'])
+                except (ValueError, RuntimeError, OSError, EOFError) as exc:
+                    message = str(exc)
+                    break
             if result is None:
                 continue
             item['mapping'] = result
@@ -165,37 +183,29 @@ def bluetooth_info(path):
 
 
 def learn_pad(win, values, choose):
-    from sampler_menu import screen, CANCEL
+    from keypad_config import capture
     paths = [values['keypad_device']] + [p['path'] for p in values['extra_pads']]
     if not any(paths):
-        return 'Add a Pi keypad under Numpad devices first.'
+        return 'Choose a keypad in Calculator > Setup first.'
     selection = choose(win, 'Test or map a key', [p or 'No primary device' for p in paths])
     if selection is None or not paths[selection]:
         return ''
-    pad = calculator.LocalPad(paths[selection])
-    info = bluetooth_info(pad.path)
+    info = bluetooth_info(paths[selection])
     overrides = values['extra_pads'][selection-1]['keys'] if selection else {}
     layout = {k: overrides.get(k, values[calculator.field(k)]) for k in calculator.DEFAULTS}
     duplicates = Counter(layout.values())
-    win.timeout(80)
-    try:
-        while True:
-            key = pad.poll()
-            rows = ['  '.join(k + ('*' if duplicates[layout[k]] > 1 else ' ') for k in row)
-                    for row in (('/', '*', '-'), ('7','8','9'), ('4','5','6'), ('1','2','3'),
-                                ('0','.', '+'), ('Enter',))]
-            screen(win, 'Press a keypad key to test or assign', rows, message=info or pad.status,
-                   footer='Esc back   * repeated assignment')
-            if key in layout:
-                break
-            if win.getch() in CANCEL:
-                return ''
-    finally:
-        pad.close()
-        win.timeout(-1)
+    rows = ['  '.join(k + ('*' if duplicates[layout[k]] > 1 else ' ') for k in row)
+            for row in (('/', '*', '-'), ('7','8','9'), ('4','5','6'), ('1','2','3'),
+                        ('0','.', '+'), ('Enter','Escape','Backspace'))]
+    isolated = values['extra_pads'][selection-1]['isolated'] if selection else values['exclusive_numpad']
+    device = dict(keypad_device=paths[selection], exclusive_numpad=isolated)
+    key = capture(win, device, 'Test or map a keypad key', device_only=True,
+                  rows=rows, info=info or '* repeated assignment')
+    if key is None:
+        return ''
     current = layout[key]
     options = ['Keep current mapping'] + list(calculator.ACTIONS)
-    choice = choose(win, f'Key {key} / {current}', options, message=info)
+    choice = choose(win, f'Key {key} / {current}', options, message=calculator.HOLD_HINT + " " + info)
     if choice:
         action = options[choice]
         if selection:

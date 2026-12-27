@@ -109,18 +109,18 @@ class Controllers(unittest.TestCase):
         self.assertEqual(self.controls.source, 'terminal')
 
     def test_page_and_mapping(self):
-        self.extra.update(independent=True, keys={'2': 'Select slot 16'})
+        self.extra.update(independent=True, keys={'2': 'Play slot 16'})
         self.hub.queue.rotate(-1)  # Bluetooth changes page before USB plays.
         self.bt.pending.extend(['0', '1', '2'])
         self.usb.pending.extend(['1', '2'])
         for _ in range(3):
             self.hub.dispatch(self.hub.poll())
         self.assertEqual(self.hub.slots['pad:' + BT], 9)
-        self.assertEqual(self.controls.selected, 0)
+        self.assertEqual(self.controls.selected, 9)
         for _ in range(2):
             self.hub.dispatch(self.hub.poll())
         self.assertEqual(self.hub.slots['pad:' + BT], 15)
-        self.assertEqual(self.controls.selected, 1)
+        self.assertEqual(self.controls.selected, 15)
 
     def test_disconnect_and_rejoin(self):
         self.usb.device = MagicMock()
@@ -129,7 +129,9 @@ class Controllers(unittest.TestCase):
         self.bt.pending.append('Enter')
         for _ in range(2):
             self.hub.dispatch(self.hub.poll())
-        self.assertEqual(self.bank.owner, ('pad:' + USB, 'record'))
+        self.assertFalse(self.bank.recording)
+        self.bank.trigger(1)
+        self.assertEqual(self.bank.owner, ('record-button', ('pad:' + USB, 'Enter')))
         self.bt.device.read.side_effect = OSError()
         self.assertIsNone(self.hub.poll())
         self.assertTrue(self.bank.recording)

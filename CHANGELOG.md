@@ -4,6 +4,14 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 Development period: 14–17 December 2026. 67 commits retrieved. Latest commit: [`faa15d7`](https://github.com/brorgustav/bgw-sampi/commit/faa15d737588348c1a571688eff031fd7ecf932a).
 
+## Sampi 1.1.0-dev
+
+- Save interrupted performance WAVs on the next recording, using complete frames.
+- Protect preference and bank replacements with filesystem sync.
+- Track digital silence, show CPU use and reuse filter buffers.
+- Add grouped strip browsing, session favorites, pad history and Bluetooth roles.
+- Add offline simulation, Git object recovery, backups and a Pi OS Lite image builder.
+
 ## 2026-12-17 — Reliability, recovery and MIDI improvements
 
 ### Added

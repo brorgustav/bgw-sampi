@@ -1,0 +1,300 @@
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from test_standalone import fixture
+
+
+class Navigation(unittest.TestCase):
+    def setUp(self):
+        self.panel = fixture()
+        self.addCleanup(self.panel.close)
+        self.bank = self.panel.b
+        clock = patch('bank_midi.time')
+        self.clock = clock.start()
+        self.addCleanup(clock.stop)
+        self.clock.monotonic.return_value = 0
+
+    def send(self, cc, value, source='USB'):
+        self.bank.midi(SimpleNamespace(type='control_change', channel=0,
+                                       control=cc, value=value), source)
+
+    def poll(self, now):
+        self.clock.monotonic.return_value = now
+        self.bank.poll_navigation(self.panel)
+
+    def tap(self, cc):
+        self.send(cc, 120)
+        self.send(cc,1)
+        self.bank.poll_navigation(self.panel)
+
+    def test_dedicated_strip_keys(self):
+        self.send(91, 120)
+        self.poll(0)
+        self.assertEqual(self.bank.strip_index, 1)
+        self.poll(.61)
+        self.assertEqual(self.bank.strip_index, 2)
+        self.send(91, 0)
+        self.assertFalse(self.panel.modal)
+        self.tap(90)
+        self.tap(90)
+        self.tap(92)
+        self.assertEqual(self.bank.levels[0], 95)
+        self.tap(93)
+        self.assertEqual(self.bank.levels[0], 100)
+        self.tap(68)
+        self.tap(91)
+        self.assertTrue(self.panel.open)
+        self.assertFalse(self.panel.inside)
+        self.assertEqual(self.bank.strip_index, 1)
+
+    def test_arrow_threshold_and_jitter(self):
+        for cc in (91, 99, 100):
+            for value in (2, 64, 110, 119):
+                self.send(cc, value)
+        self.poll(1)
+        self.assertFalse(self.bank.arrow_holds)
+        self.assertEqual(self.bank.strip_index, 0)
+        self.assertEqual(self.bank.levels[0], 100)
+        for value in (120, 119, 111, 127, 110):
+            self.send(91, value)
+        self.poll(2)
+        self.assertEqual(self.bank.strip_index, 1)
+        for value in (120, 119, 121, 64):
+            self.send(99, value)
+        self.poll(3)
+        self.assertEqual(self.bank.strip_index, 2)
+        self.assertFalse(self.panel.open)
+        self.send(68, 2)
+        self.poll(4)
+        self.assertTrue(self.panel.open)
+
+    def test_strip_upgrade(self):
+        import midi_settings as m
+        old = {k:v for k,v in m.DEFAULTS.items() if k not in m.STRIP_ARROWS}
+        old.update(key_mode=90, solo=91, mute=92, velocity=93)
+        self.assertEqual(m.upgrade(old.copy()), m.DEFAULTS)
+        custom = m.upgrade(dict(old, pedal=20))
+        self.assertEqual(custom['pedal'], 20)
+        self.assertEqual(custom['key_mode'], 90)
+
+    def test_tap_and_hold(self):
+        self.send(99, 120)
+        self.poll(.599)
+        self.assertEqual(self.bank.strip_index,0)
+        self.send(99,127)
+        self.poll(.6)
+        self.assertTrue(self.panel.open)
+        self.send(99,1)
+        self.poll(.8)
+        self.assertFalse(self.panel.inside)
+        self.tap(99)
+        self.assertTrue(self.panel.inside)
+        self.tap(101)
+        self.assertEqual(self.panel.row,1)
+        self.tap(100)
+        self.assertEqual(self.panel.row,0)
+        self.tap(98)
+        self.assertFalse(self.panel.inside)
+        self.tap(99)
+        self.send(98, 120)
+        self.poll(1.41)
+        self.assertFalse(self.panel.modal)
+        self.send(98,0)
+        self.poll(2)
+        self.assertEqual(self.bank.strip_index,0)
+        self.tap(99)
+        self.assertEqual(self.bank.strip_index,1)
+        self.tap(98)
+        self.assertEqual(self.bank.strip_index,0)
+
+    def test_release_before_poll_does_not_confirm(self):
+        self.panel.action('Copy')
+        self.bank.select_slot(6)
+        self.panel.action('Paste')
+        self.assertTrue(self.panel.confirm)
+        self.send(99,127)
+        self.clock.monotonic.return_value = .6
+        self.send(99,0)
+        self.poll(1)
+        self.assertFalse(self.bank.lengths[6])
+        self.assertIsNone(self.panel.confirm)
+        self.assertTrue(self.panel.open)
+        self.tap(99)
+        self.tap(68)
+        self.assertFalse(self.panel.modal)
+
+    def test_repeat_accelerates_and_stops(self):
+        self.send(101, 120)
+        self.poll(0)
+        self.assertEqual(self.bank.levels[0],95)
+        self.poll(.59)
+        self.assertEqual(self.bank.levels[0],95)
+        self.poll(.6)
+        self.poll(.7)
+        self.assertEqual(self.bank.levels[0],90)
+        self.poll(3)
+        self.poll(3.07)
+        self.assertEqual(self.bank.levels[0],80)
+        self.send(101,1)
+        self.poll(4)
+        self.assertEqual(self.bank.levels[0],80)
+
+    def test_remap_disconnect_and_stop(self):
+        self.bank.mapping = dict(self.bank.mapping,right=19)
+        self.send(19, 120,'BLE')
+        self.send(100, 120)
+        self.poll(0)
+        self.bank.disconnect('BLE')
+        self.poll(1)
+        self.assertFalse(self.panel.open)
+        self.assertEqual(self.bank.levels[0],110)
+        self.bank.stop()
+        self.poll(2)
+        self.assertEqual(self.bank.levels[0],110)
+        self.tap(19)
+        self.assertEqual(self.bank.strip_index,1)
+
+    def test_strip_knob_follows_navigation_in_order(self):
+        b = self.bank
+        b.strip = ('level', 'pitch', 'mute')
+        self.send(22, 127)
+        self.send(99, 120)
+        self.send(99, 0)
+        self.send(22, 0)
+        self.poll(0)
+        self.assertEqual((b.levels[0], b.pads[0].pitch), (150, -24))
+        self.send(22, 64)
+        self.poll(0)
+        self.assertEqual(b.pads[0].pitch, 0)
+        self.tap(99)
+        for raw in (2, 20, 127, 1, 0):
+            self.send(22, raw)
+            self.poll(0)
+            self.assertEqual(0 in b.mute, raw >= 2)
+
+    def test_strip_knob_recording_and_menu(self):
+        import grid_keys
+        from unittest.mock import Mock
+        b = self.bank
+        b.record_button.strip = True
+        b.inputs = Mock(mode='Mic', modes=('Mic','Apps','Bluetooth','Mix'))
+        for value in range(90):
+            self.send(22, value)
+        self.poll(0)
+        b.inputs.switch.assert_called_once_with('Bluetooth')
+        b.record_button.index = grid_keys.RECORD_STRIP.index('input_gain')
+        self.send(22, 127)
+        self.poll(0)
+        self.assertEqual(b.input_gain, 400)
+        self.tap(68)
+        self.send(22, 0)
+        self.poll(0)
+        self.assertEqual(b.input_gain, 400)
+
+    def test_strip_knob_remap_and_stale_target(self):
+        import midi_settings
+        old = dict(midi_settings.DEFAULTS, pedal=22)
+        del old['strip_knob']
+        self.bank.mapping = midi_settings.upgrade(old)
+        knob = self.bank.mapping['strip_knob']
+        self.assertNotEqual(knob, 22)
+        self.assertEqual(self.bank.mapping['pedal'], 22)
+        self.send(knob, 0)
+        self.bank.select_slot(1)
+        self.poll(0)
+        self.assertEqual(self.bank.levels[1], 100)
+        self.send(knob, 0)
+        self.poll(0)
+        self.assertEqual(self.bank.levels[1], 0)
+
+    def test_strip_output_and_loop(self):
+        import performance_cc
+        b = self.bank
+        b.strip = ('master','loop')
+        with patch('audio_settings.adjust',return_value=50) as adjust:
+            self.send(22, 64)
+            self.poll(0)
+            performance_cc.flush(b,self.panel.gain)
+            adjust.assert_called_once_with('v 50')
+        self.tap(99)
+        for value in (127, 63, 2, 1):
+            self.send(22, value)
+            self.poll(0)
+            self.assertEqual(b.looping[0], value >= 2)
+
+    def knob(self, raw):
+        self.send(22,raw)
+        self.poll(0)
+        self.panel.poll()
+
+    def select_category(self, name):
+        groups = tuple(self.panel.groups)
+        self.knob((groups.index(name)*128 + len(groups)-1)//len(groups))
+        self.assertEqual(self.panel.category, name)
+
+    def test_knob_browse_and_edit(self):
+        p = self.panel
+        self.tap(68)
+        self.knob(127)
+        self.assertEqual(p.category,'System')
+        self.select_category('Samples')
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(p.key,'keys')
+        rows = p.groups['Samples']
+        self.knob((rows.index('pitch')*128+len(rows)-1)//len(rows))
+        self.assertEqual(p.key,'pitch')
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(self.bank.pads[0].pitch,24)
+        self.tap(98)
+        self.knob(0)
+        self.assertEqual(p.key,'slot')
+        self.assertEqual(self.bank.pads[0].pitch,24)
+
+    def test_knob_steps_and_tools(self):
+        p = self.panel
+        self.tap(68)
+        self.select_category('Sequencer')
+        self.tap(99)
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(p.tool.index,15)
+        self.assertFalse(any(self.bank.seq.bars[0]))
+        self.tap(99)
+        self.assertIn(0,self.bank.seq.bars[0][15])
+        self.knob(64)
+        self.assertEqual(p.tool.index,8)
+        self.tap(98)
+        self.tap(98)
+        self.select_category('Sampi Config')
+        self.tap(99)
+        self.tap(99)
+        self.knob(0)
+        self.tap(99)
+        self.knob(127)
+        self.assertEqual(self.bank.pad_layout,'4x4')
+
+    def test_knob_wave_and_confirmation(self):
+        p,b = self.panel,self.bank
+        p.action('Wave editor')
+        p.trim_snap = False
+        self.knob(0)
+        self.assertEqual(b.bounds(0)[0],0)
+        p.wave_index = p.editor_items.index('Loop end')
+        self.knob(127)
+        self.assertEqual(b.loop_bounds(0)[1],b.lengths[0])
+        p.wave_index = p.editor_items.index('Clear loop')
+        before = b.version
+        self.knob(0)
+        self.assertEqual(b.version,before)
+        self.tap(98)
+        p.action('Copy')
+        b.select_slot(6)
+        p.action('Paste')
+        self.knob(127)
+        self.assertTrue(p.confirm)
+        self.assertFalse(b.lengths[6])
+        self.tap(98)
+        self.assertFalse(b.lengths[6])

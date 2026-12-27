@@ -17,11 +17,11 @@ class DrumChannel(unittest.TestCase):
     def test_interleaved_channels(self):
         with patch.object(self.b, 'trigger') as play:
             for channel in (1, 9, 10, 11, 16):
-                first = 36 if channel == 10 else 48
+                first = 48
                 for slot in range(16):
                     self.note(channel, first+slot)
                     play.assert_called_with(slot, 100, ('MIDI',channel-1,first+slot))
-            self.note(10, 52)
+            self.note(10, 36)
             self.note(10, 35)
             self.note(1, 36)
             self.assertEqual(play.call_count, 80)
@@ -32,7 +32,7 @@ class DrumChannel(unittest.TestCase):
     def test_record_and_release(self):
         self.b.midi(SimpleNamespace(type='control_change', channel=9, control=64, value=127))
         self.note(10, 48)
-        self.assertEqual(self.b.target, 12)
+        self.assertEqual(self.b.target, 0)
         self.note(1, 48, 0)
         self.assertTrue(self.b.recording)
         self.note(10, 48, 0)
@@ -49,10 +49,11 @@ class DrumChannel(unittest.TestCase):
         self.assertEqual(self.b.voices[('MIDI',9,60)][2], 1)
 
     def test_grid_follows_last_note(self):
+        self.b.readonly = True
         controls = Controls(self.b, SimpleNamespace(level=50))
         win = MagicMock()
         win.getmaxyx.return_value = (16,80)
-        for channel, first in [(10,36),(1,48)]:
+        for channel, first in [(10,48),(1,48)]:
             self.note(channel, first)
             win.addnstr.reset_mock()
             draw(win, controls, 48000, (0,0), None, False)

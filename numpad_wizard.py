@@ -141,26 +141,23 @@ def wizard(win, values, choose):
             key = test_key(win, identity)
             if key is None:
                 return 'Test cancelled. Keypad settings unchanged.'
-            selected = choose(win, f"Key {key} received | Use this as Sampi's numpad?",
-                              [f'Yes - use {address} alongside existing controllers',
-                               'No - stay paired and keep current settings'],
-                              message='This controls sampler pads. MIDI inputs stay unchanged.')
-            if selected != 0:
-                return 'Paired. Sampi keypad settings unchanged.'
-            mode = choose(win, 'Enable calculator mode?',
-                          ['Yes - start Sampi with numpad controls enabled',
-                           'No - remember the numpad but leave controls off'],
-                          message='Press J on the sampler grid to toggle calculator mode.')
-            if mode is None:
-                return 'Keypad settings unchanged.'
-            isolation = choose(win, 'Isolate this numpad during calculator mode?',
-                               ['No - the terminal and other apps also get its keys',
-                                'Yes - only Sampi gets keys from this numpad'],
-                               message='Other keyboards still work. J on the grid releases it.')
-            if isolation is None:
-                return 'Keypad settings unchanged.'
             import controllers
-            controllers.remember(values, identity, mode == 0, isolation == 1)
+            choices = ['Primary input - isolated', 'Keep current settings',
+                       'Primary input - shared']
+            primary = values['keypad_device']
+            if primary and controllers.identity(primary) != controllers.identity(identity):
+                choices.extend(['Additional input - isolated', 'Additional input - shared'])
+            promoting = any(controllers.identity(p['path']) == controllers.identity(identity)
+                            for p in values['extra_pads'])
+            hint = ('Primary replaces this extra profile and its mappings.' if promoting else
+                    'Isolated sends keys only to Sampi in calculator mode.')
+            selected = choose(win, f'Key {key} received | {address}', choices, message=hint)
+            if selected in (None, 1):
+                return 'Paired. Sampi keypad settings unchanged.'
+            if selected in (0, 2):
+                controllers.select_primary(values, identity, isolated=selected == 0)
+            else:
+                controllers.remember(values, identity, True, selected == 3)
             return 'Numpad tested. Press S to save, then relaunch Sampi.'
         except KeyboardInterrupt:
             return 'Cancelled. Keypad settings unchanged.'

@@ -39,7 +39,45 @@ def decode(packet):
         yield [status, *data]
 
 
+def publish_receiver(server, schedule, options):
+    """Retry the advertisement only. The GATT application stays registered."""
+    manager = server.ad_manager
+    attempts = 0
+    failure = None
+
+    def register(advert, unused):
+        nonlocal attempts
+        attempts += 1
+
+        def failed(error):
+            nonlocal failure
+            name = getattr(error, 'get_dbus_name', lambda: '')()
+            reason = str(error).strip() or name or 'BlueZ rejected the advertisement'
+            print(f'BLE advertisement attempt {attempts}/3 failed: {reason}', flush=True)
+            if attempts < 3:
+                schedule(attempts * 2, retry)
+            else:
+                failure = reason
+                server.mainloop.quit()
+
+        def retry():
+            register(advert, unused)
+            return False
+
+        manager.advert_mngr_methods.RegisterAdvertisement(
+            advert.path, options,
+            reply_handler=lambda: print('Sampi BLE MIDI advertisement registered.', flush=True),
+            error_handler=failed)
+
+    manager.register_advertisement = register
+    server.publish()
+    if failure:
+        raise SystemExit(f'BLE MIDI advertising stopped: {failure}. Check journalctl -k -b for hci0 timeouts.')
+
+
 def advertise(receive):
+    import dbus
+    from gi.repository import GLib
     from bluezero import adapter, peripheral
     local = next(iter(adapter.Adapter.available()), None)
     if local is None:
@@ -49,8 +87,8 @@ def advertise(receive):
     server.add_characteristic(1, 1, CHAR_UUID, [], False,
                               ['read','write-without-response','notify','encrypt-write'],
                               read_callback=lambda: [], write_callback=lambda data,opts: receive(data))
-    print('Advertising Sampi as a MIDI receiver. Ctrl+C to stop.', flush=True)
-    server.publish()
+    print('Starting Sampi BLE MIDI receiver. Ctrl+C to stop.', flush=True)
+    publish_receiver(server, GLib.timeout_add_seconds, dbus.Dictionary({}, signature='sv'))
 
 
 def advertise_midi():

@@ -50,10 +50,10 @@ def processes():
                 os.close(fd)
 
 
-def systemctl(*args):
+def systemctl(*args, timeout=3):
     try:
         return subprocess.run(['systemctl', '--user', *args], capture_output=True,
-                              text=True, timeout=3)
+                              text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -86,10 +86,10 @@ def wait(fds, seconds):
     return pending
 
 
-def shutdown(targets):
+def shutdown(targets, grace=3):
     names = {fd: f'{script} ({pid})' for fd, pid, script, _ in targets}
     pending = set(names)
-    for sig, timeout in [(signal.SIGINT, 3), (signal.SIGKILL, 2)]:
+    for sig, timeout in [(signal.SIGINT, grace), (signal.SIGKILL, 2)]:
         for fd in pending:
             try:
                 print('Stopping' if sig == signal.SIGINT else 'Force stopping', names[fd], flush=True)
@@ -100,6 +100,51 @@ def shutdown(targets):
     for fd in pending:
         print('Still running:', names[fd], file=sys.stderr)
     return not pending
+
+
+def replace_session(virtual=False):
+    """Stop only playback processes from this Linux installation."""
+    if not sys.platform.startswith('linux') or not Path('/proc').is_dir():
+        return
+    if not hasattr(os, 'pidfd_open') or not hasattr(signal, 'pidfd_send_signal'):
+        raise RuntimeError('Automatic cleanup needs Linux pidfd support.')
+    # Stop systemd first so it cannot respawn a failed headless process.
+    service = 'sampi.service'
+    state = systemctl('show', '-p', 'ActiveState', '--value', service)
+    if state and state.stdout.strip() in ('active', 'activating', 'reloading', 'deactivating'):
+        print('Stopping headless Sampi...', flush=True)
+        result = systemctl('stop', service, timeout=15)
+        if result is None or result.returncode:
+            raise RuntimeError('Could not stop sampi.service. Check systemctl --user status sampi.')
+    targets = []
+    try:
+        for fd, pid, script, flags in processes():
+            if script in ('sampler.py', 'terminal_demo.py'):
+                targets.append((fd, pid, script, flags))
+            else:
+                os.close(fd)
+        if targets and not shutdown(targets, grace=10):
+            raise RuntimeError('Previous Sampi session is still running. Try sampi-quit.')
+    finally:
+        for fd, *_ in targets:
+            os.close(fd)
+    if virtual:
+        # A forced exit can leave the managed null sink behind.
+        clear_input()
+
+
+def recover_interrupted(bank, rate):
+    """Keep interrupted edits separate from the user's saved bank."""
+    import storage
+    try:
+        bank.stop()
+        if bank.version == bank.saved_version:
+            return
+        path = Path.home() / 'Sampi' / f'Recovered-{time.time_ns()}.zip'
+        storage.save(bank, rate, path)
+        print(f'Interrupted session saved to {path}', flush=True)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f'Could not recover interrupted session: {exc}', file=sys.stderr)
 
 
 def clear_lcd():

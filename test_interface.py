@@ -14,9 +14,35 @@ class Interface(unittest.TestCase):
         self.c.win = MagicMock()
         self.c.win.getmaxyx.return_value = (16, 60)
 
+    def test_back_row_returns_one_level(self):
+        c = self.c
+        c.open_strip_menu()
+        c.press(chr(10))
+        for expected in (True, False):
+            c.press(curses.KEY_UP)
+            c.menu.draw(c.win, c, None)
+            self.assertTrue(c.menu.back.selected)
+            c.press(chr(10))
+            self.assertIs(c.menu.open, expected)
+
+    def test_general_menu(self):
+        c = self.c
+        c.open_strip_menu()
+        c.press(curses.KEY_RIGHT)
+        c.menu.draw(c.win, c, None)
+        for key in (curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_RIGHT, curses.KEY_UP):
+            c.press(key)
+        self.assertEqual(self.b.input_gain, 105)
+        c.press(curses.KEY_LEFT)
+        c.press(curses.KEY_LEFT)
+        self.assertIs(c.menu.open, True)
+        self.assertEqual(self.b.strip_index, 0)
+
     def test_return_and_favorite(self):
         c = self.c
         c.press(chr(9))
+        c.menu.group_row = interface.ROOT.index('Pads')
+        c.press(chr(10))
         c.press(chr(10))
         self.assertEqual(c.mode, 'trim')
         c.press(chr(27))
@@ -26,11 +52,25 @@ class Interface(unittest.TestCase):
         self.assertEqual(c.menu.entries()[0][1], 'e')
         self.assertEqual(c.press(chr(10)), 'sample')
 
+    def test_strip_picker_follows_record_mode(self):
+        import grid_keys
+        for record, expected in ((False, 'pitch'), (True, 'input_gain')):
+            self.b.record_button.strip = record
+            self.c.press(chr(9))
+            self.c.menu.group_row = interface.ROOT.index('Pads')
+            self.c.press(chr(10))
+            self.c.menu.row = self.c.menu.entries().index(('Control strip', 'strip'))
+            self.c.press(chr(10))
+            self.c.press(curses.KEY_DOWN)
+            self.c.press(chr(10))
+            self.assertFalse(self.c.menu.open)
+            self.assertEqual(grid_keys.strip_key(self.b), expected)
+
     def test_compact(self):
         self.c.win.getmaxyx.return_value = (8, 28)
         ui.draw(self.c.win, self.c, 48000, (0, 0), None, False)
         text = [a.args[2] for a in self.c.win.addnstr.call_args_list]
-        self.assertIn('16-', text)
+        self.assertIn('09-', text)
         self.assertIn('01-', text)
 
     def test_main_monitor_button(self):
@@ -51,7 +91,7 @@ class Interface(unittest.TestCase):
 
     def test_cc_notice(self):
         self.b.meter_enabled = True
-        self.b.midi(SimpleNamespace(type='control_change', control=16, value=0))
+        self.b.midi(SimpleNamespace(type='control_change', control=77, value=0))
         interface.update(self.c, None)
         self.assertTrue(self.c.notice)
 
@@ -64,7 +104,9 @@ class Interface(unittest.TestCase):
     def test_keypad_enter_selects_without_recording(self):
         self.c.press('j')
         self.c.press(chr(9))
+        self.c.menu.group_row = interface.ROOT.index('Pads')
         self.c.win.getch.return_value = curses.KEY_ENTER
+        self.c.press(ui.terminal_key(self.c.win, True))
         self.c.press(ui.terminal_key(self.c.win, True))
         self.assertEqual(self.c.mode, 'trim')
         self.assertFalse(self.b.recording)

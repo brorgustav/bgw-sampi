@@ -19,7 +19,6 @@ class ButtonMatrix(unittest.TestCase):
 
     def test_idle_debounce_and_release(self):
         self.b.pads[1] = replace(self.b.pads[1], mode='gate')
-        self.b.terminal_slot = 0
         self.send(1)
         self.assertEqual(self.b.positions[1], 100)
         self.send(None)
@@ -28,12 +27,22 @@ class ButtonMatrix(unittest.TestCase):
         self.send(1)
         self.assertEqual(self.b.positions[2], 100)
         self.assertEqual(self.b.positions[1], 0)
-        self.assertEqual(self.b.terminal_slot, 1)
+        self.assertEqual(self.b.control_slot, 1)
         self.b.render(bytearray(8), 1)
         self.send(1)
         self.assertEqual(self.b.positions[1], 4)
         self.send(None)
         self.assertEqual(self.b.positions[1], 100)
+
+    def test_lcd_record_ends_on_destination_release(self):
+        self.buttons.menu = MagicMock(open=True)
+        for pad in (None, 4, None, 2):
+            self.send(pad)
+        self.assertEqual(self.b.target, 2)
+        self.b.capture(bytes(12), 1)
+        self.send(None)
+        self.assertFalse(self.b.recording)
+        self.assertEqual(self.b.lengths[2], 6)
 
     def test_loop_and_other_inputs(self):
         self.b.pads[0] = replace(self.b.pads[0], mode='loop')

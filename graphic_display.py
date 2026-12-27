@@ -1,0 +1,186 @@
+"""Optional graphic mirrors of the shared Sampi menu."""
+from contextlib import contextmanager, ExitStack
+from functools import lru_cache
+import time
+
+
+@lru_cache(maxsize=40)
+def font_at(px):
+    from PIL import ImageFont
+    return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', px)
+
+
+
+def validate(pirate, oled, matrix, stick, pins):
+    if pirate and (matrix or stick):
+        raise ValueError('Pirate Audio uses SPI0 and GPIO 9. Disable CrowPi2 buttons and joystick.')
+    if pirate and set(pins or ()).intersection((5, 6, 7, 9, 10, 11, 13, 16, 18, 19, 20, 21, 24, 25)):
+        raise ValueError('GPIO buttons conflict with Pirate Audio Speaker pins.')
+    if oled and set(pins or ()).intersection((2, 3)):
+        raise ValueError('OLED requires GPIO 2 and 3 for I2C.')
+
+
+def draw_matrix(draw, view, colour):
+    """Use logical pad coordinates, or the exact 8x8 matrix for animated views."""
+    width, height = (232, 164) if colour else (64, 64)
+    inset = 4 if colour else 0
+    if not view.pads:
+        step = height // 8
+        for index, rgb in enumerate(view.pixels):
+            y, x = divmod(index, 8)
+            left = inset + (width-8*step)//2 + x*step
+            top = inset + y*step
+            ink = f'#{rgb:06x}' if colour else int(bool(rgb))
+            draw.rectangle((left, top, left+step-2, top+step-2), fill=ink)
+        return
+    grid = view.grid
+    for slot, state in view.pads:
+        row, col = grid.cell(slot)
+        x = inset + col*width//grid.cols
+        y = inset + row*height//grid.rows
+        gap = 4 if colour else 2
+        right = inset + (col+1)*width//grid.cols-gap
+        bottom = inset + (row+1)*height//grid.rows-gap
+        selected = slot == view.selected
+        rgb = view.pixels[grid.pixel(slot)]
+        if colour:
+            fill = f'#{rgb:06x}' if rgb else '#192331'
+            light = 299*(rgb>>16) + 587*((rgb>>8)&255) + 114*(rgb&255) > 140000
+            ink = '#09111b' if light else '#ffffff'
+            draw.rounded_rectangle((x,y,right,bottom), radius=6, fill=fill)
+            if selected:
+                # Contrast line keeps the border visible on matching pad colours.
+                edge = f'#{view.accent or 0xffffff:06x}'
+                draw.rounded_rectangle((x,y,right,bottom), radius=6, outline=edge, width=2)
+                draw.rounded_rectangle((x+2,y+2,right-2,bottom-2), radius=4, outline=ink)
+            text = f'{slot+1:02}'
+            if slot == view.key_slot:
+                draw.text((x+9,y+9), 'K', font=font_at(12), anchor='mm', fill=ink)
+            if state not in ('+', '-'):
+                draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
+            if state in ('M','S'):
+                mark = view.pixels[grid.pixel(slot)+9]
+                draw.rectangle((right-11,bottom-7,right-4,bottom-4), fill=f'#{mark:06x}')
+        else:
+            filled = state != '-'
+            draw.rectangle((x,y,right,bottom), outline=1, fill=int(filled))
+            ink = int(not filled)
+            text = f'{slot+1:02}' if state in ('+', '-') else state
+            if slot == view.key_slot:
+                text = 'K'
+            if selected:
+                draw.line((x,bottom+1,right,bottom+1),fill=1)
+        draw.text(((x+right)//2,(y+bottom)//2), text,
+                  font=font_at(20 if colour else 9), anchor='mm', fill=ink)
+
+
+def frame(lines, colour, view=None):
+    from PIL import Image, ImageDraw
+    size = (240, 240) if colour else (128, 64)
+    image = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
+    draw = ImageDraw.Draw(image)
+    white = '#ffffff' if colour else 1
+    accent = '#52e3ca' if colour else 1
+    w, h = size
+    def label(text, y, height, ink):
+        # The existing character LCD represents waveform levels with CGRAM codes.
+        text = ''.join(' .:-=+#@'[ord(c)] if ord(c) < 8 else c for c in text).strip()
+        for px in range(height, 6, -1):
+            font = font_at(px)
+            if draw.textlength(text, font=font) <= w-4:
+                break
+        draw.text((w//2, y), text, font=font, anchor='mm', fill=ink)
+    if view is not None:
+        draw_matrix(draw, view, colour)
+        if colour:
+            draw.line((6,172,233,172), fill='#354252')
+            label(lines[0], 190, 18, white)
+            label(lines[1], 219, 23, accent)
+        else:
+            for n, line in enumerate(lines):
+                split = line.rfind(' ', max(0,len(line)-8), 9) if len(line)>8 else 8
+                if split <= 0:
+                    split = 8
+                for i, part in enumerate((line[:split], line[split:].lstrip())):
+                    draw.text((67, 2+n*32+i*13), part, font=font_at(11), fill=1)
+        return image
+    label('S A M P I', 27 if colour else 7, 18 if colour else 10, accent)
+    edge = 50 if colour else 14
+    draw.line((4, edge, w-5, edge), fill=accent)
+    label(lines[0], 95 if colour else 26, 28 if colour else 14, white)
+    label(lines[1], 163 if colour else 48, 40 if colour else 20, accent)
+    return image
+
+
+@contextmanager
+def outputs(pirate, oled, address, options=None):
+    options = options or {}
+    with ExitStack() as stack:
+        devices = []
+        if pirate:
+            import st7789
+            lcd = st7789.ST7789(port=0, cs=1, dc=9, backlight=13, rotation=options.get('screen_rotate',90),
+                                spi_speed_hz=40000000)
+            stack.callback(lcd.set_backlight, False)
+            devices.append((lcd, True))
+        if oled:
+            from luma.core.interface.serial import i2c
+            from luma.oled.device import ssd1306
+            panel = ssd1306(i2c(port=1, address=int(address, 16)), width=128, height=64)
+            stack.callback(panel.cleanup)
+            devices.append((panel, False))
+
+        previous = {}
+        next_frame = {}
+        def show(lines, view=None, fps=5, *, urgent=False):
+            from panel_view import Screen
+            from panel_draw import render
+            now = time.monotonic()
+            for device, colour in devices:
+                last = previous.get(colour)
+                light = view.light if isinstance(view,Screen) else 100
+                before = last[2] if last else 100
+                if before != light:
+                    if colour:
+                        if not light or not before:
+                            device.set_backlight(bool(light))
+                    elif light:
+                        device.show()
+                        device.contrast(255*light//100)
+                    else:
+                        device.hide()
+                if not light:
+                    previous[colour] = (lines,view,light)
+                    continue
+                if last == (lines,view,light):
+                    continue
+                if not urgent and before == light and now < next_frame.get(colour,0):
+                    continue
+                if isinstance(view,Screen):
+                    picture = render(lines,view,colour,options.get('screen_theme','Mint'))
+                    if colour and light < 100:
+                        from PIL import ImageEnhance
+                        picture = ImageEnhance.Brightness(picture).enhance(light/100)
+                    if not colour and options.get('oled_rotate') == 180:
+                        picture = picture.rotate(180)
+                    next_frame[colour] = now+1/(fps if colour else options.get('oled_fps',5))
+                else:
+                    picture = frame(lines,colour,view)
+                device.display(picture)
+                previous[colour] = (lines,view,light)
+        show(('Display ready', 'SAMPI'))
+        yield show
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description='Five-second Sampi display test. Close Sampi first.')
+    parser.add_argument('--pirate-audio', action='store_true')
+    parser.add_argument('--oled', action='store_true')
+    parser.add_argument('--oled-address', choices=('0x3c', '0x3d'), default='0x3c')
+    args = parser.parse_args()
+    if not (args.pirate_audio or args.oled):
+        parser.error('Choose --pirate-audio or --oled or both')
+    with outputs(args.pirate_audio, args.oled, args.oled_address) as show:
+        show(('01 Pitch', '-3.00 st'))
+        time.sleep(5)

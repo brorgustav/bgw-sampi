@@ -38,8 +38,8 @@ def reader():
     try:
         spi.max_speed_hz = 1000000
 
-        def read():
-            _, hi, lo = spi.xfer2([1, 192, 0])
+        def read(channel=4):
+            _, hi, lo = spi.xfer2([1, (8+channel)<<4, 0])
             return ((hi & 3) << 8) | lo
         yield read
     finally:
@@ -47,7 +47,9 @@ def reader():
 
 
 class Buttons:
-    def __init__(self, bank):
+    def __init__(self, bank, matrix=True):
+        self.matrix = matrix
+        self.stick = getattr(bank, "joystick", None)
         self.bank = bank
         self.done = threading.Event()
         self.held = self.candidate = None
@@ -73,6 +75,8 @@ class Buttons:
             return
         b = self.bank
         with b.lock:
+            if self.menu_press and self.held == 4:
+                b.record_button.release(b, 'lcd')
             if self.held is not None and not self.menu_press:
                 b.release_gate((SOURCE, self.held))
             self.held = pad
@@ -81,27 +85,39 @@ class Buttons:
             if pad is not None:
                 if self.menu and self.menu.open:
                     self.menu_press = True
-                    self.menu.events.put(pad)
+                    if pad == 4:
+                        b.live_notice = b.record_button.press(b, 'lcd')
+                    elif b.record_button.source == 'lcd' and not b.record_button.used:
+                        self.menu_press = False
+                        b.trigger(pad, key=(SOURCE, pad))
+                    else:
+                        self.menu.events.put(pad)
                     return
                 if self.menu and pad == 15:
-                    self.menu_at = time.monotonic() + 1.2
-                if b.chromatic is None:
-                    b.select_slot(pad)
-                    if hasattr(b, 'terminal_slot') and b.trim_lock is None:
-                        b.terminal_slot = pad
+                    self.menu_at = time.monotonic() + getattr(b, 'lcd_hold_ms', 1200) / 1000
                 b.trigger(pad, key=(SOURCE, pad))
 
     def poll(self):
         try:
+            warn_at = time.monotonic() + 3
             while not self.done.wait(.003):
-                self.update(self.decode(self.read()))
+                if self.matrix:
+                    self.update(self.decode(self.read()))
+                if self.stick:
+                    x, y = self.read(1), self.read(0)
+                    now = time.monotonic()
+                    self.stick.update(x, y, now)
+                    if not self.stick.ready and now >= warn_at:
+                        warn_at = float('inf')
+                        print(f'Joystick not centered (X {x}, Y {y}). Release it or run sampi-joystick-calibrate.', file=sys.stderr)
         except OSError as exc:
-            print(f'CrowPi2 buttons offline: {exc}', file=sys.stderr)
+            print(f'CrowPi2 SPI controls offline: {exc}', file=sys.stderr)
         finally:
             self.bank.disconnect(SOURCE)
 
     def __enter__(self):
-        self.decode = decoder(json.loads(audio_settings.read(FILE, 'null')))
+        if self.matrix:
+            self.decode = decoder(json.loads(audio_settings.read(FILE, 'null')))
         self.device = reader()
         self.read = self.device.__enter__()
         self.thread = threading.Thread(target=self.poll, daemon=True, name='Sampi buttons')

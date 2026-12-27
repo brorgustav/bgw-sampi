@@ -34,13 +34,71 @@ class Receiver(unittest.TestCase):
 
     @patch('sys.stdin.isatty', return_value=True)
     def test_pair_timeout(self, tty):
-        with patch.object(bt, 'query', return_value=bt.UUID) as cmd, \
-                patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('bt',180)) as run:
-            with self.assertRaises(subprocess.TimeoutExpired):
+        with patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch.object(bt, 'phone_agent'), \
+                patch.object(bt, 'paired_devices', return_value={}), \
+                patch.object(bt.time, 'monotonic', side_effect=[0,181]):
+            with self.assertRaisesRegex(RuntimeError, 'three minutes'):
                 bt.pair('Sampi')
-            run.assert_called_once_with(['bluetoothctl','--agent','NoInputNoOutput'],check=True,timeout=180)
             self.assertEqual(cmd.call_args_list[-2:], [call('bluetoothctl','discoverable','off'),
                                                       call('bluetoothctl','pairable','off')])
+
+    def test_phone_pair_trust_after_window_closes(self):
+        with patch('sys.stdin.isatty', return_value=True), patch.object(bt, 'phone_agent') as agent, \
+                patch.object(bt, 'paired_devices', side_effect=[{'A':'Old'}, {'A':'Old','B':'Phone'}]), \
+                patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch('builtins.input', return_value='y'):
+            agent.return_value.__enter__.return_value.poll.return_value = None
+            def while_registered(*args):
+                agent.return_value.__exit__.assert_not_called()
+                return 'y'
+            with patch('builtins.input', side_effect=while_registered):
+                bt.pair(None)
+            self.assertEqual(cmd.call_args_list[-2:], [call('bluetoothctl','pairable','off'),
+                                                       call('bluetoothctl','trust','B')])
+
+    def test_tui_pairing(self):
+        import input_view
+        from types import SimpleNamespace
+        for key in ('y', 'n', 27):
+            controls = SimpleNamespace(bank=SimpleNamespace(inputs=None))
+            with patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch.object(
+                    bt, 'phone_agent') as agent, patch.object(
+                    bt, 'paired_devices', side_effect=[{}, {'A': 'Phone'}]):
+                agent.return_value.__enter__.return_value.poll.return_value = None
+                input_view.press(controls, 'B')
+                session = controls.pair_session
+                try:
+                    for _ in range(100):
+                        if session.screen[0] == 'Trust for reconnect?':
+                            break
+                        bt.time.sleep(.01)
+                    self.assertEqual(session.screen[1], 'Phone')
+                    cmd.assert_called_with('bluetoothctl', 'pairable', 'off')
+                    input_view.press(controls, key)
+                    session.join(1)
+                    self.assertFalse(session.is_alive())
+                    self.assertEqual(call('bluetoothctl', 'trust', 'A') in cmd.call_args_list,
+                                     key == 'y')
+                    input_view.press(controls, 27)
+                    self.assertIsNone(controls.pair_session)
+                finally:
+                    session.stop()
+                    session.join()
+
+    def test_recover_paired_untrusted_phone(self):
+        with patch.object(bt, 'query', return_value='Paired: yes\nTrusted: no') as cmd, \
+                patch('builtins.input', side_effect=['n','y']), patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:
+            self.assertFalse(bt.connect_audio('phone'))
+            run.assert_not_called()
+            self.assertTrue(bt.connect_audio('phone'))
+            cmd.assert_called_with('bluetoothctl','trust','phone')
+            run.assert_called_once()
+
+    def test_missing_audio_key(self):
+        failed = subprocess.CompletedProcess([], 1, '', 'br-connection-key-missing')
+        with patch.object(subprocess, 'run', return_value=failed) as command:
+            with self.assertRaisesRegex(RuntimeError, 'Forget the Pi'):
+                bt.request_audio_profile('phone')
+            self.assertIn('0000110a-0000-1000-8000-00805f9b34fb', command.call_args.args[0])
 
     def test_stale_loop_reused_id_and_new_source(self):
         source = vi.VirtualInput(None, 48000, 512)

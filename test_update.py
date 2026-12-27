@@ -21,6 +21,7 @@ class Update(unittest.TestCase):
         service = self.root / 'systemctl'
         service.write_text("""#!/bin/sh
 echo "$*" >> "$HOME/service"
+if [ "$2" = show ]; then echo 123; fi
 test -e "$HOME/active"
 """)
         service.chmod(0o755)
@@ -58,6 +59,13 @@ test -e "$HOME/active"
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    def test_recover_previous_build(self):
+        old = self.git('rev-parse', 'HEAD')
+        self.commit('later')
+        self.update()
+        self.update('--rollback')
+        self.assertEqual(self.git('rev-parse', 'HEAD'), old)
+
     def test_confirmation_before_changes(self):
         old = self.git('rev-parse', 'HEAD')
         self.commit('later')
@@ -74,7 +82,7 @@ test -e "$HOME/active"
 
     def test_force_cancel_without_service(self):
         (self.pi/'version').write_text('my edits')
-        self.update('dev', '--force', success=False, reply='\n')
+        self.update('stable', '--force', success=False, reply='\n')
         self.assertEqual((self.pi/'version').read_text(), 'my edits')
         self.assertEqual(self.git('branch','--show-current'), 'main')
         self.assertFalse(self.git('stash','list'))
@@ -135,13 +143,13 @@ test -e "$HOME/active"
         self.assertEqual(self.git('branch', '--show-current'), 'main')
         self.assertFalse((self.root / 'service').exists())
         self.assertFalse((self.root / 'installed').exists())
-        self.update('dev')
+        self.assertNotIn('Install Sampi', self.update('dev', reply=''))
         self.assertEqual(self.git('branch', '--show-current'), 'development')
         self.assertEqual(self.git('rev-parse', self.git('branch', '--list', 'sampi-backup-*')), old)
         self.commit('second')
         self.assertIn('second', self.update('--check'))
         self.assertEqual((self.pi / 'version').read_text(), 'first')
-        self.update()
+        self.update(reply='')
         self.assertEqual((self.pi / 'version').read_text(), 'second')
         self.update('stable')
         self.assertEqual(self.git('rev-parse', 'HEAD'), old)
@@ -185,7 +193,8 @@ test -e "$HOME/active"
 
     def test_cancel_restart(self):
         (self.root / 'active').touch()
-        self.update('dev', success=False, reply='n\n')
+        self.commit('later')
+        self.update('stable', success=False, reply='n\n')
         self.assertEqual(self.git('branch', '--show-current'), 'main')
         self.assertFalse((self.root / 'installed').exists())
 
@@ -201,6 +210,26 @@ test -e "$HOME/active"
         self.update(reply='y\n')
         self.assertEqual(log.read_text().count('restart'), 1)
         self.assertEqual(self.git('rev-parse', '--abbrev-ref', '@{u}'), 'origin/development')
+
+    def test_bad_installer_restores_source(self):
+        old = self.git('rev-parse','HEAD')
+        (self.origin/'setup-pi.sh').write_text('exit 1\n')
+        self.commit('broken installer')
+        self.update(success=False)
+        self.assertEqual(self.git('rev-parse','HEAD'),old)
+        self.assertEqual((self.root/'installed').read_text().strip(),'main')
+
+    def test_failed_service_restores_previous_revision(self):
+        old = self.git('rev-parse','HEAD')
+        self.commit('broken')
+        (self.root/'systemctl').write_text('''#!/bin/sh
+echo "$*" >> "$HOME/service"
+if [ "$2" = restart ] && grep -q broken version; then exit 1; fi
+exit 0
+''')
+        self.update(success=False)
+        self.assertEqual(self.git('rev-parse','HEAD'),old)
+        self.assertEqual((self.root/'service').read_text().count('restart'),2)
 
     def test_updater_can_replace_itself(self):
         self.git('switch', 'development', origin=True)

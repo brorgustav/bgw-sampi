@@ -1,0 +1,56 @@
+"""Fixed-size Sampi canvas in a resizable terminal. Sizes are columns x rows."""
+import curses
+
+PRESETS = ('auto', '60x20', '80x24', '100x32', '120x40', 'custom')
+
+
+def size(options):
+    preset = options.get('terminal_size', 'auto')
+    if preset == 'auto':
+        return None
+    if preset == 'custom':
+        return options['terminal_rows'], options['terminal_columns']
+    width, height = preset.split('x')
+    return int(height), int(width)
+
+
+class Canvas:
+    """Draw at fixed dimensions, keeping input and refresh on the real screen."""
+    def __init__(self, screen, dimensions):
+        self.screen = screen
+        self.dimensions = dimensions
+        self.pad = curses.newpad(*dimensions)
+        self.origin = (0, 0)
+
+    def __getattr__(self, key):
+        return getattr(self.screen, key)
+
+    def getmaxyx(self):
+        return self.dimensions
+
+    def erase(self):
+        self.pad.erase()
+
+    def clear(self):
+        self.pad.erase()
+        self.screen.clear()
+
+    def addnstr(self, *args):
+        self.pad.addnstr(*args)
+
+    def refresh(self):
+        height, width = self.screen.getmaxyx()
+        rows, cols = self.dimensions
+        top, left = max(0, (height-rows)//2), max(0, (width-cols)//2)
+        self.origin = top, left
+        self.screen.erase()
+        try:
+            self.pad.overwrite(self.screen, 0, 0, top, left,
+                               top+min(rows, height)-1, left+min(cols, width)-1)
+            if rows > height or cols > width:
+                message = f'Ctrl+L fit | Need {cols}x{rows} | Terminal {width}x{height}'
+                self.screen.addnstr(height-1, 0, message.ljust(width), width-1, curses.A_REVERSE)
+            self.screen.refresh()
+        except curses.error:
+            # SIGWINCH can change the destination bounds before overwrite.
+            pass

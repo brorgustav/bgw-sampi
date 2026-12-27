@@ -20,6 +20,7 @@ class Inputs:
                 raise ValueError('Invalid Bluetooth address')
         self.ports = {}
         self.activity = {}
+        self.heartbeat = {}
         self.connections = {}
         self.status = 'Waiting for MIDI'
         self.last_note = None
@@ -47,21 +48,33 @@ class Inputs:
     def close(self, source):
         self.connections.pop(source, None)
         self.activity.pop(source, None)
+        self.heartbeat.pop(source, None)
         port = self.ports.pop(source)
         try:
             port.close()
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, ValueError):
             pass  # The kernel may have already removed the controller.
         finally:
             self.bank.disconnect(source)
 
     def poll(self):
-        names = [n for n in self.mido.get_input_names() if not n.startswith('Midi Through')]
+        try:
+            names = [n for n in self.mido.get_input_names() if not n.startswith('Midi Through')]
+        except (OSError, RuntimeError, ValueError):
+            # RtMidi InvalidPortError is a ValueError. Mido also enumerates
+            # outputs here, so one disappearing port need not affect our inputs.
+            self.status = 'MIDI scan failed, retrying'
+            return
         matches = [n for n in names if self.ble and self.ble in n.casefold()]
         desired = {}
         if self.ble:
             desired['BLE'] = matches[0] if len(matches) == 1 else None
-        available = [n for n in names if n not in matches]
+        # Our advertising helper publishes an ALSA user port. Keep it alongside
+        # physical controllers even when their discovery is restricted to USB.
+        peripheral = [n for n in names if n not in matches and
+                      re.fullmatch(r'(?:[^:]+:)?Sampi BLE(?: [0-9]+:[0-9]+)?', n)]
+        desired.update({f'peripheral:{n}': n for n in peripheral})
+        available = [n for n in names if n not in matches and n not in peripheral]
         usb_error = ''
         if self.usb_filter is not None:
             import usb_midi
@@ -78,7 +91,13 @@ class Inputs:
             desired['MIDI'] = next((n for n in available if self.usb in ('auto', n)), None)
         for source in list(self.ports):
             port = self.ports[source]
-            if port.closed or port.name != desired.get(source):
+            try:
+                beat = self.heartbeat.get(source)
+                # Only watchdog a controller that explicitly sends Active Sensing.
+                stale = (beat is not None and time.monotonic()-beat > 3) or port.closed or port.name != desired.get(source)
+            except (OSError, RuntimeError, ValueError):
+                stale = True
+            if stale:
                 self.close(source)
         states = []
         for source, name in desired.items():
@@ -89,20 +108,22 @@ class Inputs:
 
                     def receive(msg, src=source, current=token):
                         if self.connections.get(src) is current:
+                            if msg.type == 'active_sensing' or src in self.heartbeat:
+                                self.heartbeat[src] = time.monotonic()
                             self.receive(msg, src)
 
                     try:
                         self.ports[source] = self.mido.open_input(name, callback=receive)
-                    except (OSError, RuntimeError):
+                    except (OSError, RuntimeError, ValueError):
                         self.connections.pop(source, None)
                         state = 'retrying'
                 if source in self.ports:
                     state = name.split(':')[0][:20]
-            if self.usb != 'all' or source == 'BLE':
-                label = 'USB/MIDI' if source == 'MIDI' else source
+            if self.usb != 'all' or source == 'BLE' or source.startswith('peripheral:'):
+                label = 'BLE receiver' if source.startswith('peripheral:') else 'USB/MIDI' if source == 'MIDI' else source
                 states.append(f'{label} {state}')
         if self.usb == 'all':
-            ports = [p.name.split(':')[0] for k, p in self.ports.items() if k != 'BLE']
+            ports = [p.name.split(':')[0] for k, p in self.ports.items() if k.startswith('port:')]
             prefix = 'USB ' if self.usb_filter is not None else ''
             if usb_error:
                 states.append(usb_error)

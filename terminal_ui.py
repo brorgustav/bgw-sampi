@@ -6,8 +6,10 @@ import time
 from audio_settings import adjust
 import storage
 import interface
+from terminal_draw import draw, draw_trim, LOGO
 import grid_keys
 import clip_editor
+import terminal_size
 import calculator
 import pad_layout
 import live_controls as live
@@ -33,6 +35,8 @@ def terminal_key(win, enabled):
         return 'Enter' if enabled else chr(10)
     if code == curses.KEY_BACKSPACE:
         return chr(127)
+    if code in (getattr(curses,'KEY_SR',-9), getattr(curses,'KEY_SF',-9)):
+        return '>' if code == curses.KEY_SR else '<'
     if code in ARROWS or code in FUNCTIONS:
         return code
     if enabled and code in PAD_CODES:
@@ -56,6 +60,8 @@ class Controls:
         self.private_slot = None
         self.physical_key = None
         self.menu = interface.Menu()
+        self.terminal_options = {}
+        self.fit_terminal = False
         self.colors = {}
         self.view = 'auto'
         self.shortcuts = grid_keys.DEFAULTS.copy()
@@ -66,6 +72,8 @@ class Controls:
         self.connections = self.take = self.adjustment = None
         self.device_rows = []
         self.navigator = ''
+        self.strip_source = None
+        self.nav_options = {}
         self.deferred_save = False
         self.virtual = None
         from sequence_ui import Editor
@@ -80,7 +88,6 @@ class Controls:
         self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
         self.pad_status = ''
         self.bank = bank
-        bank.terminal_slot = bank.chromatic or 0
         self.gain = gain
         self.mode = ''
         self.saved = bank.version
@@ -114,18 +121,19 @@ class Controls:
     def selected(self):
         if self.bank.chromatic is not None:
             return self.bank.chromatic
-        return self.bank.terminal_slot if self.private_slot is None else self.private_slot
+        if self.private_slot is not None:
+            return self.private_slot
+        return self.bank.trim_slot if self.mode == 'trim' else self.bank.control_slot
 
     @selected.setter
     def selected(self, value):
         with self.bank.lock:
             if self.bank.chromatic is not None:
                 return
-            if self.private_slot is None:
-                self.bank.terminal_slot = value
-            else:
+            if self.private_slot is not None:
                 self.private_slot = value
-            self.bank.select_slot(value)
+            else:
+                self.bank.select_slot(value)
 
     def say(self, text):
         self.notice = text
@@ -143,6 +151,8 @@ class Controls:
         with b.lock:
             if b.chromatic is None:
                 return
+            if b.record_button.source is not None and 0 <= offset < 16:
+                return b.trigger(offset, key=gate)
             voice = b.voices.get(gate)
             if (self.physical_key is None and voice and b.pads[voice[0]].mode == 'gate'
                     and voice[3].release_at is None):
@@ -150,13 +160,107 @@ class Controls:
             else:
                 b.trigger(offset, key=gate)
 
+    def turn_page(self):
+        if self.bank.chromatic is not None:
+            self.bank.key_octave ^= 1
+            self.say(self.bank.key_status())
+        else:
+            self.select(pad_layout.grid(self.bank).turn(self.selected))
+
+    def hit_slot(self, index, *, terminal_digit=False):
+        b = self.bank
+        with b.lock:
+            if b.chromatic is not None:
+                return self.play_key(index, ('pad', index))
+            self.select(index)
+            if b.lengths[index] or b.record_button.source is not None:
+                identity = index if self.physical_key is None else self.physical_key
+                gate = (self.source, identity)
+                if terminal_digit and b.record_button.source is None and b.pads[index].mode == 'gate' and b.gates[index] == gate:
+                    b.release_gate(gate)
+                else:
+                    b.trigger(index, key=gate, replay_loop=not terminal_digit)
+
     def pad_key(self, index):
         if self.bank.chromatic is not None:
             return self.play_key(index, ('pad', index))
         self.select(index)
 
-    def pad(self, key):
+    def strip_focus(self, source):
+        import pad_navigation as nav
+        self.strip_source = source
+        hint = ''
+        if source:
+            keys = {}
+            for key, default in nav.DEFAULTS.items():
+                keys.setdefault(self.nav_options.get(nav.field(key), default), key)
+            hint = ' '.join(keys.get(a, '?') + mark for a, mark in
+                            [('Left','<'), ('Right','>'), ('Up','+'), ('Down','-'), ('Back','x')])
+        self.bank.strip_hint = hint
+        panel = getattr(self.bank, 'panel', None)
+        if panel:
+            panel.touch()
+            panel.until = 0
+
+    def open_strip_menu(self):
+        self.strip_focus(None)
+        if getattr(self, 'headless', False):
+            self.bank.panel.midi_menu(True)
+        else:
+            self.menu.group = None
+            self.menu.back.selected = False
+            self.menu.group_row = 0
+            self.menu.open, self.menu.parent = True, False
+
+    def strip_control(self, action, fine=False):
+        if action == 'OK' and grid_keys.strip_key(self.bank) == 'menu':
+            return self.open_strip_menu()
+        panel = getattr(self.bank, 'panel', None)
+        if action in ('Back', 'OK', 'Tab'):
+            self.strip_focus(None)
+            return
+        if panel:
+            panel.touch()
+        if action in ('Left', 'Right'):
+            grid_keys.move_strip(self, 1 if action == 'Right' else -1, 0)
+        elif action in ('Up', 'Down'):
+            grid_keys.adjust_strip(self, 1 if action == 'Up' else -1, fine=fine)
+        elif action in ('Home', 'End'):
+            _, pos, count = grid_keys.strip_heading(self.bank)
+            step = (1 if action == 'Home' else count) - pos
+            if step:
+                grid_keys.move_strip(self, step, 0)
+
+    def pad(self, key, *, fine=False):
         action = self.keymap[key]
+        if self.strip_source == self.source:
+            import pad_navigation as nav
+            self.strip_control(self.nav_options.get(nav.field(key), nav.DEFAULTS.get(key)))
+            return
+        if action in calculator.QUICK_STRIP:
+            direction = calculator.QUICK_STRIP[action]
+            # Skip Menu on both initial presses and repeats.
+            if direction in ('Up', 'Down') and grid_keys.strip_key(self.bank) == 'menu':
+                return
+            self.strip_control(direction, fine=fine)
+            if direction in ('Left', 'Right') and grid_keys.strip_key(self.bank) == 'menu':
+                self.strip_control(direction)
+            panel = getattr(self.bank, 'panel', None)
+            if panel and not panel.modal:
+                panel.quick_strip_until = time.monotonic() + 1.5
+                panel.refresh_pending = True
+            return
+        if action == 'Control strip':
+            if not (self.strip_source or self.mode or self.monitor or self.menu.open):
+                self.strip_focus(self.source)
+            return
+        if action == 'Escape':
+            panel = getattr(self.bank, 'panel', None)
+            if self.monitor and not self.menu.parent:
+                self.monitor = False
+            elif self.mode or self.menu.open or self.monitor or (panel and panel.modal):
+                return self.press(chr(27), physical=False)
+            return
         i = self.selected
         if self.bank.chromatic is not None:
             if action == 'Switch page':
@@ -164,29 +268,28 @@ class Controls:
                     self.bank.key_octave ^= 1
                     self.say(self.bank.key_status())
                 return
-            if action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
-                offset = int(action.split()[-1]) - 1 + 12*self.bank.key_octave
+            if action.startswith(('Page pad ', 'Play slot ')):
+                offset = int(action.split()[-1]) - 1 + (pad_layout.grid(self.bank).size if self.bank.slice_count else 12)*self.bank.key_octave
                 return self.play_key(offset, ('numpad', key))
         if action == 'Switch page':
-            self.select(pad_layout.turn(i))
+            self.select(pad_layout.grid(self.bank).turn(i))
         elif action in ('Next slot', 'Previous slot'):
             self.select((i + (1 if action == 'Next slot' else -1)) % 16)
-        elif action.startswith(('Page pad ', 'Select slot ', 'Play slot ')):
+        elif action.startswith(('Page pad ', 'Play slot ')):
             index = int(action.split()[-1]) - 1
             if action.startswith('Page pad '):
-                index += 9 * pad_layout.page(i)
-                if index >= 16:
-                    self.say('No pad here. Page 2 has slots 10-16.')
+                slots = pad_layout.grid(self.bank).slots(i)
+                if index >= len(slots):
+                    self.say(f'No pad here. Page has {len(slots)} slots.')
                     return
-            self.select(index)
-            if not action.startswith('Select slot '):
-                return self.command('p')
+                index = slots[index]
+            return self.hit_slot(index, terminal_digit=self.physical_key is None and key in "123456789")
         elif action in calculator.COMMANDS:
             return self.command(calculator.COMMANDS[action])
 
     def trim_key(self, key):
         bank = self.bank
-        if key in ('z', 'Z', 'q', 'Q', chr(27)):
+        if key in ('z', 'Z', 'q', 'Q', chr(27), 'Enter', chr(10), chr(13), curses.KEY_ENTER):
             self.mode = ''
             if self.menu.parent:
                 self.menu.open, self.menu.parent = True, False
@@ -199,10 +302,102 @@ class Controls:
                 return 'sample'
             self.clip.key(self, key.lower() if isinstance(key, str) else key)
 
+    def paste(self, dest, kind):
+        import samples
+        try:
+            samples.edit(self.bank, dest, kind, None)
+            self.say(f'Pasted to pad {dest+1:02}. U undoes.')
+        except ValueError as exc:
+            self.say(str(exc))
+
+    def shortcut(self, key):
+        import samples
+        b, i = self.bank, self.selected
+        try:
+            if key == chr(25):
+                samples.copy_slot(b, i)
+                self.say(f'Copied pad {i+1:02}. Ctrl+P pad / Ctrl+A sound')
+            elif key in (chr(16), chr(1)):
+                if not b.clipboard:
+                    return self.say('Copy a pad with Ctrl+Y first')
+                kind = 'paste' if key == chr(16) else 'paste_audio'
+                if b.lengths[i]:
+                    self.paste_request = i, kind, b.version
+                    self.mode = 'paste'
+                else:
+                    self.paste(i, kind)
+            elif key in (chr(14), chr(18)):
+                owner = 'resample' if key == chr(18) else 'terminal'
+                if b.recording and b.owner == owner:
+                    b.release(owner)
+                    return
+                slot = b.record_empty(owner, i)
+                label = 'Resampling' if owner == 'resample' else 'Recording'
+                self.say(f'{label} pad {slot+1:02}. R finishes.')
+            else:
+                return 'next_bank' if key == '}' else 'previous_bank'
+        except (ValueError, OSError) as exc:
+            self.say(str(exc))
+
     def press(self, key, *, physical=True):
+        if (key in ('Enter', chr(10), chr(13)) and not self.mode and not self.monitor
+                and not self.menu.open and not getattr(getattr(self.bank, 'panel', None), 'modal', False)
+                and (not self.calculator or self.strip_source == 'terminal')
+                and grid_keys.strip_key(self.bank) == 'menu'):
+            return self.open_strip_menu()
+        if physical and self.calculator and self.menu.open:
+            import pad_navigation as nav
+            button = calculator.terminal_button(key)
+            if self.keymap.get(button) in calculator.QUICK_STRIP:
+                action = nav.menu_bindings(self.nav_options, self.keymap)[button]
+                code = nav.CODES.get(action)
+                if code is not None:
+                    return self.press(chr(code) if code < 256 else code, physical=False)
+                return
+        if self.strip_source == 'terminal' and physical:
+            mapped = calculator.terminal_button(key)
+            if mapped in self.keymap:
+                return self.pad(mapped)
+            if key == chr(27):
+                return self.strip_focus(None)
+        if physical and self.calculator and key in (chr(8), chr(127)) and self.keymap.get('Backspace') == 'Escape' and self.mode != 'trim':
+            return self.pad('Backspace')
+        if physical and self.calculator and self.keymap.get(key) == 'Escape':
+            return self.pad(key)
+        panel = getattr(self.bank,'panel',None)
+        if panel:
+            panel.touch()
+            if not (self.mode or self.menu.open or self.monitor):
+                if key == chr(7):
+                    panel.action('Menu')
+                    return
+                if panel.modal:
+                    direction = {curses.KEY_LEFT:'A', curses.KEY_RIGHT:'B',
+                                 curses.KEY_UP:'X', curses.KEY_DOWN:'Y', 'Enter':'B',
+                                 chr(10):'B', chr(13):'B', chr(27):'A', 27:'A'}.get(key)
+                    if direction:
+                        panel.navigate(direction)
+                        return
+        if self.mode == 'paste':
+            dest, kind, version = self.paste_request
+            self.mode = ''
+            if key not in ('Enter', chr(10), chr(13)):
+                return self.say('Paste cancelled')
+            if version != self.bank.version:
+                return self.say('Bank changed. Paste again.')
+            return self.paste(dest, kind)
+        if not (self.mode or self.menu.open or self.monitor) and key in (
+                chr(25), chr(16), chr(1), chr(14), chr(18), '{', '}'):
+            return self.shortcut(key)
+        if key == chr(12) and terminal_size.size(self.terminal_options):
+            self.fit_terminal = not self.fit_terminal
+            return
         if key == curses.KEY_MOUSE:
             try:
                 _, x, y, _, state = curses.getmouse()
+                if isinstance(getattr(self, 'win', None), terminal_size.Canvas):
+                    top, left = self.win.origin
+                    y, x = y-top, x-left
             except curses.error:
                 return
             if (self.monitor_button and not self.menu.open and not self.mode and not self.monitor
@@ -222,6 +417,8 @@ class Controls:
             return grid_keys.search(self, key)
         if self.mode == 'seq':
             return self.sequence.key(self, key)
+        if (self.context_help or self.monitor or self.mode == 'help') and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+            key = chr(27) if self.context_help else 'q'
         if self.context_help:
             self.context_help = False
             if key in ('h', 'H', '?', chr(27)):
@@ -232,6 +429,12 @@ class Controls:
         if key == '?' and self.mode in ('', 'help'):
             self.mode, self.query, self.result = 'search', '', 0
             return
+        if self.mode == 'live' and self.live_row == len(live.MIXER if self.slot_page else live.SESSION):
+            if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+                self.live_row = 0
+                key = chr(27)
+            elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+                return
         returning = (key in (chr(27), 'q', 'Q') or
                      (self.mode == 'help' and key in ('h', 'H')) or
                      (self.mode == 'live' and key in ('v', 'V')) or
@@ -254,6 +457,7 @@ class Controls:
         if key == chr(9) and self.mode != 'live':
             self.mode, self.monitor = '', False
             self.menu.open = True
+            self.menu.group = None
             return
         if self.mode == 'trim':
             if key in FUNCTIONS:
@@ -279,9 +483,9 @@ class Controls:
                     self.bank.solo.clear()
                 return
             if key in ARROWS:
-                fields = live.SLOTS if self.slot_page else live.SESSION
+                fields = live.MIXER if self.slot_page else live.SESSION
                 dy, dx = ARROWS[key]
-                self.live_row = (self.live_row + dy) % len(fields)
+                self.live_row = (self.live_row + dy) % (len(fields)+1)
                 with self.bank.lock:
                     self.bank.live_notice = ''
                     if dx:
@@ -316,20 +520,30 @@ class Controls:
             if key not in ('p', 'P', ' ', 's', 'S', 'l', 'L', 'r', 'R', '+', '-',
                            chr(27)) and not (self.calculator and key in self.keymap):
                 self.monitor = False
+        if not self.mode and not self.monitor and key in ('<','>'):
+            return grid_keys.adjust_strip(self, 1 if key == '>' else -1, fine=True)
+        if key in ARROWS and not self.mode and not self.monitor:
+            dy, dx = ARROWS[key]
+            self.until = 0
+            grid_keys.move_strip(self, dx, dy)
+            return
         if key in FUNCTIONS:
+            if not self.mode:
+                return self.hit_slot(FUNCTIONS[key])
             self.pad_key(FUNCTIONS[key])
             return
         if key in ('j', 'J'):
+            self.strip_focus(None)
             self.calculator = self.bank.calculator_mode = not self.calculator
             self.mode = ''
             self.say('Calculator ' + ('on' if self.calculator else 'off'))
             return
         if self.calculator and physical:
-            mapped = {chr(13): 'Enter', chr(10): 'Enter', ',': '.'}.get(key, key)
+            mapped = calculator.terminal_button(key)
             if mapped in self.keymap:
                 return self.pad(mapped)
-        if not self.calculator and key in self.shortcuts and not self.mode:
-            return grid_keys.run(self, self.shortcuts[key])
+        if (not self.calculator or not physical) and key in self.shortcuts and not self.mode:
+            return grid_keys.run(self, self.shortcuts[key], terminal_digit=key in "123456789")
         return self.command(key)
 
     def toggle_input(self, recording=False):
@@ -347,8 +561,7 @@ class Controls:
             self.mode = ''
             self.until = 0
             dy, dx = ARROWS[key]
-            move = pad_layout.calculator_move if self.calculator else pad_layout.move
-            self.selected = move(self.selected, dy, dx)
+            self.selected = pad_layout.grid(bank).move(self.selected, dy, dx)
             return
         key = key.lower()
         prior = self.mode
@@ -425,12 +638,11 @@ class Controls:
             with bank.lock:
                 if bank.readonly:
                     self.say('Read-only bank')
-                elif bank.owner == owner:
-                    bank.release(owner)
-                elif bank.recording:
-                    self.say('Release the recording control first')
+                elif bank.owner in ('terminal', 'resample') and owner == 'terminal':
+                    bank.release(bank.owner)
                 else:
-                    bank.record(self.selected, owner)
+                    source = (self.source, self.physical_key)
+                    self.say(bank.record_button.press(bank, source, self.physical_key is not None))
         elif key == 'l':
             if bank.chromatic is not None:
                 self.say('Loop disabled in Key Mode')
@@ -461,7 +673,8 @@ class Controls:
                 self.say('Stop loops before switching sync')
         elif key in ('+', '=', '-'):
             try:
-                self.gain.level = adjust('-' if key == '-' else '+')
+                self.gain.level = adjust('-' if key == '-' else '+', step=1)
+                self.say(f'Master volume {self.gain.level}%')
             except OSError as error:
                 self.say(str(error))
         elif key in ('u', 'i'):
@@ -489,294 +702,6 @@ class Controls:
             return pads, self.selected, b.sync, b.clock, b.cycle, b.pedal, b.peak, b.version
 
 
-def draw_trim(line, controls):
-    controls.clip.draw(line, controls)
-
-
-LOGO = (
-    r"      (        _____ ___    __  _______  ____       )",
-    r"   )   )      / ___//   |  /  |/  / __ \/  _/      (   (",
-    r"  (  (  )     \__ \/ /| | / /|_/ / /_/ // /       (  )  )",
-    r" ( )  ) )(   ___/ / ___ |/ /  / / ____// /       )( (  ( )",
-    r"  \(_/\_)/  /____/_/  |_/_/  /_/_/   /___/       \(_/\_)/",
-    r"   '----'              ///  v100  ///             '----'",
-)
-
-
-def draw(win, controls, rate, glitches, midi, saving):
-    pads, selected, sync, clock, cycle, pedal, peak, version = controls.snapshot()
-    height, width = win.getmaxyx()
-    win.erase()
-
-    top = 0
-
-    def line(y, x, text, attr=0):
-        y += top
-        if y < height and x < width-1:
-            try:
-                win.addnstr(y, x, text, width-x-1, attr)
-            except curses.error:
-                pass  # A resize can race with drawing.
-
-    controls.win = win
-    controls.monitor_button = None
-    if controls.menu.open:
-        controls.menu.draw(win, controls, midi)
-        return
-    if controls.mode == 'inputs':
-        import input_view
-        input_view.draw(controls, line, height, width)
-        win.refresh()
-        return
-    if controls.mode == 'seq':
-        controls.sequence.draw(controls, line, height, width)
-        win.refresh()
-        return
-    if controls.mode == 'search':
-        grid_keys.draw_search(win, controls)
-        return
-    if controls.mode == 'duplicate':
-        from sampler_menu import screen
-        src, dest, _ = controls.copy_request
-        screen(win, 'Duplicate sample', [f'Pad {src+1:02} to empty pad {dest+1:02}'],
-               footer='Enter copy  Esc cancel')
-        return
-    if controls.mode == 'help':
-        grid_keys.draw_help(controls, line, height, width)
-        win.refresh()
-        return
-    if controls.context_help:
-        if controls.monitor:
-            hints = ['Audio warnings', 'Z reset counts   V save report', 'W return to grid']
-        else:
-            hints = ['Slot mixer' if controls.slot_page else 'Recording settings',
-                     'Up/down field   Left/right adjust', 'Tab switches pages   V returns',
-                     'Enter trim   Z clear mute/solo' if controls.slot_page else 'R record   P play   S stop']
-        for y, hint in enumerate(hints + ['H closes help']):
-            line(y, 0, hint)
-        win.refresh()
-        return
-    if width < 25 or height < 8:
-        line(0, 0, 'Need 25x8. Q quits.')
-        win.refresh()
-        return
-    now = time.monotonic()
-    if hasattr(glitches, 'sample_load'):
-        glitches.sample_load(now)
-    if (width < 60 or height < 16) and (controls.mode in ('trim','live','help') or controls.monitor):
-        line(0, 0, 'Editor needs 60x16')
-        line(1, 0, 'Esc back')
-        win.refresh()
-        return
-    if controls.mode == 'trim':
-        draw_trim(line, controls)
-        win.refresh()
-        return
-    if controls.mode == 'live':
-        b = controls.bank
-        fields = live.SLOTS if controls.slot_page else live.SESSION
-        title = 'Slot mixer | Tab recording' if controls.slot_page else 'Live settings | Tab slot mixer'
-        line(0, 0, title + ' | V or Esc returns', curses.A_BOLD)
-        with b.lock:
-            if controls.slot_page:
-                selected = b.control_slot
-            rows = [(spec.label, b.mapping[k], spec.format(live.read(b, k)))
-                    for k, spec in fields.items()]
-            state = 'ARM' if b.armed else 'REC' if b.recording else 'Ready'
-            slot = b.target if b.recording else selected
-            warning = b.live_notice
-        for i, (label, cc, value) in enumerate(rows):
-            line(i+2, 0, f'{label:15} {value:14} CC {cc}',
-                 curses.A_REVERSE if i == controls.live_row else 0)
-        line(10, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
-        line(11, 0, 'Up/down select | Left/right adjust | M on main to learn')
-        if controls.slot_page:
-            line(1, 0, f'Slot {selected+1:02} | {b.pads[selected].name or "Unnamed"}')
-            line(12, 0, 'Enter trims clip | Z clears all mutes and solos')
-            line(13, 0, 'Temporary changes' if b.readonly else 'K on main saves slot settings except mute and solo')
-        else:
-            line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
-                 'Trim and pre-roll apply when the next take starts.')
-            line(13, 0, 'Trigger Off starts an armed recording immediately.')
-            line(1, 0, 'RGB: ' + b.rgb_status + (' | Enable in sampi-config' if b.rgb_status == 'off' else ''))
-        line(14, 0, controls.notice if controls.until > now else warning, curses.A_BOLD)
-        win.refresh()
-        return
-    if controls.monitor:
-        line(0, 0, 'Sampi / Audio warnings    W return   Z reset   V report', curses.A_BOLD)
-        for row, text in enumerate(glitches.lines(now)[:height-2], 1):
-            line(row, 0, text)
-        footer = controls.monitor_notice or 'Input overflow = lost input | Output underflow = gap'
-        target = controls.bank.target
-        if target is not None:
-            footer = f'REC slot {target+1} | Finish with original control'
-            if controls.bank.armed:
-                footer = f'ARM slot {target+1} | Waiting for {controls.bank.trigger_db} dBFS'
-        elif not controls.monitor_notice and controls.until > now:
-            footer = controls.notice
-        line(height-1, 0, footer, curses.A_BOLD)
-        win.refresh()
-        return
-    cell = (width-1)//4
-    title = 'APP O route' if controls.virtual else 'LIVE'
-    if controls.bank.readonly:
-        title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
-    dirty = 'SAVING BANK' if saving else 'BANK UNSAVED' if version != controls.saved else ''
-    if controls.bank.save_error:
-        dirty = 'SAVE ERROR'
-    if (width < 60 or height < 16 or controls.view == 'compact') and controls.mode != 'help':
-        interface.compact(line, controls, pads, selected, dirty, width, height)
-        win.refresh()
-        return
-    b = controls.bank
-    project = getattr(b.project, 'stem', '') or 'Untitled'
-    if not b.readonly:
-        title = 'MIC' if not controls.virtual else 'APPS [O]'
-        if getattr(controls.virtual, 'bluetooth', False):
-            status = controls.virtual.bt_status
-            title = ('BT + APPS' if status == 'Bluetooth routed' else
-                     'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
-        if getattr(b, 'inputs', None):
-            title = 'OFFLINE [O]' if b.inputs.error else b.inputs.mode.upper() + ' [O]'
-        if not dirty:
-            dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
-    status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
-    overview = bool(pads[selected][1] and selected != b.target and
-                    controls.view != 'performance' and height >= 18)
-    if controls.view != 'performance' and height >= 16 + len(LOGO) + 2*overview:
-        left = (width - max(map(len, LOGO))) // 2
-        for row, text in enumerate(LOGO):
-            line(row, left, text, curses.A_BOLD)
-        top = len(LOGO)
-    else:
-        brand = '// SAMPI v100' if len(status) + 15 < width else 'SAMPI'
-        status = f'{brand}  {status}'
-    line(0, 0, status, curses.A_BOLD)
-    loaded = sum(bool(size) for _, size in pads)
-    x = interface.monitor_button(line, controls, top)
-    line(1, x, f'{title}  |  {loaded}/16 slots  |  MIDI {"[REC] " if pedal else ""}{midi or "off"}')
-    warnings_in, warnings_out = glitches
-    meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
-    if max(peak,b.out_peak) >= 32767:
-        meter += ' CLIP'
-    target = b.target
-    if target is not None and not b.armed:
-        elapsed = b.lengths[target]/rate
-        meter += f'  REC {elapsed:.1f}s  {b.audio.shape[1]/rate-elapsed:.1f}s left'
-    elif warnings_in or warnings_out:
-        meter += f'  W warnings {warnings_in}/{warnings_out}'
-    elif cycle:
-        meter += f' Cycle {clock % cycle / rate:.2f}/{cycle/rate:.2f}s'
-    if getattr(glitches, 'reconnecting', ''):
-        meter = 'Reconnecting ' + glitches.reconnecting + ' | Check cable | W details'
-    line(2, 0, meter)
-    mapping = b.last_device_map or b.mapping
-    channel = b.last_note_channel
-    first = b.first_play_note(channel, mapping)
-    key_status = b.key_status()
-    pitch = 'C Keys' if key_status else 'C Key Mode'
-    if b.control_slot != selected:
-        pitch = f'CC pad {b.control_slot+1:02} ' + pitch
-    tempo = f'{b.tempo:g} BPM' if b.tempo else 'Free'
-    line(3, 0, f'Pad {selected+1:02}  {b.levels[selected]}%  |  {pitch}  |  {tempo}  |  Z trim')
-    visible = pad_layout.page_slots(selected) if controls.calculator else range(16)
-    performing = controls.view == 'performance'
-    stride = 2
-    footer_y = 12
-    if performing:
-        rows = 3 if controls.calculator else 4
-        stride = (height-8)//rows
-        footer_y = height-4
-    if controls.calculator:
-        cell = (width-1)//3
-    for i in visible:
-        state, size = pads[i]
-        row, col = pad_layout.calculator_cell(i) if controls.calculator else pad_layout.cell(i)
-        y, x = 4+stride*row, cell*col
-        attr = controls.colors.get(state, 0)
-        if i == selected:
-            attr |= curses.A_REVERSE | curses.A_BOLD
-        elif state == 'EMPTY':
-            attr |= curses.A_DIM
-        if state in ('ARM', 'REC', 'PLAY','LOOP'):
-            attr |= curses.A_BOLD
-        mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
-        tail = f'{first+i:2}' if controls.show_notes else ''
-        if state in ('PLAY', 'LOOP') and not tail:
-            bars = max(1, cell-12)
-            filled = round(bars*interface.progress(b, i))
-            tail = '#'*filled + '.'*(bars-filled)
-        if performing:
-            details = [f'{mark} {state}', b.pads[i].name or f'{size/rate:.2f}s',
-                       f'{b.pads[i].mode} {b.levels[i]}%']
-            if i in b.mute or i in b.solo:
-                details[1] = ('MUTE ' if i in b.mute else 'SOLO ') + details[1]
-            if stride >= 4 and state in ('PLAY', 'LOOP'):
-                count = max(0, min(cell-1, round(interface.progress(b, i)*(cell-1))))
-                details.append('#'*count + '.'*(cell-1-count))
-            for offset in range(stride):
-                text = details[offset] if offset < len(details) else ''
-                line(y+offset, x, text[:cell-1].center(cell-1), attr)
-            continue
-        heading = f'{mark} {state:5} {tail}'
-        line(y, x, heading[:cell-1].ljust(cell-1), attr)
-        desc = controls.bank.names[i] if controls.bank.names else f'{size/rate:.2f}s'
-        desc = b.pads[i].name or desc
-        flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
-        if state == 'EMPTY':
-            desc = 'R record' if i == selected and not b.readonly else ''
-        elif b.pads[i].name and cell >= 20:
-            duration = f'{size/rate:.2f}s'
-            desc = desc[:cell-5-len(duration)].ljust(cell-4-len(duration)) + duration
-        detail = (f' {flag} ' + desc[:cell-4]).ljust(cell-1)
-        style = curses.A_BOLD if flag.strip() else curses.A_DIM if not size else 0
-        line(y+1, x, detail, attr if i == selected else style)
-    info = f'Slot {selected+1:02}  |  MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop'
-    info = f'{b.pads[selected].mode.upper()}  ' + info
-    if controls.view == 'performance':
-        info = f'Pad {selected+1:02}  {b.pads[selected].mode.upper()}  {b.pads[selected].name}'
-    if not b.readonly and not b.lengths[selected] and not b.recording:
-        info = 'Empty slot | R record | O input | H help'
-    elif not b.readonly and b.lengths[selected] and not b.recording:
-        info = f'Slot {selected+1:02} {b.pads[selected].mode.upper()} | P play | E edit | K save bank'
-    if b.recording and not b.armed:
-        info = f'Recording slot {b.target+1:02} | Finish with the original record control'
-    if key_status:
-        info = key_status
-    if b.seq.running:
-        info = f'SQ {"REC" if b.seq.overdub else "PLAY"} {b.seq.pattern+1}:{b.seq.step+1:02}  |  ' + info
-    if b.armed:
-        info = f'Waiting for sound at {b.trigger_db} dBFS | Release recording control to cancel'
-    if any(state == 'REC' for state, _ in pads):
-        info = f'Recording slot {b.target+1:02} | Finish with the original record control'
-    if controls.until > time.monotonic():
-        info = controls.notice
-    if controls.mode == 'delete':
-        info = f'D again to delete slot {selected+1}. Esc cancels.'
-    if controls.mode == 'quit':
-        info = 'Bank has unsaved changes. Q again discards, K saves bank.'
-    if overview:
-        import input_view
-        input_view.waveform(controls, line, footer_y, width, rate)
-        footer_y += 2
-    line(footer_y, 0, info, curses.A_BOLD)
-    if controls.calculator:
-        page = '1/2 (1-9)' if selected < 9 else '2/2 (10-16)'
-        switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
-        if switch and not performing:
-            line(11, 0, f'{switch} switch page | Esc stop all')
-        line(footer_y+1, 0, f'CALC {page} | J off | H keys | {controls.pad_status}', curses.A_BOLD)
-    else:
-        line(footer_y+1, 0, 'Arrows/F1-F16 | ? actions | P play S stop L loop J calc')
-    if not controls.bank.readonly:
-        line(footer_y+2, 0, 'R record/finish | K save | U undo | I raw | V settings : quick')
-    footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'
-    if width >= 76:
-        footer = footer.replace('G banks', 'G banks  ; steps  E edit')
-    line(footer_y+3, 0, footer, curses.A_BOLD)
-    win.refresh()
-
-
 def configure(win, action, bank, controls):
     from midi_settings import Editor
     try:
@@ -792,6 +717,15 @@ def _configure(win, action, bank, controls, editor=None):
     fields = list(midi_settings.DEFAULTS)
     options = {k:list(range(113 if k in ('play','loop') else 128)) for k in fields}
     values = bank.mapping.copy()
+
+    def assign(key, number):
+        from sampi_config import choose
+        proposal = midi_settings.menu_assign(win, choose, values, key, number)
+        if proposal is None:
+            return False
+        values.update(proposal)
+        return True
+
     row, warning = 0, ''
     while True:
         if editor:
@@ -799,15 +733,18 @@ def _configure(win, action, bank, controls, editor=None):
             if learned:
                 field, number = learned
                 if number in options[field]:
-                    values[field] = number
-                    warning = f'Learned {number}. Enter saves, Esc cancels.'
+                    warning = (f'Learned {number}. Enter saves, Esc cancels.'
+                               if assign(field, number) else 'Mapping unchanged.')
                 else:
                     warning = 'Choose a first note from 0 to 112 for 16 slots.'
         height,width = win.getmaxyx()
         win.erase()
         lines = [f'Sampi / {action.upper()}','Up/down field | Left/right value | Enter apply | Esc cancel']
         start = max(0, row - max(1, height-4) + 1)
-        for k in fields[start:start+max(1, height-4)]:
+        for k in (fields + [None])[start:start+max(1, height-4)]:
+            if k is None:
+                lines.append('Back (discard unsaved edits)')
+                continue
             value = values[k] if values[k] != '' else 'default'
             if editor:
                 if k in ('play', 'loop'):
@@ -824,6 +761,12 @@ def _configure(win, action, bank, controls, editor=None):
                 win.addnstr(i,0,line,width-1,curses.A_REVERSE if i==row-start+2 else 0)
         win.refresh()
         code = win.getch()
+        if row == len(fields):
+            if code in (10, 13, curses.KEY_ENTER, 27, ord('q')):
+                return
+            if code in (curses.KEY_UP, curses.KEY_DOWN):
+                row = len(fields)-1 if code == curses.KEY_UP else 0
+            continue
         key = fields[row]
         if code in (27,ord('q')):
             return
@@ -844,10 +787,10 @@ def _configure(win, action, bank, controls, editor=None):
             if code in (10, 13, curses.KEY_ENTER) and (editor.field or editor.pending):
                 continue
         if code in (curses.KEY_UP,curses.KEY_DOWN):
-            row = (row+(1 if code==curses.KEY_DOWN else -1)) % len(fields)
+            row = (row+(1 if code==curses.KEY_DOWN else -1)) % (len(fields)+1)
         if code in (curses.KEY_LEFT,curses.KEY_RIGHT):
             opts = options[key]
-            values[key] = opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)]
+            assign(key, opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)])
         if code in (10,13,curses.KEY_ENTER):
             try:
                 import json
@@ -867,9 +810,13 @@ def _configure(win, action, bank, controls, editor=None):
 def run(bank, rate, active, glitches, project, gain, midi, *,
         calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
+
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}
+    controls.nav_options = opts
+    controls.terminal_options = {key: opts[key] for key in
+                                 ('terminal_size','terminal_columns','terminal_rows') if key in opts}
     controls.view = opts.get('view', 'auto')
     controls.shortcuts.update(opts.get('shortcuts', {}))
     controls.show_notes = opts.get('show_notes', False)
@@ -886,6 +833,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     bank.project = project
 
     def session(win):
+        nonlocal local, exclusive
         if getattr(bank, 'inputs', None) and hasattr(curses, 'mousemask'):
             try:
                 curses.mousemask(curses.BUTTON1_PRESSED)
@@ -899,14 +847,34 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
             curses.set_escdelay(25)
         from pad_navigation import Router, Window, NavigationLost
         router = Router(local, opts) if local else None
+        screen = win
+        current_size = None
         controls.win = win
         controls.colors = interface.palette(opts.get('theme', 'classic'))
         win.keypad(True)
-        win.timeout(10 if local else 25)
+        panel = getattr(bank, 'panel', None)
+        revision = None
+        win.timeout(10 if local or panel else 25)
         pending = None
         next_draw = 0
+        offered = ()
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
+                pads = getattr(bank, 'available_pads', ())
+                idle = not (local or bank.recording or controls.mode or controls.monitor or
+                            controls.menu.open or (panel and panel.modal))
+                if idle and offered != pads:
+                    offered = pads
+                    if pads:
+                        controls.say('Numpad detected | Ctrl+B to use')
+                dimensions = None if controls.fit_terminal else terminal_size.size(controls.terminal_options)
+                if dimensions != current_size:
+                    win = terminal_size.Canvas(screen, dimensions) if dimensions else screen
+                    controls.win = win
+                    current_size = dimensions
+                    next_draw = 0
+                if getattr(bank, 'lcd_menu', None) and getattr(bank, 'inputs', None):
+                    controls.virtual = bank.inputs.virtual if bank.inputs.mode != 'Mic' else None
                 if bank.saved_version == bank.version:
                     controls.saved = bank.version
                 if pending and pending.done():
@@ -917,7 +885,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         controls.say(f'Save failed: {error}')
                     pending = None
                 now = time.monotonic()
-                if now >= next_draw:
+                changed = panel is not None and panel.revision != revision
+                if now >= next_draw or (changed and not controls.monitor):
+                    revision = panel.revision if panel else None
                     controls.navigator = router.owner if router else ''
                     interface.update(controls, midi)
                     if controls.menu.open == 'devices':
@@ -929,7 +899,16 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         for src, (stamp, label, event_text) in getattr(midi, 'activity', {}).copy().items():
                             rows.append(('* ' if now-stamp < .5 else '  ') + label + ' ' + event_text)
                         controls.device_rows = rows
-                    draw(win, controls, rate, glitches, midi, pending is not None)
+                    display = win
+                    if router and router.owner and controls.menu.open:
+                        display = Window(win, router, active)
+                    elif router:
+                        router.mirror(None)
+                    draw(display, controls, rate, glitches, midi, pending is not None)
+                    if getattr(bank,'boot_marker',None):
+                        import boot_guard
+                        boot_guard.ready(bank.boot_marker)
+                        bank.boot_marker = None
                     next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
                 event = local.poll() if local and controls.calculator else None
                 if local and controls.calculator:
@@ -944,14 +923,46 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         key = terminal_key(win, controls.calculator and not exclusive)
                         if key is None:
                             continue
+                        if idle and key == chr(2):
+                            import controller_discovery
+                            import sampi_config
+                            choice = dict(keypad_device='', extra_pads=[])
+                            if not pads:
+                                controls.say('No dedicated numpad found')
+                            elif controller_discovery.offer(win, choice, sampi_config.choose, pads):
+                                path = choice['keypad_device']
+                                if calculator.dedicated(path):
+                                    exclusive = choice['exclusive_numpad']
+                                    local = Hub(controls, path, exclusive, ())
+                                    router = Router(local, opts)
+                                    controls.calculator = True
+                                    controls.say('Numpad enabled for this session')
+                                else:
+                                    controls.say('Keypad disconnected')
+                            next_draw = 0
+                            continue
                         action = controls.press(key, physical=not exclusive)
                         if local and not controls.calculator and key in ('j', 'J'):
                             router.reset()
                             local.close()
                 next_draw = 0
                 menu = action in ('audio','midi','sample','effects','banks','routes','settings')
-                dialog = Window(win, router, active) if router and controls.calculator else win
+                dialog = win
+                if router and controls.calculator:
+                    dialog = Window(dialog, router, active)
                 try:
+                    if action in ('previous_bank', 'next_bank'):
+                        import sampler_menu
+                        if pending or not bank.project:
+                            controls.say('Wait for a saved bank')
+                            continue
+                        try:
+                            storage.adjacent(bank, rate, 1 if action == 'next_bank' else -1)
+                            controls.saved = bank.version
+                            controls.say('Opened ' + bank.project.name)
+                        except sampler_menu.ERRORS as exc:
+                            controls.say(str(exc))
+                        continue
                     if action in ('settings','audio'):
                         import sampi_config
                         from runtime_config import Runtime
@@ -1006,13 +1017,21 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         else:
                             return
                     elif action == 'save' and not pending:
-                        pending = worker.submit(storage.save, bank, rate, bank.project)
+                        if bank.project:
+                            pending = worker.submit(storage.save, bank, rate, bank.project)
+                        else:
+                            controls.say('Temporary bank. Choose a bank file first.')
                 except NavigationLost:
                     router.lost = False
                     continue
+                finally:
+                    if menu and router:
+                        router.mirror(None)
+                    if menu and getattr(bank, 'joystick', None):
+                        bank.joystick.events.clear()
                 if from_menu and menu:
                     controls.menu.open = True
-                if router and router.owner and not (controls.menu.open or controls.mode or controls.monitor):
+                if router and router.owner and not (controls.strip_source or controls.menu.open or controls.mode or controls.monitor):
                     router.reset()
                 if menu and router:
                     router.last = time.monotonic()
@@ -1024,5 +1043,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     try:
         return curses.wrapper(session)
     finally:
+        pairing = getattr(controls, 'pair_session', None)
+        if pairing:
+            pairing.stop()
+            pairing.join()
         if local:
             local.close()

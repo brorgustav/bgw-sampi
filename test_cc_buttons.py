@@ -22,13 +22,13 @@ class ButtonTests(unittest.TestCase):
     def test_press_and_release(self):
         for key in ('sync', 'key_mode', 'normalize', 'velocity', 'mute', 'solo'):
             with self.subTest(key=key):
-                for value, expected in ((0, False), (127, True), (64, True), (0, True),
-                                        (0, True), (64, False), (127, False), (63, False)):
+                for value, expected in ((0, False), (2, True), (63, True), (127, True), (1, True),
+                                        (2, False), (64, False), (127, False), (63, False)):
                     self.send(key, value)
                     self.assertEqual(self.state(key), expected, value)
 
     def test_independent_inputs_and_reconnect(self):
-        self.b.mapping = dict(self.b.mapping, mute=90)
+        self.b.mapping = dict(self.b.mapping, mute=55)
         self.send('mute', 127)
         self.send('mute', 127, 'BLE')
         self.assertFalse(self.b.mute)
@@ -41,12 +41,12 @@ class ButtonTests(unittest.TestCase):
         self.assertFalse(self.b.mute)
 
     def test_value_mode_and_pedal(self):
-        self.send('pedal', 127)
+        self.send('pedal', 2)
         self.assertTrue(self.b.pedal)
-        self.send('pedal', 0)
+        self.send('pedal', 1)
         self.assertFalse(self.b.pedal)
         self.b.cc_mode = 'value'
         for key in ('sync', 'key_mode', 'normalize', 'velocity', 'mute', 'solo'):
-            for value in (127, 64, 63, 0):
+            for value in (127, 64, 63, 2, 1, 0):
                 self.send(key, value)
-                self.assertEqual(self.state(key), value >= 64, key)
+                self.assertEqual(self.state(key), value >= 2, key)

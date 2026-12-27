@@ -30,6 +30,19 @@ class Installer(unittest.TestCase):
     def commands(self):
         return [c.args for c in self.run.call_args_list]
 
+    @patch('pi_setup.pirate_overlay')
+    def test_displays(self, overlay):
+        self.launch('--pirate-audio', '--oled', '--drivers', 'selected')
+        overlay.assert_called_once()
+        settings = preferences.read_all()
+        self.assertTrue(settings['pirate_audio'] and settings['oled'])
+        self.assertFalse(settings['lcd'])
+        self.assertIn('python3-pil', self.commands()[1])
+        self.assertTrue(any('st7789==1.0.1' in c and 'luma.oled' in c for c in self.commands()))
+        for flags in (['--joystick'], ['--button-matrix'], ['--gpio', '2,17'], ['--gpio', '13,17']):
+            with self.assertRaises(ValueError):
+                self.launch(*flags)
+
     def test_button_matrix(self):
         self.launch('--button-matrix', '--drivers', 'selected', '--startup', 'headless', '--midi', 'off')
         self.assertIn('python3-spidev', self.commands()[1])
@@ -71,6 +84,22 @@ class Installer(unittest.TestCase):
         self.assertIn('bluez', self.commands()[1])
         self.assertIn('swig', self.commands()[1])
         self.assertFalse(any('enable-startup.sh' in cmd or 'unittest' in cmd for cmd in self.commands()))
+
+    @patch.dict('os.environ', SAMPI_UPDATE='development')
+    def test_dev_update_skips_refresh_and_installed_packages(self):
+        with patch('pi_setup.subprocess.run') as query:
+            query.return_value.returncode = 0
+            query.return_value.stdout = 'git installed\npython3-venv installed\n'
+            with patch('pi_setup.packages', return_value=['git', 'python3-venv']):
+                self.launch()
+                self.assertFalse(any('apt-get' in cmd for cmd in self.commands()))
+                self.assertIn(('sh', 'install-commands.sh'), self.commands())
+                self.run.reset_mock()
+                query.return_value.returncode = 1
+                query.return_value.stdout = 'git installed\n'
+                self.launch()
+                self.assertEqual([cmd for cmd in self.commands() if 'apt-get' in cmd],
+                                 [('sudo','apt-get','install','-y','python3-venv')])
 
     def test_small_install_and_full_tests(self):
         self.launch('--drivers','selected','--tests','full','--audio','hdmi','--midi','usb')

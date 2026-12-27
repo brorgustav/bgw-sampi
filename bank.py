@@ -2,22 +2,29 @@ from dataclasses import replace
 from collections import deque
 from recording import Rows, Interpolator
 from math import ceil
+import random
 import threading
 import time
 import numpy as np
 from midi_settings import DEFAULTS
 import live_controls as live
-from effects import Bus, Envelope, FX, pan
-from samples import DEFAULT_LIBRARY, Pad, put
+from effects import Bus, Envelope, FX
+from samples import DEFAULT_LIBRARY, Pad, put, snapshot
 from sequencer import Sequencer
 
 
-KEYS = '1234qwerasdfzxcv'
+from bank_midi import KEYS, MidiRouting
+from bank_capture import Capture
+from bank_render import Renderer
 
 
-class Bank:
+class Bank(MidiRouting, Capture, Renderer):
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
+        self.slice_count = 0
+        self.library_preview = None
+        self.library_position = 0
         self.clipboard = None
+        self.resample_buffer = np.empty(block, np.int16)
         self.sample_dir = DEFAULT_LIBRARY
         self.audio = Rows(capacity)
         self.spare = np.empty(capacity, np.int16)
@@ -58,11 +65,19 @@ class Bank:
         self.threshold = live.amplitude(trim_db)
         self.history = np.zeros(min(capacity // 4, rate * preroll_ms // 1000), dtype=np.int16)
         self.available = 0
+        self.undo_stack = deque(maxlen=7)
+        self.redo_stack = deque(maxlen=8)
         self.previous = self.raw = None
         self.fade = np.linspace(0, 1, rate // 1000, dtype=np.float32)
         self.version = self.saved_version = 0
         self.save_error = ""
         self.selected = 0
+        from record_button import RecordButton
+        self.record_button = RecordButton()
+        self.strip_index = 0
+        self.pad_layout = '3x3'
+        self.pad_origin = 'Bottom left'
+        self.pad_colors = {}
         self.trim_lock = None
         self.trim_edge = 0
         self.trim_zoom = 1
@@ -76,6 +91,9 @@ class Bank:
         self.owner = self.target = None
         self.pedals = set()
         self.cc_mode = 'toggle'
+        self.pending_cc = {}
+        self.strip_moves = deque()
+        self.arrow_holds = {}
         self.held_cc = set()
         self.peak = self.out_peak = 0
         self.last_adjustment = None
@@ -84,6 +102,7 @@ class Bank:
         self.storage_lock = threading.Lock()
         self.mute = set()
         self.solo = set()
+        self.variation = [1.0]*16
         self.levels = [100]*16
         self.voice_mix = np.zeros(block, dtype=np.float32)
         self.rgb_mode = 0
@@ -212,11 +231,32 @@ class Bank:
         if slot == self.target or not self.lengths[slot]:
             self.rejected += 1
 
+    def vary(self, i, velocity):
+        pad = self.pads[i]
+        speed = 1.0
+        if pad.random_pitch:
+            speed = 2 ** (random.uniform(-pad.random_pitch, pad.random_pitch)/1200)
+        if pad.random_velocity:
+            base = velocity if pad.velocity else 127
+            velocity = max(1, round(base * (1-random.random()*pad.random_velocity/100)))
+        return speed, velocity
+
     def _pitch(self, offset, velocity, key):
         """Start a voice in semitones relative to the locked sample, under lock."""
         self.last_source = str(key[0])
         i = self.chromatic
         self._count_trigger(i)
+        if self.slice_count and self.lengths[i] and self.target != i:
+            if not 0 <= offset < self.slice_count:
+                return
+            start, end = self.bounds(i)
+            a = start + (end-start)*offset//self.slice_count
+            b = start + (end-start)*(offset+1)//self.slice_count
+            if a < b:
+                self.play(i, velocity, key)
+                self.auditions[i] = (a, b)
+                self.positions[i] = a
+            return
         if self.lengths[i] and self.target != i:
             # Insertion order breaks age ties inside one callback. A
             # retrigger becomes the newest note without stealing another.
@@ -226,25 +266,41 @@ class Bank:
                     slot, _, _, env = self.voices[k]
                     return self.audible(slot), env.release_at is None, -env.age
                 self.voices.pop(min(self.voices, key=priority))
-            self._follow_clip(i)
             pad = self.pads[i]
             self.seq.capture(self, i, velocity, offset)
+            variation, velocity = self.vary(i, velocity)
             pitch = offset + pad.transpose + pad.cents/100
-            self.voices[key] = (i, 0., pad.speed * 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
+            self.voices[key] = (i, 0., pad.speed * variation * 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
 
     def play_selected(self, key):
         with self.lock:
             self.trigger(0 if self.chromatic is not None else self.control_slot, key=key)
 
-    def trigger(self, i, velocity=127, key=None):
+    def choke(self, slot):
+        group = self.pads[slot].choke
+        if not group or not self.lengths[slot]:
+            return
+        for other, pad in enumerate(self.pads):
+            if other != slot and pad.choke == group and other != self.target:
+                self.forget_voices(other)
+                self._remove_loop(other)
+                self.positions[other] = self.lengths[other]
+
+    def trigger(self, i, velocity=127, key=None, *, replay_loop=False):
         with self.lock:
+            if 0 <= i < 16 and self.record_button.slot(self, i, key):
+                return
+            if self.lengths[self.control_slot if self.chromatic is not None else i]:
+                self.record_button.strip = False
             if self.chromatic is not None:
                 return self._pitch(i, velocity, key or ('internal', i))
+            if self.lengths[i] or not self.follow_trim:
+                self.select_slot(i)
             self._count_trigger(i)
             if key:
                 self.last_source = str(key[0])
             self.seq.capture(self, i, velocity)
-            if self.pads[i].mode == 'loop':
+            if self.pads[i].mode == 'loop' and not (replay_loop and self.looping[i]):
                 self.toggle_loop(i, velocity)
                 return
             self.preview(i, velocity, key)
@@ -262,6 +318,8 @@ class Bank:
 
     def release_gate(self, key):
         with self.lock:
+            if key is not None and key == self.record_button.pad_key:
+                self.release(self.record_button.owner)
             self._release_gate(key)
 
     def _release_gate(self, key):
@@ -304,17 +362,64 @@ class Bank:
             if self.voices[key][0] == i:
                 del self.voices[key]
 
+    def remember_edit(self, entries):
+        self.redo_stack.clear()
+        if isinstance(self.previous, list):
+            # The spare row will be reused on the next take.
+            self.undo_stack.append([(i, data.copy() if data is not None and data.base is self.spare else data, pad, level)
+                                    for i, data, pad, level in self.previous])
+        self.previous = entries
+        # Always keep the latest edit, including an atomic two-pad move.
+        budget = 16 * 1024 * 1024
+        for group in reversed(self.undo_stack):
+            budget -= sum(row[1].nbytes for row in group if row[1] is not None)
+        while budget < 0 and self.undo_stack:
+            budget += sum(row[1].nbytes for row in self.undo_stack.popleft() if row[1] is not None)
+
+    def _inverse(self, row):
+        i = row[0]
+        if row[1] is None:
+            return i, None, self.pads[i], self.levels[i]
+        return snapshot(self, i)
+
+    def _apply_edit(self, entry):
+        i, data, pad, level = entry
+        if data is None:
+            if self.pads[i].mode != pad.mode:
+                self.forget_voices(i)
+                self._remove_loop(i)
+                self.positions[i] = self.lengths[i]
+            self.pads[i] = pad
+        else:
+            put(self, *entry)
+
+    def redo(self):
+        with self.lock:
+            if self.recording or self.readonly or not self.redo_stack:
+                return False
+            entries = self.redo_stack[-1]
+            if any(self.pads[row[0]].locked for row in entries):
+                return False
+            if isinstance(self.previous, list):
+                self.undo_stack.append(self.previous)
+            self.previous = [self._inverse(row) for row in entries]
+            for entry in self.redo_stack.pop():
+                self._apply_edit(entry)
+            self.raw = None
+            self.version += 1
+            return True
+
     def _retain_row(self, i):
         """Keep the current clip for undo and publish writable storage under lock."""
         data = self.audio[i, :self.lengths[i]]
-        self.previous = [(i, data, self.pads[i], self.levels[i])]
+        self.remember_edit([(i, data, self.pads[i], self.levels[i])])
         self.audio.rows[i], self.spare = self.spare, self.audio.rows[i]
         self.audio.publish(i)
         return data
 
     def edit(self, i, action):
         with self.lock:
-            if self.recording or self.readonly or not self.lengths[i]:
+            if self.recording or self.readonly or self.pads[i].locked or not self.lengths[i]:
                 return False
             if action not in ('delete', 'reverse', 'normalize'):
                 raise ValueError(action)
@@ -360,9 +465,31 @@ class Bank:
     def recording(self):
         return self.target is not None
 
+    def record_empty(self, owner, after):
+        with self.lock:
+            if self.readonly or self.recording or self.chromatic is not None:
+                raise ValueError('Use a writable bank, finish recording and exit Key Mode')
+            for offset in range(1, 17):
+                i = (after + offset) % 16
+                if not self.lengths[i] and not self.pads[i].locked:
+                    if owner == 'resample':
+                        self.available = 0
+                        self.target, self.owner = i, owner
+                        self.select_slot(i)
+                        self._begin_take()
+                    else:
+                        self.record(i, owner)
+                    if self.target != i:
+                        raise ValueError('Input unavailable')
+                    return i
+            raise ValueError('No empty pads')
+
     def record(self, pad=0, owner='manual'):
         with self.lock:
             if self.readonly or self.recording or self.input_offline:
+                return
+            if self.pads[pad].locked:
+                self.live_notice = 'Pad locked. Unlock in Pads.'
                 return
             self.select_slot(pad)
             self.target = pad
@@ -398,6 +525,8 @@ class Bank:
     def release(self, owner='manual'):
         with self.lock:
             if self.recording and owner == self.owner:
+                if self.record_button.source is not None and owner == self.record_button.owner:
+                    self.record_button.reset()
                 if self.armed:
                     self.armed = False
                     self.target = self.owner = None
@@ -462,8 +591,10 @@ class Bank:
     def input_changed(self, online):
         with self.lock:
             self.input_offline = not online
+            if not online:
+                self.record_button.reset()
             self.available = self.peak = 0
-            if not online and self.recording:
+            if not online and self.recording and self.owner != 'resample':
                 armed = self.armed
                 self.armed = False
                 self.target = self.owner = None
@@ -477,12 +608,18 @@ class Bank:
             if self.recording or item is None:
                 return False
             if isinstance(item, list):
+                if any(self.pads[row[0]].locked for row in item):
+                    return False
+                self.redo_stack.append([self._inverse(row) for row in item])
                 for entry in item:
-                    put(self, *entry)
-                self.previous = self.raw = None
+                    self._apply_edit(entry)
+                self.previous = self.undo_stack.pop() if self.undo_stack else None
+                self.raw = None
                 self.version += 1
                 return True
             i, data = item
+            if self.pads[i].locked:
+                return False
             self.select_slot(i)
             self._remove_loop(i)
             self.forget_voices(i)
@@ -508,22 +645,19 @@ class Bank:
             if self.chromatic is None:
                 self.selected = slot
 
-    def _follow_clip(self, slot):
-        if self.follow_trim and self.lengths[slot]:
-            self.terminal_slot = slot
-
     def play(self, pad=0, velocity=127, key=None):
         with self.lock:
             if pad != self.target:
+                self.choke(pad)
                 if self.lengths[pad]:
                     self.select_slot(pad)
                 self.auditions[pad] = None
                 if key:
                     self.last_source = str(key[0])
-                self._follow_clip(pad)
                 active = self.positions[pad] < self.lengths[pad] or self.looping[pad]
                 bounds = self.loop_bounds if self.looping[pad] and self.starts[pad] is None else self.bounds
                 self.positions[pad] = bounds(pad)[0]
+                self.variation[pad], velocity = self.vary(pad, velocity)
                 self.envelopes[pad] = Envelope(velocity, self.envelopes[pad] if active else None)
                 # A latched loop owns its envelope until explicitly stopped.
                 # A retrigger must not let note-off silence the shared voice.
@@ -544,7 +678,7 @@ class Bank:
             self.clock = self.cycle = 0
 
     def duration(self, i, size):
-        return ceil(size / self.pads[i].speed)
+        return ceil(size / (self.pads[i].speed * self.variation[i]))
 
     def period(self, size):
         return ((size + self.cycle - 1) // self.cycle) * self.cycle
@@ -560,9 +694,10 @@ class Bank:
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
                 return True
+            self.choke(i)
             self.gates[i] = None
+            self.variation[i], velocity = self.vary(i, velocity)
             self.envelopes[i] = Envelope(velocity)
-            self._follow_clip(i)
             self.looping[i] = True
             self.auditions[i] = None
             start, end = self.loop_bounds(i)
@@ -586,8 +721,11 @@ class Bank:
             self.clock = self.cycle = 0
             self.positions[:] = self.lengths
             self.owner = self.target = None
+            self.record_button.reset()
             self.pedals.clear()
             self.held_cc.clear()
+            self.arrow_holds.clear()
+            self.strip_moves.clear()
             self.seq.stop()
             self.voices.clear()
             self.gates[:] = [None]*16
@@ -599,6 +737,7 @@ class Bank:
 
     def key_mode(self, enabled):
         with self.lock:
+            self.slice_count = 0
             if not enabled:
                 self.voices.clear()
                 self.chromatic = None
@@ -611,259 +750,20 @@ class Bank:
                 self._remove_loop(self.selected)
                 self.positions[self.selected] = self.lengths[self.selected]
             self.chromatic = self.selected
-            if hasattr(self, 'terminal_slot'):
-                self.terminal_slot = self.selected
             return self.key_status()
 
     def key_status(self):
         with self.lock:
             if self.chromatic is None:
                 return ''
+            if self.slice_count:
+                return f'{self.slice_count} slices | Slot {self.chromatic+1:02} | C exits'
             return f'Key Mode | Slot {self.chromatic+1:02} | All inputs | Numpad +{self.key_octave} oct'
 
-    def disconnect(self, source):
-        with self.lock:
-            if self.seq.source == source:
-                self.seq.stop()
-            for key in list(self.voices):
-                if key[0] == source:
-                    del self.voices[key]
-            for key in self.gates.copy():
-                if key is not None and key[0] == source:
-                    self.release_gate(key)
-            self.held_cc = {key for key in self.held_cc if key[0] != source}
-            self.pedals.discard(source)
-            if isinstance(self.owner, tuple) and self.owner[0] == source:
-                self.release(self.owner)
-
-    def first_play_note(self, channel, mapping=None):
-        mapping = mapping or self.mapping
-        # Mido numbers channels 0–15. Keep explicit mappings and loop ranges usable.
-        if (channel == 9 and mapping['play'] == DEFAULTS['play']
-                and abs(mapping['loop'] - 36) >= len(KEYS)):
-            return 36
-        return mapping['play']
-
-    def _cc_switch(self, button, value, current):
-        if self.cc_mode == 'value':
-            return value >= 64
-        if value < 64 or button in self.held_cc:
-            return None
-        self.held_cc.add(button)
-        return not current
-
-    def midi(self, msg, source='MIDI', profile=None):
-        mapping = self.mapping
-        if profile and profile['role'] == 'Disabled':
-            return
-        if msg.type in ('start', 'continue', 'stop', 'clock'):
-            with self.lock:
-                self.seq.midi(self, source, msg.type)
-            return
-        if not self.device_maps:
-            profile = None
-        if profile:
-            role = profile['role']
-            channel = profile['channel']
-            if channel and getattr(msg, 'channel', -1) != channel-1:
-                return
-            if role == 'Controls only' and msg.type != 'control_change':
-                return
-            if role == 'Notes only' and msg.type not in ('note_on','note_off'):
-                return
-            mapping = profile['mapping'] or mapping
-        with self.lock:
-            if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
-                key = (source, getattr(msg, 'channel', 0), msg.note)
-                self.release_gate(key)
-                self.release(key)
-                return
-            if msg.type == 'control_change':
-                button = (source, getattr(msg, 'channel', 0), msg.control)
-                # Releases also rearm buttons while MIDI Learn owns the input.
-                if msg.value < 64:
-                    self.held_cc.discard(button)
-            if self.midi_editor is not None:
-                self.midi_editor.receive(msg)
-                return
-            if msg.type == 'note_on':
-                self.last_midi_note = (str(source), getattr(msg, 'channel', 0) + 1, msg.note)
-                self.last_device_map = profile['mapping'] if profile else None
-                self.last_note_channel = getattr(msg, 'channel', 0)
-                first = self.first_play_note(self.last_note_channel, mapping)
-            if msg.type == 'control_change' and msg.control == mapping['sync']:
-                enabled = self._cc_switch(button, msg.value, self.sync)
-                if enabled is not None:
-                    self.set_sync(enabled)
-            elif msg.type == 'control_change' and msg.control == mapping['pedal']:
-                if msg.value >= 64:
-                    self.pedals.add(source)
-                else:
-                    self.pedals.discard(source)
-                    if isinstance(self.owner, tuple) and self.owner[0] == source:
-                        self.release(self.owner)
-            elif msg.type == 'control_change' and msg.control == mapping['seq_play']:
-                enabled = self._cc_switch(button, msg.value, self.seq.running)
-                if enabled is not None and enabled != self.seq.running:
-                    self.seq.start() if enabled else self.seq.stop()
-            elif msg.type == 'control_change' and msg.control == mapping['seq_record']:
-                enabled = self._cc_switch(button, msg.value, self.seq.overdub)
-                if enabled is not None and not self.readonly:
-                    if enabled and not self.seq.running:
-                        self.seq.start()
-                    self.seq.overdub = enabled
-            elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
-                enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
-                if enabled is not None:
-                    self.live_notice = self.key_mode(enabled)
-            elif msg.type == 'control_change':
-                for key, spec in live.CONTROLS.items():
-                    if msg.control == mapping[key]:
-                        if spec.low == 0 and spec.high == 1:
-                            value = self._cc_switch(button, msg.value, live.read(self, key))
-                            if value is None:
-                                return
-                        else:
-                            value = spec.decode(msg.value)
-                        self.live_notice = live.apply(self, key, value)
-                        if self.meter_enabled:
-                            self.last_adjustment = (time.monotonic(), self.live_notice or
-                                                    f'{spec.label}  {spec.format(live.read(self, key))}')
-                        break
-            elif msg.type == 'note_on' and self.chromatic is not None:
-                key = (source, getattr(msg, 'channel', 0), msg.note)
-                self._pitch(msg.note - mapping['root'], msg.velocity, key)
-            elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
-                i = msg.note - mapping['loop']
-                self._count_trigger(i)
-                if self.pads[i].velocity:
-                    self.toggle_loop(i, msg.velocity)
-                else:
-                    self.toggle_loop(i)
-            elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
-                key = (source, getattr(msg, 'channel', 0), msg.note)
-                if source in self.pedals:
-                    self.record(msg.note - first, key)
-                else:
-                    self.trigger(msg.note - first, msg.velocity, key)
-
-    def capture(self, block, channels):
-        data = np.frombuffer(block, dtype=np.int16)[::channels]
-        if not len(data):
-            return
-        size = len(self.capture_buffer)
-        gain = self.input_gain
-        captured_take = None
-        peak = 0
-        for offset in range(0, len(data), size):
-            chunk = data[offset:offset+size]
-            if gain != 100:
-                scaled = self.gain_buffer[:len(chunk)]
-                np.multiply(chunk, gain/100, out=scaled, dtype=np.float32)
-                np.clip(scaled, -32768, 32767, out=scaled)
-                chunk = self.capture_buffer[:len(chunk)]
-                chunk[:] = scaled
-            level = max(int(chunk.max()), -int(chunk.min()))
-            peak = max(peak, level)
-            with self.lock:
-                if self.armed and level >= self.trigger_level:
-                    first = int(self._threshold_hits(chunk, self.trigger_level).argmax())
-                    self._remember(chunk[:first])
-                    self._begin_take()
-                    self._append(chunk[first:])
-                    if not self.recording:
-                        break
-                elif self.recording and not self.armed:
-                    remaining = self.audio.shape[1] - self.lengths[self.target]
-                    self._append(chunk)
-                    if remaining <= len(chunk):
-                        break
-                else:
-                    self._remember(chunk)
-                captured_take = self.take_id
-        self.peak = peak
-        return captured_take if self.recording else None
-
-    def _threshold_hits(self, chunk, threshold):
-        # Widen before abs so the full-scale negative sample stays detectable.
-        magnitude = self.magnitudes[:len(chunk)]
-        mask = self.hits[:len(chunk)]
-        np.absolute(chunk, dtype=np.int32, out=magnitude)
-        np.greater_equal(magnitude, threshold, out=mask)
-        return mask
-
-    def _remember(self, data):
-        n = min(len(data), len(self.history))
-        if n:
-            pos = self.history_pos
-            first = min(n, len(self.history)-pos)
-            self.history[pos:pos+first] = data[len(data)-n:len(data)-n+first]
-            if n > first:
-                self.history[:n-first] = data[-(n-first):]
-            self.history_pos = (pos+n) % len(self.history)
-            self.available = min(len(self.history), self.available + n)
-
-    def recent(self, n):
-        pos = self.history_pos
-        if n <= pos:
-            return self.history[pos-n:pos]
-        if pos == 0:
-            return self.history[-n:]
-        return np.concatenate((self.history[pos-n:], self.history[:pos]))
-
-    def _append(self, data):
-        i = self.target
-        start = self.lengths[i]
-        end = min(start + len(data), self.audio.shape[1])
-        chunk = data[:end-start]
-        self.audio[i, start:end] = chunk
-        if self.rate:
-            self.original[start:end] = chunk
-        if self.rate and self.take_threshold:
-            # Track edges per block so release never scans the full sample.
-            size = len(self.hits)
-            for offset in range(0, len(chunk), size):
-                hits = self._threshold_hits(chunk[offset:offset+size], self.take_threshold)
-                if hits.any():
-                    if self.first is None:
-                        self.first = start + offset + int(hits.argmax())
-                    self.last = start + offset + len(hits) - int(hits[::-1].argmax())
-        self.positions[i] = self.lengths[i] = end
-        if end == self.audio.shape[1]:
-            self.release(self.owner)
-
-    def _mix_synced(self, i, source, mix):
-        size = len(source)
-        # Absolute frame offsets keep scheduling independent of callback size.
-        elapsed = self.clock - self.starts[i]
-        skip = max(0, -elapsed)
-        if skip >= len(mix):
-            return
-        dest = mix[skip:]
-        speed = self.pads[i].speed
-        period = self.period(self.duration(i, size))
-        pos = (elapsed + skip) % period
-        fade = min(self.edge_frames, size // 4)
-        if speed != 1:
-            dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
-                                             False, period=period, fade=fade)
-            return
-        if pos >= fade and pos + len(dest) <= size - fade:
-            dest += source[pos:pos+len(dest)]
-            return
-        if pos >= size and pos + len(dest) <= period:
-            return
-        idx = self.indices[:len(dest)]
-        np.add(self.frames[:len(dest)], pos, out=idx)
-        np.remainder(idx, period, out=idx)
-        samples = self.wrapped[:len(dest)]
-        np.take(source, idx, out=samples, mode='clip')
-        samples[idx >= size] = 0
-        if fade >= 2:
-            distance = np.minimum(idx, size - 1 - idx)
-            gain = np.clip(distance, 0, fade - 1) / (fade - 1)
-            np.multiply(samples, gain, out=samples, casting='unsafe')
-        dest += samples
+    @property
+    def key_slot(self):
+        """Slices also use chromatic routing but are not Key Mode."""
+        return None if self.slice_count else self.chromatic
 
     @property
     def control_slot(self):
@@ -875,125 +775,3 @@ class Bank:
 
     def audible(self, i):
         return i not in self.mute and (not self.solo or i in self.solo)
-
-    def render(self, block, channels, silence=None):
-        out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
-        if not len(out):
-            return
-        if len(out) > len(self.mix):
-            # A backend may deliver a larger block after changing latency.
-            for offset in range(0, len(out), len(self.mix)):
-                self.render(out[offset:offset+len(self.mix)], channels)
-            return
-        total = self.mix[:len(out)]
-        total.fill(0)
-        waiting = time.monotonic()
-        with self.lock:
-            self.max_wait = max(self.max_wait, time.monotonic()-waiting)
-            active = 0
-            for i, pos in enumerate(self.positions):
-                size = self.lengths[i]
-                if pos == size and not self.looping[i]:
-                    continue
-                active += 1
-                full = size
-                start, end = self.auditions[i] or self.bounds(i)
-                if self.looping[i] and self.starts[i] is None:
-                    start, end = self.loop_bounds(i)
-                if pos != full and not start <= pos < end:
-                    pos = start
-                source = self.audio[i, start:end]
-                size = end-start
-                pos = size if pos == full else pos-start
-                pad = self.pads[i]
-                env = self.envelopes[i]
-                speed = pad.speed
-                if speed == 1:
-                    pos = int(pos)
-                # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
-                if (speed == 1 and self.starts[i] is None and pos+len(out) < size and not pad.attack
-                        and not pad.release and not pad.velocity and env.release_at is None
-                        and env.transition is None and self.levels[i] == 100 and not pad.pan):
-                    chunk = source[pos:pos+len(out)]
-                    self.positions[i] = start + pos + len(out)
-                    env.age += len(out)
-                    env.last = float(chunk[-1])
-                    if self.audible(i):
-                        total[:, 0] += chunk
-                        total[:, 1] += chunk
-                    continue
-                mix = self.voice_mix[:len(out)]
-                mix.fill(0)
-                if self.starts[i] is not None:
-                    a, b = self.loop_bounds(i)
-                    self._mix_synced(i, self.audio[i, a:b], mix)
-                if speed != 1 and pos < size:
-                    loop = self.starts[i] is None and self.looping[i]
-                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop)
-                    mix[:len(wave)] += wave
-                    following = pos + speed*len(out)
-                    if loop:
-                        following %= size
-                    self.positions[i] = full if following >= size else start + following
-                elif self.starts[i] is None and self.looping[i] and pos + len(out) >= size:
-                    idx = self.indices[:len(out)]
-                    np.add(self.frames[:len(out)], pos, out=idx)
-                    wrapped = self.wrapped[:len(out)]
-                    np.take(source, idx, out=wrapped, mode='wrap')
-                    mix += wrapped
-                    self.positions[i] = start + (pos + len(out)) % size
-                else:
-                    n = min(len(out), size-pos)
-                    mix[:n] += source[pos:pos+n]
-                    self.positions[i] = full if pos+n == size else start+pos+n
-                remaining = None if self.looping[i] else (size-pos)/speed
-                skip = 0 if self.starts[i] is None or pos < size else min(len(out), max(0, self.starts[i]-self.clock))
-                if self.envelopes[i].apply(mix[skip:], self.frames[:len(out)-skip], pad,
-                                           self.sample_rate, remaining):
-                    self.positions[i] = full
-                if self.positions[i] == full:
-                    self.auditions[i] = None
-                    self.gates[i] = None
-                if self.audible(i):
-                    pan(total, mix, pad, self.levels[i], channels == 2)
-            for key, (i, pos, step, env) in list(self.voices.items()):
-                start, end = self.bounds(i)
-                source = self.audio[i, start:end]
-                size = end-start
-                pad = self.pads[i]
-                # Pitched notes never latch, even on a saved Loop pad.
-                if not self.audible(i):
-                    # Muted notes keep time and release without resampling.
-                    env.age += len(out)
-                    env.transition = env.last = None
-                    done = (env.release_at is not None and
-                            env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
-                else:
-                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, False)
-                    remaining = (size-pos)/step
-                    done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
-                    pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
-                pos += step*len(out)
-                if done or pos >= size:
-                    del self.voices[key]
-                else:
-                    self.voices[key] = (i, pos, step, env)
-            click = None
-            if self.seq.running:
-                if self.seq.metronome:
-                    click = self.click_mix[:len(out)]
-                    click.fill(0)
-                self.seq.render(self, total, channels == 2, click)
-            if self.cycle:
-                self.clock += len(out)
-            self.active_voices = active + len(self.voices) + len(self.seq.voices)
-            bus = self.bus
-        started = time.monotonic()
-        bus.process(total)
-        self.max_fx = max(self.max_fx, time.monotonic()-started)
-        if click is not None:
-            total[:, 0] += click
-            if channels == 2:
-                total[:, 1] += click
-        np.clip(total, -32768, 32767, out=total)
-        out[:] = total[:, :channels]

@@ -32,6 +32,14 @@ def validate(primary, pads):
         seen.add(key)
 
 
+def select_primary(values, path, isolated=True):
+    pads = [pad for pad in values['extra_pads']
+            if identity(pad['path']) != identity(path)]
+    validate(path, pads)
+    values.update(keypad_device=path, exclusive_numpad=isolated,
+                  calculator=True, extra_pads=pads)
+
+
 def remember(values, path, enabled, isolated):
     primary = values['keypad_device']
     pads = list(values['extra_pads'])
@@ -59,8 +67,11 @@ class Hub:
         for p in profiles:
             if p['enabled']:
                 pad = calculator.LocalPad(p['path'], p['isolated'])
+                pad.auto_connect = True
                 pad.releases = True
                 self.queue.append((pad, p, 'pad:' + p['path']))
+        if self.queue:
+            controls.bank.pad_hub = self
         self.exclusive = any(pad.exclusive for pad, _, _ in self.queue)
 
     def poll(self):
@@ -82,10 +93,11 @@ class Hub:
         count = sum(p.device is not None for p, _, _ in self.queue)
         return f'Pads {count}/{len(self.queue)}'
 
-    def dispatch(self, event):
+    def dispatch(self, event, *, fine=False):
         key, config, source = event
         c = self.controls
         if isinstance(key, calculator.KeyUp):
+            c.bank.record_button.release(c.bank, (source, key.key))
             c.bank.release_gate((source, key.key))
             return
         c.physical_key = key
@@ -96,9 +108,9 @@ class Hub:
             if config['independent']:
                 c.private_slot = self.slots.get(source, 0)
             if isinstance(key, int):
-                c.pad_key(key - 1)
+                c.hit_slot(key - 1)
             else:
-                return c.pad(key)
+                return c.pad(key, fine=True) if fine else c.pad(key)
         finally:
             if c.bank.chromatic is None:
                 self.slots[source] = c.selected

@@ -4,9 +4,14 @@ import pygame as pg
 import numpy as np
 
 from bank import KEYS
-from pad_layout import cell
+import pad_layout
 MINT, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
-PADS = [pg.Rect(28+cell(i)[1]*164, 220+cell(i)[0]*88, 154, 78) for i in range(16)]
+
+def pad_rects(bank):
+    grid = pad_layout.grid(bank)
+    for i in grid.slots(bank.selected):
+        row, col = grid.cell(i)
+        yield i, pg.Rect(28 + (4-grid.cols)*82 + col*164, 220 + (4-grid.rows)*44 + row*88, 154, 78)
 
 
 def run(bank, rate, active, glitches, project=None):
@@ -27,15 +32,14 @@ def run(bank, rate, active, glitches, project=None):
         screen.blit(fonts[size].render(str(value), True, color), (x,y))
 
     def press(i, key):
-        if bank.readonly or bank.chromatic is not None:
-            bank.trigger(i, key=('desktop', key))
-        elif pg.key.get_mods() & pg.KMOD_SHIFT or held.intersection((pg.K_LSHIFT, pg.K_RSHIFT)):
-            bank.record(i, key)
-        else:
-            bank.trigger(i, key=('desktop', key))
+        bank.trigger(i, key=('desktop', key))
 
     try:
         while active():
+            if getattr(bank, 'joystick', None):
+                title = 'Sampi   /   ' + '   |   '.join(bank.lcd_menu.display)
+                if pg.display.get_caption()[0] != title:
+                    pg.display.set_caption(title)
             if bank.saved_version == bank.version:
                 saved = bank.version
             if pending and pending.done():
@@ -56,7 +60,9 @@ def run(bank, rate, active, glitches, project=None):
                 if e.type == pg.KEYDOWN and e.key not in held:
                     held.add(e.key)
                     command = getattr(e, 'mod', 0) & (pg.KMOD_GUI | pg.KMOD_CTRL)
-                    if command and e.key in (pg.K_z, pg.K_u):
+                    if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
+                        bank.record_button.press(bank, ('desktop', e.key))
+                    elif command and e.key in (pg.K_z, pg.K_u):
                         raw = e.key == pg.K_u
                         notice = 'Nothing to restore'
                         if bank.restore(raw):
@@ -80,6 +86,11 @@ def run(bank, rate, active, glitches, project=None):
                         if not bank.toggle_loop():
                             notice = 'Select a recorded pad'
                             until = pg.time.get_ticks() + 1800
+                    elif pg.K_F1 <= e.key <= pg.K_F12:
+                        press(e.key-pg.K_F1, e.key)
+                    elif e.key == pg.K_0 and bank.chromatic is None:
+                        with bank.lock:
+                            bank.select_slot(pad_layout.grid(bank).turn(bank.selected))
                     elif e.key == pg.K_ESCAPE:
                         bank.stop()
                     elif e.key == pg.K_SPACE:
@@ -90,12 +101,11 @@ def run(bank, rate, active, glitches, project=None):
                     held.discard(e.key)
                     bank.release_gate(('desktop', e.key))
                     if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
-                        if isinstance(bank.owner, int) or bank.owner == 'mouse':
-                            bank.release(bank.owner)
+                        bank.record_button.release(bank, ('desktop', e.key))
                     else:
                         bank.release(e.key)
                 if e.type == pg.MOUSEBUTTONDOWN and e.button in (1, 3):
-                    for i, rect in enumerate(PADS):
+                    for i, rect in pad_rects(bank):
                         if rect.collidepoint(e.pos):
                             if e.button == 3:
                                 bank.toggle_loop(i)
@@ -154,7 +164,9 @@ def run(bank, rate, active, glitches, project=None):
                 if positions[selected]<n:
                     x = 44+614*positions[selected]//n
                     pg.draw.line(screen,WHITE,(x,110),(x,188),2)
-            for i, rect in enumerate(PADS):
+            if bank.pad_layout != '4x4':
+                label('0   Switch page', 28, 202, MUTED)
+            for i, rect in pad_rects(bank):
                 playing = positions[i]<lengths[i]
                 bg = RED if i == target else MINT if playing else '#253e3b' if lengths[i] else '#232b34'
                 if queued[i]:
@@ -165,6 +177,8 @@ def run(bank, rate, active, glitches, project=None):
                     pg.draw.rect(screen,color,rect,2,border_radius=9)
                 x,y = rect.topleft
                 label(KEYS[i].upper(),x+13,y+11,ink,34)
+                if i == bank.key_slot:
+                    label('KEY',x+60,y+13,ink)
                 if loops[i]:
                     label('WAIT' if queued[i] else 'LOOP',x+60,y+13,ink)
                     pg.draw.rect(screen,ink,(x+12,y+68,0 if queued[i] else int(130*positions[i]/lengths[i]),3))

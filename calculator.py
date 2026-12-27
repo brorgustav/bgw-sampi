@@ -2,6 +2,8 @@
 from collections import deque, namedtuple
 
 import errno
+import subprocess
+import threading
 from pathlib import Path
 import re
 import time
@@ -12,7 +14,7 @@ KeyUp = namedtuple("KeyUp", "key")
 DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 9)}
 DEFAULTS.update({'9': 'Play slot 9', '0': 'Switch page', '.': 'Loop',
                  '/': 'Key Mode', '*': 'Sync', '-': 'Reverse',
-                 '+': 'Tap tempo', 'Enter': 'Record / finish'})
+                 '+': 'Tap tempo', 'Enter': 'Record / finish', 'Escape': 'Escape', 'Backspace': 'Escape'})
 COMMANDS = {
     'Play selected': 'p', 'Record / finish': 'r', 'Stop selected': 's',
     'Stop all': '\x1b', 'Loop': 'l', 'Sync': 't', 'Tap tempo': 'b',
@@ -20,14 +22,22 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-ACTIONS = ('Disabled', 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
+HOLD_HINT = 'Hold Navigate to repeat. Hold Switch page 550 ms for main menu.'
+QUICK_STRIP = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
+               'Navigate Up': 'Up', 'Navigate Down': 'Down'}
+ACTIONS = ('Disabled', 'Escape', 'Control strip', *QUICK_STRIP, 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
            *(f'Page pad {n}' for n in range(1, 10)),
-           *(f'Play slot {n}' for n in range(1, 17)),
-           *(f'Select slot {n}' for n in range(1, 17)))
+           *(f'Play slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}
 KEYS = {str(n): f'KEY_KP{n}' for n in range(10)}
 KEYS.update({'.': 'KEY_KPDOT', '/': 'KEY_KPSLASH', '*': 'KEY_KPASTERISK',
-             '-': 'KEY_KPMINUS', '+': 'KEY_KPPLUS', 'Enter': 'KEY_KPENTER'})
+             '-': 'KEY_KPMINUS', '+': 'KEY_KPPLUS', 'Enter': 'KEY_KPENTER', 'Escape': 'KEY_ESC',
+             'Backspace': 'KEY_BACKSPACE'})
+
+
+def terminal_button(key):
+    return {chr(13): 'Enter', chr(10): 'Enter', ',': '.',
+            chr(8): 'Backspace', chr(127): 'Backspace'}.get(key, key)
 
 
 def field(key):
@@ -80,6 +90,22 @@ def open_bluetooth(evdev, identity):
     raise FileNotFoundError('Waiting for Bluetooth keypad')
 
 
+def dedicated(path):
+    # A full keyboard typically has the same numeric keys. Never grab on detection.
+    try:
+        import evdev
+        dev = open_bluetooth(evdev, path) if bluetooth_id(path) else evdev.InputDevice(path)
+        try:
+            codes = set(dev.capabilities().get(evdev.ecodes.EV_KEY, ()))
+            return (all(getattr(evdev.ecodes, 'KEY_KP'+str(i)) in codes for i in range(10))
+                    and not codes.intersection({evdev.ecodes.KEY_A, evdev.ecodes.KEY_Z,
+                                               evdev.ecodes.KEY_SPACE}))
+        finally:
+            dev.close()
+    except (ImportError, OSError, ValueError):
+        return False
+
+
 def devices():
     paths = sorted(str(p) for p in Path('/dev/input/by-id').glob('*-event-kbd'))
     try:
@@ -95,6 +121,26 @@ def devices():
     return paths
 
 
+def reconnect_pad(identity, cancelled):
+    """Only reconnect the explicitly selected, trusted HID device."""
+    from ble_picker import ctl
+    if not bluetooth_id(identity):
+        return 'Invalid Bluetooth pad'
+    address = identity[3:]
+    try:
+        info = ctl('info', address, seconds=4)
+        flags = {line.strip() for line in info.splitlines()}
+        if 'Connected: yes' in flags:
+            return 'Waiting for keypad input'
+        if 'Paired: yes' not in flags or 'Trusted: yes' not in flags:
+            return 'Check numpad pairing and trust'
+        if 'Connected: no' in flags and not cancelled.is_set():
+            ctl('connect', address, seconds=10)
+        return 'Waiting for Bluetooth pad'
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return 'Wake Bluetooth pad, retrying'
+
+
 class LocalPad:
     """Only grab an explicitly selected stable input interface."""
     def __init__(self, path, exclusive=False):
@@ -103,13 +149,38 @@ class LocalPad:
         self.path = path
         self.bluetooth = bluetooth_id(path)
         self.device = None
-        self.retry = 0
+        self.retry = self.health_check = 0
         self.keys = {}
         self.pending = deque()
         self.releases = False
         self.status = ''
+        self.auto_connect = False
+        self.next_connect = 0
+        self.worker = None
+        self.cancelled = threading.Event()
+        self.bt_status = 'Waiting for Bluetooth pad'
+
+    def retry_bluetooth(self):
+        now = time.monotonic()
+        if now < self.next_connect or (self.worker and self.worker.is_alive()):
+            return
+        self.next_connect = now + 15
+        self.cancelled = threading.Event()
+
+        def run(cancelled):
+            status = reconnect_pad(self.path, cancelled)
+            if not cancelled.is_set():
+                self.bt_status = status
+
+        self.worker = threading.Thread(target=run, args=(self.cancelled,), daemon=True)
+        self.worker.start()
 
     def close(self):
+        self.cancelled.set()
+
+        self.close_device()
+
+    def close_device(self):
         if self.device is not None:
             if self.grabbed:
                 try:
@@ -150,14 +221,26 @@ class LocalPad:
                 if self.exclusive and not stable_device(self.path):
                     raise ValueError('Choose a stable keypad ID')
                 self.keys = {getattr(evdev.ecodes, code): key for key, code in KEYS.items()}
+                if hasattr(evdev.ecodes, 'KEY_BACK'):
+                    self.keys[evdev.ecodes.KEY_BACK] = 'Backspace'
                 self.keys.update({getattr(evdev.ecodes, f'KEY_F{n}'): n for n in range(1, 13)})
                 self.device = (open_bluetooth(evdev, self.path) if self.bluetooth
                                else evdev.InputDevice(self.path))
                 if self.exclusive:
                     self.device.grab()
                     self.grabbed = True
+                self.cancelled.set()
+                self.next_connect = 0
                 label = 'Bluetooth' if self.bluetooth else 'USB'
                 self.status = label + (' isolated' if self.grabbed else ' keypad')
+            if time.monotonic() >= self.health_check:
+                self.health_check = time.monotonic()+2
+                if hasattr(self.device, 'active_keys'):
+                    self.device.active_keys()
+                if not self.bluetooth and hasattr(self.device,'fd') and isinstance(self.device.fd,int):
+                    import os
+                    if not os.path.samestat(os.stat(self.path), os.fstat(self.device.fd)):
+                        raise OSError('Input device replaced')
             for event in self.device.read():
                 if event.type != 1 or event.code not in self.keys:
                     continue
@@ -169,7 +252,7 @@ class LocalPad:
         except BlockingIOError:
             pass
         except (OSError, ImportError, ValueError) as error:
-            self.close()
+            self.close_device()
             self.retry = time.monotonic() + 0.5
             if isinstance(error, OSError) and error.errno == errno.EBUSY:
                 self.status = 'Keypad busy, retrying'
@@ -180,5 +263,7 @@ class LocalPad:
             elif isinstance(error, ImportError):
                 self.status = 'Install python3-evdev'
             else:
-                self.status = 'Waiting for Bluetooth pad' if self.bluetooth else 'Waiting for Pi keypad'
+                if self.auto_connect and self.bluetooth and isinstance(error, FileNotFoundError):
+                    self.retry_bluetooth()
+                self.status = self.bt_status if self.bluetooth else 'Waiting for Pi keypad'
         return self.pending.popleft() if self.pending else None

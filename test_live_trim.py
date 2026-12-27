@@ -28,6 +28,30 @@ class LiveTrim(unittest.TestCase):
     def cc(self, control, value):
         self.b.midi(SimpleNamespace(type='control_change', control=control, value=value))
 
+    def test_relative_trim_scales_across_strip_editor_and_lcd(self):
+        import grid_keys
+        import lcd_menu
+        for n, step in ((8,1),(4800,48),(480000,4800)):
+            with self.subTest(length=n):
+                b = Bank(n,32,48000)
+                b.lengths[0] = n
+                c = Controls(b,None)
+                menu = lcd_menu.Menu(b,None,None)
+                b.strip_index = grid_keys.control_items(b).index('trim_start')
+                grid_keys.adjust_strip(c,1)
+                menu.adjust('trim_end',-1)
+                self.assertEqual(b.bounds(0),(step,n-step))
+                menu.adjust('trim_start',-1)
+                b.strip_index = grid_keys.control_items(b).index('trim_end')
+                grid_keys.adjust_strip(c,1)
+                self.assertEqual(b.bounds(0),(0,n))
+                grid_keys.adjust_strip(c,-1,fine=True)
+                self.assertEqual(b.bounds(0),(0,n-1))
+                c.clip.zoom = 2
+                c.trim_edge = 0
+                c.clip.key(c,curses.KEY_RIGHT)
+                self.assertEqual(b.bounds(0)[0],max(1,step//2))
+
     def test_automatic_trim_only_at_finish_and_replay(self):
         b = self.b = Bank(512, 64, 1000, preroll_ms=0, trim_db=-30)
         tone = list(range(2000, 2020))
@@ -54,11 +78,13 @@ class LiveTrim(unittest.TestCase):
         self.assertTrue(b.restore(raw=True))
         self.assertEqual(b.audio[0, :len(raw)].tolist(), raw.tolist())
 
-    def test_follow_midi_only_while_trimming(self):
+    def test_follow_midi_inside_and_outside_trim(self):
         b = self.b
         b.record(1)
         b.capture(np.arange(21, 29, dtype='i2'), 1)
         b.release()
+        self.assertEqual(self.ui.selected, 1)
+        self.ui.press('1')
         self.ui.press('z')
         self.ui.press('.')
         def note(n):
@@ -83,7 +109,7 @@ class LiveTrim(unittest.TestCase):
         self.assertEqual(b.bounds(1), (2, 8))
         self.ui.press(chr(27))
         note(1)
-        self.assertEqual(self.ui.selected, 0)
+        self.assertEqual(self.ui.selected, 1)
 
     def test_calculator_keys_keep_trim_open(self):
         self.ui.press('j')
@@ -146,29 +172,29 @@ class LiveTrim(unittest.TestCase):
         self.assertEqual(self.ui.mode, '')
 
     def test_midi_chromatic_and_clamps(self):
-        self.cc(17, 36)
-        self.cc(18, 91)
+        self.cc(82, 36)
+        self.cc(83, 91)
         self.assertEqual(self.b.bounds(0), (2, 6))
         self.b.chromatic = 0
         self.b.midi(SimpleNamespace(type='note_on', note=60, velocity=127))
         self.assertEqual(self.render(2), [3, 4])
-        self.cc(17, 127)
+        self.cc(82, 127)
         self.assertEqual(self.render(3), [6, 0, 0])
-        self.cc(18, 0)
+        self.cc(83, 0)
         self.assertEqual(self.b.bounds(0), (5, 6))
-        self.cc(16, 8)
-        self.cc(17, 0)
+        self.cc(77, 8)
+        self.cc(82, 0)
         self.assertEqual(self.b.bounds(0), (0, 6))
         self.b.key_mode(False)
-        self.cc(16, 8)
-        self.cc(17, 127)
+        self.cc(77, 8)
+        self.cc(82, 127)
         self.assertEqual(self.b.control_slot, 1)
         self.assertEqual(self.b.bounds(0), (0, 6))
 
     def test_save_export_record_undo(self):
         b = self.b
-        self.cc(17, 36)
-        self.cc(18, 91)
+        self.cc(82, 36)
+        self.cc(83, 91)
         with TemporaryDirectory() as tmp:
             path = Path(tmp)/'test.zip'
             storage.save(b, 48000, path)

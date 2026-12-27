@@ -21,8 +21,9 @@ def run(cmd, argv, sd):
         parser.add_argument('--rate', type=int, choices=(44100, 48000), default=48000)
     args = parser.parse_args(argv)
     import hardware
-    from audio_settings import read
+    from audio_settings import read, speaker_mix
     profile = read('audio', 'auto')
+    speaker = speaker_mix(4096) if profile == 'pirate-dac' and args.output is None else None
     args.output = output_device(sd, hardware.select(sd, 'output', args.output, profile))
     if full:
         args.input = hardware.select(sd, 'input', args.input, profile)
@@ -35,6 +36,9 @@ def run(cmd, argv, sd):
                                     channels=wav.getnchannels(), dtype='int16') as out:
                 print('Playing Sampi demo...', flush=True)
                 while data := wav.readframes(4096):
+                    if speaker and wav.getnchannels() == 2:
+                        data = bytearray(data)
+                        speaker(data)
                     out.write(playback_bytes(data))
         return
 

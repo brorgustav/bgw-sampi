@@ -32,10 +32,20 @@ FIELDS = {
     'startup': ('Startup mode', STARTUP),
     'tests': ('Installation checks', CHECKS),
     'drivers': ('Standard drivers', ('all', 'selected')),
+    'joystick': ('CrowPi2 joystick (SPI0)', None),
     'button_matrix': ('CrowPi2 4x4 buttons (enable SPI0)', None),
     'bluetooth_audio': ('Bluetooth audio input via Sampi-Input', None),
+    'pirate_audio': ('Pirate Audio Speaker LCD (SPI)', None),
+    'oled': ('SSD1306 OLED (I2C)', None),
 }
 LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
+
+
+PRESETS = {
+    'generic': dict(audio='auto'),
+    'pirate-audio': dict(audio='pirate-dac', pirate_audio=True),
+    'crowpi2': dict(audio='auto', lcd=True, rgb=True, button_matrix=True, joystick=True),
+}
 
 
 def parse(argv):
@@ -44,16 +54,20 @@ def parse(argv):
     mode.add_argument('--wizard', action='store_true', help='walk through hardware choices')
     mode.add_argument('--menu', action='store_true', help='show the hardware menu even with flags')
     mode.add_argument('--non-interactive', action='store_true', help='reuse saved settings')
+    parser.add_argument('--preset', choices=(*PRESETS, "auto"))
     parser.add_argument('--plan', action='store_true', help='print selections without installing')
     parser.add_argument('--ble', dest='bluetooth', choices=BLE)
     parser.add_argument('--midi', dest='route', choices=ROUTES)
-    parser.add_argument('--audio', choices=audio_settings.PROFILES)
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--audio', choices=audio_settings.PROFILES)
+    output.add_argument('--pirate-dac', dest='audio', action='store_const', const='pirate-dac',
+                        help='Enable Pirate Audio Speaker I2S and amplifier independently of the LCD')
     parser.add_argument('--startup', choices=STARTUP)
     parser.add_argument('--tests', choices=CHECKS)
     parser.add_argument('--drivers', choices=FIELDS['drivers'][1])
     for name in ('rgb', 'lcd'):
         parser.add_argument('--'+name, nargs='?', const='crowpi2', choices=('crowpi2','on','off'))
-    for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix'):
+    for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix', 'joystick', 'pirate-audio', 'oled'):
         parser.add_argument('--'+name, action=argparse.BooleanOptionalAction)
     parser.add_argument('--gpio', help='BCM record,play pair, e.g. 17,27 or off')
     parser.add_argument('--numpad', dest='keypad_device', help='USB input path, bt:ADDRESS or off')
@@ -65,6 +79,14 @@ def options(original, args):
              drivers=audio_settings.read('install-drivers', 'all'),
              bluetooth=audio_settings.read('install-ble', 'off'),
              tests=audio_settings.read('install-tests', 'quick'))
+    if args.preset == 'auto' or (not args.preset and args.wizard and
+                                 not any(original.get(k) for k in ('lcd','rgb','joystick','button_matrix','pirate_audio','oled'))):
+        from plug_detect import preset
+        args.preset = preset()
+        print('Detected preset:', args.preset or 'unknown, keeping current choices')
+    if args.preset:
+        p.update(dict.fromkeys(('lcd','rgb','button_matrix','joystick','pirate_audio','oled'), False))
+        p.update(PRESETS[args.preset])
     for key in FIELDS:
         value = getattr(args, key)
         if value is None:
@@ -89,7 +111,7 @@ def validate(p):
     preferences.validate(p)
     has_pad = p['calculator'] and (p['keypad_device'] or any(
         item['enabled'] for item in p['extra_pads']))
-    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or has_pad):
+    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or p['joystick'] or (p['pirate_audio'] and p['pirate_buttons'] != 'off') or has_pad):
         raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
     if p['lcd'] and p['gpio'] and {2,3}.intersection(map(int, p['gpio'].split(','))):
         raise ValueError('LCD uses GPIO 2 and 3 for I2C. Choose other button pins.')
@@ -137,20 +159,23 @@ def pick(items, current):
 STEPS = (
     ('Audio', ('audio', 'virtual_input', 'bluetooth_audio')),
     ('MIDI and Bluetooth', ('route', 'bluetooth')),
-    ('CrowPi2 and GPIO', ('button_matrix', 'rgb', 'lcd', 'gpio')),
+    ('CrowPi2 and GPIO', ('button_matrix', 'joystick', 'rgb', 'lcd', 'pirate_audio', 'oled', 'gpio')),
     ('Numpad', ('calculator', 'keypad_device', 'exclusive_numpad')),
     ('Startup and installation', ('startup', 'drivers', 'tests')),
 )
 
 HELP = {
-    'audio': 'Auto works for most systems. Choose HDMI for the CrowPi2 speakers.',
+    'audio': 'pirate-dac enables Speaker HAT I2S and GPIO 25. Reboot after installation.',
     'bluetooth_audio': 'Receive phone audio via Sampi-Input? Requires a running PipeWire user session.',
     'virtual_input': 'Record audio from other apps instead of the microphone?',
     'route': 'Default follows launch mode. All listens to every keyboard. Auto uses the first.',
     'bluetooth': 'Native for BLE MIDI keyboards, bridge for legacy devices, peripheral to receive as a BLE device.',
+    'joystick': 'Navigate menus with the CrowPi2 joystick? Uses SPI0.',
     'button_matrix': 'Use the 16 sample buttons? Enables SPI0 and reserves GPIO 7-11.',
     'rgb': 'Show pad states, meters and waveforms? Installs the GPIO 12 service.',
-    'lcd': 'Use the 16x2 status display? Requires I2C bus 1.',
+    'pirate_audio': 'Enable LCD and buttons. Frees GPIO 9 by disabling SPI0 MISO (readback).',
+    'oled': 'Install SSD1306 128x64 support and enable I2C. Set address in sampi-config.',
+    'lcd': 'Use the 16x2 LCD menu? Requires I2C bus 1.',
     'gpio': 'External record and play buttons. Enter two BCM pins such as 17,27 or clear to disable.',
     'calculator': 'Use a number pad for sampling and navigation?',
     'keypad_device': 'Select a dedicated keypad or use terminal keys. Pair new Bluetooth devices later in sampi-config.',
@@ -217,10 +242,10 @@ def bluetooth_required(p):
 
 
 def packages(p):
-    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils'.split()
+    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils udisks2'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
-        if p['drivers'] == 'all' or p[key] or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
+        if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
             apt.append(package)
     if p['bluetooth_audio']:
         apt.append('libspa-0.2-bluetooth')
@@ -230,25 +255,89 @@ def packages(p):
         apt.append('bluez')
     if p['bluetooth'] in ('peripheral', 'all'):
         apt += ['python3-dbus', 'python3-gi']
-    if p['lcd']:
+    if p['oled'] or p['pirate_audio']:
+        apt += ['python3-pil', 'fonts-dejavu-core']
+    if p['pirate_audio']:
+        apt += ['python3-libgpiod']
+        if 'python3-spidev' not in apt:
+            apt.append('python3-spidev')
+    if p['lcd'] or p['oled']:
         apt.append('i2c-tools')
     if p['rgb']:
         apt += ['python3-dev', 'build-essential', 'swig']
     return apt
 
 
-def install(p, original, receiver=False):
+def pirate_overlay(path=Path('/boot/firmware/config.txt')):
+    """Release the display D/C line only on explicit Pirate Audio setup."""
+    import time
+    rule = 'dtoverlay=spi0-2cs,no_miso'
+    if any(line.partition('#')[0].strip() == rule for line in path.read_text().splitlines()):
+        return
+    if not (path.parent / 'overlays/spi0-2cs.dtbo').exists():
+        raise ValueError('Missing spi0-2cs overlay. Check Raspberry Pi firmware.')
+    backup = str(path) + '.sampi-' + time.strftime('%Y%m%d-%H%M%S')
+    run('sudo', 'cp', str(path), backup)
+    print('Boot backup:', backup)
+    text = '\n[all]\n# Sampi Pirate Audio Speaker - release GPIO9\n' + rule + '\n'
+    run('sudo', 'tee', '-a', str(path), input=text, text=True)
+    print('Reboot before use. SPI0 readback disabled for Pirate Audio.')
+
+
+def pirate_dac_overlay(path=Path('/boot/firmware/config.txt')):
+    import time
+    import re
+    lines = [line.partition('#')[0].strip() for line in path.read_text().splitlines()]
+    overlay = 'dtoverlay=hifiberry-dac'
+    amp = 'gpio=25=op,dh'
+    for line in lines:
+        if line.startswith(overlay + ','):
+            continue
+        if line != overlay and re.match(r'dtoverlay=(hifiberry|iqaudio|justboom|googlevoicehat|adau|audioinjector|max98357|i2s-dac)', line):
+            raise ValueError('Check conflicting I2S overlay before enabling Pirate DAC: ' + line)
+        if line.startswith('gpio=25=') and line != amp:
+            raise ValueError('GPIO 25 already configured: ' + line)
+    missing = [rule for rule in (overlay, amp) if rule not in lines and not (
+        rule == overlay and any(line.startswith(overlay + ',') for line in lines))]
+    if not missing:
+        return
+    if not (path.parent / 'overlays/hifiberry-dac.dtbo').exists():
+        raise ValueError('Missing hifiberry-dac overlay. Check Raspberry Pi firmware.')
+    backup = str(path) + '.sampi-dac-' + time.strftime('%Y%m%d-%H%M%S')
+    run('sudo', 'cp', str(path), backup)
+    print('Boot backup:', backup)
+    text = '\n[all]\n# Sampi Pirate Audio Speaker DAC\n' + '\n'.join(missing) + '\n'
+    run('sudo', 'tee', '-a', str(path), input=text, text=True)
+    print('Reboot to enable the Pirate Audio Speaker DAC and amplifier.')
+
+
+def install(p, original, receiver=False, configure_hat=False, configure_dac=False):
     validate(p)
     if receiver:
         run('python3', 'bluetooth_audio.py', 'preflight')
-    run('sudo', 'apt-get', 'update')
+    required = packages(p)
+    if os.getenv('SAMPI_UPDATE') == 'development' and not receiver:
+        print('Development update: skipping apt-get update.')
+        result = subprocess.run(
+            ['dpkg-query', '-W', '-f=${Package} ${db:Status-Status}\n', *required],
+            capture_output=True, text=True)
+        if result.returncode not in (0, 1):
+            raise ValueError(result.stderr.strip() or 'Cannot check installed packages')
+        installed = set(result.stdout.splitlines())
+        required = [name for name in required if name + ' installed' not in installed]
+    else:
+        run('sudo', 'apt-get', 'update')
     if receiver:
         run('sudo', 'apt-get', 'install', '--no-remove', '--no-install-recommends', '-y',
-            *packages(p), 'pipewire', 'pipewire-pulse', 'wireplumber')
-    else:
-        run('sudo', 'apt-get', 'install', '-y', *packages(p))
+            *required, 'pipewire', 'pipewire-pulse', 'wireplumber')
+    elif required:
+        run('sudo', 'apt-get', 'install', '-y', *required)
     run('sh', 'prepare-venv.sh')
     pip = ['sounddevice', 'mido']
+    if p['pirate_audio']:
+        pip.append('st7789==1.0.1')
+    if p['oled']:
+        pip.append('luma.oled')
     if p['drivers'] == 'all' or p['lcd']:
         pip += ['RPLCD', 'smbus2']
     run(PYTHON, '-m', 'pip', 'install', *pip)
@@ -256,6 +345,7 @@ def install(p, original, receiver=False):
         run(PYTHON, '-m', 'pip', 'install', '--no-deps', 'bluezero')
     with tempfile.TemporaryDirectory() as home:
         env = dict(os.environ, HOME=home)
+        env.pop("SAMPI_UPDATE", None)
         run(PYTHON, '-c', 'import sounddevice, mido, rtmidi, numpy, sampler, bank, terminal_ui, sampi_config', env=env)
         if p['tests'] == 'full':
             run(PYTHON, '-m', 'unittest', '-v', env=env)
@@ -265,7 +355,13 @@ def install(p, original, receiver=False):
             print('Missing gatttool. Native Bluetooth remains available.')
     if receiver:
         run(PYTHON, 'bluetooth_audio.py', 'setup')
-    if p['button_matrix'] and not Path('/dev/spidev0.1').exists():
+    if configure_dac:
+        pirate_dac_overlay()
+    if configure_hat:
+        pirate_overlay()
+    if (p['oled'] or p['lcd']) and not Path('/dev/i2c-1').exists():
+        run('sudo', 'raspi-config', 'nonint', 'do_i2c', '0')
+    if (p['button_matrix'] or p['joystick'] or p['pirate_audio']) and not Path('/dev/spidev0.1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_spi', '0')
         print('If /dev/spidev0.1 is missing, reboot before starting Sampi.')
     if p['rgb']:
@@ -284,6 +380,8 @@ def install(p, original, receiver=False):
 
 def main(argv):
     args = parse(argv)
+    if not argv and sys.stdin.isatty() and not os.getenv('SAMPI_UPDATE'):
+        args.wizard = True
     original = preferences.read_all()
     p = options(original, args)
     guided = args.wizard or (not argv and sys.stdin.isatty() and not os.getenv('SAMPI_UPDATE'))
@@ -298,7 +396,10 @@ def main(argv):
     if not args.plan:
         # An update should never switch the user's audio session or restart WirePlumber.
         receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
-        install(p, original, receiver=receiver)
+        configure_hat = p['pirate_audio'] and (args.preset == "pirate-audio" or args.pirate_audio or not original['pirate_audio'])
+        configure_dac = p['audio'] == 'pirate-dac' and (
+            args.preset == 'pirate-audio' or args.audio == 'pirate-dac' or original['audio'] != 'pirate-dac')
+        install(p, original, receiver=receiver, configure_hat=configure_hat, configure_dac=configure_dac)
 
 
 if __name__ == '__main__':

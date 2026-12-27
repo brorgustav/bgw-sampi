@@ -30,3 +30,7 @@ banks/
 *.zip
 /*-pi.tar.gz
 *.log
+
+!/starter/*.wav
+
+!/starter/*/*.wav

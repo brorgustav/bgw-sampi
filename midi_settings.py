@@ -1,10 +1,21 @@
 import json
+import performance_cc
 import audio_settings as settings
 
 from live_controls import CONTROLS
 
-BASE = dict(play=48, loop=64, pedal=64, sync=80, root=60)
-CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 21, 'seq_play': 81, 'seq_record': 82}
+CC_PRESS_MIN = 2
+ARROW_PRESS_MIN = 120
+ARROW_RELEASE_MAX = 110
+ARROWS = {"left": (-1, 0), "right": (1, 0), "down": (0, 1), "up": (0, -1)}
+
+STRIP_ARROWS = {'strip_' + k: delta for k, delta in ARROWS.items()}
+OLD_SWITCHES = ('key_mode', 'solo', 'mute', 'velocity')
+
+BASE = dict(play=48, loop=64, pedal=64, sync=69, root=60)
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 20, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 22,
+               'strip_left': 90, 'strip_right': 91, 'strip_down': 92, 'strip_up': 93,
+               'left': 98, 'right': 99, 'down': 101, 'up': 100, **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
 
@@ -28,13 +39,38 @@ def load():
 
 def upgrade(mapping):
     if isinstance(mapping, dict) and BASE.keys() <= mapping.keys() <= DEFAULTS.keys():
+        # Migrate only the complete old default block when its new range is free.
+        if (not STRIP_ARROWS.keys() & mapping.keys()
+                and all(mapping.get(k) == 90+i for i,k in enumerate(OLD_SWITCHES))
+                and not {mapping.get(k) for k in CC_KEYS if k not in OLD_SWITCHES}
+                .intersection(CC_DEFAULTS[k] for k in OLD_SWITCHES)):
+            mapping.update({k: CC_DEFAULTS[k] for k in OLD_SWITCHES})
         # Keep custom pedals and reserve the other controls' defaults.
         used = [mapping[k] for k in CC_KEYS if k in mapping]
-        spare = (n for n in range(102, 120) if n not in used)
+        spare = (n for n in (*range(102, 120), *range(20, 102), *range(20)) if n not in used and n not in CC_DEFAULTS.values())
         for key, cc in CC_DEFAULTS.items():
             if key not in mapping:
                 mapping[key] = next(spare) if cc in used else cc
     return validate(mapping)
+
+
+def assign(mapping, key, number, confirm):
+    # Stage both sides together. Notes and CCs have independent namespaces.
+    other = next((k for k in CC_KEYS if k != key and mapping[k] == number), None) if key in CC_KEYS else None
+    proposal = dict(mapping, **{key: number})
+    if other:
+        title = f'Replace {LABELS[other]} {number}?'
+        detail = f'{LABELS[key]} {number}, {LABELS[other]} {mapping[key]}'
+        if not confirm(title, detail):
+            return None
+        proposal[other] = mapping[key]
+    return proposal
+
+
+def menu_assign(win, choose, mapping, key, number):
+    def confirm(title, detail):
+        return choose(win, title, ['Replace and swap', 'Cancel'], message=detail) == 0
+    return assign(mapping, key, number, confirm)
 
 
 def configure(mido):
@@ -48,13 +84,18 @@ def configure(mido):
     for key,label in LABELS.items():
         value = input(f'{label} [{mapping[key]}]: ').strip()
         if value:
-            mapping[key] = int(value)
+            def confirm(title, detail):
+                return input(f'{title} {detail} [y/N] ').strip().lower() in ('y', 'yes')
+            mapping = assign(mapping, key, int(value), confirm) or mapping
     settings.save('midi.json',json.dumps(validate(mapping)))
     print('Saved MIDI settings.')
 
 
 LABELS = {
-    'seq_play': 'Sequence play CC', 'seq_record': 'Sequence overdub CC',
+    **{k:s[1] + ' CC' for k,s in performance_cc.FIELDS.items()},
+    **{key: f'Menu {key} CC' for key in ARROWS},
+    **{'strip_'+key: f'Strip {key} CC' for key in ARROWS},
+    'strip_knob': 'Strip knob CC', 'panel_menu': 'Screen menu CC', 'seq_play': 'Sequence play CC', 'seq_record': 'Sequence overdub CC',
     'play': 'First play note', 'loop': 'First loop note',
     'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Key Mode root', 'key_mode': 'Key Mode CC',
     **{k: spec.label + ' CC' for k, spec in CONTROLS.items()},
