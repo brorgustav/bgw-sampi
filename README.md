@@ -525,6 +525,20 @@ The installer includes the client tools in `pulseaudio-utils`. If `pactl info` f
 
 ### Check intermittent triggers with reverb
 
+For pitched loops on a Zero 2 W, close other audio workloads for a baseline and run
+
+```bash
+sampi-benchmark --loop-test --voices 4 --block 512
+```
+
+This compares idle, normal loops, pitch down five semitones, a 5 ms loop
+crossfade, then the same loops with 50% reverb. Each row times 1,200 stereo
+blocks after 50 warm-up blocks. **Late** counts timed renders over budget.
+**Bad** counts unexpected silence on either channel or an incorrect loop
+position, including during warm-up. The test runs offline, uses synthetic
+samples and leaves audio settings alone. Try `--block 1024` to compare.
+Use the live report below to check the actual audio streams.
+
 Run `sampi-benchmark --reverb-test` for five offline comparisons at 48 kHz.
 Each case sends 600 mapped MIDI and simulated button triggers across four pads.
 The cases cover 0%, 1% and 50% wet at 512 frames and 50% at 1024 and 2048.
@@ -1924,7 +1938,7 @@ your settings or opens a recording session.
 
 In **sampi-config → Performance → Profile and limits**, Custom keeps your buffer settings and
 allows separate voice and display limits. Auto selects Economy on Pi Zero
-models and Balanced elsewhere. Economy uses 512 frames and four voices,
+models, Performance on Pi 5 and Balanced elsewhere. Economy uses 512 frames and four voices,
 Balanced 256 and eight, Performance 128 and sixteen. These are starting
 points. Test your own hardware before performing. To try a single session,
 run `sampi --performance economy`. Explicit `--block` and `--voices` win.

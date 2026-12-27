@@ -101,13 +101,11 @@ def sustained(rate, block, voices, seconds):
     peak = late = total = 0
     start = time.monotonic()
     report = start
-    thermal = Path('/sys/class/thermal/thermal_zone0/temp')
     while time.monotonic()-start < seconds:
         now = time.monotonic()
         if now >= report:
             print(f'{now-start:.0f}s {vitals()}', flush=True)
-            if thermal.exists() and int(thermal.read_text()) >= 84000:
-                raise SystemExit('Stopped at 84 C. Cool the board before retesting.')
+            check_temperature()
             report = now + 5
         if not bank.recording:
             bank.record(0)
@@ -120,6 +118,68 @@ def sustained(rate, block, voices, seconds):
         total += 1
         time.sleep(max(0, budget-elapsed))
     print(f'{total} blocks, {late} over {budget*1000:.2f} ms, worst {peak*1000:.2f} ms')
+
+
+def check_temperature():
+    try:
+        temp = int(Path('/sys/class/thermal/thermal_zone0/temp').read_text())
+    except (OSError, ValueError):
+        return
+    if temp >= 84000:
+        raise SystemExit('Stopped at 84 C. Cool the board before retesting.')
+
+
+def loop_probe(rate, block, voices, pitch, crossfade, wet, iterations):
+    """Time render only. Check every synthetic loop and both channels outside the timer."""
+    from bank import Bank
+    from effects import FX
+    from samples import Pad, put
+    size = 30000
+    bank = Bank(size, block, rate)
+    source = np.arange(size,dtype=np.int16)//16
+    pad = Pad(pitch=pitch, crossfade=crossfade)
+    for i in range(voices):
+        put(bank, i, source, pad, 100)
+        bank.toggle_loop(i)
+    bank.set_effects(FX(reverb=wet))
+    out = np.empty((block,2),np.int16)
+    times = np.empty(iterations)
+    bad = 0
+    warmup = 50
+    for j in range(warmup + iterations):
+        if j % 128 == 0:
+            check_temperature()
+        start = time.perf_counter_ns()
+        bank.render(out,2)
+        elapsed = time.perf_counter_ns() - start
+        if j >= warmup:
+            times[j-warmup] = elapsed/1e6
+        if voices:
+            expected = (j+1)*block*pad.speed % size
+            # The signal is always present. A late render is a separate timing metric.
+            if (not out[:,0].any() or not out[:,1].any() or
+                    any(not bank.looping[i] or abs(bank.positions[i]-expected) > .001
+                        for i in range(voices))):
+                bad += 1
+        elif out.any():
+            bad += 1
+    return bad, times
+
+
+def loop_comparison(rate, block, voices):
+    from doctor import throttle
+    budget = block*1000/rate
+    print(f'Offline stereo loops | {rate} Hz | {block} frames | budget {budget:.3f} ms')
+    print('Case                Median    P95    P99    Max ms   Late   Bad')
+    for case, count, pitch, fade, wet in (
+            ('Idle',0,0,0,0), ('Normal',voices,0,0,0), ('-5 st',voices,-5,0,0),
+            ('-5 st + 5 ms',voices,-5,5,0), ('+ 50% reverb',voices,-5,5,50)):
+        bad, times = loop_probe(rate,block,count,pitch,fade,wet,1200)
+        med, p95, p99 = np.percentile(times,[50,95,99])
+        label = f'{count:2}  {case}'
+        print(f'{label:19} {med:6.3f} {p95:6.3f} {p99:6.3f} {times.max():8.3f}'
+              f' {int((times>budget).sum()):6} {bad:5}', flush=True)
+    print(vitals(),throttle())
 
 
 def reverb_probe(rate, block, amount, iterations):
@@ -160,20 +220,22 @@ def reverb_probe(rate, block, amount, iterations):
 def main():
     import hardware
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--reverb-test', action='store_true', help='Offline A–E trigger and render comparison')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--reverb-test', action='store_true', help='Offline A–E trigger and render comparison')
+    mode.add_argument('--loop-test', action='store_true', help='Compare normal and pitched loops, crossfade and reverb')
     parser.add_argument('--voices', type=int, choices=range(1,17), default=8)
     parser.add_argument('--rate', type=int, choices=(44100,48000,96000), default=48000)
-    parser.add_argument('--seconds', type=int, help='Paced offline test duration')
-    parser.add_argument('--block', type=int, choices=(64,128,256,512,1024), default=512)
+    mode.add_argument('--seconds', type=int, help='Paced offline test duration')
+    parser.add_argument('--block', type=int, choices=(64,128,256,512,1024,2048), default=512)
     args = parser.parse_args()
     print(hardware.model(), vitals())
+    if args.loop_test:
+        return loop_comparison(args.rate, args.block, args.voices)
     if args.reverb_test:
         from doctor import throttle
         print('Offline | frames wet% missed mean p95 p99 max budget(ms) late')
         for block, wet in ((512,0),(512,1),(512,50),(1024,50),(2048,50)):
-            thermal = Path('/sys/class/thermal/thermal_zone0/temp')
-            if thermal.exists() and int(thermal.read_text()) >= 84000:
-                raise SystemExit('Stopped at 84 C. Cool the board before retesting.')
+            check_temperature()
             missed, times = reverb_probe(args.rate, block, wet, 600)
             budget = block*1000/args.rate
             p95, p99 = np.percentile(times, [95,99])

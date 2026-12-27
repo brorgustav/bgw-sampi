@@ -23,6 +23,22 @@ class Performance(unittest.TestCase):
         b.midi(SimpleNamespace(type='note_on', note=50, velocity=100))
         self.assertEqual({key[2] for key in b.voices}, {48,50})
 
+    def test_offline_loop_check_covers_seams_and_both_channels(self):
+        for block, count, pitch, fade, wet in ((64,0,0,0,0), (512,4,0,0,0),
+                (256,3,-5,0,0), (512,4,-5,5,0), (2048,4,-5,5,50)):
+            with self.subTest(block=block, pitch=pitch, wet=wet):
+                bad,times = performance.loop_probe(48000,block,count,pitch,fade,wet,120)
+                self.assertEqual(len(times),120)
+                self.assertEqual(bad,0)
+        with patch.object(Bank, 'render', lambda self,out,channels: out.fill(0)):
+            bad,_ = performance.loop_probe(48000,128,2,0,0,0,2)
+            self.assertGreater(bad,0)
+
+    @patch('performance.Path.read_text', return_value='87000')
+    def test_hot_board_stops_before_loop_probe(self, read):
+        with self.assertRaisesRegex(SystemExit,'84 C'):
+            performance.loop_probe(48000,512,4,-5,5,50,10)
+
     def test_stress(self):
         self.assertGreater(performance.benchmark(48000, 256, 8, 24)[1], 0)
 
