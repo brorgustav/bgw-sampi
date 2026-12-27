@@ -93,6 +93,26 @@ class Portable(unittest.TestCase):
             self.assertEqual(json.loads((settings/STARS).read_text()), ['Pad.wav'])
             self.assertTrue(Path((settings/'last-bank').read_text()).exists())
 
+    def test_version_one_default_library_and_last_bank_move_to_new_home(self):
+        old = '/old/home/Sampi/Set.zip'
+        with zipfile.ZipFile(self.archive, 'w') as archive:
+            archive.writestr('sampi-backup.json', '{"version": 1}')
+            archive.writestr('settings/defaults.json', '{}')
+            archive.writestr('settings/' + STARS, '["/old/home/Sampi/Samples/Pads/Bell.wav"]')
+            archive.writestr('settings/last-bank', old)
+            archive.writestr('settings/last-session', json.dumps(dict(bank=old, slot=4)))
+            archive.writestr('Sampi/Samples/Pads/Bell.wav', b'data')
+            archive.write(self.b.project, 'Sampi/Set.zip')
+        with patch.object(Path, 'home', return_value=self.new):
+            sampi_backup.restore(self.archive)
+            root = self.new/'.config'/'sampi'
+            self.assertEqual(json.loads((root/STARS).read_text()), ['Pads/Bell.wav'])
+            path = str(self.new/'Sampi'/'Set.zip')
+            self.assertEqual((root/'last-bank').read_text(), path)
+            self.assertEqual(json.loads((root/'last-session').read_text()), dict(bank=path, slot=4))
+            (self.new/'Sampi'/'unrelated.zip').write_bytes(b'other')
+            self.assertIn('Banks 1 | Templates 0', sampi_backup.Inventory().summary())
+
     def test_missing_manifest_target_never_writes_outside_staging(self):
         with zipfile.ZipFile(self.archive, 'w') as z:
             z.writestr('sampi-backup.json', '{"version":2,"paths":{"project":"project/../../escape"}}')

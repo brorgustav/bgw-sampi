@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -21,6 +22,8 @@ def local(value):
 def read_settings(folder):
     prefs = folder/'defaults.json'
     values = json.loads(prefs.read_text()) if prefs.is_file() else {}
+    if not isinstance(values, dict):
+        raise ValueError('Invalid Sampi settings')
     last = folder/'last-bank'
     session = folder/'last-session'
     current = last.read_text().strip() if last.is_file() else ''
@@ -92,7 +95,9 @@ class Inventory:
         self.warnings = []
         for field in ('sample_dir', 'project'):
             value = saved.get(field)
-            if value and not local(value).exists():
+            if value and local(value).is_symlink():
+                self.warnings.append(f'Symlink {field} excluded')
+            elif value and not local(value).exists():
                 self.warnings.append(f'Missing {field} excluded')
         for key, value in (('project', saved.get('project')), ('last-bank', last),
                            ('last-session', session.get('bank')), ('sample_dir', saved.get('sample_dir'))):
@@ -103,8 +108,10 @@ class Inventory:
                 self.paths[key] = str(self.files[p])
             elif key == 'sample_dir' and p == self.folders.get('sample_dir'):
                 self.paths[key] = 'sample_dir'
-            elif p.is_relative_to(self.folders['Sampi']):
+            elif key == 'sample_dir' and p.is_relative_to(self.folders['Sampi']):
                 self.paths[key] = str(Path('Sampi')/p.relative_to(self.folders['Sampi']))
+            elif key == 'last-bank':
+                self.warnings.append('Last used bank excluded')
         library = local(saved.get('sample_dir') or '~/Sampi/Samples')
         self.star_file = settings/STARS
         self.stars = None
@@ -118,8 +125,9 @@ class Inventory:
 
     def summary(self):
         names = self.files.values()
-        banks = [p for p in names if p.suffix.lower() == '.zip' and p.parts[0] in ('Sampi', 'project')
-                 and not any(part.startswith('.') for part in p.parts)]
+        banks = [p for file, p in self.files.items()
+                 if p.suffix.lower() == '.zip' and p.parts[0] in ('Sampi', 'project')
+                 and not any(part.startswith('.') for part in p.parts) and bank_file(file)]
         templates = sum(p.parent.name == 'Templates' for p in banks)
         waves = sum(p.suffix.lower() == '.wav' for p in names)
         counts = (f'Banks {len(banks)-templates} | Templates {templates} | WAVs {waves} | '
@@ -142,6 +150,8 @@ class Inventory:
                         archive.writestr(str(relative), json.dumps(sorted(self.stars)))
                     else:
                         archive.write(file, str(relative))
+            with draft.open('rb') as f:
+                os.fsync(f.fileno())
             publish_new(draft, path)
 
 
@@ -149,10 +159,28 @@ def backup(path, *, include_banks=False):
     Inventory(include_banks).write(path)
 
 
-def rebase(stage, home, stamp, paths):
+def legacy_location(stage, value):
+    # Version 1 saved /old/home/Sampi/... literally. Only remap a suffix
+    # present in the extracted archive, never search the host by basename.
+    if value:
+        parts = Path(value).parts
+        if 'Sampi' in parts and '..' not in parts:
+            candidate = Path(*parts[parts.index('Sampi'):])
+            if (stage/candidate).exists():
+                return candidate
+    return None
+
+
+def rebase(stage, home, stamp, paths, *, legacy=False):
     settings = stage/'settings'
     values, last, session = read_settings(settings)
     library = local(values.get('sample_dir') or '~/Sampi/Samples')
+    if legacy:
+        for key, value in (('project', values.get('project')), ('sample_dir', values.get('sample_dir')),
+                           ('last-bank', last), ('last-session', session.get('bank'))):
+            name = legacy_location(stage, value)
+            if name is not None:
+                paths[key] = str(name)
     stars = settings/STARS
     if stars.is_file():
         try:
@@ -160,6 +188,13 @@ def rebase(stage, home, stamp, paths):
         except ValueError:
             pass
         else:
+            if legacy and not (stage/'sample_dir').exists():
+                root = Path(paths.get('sample_dir', 'Sampi/Samples'))
+                for favorite in tuple(favorites):
+                    name = legacy_location(stage, favorite)
+                    if name and name.is_relative_to(root):
+                        favorites.remove(favorite)
+                        favorites.add(str(name.relative_to(root)))
             stars.write_text(json.dumps(sorted(favorites)))
     external = Path('Sampi') / ('restored-'+stamp)
     for key in ('sample_dir', 'project'):
@@ -180,6 +215,8 @@ def rebase(stage, home, stamp, paths):
                 paths.setdefault('last-session', dest)
 
     for key, relative in paths.items():
+        if not isinstance(relative, str):
+            raise ValueError('Invalid backup location')
         name = Path(relative)
         if (key not in ('sample_dir', 'project', 'last-bank', 'last-session')
                 or name.is_absolute() or '..' in name.parts or not name.parts
@@ -214,7 +251,7 @@ def restore(path):
                 raise ValueError('Invalid backup path')
         archive.extractall(tmp)
         stage = Path(tmp)
-        rebase(stage, home, stamp, header.get('paths', {}))
+        rebase(stage, home, stamp, header.get('paths', {}), legacy=header['version'] == 1)
         moved = []
         try:
             for label, target in [('Sampi', home/'Sampi'), ('settings', home/'.config'/'sampi')]:
