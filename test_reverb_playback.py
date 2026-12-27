@@ -57,6 +57,42 @@ class ReverbPlayback(unittest.TestCase):
         b.trigger(1)
         self.assertEqual((b.trigger_count, b.rejected, b.active_voices), (129, 1, 1))
 
+    def test_trigger_diagnostics_distinguish_silent_events(self):
+        from samples import Pad
+        b = Bank(256, 64, 48000)
+        b.audio[0, :128] = 1000
+        b.lengths[0] = b.positions[0] = 128
+        b.trigger(1)  # Empty sample.
+        b.mute.add(0)
+        b.trigger(0)
+        self.assertEqual((b.trigger_count, b.rejected, b.inaudible_triggers), (2, 1, 1))
+        b.mute.clear()
+        b.levels[0] = 0
+        b.trigger(0)
+        self.assertEqual(b.zero_level_triggers, 1)
+        b.levels[0] = 100
+        b.pads[0] = Pad(mode='loop')
+        b.stop()
+        b.trigger(0)
+        b.trigger(0)
+        self.assertEqual(b.loop_stop_events, 1)
+        self.assertFalse(b.looping[0])
+        b.key_mode(True)
+        b.max_voices = 1
+        b.trigger(0, key=('USB', 0, 48))
+        b.trigger(1, key=('USB', 0, 49))
+        self.assertEqual(b.key_voice_steals, 1)
+        b.slice_count = 4
+        b.trigger(9, key=('USB', 0, 57))
+        self.assertEqual(b.rejected, 2)
+        monitor = WarningMonitor(48000, 64)
+        monitor.bank = b
+        report = '\n'.join(monitor.lines())
+        self.assertIn('Muted/solo-suppressed 1', report)
+        self.assertIn('loop stops 1', report)
+        self.assertIn('Pad level zero 1', report)
+        self.assertIn('Key Mode voice steals 1', report)
+
     def test_timing_and_failure(self):
         monitor = WarningMonitor(48000, 512)
         stats = monitor.stats[1]

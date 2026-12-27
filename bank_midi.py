@@ -227,7 +227,7 @@ class MidiRouting:
                 self.trigger(msg.note - mapping['root'], msg.velocity, key)
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
-                self._count_trigger(i)
+                self._count_trigger(i, stopping=self.looping[i])
                 if self.pads[i].velocity:
                     self.toggle_loop(i, msg.velocity)
                 else:

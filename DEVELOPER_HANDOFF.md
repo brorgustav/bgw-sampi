@@ -55,7 +55,10 @@ later, so inspect `git status -sb` and `git log` for the current state.
 - `warning_monitor.py` displays and exports PortAudio warnings, callback timing,
   callback start gaps, CPU time and contextual checks. Its terminal view can
   scroll. `--audio-latency high` requests additional PortAudio buffering for
-  one launch. The low-latency default remains unchanged.
+  one launch. The low-latency default remains unchanged. Direct pad event
+  diagnostics distinguish rejected events, mute/solo suppression, zero-level
+  pads, loop-stop presses and Key Mode voice stealing. These are session counters and do not
+  include sequencer-generated events or prove that audio reached the speaker.
 - `audio_settings.detect_rate` can probe active physical devices at startup.
   A manual `--rate` overrides automatic selection. `storage.py` rescales
   compatible bank audio and trim/loop points in memory when the engine rate
@@ -77,8 +80,9 @@ The user reports repeated clicks and unreliable playback, particularly while
 looping and pitching down. One Pi report used a Realtek USB audio device for
 both input and output at 48 kHz and 1024 frames. Over about 106 seconds it
 reported 766 input overflows, 152 output underflows, worst callback durations of
-57 ms input and 67 ms output, and 15 accepted triggers. Temperature was 65 C.
-These counters establish lost input and output gaps. They do not establish
+57 ms input and 67 ms output, and 15 events reported as accepted by the then-current counter. That older
+label included events such as loop stops and did not prove audible playback.
+Temperature was 65 C. These counters establish lost input and output gaps. They do not establish
 whether the cause is USB, scheduling, contention or another component.
 
 Previous troubleshooting also observed thermal throttling at higher temperatures,

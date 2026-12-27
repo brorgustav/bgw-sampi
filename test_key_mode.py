@@ -64,8 +64,8 @@ class KeyMode(unittest.TestCase):
         self.ui.press('0')
         self.ui.press('1')  # second octave
         self.ui.press(curses.KEY_LEFT)
-        self.cc('USB', 83, 0)
-        self.cc('USB', 72, 64)
+        self.cc('USB', midi_settings.DEFAULTS['slot'], 0)
+        self.cc('USB', midi_settings.DEFAULTS['trim_start'], 64)
         self.assertEqual(self.b.bounds(2), (8, 16))
         self.assertEqual(self.ui.selected, 2)
         self.b.play_selected(('gpio', 'play'))
@@ -104,29 +104,29 @@ class KeyMode(unittest.TestCase):
         self.assertFalse(self.b.looping[2])
 
     def test_any_port_can_toggle_but_not_retarget(self):
-        self.cc('USB', 83, 16)
-        self.cc('BLE', 60, 127)
-        self.cc('BLE', 60, 0)
+        self.cc('USB', midi_settings.DEFAULTS['slot'], 16)
+        self.cc('BLE', midi_settings.DEFAULTS['key_mode'], 127)
+        self.cc('BLE', midi_settings.DEFAULTS['key_mode'], 0)
         self.note('USB', 49)
         self.assertEqual(self.b.voices['USB', 0, 49][0], 2)
-        self.cc('USB', 83, 8)
+        self.cc('USB', midi_settings.DEFAULTS['slot'], 8)
         self.note('BLE', 72)
         self.assertEqual(self.b.voices['BLE', 0, 72][:3], (2, 0., 2.))
-        self.cc('USB', 60, 127)
+        self.cc('USB', midi_settings.DEFAULTS['key_mode'], 127)
         self.assertFalse(self.b.voices)
         self.assertIsNone(self.b.chromatic)
 
     def test_last_pad_overrides_cc_selection_for_mixer_and_trim(self):
-        self.cc('USB', 83, 16)
+        self.cc('USB', midi_settings.DEFAULTS['slot'], 16)
         self.note('BLE', 49)
-        self.cc('USB', 72, 64)
-        self.cc('BLE', 73, 100)
-        self.cc('USB', 62, 127)
+        self.cc('USB', midi_settings.DEFAULTS['trim_start'], 64)
+        self.cc('BLE', midi_settings.DEFAULTS['trim_end'], 100)
+        self.cc('USB', midi_settings.DEFAULTS['mute'], 127)
         self.assertEqual(self.b.bounds(1), (8, 13))
         self.assertEqual(self.b.bounds(2), (0, 16))
         self.assertEqual(self.b.mute, {1})
         self.ui.select(0)
-        self.cc('BLE', 72, 32)
+        self.cc('BLE', midi_settings.DEFAULTS['trim_start'], 32)
         self.assertEqual(self.b.bounds(0), (4, 16))
 
     def test_repeated_pitched_starts_are_frame_exact(self):
@@ -134,7 +134,7 @@ class KeyMode(unittest.TestCase):
         b = self.b
         b.audio[1, :16] = np.arange(100, 116)
         self.ui.select(1)
-        self.cc('USB', 72, 42)
+        self.cc('USB', midi_settings.DEFAULTS['trim_start'], 42)
         self.ui.press('c')
         for offset in range(1, 34):
             self.note('BLE', 60)
@@ -145,18 +145,18 @@ class KeyMode(unittest.TestCase):
             self.assertEqual(out.tolist(), [105, 106, 107, 108])
 
     def test_empty_selection_does_not_capture_input(self):
-        self.cc('BLE', 83, 127)
+        self.cc('BLE', midi_settings.DEFAULTS['slot'], 127)
         self.ui.press('c')
         self.assertIsNone(self.b.chromatic)
         self.assertIn('finished sample', self.ui.notice)
 
     def test_migration_respects_previously_assigned_cc(self):
-        old = dict(midi_settings.DEFAULTS, pedal=21)
+        old = dict(midi_settings.DEFAULTS, pedal=midi_settings.DEFAULTS['key_mode'])
         del old['key_mode']
         with patch('audio_settings.read', return_value=json.dumps(old)):
             mapping = midi_settings.load()
-        self.assertEqual(mapping['pedal'], 21)
-        self.assertNotEqual(mapping['key_mode'], 21)
+        self.assertEqual(mapping['pedal'], midi_settings.DEFAULTS['key_mode'])
+        self.assertNotEqual(mapping['key_mode'], midi_settings.DEFAULTS['key_mode'])
 
     def test_controller_retriggers_at_48khz(self):
         import numpy as np
@@ -166,7 +166,7 @@ class KeyMode(unittest.TestCase):
                 b = self.b = Bank(4096, block, 48000, preroll_ms=0)
                 b.audio[0, :4096] = signal
                 b.lengths[0] = b.positions[0] = 4096
-                self.cc('USB', 72, 29)
+                self.cc('USB', midi_settings.DEFAULTS['trim_start'], 29)
                 start = b.bounds(0)[0]
                 if mode == 'sync':
                     b.set_sync(True)

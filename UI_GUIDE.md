@@ -60,3 +60,10 @@ display, System → Audio status cycles through rate, buffer, input, monitoring,
 loss counts, device names and reported latency. Menu position indicators show
 where you are in longer lists. Actual latency and hardware behavior depend on the Pi,
 audio devices and their drivers.
+
+The warning report also lists direct pad events that were rejected, suppressed
+by mute or solo, sent to a zero-level pad, or used to stop a loop. Key Mode
+voice steals are counted separately. These event totals are session-wide and
+exclude sequencer-generated events. Z resets the warning measurements; it does
+not reset the session event totals. None of these counters confirms that sound
+reached the physical speakers.

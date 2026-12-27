@@ -197,7 +197,9 @@ class WarningMonitor:
         if bank is not None:
             total, rejected = bank.trigger_count, bank.rejected
             lines.extend([
-                f'Session triggers {total} accepted {total-rejected} rejected {rejected} voices {bank.active_voices}',
+                f'Direct pad events {total} | rejected {rejected} | active voices {bank.active_voices}',
+                f'Muted/solo-suppressed {bank.inaudible_triggers} | loop stops {bank.loop_stop_events}',
+                f'Pad level zero {bank.zero_level_triggers} | Key Mode voice steals {bank.key_voice_steals}',
                 f'Session max ms lock wait {bank.max_wait*1000:.3f} FX {bank.max_fx*1000:.3f}',
             ])
         if self.vitals:

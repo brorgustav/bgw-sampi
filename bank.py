@@ -38,6 +38,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.processing = None
         self.pending_take = [None]*16
         self.trigger_count = self.rejected = self.active_voices = 0
+        self.inaudible_triggers = self.zero_level_triggers = 0
+        self.loop_stop_events = self.key_voice_steals = 0
         self.max_wait = self.max_fx = 0.
         self.input_offline = False
         self.gate_ms = 1000
@@ -225,11 +227,17 @@ class Bank(MidiRouting, Capture, Renderer):
                 self.version += 1
             return ''
 
-    def _count_trigger(self, slot):
-        # Called under the bank lock, after MIDI mapping and before allocation.
+    def _count_trigger(self, slot, *, stopping=False, invalid=False):
+        # Event counters run under the bank lock, outside the audio callback.
         self.trigger_count += 1
-        if slot == self.target or not self.lengths[slot]:
+        if invalid or slot == self.target or not self.lengths[slot]:
             self.rejected += 1
+        elif stopping:
+            self.loop_stop_events += 1
+        elif not self.audible(slot):
+            self.inaudible_triggers += 1
+        elif self.levels[slot] == 0:
+            self.zero_level_triggers += 1
 
     def vary(self, i, velocity):
         pad = self.pads[i]
@@ -245,18 +253,18 @@ class Bank(MidiRouting, Capture, Renderer):
         """Start a voice in semitones relative to the locked sample, under lock."""
         self.last_source = str(key[0])
         i = self.chromatic
-        self._count_trigger(i)
         if self.slice_count and self.lengths[i] and self.target != i:
-            if not 0 <= offset < self.slice_count:
-                return
             start, end = self.bounds(i)
-            a = start + (end-start)*offset//self.slice_count
-            b = start + (end-start)*(offset+1)//self.slice_count
-            if a < b:
+            valid = 0 <= offset < self.slice_count
+            a = start + (end-start)*offset//self.slice_count if valid else 0
+            b = start + (end-start)*(offset+1)//self.slice_count if valid else 0
+            self._count_trigger(i, invalid=not valid or a >= b)
+            if valid and a < b:
                 self.play(i, velocity, key)
                 self.auditions[i] = (a, b)
                 self.positions[i] = a
             return
+        self._count_trigger(i)
         if self.lengths[i] and self.target != i:
             # Insertion order breaks age ties inside one callback. A
             # retrigger becomes the newest note without stealing another.
@@ -266,6 +274,7 @@ class Bank(MidiRouting, Capture, Renderer):
                     slot, _, _, env = self.voices[k]
                     return self.audible(slot), env.release_at is None, -env.age
                 self.voices.pop(min(self.voices, key=priority))
+                self.key_voice_steals += 1
             pad = self.pads[i]
             self.seq.capture(self, i, velocity, offset)
             variation, velocity = self.vary(i, velocity)
@@ -296,7 +305,8 @@ class Bank(MidiRouting, Capture, Renderer):
                 return self._pitch(i, velocity, key or ('internal', i))
             if self.lengths[i] or not self.follow_trim:
                 self.select_slot(i)
-            self._count_trigger(i)
+            stopping = self.pads[i].mode == 'loop' and self.looping[i] and not replay_loop
+            self._count_trigger(i, stopping=stopping)
             if key:
                 self.last_source = str(key[0])
             self.seq.capture(self, i, velocity)
