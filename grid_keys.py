@@ -407,7 +407,8 @@ def strip_parts(c, key=None):
         if key == 'menu':
             value = 'Up to open'
         elif key == 'input_source':
-            value = b.inputs.mode if getattr(b, 'inputs', None) else 'Default'
+            import input_modes
+            value = input_modes.label(b.inputs.mode, compact=True) if getattr(b, 'inputs', None) else 'Default'
         elif key == 'master':
             value = f'{c.gain.level}%'
         elif key == 'monitor':

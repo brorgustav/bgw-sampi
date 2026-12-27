@@ -1,0 +1,20 @@
+"""Names and routing decisions shared by saved settings and live inputs."""
+MIX_BT = 'Mix + BT'
+MIXED = ('Mix', MIX_BT)
+MODES = ('Mic', 'Apps', 'Bluetooth', *MIXED)
+
+
+def route(virtual, bluetooth, mixed):
+    if mixed and virtual:
+        return MIX_BT if bluetooth else 'Mix'
+    if bluetooth:
+        return 'Bluetooth'
+    return 'Apps' if virtual else 'Mic'
+
+
+def label(mode, compact=False):
+    if mode == 'Mix':
+        return 'Mic+Apps' if compact else 'Mic + Apps'
+    if mode == MIX_BT:
+        return 'Mic+Apps+BT' if compact else 'Mic + Apps + BT'
+    return mode

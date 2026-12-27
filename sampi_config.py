@@ -42,7 +42,7 @@ TOOLS = {
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
-    'input_mode': 'Bluetooth uses Sampi-Input and can mix app audio. Disabled is playback only.',
+    'input_mode': 'Mixed combines mic and apps. Use Include Bluetooth to add a paired source.',
     'monitor_default': 'Use headphones to avoid feedback. Live also monitors when idle.',
     'monitor_level': 'Startup listening level only. Does not change recording gain.',
     'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
@@ -151,6 +151,8 @@ def help_page(win, title, text):
 
 
 def inactive(key, values):
+    if key == 'bluetooth_audio' and not values['bluetooth_enabled']:
+        return 'Enable Bluetooth power to receive phone audio.'
     if key == 'silence_ms' and not values['trim_db']:
         return 'Set a negative Trim dBFS threshold first.'
     if key in ('preroll_ms','trim_db','silence_ms') and values['raw']:
@@ -263,7 +265,7 @@ def install_starter_sounds(win, values, choose):
 def audio_overview(values, runtime=None):
     """Format the current audio route without opening or probing a stream."""
     if runtime is None:
-        return [f"Input mode: {schema.input_mode(values)}",
+        return [f"Input mode: {schema.input_label(values)}",
                 f"Input: {values.get('input') or 'Auto'}",
                 f"Output: {values.get('output') or 'Auto'}",
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
@@ -298,7 +300,7 @@ def system_overview(values, runtime=None):
     project = (getattr(runtime.bank, 'project', None) if runtime else None) or values.get('project') or 'Last used / default'
     project = str(project)
     rows = [f"Bank: {Path(project).name if project != 'Last used / default' else project}",
-            f"Input: {schema.input_mode(values)} / {values.get('input') or 'Auto'}",
+            f"Input: {schema.input_label(values)} / {values.get('input') or 'Auto'}",
             f"Output: {values.get('output') or 'Auto'} / {values.get('audio', 'auto')}",
             f"MIDI: {values.get('route', 'default')}",
             f"Numpad: {values.get('keypad_device') or 'Terminal / auto'}",
@@ -436,8 +438,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         key = keys[row]
         field = fields[key]
         changed = schema.pending(original, values)
-        rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') + fields[k].title,
-                        display(schema.read(values,k))) for k in keys]
+        rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') +
+                        ('Include Bluetooth' if k == 'bluetooth_audio' and page else fields[k].title),
+                        schema.input_label(values) if k == 'input_mode' else display(schema.read(values,k)))
+                for k in keys]
         hint = HINTS.get(key, '')
         if key.startswith('letter_'):
             hint = 'Grid only. Enter picks an action and swaps its previous letter. Off unbinds.'

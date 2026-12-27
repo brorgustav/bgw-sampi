@@ -625,7 +625,8 @@ def main(boot_marker=None, startup_ui=None):
 
         if dynamic_inputs or args.mixed_input:
             from input_router import Inputs
-            mode = 'Mix' if args.mixed_input else 'Bluetooth' if args.bluetooth_audio else 'Apps' if args.virtual_input else 'Mic'
+            from input_modes import route
+            mode = route(args.virtual_input, args.bluetooth_audio, args.mixed_input)
             inputs = Inputs(sampler, args.block, mode, open_mic, open_apps)
             sampler.inputs = inputs
             audio.input_changed = inputs.changed

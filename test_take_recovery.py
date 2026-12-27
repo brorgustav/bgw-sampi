@@ -36,7 +36,7 @@ class Recovery(unittest.TestCase):
         b.input_changed(True)
         b.record(slot)
         if capture:
-            for side in ([1, 0] if mode == 'Mix' else [int(mode != 'Mic')]):
+            for side in ([1, 0] if mode in ('Mix', 'Mix + BT') else [int(mode != 'Mic')]):
                 router.feed(side, np.full(256, 2222, np.int16), 1)
         if mode == 'Mic':
             router.changed(False)

@@ -1,6 +1,7 @@
 """Renderer-independent menu structure backed by the existing preferences."""
 from dataclasses import dataclass
 import preferences as prefs
+import input_modes
 
 MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled', 'Mixed')
 INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only', 'mixed_input')
@@ -61,7 +62,7 @@ CALCULATOR = (
 
 MENU = {
     'Audio': (
-        Page('Input', ('input_mode','input','gain','monitor_default','monitor_level','monitoring')),
+        Page('Input', ('input_mode','bluetooth_audio','input','gain','monitor_default','monitor_level','monitoring')),
         Page('Output', ('output','audio','volume','out_channels')),
         Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
         tool('Audio setup'), Page('Audio status', action='Audio status')),
@@ -146,6 +147,13 @@ def input_mode(values):
     return 'Application' if values['virtual_input'] else 'Microphone'
 
 
+def input_label(values):
+    mode = input_mode(values)
+    if mode == 'Mixed':
+        return input_modes.label(input_modes.MIX_BT if values['bluetooth_audio'] else 'Mix')
+    return mode
+
+
 def read(values, key):
     return input_mode(values) if key == 'input_mode' else values[key]
 
@@ -156,7 +164,7 @@ def set_value(values, key, value):
         return prefs.grid_keys.assign_letter(values, key, value)
     if key == 'input_mode':
         values.update(mixed_input=value == 'Mixed', virtual_input=value in ('Application','Bluetooth + apps','Mixed'),
-                      bluetooth_audio=value == 'Bluetooth + apps' or (value == 'Mixed' and values['bluetooth_audio']), play_only=value == 'Disabled')
+                      bluetooth_audio=value == 'Bluetooth + apps' or (value == 'Mixed' and input_mode(values) == 'Mixed' and values['bluetooth_audio']), play_only=value == 'Disabled')
     else:
         if key == 'keypad_device' and values[key] != value:
             values['exclusive_numpad'] = False
@@ -166,6 +174,8 @@ def set_value(values, key, value):
 
 
 def visible(key, v):
+    if key == 'bluetooth_audio':
+        return input_mode(v) == 'Mixed'
     if key == 'foot_action':
         return bool(v['footswitch'])
     if key.startswith('led') and key.endswith('_role'):
@@ -217,7 +227,7 @@ def path_for(key):
 
 def pending(original, values):
     changes = [k for k in (*prefs.FIELDS, 'monitoring') if k in values and values[k] != original.get(k)]
-    if original and input_mode(values) == input_mode(original):
+    if original and input_label(values) == input_label(original):
         changes = [k for k in changes if k not in INPUT_KEYS]
     return changes
 

@@ -7,6 +7,7 @@ import wave
 import zipfile
 
 import config_schema as schema
+import input_modes
 import live_controls as live
 import storage
 import preferences
@@ -133,10 +134,11 @@ class Runtime:
                 values.update(rgb_mode=live.MODES[b.rgb_mode], rgb_brightness=b.rgb_brightness)
             inputs = getattr(b, 'inputs', None)
             if inputs:
-                mode = {'Mic':'Microphone','Apps':'Application','Bluetooth':'Bluetooth + apps','Mix':'Mixed'}.get(inputs.mode)
-                if mode == 'Mixed':
-                    values['bluetooth_audio'] = bool(inputs.virtual and inputs.virtual.bluetooth)
-                if mode:
+                mode = {'Mic':'Microphone','Apps':'Application','Bluetooth':'Bluetooth + apps'}.get(inputs.mode)
+                if inputs.mode in input_modes.MIXED:
+                    schema.set_value(values, 'input_mode', 'Mixed')
+                    values['bluetooth_audio'] = inputs.mode == input_modes.MIX_BT
+                elif mode:
                     schema.set_value(values, 'input_mode', mode)
                 if inputs.level:
                     values['monitoring'] = 'Record only' if inputs.record_only else 'Live'
@@ -201,11 +203,9 @@ class Runtime:
         return Restart(frozenset(changes).union(getattr(self.controls, 'saved_launch_keys', ())), path)
 
     def switch(self, values):
-        mode = {'Microphone':'Mic','Application':'Apps','Bluetooth + apps':'Bluetooth','Mixed':'Mix'}[schema.input_mode(values)]
+        mode = input_modes.route(values['virtual_input'], values['bluetooth_audio'], values['mixed_input'])
         inputs = self.bank.inputs
         inputs.switch(mode)
-        if mode == 'Mix':
-            inputs.virtual.set_bluetooth(values['bluetooth_audio'])
         self.controls.virtual = inputs.virtual if mode != 'Mic' else None
 
     def apply(self, changes, values):

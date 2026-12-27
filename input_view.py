@@ -3,6 +3,7 @@ import curses
 import time
 import numpy as np
 from interface import meter, progress
+import input_modes
 
 
 def recovery_offer(c, key):
@@ -123,7 +124,7 @@ def press(c, key):
         try:
             r.switch(c.input_choice)
             c.virtual = r.virtual if r.mode != 'Mic' else None
-            c.say('Input: ' + r.mode)
+            c.say('Input: ' + input_modes.label(r.mode))
         except (ValueError, RuntimeError, OSError) as exc:
             c.say(str(exc))
 
@@ -152,8 +153,8 @@ def draw(c, line, height, width):
     alert = record_feedback.warning(b)
     narrow = width < 36
     pending = c.input_row == 0 and c.input_choice != r.mode
-    source = c.input_choice if pending else r.mode
-    header = r.mode + '  '
+    source = input_modes.label(c.input_choice if pending else r.mode, narrow)
+    header = input_modes.label(r.mode, narrow) + '  '
     if take:
         header += f'{take.state} {take.slot+1:02}'
         if width >= 36:
@@ -184,7 +185,7 @@ def draw(c, line, height, width):
         status = f'MIDI {device} | ch {channel} note {note}'
     if c.until > time.monotonic():
         status = c.notice
-    if not r.online and r.mode in ('Mic', 'Mix'):
+    if not r.online and r.mode in ('Mic', *input_modes.MIXED):
         status = 'Mic disconnected'
     if r.error:
         status = 'Source Enter retries | ' + r.error

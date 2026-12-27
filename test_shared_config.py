@@ -205,6 +205,43 @@ class SharedMenu(unittest.TestCase):
         self.assertIn('Input latency: App capture (unavailable)',
                       sampi_config.audio_overview(settings, self.runtime))
 
+    def test_mixed_is_explicit_and_saved(self):
+        for initial in ('Application', 'Bluetooth + apps'):
+            v = preferences.defaults()
+            schema.set_value(v, 'input_mode', initial)
+            self.assertFalse(schema.visible('bluetooth_audio', v))
+            schema.set_value(v, 'input_mode', 'Mixed')
+            self.assertTrue(schema.visible('bluetooth_audio', v))
+            self.assertEqual(schema.input_label(v), 'Mic + Apps')
+            before = v.copy()
+            schema.set_value(v, 'bluetooth_audio', True)
+            self.assertEqual(schema.input_label(v), 'Mic + Apps + BT')
+            self.assertEqual(schema.pending(before, v), ['bluetooth_audio'])
+            self.assertFalse(self.runtime.needs_restart(['bluetooth_audio'], v))
+            preferences.save(v, preferences.read_all())
+            loaded = preferences.read_all()
+            self.assertEqual(schema.input_label(loaded), 'Mic + Apps + BT')
+            self.runtime.switch(loaded)
+            self.assertEqual(self.b.inputs.mode, 'Mix + BT')
+            self.b.inputs.virtual.set_bluetooth.assert_called_with(True)
+            self.assertEqual(schema.input_label(self.runtime.snapshot(before)), 'Mic + Apps + BT')
+            self.runtime.switch(before)
+            self.b.inputs.virtual.set_bluetooth.assert_called_with(False)
+            self.assertEqual(self.b.inputs.mode, 'Mix')
+
+    def test_mixed_key_selection_and_bluetooth_power(self):
+        self.c.press('o')
+        self.c.press(curses.KEY_LEFT)
+        self.c.press('Enter')
+        self.assertEqual(self.b.inputs.mode, 'Mix + BT')
+        self.c.press(curses.KEY_LEFT)
+        self.c.press('Enter')
+        self.assertEqual(self.b.inputs.mode, 'Mix')
+        audio_settings.save('defaults.json', '{"bluetooth_enabled":false}')
+        with self.assertRaises(ValueError):
+            self.b.inputs.switch('Mix + BT')
+        self.assertEqual(self.b.inputs.mode, 'Mix')
+
     def test_input_mode_round_trip(self):
         values = preferences.defaults()
         for mode in schema.MODES:

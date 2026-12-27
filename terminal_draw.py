@@ -222,7 +222,8 @@ def draw(win, controls, rate, glitches, midi, saving):
                      'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
         if getattr(b, 'inputs', None):
             offline = b.inputs.error or b.input_offline
-            title = 'INPUT OFF [O]' if offline else b.inputs.mode.upper() + ' [O]'
+            import input_modes
+            title = 'INPUT OFF [O]' if offline else input_modes.label(b.inputs.mode, compact=True).upper() + ' [O]'
         if not dirty:
             dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
     detailed = controls.view == 'detailed'

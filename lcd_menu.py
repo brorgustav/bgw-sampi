@@ -139,9 +139,10 @@ class Menu:
                 return 'Disabled'
             if k == 'monitor':
                 return r.monitor_label
+            import input_modes
             if self.edit:
-                return self.input_choice
-            return 'Offline' if r.error else r.mode
+                return input_modes.label(self.input_choice, compact=True)
+            return 'Offline' if r.error else input_modes.label(r.mode, compact=True)
         if k == 'volume':
             return f'{self.gain.level}%'
         if k == 'gate_ms':

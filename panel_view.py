@@ -142,7 +142,8 @@ def snapshot(panel, now):
                 title = f'{state} {i+1:02}  {n/rate:.1f}s  {(capacity-n)/rate:.1f}s left'
                 if not feedback and b.record_button.source is not None:
                     title = state
-                source_info = (router.mode+'  Mon '+router.monitor_label) if router else 'No input'
+                import input_modes
+                source_info = (input_modes.label(router.mode, compact=True)+'  Mon '+router.monitor_label) if router else 'No input'
                 action = record_feedback.instruction(b, getattr(panel, 'controls', None))
                 if b.armed:
                     source_info = f'Wait {b.trigger_db} dBFS'

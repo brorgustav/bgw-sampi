@@ -2,6 +2,7 @@
 from collections import deque
 import threading
 import numpy as np
+from input_modes import MIXED, MIX_BT, MODES
 
 
 class Queue:
@@ -25,7 +26,7 @@ class Queue:
 
 
 class Inputs:
-    modes = ('Mic', 'Apps', 'Bluetooth', 'Mix')
+    modes = MODES
 
     def __init__(self, bank, block, mode, open_mic, open_apps):
         self.bank, self.mode = bank, mode
@@ -48,7 +49,7 @@ class Inputs:
     def changed(self, online):
         self.online = online
         self.peaks[0] = 0
-        if self.mode in ('Mic', 'Mix'):
+        if self.mode in ('Mic', *MIXED):
             self.bank.input_changed(online and not self.error)
 
     def poll(self):
@@ -75,7 +76,8 @@ class Inputs:
 
     def switch(self, mode):
         b = self.bank
-        if mode == 'Bluetooth':
+        bluetooth = mode in ('Bluetooth', MIX_BT)
+        if bluetooth:
             from bluetooth_power import require_enabled
             require_enabled()
         if mode not in self.modes:
@@ -83,7 +85,7 @@ class Inputs:
         with b.lock:
             if b.recording or b.pedal:
                 raise ValueError('Finish recording and release the pedal first')
-        if mode in ('Mic', 'Mix') and self.mic is None:
+        if mode in ('Mic', *MIXED) and self.mic is None:
             self.mic = self.open_mic()
         if mode != 'Mic':
             try:
@@ -91,21 +93,19 @@ class Inputs:
             except (RuntimeError, OSError):
                 ready = False
             if not ready:
-                bluetooth = mode == 'Bluetooth' or (mode == 'Mix' and bool(
-                    self.virtual and self.virtual.bluetooth))
                 self.virtual = self.open_apps(bluetooth)
                 if not self.virtual.active:
                     raise RuntimeError('Virtual input stopped')
         with self.lock, b.lock:
             if b.recording or b.pedal:
                 raise ValueError('Finish recording and release the pedal first')
-            if self.virtual is not None and mode != 'Mix':
-                self.virtual.set_bluetooth(mode == 'Bluetooth')
+            if self.virtual is not None:
+                self.virtual.set_bluetooth(bluetooth)
             self.mode = mode
             self.error = ''
             self.mix.blocks.clear()
             self.listen = Queue()
-            b.input_changed(self.online or mode not in ('Mic', 'Mix'))
+            b.input_changed(self.online or mode not in ('Mic', *MIXED))
 
     @property
     def monitoring(self):
@@ -151,18 +151,18 @@ class Inputs:
             if self.error:
                 return
             # Reuse the engine meter for an unscaled, single-source block.
-            reuse = (self.mode != 'Mix' and self.bank.input_gain == 100
+            reuse = (self.mode not in MIXED and self.bank.input_gain == 100
                      and side == int(self.mode != 'Mic') and len(mono) <= len(self.sum))
             if not reuse:
                 self.peaks[side] = max(int(mono.max()), -int(mono.min()))
-            if self.mode == 'Mix' and side:
+            if self.mode in MIXED and side:
                 self.mix.put(mono)
                 return
             if side != int(self.mode in ('Apps', 'Bluetooth')):
                 return
             for pos in range(0, len(mono), len(self.sum)):
                 part = mono[pos:pos+len(self.sum)]
-                if self.mode == 'Mix':
+                if self.mode in MIXED:
                     total = self.sum[:len(part)]
                     self.mix.take(total)
                     total += part
