@@ -72,10 +72,10 @@ def render(lines, view, colour, theme='Mint'):
             draw.rectangle((x,y,x+length-1,y+height-1),fill=ink)
 
     if view.page == 'Strip':
-        label(22 if colour else 6, 'CONTROL STRIP', 16, accent)
+        label(22 if colour else 6, view.title, 16, accent)
         label(86 if colour else 23, lines[0], 24, white)
         label(145 if colour else 40, lines[1], 32, accent)
-        label(218 if colour else 58, view.title, 15, white)
+        label(218 if colour else 58, '< > Browse   ^ v Adjust', 15, white)
         return im
 
     if view.menu:

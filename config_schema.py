@@ -54,8 +54,8 @@ CALCULATOR = (
     Page('Setup', ('calculator','keypad_device','exclusive_numpad')),
     Page('Performance keys', tuple(k for k in prefs.SECTIONS['Calculator controls']
                                    if k.startswith('keypad_') and k != 'keypad_device')),
-    Page('Strip access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
-    Page('Strip keys', tuple(k for k in prefs.SECTIONS['Numpad navigation']
+    Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
+    Page('Menu keys', tuple(k for k in prefs.SECTIONS['Numpad navigation']
                             if k.startswith('nav_keypad_'))),
     tool('Devices and pairing'),
 )
@@ -95,7 +95,7 @@ MENU = {
         Page('Pad layout', ('pad_layout','pad_origin')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
-        section('Settings strip','Settings strip'),
+        section('Control strip','Settings strip'),
         section('Grid shortcuts','Grid shortcuts'),
         section('Letter shortcuts','Letter shortcuts'),
         section('Sequencer keys','Sequencer keys'),

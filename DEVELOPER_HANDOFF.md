@@ -292,11 +292,15 @@ exercise the same settings on a desktop or terminal.
   launch the existing BLE MIDI pairing tool and optionally install starter
   sounds. Pairing and installing sounds happen immediately and persist if the
   setup is cancelled. Selecting ordinary settings is staged until Save.
-- `keypad_config.py` supports guided learning of navigation keys. Saved keys
-  remain compatible with the earlier calculator naming. `pad_navigation.py`
-  handles quick-strip repeats. Initial actions are immediate, repeats start at
-  360 ms, and holding a navigation key no longer opens the main menu. Holding
-  Switch page still opens it.
+- `terminal_ui.Controls.strip_arrow` sends both TUI arrows and mapped
+  Navigate keys through `grid_keys.move_strip`. They share the selected
+  item, including Menu. Record keeps its own index. Quick Settings is
+  independent. `pad_navigation.Router` only takes menu ownership when a
+  menu opens. Holds repeat after 360 ms and never open Menu by themselves.
+  Hold Switch page for the main menu. `preferences.upgrade_pad_actions`
+  converts the retired Control strip key to Open menu. Guided learning in
+  `keypad_config.py` stages four performance directions separately from
+  the six in-menu keys.
 - `panel_view.py`, `panel_draw.py`, `graphic_display.py`, `standalone.py` and
   `rgb_matrix.py` share screen state across the physical displays. The color
   pad grid shows sample names, OLED text wraps within its small panel, and

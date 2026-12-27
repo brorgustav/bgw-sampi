@@ -807,7 +807,7 @@ def main(boot_marker=None, startup_ui=None):
         if standalone:
             print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
             if lcd_menu and (stick or args.button_matrix):
-                print('Settings strip: left/right browse, up/down adjust' if stick else f'LCD menu: hold button 16 for {args.lcd_hold_ms} ms', flush=True)
+                print('Control strip: left/right browse, up/down adjust' if stick else f'LCD menu: hold button 16 for {args.lcd_hold_ms} ms', flush=True)
         if args.tui:
             from terminal_ui import run
             return run(sampler, args.rate, active, glitches, args.project, gain,

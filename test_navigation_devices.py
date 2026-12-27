@@ -23,7 +23,7 @@ class Devices(unittest.TestCase):
     def send(self, key, now, source='pad:a'):
         return self.router.handle((key, self.pad, source), now)
 
-    def test_quick_strip_without_navigation(self):
+    def test_direct_strip_leaves_pads_playable(self):
         import grid_keys
         self.pad['keys'].update({'0':'Navigate Left','*':'Navigate Right',
                                  '+':'Navigate Up','-':'Navigate Down'})
@@ -35,13 +35,12 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.b.levels[0],100)
         self.send('0',.2)
         self.send(calculator.KeyUp('0'),.3)
-        self.assertEqual(grid_keys.strip_key(self.b),'pan')
+        self.assertEqual(grid_keys.strip_key(self.b),'menu')
         self.router.tick(1)
         self.send('*',1.1)
         self.send(calculator.KeyUp('*'),1.15)
         self.assertEqual(grid_keys.strip_key(self.b),'level')
         self.assertIsNone(self.router.owner)
-        self.assertIsNone(self.c.strip_source)
         self.assertFalse(self.c.menu.open)
         self.b.positions[1] = self.b.lengths[1] = 8
         self.send('2',1.2)
@@ -53,7 +52,7 @@ class Devices(unittest.TestCase):
         self.assertEqual(grid_keys.strip_key(self.b),'input_gain')
         self.assertEqual(self.b.strip_index,0)
 
-    def test_quick_strip_old_names(self):
+    def test_strip_old_names(self):
         saved = {'keypad_1': 'Strip previous', 'keypad_2': 'Quick Control Strip Next', 'extra_pads': [{'keys': {'+': 'Strip increase'}}]}
         preferences.upgrade_pad_actions(saved)
         self.assertEqual(saved['keypad_1'], 'Navigate Left')
@@ -69,7 +68,7 @@ class Devices(unittest.TestCase):
         self.assertTrue(self.c.menu.open)
         self.assertEqual(self.c.selected, 0)
 
-    def test_quick_hold_fine_repeat_and_release(self):
+    def test_hold_fine_repeat_and_release(self):
         self.pad['keys']['-'] = 'Navigate Down'
         self.pad['isolated'] = False
         self.send('-', 0)
@@ -88,7 +87,7 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.b.levels[0], 92)
         self.assertFalse(self.c.menu.open)
 
-    def test_quick_disconnect_and_delayed_release(self):
+    def test_disconnect_and_delayed_release(self):
         self.pad['keys']['*'] = 'Navigate Right'
         self.send('*', 0)
         self.hub.on_disconnect('pad:a')
@@ -101,17 +100,18 @@ class Devices(unittest.TestCase):
         self.assertFalse(self.c.menu.open)
         self.assertEqual(self.b.strip_index, 3)
 
-    def test_quick_skip_menu_and_no_toggle_repeat(self):
+    def test_hold_browses_past_menu_and_toggles_only_once(self):
         import grid_keys
         self.pad['keys'].update({'0':'Navigate Left', '+':'Navigate Up'})
         self.send('0', 0)
+        self.assertEqual(grid_keys.strip_key(self.b), 'menu')
         self.router.tick(.6)
-        self.assertEqual(grid_keys.strip_key(self.b), 'mode')
+        self.assertEqual(grid_keys.strip_key(self.b), 'pan')
         self.send(calculator.KeyUp('0'), .7)
         self.b.strip_index = grid_keys.control_items(self.b).index('mode')
         self.send('+', 1)
         self.router.tick(2)
-        self.assertIsNone(self.router.quick_repeat)
+        self.assertIsNone(self.router.strip_repeat)
         self.assertFalse(self.c.menu.open)
 
     def test_default_page_hold_headless(self):
@@ -126,9 +126,9 @@ class Devices(unittest.TestCase):
         self.assertTrue(panel.open)
         self.assertEqual(c.selected, 0)
 
-    def test_quick_arrows_in_nested_menu(self):
+    def test_arrows_in_nested_menu(self):
         import curses
-        self.pad['keys'].update(dict(zip('/*+-', calculator.QUICK_STRIP)))
+        self.pad['keys'].update(dict(zip('/*+-', calculator.NAVIGATE)))
         self.send('0',0)
         self.router.tick(.6)
         for key,code in zip('/*+-',(curses.KEY_LEFT,curses.KEY_RIGHT,curses.KEY_UP,curses.KEY_DOWN)):
@@ -140,7 +140,7 @@ class Devices(unittest.TestCase):
 
     def test_terminal_menu_uses_navigate_keys(self):
         self.b.lengths[0] = self.b.positions[0] = 16
-        self.c.keymap.update(dict(zip('/*+-', calculator.QUICK_STRIP)))
+        self.c.keymap.update(dict(zip('/*+-', calculator.NAVIGATE)))
         self.c.open_strip_menu()
         self.c.press('-')
         self.assertEqual(self.c.menu.group_row,1)
@@ -153,13 +153,13 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.c.press('*'), 'settings')
         self.assertEqual(self.b.levels[0],100)
 
-    def test_quick_terminal_keys(self):
+    def test_terminal_keys(self):
         self.c.keymap = dict(self.c.keymap, **{'/':'Navigate Right','*':'Navigate Left'})
         self.c.press('/')
         self.assertEqual(self.b.strip_index,1)
         self.c.press('*')
         self.assertEqual(self.b.strip_index,0)
-        self.assertIsNone(self.c.strip_source)
+        self.assertFalse(self.c.menu.open)
 
     def test_tap_hold_and_other_pad(self):
         self.send('0', 0)
@@ -173,17 +173,18 @@ class Devices(unittest.TestCase):
         self.router.options['nav_hold'] = '.'
         self.send('.', 1.7)
         self.router.tick(2.3)
-        self.assertEqual(self.c.strip_source, "pad:a")
+        self.assertEqual(self.router.owner, 'pad:a')
+        self.assertTrue(self.c.menu.open)
         self.send('2', 2.4)
-        self.assertEqual(self.b.levels[9], 95)
+        self.assertEqual(self.c.menu.group_row, 1)
         self.b.positions[9] = self.b.lengths[9] = 8
         self.send('1', 2.5, 'pad:b')
         self.assertEqual(self.b.trigger_count, 1)
         self.assertEqual(self.b.positions[9], 0)
-        self.assertEqual(self.c.strip_source, "pad:a")
-        self.assertEqual(self.b.levels[9], 95)
+        self.assertEqual(self.router.owner, 'pad:a')
         self.router.tick(2.9)
-        self.assertEqual(self.b.levels[9], 90)
+        self.assertEqual(self.c.menu.group_row, 2)
+        self.assertEqual(self.b.levels[9], 100)
         self.hub.on_disconnect('pad:a')
         self.assertIsNone(self.router.owner)
         self.assertIsNone(self.router.repeat)
@@ -194,10 +195,9 @@ class Devices(unittest.TestCase):
         from sampler_menu import screen
         self.router.options.update({field('2'): 'Home', field('7'): 'Down'})
         self.router.open('pad:a', 0)
-        self.assertIn('7-', self.b.strip_hint)
         self.send('7', .1)
-        self.assertEqual(self.b.levels[0], 95)
-        self.c.menu.open = True
+        self.assertEqual(self.c.menu.group_row, 1)
+        self.assertEqual(self.b.levels[0], 100)
         win = Window(self.c.win, self.router, lambda: True)
         self.c.menu.draw(win, self.c, None)
         drawn = ' '.join(call.args[2] for call in self.c.win.addnstr.call_args_list)
@@ -206,8 +206,8 @@ class Devices(unittest.TestCase):
         panel = SimpleNamespace(b=self.b, page='Pads', light=100, detail=(),
                                 modal=False, monitor=SimpleNamespace(reconnecting=False))
         view = snapshot(panel, .1)
-        self.assertEqual(view.menu[2], 0)
-        self.assertEqual(compact(view, ()), (view.menu[1][0][:16], '8^ 7v 5OK 0Back'))
+        self.assertEqual(view.menu[2], 1)
+        self.assertEqual(compact(view, ()), (view.menu[1][1][:16], '8^ 7v 5OK 0Back'))
         screen(win, 'Name', ['private input'], text_entry=True)
         self.assertNotIn('private input', str(self.b.keypad_menu))
         self.router.reset()
@@ -215,51 +215,47 @@ class Devices(unittest.TestCase):
 
     def test_press_menu_independent_of_hold(self):
         self.router.options['nav_enabled'] = False
-        self.pad['keys']['+'] = 'Control strip'
+        self.pad['keys']['+'] = 'Open menu'
         self.send('+', 1)
-        self.assertEqual(self.c.strip_source, "pad:a")
+        self.assertEqual(self.router.owner, 'pad:a')
+        self.assertTrue(self.c.menu.open)
         self.send('2', 1.1)
-        self.assertEqual(self.b.levels[0], 95)
+        self.assertEqual(self.c.menu.group_row, 1)
         self.send('0', 1.2)
-        self.assertIsNone(self.c.strip_source)
+        self.assertIsNone(self.router.owner)
         self.assertFalse(self.c.menu.open)
         self.pad['keys']['+'] = 'Disabled'
         self.send('+', 2)
-        self.assertIsNone(self.c.strip_source)
         self.assertFalse(self.c.menu.open)
 
-    def test_strip_hold_opens_once_and_keeps_navigation(self):
-        self.router.options['nav_enabled'] = False
-        self.pad['keys']['+'] = 'Control strip'
-        self.send('+', 0)
-        self.send(calculator.KeyUp('+'), .1, 'pad:b')
-        self.router.tick(.54)
+    def test_tui_and_keypad_browse_the_same_items(self):
+        import curses
+        import grid_keys
+        self.pad['keys'].update(dict(zip('/*+-', calculator.NAVIGATE)))
+        for strip in (False, True):
+            self.b.record_button.strip = strip
+            for item in grid_keys.strip_items(self.b):
+                self.assertEqual(grid_keys.strip_key(self.b), item)
+                self.send('*', 0)
+                self.send(calculator.KeyUp('*'), .1)
+                self.c.press(curses.KEY_LEFT)
+                self.assertEqual(grid_keys.strip_key(self.b), item)
+                self.c.press(curses.KEY_RIGHT)
         self.assertFalse(self.c.menu.open)
-        self.router.tick(.55)
-        self.assertTrue(self.c.menu.open)
-        self.assertIsNone(self.c.strip_source)
-        self.send(calculator.KeyUp('+'), .6)
-        self.send('2', .7)
-        self.assertEqual(self.c.menu.group_row, 1)
-        self.send('0', .8)
         self.assertIsNone(self.router.owner)
 
-    def test_strip_tap_fine_and_delayed_release(self):
-        self.c.keymap['+'] = 'Control strip'
-        self.send('+', 0)
-        self.send(calculator.KeyUp('+'), .1)
+    def test_hold_cancelled_when_target_changes(self):
+        self.c.keymap['-'] = 'Navigate Down'
+        self.send('-', 0)
+        self.b.select_slot(1)
         self.router.tick(.9)
-        self.assertFalse(self.c.menu.open)
-        self.send('+', 1)
-        self.send('8', 1.1)
-        self.send(calculator.KeyUp('8'), 1.2)
+        self.assertEqual(self.b.levels[:2], [95, 100])
+        self.assertIsNone(self.router.strip_repeat)
+        self.send('-', 1)
+        self.b.record_button.strip = True
         self.router.tick(1.7)
-        self.assertEqual(self.b.levels[0], 101)
+        self.assertIsNone(self.router.strip_repeat)
         self.assertFalse(self.c.menu.open)
-        self.send(calculator.KeyUp('+'), 1.8)
-        self.send('+', 2)
-        self.send(calculator.KeyUp('+'), 2.6)
-        self.assertTrue(self.c.menu.open)
 
     def test_headless_hold_and_disconnect(self):
         from test_standalone import fixture
@@ -267,7 +263,6 @@ class Devices(unittest.TestCase):
         self.addCleanup(panel.close)
         c = Controls(panel.b, panel.gain, True)
         router = Router(controllers.Hub(c, '', False, []), {}, headless=True)
-        c.keymap['0'] = 'Control strip'
         router.handle(('0', self.pad, 'pad:a'), 0)
         router.disconnect('pad:a')
         router.tick(1)
@@ -285,26 +280,36 @@ class Devices(unittest.TestCase):
         c = Controls(panel.b, panel.gain, True)
         hub = controllers.Hub(c, '', False, [])
         router = Router(hub, {}, headless=True)
-        c.keymap['+'] = 'Control strip'
+        c.keymap.update(dict(zip('/*+-', calculator.NAVIGATE)))
         from panel_view import snapshot
-        router.handle(('+', self.pad, 'pad:a'), 0)
+        router.handle(('*', self.pad, 'pad:a'), 0)
         self.assertFalse(panel.open)
-        self.assertEqual(snapshot(panel, 0).page, 'Strip')
-        router.handle(('6', self.pad, 'pad:a'), .1)
+        self.assertEqual(snapshot(panel, 0).title, 'CONTROL STRIP')
         self.assertEqual(panel.b.strip_index, 1)
-        router.handle(('Escape', self.pad, 'pad:a'), .2)
-        self.assertIsNone(c.strip_source)
-        self.assertFalse(panel.b.strip_hint)
+        self.assertIsNone(router.owner)
+        panel.b.record_button.strip = True
+        router.handle(('*', self.pad, 'pad:a'), .1)
+        from panel_view import compact
+        view = snapshot(panel, .1)
+        self.assertEqual(view.title, 'RECORD STRIP')
+        self.assertEqual(compact(view, ('ARM  Choose pad', 'Input gain 100%')),
+                         ('ARM  Choose pad', 'Input gain 100%'))
+        self.assertEqual(panel.b.record_button.index, 1)
+        self.assertNotEqual(snapshot(panel, panel.strip_until + .1).page, 'Strip')
 
     def test_menu_from_strip(self):
-        self.router.open('pad:a', 0)
-        self.send('9', .1)
-        self.send('5', .2)
+        self.pad['keys'].update(dict(zip('/*+-', calculator.NAVIGATE)))
+        self.send('/', .1)
+        self.send('-', .2)
+        self.assertFalse(self.c.menu.open)
+        self.send('+', .3)
         self.assertTrue(self.c.menu.open)
-        self.assertIsNone(self.c.strip_source)
-        self.send('2', .3)
+        self.assertEqual(self.router.owner, 'pad:a')
+        self.router.tick(1)
+        self.assertEqual(self.c.menu.group_row, 0)
+        self.send('-', 1.1)
         self.assertEqual(self.c.menu.group_row, 1)
-        self.send('0', .4)
+        self.send('0', 1.2)
         self.assertFalse(self.c.menu.open)
         self.assertIsNone(self.router.owner)
 
@@ -314,8 +319,8 @@ class Devices(unittest.TestCase):
         self.addCleanup(panel.close)
         c = Controls(panel.b, panel.gain, True)
         router = Router(controllers.Hub(c, '', False, []), {}, headless=True)
-        router.open('pad:a', 0)
-        for i, key in enumerate(['9', '8', '2']):
+        c.keymap.update(dict(zip('/*+-', calculator.NAVIGATE)))
+        for i, key in enumerate(['/', '+', '-']):
             router.handle((key, self.pad, 'pad:a'), i)
         self.assertTrue(panel.open)
         self.assertEqual(panel.group, 1)
@@ -328,9 +333,10 @@ class Devices(unittest.TestCase):
         for t in (1,1.15):
             self.send('0', t)
             self.send(calculator.KeyUp('0'), t+.05)
-        self.assertEqual(self.c.strip_source, "pad:a")
+        self.assertTrue(self.c.menu.open)
+        self.assertEqual(self.router.owner, 'pad:a')
         self.router.tick(12)
-        self.assertIsNone(self.c.strip_source)
+        self.assertIsNone(self.router.owner)
         self.assertFalse(self.c.menu.open)
         self.assertEqual(self.c.selected, 0)
 
@@ -345,17 +351,22 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.b.trigger_count, 1)
 
     def test_saved_menu_shortcut_and_record_strip(self):
-        saved = dict(keypad_plus='Open menu', extra_pads=[{'keys': {'0': 'Open menu'}}])
+        saved = dict(keypad_plus='Control strip', keypad_minus='Open menu',
+                     extra_pads=[{'keys': {'0': 'Control strip'}}])
         preferences.upgrade_pad_actions(saved)
-        self.assertEqual(saved['extra_pads'][0]['keys']['0'], 'Control strip')
+        self.assertEqual(saved['extra_pads'][0]['keys']['0'], 'Open menu')
+        self.assertEqual(saved['keypad_minus'], 'Open menu')
+        self.assertNotIn('Control strip', calculator.ACTIONS)
         self.c.keymap['+'] = saved['keypad_plus']
         self.c.press('+')
+        self.assertTrue(self.c.menu.open)
+        self.c.press(chr(27))
+        self.c.keymap['*'] = 'Navigate Right'
         self.b.record_button.strip = True
-        self.c.press('6')
+        self.c.press('*')
         self.assertEqual(self.b.record_button.index, 1)
         self.assertEqual(self.b.strip_index, 0)
-        self.c.press('5')
-        self.assertIsNone(self.c.strip_source)
+        self.assertFalse(self.c.menu.open)
 
     def test_panic(self):
         self.b.lengths[0] = 8

@@ -154,7 +154,7 @@ class Panel(lcd_menu.Menu):
             self.disarms = b.record_button.disarms
             if not (armed or b.recording):
                 self.temporary = None
-                self.quick_strip_until = self.until = 0
+                self.strip_until = self.until = 0
                 if not self.locked and 'Pads' in self.pages:
                     self.base = 'Pads'
                 self.refresh_pending = True

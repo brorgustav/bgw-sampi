@@ -51,10 +51,12 @@ The strip stays on the same row while you arm, record and finish.
 | Pad | Level, Pitch, Start, End, Playback, Pan, Menu |
 | Record | Input, Input gain, Monitor level, Threshold, Menu |
 
-Choose **Interface → Settings strip** to reorder the pad strip or bring back
+Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
 Use **L** for a live loop. **Playback** sets the pad’s saved behavior.
-**Up** or **Enter** on Menu opens the [main menu](#one-menu-across-screens).
+On **Menu**, press **Up** to open the [main menu](#one-menu-across-screens).
+**Enter** also works outside numpad mode. On a numpad the four **Navigate**
+keys follow the same strip directly. Hold to repeat. The other pads keep playing.
 
 | Message | What to do |
 |---|---|
@@ -221,8 +223,9 @@ choices, plus an optional starter-sound preview. Review the choices,
 select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
 cancelled. Physical display
-drivers and wiring are handled by the installer. In MIDI & Controllers → Numpad
-→ Strip keys, press G to learn navigation keys in sequence. Isolation applies
+drivers and wiring are handled by the installer. In **MIDI & Controllers →
+Numpad → Performance keys**, press **G** to learn the four Navigate keys.
+Use **Menu keys** to customize navigation inside menus. Isolation applies
 only to the chosen dedicated device.
 
 **Bluetooth → Bluetooth power** controls Bluetooth for the whole Pi.

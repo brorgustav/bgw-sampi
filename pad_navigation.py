@@ -15,7 +15,7 @@ CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
 SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
-QUICK_DELAY = .36
+STRIP_DELAY = .36
 SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'input_source', 'normalize'}
 ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)
 
@@ -27,9 +27,9 @@ def field(key):
 def menu_bindings(options, keymap):
     # Explicit navigation remaps win. Keep normal arrows as secondary keys.
     base = {key: options.get(field(key), default) for key, default in DEFAULTS.items()}
-    quick = {key: calculator.QUICK_STRIP[action] for key, action in keymap.items()
-             if action in calculator.QUICK_STRIP and key in base and base[key] == DEFAULTS[key]}
-    effective = {**quick, **{k:v for k,v in base.items() if k not in quick}}
+    arrows = {key: calculator.NAVIGATE[action] for key, action in keymap.items()
+             if action in calculator.NAVIGATE and key in base and base[key] == DEFAULTS[key]}
+    effective = {**arrows, **{k:v for k,v in base.items() if k not in arrows}}
     for action in ('Back', 'OK', 'Up', 'Down'):
         if action not in effective.values():
             for key, old in base.items():
@@ -47,17 +47,16 @@ class Router:
         self.menu_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
-        self.quick_repeat = None
+        self.strip_repeat = None
         self.menu_hold = None
-        self.strip_hold = None
         self.last = 0
         self.activity = {}
         self.lost = False
         self.last_key = ''
 
     def disconnect(self, src):
-        if self.quick_repeat and self.quick_repeat[0][2] == src:
-            self.quick_repeat = None
+        if self.strip_repeat and self.strip_repeat[0][2] == src:
+            self.strip_repeat = None
         if self.menu_hold and self.menu_hold[0][2] == src:
             self.menu_hold = None
         if self.owner == src:
@@ -97,14 +96,12 @@ class Router:
         return '  '.join(labels)
 
     def reset(self):
-        if self.headless and self.owner and not self.c.strip_source and self.c.bank.panel.modal:
-            self.c.bank.panel.midi_menu(False)
-        if self.owner and self.c.strip_source == self.owner:
-            self.c.strip_focus(None)
+        panel = getattr(self.c.bank, 'panel', None)
+        if self.owner and getattr(panel, 'modal', False):
+            panel.midi_menu(False)
         self.last_key = ''
-        self.quick_repeat = None
+        self.strip_repeat = None
         self.menu_hold = None
-        self.strip_hold = None
         self.mirror(None)
         self.menu_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
@@ -135,38 +132,14 @@ class Router:
             self.c.bank.panel.touch()
         self.c.mode, self.c.monitor = '', False
         self.c.menu.open = self.c.menu.parent = False
-        self.c.strip_focus(source)
-
-    def check_strip_hold(self, now, released=False):
-        if not self.strip_hold:
-            return
-        key, deadline, tap = self.strip_hold
-        if not self.c.strip_source or self.c.mode or self.c.menu.open or self.c.monitor:
-            self.strip_hold = None
-        elif now >= deadline:
-            self.strip_hold = self.repeat = None
-            self.fine = False
-            self.last = now
-            self.last_key = f'{key}  Menu'
-            self.c.open_strip_menu()
-        elif released:
-            self.strip_hold = None
-            if tap:
-                self.strip_action(tap)
-
-    def strip_action(self, action):
-        self.c.strip_control(action, self.fine)
-        if not self.c.strip_source:
-            self.repeat = None
-            if not (self.c.menu.open or getattr(getattr(self.c.bank, 'panel', None), 'modal', False)):
-                self.reset()
+        self.c.open_strip_menu()
 
     def plays_sample(self, event):
         key, config, _ = event
         action = config['keys'].get(key, self.c.keymap.get(key, ''))
         return action.startswith(('Page pad ', 'Play slot ')) or action == 'Play selected'
 
-    def quick_target(self):
+    def strip_target(self):
         b = self.c.bank
         if (self.owner or self.c.mode or self.c.menu.open or self.c.monitor or
                 getattr(getattr(b, 'panel', None), 'modal', False)):
@@ -174,15 +147,13 @@ class Router:
         return (b.control_slot, b.record_button.strip, grid_keys.strip_key(b))
 
     def open_from_hold(self, event, now):
-        key, config, src = event
+        _, config, src = event
         self.open(src, now)
         self.menu_keys = config['keys']
-        if config['keys'].get(key, self.c.keymap.get(key)) == 'Switch page':
-            self.c.open_strip_menu()
 
     def check_menu_hold(self, now, released=False):
         event, target, deadline = self.menu_hold
-        if target != self.quick_target():
+        if target != self.strip_target():
             self.menu_hold = None
         elif now >= deadline:
             self.open_from_hold(event, now)
@@ -190,32 +161,32 @@ class Router:
             self.menu_hold = None
             self.hub.dispatch(event)
 
-    def repeat_quick(self, now):
-        event, target, browsing, started, deadline = self.quick_repeat
-        if target is None or self.quick_target() != target:
-            self.quick_repeat = None
+    def repeat_strip(self, now):
+        event, target, browsing, started, deadline = self.strip_repeat
+        if target is None or self.strip_target() != target:
+            self.strip_repeat = None
         elif now >= deadline:
             # One step per poll. A delayed frame must never produce a burst.
             fast = now - started >= 1.2
             interval = (.14 if fast else .21) if browsing else (.065 if fast else .13)
             fine = not browsing and target[2] in ('level', 'input_gain', 'monitor', 'crossfade')
             self.hub.dispatch(event, fine=fine)
-            self.quick_repeat = (event, self.quick_target(), browsing, started, now + interval)
+            self.strip_repeat = (event, self.strip_target(), browsing, started, now + interval)
 
     def handle(self, event, now, nested=False, typing=False):
         if not event:
             return self.tick(now, nested)
         key, config, src = event
         self.activity[src] = now
-        if self.quick_repeat:
-            previous = self.quick_repeat[0]
+        if self.strip_repeat:
+            previous = self.strip_repeat[0]
             if (nested or not isinstance(key, calculator.KeyUp) or
                     (src == previous[2] and key.key == previous[0])):
-                self.quick_repeat = None
+                self.strip_repeat = None
         panel = getattr(self.c.bank, 'panel', None)
         in_menu = nested or self.c.menu.open or self.c.mode or self.c.monitor or (panel and panel.modal)
         if not self.owner and in_menu and not typing and not isinstance(key, calculator.KeyUp):
-            if config['keys'].get(key, self.c.keymap.get(key)) in calculator.QUICK_STRIP:
+            if config['keys'].get(key, self.c.keymap.get(key)) in calculator.NAVIGATE:
                 self.owner, self.last = src, now
                 self.lost = False
         if self.owner == src:
@@ -227,47 +198,38 @@ class Router:
             elif src == previous[2] and key.key == previous[0]:
                 self.check_menu_hold(now, released=True)
                 return
-        if nested:
-            self.strip_hold = None
-        elif not isinstance(key, calculator.KeyUp):
-            if self.owner == src:
-                # A second key uses the strip immediately, including Fine chords.
-                self.strip_hold = None
+        if not nested and not isinstance(key, calculator.KeyUp):
             mapped = config['keys'].get(key, self.c.keymap.get(key))
             shift = (config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
-            if not self.owner and not self.held and mapped in calculator.QUICK_STRIP:
+            if not self.owner and not self.held and mapped in calculator.NAVIGATE:
                 result = self.perform(event, nested)
-                target = self.quick_target()
-                browsing = calculator.QUICK_STRIP[mapped] in ('Left', 'Right')
+                # Up on Menu hands navigation to this device. The initiating
+                # key must never repeat into the newly opened menu.
+                if self.c.menu.open or getattr(panel, 'modal', False):
+                    self.owner, self.last, self.menu_keys = src, now, config['keys']
+                    self.lost = False
+                    return result
+                target = self.strip_target()
+                browsing = calculator.NAVIGATE[mapped] in ('Left', 'Right')
                 if target and (browsing or target[2] not in SINGLE_PRESS):
-                    self.quick_repeat = (event, target, browsing, now, now + QUICK_DELAY)
+                    self.strip_repeat = (event, target, browsing, now, now + STRIP_DELAY)
                 return result
             if not self.owner and not self.held and mapped == 'Switch page' and not shift:
-                target = self.quick_target()
+                target = self.strip_target()
                 if target:
                     self.menu_hold = (event, target, now + HOLD_SECONDS)
                     return
                 return self.perform(event, nested)
-            if mapped == 'Control strip':
-                if not self.owner:
-                    self.open(src, now)
-                    self.strip_hold = (key, now + HOLD_SECONDS, None)
-                    return
-                if self.c.strip_source == src:
-                    self.last = now
-                    self.repeat = None
-                    action = self.binding(key)
-                    self.fine = action == 'Fine'
-                    self.strip_hold = (key, now + HOLD_SECONDS, action)
-                    return
+            if not self.owner and not in_menu and mapped == 'Open menu':
+                self.open(src, now)
+                self.menu_keys = config['keys']
+                return
         if self.owner != src and (not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
         if isinstance(key, calculator.KeyUp):
             self.c.bank.record_button.release(self.c.bank, (src, key.key))
             self.c.bank.release_gate((src, key.key))
-            if self.owner == src and self.strip_hold and self.strip_hold[0] == key.key:
-                self.check_strip_hold(now, released=True)
             if self.repeat and self.repeat[:2] == (src, key.key):
                 self.repeat = None
             if self.held and self.held[0] == src and self.held[1][0] == key.key:
@@ -277,7 +239,7 @@ class Router:
                     self.open_from_hold(down, now)
                 elif self.options.get('nav_double'):
                     if self.last_tap and self.last_tap[0] == src and now-self.last_tap[2] <= .28:
-                        self.open(src, now)
+                        self.open_from_hold(down, now)
                     else:
                         self.last_tap = (src, down, now)
                 elif not self.plays_sample(down):
@@ -294,7 +256,7 @@ class Router:
                 return {'Enter':10, 'Escape':27, 'Backspace':127, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
             action = self.binding(key)
             self.last_key = f'{key}  {action}' if action else ''
-            if not self.c.strip_source and (self.headless or (getattr(panel, 'modal', False) and not nested and not self.c.menu.open)):
+            if self.headless or (getattr(panel, 'modal', False) and not nested and not self.c.menu.open):
                 panel = self.c.bank.panel
                 from panel_controls import BUTTON
                 button = BUTTON.get(action)
@@ -313,8 +275,6 @@ class Router:
                 code = 127 if self.c.mode == 'trim' else None
             if code in ARROWS:
                 self.repeat = (src, key, code, now+.43)
-            if self.c.strip_source and not nested:
-                return self.strip_action(action)
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
@@ -341,9 +301,7 @@ class Router:
         return menu_bindings(self.options, self.c.keymap | self.menu_keys)
 
     def binding(self, key):
-        if not self.c.strip_source:
-            return self.menu_map().get(key)
-        return self.options.get(field(key), DEFAULTS.get(key)) if key in DEFAULTS else None
+        return self.menu_map().get(key)
 
     def perform(self, event, nested):
         # Keep the navigator's editor visible while a second keypad plays.
@@ -359,17 +317,13 @@ class Router:
 
     def tick(self, now, nested=False):
         if nested:
-            self.quick_repeat = None
-        elif self.quick_repeat:
-            self.repeat_quick(now)
+            self.strip_repeat = None
+        elif self.strip_repeat:
+            self.repeat_strip(now)
         if nested:
             self.menu_hold = None
         elif self.menu_hold:
             self.check_menu_hold(now)
-        if nested:
-            self.strip_hold = None
-        elif self.strip_hold:
-            self.check_strip_hold(now)
         if self.held and now-self.held[2] >= HOLD_SECONDS:
             self.open_from_hold(self.held[1], now)
         if self.last_tap and now-self.last_tap[2] > .28:
@@ -378,7 +332,7 @@ class Router:
             if not self.plays_sample(down):
                 self.hub.dispatch(down)
                 self.c.bank.release_gate((src,down[0]))
-        if self.headless and self.owner and not self.c.strip_source and not self.c.bank.panel.modal:
+        if self.headless and self.owner and not self.c.bank.panel.modal:
             self.reset()
         if self.owner:
             timeout = self.options.get('nav_timeout', 60)
@@ -391,17 +345,11 @@ class Router:
                 src, key, code, _ = self.repeat
                 self.repeat = (src,key,code,now+(.18 if self.fine else .08))
                 panel = getattr(self.c.bank, 'panel', None)
-                if not nested and not self.c.strip_source and getattr(panel,'modal',False) and not self.c.menu.open:
+                if not nested and getattr(panel,'modal',False) and not self.c.menu.open:
                     if code in ARROWS[:2] and panel.repeat_allowed():
                         panel.navigate('X' if code == curses.KEY_UP else 'Y')
                     else:
                         self.repeat = None
-                    return
-                if self.c.strip_source and code in ARROWS[:2] and panel and not panel.repeat_allowed():
-                    self.repeat = None
-                    return
-                if self.c.strip_source and not nested:
-                    self.c.strip_control(self.binding(key), self.fine)
                     return
                 return self.send(code, nested)
 

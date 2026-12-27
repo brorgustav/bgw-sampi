@@ -60,7 +60,7 @@ class Menu:
         if button.source is not None and not button.used:
             heading = status + '  Choose pad' if status == 'ARM' else 'LATCH  Tap pad'
         if (button.source is not None and getattr(self.bank, 'lcd_view', 'text') == 'text'
-                and time.monotonic() >= getattr(self, 'quick_strip_until', 0)):
+                and time.monotonic() >= getattr(self, 'strip_until', 0)):
             import record_feedback
             if not button.used:
                 heading = 'LATCH' if button.latched else 'ARMED'

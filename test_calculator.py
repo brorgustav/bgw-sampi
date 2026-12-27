@@ -287,7 +287,7 @@ class Calculator(unittest.TestCase):
     def test_menu_key_roundtrip(self):
         with tempfile.TemporaryDirectory() as d, patch.object(audio_settings, 'ROOT', Path(d)):
             before = preferences.defaults()
-            prefs = dict(before, keypad_plus='Control strip', keypad_decimal='Escape',
+            prefs = dict(before, keypad_plus='Open menu', keypad_decimal='Escape',
                          keypad_escape='Play selected', nav_enabled=False)
             preferences.save(prefs, before)
             loaded = preferences.read_all()

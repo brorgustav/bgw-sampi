@@ -46,10 +46,24 @@ class CalculatorMenu(TestCase):
             self.assertEqual(keys.capture(self.win,self.values,'Learn'), 'Backspace')
 
     def test_performance_learn(self):
-        with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Control strip')):
+        with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Navigate Left')):
             self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('l'),ord('+'),ord('s')), 'save')
-        self.assertEqual(self.values[calculator.field('+')], 'Control strip')
+        self.assertEqual(self.values[calculator.field('+')], 'Navigate Left')
         self.assertEqual(self.values[nav.field('+')], 'Fine')
+
+    def test_learn_strip_stages_only_four_performance_keys(self):
+        with patch.object(config, 'choose', return_value=0), patch.object(keys, 'capture', side_effect='/*+-'):
+            self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('g'),ord('s')), 'save')
+        expected = {calculator.field(k): a for k, a in zip('/*+-', calculator.NAVIGATE)}
+        self.assertEqual(self.values, self.original | expected)
+        preferences.validate(self.values)
+
+    def test_learn_strip_cancel_duplicate_and_decline_leave_keys_alone(self):
+        for sequence in (['/', None], ['/', '/'], list('/*+-')):
+            with patch.object(keys, 'capture', side_effect=sequence):
+                choose = MagicMock(side_effect=[0, 1])
+                keys.learn_navigation(self.win, self.values, choose, strip=True)
+            self.assertEqual(self.values, self.original)
 
     def test_cancel_back_one_level(self):
         self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('l'),27,-1,27,ord('s')), 'save')

@@ -75,10 +75,9 @@ def snapshot(panel, now):
             return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
         return Screen('Menu',light,menu=menu)
-    if getattr(b, 'strip_hint', '') and not panel.modal:
-        return Screen('Strip', light, title=b.strip_hint)
-    if not panel.modal and now < getattr(panel, 'quick_strip_until', 0):
-        return Screen('Strip', light, title='Quick adjustment')
+    if not panel.modal and now < getattr(panel, 'strip_until', 0):
+        name = 'RECORD STRIP' if b.record_button.strip else 'CONTROL STRIP'
+        return Screen('Strip', light, title=name)
     if b.lcd_view == 'text' and panel.editor is None:
         return Screen('Text',light)
     editor = panel.editor
@@ -165,7 +164,7 @@ def snapshot(panel, now):
 
 
 def compact(view,lines):
-    if view.page in ('Text', 'Strip') and lines[0].startswith('Sample #'):
+    if view.page == 'Strip' or (view.page == 'Text' and lines[0].startswith('Sample #')):
         top, bottom = lines
         if len(bottom) > 16:
             bottom = bottom[:6] + '~' + bottom[-9:]

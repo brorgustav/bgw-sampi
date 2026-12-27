@@ -733,7 +733,7 @@ appear under **Tab**. Press **H** for the shortcut list.
 | Ctrl+N | Record the input into the next empty slot, wrapping after 16. Press again or R to finish |
 | Ctrl+R | Resample the mix into the next empty slot. Press again or R to finish |
 | { / } | Open the previous or next bank ZIP in this folder. Save with K first |
-| < / > | Fine decrease or increase on the settings strip. Shift+Down/Up also works in supported terminals |
+| < / > | Fine decrease or increase on the control strip. Shift+Down/Up also works in supported terminals |
 
 To duplicate a sound, hit its pad, press **Ctrl+Y**, hit an empty pad, then
 press **Ctrl+P**. An occupied destination requires Enter to replace it.
@@ -747,7 +747,7 @@ item, then Enter (B on the standalone display) to return one level.
 In a text prompt, use Up or Down to select Back and Enter to cancel.
 The live MIDI editor discards unsaved edits when you select Back.
 
-In **Interface → Settings strip**, give each control a priority from 1 to 99.
+In **Interface → Control strip**, give each control a priority from 1 to 99.
 Lower numbers come first, ties follow the original order and zero hides a
 control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order.
 The playback strip edits the selected sample. **Menu → Quick** puts master
@@ -871,12 +871,18 @@ The **Backspace** key (often marked ⌫ or Back) defaults to Escape during
 performance and Back in navigation. It deletes a character in text entry.
 Map it separately from Escape or use **L** to learn it.
 
-In **Numpad → Performance keys**, assign **Navigate Left**, **Navigate Right**,
-**Navigate Up** and **Navigate Down**. For example, use divide and multiply
-to browse the strip, plus and minus to adjust. Press **S** to save. Previous
-Quick Control Strip mappings carry over automatically.
+In **MIDI & Controllers → Numpad → Performance keys**, press **G**. Press
+four keys for **Navigate Left**, **Navigate Right**, **Navigate Up** and
+**Navigate Down**, in order. Review the keys and choose **Apply**, then **S**
+to save. For example, use divide and multiply to browse, plus and minus to
+adjust. These four keys take over their previous performance actions.
+You can also use **L** to map a single key.
 
-- Tap Left or Right to browse the current strip. Tap Up or Down to adjust.
+- The keypad and TUI arrows use the same control strip. Left and Right
+  browse settings. Up and Down adjust the value. The other pads stay
+  playable. Arming a recording changes the controls to the Record strip.
+- Choose **Menu** at the end of either strip and press **Up** to open the
+  main menu. **Quick** contains global settings such as volume and tempo.
 - On a Pi-connected keypad, Navigate acts immediately. Hold for 360 ms
   to repeat, speeding up after 1.2 seconds. Level, input gain, monitoring
   and crossfade repeat in single steps. Toggles and mode changes fire once.
@@ -887,21 +893,16 @@ Quick Control Strip mappings carry over automatically.
 - In an SSH terminal use **Tab** to open the menu. Terminal key releases
   are unavailable.
 
-**Numpad → Strip keys** lists actions first. Highlight **Strip key Back**
+**Numpad → Menu keys** lists actions first. Highlight **Menu key Back**
 and press **L**, then press the desired key. This replaces the first listed
 binding. To choose which alias to replace, press **Enter**, then choose
 **Learn key** or pick a key manually. Occupied keys swap actions. Other
 bindings remain in place. **R** reverts this page and **D** offers to restore
-the default strip keys.
+the default menu keys.
 
-Assign **Control strip** to a performance key. Tap it to use the strip or
-hold it for **550 ms** to open the full menu in TUI or headless mode.
-This also works from inside the strip. Using another key on the same pad
-during the hold cancels the menu gesture so you can still use Fine.
-Hold detection requires a Pi-connected keypad with key releases. In an
-SSH terminal, use **Tab** to open the menu. Previous **Open menu** assignments switch automatically.
-Choose **Disabled** or restore the original action to remove the shortcut.
-**Hold for strip** is independent and can stay off. Tab still opens the full TUI menu.
+Existing **Quick Control Strip** mappings carry over to the four Navigate
+actions. An old **Control strip** mode key becomes **Open menu**. Press it
+once for the main menu, or reassign it in **Performance keys**.
 
 Example: map **1** to **Play slot 1**, **Enter** to **Play selected**,
 **0** to **Record / finish** and **Decimal** to **Stop all**. Keep an
@@ -909,7 +910,7 @@ accessible stop key. Terminal Esc stops playback on the grid.
 
 Map a keypad button to **Escape** to go back or cancel without stopping
 playback on the grid. A physical **Escape** key on a directly connected Pi
-keypad is also assignable. In **Numpad → Strip keys**, use **Back** for the
+keypad is also assignable. In **Numpad → Menu keys**, use **Back** for the
 same menu action. The navigation layout takes priority while it is active.
 
 #### Where to plug in the keypad
@@ -1735,7 +1736,7 @@ without that wait. Use **L** to hear how the actual loop repeats.
 
 For immediate repeats on one pad, enable **E → Playback → Free loop
 (ignore Sync)**. Other pads stay on the grid. Press **K** on the grid to
-save this choice in the bank. Add **Free loop** under **Interface → Settings
+save this choice in the bank. Add **Free loop** under **Interface → Control
 strip** for quick access. Existing banks follow Sync until you opt in.
 
 Tap a pad to play immediately over the loops. Stopping the last synchronized
@@ -1790,7 +1791,7 @@ To reassign, use **MIDI & Controllers → MIDI assignments → Strip knob CC**
 or MIDI Learn. If CC22 was already assigned, check that screen for the
 automatically allocated number.
 
-### MIDI settings strip arrows
+### MIDI control strip arrows
 
 For strip and menu arrows, use momentary buttons sending 127 on press
 and 0 on release. Values 120–127 press, 0–110 release, and 111–119
@@ -2279,22 +2280,15 @@ Identically named ports with the same port number share a profile. Choose
 **Numpad → Devices and pairing → Test or map a keypad key** to press a physical key before assigning it.
 Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
 
-Under **Numpad → Strip access**, enable **Hold for strip** on an isolated
-Pi keypad. The default **0** still opens the main menu on hold. Choose a different
-Strip / Shift key to hold for the strip.
-Optional double-tap adds 280 ms to single taps of that key. The initiating
-keypad controls the strip while other controllers keep playing.
+Under **Numpad → Menu access**, enable **Hold for menu** to use an isolated
+Pi keypad’s **Menu / Shift key** (default **0**) for shortcuts. An optional
+double tap opens the main menu and adds 280 ms to single taps of that key.
+Holding **Switch page** opens the main menu even with these shortcuts off.
 
-- **4/6** browse settings. **8/2** increase or decrease the current value.
-- **7/9** jump to the first or last item. Hold **+** for finer adjustments.
-- Press **9** then **5** to open **Menu** in the TUI or on the standalone
-  display. **8/2** browse, **5** selects, and **0** goes back.
-- **0** or **Escape** leaves the strip. **5** and **Enter** also exit except on **Menu**. The idle timeout
-  also releases the keypad. Set it to zero to disable automatic return.
-- The same keys operate the recording strip when it is active.
-- Change bindings under **Numpad → Strip keys**. The displays show
-  your directions and exit key. For example, `0x` means 0 exits the strip.
-- In the TUI, before the strip opens, hold **0** and press **Enter** for stop all,
+- In the menu, **8/2** browse, **5** selects and **0** goes back by default.
+  Change them in **Numpad → Menu keys**. Other controllers can still play.
+  The idle timeout returns to the pads. Zero disables the timeout.
+- In the TUI, hold Shift and press **Enter** for stop all,
   **1** trim, **2** live, **3** edit, **4** loop, **5** play, **6** stop,
   **7** undo, **8** save, **9** Key Mode or **+/-** volume.
 
@@ -2812,8 +2806,9 @@ See [sound sources and CC0 credits](starter/README.md).
 
 ### Guided numpad navigation
 
-In **sampi-config → MIDI & Controllers → Numpad → Strip keys**, press **G**
-to learn Left, Right, Up, Down, OK and Back in sequence. Cancel at any step
+Under **sampi-config → MIDI & Controllers → Numpad**, press **G** in
+**Performance keys** to learn the four control strip directions. In **Menu
+keys**, **G** learns Left, Right, Up, Down, OK and Back. Cancel at any step
 to keep the existing mappings. Press **S** to save the completed setup.
 
 ### Finding your way around

@@ -47,9 +47,9 @@ HINTS = {
     'monitor_level': 'Startup listening level only. Does not change recording gain.',
     'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
 
-    'nav_enabled': 'Isolated Pi pads only. Hold 0 for the strip. Tap to turn pages.',
+    'nav_enabled': 'Isolated pads. Hold the Shift key for the menu or use a chord.',
     'nav_hold': 'Use a non-playing key. Hold and press Enter for panic.',
-    'nav_double': 'Double tap opens the strip. Single tap waits 280 ms.',
+    'nav_double': 'Double tap opens the menu. Single tap waits 280 ms.',
     'nav_timeout': 'Return to pads after inactivity outside dialogs. Zero disables.',
     'alsa_start': 'Apply one shared percentage to the selected output when Sampi starts.',
     'alsa_volume': 'Fixed startup level. With Remember on, used until a last level is saved.',
@@ -116,11 +116,11 @@ HINTS = {
     'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',
     'double_ms': 'Single taps wait this long for a second tap. Set a double action to Off for faster response.',
     'hold_ms': 'B opens the handheld menu. Inside it, A backs out, B confirms and X/Y move.',
-    'lcd_view': 'Matrix shares the RGB pad grid and modes. Text shows only the settings strip.',
+    'lcd_view': 'Matrix shares the RGB pad grid and modes. Text shows only the control strip.',
     'rgb_mode': 'Shared by RGB LEDs and LCD matrix view, even without the LED board.',
     'lcd_hold_ms': 'Hold button 16 for this long to open the LCD menu.',
     'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',
-    'joystick': 'Settings strip only. Left/right browse, up/down adjust.',
+    'joystick': 'Control strip only. Left/right browse, up/down adjust.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'pirate_buttons': 'A/B browse, X/Y increase/decrease. Legacy uses GPIO 20 for Y instead of 24.',
     'pirate_audio': 'SPI0 CE1 colour screen. Run bash setup-pi.sh --pirate-audio first.',
@@ -167,7 +167,7 @@ def inactive(key, values):
     if key in ('voices','block','tui_fps','lcd_fps','rgb_fps') and values['performance'] != 'custom':
         return 'The performance profile overrides this. Choose Custom to use it.'
     if key in ('nav_hold','nav_double') and not values['nav_enabled']:
-        return 'Enable Hold for strip to use this shortcut.'
+        return 'Enable Hold for menu to use this shortcut.'
     if key == 'exclusive_numpad' and not calculator.stable_device(values['keypad_device']):
         return 'Choose a dedicated keypad with a stable ID before isolating it.'
     return ''
@@ -223,7 +223,7 @@ def find_setting(win, values, original, running):
                     name = category + ' > ' + page.title
                     label = field.title
                     if key.startswith('nav_keypad_'):
-                        label = f'Strip key {values[key]} ({key[11:]})'
+                        label = f'Menu key {values[key]} ({key[11:]})'
                     text = f'{label} {key} {name} {HINTS.get(key, "")}'.casefold()
                     if all(word in text for word in query.casefold().split()):
                         matches.append((category, page, key, label + ' / ' + name))
@@ -398,7 +398,7 @@ def calculator_menu(win, values, original, running, focus):
                 message = 'Close Sampi and use sampi-config to pair or manage devices.'
                 continue
             result = controllers_menu(win, values)
-        elif page.title == 'Strip keys':
+        elif page.title == 'Menu keys':
             result = keypad_config.menu_keys(win, values, original, choose, focus)
         else:
             result = edit(win, 'Calculator', values, focus, original, running, page)
@@ -476,8 +476,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
         if 'keypad_1' in fields:
-            extra += '  L learn'
-            hint = calculator.HOLD_HINT + ' L learns a key. Enter maps it.'
+            extra += '  G strip  L learn'
+            hint = 'G learns four Navigate keys. ' + calculator.HOLD_HINT
         if 'seq_key_play' in fields:
             hint = 'Inside the step editor only. Choosing a key already in use swaps the two actions.'
         if 'grid_0' in fields:
@@ -516,6 +516,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             continue
         if code in (ord('s'), ord('S')):
             return 'save'
+        if 'keypad_1' in fields and code in (ord('g'), ord('G')):
+            import keypad_config
+            warning = keypad_config.learn_navigation(win, values, choose, strip=True)
+            continue
         if page and page.title == 'Performance keys' and code in ENTER:
             pick = choose(win, field.title, ['Choose action', 'Learn a key press'])
             if pick is None:

@@ -72,11 +72,12 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
             pad.close()
 
 
-def learn_navigation(win, values, choose):
+def learn_navigation(win, values, choose, *, strip=False):
     """Learn common navigation actions, staging changes until all keys succeed."""
     draft = dict(values)
-    actions = ('Left', 'Right', 'Up', 'Down', 'OK', 'Back')
-    if choose(win, 'Learn numpad navigation', ['Start', 'Cancel'],
+    actions = tuple(calculator.NAVIGATE) if strip else ('Left', 'Right', 'Up', 'Down', 'OK', 'Back')
+    title = 'Learn control strip keys' if strip else 'Learn menu keys'
+    if choose(win, title, ['Start', 'Cancel'],
               message='Press a key for each action. Esc cancels without changes.') != 0:
         return 'Learning cancelled.'
     seen = set()
@@ -90,11 +91,18 @@ def learn_navigation(win, values, choose):
             if key in seen:
                 return 'Key used twice. Mappings unchanged.'
             seen.add(key)
-            old = assigned(draft, action)
-            bind(draft, action, old[0] if old else None, key)
+            if not strip:
+                old = assigned(draft, action)
+                bind(draft, action, old[0] if old else None, key)
             learned[action] = key
     except (ValueError, ImportError, OSError) as exc:
         return str(exc) + ' Mappings unchanged.'
+    if strip:
+        summary = '  '.join(f'{key} {calculator.NAVIGATE[a]}' for a, key in learned.items())
+        if choose(win, 'Replace these performance keys?', ['Apply', 'Cancel'], message=summary) != 0:
+            return 'Learning cancelled. Mappings unchanged.'
+        values.update({calculator.field(key): action for action, key in learned.items()})
+        return 'Control strip keys learned. Press S to save.'
     if any(draft[nav.field(key)] != action for action, key in learned.items()):
         return 'These keys conflict with existing mappings. Mappings unchanged.'
     for key in nav.DEFAULTS:
@@ -108,9 +116,9 @@ def menu_keys(win, values, original, choose, focus=None):
     while True:
         action = ACTIONS[row]
         rows = [columns(win, ('* ' if assigned(values,a) != assigned(original,a) else '')
-                        + 'Strip key ' + a, ', '.join(assigned(values,a)) or 'Off')
+                        + 'Menu key ' + a, ', '.join(assigned(values,a)) or 'Off')
                 for a in ACTIONS]
-        code = menu_key(win, 'Numpad / Strip keys', rows, row,
+        code = menu_key(win, 'Numpad / Menu keys', rows, row,
                warning or 'Select an action. L learns a press. Enter lists keys. Occupied keys swap.',
                footer='L learn  G guided  Enter choose  Esc back  S save')
         warning = ''
@@ -129,7 +137,7 @@ def menu_keys(win, values, original, choose, focus=None):
                 values[nav.field(k)] = original[nav.field(k)]
             continue
         if code in (ord('d'), ord('D')):
-            if choose(win, 'Restore all strip keys?', ['Cancel','Restore defaults']) == 1:
+            if choose(win, 'Restore all menu keys?', ['Cancel','Restore defaults']) == 1:
                 values.update({nav.field(k): a for k,a in nav.DEFAULTS.items()})
             continue
         if code not in (*ENTER, ord('l'), ord('L')):
@@ -146,13 +154,13 @@ def menu_keys(win, values, original, choose, focus=None):
             if code in ENTER:
                 keys = list(nav.DEFAULTS) + [None]
                 labels = ['Learn key'] + [k + '  ' + values[nav.field(k)] for k in nav.DEFAULTS] + ['Unassign']
-                pick = choose(win, 'Strip key ' + action, labels)
+                pick = choose(win, 'Menu key ' + action, labels)
                 if pick is None:
                     continue
                 if pick:
                     new = keys[pick-1]
             if not pick:
-                new = capture(win, values, 'Learn strip key ' + action)
+                new = capture(win, values, 'Learn menu key ' + action)
                 if new is None:
                     continue
             if new in current:

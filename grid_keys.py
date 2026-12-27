@@ -395,14 +395,14 @@ def strip_key(bank):
     return control_items(bank)[bank.strip_index]
 
 
-def move_strip(c, dx, dy):
+def move_strip(c, dx, dy, *, fine=False):
     if dx and c.bank.record_button.strip:
         button = c.bank.record_button
         button.index = (button.index + dx) % len(RECORD_STRIP)
     elif dx:
         c.bank.strip_index = (c.bank.strip_index + dx) % len(control_items(c.bank))
     else:
-        adjust_strip(c, -dy)
+        adjust_strip(c, -dy, fine=fine)
 
 
 def strip_parts(c, key=None):

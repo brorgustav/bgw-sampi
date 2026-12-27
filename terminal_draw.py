@@ -490,14 +490,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.calculator:
         import calculator
         assigned = {action: key for key, action in controls.keymap.items()
-                    if action in calculator.QUICK_STRIP}
-        if all(action in assigned for action in calculator.QUICK_STRIP):
-            left, right, up, down = (assigned[a] for a in calculator.QUICK_STRIP)
+                    if action in calculator.NAVIGATE}
+        if all(action in assigned for action in calculator.NAVIGATE):
+            left, right, up, down = (assigned[a] for a in calculator.NAVIGATE)
             guide = f'{left}/{right} browse  {up}/{down} adjust'
         turn = f'  {switch} page' if switch and layout.size < 16 else ''
         guide += f'   NUMPAD {page}{turn}  {controls.pad_status}'
-    if getattr(b, 'strip_hint', ''):
-        guide = 'STRIP  ' + b.strip_hint + '   x = return to pads'
     shortcuts = [grid_keys.play_hint(keys, visible)]
     if switch and layout.size < 16:
         shortcuts.append(f'{switch} page')
