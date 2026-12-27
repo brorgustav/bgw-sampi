@@ -8,7 +8,7 @@ from effects import FX, Bus
 import threading
 import sys
 import os
-from durable import publish
+from durable import publish, publish_new, remove_created
 from pathlib import Path
 import tempfile
 import shutil
@@ -41,17 +41,8 @@ def backup(path):
     folder = path.parent / '.sampi-history' / path.name
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / datetime.now().strftime('save-%Y%m%d-%H%M%S-%f.zip')
-    try:
-        # Bank saves replace files atomically, so a link keeps the old contents.
-        os.link(path, dest)
-    except OSError:
-        with path.open('rb') as src, dest.open('xb') as dst:
-            try:
-                shutil.copyfileobj(src, dst)
-                dst.flush()
-            except OSError:
-                dest.unlink(missing_ok=True)
-                raise
+    # Existing banks are always replaced, so a link safely retains old contents.
+    publish_new(path, dest)
     return dest, older[4:]
 
 
@@ -385,7 +376,7 @@ def copy_bank(bank, rate, expected, *, template=False, source=None, title=None):
                         raise ValueError('Invalid template')
                 with draft.open('rb') as f:
                     os.fsync(f.fileno())
-            # Publish atomically with the same no-overwrite guarantee as Save As.
+            # Preserve the same no-overwrite guarantee as Save As.
             n = 1
             while True:
                 dest = folder / (stem + (f' {n}' if n > 1 else '') + '.zip')
@@ -393,7 +384,7 @@ def copy_bank(bank, rate, expected, *, template=False, source=None, title=None):
                     # An unsaved bank may not have a file on disk yet.
                     if dest == project:
                         raise FileExistsError
-                    os.link(draft, dest)
+                    publish_new(draft, dest)
                     return dest
                 except FileExistsError:
                     if not automatic:
@@ -408,20 +399,15 @@ def save_as(bank, rate, path):
         if bank.readonly:
             raise ValueError('Read-only bank')
         path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+            draft = Path(temp) / 'bank.zip'
+            version = _save(bank, rate, draft, mark_saved=False)
+            publish_new(draft, path)
         with bank.lock:
-            previous = bank.saved_version
-        try:
-            with tempfile.TemporaryDirectory(dir=path.parent) as temp:
-                draft = Path(temp) / 'bank.zip'
-                version = _save(bank, rate, draft)
-                os.link(draft, path)
-            with bank.lock:
-                bank.project = path
-            return version
-        except BaseException:
-            with bank.lock:
-                bank.saved_version = previous
-            raise
+            bank.project = path
+            bank.saved_version = version
+            bank.save_error = ''
+        return version
 
 
 def switch(bank, rate, path, create=False, discard_version=None):
@@ -443,12 +429,11 @@ def switch(bank, rate, path, create=False, discard_version=None):
             with tempfile.TemporaryDirectory(dir=path.parent) as temp:
                 empty = Path(temp) / 'empty.zip'
                 save(Bank(1, 1), rate, empty)
-                os.link(empty, path)
+                identity = publish_new(empty, path)
                 try:
                     _load(bank, rate, path, switching=True, discard_version=discard_version)
                 except BaseException:
-                    if path.exists() and path.samefile(empty):
-                        path.unlink()
+                    remove_created(path, identity)
                     raise
         else:
             _load(bank, rate, path, switching=True, discard_version=discard_version)

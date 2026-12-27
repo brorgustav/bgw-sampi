@@ -1,7 +1,7 @@
 """Read one numbered WAV set from a mounted USB volume."""
 import io
 import json
-import os
+from durable import publish_new, remove_created
 import re
 import shutil
 from pathlib import Path
@@ -118,5 +118,9 @@ def import_bank(bank, rate, root, path):
                         wav.setparams((1, 2, rate, len(pcm), 'NONE', ''))
                         wav.writeframes(pcm.astype('<i2', copy=False).tobytes())
                     archive.writestr(storage.name(i), buffer.getvalue())
-            os.link(staged, path)
-        storage._load(bank, rate, path, switching=True)
+            identity = publish_new(staged, path)
+        try:
+            storage._load(bank, rate, path, switching=True)
+        except BaseException:
+            remove_created(path, identity)
+            raise
