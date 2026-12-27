@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- `sampi-update` waits for Git to finish repacking downloaded objects
+  before checking them. The update still stops if the integrity check fails.
+
 - **Interface → Display → Screen accent** now updates the Pirate display,
   desktop and Studio terminal together. A dark cursor outline keeps pale
   waveforms readable.

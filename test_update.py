@@ -146,6 +146,8 @@ test -e "$HOME/active"
         self.assertEqual((self.root / 'installed').read_text().strip(), 'main')
 
     def test_roundtrip(self):
+        # Exercise fetch and immediate integrity checks even on a tiny repo.
+        self.git('config', 'gc.autoPackLimit', '1')
         old = self.git('rev-parse', 'HEAD')
         self.git('switch', 'development', origin=True)
         self.commit('first')

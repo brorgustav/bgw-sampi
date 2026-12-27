@@ -21,6 +21,18 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Updater verification after 667a98f
+
+A temporary updater checkout occasionally failed `git fsck` with a missing
+pack index. Git tracing showed detached maintenance replacing packs during
+verification. `sampi-update` now sets `maintenance.autoDetach=false` and
+`gc.autoDetach=false` only for its fetch. Fetch verification and the full
+integrity check remain enabled. This addresses concurrent repacking. It
+does not repair a damaged repository or an interrupted SD card write.
+`test_update.Update.test_roundtrip` lowers the pack threshold in its
+temporary checkout. All 758 local tests passed. Three extra traced update
+runs each completed a repack and six integrity checks.
+
 ## Shared display accent after 0da4042
 
 `screen_colors.ACCENTS` maps the saved `screen_theme` names to RGB and

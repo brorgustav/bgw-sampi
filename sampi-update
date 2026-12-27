@@ -95,7 +95,10 @@ update_sampi() {
 
     old=$(git rev-parse HEAD)
     remote="refs/remotes/origin/$target"
-    git -c fetch.fsckObjects=true fetch origin "refs/heads/$target:$remote"
+    # Finish any repack before fsck opens the pack indexes. These options
+    # affect only this fetch, including Git versions using the older gc task.
+    git -c maintenance.autoDetach=false -c gc.autoDetach=false -c fetch.fsckObjects=true \
+        fetch origin "refs/heads/$target:$remote"
     new=$(git rev-parse "$remote")
     git fsck --full --no-dangling
     echo "Installed: $current ${old:0:10}  Target: $target ${new:0:10}"
