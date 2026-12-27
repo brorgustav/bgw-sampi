@@ -210,6 +210,9 @@ def draw(win, controls, rate, glitches, midi, saving):
     else:
         brand = f'// SAMPI {VERSION}' if len(status) + 15 < width else 'SAMPI'
         status = f'{brand}  {status}'
+    power = getattr(b, 'power', None)
+    if power and power.reading.badge:
+        status = power.reading.badge + '  ' + status
     line(0, 0, status, curses.A_BOLD)
     loaded = sum(bool(size) for _, size in pads)
     x = interface.monitor_button(line, controls, top)

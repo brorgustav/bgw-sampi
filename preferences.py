@@ -12,6 +12,8 @@ import grid_keys
 import panel_controls as panel
 from terminal_size import PRESETS as TERMINAL_SIZES
 import controllers
+import physical_controls
+import power_monitor
 import pad_navigation as nav
 from rgb_matrix import MODES, COLORS, STATES, palette
 from pad_layout import LAYOUTS, ORIGINS
@@ -132,6 +134,11 @@ SECTIONS = {
         'audio_report': Field('Save audio report', False),
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
+}
+SECTIONS['External controls'] = physical_controls.fields(Field, number)
+SECTIONS['Battery and power'] = {
+    'power_mode': Field('Power monitor', 'Off', power_monitor.MODES),
+    'battery_low': number('Low battery % (0 off)', 15, 0, 100),
 }
 SECTIONS['Screen pages'] = {
     'first_screen': Field('Startup page', 'Pads', panel.PAGES),
@@ -320,6 +327,9 @@ def validate(values):
         if max(pins) > 27 or pins[0] == pins[1]:
             raise ValueError('Choose two different BCM pins from 0 to 27')
 
+    physical_controls.validate(values, gpio=pins if values['gpio'] else (), pirate=values['pirate_audio'],
+                               dac=values['audio']=='pirate-dac', spi=values['joystick'] or values['button_matrix'],
+                               i2c=values['oled'] or values['lcd'], rgb=values['rgb'])
     import graphic_display
     graphic_display.validate(values['pirate_audio'], values['oled'], values['button_matrix'],
                              values['joystick'], pins if values['gpio'] else ())
@@ -447,6 +457,8 @@ def apply(args):
         setattr(args, key, v[key])
     args.device_maps = v['device_maps']
     args.panel_options = {k:v[k] for k in PANEL_FIELDS}
+    args.physical = {k:v[k] for k in SECTIONS['External controls']}
+    args.power_mode, args.battery_low = v['power_mode'], v['battery_low']
     args.pad_colors = palette(v)
     args.strip = grid_keys.strip_order(v)
     args.interface = {k: v[k] for k in SECTIONS['Interface']}

@@ -86,6 +86,11 @@ HINTS = {
     'bluetooth_adapter': 'Auto uses the system default. Pick a radio by address to use it for pairing and reconnects.',
     'bluetooth_enabled': 'Off blocks all Bluetooth radios on this Pi, including keyboards. USB and Wi-Fi stay on.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
+    'power_mode': 'Read Linux system batteries and INA sensors. No I2C probing. Requires a sensor driver.',
+    'battery_low': 'Show LOW at this percentage or below. No automatic shutdown.',
+    'footswitch': 'Momentary switch. BCM GPIO number, 0 disables. Check unused pins before enabling.',
+    'foot_action': 'Record arms a pad. Hold to record pad writes directly to the current pad until release.',
+    'encoder_press': 'Click to switch browse/adjust or accept a choice. Hold 0.6 s for menu or Back.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
     'pad_layout': '3x3 and 4x2 use two pages. 4x4 shows all 16. J changes keypad controls only.',
@@ -1097,6 +1102,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 profile = {k:values[k] for k in prefs.FIELDS}
                 message = setup_ui.profiles(win, profile, choose)
                 values.update(profile)
+            elif action == 'Power readings':
+                import power_monitor
+                reading = power_monitor.measure(values['power_mode'], values['battery_low'])
+                choose(win, 'Hardware / Power', list(reading.lines))
             elif action == 'Live connections':
                 from bluetooth_dashboard import show
                 show(win, getattr(runtime, 'bank', None))

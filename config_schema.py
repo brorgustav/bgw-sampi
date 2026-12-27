@@ -80,7 +80,12 @@ MENU = {
         section('Pirate mappings', 'Pirate mappings'),
         Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness')),
-        tool('Install RGB matrix helper (sudo)')),
+        tool('Install RGB matrix helper (sudo)'),
+        Page('Rotary encoders', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('encoder'))),
+        Page('External LEDs', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('led'))),
+        Page('Footswitch', ('footswitch','foot_action')),
+        section('Battery and power','Battery and power'),
+        tool('Power readings')),
     'Interface': (
         Page('Display', ('view','startup_view','theme','show_notes')),
         Page('Pad layout', ('pad_layout','pad_origin')),
@@ -160,6 +165,12 @@ def set_value(values, key, value):
 
 
 def visible(key, v):
+    if key == 'foot_action':
+        return bool(v['footswitch'])
+    if key.startswith('led') and key.endswith('_role'):
+        return bool(v[key.split('_')[0]])
+    if key == 'battery_low':
+        return v['power_mode'] in ('Auto','Battery')
     if key == 'rate':
         return not v['auto_rate']
     if key in ('terminal_columns', 'terminal_rows'):

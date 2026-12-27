@@ -177,6 +177,12 @@ def main(boot_marker=None):
         bluetooth_power.apply_launch(args)
         import graphic_display
         graphic_display.validate(args.pirate_audio, args.oled, args.button_matrix, args.joystick, args.gpio)
+        import physical_controls
+        physical_controls.validate(args.physical, gpio=args.gpio, pirate=args.pirate_audio,
+                                   dac=settings.read('audio','auto') == 'pirate-dac',
+                                   spi=args.joystick or args.button_matrix, i2c=args.oled or args.lcd, rgb=args.rgb)
+        external = physical_controls.enabled(args.physical)
+        physical_keys = physical_controls.controls(args.physical)
         hat_keys = args.pirate_audio and args.pirate_buttons != 'off'
         graphics = args.pirate_audio or args.oled
     except ValueError as exc:
@@ -234,7 +240,7 @@ def main(boot_marker=None):
         args.gui = not (args.headless or args.tui)
     headless_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
-    if standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
+    if external or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
     if args.gui and args.headless:
         parser.error('Choose GUI or headless')
@@ -252,7 +258,7 @@ def main(boot_marker=None):
     elif args.project:
         args.bank = True
         args.project = Path(args.project).expanduser()
-    elif (service_bank or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
+    elif (service_bank or physical_keys or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = startup_bank()
     monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
     args.bank = args.bank or monitor_start or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
@@ -314,8 +320,8 @@ def main(boot_marker=None):
             return hardware.measure(sd,args)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.headless and not (headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
-        parser.error('Headless mode needs a numpad, --joystick, --button-matrix, --gpio, --midi or --ble')
+    if args.headless and not (physical_keys or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
+        parser.error('Headless mode needs a GPIO controller, numpad, --joystick, --button-matrix, --midi or --ble')
 
     calibration = None
     if args.auto_buffer and args.bank:
@@ -342,7 +348,7 @@ def main(boot_marker=None):
                 except Exception as error:
                     parser.error(f'Cannot load {args.project}: {error}')
                 print('Restored', args.project)
-            elif args.play_only or not (service_bank or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
+            elif args.play_only or not (service_bank or physical_keys or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
                 parser.error(f'Bank missing: {args.project}')
             else:
                 print('New bank', args.project)
@@ -413,10 +419,10 @@ def main(boot_marker=None):
         stick = sampler.joystick = startup.attempt('Joystick', lambda: Stick(args.joystick_threshold))
     sampler.lcd_hold_ms = args.lcd_hold_ms
     panel = None
-    if args.lcd or graphics or stick or (args.bank and (args.tui or args.headless)):
+    if external or args.lcd or graphics or stick or (args.bank and (args.tui or args.headless)):
         from standalone import Panel
         panel = sampler.panel = Panel(sampler,gain,args.project,args.panel_options,glitches)
-        if args.lcd or graphics or stick:
+        if physical_keys or args.lcd or graphics or stick:
             lcd_menu = sampler.lcd_menu = panel
 
     if args.bank and args.project and not args.no_defaults:
@@ -632,6 +638,11 @@ def main(boot_marker=None):
             sampler.clock_out = Clock(sampler, args.clock_output).start()
             stack.callback(sampler.clock_out.close)
         last_menu = None
+        accessories = None
+        if args.power_mode != 'Off':
+            from power_monitor import Monitor
+            sampler.power = startup.attempt('Power monitor', lambda: stack.enter_context(
+                Monitor(args.power_mode, args.battery_low)))
 
         def active():
             nonlocal last_menu, output
@@ -645,6 +656,8 @@ def main(boot_marker=None):
                 inputs.mic = audio.streams['input'][1]
             if programs:
                 programs.poll()
+            if accessories:
+                accessories.poll()
             if strip_menu:
                 import performance_cc
                 sampler.poll_navigation(strip_menu)
@@ -697,6 +710,8 @@ def main(boot_marker=None):
                 stack.callback(pins.pop_all().close)
         if args.gpio:
             startup.attempt('GPIO buttons', start_gpio)
+        if external:
+            accessories = physical_controls.Controls(sampler, panel, args.physical).start(stack, startup)
         name = None
         if args.ble or (args.bank and args.midi):
             def start_midi():
@@ -796,7 +811,7 @@ def main(boot_marker=None):
                 else:
                     time.sleep(0.01)
             elif args.headless:
-                time.sleep(.01 if lcd_menu or args.rgb else .1)
+                time.sleep(.01 if lcd_menu or args.rgb or accessories else .1)
             elif select.select([sys.stdin], [], [], .01 if lcd_menu or args.rgb else .1)[0]:
                 line = sys.stdin.readline()
                 if not line or line.strip() == 'q':

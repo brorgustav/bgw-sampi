@@ -210,6 +210,8 @@ class WarningMonitor:
             ])
         if self.vitals:
             lines.append(self.vitals)
+        if getattr(bank, 'power', None):
+            lines.extend(bank.power.reading.lines)
         for label, stat in (('In', a), ('Out', b)):
             if stat.last_start is not None:
                 lines.append(f'{label} max gap {stat.max_gap*1000:.1f} ms | >1.5 blocks {stat.late_intervals}')

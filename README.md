@@ -1182,6 +1182,38 @@ Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sample
 
 > **Headless recordings are temporary unless you enable `--autosave`.** To start with saved sounds, see [Save a bank](#save-a-bank).
 
+### External controls and power
+
+Under **Hardware**, enter BCM numbers for the controls you have wired. A value
+of **0** disables a pin. Save and restart. Setup includes GPIO Zero when these
+options are selected. On an existing minimal install rerun
+`bash setup-pi.sh --drivers selected` after saving. Check your board pinout
+and other attached peripherals before wiring. Sampi checks for conflicts with
+the configured displays, SPI, RGB matrix, DAC and existing GPIO controls.
+
+- **Rotary encoders** supports two independent knobs. Set both A and B pins,
+  and optionally the press switch. Start with Navigate and Adjust. On the
+  grid a click switches between those roles. A long press (0.6 seconds)
+  opens the menu. In menus turn to browse or change values, click to accept
+  and hold for Back. Fixed roles include volume, tempo and selected pad.
+  See [GPIO Zero encoder wiring](https://gpiozero.readthedocs.io/en/stable/api_input.html#rotaryencoder).
+- **Footswitch** takes a momentary switch to ground. Record follows the same
+  arm and double-tap gesture as the Record key. **Hold to record pad**
+  immediately replaces the current unlocked pad while held. Other choices
+  include Play, Loop, Stop, Sequencer, Monitor and Menu.
+- **External LEDs** supports three active-high outputs, each with its own
+  role. Choose recording, arm, playing, loop, beat, clipping, monitoring,
+  low battery or ready. Use a current-limiting resistor with each LED.
+  See [GPIO Zero LED wiring](https://gpiozero.readthedocs.io/en/stable/api_output.html#led).
+- **Battery and power** can read Linux system batteries and UPS devices via
+  [power_supply](https://docs.kernel.org/power/power_supply_class.html)
+  and supported INA sensors via [hwmon](https://docs.kernel.org/hwmon/sysfs-interface.html).
+  Install the appropriate sensor driver separately. Open **Power readings**,
+  the warning report or **System → Battery & power** on the standalone display.
+  Readings refresh every five seconds in the sampler. They describe the
+  measured circuit. A bare Pi cannot report total consumption here.
+  Low battery is a warning only. Sampi never shuts down based on a reading.
+
 ### Optional hardware checks
 
 Run `sampi --devices` to choose or clear saved input and output devices even

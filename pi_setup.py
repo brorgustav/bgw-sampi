@@ -111,7 +111,8 @@ def validate(p):
     preferences.validate(p)
     has_pad = p['calculator'] and (p['keypad_device'] or any(
         item['enabled'] for item in p['extra_pads']))
-    if p['startup'] == 'headless' and p['route'] == 'off' and not (p['gpio'] or p['button_matrix'] or p['joystick'] or (p['pirate_audio'] and p['pirate_buttons'] != 'off') or has_pad):
+    import physical_controls
+    if p['startup'] == 'headless' and p['route'] == 'off' and not (physical_controls.controls(p) or p['gpio'] or p['button_matrix'] or p['joystick'] or (p['pirate_audio'] and p['pirate_buttons'] != 'off') or has_pad):
         raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
     if p['lcd'] and p['gpio'] and {2,3}.intersection(map(int, p['gpio'].split(','))):
         raise ValueError('LCD uses GPIO 2 and 3 for I2C. Choose other button pins.')
@@ -247,6 +248,9 @@ def packages(p):
                          ('virtual_input', 'pulseaudio-utils')]:
         if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
             apt.append(package)
+    import physical_controls
+    if physical_controls.enabled(p) and 'python3-gpiozero' not in apt:
+        apt.append('python3-gpiozero')
     if p['bluetooth_audio']:
         apt.append('libspa-0.2-bluetooth')
         if 'pulseaudio-utils' not in apt:

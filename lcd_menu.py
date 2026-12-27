@@ -30,7 +30,7 @@ class Menu:
     def __init__(self, bank, gain, project):
         self.b, self.gain, self.project = bank, gain, project
         self.events = SimpleQueue()
-        self.open = False
+        self.open = self.inside = self.edit = False
         self.bank = bank
         self.until = 0
         self.home()
