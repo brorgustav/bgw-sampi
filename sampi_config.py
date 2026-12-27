@@ -42,7 +42,7 @@ TOOLS = {
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
-    'input_mode': 'Mixed combines mic and apps. Use Include Bluetooth to add a paired source.',
+    'input_mode': 'Mixed uses mic + apps. Bluetooth is optional.',
     'monitor_default': 'Use headphones to avoid feedback. Live also monitors when idle.',
     'monitor_level': 'Startup listening level only. Does not change recording gain.',
     'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
@@ -486,11 +486,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             extra = '  Tab ' + ('advanced' if len(keys) == len(basic) else 'basic')
         hint = inactive(key, values) or hint
         if running and key == 'input_mode':
-            hint = 'Switches live between active inputs. Entering or leaving playback only restarts.'
-        elif running:
-            hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
+            hint = 'Switch inputs live. Entering or leaving playback only restarts Sampi.'
         elif key == 'bluetooth_enabled':
-            hint = 'On save, this changes Bluetooth power for the whole Pi, including keyboards.'
+            hint = 'Saving changes Bluetooth power for the whole Pi, including keyboards.'
+        hint = f'[{schema.scope(key, original, values, running)}] {hint}'
         title = section + (' > '+page.title if page else extra)
         code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
                footer=extra.strip()+'  S save settings  Esc back  D default  R revert  H help  Q exit',

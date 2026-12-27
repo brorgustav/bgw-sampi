@@ -436,9 +436,11 @@ def take_hint(c, width):
     if button.source is not None:
         prompt = button.prompt
         if button.source == ('terminal', None):
-            suffix = grid_keys.hints(c, '  ·  R to finish')
+            suffix = grid_keys.hints(c, '  ·  then R to finish')
             if len(prompt + suffix) < width:
                 return prompt + suffix
+            if len(prompt) < width and width >= 32:
+                return prompt
             return grid_keys.hints(c, ('LATCH' if button.latched else 'ARMED') + '  Pad then R')
         return prompt
     if c.notice == 'Take finished' and c.until > time.monotonic():
@@ -447,6 +449,49 @@ def take_hint(c, width):
             hint = 'P Listen   K Save bank   U Undo'
         return grid_keys.hints(c, hint)
     return ''
+
+
+def arm_guide(c, width):
+    """Explain gestures before a pad is chosen. Once started, show its real owner."""
+    import grid_keys
+    button = c.bank.record_button
+    if button.source == ('terminal', None):
+        key = grid_keys.letter_tag(c, 'r')
+        if key == '–':
+            key = 'Record'
+        if button.latched:
+            return f'Tap pad, {key} to finish'
+        guide = f'{key} twice to latch'
+        cancel = f'  {key} later cancels'
+        return guide + cancel if len(guide + cancel) < width else guide
+    if button.latched:
+        return 'Tap a pad, then Record to stop' if width >= 31 else 'Tap pad, Record stops'
+    return 'Double tap Record to latch' if width >= 27 else 'Double tap to latch'
+
+
+def compact_meters(c, space):
+    import input_modes
+    b = c.bank
+    router = getattr(b, 'inputs', None)
+    if b.readonly:
+        source = 'PLAY ONLY'
+    elif router:
+        source = 'OFFLINE' if router.error or b.input_offline else input_modes.badge(router.mode)
+    else:
+        source = 'MIC' if not c.virtual else 'BT+APPS' if getattr(c.virtual, 'bluetooth', False) else 'APPS'
+    if len(source) > space:
+        source = source.replace('APPS', 'APP')
+    room = space - len(source) - 1
+    if room >= 22:
+        meters = 'In ' + meter(b.peak, 5) + ' Out ' + meter(b.out_peak, 5)
+    elif room >= 9:
+        size = min(5, (room-7)//2)
+        meters = 'I' + meter(b.peak, size) + ' O' + meter(b.out_peak, size)
+    elif room >= 5:
+        meters = 'I' + bar(b.peak/32768, 1) + ' O' + bar(b.out_peak/32768, 1)
+    else:
+        return source
+    return source + ' ' + meters
 
 
 def compact_detail(line, c, start, space, width, selected, pad, take):
@@ -471,6 +516,15 @@ def compact_detail(line, c, start, space, width, selected, pad, take):
         if not armed:
             line(start,0,bar(take.frames/max(1,take.limit),cols),attr|curses.A_BOLD)
         return
+    if b.record_button.source is not None:
+        line(start+space-1, 0, arm_guide(c, width), strong)
+        space -= 1
+        if not space:
+            return
+    elif space >= 4 and not b.readonly:
+        import grid_keys
+        guide = 'R arm  O inputs  G banks  Tab menu' if width >= 35 else 'R arm  O inputs  G banks'
+        line(start+space-1, 0, grid_keys.hints(c, guide), detail)
     name = b.pads[selected].name or (b.names[selected] if b.names else '')
     if not n:
         name = 'Empty'
@@ -516,11 +570,8 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         line(1, x, status, curses.A_BOLD | c.colors.get('REC',0))
     elif warning:
         line(1, x, warning + '  '+meter(b.peak, 4), curses.A_BOLD | c.colors.get('REC',0))
-    elif width-x < 24:
-        size = min(5, (width-x-8)//2)
-        line(1, x, 'I'+meter(b.peak, size)+' O'+meter(b.out_peak, size))
     else:
-        line(1, x, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
+        line(1, x, compact_meters(c, width-x-1))
     import pad_layout
     grid = pad_layout.grid(b)
     import grid_keys
@@ -589,6 +640,8 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     if c.view == 'performance':
         guide = 'LIVE  Ctrl+F exit  H Help' if width >= 26 else 'LIVE  Ctrl+F exit'
     guide = grid_keys.hints(c, guide)
+    if room and height == grid.rows+5 and not take and b.record_button.source is not None:
+        guide = arm_guide(c, width)
     if not room and (c.mode in ('delete','quit') or connection_notice or take_text):
         guide = info
         if len(guide) + 8 < width:

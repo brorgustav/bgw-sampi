@@ -205,6 +205,23 @@ class SharedMenu(unittest.TestCase):
         self.assertIn('Input latency: App capture (unavailable)',
                       sampi_config.audio_overview(settings, self.runtime))
 
+    def test_scope_and_compact_breadcrumbs(self):
+        v = preferences.defaults()
+        self.assertEqual(schema.scope('volume', v, v, False), 'Next launch')
+        self.assertEqual(schema.scope('volume', v, v, True), 'Live')
+        self.assertEqual(schema.scope('monitoring', v, v, True), 'Session')
+        self.assertEqual(schema.scope('monitor_default', v, v, True), 'Restart')
+        self.assertEqual(schema.scope('bluetooth_enabled', v, v, False), 'System')
+        self.assertEqual(schema.scope('input_mode', v, v, True), 'Live')
+        disabled = dict(v, play_only=True)
+        self.assertEqual(schema.scope('input_mode', v, disabled, True), 'Restart')
+        self.assertEqual(schema.scope('input_mode', disabled, v, True), 'Restart')
+        self.win.getmaxyx.return_value = (10, 32)
+        self.menu('1', 10, 27, 'q', running=False)
+        lines = [call.args[2] for call in self.win.addnstr.call_args_list]
+        self.assertTrue(any(line.startswith('Audio > Input') for line in lines))
+        self.assertTrue(any('[Next launch]' in line for line in lines))
+
     def test_mixed_is_explicit_and_saved(self):
         for initial in ('Application', 'Bluetooth + apps'):
             v = preferences.defaults()

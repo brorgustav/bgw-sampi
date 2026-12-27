@@ -103,6 +103,49 @@ class Simplicity(unittest.TestCase):
         p.poll()
         self.assertEqual(lcd()[1], 'Release pad')
 
+    def test_compact_source_and_monitor_visible_before_arming(self):
+        for mode, label in (('Mic', 'MIC'), ('Apps', 'APPS'), ('Bluetooth', 'BT+APPS'),
+                            ('Mix', 'MIC+APPS'), ('Mix + BT', 'MIC+APPS+BT')):
+            self.b.inputs.mode = mode
+            for level in (0, 100):
+                self.b.inputs.set_monitor(level, True)
+                for size in ((25,8), (32,10), (40,12)):
+                    row = self.frame(*size).splitlines()[1]
+                    self.assertIn('MON R100%' if level else 'MON OFF', row)
+                    self.assertIn('MIC+APP+BT' if size == (25,8) and level and mode == 'Mix + BT'
+                                  else label, row)
+                    if mode == 'Mix':
+                        self.assertNotIn('BT', row)
+                    if size == (40,12):
+                        self.assertRegex(row, r'O(?:ut )?\[')
+        self.b.save_error = 'No space'
+        self.b.input_changed(False)
+        for size in ((32,10), (40,12), (80,24)):
+            view = self.frame(*size)
+            self.assertIn('SAVE ERROR', view)
+            self.assertIn('INPUT OFF', view)
+
+    def test_remapped_record_gestures_and_threshold_on_small_grids(self):
+        c = self.c
+        c.letters['x'], c.letters['r'] = c.letters['r'], c.letters['x']
+        import live_controls
+        live_controls.apply(self.b, 'trigger_db', -20)
+        self.assertIn('X arm', self.frame(40,12))
+        c.press('x', keyboard=True)
+        for size in ((25,8), (32,10), (40,12)):
+            self.assertIn('X twice to latch', self.frame(*size))
+        self.assertIn('X to finish', self.frame())
+        c.press('4')
+        for size in ((32,10), (40,12), (80,24)):
+            screen = self.frame(*size)
+            self.assertIn('WAIT 04', screen)
+            self.assertIn('X to cancel', screen)
+        self.b.capture(np.full(1024, 17000, np.int16), 1)
+        for size in ((32,10), (40,12), (80,24)):
+            screen = self.frame(*size)
+            self.assertIn('REC 04', screen)
+            self.assertIn('X to finish', screen)
+
     def test_strip_fixed_while_recording(self):
         c, b = self.c, self.b
         for layout in ('3x3', '4x2', '4x4'):

@@ -12,6 +12,12 @@ def route(virtual, bluetooth, mixed):
     return 'Apps' if virtual else 'Mic'
 
 
+def badge(mode):
+    """Mono-friendly labels for the meter line, including both mixed routes."""
+    return {'Mic': 'MIC', 'Apps': 'APPS', 'Bluetooth': 'BT+APPS',
+            'Mix': 'MIC+APPS', MIX_BT: 'MIC+APPS+BT'}.get(mode, mode.upper())
+
+
 def label(mode, compact=False):
     if mode == 'Mix':
         return 'Mic+Apps' if compact else 'Mic + Apps'

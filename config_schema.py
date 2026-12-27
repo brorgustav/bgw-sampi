@@ -137,6 +137,19 @@ CATEGORY_HELP = {
 }
 
 
+def scope(key, original, values, running):
+    """When this setting takes effect, independent of other pending edits."""
+    if key == 'bluetooth_enabled':
+        return 'System'
+    if key == 'monitoring':
+        return 'Session'
+    if not running:
+        return 'Next launch'
+    if key == 'input_mode' or key in INPUT_KEYS:
+        return 'Restart' if original.get('play_only') or values['play_only'] else 'Live'
+    return 'Live' if key in LIVE else 'Restart'
+
+
 def input_mode(values):
     if values['play_only']:
         return 'Disabled'

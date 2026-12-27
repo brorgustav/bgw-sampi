@@ -73,7 +73,10 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
         win.refresh()
         return
     counter = f'{selected+1}/{len(rows)}' if len(rows) > 1 else ''
-    header = shorten(title, width-len(counter)-1)
+    heading_space = width-len(counter)-1
+    if len(title) > heading_space and title.startswith(('SAMPI CONFIG > ', '* SAMPI CONFIG > ')):
+        title = title.replace('SAMPI CONFIG > ', '', 1)
+    header = shorten(title, heading_space)
     line(0, header.ljust(width-len(counter)) + counter, curses.A_BOLD | style.menu('header'))
     hints = textwrap.wrap(message, width)[:2 if height >= 8 else 1]
     top = 2 if height >= 12 else 1
