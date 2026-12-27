@@ -28,11 +28,18 @@ class AudioDiagnostic(unittest.TestCase):
         stack.enter_context(patch('pathlib.Path.home', return_value=self.root))
         stack.enter_context(patch.object(audio_settings, 'ROOT', self.root/'config'))
         self.sd = sd = MagicMock(PortAudioError=OSError)
-        self.devices = [{'name':'Mic', 'default_samplerate':48000, 'max_input_channels':2},
-                        {'name':'DAC', 'default_samplerate':48000, 'max_output_channels':2}]
+        self.devices = [
+            dict(name='Mic', default_samplerate=48000, max_input_channels=2, max_output_channels=0),
+            dict(name='DAC', default_samplerate=48000, max_input_channels=0, max_output_channels=2),
+        ]
         sd.default.device = (0, 1)
-        sd.query_devices.side_effect = lambda i=None, side=None: self.devices[
-            int(side == 'output') if i is None else i]
+
+        def query_devices(device=None, kind=None):
+            if device is None and kind is None:
+                return self.devices  # Pi HDMI discovery enumerates the whole list.
+            return self.devices[int(kind == 'output') if device is None else device]
+
+        sd.query_devices.side_effect = query_devices
         for i, factory in enumerate((sd.RawInputStream, sd.RawOutputStream)):
             factory.return_value.__enter__.return_value = SimpleNamespace(
                 device=i, latency=.01, active=True)
@@ -123,6 +130,49 @@ class AudioDiagnostic(unittest.TestCase):
         self.assertEqual(path.read_bytes(),before)
         self.assertEqual(audio_settings.read('last-bank',''),str(path))
         self.assertEqual(len(list(self.root.rglob('*.zip'))),1)
+
+    def test_report_separates_cpu_from_elapsed_time_and_stream_losses(self):
+        from warning_monitor import WarningMonitor
+        monitor = WarningMonitor(48000, 512)
+        output = monitor.stats[1]
+        output.timed(.025, 512, 48000, start=1., cpu=.002)
+        output.timed(.001, 512, 48000, start=1.032, cpu=.0008)
+        output.exceptions = 1
+        output.last_error = 'ValueError'
+        monitor.transition(1, 'lost')
+        monitor.transition(1, 'restored')
+        bank = Bank(2400, 512, 48000)
+        bank.max_wait, bank.max_fx = .00125, .003
+        with redirect_stdout(self.text):
+            audio_diagnostic.summary(monitor, bank)
+        text = self.text.getvalue()
+        self.assertIn('Output slowest callback 25.00 ms (2.00 ms thread CPU)', text)
+        self.assertIn('Output longest gap 32.00 ms | Gaps over 1.5 blocks 1', text)
+        self.assertIn('Output last callback error ValueError', text)
+        self.assertIn('Stream losses input/output 0/1 | Restored 0/1', text)
+        self.assertIn('Peak render lock wait 1.250 ms | Peak FX time 3.000 ms', text)
+
+    def test_output_only_comparison_uses_same_saved_bank(self):
+        import storage
+        bank = Bank(48000, 256, 48000)
+        put(bank, 0, np.full(1200, 2400, np.int16), Pad(name='Original'), 100)
+        path = self.root/'normal.zip'
+        storage.save(bank, 48000, path)
+        audio_settings.save('last-bank', path)
+        defaults = preferences.read_all()
+        preferences.save(dict(defaults, virtual_input=True, bluetooth_audio=True,
+                              autosave=True), defaults)
+
+        def tick(delay):
+            playing = self.midi.call_args.args[1]
+            self.assertTrue(playing.readonly)
+            self.assertEqual(playing.pads[0].name, 'Original')
+            raise KeyboardInterrupt
+
+        self.launch('--play-only', '--no-auto-hid', tick=tick)
+        self.sd.RawInputStream.assert_not_called()
+        self.sd.RawOutputStream.assert_called_once()
+        self.assertIn('Input off', self.text.getvalue())
 
     def test_hid_only_demo_dispatch_and_cleanup(self):
         with patch('controllers.Hub.poll', side_effect=[

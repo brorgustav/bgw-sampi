@@ -643,8 +643,13 @@ keyboard or numpad. Press **Ctrl+C** for callback timing, input overflows,
 output underflows and pad counts. No terminal grid or hardware menu opens.
 
 - The diagnostic uses your usual bank, sound devices, monitoring, FX and
-  MIDI/HID assignments. Try `sampi --safemode --demo` for generated pads
-  with microphone capture disabled.
+  MIDI/HID assignments. Run `sampi --safemode --play-only` to compare the
+  same saved bank without capture. Use `sampi --safemode --demo` for
+  generated pads without a microphone.
+- Compare the slowest callback with the block time printed at startup.
+  A 25 ms callback using just 2 ms of thread CPU spent much of that time
+  waiting or off the CPU. The lock wait and FX peaks are independent
+  session maxima. Stream losses and recoveries are counted separately.
 - Displays, GPIO accessories, hardware mixer setup, menu buttons, bank
   switching and background saves are off. **Recordings and edits are
   temporary.** The next normal launch uses your saved setup.

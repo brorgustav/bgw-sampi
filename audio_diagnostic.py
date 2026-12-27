@@ -74,13 +74,20 @@ def summary(monitor, bank):
         stats = monitor.stats[i]
         lines.append(f'{label} {monitor.names[i]} | {stats.callbacks} callbacks | '
                      f'{stats.over_budget} over budget | {stats.exceptions} errors')
+        if stats.last_error:
+            lines.append(f'{label} last callback error {stats.last_error}')
         if stats.callbacks:
             lines.append(stats.timing_line(label))
-            lines.append(f'{label} peak {stats.longest*1000:.2f} ms | '
-                         f'longest gap {stats.max_gap*1000:.2f} ms')
+            lines.append(f'{label} slowest callback {stats.longest*1000:.2f} ms '
+                         f'({stats.longest_cpu*1000:.2f} ms thread CPU)')
+            lines.append(f'{label} longest gap {stats.max_gap*1000:.2f} ms | '
+                         f'Gaps over 1.5 blocks {stats.late_intervals}')
     lines.append(f'Input overflows {monitor.stats[0].counts[0]} | '
                  f'Output underflows {monitor.stats[1].counts[2]}')
-    if any(monitor.losses):
-        lines.append('Stream losses input/output ' + '/'.join(map(str,monitor.losses)))
+    if any(monitor.losses) or any(monitor.restored):
+        lines.append('Stream losses input/output ' + '/'.join(map(str, monitor.losses))
+                     + ' | Restored ' + '/'.join(map(str, monitor.restored)))
+    lines.append(f'Peak render lock wait {bank.max_wait*1000:.3f} ms | '
+                 f'Peak FX time {bank.max_fx*1000:.3f} ms')
     lines.append(f'Direct pad events {bank.trigger_count} | Rejected {bank.rejected}')
     print('\n'.join(lines), flush=True)
