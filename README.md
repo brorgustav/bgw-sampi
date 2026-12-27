@@ -2379,3 +2379,9 @@ All pads play once by default. Enable Loop to repeat a four-beat sample at its o
 Enable Sync for beat-aligned starts. Loading a WAV individually gives you the
 audio only. Open the bank for tempo and choke groups.
 See [sound sources and CC0 credits](starter/README.md).
+
+### Guided numpad navigation
+
+In **sampi-config → MIDI & Controllers → Calculator → Strip keys**, press **G**
+to learn Left, Right, Up, Down, OK and Back in sequence. Cancel at any step
+to keep the existing mappings. Press **S** to save the completed setup.

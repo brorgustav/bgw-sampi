@@ -275,7 +275,7 @@ def calculator_menu(win, values, original, running, focus):
             labels = [('* ' if schema.dirty(p.keys or ('extra_pads',), changes) else '')
                       + p.title for p in pages]
             code = menu_key(win, 'MIDI & Controllers > Calculator', labels, row,
-                   message or 'Setup, key mappings and connected keypads.',
+                   message or 'Numpad setup, key mappings and connected devices.',
                    footer='Enter open  Esc back  S save  Q exit', read=next_key)
             message = ''
             if code == 27:

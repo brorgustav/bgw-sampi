@@ -72,6 +72,36 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
             pad.close()
 
 
+def learn_navigation(win, values, choose):
+    """Learn common navigation actions, staging changes until all keys succeed."""
+    draft = dict(values)
+    actions = ('Left', 'Right', 'Up', 'Down', 'OK', 'Back')
+    if choose(win, 'Learn numpad navigation', ['Start', 'Cancel'],
+              message='Press a key for each action. Esc cancels without changes.') != 0:
+        return 'Learning cancelled.'
+    seen = set()
+    learned = {}
+    try:
+        for action in actions:
+            key = capture(win, draft, 'Press key for ' + action,
+                          info='Esc cancels. Mappings are staged after the final key.')
+            if key is None:
+                return 'Learning cancelled. Mappings unchanged.'
+            if key in seen:
+                return 'Key used twice. Mappings unchanged.'
+            seen.add(key)
+            old = assigned(draft, action)
+            bind(draft, action, old[0] if old else None, key)
+            learned[action] = key
+    except (ValueError, ImportError, OSError) as exc:
+        return str(exc) + ' Mappings unchanged.'
+    if any(draft[nav.field(key)] != action for action, key in learned.items()):
+        return 'These keys conflict with existing mappings. Mappings unchanged.'
+    for key in nav.DEFAULTS:
+        values[nav.field(key)] = draft[nav.field(key)]
+    return 'Navigation learned. Press S to save.'
+
+
 def menu_keys(win, values, original, choose, focus=None):
     row = ACTIONS.index(values[focus]) if focus and values[focus] in ACTIONS else 0
     warning = ''
@@ -82,7 +112,7 @@ def menu_keys(win, values, original, choose, focus=None):
                 for a in ACTIONS]
         code = menu_key(win, 'Calculator / Strip keys', rows, row,
                warning or 'Select an action. L learns a press. Enter lists keys. Occupied keys swap.',
-               footer='L learn  Enter choose  Esc back  S save  D default  R revert')
+               footer='L learn  G guided  Enter choose  Esc back  S save')
         warning = ''
         if code in (27, ord('q'), ord('Q')):
             return
@@ -90,6 +120,9 @@ def menu_keys(win, values, original, choose, focus=None):
             return 'save'
         if code in NAV:
             row = navigate(win, code, row, len(rows))
+            continue
+        if code in (ord('g'), ord('G')):
+            warning = learn_navigation(win, values, choose)
             continue
         if code in (ord('r'), ord('R')):
             for k in nav.DEFAULTS:

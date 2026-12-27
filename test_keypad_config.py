@@ -31,6 +31,15 @@ class CalculatorMenu(TestCase):
         preferences.validate(self.values)
         self.win.timeout.assert_called_with(-1)
 
+    def test_guided_learn_stages_and_cancel_preserves(self):
+        with patch.object(keys, 'capture', side_effect=['4', '6', '8', '2', '5', '0']):
+            self.assertIn('Press S', keys.learn_navigation(self.win, self.values, lambda *a, **k: 0))
+        self.assertEqual(self.values[nav.field('4')], 'Left')
+        before = self.values.copy()
+        with patch.object(keys, 'capture', side_effect=['4', None]):
+            self.assertIn('cancelled', keys.learn_navigation(self.win, self.values, lambda *a, **k: 0))
+        self.assertEqual(self.values, before)
+
     def test_backspace_learn(self):
         for code in (8,127,curses.KEY_BACKSPACE):
             self.win.getch.return_value = code

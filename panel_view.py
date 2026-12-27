@@ -130,7 +130,7 @@ def snapshot(panel, now):
             first = max(0,min(n-span,int(focus)-span//2))
             if page == 'Recording':
                 router = getattr(b,'inputs',None)
-                state = 'REC' if raw else 'ARM' if b.armed or b.record_button.source else 'READY'
+                state = 'REC' if raw else 'LATCH' if b.record_button.latched else 'ARM' if b.armed or b.record_button.source else 'READY'
                 n = n if raw else 0
                 title = f'{state} {i+1:02}  {n/rate:.1f}s  -{(capacity-n)/rate:.1f}s'
                 info = (router.mode+'  '+router.monitor_label) if router else 'No input'
