@@ -397,6 +397,10 @@ class Controls:
                             return
                         panel.navigate(BUTTON[direction])
                         return
+                    if keyboard and panel.tool:
+                        if key in ('q','Q'):
+                            panel.navigate('A')
+                        return
         if self.mode == 'paste':
             dest, kind, version = self.paste_request
             self.mode = ''
@@ -854,7 +858,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     controls.shortcuts.update(opts.get('shortcuts', {}))
     controls.letters.update(opts.get('letters', {}))
     controls.show_notes = opts.get('show_notes', False)
-    start = opts.get('startup_view', 'pads')
+    start = 'pads' if getattr(getattr(bank, 'panel', None),'modal', False) else opts.get('startup_view', 'pads')
     controls.menu.open = start == 'menu'
     if start == 'mixer':
         controls.slot_page, controls.mode = True, 'live'

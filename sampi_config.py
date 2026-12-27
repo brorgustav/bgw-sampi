@@ -107,6 +107,7 @@ HINTS = {
     'terminal_size': 'Fixed columns x rows for Sampi only. Ctrl+L on the main screen toggles fit.',
     'terminal_columns': 'Width in character cells.',
     'terminal_rows': 'Height in terminal lines.',
+    'startup_view': 'Startup opens recovery and device checks on the terminal, desktop or standalone display.',
     'first_screen': 'Choose an enabled screen. Set page order to 0 to hide a page.',
     'lock_screen': 'Keep the chosen screen during recording, trim and playback.',
     'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',

@@ -60,10 +60,15 @@ def output_device(sd, requested):
 
 
 def volume():
-    level = int(read('volume', '100'))
-    if not 0 <= level <= 100:
-        raise ValueError('Volume must be 0 to 100')
-    return level
+    try:
+        level = int(read('volume', '100'))
+        if not 0 <= level <= 100:
+            raise ValueError('Volume must be 0 to 100')
+        return level
+    except (OSError,ValueError):
+        if safe_mode:
+            return 25
+        raise
 
 
 def adjust(line, *, step=5):

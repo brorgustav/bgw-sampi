@@ -176,6 +176,13 @@ class AudioStreams:
         self.retry.clear()
         self.failures.clear()
 
+    def retry_now(self):
+        # The control loop still owns open/close. Never duplicate a pending job
+        # or tear down a healthy stream just because a user requested a retry.
+        self.next_scan = 0
+        for side in self.specs.keys() - self.streams.keys():
+            self.retry.pop(side, None)
+
     def poll(self, allow_refresh=True):
         now = time.monotonic()
         if self.init_failed:

@@ -200,7 +200,7 @@ SECTIONS['Interface'] = {
     'terminal_columns': number('Terminal columns', 100, 60, 300),
     'terminal_rows': number('Terminal rows', 32, 16, 120),
     'view': Field('Grid view', 'auto', ('auto', 'compact', 'performance', 'beginner')),
-    'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim')),
+    'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim', 'startup')),
     'show_notes': Field('Pad MIDI labels', False),
 }
 SECTIONS['Numpad navigation'] = {

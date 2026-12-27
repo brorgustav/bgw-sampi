@@ -2224,6 +2224,8 @@ devices, phone pairing, banks, connections, startup checks and shutdown.
 Use Up/Down to select, Enter to open and Left to go back. Shutdown needs
 confirmation and refuses to proceed during a take or with unsaved edits.
 
+**Open the hardware menu** with Ctrl+G on the grid, Tab on the desktop, or a hold on B on the default Pirate HAT layout. Choose **Sampi Config → All settings** to edit your launch settings using four buttons. Select **Review & save** to apply them. **System → Startup mode** inside that editor can change the next boot without interrupting this session. See the [standalone editing guide](UI_GUIDE.md#change-settings-without-ssh).
+
 Startup reports display, audio and controller progress. The RGB matrix
 fills in quarters. Check **Quick Settings → Startup checks** for driver
 errors. Optional hardware failures leave other working devices available.
@@ -2310,6 +2312,11 @@ trusted single-user Pi. Local users can access the page. Stop the server and
 tunnel with Ctrl+C when finished.
 
 ### Reconnection and recovery
+
+- Run **`sampi --startup`** once or choose **Interface → Display → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **System → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
+- On the terminal or desktop a missing audio device or failed driver opens recovery automatically. Headless MIDI sessions keep playing without waiting for input. A configured display and controller can use **`sampi --headless --startup`**.
+- If startup fails before the grid, open **`sampi --recovery`** from a terminal. You can choose another ZIP from `~/Sampi`, repair preferences with sampi-config, retry, or start a temporary safe session. Opening the recovery menu leaves a running sampler alone until you choose to launch.
+- **`sampi --safe-mode`** starts an empty temporary bank with automatic audio, default MIDI assignments and no optional hardware. It skips the normal bank, monitoring and controller settings. Quit and run `sampi` normally to return to the saved setup.
 
 **System → Connections** on the standalone display shows audio, MIDI,
 Bluetooth audio and keypad status. Use the adjustment keys to cycle.

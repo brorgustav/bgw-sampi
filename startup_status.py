@@ -8,6 +8,8 @@ class Status:
     def __init__(self, bank):
         self.bank = bank
         self.checks = []
+        self.audio = None
+        self.faults = []
         self.pending = deque(maxlen=8)
         self.previous = None
         self.next_poll = self.until = 0
@@ -35,6 +37,7 @@ class Status:
         error = f'{name}: {exc}'
         print(error, file=sys.stderr, flush=True)
         self.checks.append(error)
+        self.faults.append(name)
         self.pending.append(name + ' offline')
 
     def attempt(self, name, start):
@@ -46,7 +49,11 @@ class Status:
         self.checks.append(name + ' ready')
         return result
 
+    def missing(self):
+        return tuple(side for side in self.audio.specs if side not in self.audio.streams) if self.audio else ()
+
     def ready(self, audio):
+        self.audio = audio
         self.stage = None
         for side in audio.specs:
             self.checks.append(side.title() + (' ready' if side in audio.streams else ' waiting'))

@@ -20,7 +20,7 @@ class Restart:
 
 def launch_args(argv, request):
     """Retain unrelated launch overrides, including flags with attached values."""
-    changed = set(request.changed)
+    changed = set(request.changed) | {'startup', 'recovery'}
     if 'auto_rate' in changed:
         changed.add('rate')
     if 'performance' in changed:

@@ -23,9 +23,9 @@ class Panel(lcd_menu.Menu):
         'Audio': lcd_menu.GROUPS['Sound'],
         'MIDI': ('last_note', 'first_note', 'cc_mode'),
         'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input', 'bt_live'),
-        'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep', 'power'),
+        'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep', 'power', 'recovery'),
     }
-    titles = dict(lcd_menu.LABELS, all_settings='All settings', volume='Master volume', startup_checks='Startup checks',
+    titles = dict(lcd_menu.LABELS, all_settings='All settings', recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   arm_record='Arm / finish', save_bank='Save bank', save_defaults='Save rec prefs',
                   page_lock='Page lock', screen_light='Brightness', auto_screen='Follow activity',
@@ -165,6 +165,12 @@ class Panel(lcd_menu.Menu):
             return
         self.group = tuple(self.groups).index('Quick Settings')
         self.inside = True
+        self.poll()
+
+    def open_startup(self):
+        from startup_recovery import Startup
+        self.enter()
+        self.tool = Startup(self, opening=True)
         self.poll()
 
     def take_restart(self):
@@ -570,7 +576,7 @@ class Panel(lcd_menu.Menu):
         b = self.b
         if k == 'startup_checks':
             return self.checks()[getattr(self, 'check_index', 0) % len(self.checks())]
-        if k in TOOLS or k in ('shutdown','all_settings'):
+        if k in TOOLS or k in ('shutdown','all_settings','recovery'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -615,7 +621,7 @@ class Panel(lcd_menu.Menu):
                 result = self.tool.key('AXYB'[pad])
                 if result is not None:
                     self.tool.close()
-                    self.tool = None
+                    self.tool = getattr(self.tool,'parent',None)
                     if result:
                         self.notice(result)
             return
@@ -642,6 +648,9 @@ class Panel(lcd_menu.Menu):
             self.missing_sample = True
             self.missing_started = time.monotonic()
             self.missing_options = False
+        elif key in ('startup_checks','recovery'):
+            from startup_recovery import Startup
+            self.tool = Startup(self)
         elif key == 'all_settings':
             from panel_settings import Settings
             self.tool = Settings(self)

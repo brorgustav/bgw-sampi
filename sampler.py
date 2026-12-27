@@ -82,7 +82,7 @@ def remember_bank(bank, initial):
         print(f'Could not remember bank {path}: {error}', flush=True)
 
 
-def main(boot_marker=None):
+def main(boot_marker=None, startup_ui=None):
     parser = argparse.ArgumentParser(description=__doc__)
     from version import VERSION
     parser.add_argument('--version', action='version', version='Sampi ' + VERSION)
@@ -152,6 +152,9 @@ def main(boot_marker=None):
                         help='isolate only the selected Pi keypad while calculator mode is on')
     parser.add_argument('--numpad', metavar='DEVICE', help='use a local Pi keypad from an SSH session')
     parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
+    parser.add_argument('--startup', action='store_true', help='open device checks and recovery on the panel')
+    parser.add_argument('--recovery', action='store_true', help='show the terminal recovery menu before starting audio')
+    parser.add_argument('--safe-mode', action='store_true', help='temporary bank, automatic audio and no saved hardware')
     parser.add_argument('--line', action='store_true', help='use the original line prompt')
     parser.add_argument('--gui', action='store_true', help='16-pad desktop interface')
     parser.add_argument('--bank', action='store_true', help='16-pad MIDI mode')
@@ -166,6 +169,18 @@ def main(boot_marker=None):
     parser.add_argument('--resume-settings', default='', help=argparse.SUPPRESS)
     parser.add_argument('--no-defaults', action='store_true', help='ignore saved launch defaults')
     args = parser.parse_args()
+    if startup_ui is not None:
+        startup_ui.parsed = True
+        def startup_error(message):
+            raise ValueError(message)
+        parser.error = startup_error
+    if args.safe_mode and not (args.simulate or args.list or args.devices or args.midi_config or args.latency or args.optimize):
+        settings.safe_mode = True
+        mode = '--headless' if args.headless else '--gui' if args.gui else '--tui'
+        keep = ['--replace-session'] if args.replace_session else []
+        args = parser.parse_args([mode, '--bank', '--no-defaults', '--midi', 'all', *keep])
+    if args.startup and not (args.gui or args.headless or args.line):
+        args.tui = True
     if args.simulate:
         from simulation import run
         run(['r', '1', 'r', '1', 'right', 'up'])
@@ -388,7 +403,7 @@ def main(boot_marker=None):
         sampler.gate_ms = args.gate_ms
         sampler.sample_dir = args.sample_dir
         try:
-            sampler.mapping = midi_settings.load()
+            sampler.mapping = midi_settings.DEFAULTS.copy() if settings.safe_mode else midi_settings.load()
         except ValueError as exc:
             parser.error(f'{exc}. Run sampi --midi-config to repair the mapping.')
         if args.chromatic:
@@ -409,6 +424,7 @@ def main(boot_marker=None):
         sampler.output_gain = gain
 
     from startup_status import Status
+    sampler.safe_mode = settings.safe_mode
     startup = Status(sampler)
     startup.progress(1, 'Displays')
     inputs = None
@@ -624,7 +640,7 @@ def main(boot_marker=None):
                 inputs.set_monitor(args.monitor_level, args.monitor_default == 'Record only')
 
         report = None
-        if args.tui or args.audio_report or args.dropout_report or calibration:
+        if panel or args.tui or args.audio_report or args.dropout_report or calibration:
             glitches.attach(sd, mic, output)
             if virtual:
                 glitches.names[0] = virtual.virtual_name
@@ -750,6 +766,11 @@ def main(boot_marker=None):
         if args.project and args.bank and not args.demo:
             stack.callback(remember_bank, sampler, args.project)
         startup.ready(audio)
+        if startup_ui is not None:
+            startup_ui.ready = True
+        if panel and (args.startup or args.interface.get('startup_view') == 'startup'
+                      or ((args.tui or args.gui) and (settings.safe_mode or startup.faults or startup.missing()))):
+            panel.open_startup()
         if boot_marker and args.tui:
             sampler.boot_marker = boot_marker
         elif boot_marker:
@@ -841,8 +862,8 @@ def main(boot_marker=None):
 
 if __name__ == '__main__':
     try:
-        import boot_guard
-        request = main(boot_guard.launch())
+        import startup_recovery
+        request = startup_recovery.launch(main)
         # The ExitStack has now closed audio streams, MIDI, GPIO and virtual routes.
         if request is not None:
             from runtime_config import Restart, relaunch
