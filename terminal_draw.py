@@ -365,7 +365,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     if getattr(b, 'strip_hint', ''):
         guide = 'STRIP  ' + b.strip_hint + '   x = return to pads'
     line(footer_y+2, 0, guide, curses.A_BOLD)
-    footer = 'Tab menu  H help  G banks  +/- vol  Esc stop all  Q quit'
+    footer = 'R rec  Tab menu  H help  G banks  +/- vol  Esc stop  Q quit'
     if width >= 76:
         footer = footer.replace('G banks', 'G banks  ; steps  E edit')
     line(footer_y+3, 0, footer, curses.A_BOLD)

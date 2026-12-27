@@ -409,10 +409,14 @@ def pad_attr(c, i, state, selected):
 def compact(line, c, pads, selected, dirty, width, height):
     b = c.bank
     writer = getattr(b, 'mix_writer', None)
-    title = 'WAV REC' if writer and writer.active else 'Sampi'
+    title = 'WAV REC' if writer and writer.active else (getattr(b.project, 'stem', '') or 'Sampi')
     if b.pads[selected].locked:
         title += ' LOCK'
-    line(0, 0, f'{title} {selected+1:02} {dirty}  {c.gain.level}%', curses.A_BOLD)
+    if width < 36 and dirty == 'BANK UNSAVED':
+        dirty = 'UNSAVED'
+    suffix = f' {selected+1:02} {dirty}  {c.gain.level}%'
+    title = title[:max(1, width-len(suffix)-1)]
+    line(0, 0, title + suffix, curses.A_BOLD)
     x = monitor_button(line, c, compact=True)
     if width-x < 24:
         size = min(5, (width-x-8)//2)
