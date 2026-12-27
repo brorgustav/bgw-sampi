@@ -13,7 +13,8 @@ STRIP_ARROWS = {'strip_' + k: delta for k, delta in ARROWS.items()}
 OLD_SWITCHES = ('key_mode', 'solo', 'mute', 'velocity')
 
 BASE = dict(play=48, loop=64, pedal=64, sync=69, root=60)
-CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 20, 'seq_play': 96, 'seq_record': 97, 'panel_menu': 68, 'strip_knob': 22,
+CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 20, 'seq_play': 96, 'seq_record': 97,
+               'seq_undo': 24, 'panel_menu': 68, 'strip_knob': 22,
                'strip_left': 90, 'strip_right': 91, 'strip_down': 92, 'strip_up': 93,
                'left': 98, 'right': 99, 'down': 101, 'up': 100, **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
@@ -95,7 +96,9 @@ LABELS = {
     **{k:s[1] + ' CC' for k,s in performance_cc.FIELDS.items()},
     **{key: f'Menu {key} CC' for key in ARROWS},
     **{'strip_'+key: f'Strip {key} CC' for key in ARROWS},
-    'strip_knob': 'Strip knob CC', 'panel_menu': 'Screen menu CC', 'seq_play': 'Sequence play CC', 'seq_record': 'Sequence overdub CC',
+    'strip_knob': 'Strip knob CC', 'panel_menu': 'Screen menu CC',
+    'seq_play': 'Sequencer play/stop CC', 'seq_record': 'Sequencer record CC',
+    'seq_undo': 'Sequencer undo CC',
     'play': 'First play note', 'loop': 'First loop note',
     'pedal': 'Record CC', 'sync': 'Sync CC', 'root': 'Key Mode root', 'key_mode': 'Key Mode CC',
     **{k: spec.label + ' CC' for k, spec in CONTROLS.items()},

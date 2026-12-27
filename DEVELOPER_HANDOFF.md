@@ -21,6 +21,22 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Sequencer controls and undo
+
+- Use `sequence_controls.perform` for play/stop, overdub, undo and click.
+  It takes the bank's reentrant lock. The editor has four independent keys.
+  Grid, numpad and physical bindings use the same action names. Older HAT
+  and pedal bindings named `Sequencer` migrate to `Sequencer play/stop`.
+- `bank_midi.py` uses the normal button policy for CC96/97. Undo on CC24
+  fires once per press, including in value mode. `midi_settings.upgrade`
+  allocates a free CC if an older global or device map already uses 24.
+- Route edits through the methods in `sequencer.py`. The current pattern
+  set owns a bounded inverse history. A pass records the previous immutable
+  hit once per touched cell. Manual edits, undo and transport boundaries
+  split passes. History stays out of the bank file and sample undo stack.
+  Shared tempo and mute groups are outside sequencer undo. Check
+  `test_sequence_controls.py`, `test_panel_tools.py` and `test_midi_learn.py`.
+
 ## Reliability and performance review after e4017bd
 
 The [player guide](UI_GUIDE.md) describes the on-device controls. See

@@ -1,5 +1,6 @@
 """Additional live MIDI assignments. Existing controller maps keep their numbers."""
 from dataclasses import replace
+import sequence_controls as sq
 
 # (CC, label, minimum, maximum)
 PAD = {
@@ -48,14 +49,13 @@ def apply(bank, key, button, raw):
         value = bank._cc_switch(button, raw, current)
         if value is not None and value != current:
             if key == 'metronome':
-                bank.seq.metronome = value
-                bank.seq.click_pos = None
+                return sq.perform(bank, sq.CLICK, value)
             elif not bank.toggle_loop(i):
                 return 'Loop unavailable'
     elif key == 'swing':
-        if bank.seq.swing != value:
-            bank.seq.swing = value
-            bank.version += 1
+        if bank.readonly:
+            return 'Read-only bank'
+        bank.seq.set_swing(bank, value, button)
     else:
         bank.gate_ms = value
     return f'{label} {value}' if value is not None else ''

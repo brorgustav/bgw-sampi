@@ -1,7 +1,7 @@
 """Nonblocking 16-step grid."""
 import curses
 import time
-from sequencer import Hit
+import sequence_controls as sq
 
 FIELDS = {'v': ('velocity', 1, 127, 5), 'c': ('chance', 0, 100, 5),
           'p': ('pitch', -127, 127, 1), 'b': ('balance', -100, 100, 10)}
@@ -12,11 +12,17 @@ class Editor:
         self.lane = self.step = 0
         self.back = False
         self.bars = 1
+        self.keys = {name: default for name, (_, default) in sq.EDITOR.items()}
 
     def key(self, c, key):
         b = c.bank
         with b.lock:
             q = b.seq
+            if isinstance(key, str):
+                symbol = 'Space' if key == ' ' else key.upper()
+                for name, binding in self.keys.items():
+                    if symbol == binding:
+                        return c.say(sq.perform(b, sq.EDITOR[name][0]))
             if self.back:
                 if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER, ';', 'q', 'Q', chr(27)):
                     self.back = False
@@ -61,11 +67,6 @@ class Editor:
                 if not q.running:
                     q.start()
                 q.bar_take = (self.lane, length, True)
-            elif key == ' ':
-                q.stop() if q.running else q.start()
-            elif key in ('g', 'G'):
-                q.metronome = not q.metronome
-                q.click_pos = None
             elif key in ('m', 'M'):
                 q.stop()
                 q.external = not q.external
@@ -78,49 +79,46 @@ class Editor:
             elif key in ('t', 'T'):
                 if not q.external:
                     b.tap()
-            elif key in ('r', 'R'):
-                if not q.running:
-                    q.start()
-                q.overdub = not q.overdub
             else:
                 row = q.bars[q.edit][self.step]
                 i = self.lane
                 if key in ('Enter', '\r', '\n', curses.KEY_ENTER):
-                    if i in row:
-                        del row[i]
-                    else:
-                        row[i] = Hit()
+                    q.toggle_hit(b, self.step, i)
                 elif key in ('[', ']'):
                     q.edit = (q.edit + (1 if key == ']' else -1)) % 4
+                    b.version += 1
                 elif key in ('a', 'A') and len(q.chain) < 16:
-                    q.chain += (q.edit,)
+                    q.set_chain(b, q.chain + (q.edit,))
                 elif key in (chr(127), chr(8), curses.KEY_BACKSPACE):
-                    q.chain = q.chain[:-1]
+                    q.set_chain(b, q.chain[:-1])
                 elif key in ('-', '=', '+') and not any(b.looping):
-                    b.tempo = max(30, min(300, (b.tempo or 120)+(1 if key != '-' else -1)))
+                    tempo = max(30, min(300, (b.tempo or 120)+(1 if key != '-' else -1)))
+                    if b.tempo != tempo:
+                        b.tempo = tempo
+                        b.version += 1
                     b.taps.clear()
                 elif key in ('s', 'S'):
-                    q.swing = max(0, min(50, q.swing+(5 if key == 'S' else -5)))
+                    q.set_swing(b, max(0, min(50, q.swing+(5 if key == 'S' else -5))))
                 elif isinstance(key, str) and key.lower() in FIELDS and i in row:
                     field, low, high, delta = FIELDS[key.lower()]
                     value = getattr(row[i], field)
                     if value is None:
                         value = b.pads[i].pan
                     value += delta if key.isupper() else -delta
-                    row[i] = row[i]._replace(**{field: max(low, min(high, value))})
-                else:
-                    return
-                b.version += 1
+                    hit = row[i]._replace(**{field: max(low, min(high, value))})
+                    q.set_hit(b, q.edit, self.step, i, hit)
 
     def draw(self, c, line, height, width):
         b = c.bank
+        play_key, record_key, undo_key, click_key = (self.keys[k] for k in sq.EDITOR)
+        message = c.notice if c.until > time.monotonic() else ''
         with b.lock:
             q = b.seq
             bar = [row.copy() for row in q.bars[q.edit]]
             state = 'REC' if q.overdub else 'PLAY' if q.running else 'STOP'
             clock = 'MIDI' if q.external else f'{b.tempo or 120:g} BPM'
             chain = ''.join(str(p+1) for p in q.chain) or '-'
-            head = f'SQ {q.edit+1}  {state}  G Click {"ON" if q.metronome else "off"}  {clock}  Swing {q.swing}%  Chain {chain}'
+            head = f'SQ {q.edit+1}  {state}  {click_key} Click {"ON" if q.metronome else "off"}  {clock}  Swing {q.swing}%  Chain {chain}'
             play = q.step if q.running and q.edit == q.pattern else -1
             name = b.pads[self.lane].name
         compact = width < 64 or height < 12
@@ -142,14 +140,13 @@ class Editor:
             position = f'{self.lane+1:02}/{self.step+1:02}'
             label = f'Vel {hit.velocity}' if hit else 'Empty'
             line(count+2, 0, f'{position} {label}  {name}')
-            status = 'Count-in armed' if q.bar_take else c.notice if c.until > time.monotonic() else (
-                f'G Click {"on" if q.metronome else "off"}')
+            status = 'Count-in armed' if q.bar_take else message or f'{record_key} Rec  {undo_key} Undo  {click_key} Click'
             line(count+3, 0, status)
-            line(count+4, 0, 'Enter Hit    Space Play')
+            line(count+4, 0, f'Enter Hit    {play_key} Play')
             line(count+5, 0, 'Enter Back' if self.back else 'H Help       Esc Back',
                  curses.A_REVERSE if self.back else 0)
             return
         line(count+2, 0, f'{self.lane+1:02}/{self.step+1:02} {detail}  {name}')
-        line(count+3, 0, 'Back  |  Enter to return' if self.back else 'Arrows move  Enter hit  Space play  G click  H help', curses.A_REVERSE if self.back else 0)
+        line(count+3, 0, 'Back  |  Enter to return' if self.back else f'Enter hit  {play_key} play/stop  {record_key} record  {undo_key} undo  H help', curses.A_REVERSE if self.back else 0)
         line(count+4, 0, '[] pattern  A append  Backspace pop  +/- tempo  T tap  M clock')
-        line(count+5, 0, f'N length {str(self.bars) + " bars" if self.bars else "manual"}  Y count-in/record  ' + ('Count-in armed' if q.bar_take else c.notice if c.until else 'K save'))
+        line(count+5, 0, f'N length {str(self.bars) + " bars" if self.bars else "manual"}  Y count-in/record  ' + ('Count-in armed' if q.bar_take else message or 'K save'))

@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Sequencer controls](README.md#step-sequencer) now include independent
+  undo on **U** or **CC24**, remappable transport and click keys, recording
+  from F1–F16 and matching numpad, HAT and footswitch actions.
+
 - [Interrupted recording recovery](README.md#recover-an-interrupted-recording)
   protects occupied pads across mic, app and Bluetooth capture. Review
   partial takes with **O → V**. Headless banks retry stopped virtual readers.

@@ -1,5 +1,7 @@
 """Four bars of independent step data. All mutations run under Bank.lock."""
+from collections import deque
 from dataclasses import replace
+import time
 from typing import NamedTuple, Optional
 from random import random
 
@@ -35,6 +37,10 @@ class Sequencer:
         self.left = self.period = self.silent = 0
         self.voices = {}
         self.monitored = set()
+        # Session-only inverse edits. Never copy samples, voices or transport state.
+        self._undo = deque(maxlen=32)
+        self._pass = None
+        self._swing_move = None
 
     def snapshot(self, tempo):
         events = [[p, s, i, *hit] for p, bar in enumerate(self.bars)
@@ -85,7 +91,89 @@ class Sequencer:
                          None if balance is None else number(balance, -100, 100))
         return seq, bpm
 
+    def _remember(self, kind, before):
+        self._pass = self._swing_move = None
+        self._undo.append((kind, before))
+
+    def set_hit(self, bank, pattern, step, slot, hit, *, recording=False):
+        row = self.bars[pattern][step]
+        old = row.get(slot)
+        if old == hit or bank.readonly:
+            return
+        position = (pattern, step, slot)
+        if recording:
+            # One inverse per touched cell for the entire overdub, even across
+            # multiple loops, chains, channels and controller sources.
+            if self._pass is None:
+                changes = {}
+                self._remember('overdub', changes)
+                self._pass = changes
+            self._pass.setdefault(position, old)
+            if self._pass[position] == hit:
+                del self._pass[position]
+                if not self._pass:
+                    self._undo.pop()
+                    self._pass = None
+        else:
+            self._remember('step', {position: old})
+        if hit is None:
+            del row[slot]
+        else:
+            row[slot] = hit
+        bank.version += 1
+
+    def toggle_hit(self, bank, step, slot):
+        hit = None if slot in self.bars[self.edit][step] else Hit()
+        self.set_hit(bank, self.edit, step, slot, hit)
+
+    def set_chain(self, bank, chain):
+        if not bank.readonly and chain != self.chain:
+            self._remember('chain', self.chain)
+            self.chain = chain
+            bank.version += 1
+
+    def set_swing(self, bank, value, button=None):
+        if bank.readonly or value == self.swing:
+            return
+        # A continuous CC sweep should consume just one undo slot.
+        now = time.monotonic()
+        if not (button and self._swing_move and self._swing_move[0] == button
+                and now - self._swing_move[1] < .5):
+            self._remember('swing', self.swing)
+        self._swing_move = (button, now) if button else None
+        self.swing = value
+        bank.version += 1
+
+    def undo(self, bank):
+        if bank.readonly:
+            return 'Read-only bank'
+        if not self._undo:
+            return 'SQ nothing to undo'
+        self._pass = self._swing_move = None
+        kind, before = self._undo.pop()
+        if kind == 'chain':
+            self.chain = before
+        elif kind == 'swing':
+            self.swing = before
+        else:
+            for (pattern, step, slot), hit in before.items():
+                row = self.bars[pattern][step]
+                if hit is None:
+                    row.pop(slot, None)
+                else:
+                    row[slot] = hit
+        bank.version += 1
+        return 'SQ undid ' + kind
+
+    def record(self, enabled):
+        if enabled and not self.running:
+            self.start()
+        if enabled != self.overdub:
+            self._pass = None
+            self.overdub = enabled
+
     def stop(self):
+        self._pass = None
         self.bar_take = None
         self.running = self.overdub = False
         self.voices.clear()
@@ -93,6 +181,7 @@ class Sequencer:
         self.source = None
 
     def start(self):
+        self._pass = None
         self.generation += 1
         self.click_pos = None
         self.running = True
@@ -118,9 +207,7 @@ class Sequencer:
         p = self.next_bar() if s == 16 else self.pattern
         row = self.bars[p][s % 16]
         hit = row.get(slot, Hit())._replace(velocity=velocity, pitch=pitch)
-        if row.get(slot) != hit:
-            row[slot] = hit
-            bank.version += 1
+        self.set_hit(bank, p, s % 16, slot, hit, recording=True)
 
     def advance(self, bank):
         if self.step == 15:

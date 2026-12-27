@@ -2,10 +2,11 @@
 from contextlib import ExitStack
 from queue import SimpleQueue
 import time
+import sequence_controls as sq
 
 ENCODERS = ('encoder', 'encoder2')
 MODES = ('Navigate', 'Adjust', 'Volume', 'Pad', 'Tempo')
-PEDALS = ('Record', 'Hold to record pad', 'Play', 'Loop', 'Stop', 'Sequencer', 'Monitor', 'Menu')
+PEDALS = ('Record', 'Hold to record pad', 'Play', 'Loop', 'Stop', *sq.ACTIONS, 'Monitor', 'Menu')
 LIGHTS = ('Record', 'Arm', 'Play', 'Loop', 'Beat', 'Clip', 'Monitor', 'Low battery', 'Ready')
 OUTPUTS = ('led1', 'led2', 'led3')
 FOOT_KEY = ('footswitch', 'play')

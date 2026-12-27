@@ -161,6 +161,17 @@ class TestPanelTools(unittest.TestCase):
         self.keys('B')
         self.assertFalse(self.b.seq.bars[0][1])
 
+    def test_step_undo_keeps_editor_and_transport_open(self):
+        tool = self.open('steps')
+        self.keys('BXXB')
+        self.assertTrue(self.b.seq.running and self.b.seq.bars[0][0])
+        self.keys('XXX')
+        self.assertIn('undo', self.p.detail[1][tool.index])
+        self.keys('B')
+        self.assertFalse(self.b.seq.bars[0][0])
+        self.assertTrue(self.b.seq.running)
+        self.assertIs(self.p.tool, tool)
+
     def test_transport_controls_do_not_write_steps(self):
         tool = self.open('steps')
         self.keys('Y' * 16)

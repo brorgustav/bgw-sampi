@@ -477,11 +477,17 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if 'keypad_1' in fields:
             extra += '  L learn'
             hint = calculator.HOLD_HINT + ' L learns a key. Enter maps it.'
+        if 'seq_key_play' in fields:
+            hint = 'Inside the step editor only. Choosing a key already in use swaps the two actions.'
         if 'grid_0' in fields:
             hint = 'Extra grid keys. Numpad mode keeps its layout. D restores this key.'
         if 'midi_play' in fields:
             extra = '  L learn'
-            hint = 'L learns from a connected MIDI device. Enter edits the number.'
+            hint = {
+                'midi_seq_play': 'Start or stop the sequencer. Stop also ends overdub. L learns.',
+                'midi_seq_record': 'Record pad hits. Press again to keep playing without recording. L learns.',
+                'midi_seq_undo': 'Undo one sequencer edit or overdub per press. L learns.',
+            }.get(key, 'L learns from a connected MIDI device. Enter edits the number.')
         if basic:
             extra = '  Tab ' + ('advanced' if len(keys) == len(basic) else 'basic')
         hint = inactive(key, values) or hint

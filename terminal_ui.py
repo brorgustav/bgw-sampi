@@ -8,6 +8,7 @@ import storage
 import interface
 from terminal_draw import draw, draw_trim, LOGO
 import grid_keys
+import sequence_controls as sq
 import clip_editor
 import terminal_size
 import calculator
@@ -246,6 +247,8 @@ class Controls:
             import pad_navigation as nav
             self.strip_control(self.nav_options.get(nav.field(key), nav.DEFAULTS.get(key)))
             return
+        if action in sq.ACTIONS:
+            return self.say(sq.perform(self.bank, action))
         if action in calculator.QUICK_STRIP:
             direction = calculator.QUICK_STRIP[action]
             # Skip Menu on both initial presses and repeats.
@@ -478,6 +481,10 @@ class Controls:
         if self.mode == 'search':
             return grid_keys.search(self, key)
         if self.mode == 'seq':
+            if key in FUNCTIONS and self.bank.record_button.source is None:
+                self.hit_slot(FUNCTIONS[key])
+                self.mode = 'seq'
+                return
             return self.sequence.key(self, key)
         if (self.context_help or self.monitor or self.mode == 'help') and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
             key = chr(27) if self.context_help else 'q'
@@ -936,6 +943,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     controls.view = opts.get('view', 'auto')
     controls.shortcuts.update(opts.get('shortcuts', {}))
     controls.letters.update(opts.get('letters', {}))
+    controls.sequence.keys.update(opts.get('sequence_keys', {}))
     controls.show_notes = opts.get('show_notes', False)
     start = 'pads' if getattr(getattr(bank, 'panel', None),'modal', False) else opts.get('startup_view', 'pads')
     if start == 'menu':

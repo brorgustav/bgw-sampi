@@ -97,6 +97,15 @@ class MidiLearn(unittest.TestCase):
                              ('strip_right', 'CC 43=127  Strip right', 'Device map  Ch 2  Pads'))
         self.assertEqual(b.mapping['strip_right'], 91)
 
+    def test_find_and_learn_sequencer_undo_does_not_consume_history(self):
+        self.bank.seq.toggle_hit(self.bank, 0, 0)
+        self.menu(cc(24), ord('f'), ord('l'), cc(43), 10)
+        self.assertEqual(midi_settings.load()['seq_undo'], 43)
+        self.bank.midi(cc(24))
+        self.assertTrue(self.bank.seq.bars[0][0])
+        self.bank.midi(cc(43))
+        self.assertFalse(self.bank.seq.bars[0][0])
+
     def test_learn_and_trigger(self):
         with patch.object(self.bank, 'play') as play:
             self.menu(ord('l'), cc(64), note(48, 0), note(36), note(48), 10)

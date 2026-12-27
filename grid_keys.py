@@ -1,6 +1,7 @@
 """Extra grid bindings leave the original keyboard and numpad maps intact."""
 import curses
 import pad_layout
+import sequence_controls as sq
 
 DEFAULTS = {str(i): f'Page slot {i}' for i in range(1, 10)}
 DEFAULTS['0'] = 'Switch page'
@@ -19,7 +20,7 @@ LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.is
 MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
-           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
+           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
 
 
 def letter_tag(c, original):
@@ -83,6 +84,8 @@ def play_hint(keys, slots):
 
 def run(c, action, *, terminal_digit=False):
     import samples
+    if action in sq.ACTIONS:
+        return c.say(sq.perform(c.bank, action))
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
     if action == 'Controller status':
@@ -294,11 +297,13 @@ HELP = {
     'Sequencer (;)': (
         'Arrows   Move cursor',
         'Enter    Toggle hit',
-        'Space    Play / stop',
-        'R        Overdub',
+        '{seq_key_play:8} Play / stop  (CC{seq_play})',
+        '{seq_key_record:8} Record notes / end overdub  (CC{seq_record})',
+        '{seq_key_undo:8} Undo step or overdub  (CC{seq_undo})',
+        '{seq_key_click:8} Metronome  (CC{metronome})',
+        'F1–F16   Play pads while editing',
         'N        Take length in bars',
         'Y        Count in / cancel / finish take',
-        'G        Metronome',
         'M        MIDI / internal clock',
         '+/- T    Tempo / tap tempo',
         's/S      Swing',
@@ -333,7 +338,9 @@ def draw_help(c, line, height, width):
     import textwrap
     title = tuple(HELP)[c.help_page]
     rows = HELP[title]
-    if title == 'Grid letters':
+    if title == 'Sequencer (;)':
+        rows = [row.format(**c.sequence.keys, **c.bank.mapping) for row in rows]
+    elif title == 'Grid letters':
         rows = [f'{k.upper():6}  {v}' for k,v in c.letters.items()]
     elif title in ('Grid digits', 'Calculator'):
         calc = title == 'Calculator'

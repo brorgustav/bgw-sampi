@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 import re
 import time
+import sequence_controls as sq
 
 KeyUp = namedtuple("KeyUp", "key")
 
@@ -25,7 +26,7 @@ COMMANDS = {
 HOLD_HINT = 'Hold Navigate to repeat. Hold Switch page 550 ms for main menu.'
 QUICK_STRIP = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
-ACTIONS = ('Disabled', 'Escape', 'Control strip', *QUICK_STRIP, 'Switch page', 'Next slot', 'Previous slot', *COMMANDS,
+ACTIONS = ('Disabled', 'Escape', 'Control strip', *QUICK_STRIP, 'Switch page', 'Next slot', 'Previous slot', *COMMANDS, *sq.ACTIONS,
            *(f'Page pad {n}' for n in range(1, 10)),
            *(f'Play slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}

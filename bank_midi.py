@@ -3,6 +3,7 @@ import time
 from dataclasses import dataclass
 import live_controls as live
 import performance_cc
+import sequence_controls as sq
 import midi_pickup
 from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX
 from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN
@@ -211,16 +212,24 @@ class MidiRouting:
                 else:
                     self.pedals.discard(source)
                     self.record_button.release(self, button)
-            elif msg.type == 'control_change' and msg.control == mapping['seq_play']:
-                enabled = self._cc_switch(button, msg.value, self.seq.running)
-                if enabled is not None and enabled != self.seq.running:
-                    self.seq.start() if enabled else self.seq.stop()
-            elif msg.type == 'control_change' and msg.control == mapping['seq_record']:
-                enabled = self._cc_switch(button, msg.value, self.seq.overdub)
-                if enabled is not None and not self.readonly:
-                    if enabled and not self.seq.running:
-                        self.seq.start()
-                    self.seq.overdub = enabled
+            elif msg.type == 'control_change' and msg.control in (
+                    mapping['seq_play'], mapping['seq_record'], mapping['seq_undo']):
+                if msg.control == mapping['seq_undo']:
+                    # Undo is a single press, even for value-mode switches.
+                    if msg.value < CC_PRESS_MIN or button in self.held_cc:
+                        return
+                    self.held_cc.add(button)
+                    action, enabled = sq.UNDO, None
+                else:
+                    play = msg.control == mapping['seq_play']
+                    action = sq.PLAY if play else sq.RECORD
+                    current = self.seq.running if play else self.seq.overdub
+                    enabled = self._cc_switch(button, msg.value, current)
+                    if enabled is None or enabled == current:
+                        return
+                self.live_notice = sq.perform(self, action, enabled)
+                if self.meter_enabled:
+                    self.last_adjustment = (time.monotonic(), self.live_notice)
             elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
                 enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
                 if enabled is not None:

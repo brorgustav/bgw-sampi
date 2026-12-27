@@ -14,7 +14,7 @@ import preferences
 import rgb_matrix
 import samples
 import storage
-from sequencer import Hit
+import sequence_controls as sq
 from ui_errors import ERRORS, explain
 
 TOOLS = {'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
@@ -78,7 +78,8 @@ def device_action(action, address):
 
 # Keep the transport at the end so two Up presses from step 1 still reach it.
 STEP_CONTROLS = ('tempo', 'click', 'sync', 'overdub')
-PAD_ROW = 16 + len(STEP_CONTROLS)
+UNDO_ROW = 16 + len(STEP_CONTROLS)
+PAD_ROW = UNDO_ROW + 1
 PATTERN_ROW = PAD_ROW + 1
 TRANSPORT_ROW = PATTERN_ROW + 1
 
@@ -189,7 +190,7 @@ class Tools:
                     ('  >' if q.running and q.pattern==q.edit and q.step==j else '')
                     for j,row in enumerate(bar)] + [
                     f'{b.panel.title(key)}  {b.panel.value(key)}' for key in STEP_CONTROLS
-                ] + [f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
+                ] + ['Sequencer undo', f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
         if k == 'slices':
             return f'Slice pad {i+1:02}', [f'Slices   {self.count}',f'First pad  {self.first+1:02}',
                     f'Listen {self.part+1:02} / {self.count:02}',
@@ -238,7 +239,7 @@ class Tools:
             self.index = min(count-1, raw*count//128)
             return
         if self.kind == 'steps':
-            if self.field < PAD_ROW:
+            if self.field < UNDO_ROW:
                 self.b.panel.edit_knob(STEP_CONTROLS[self.field-16], raw)
                 return
             current, count = (self.slot,16) if self.field == PAD_ROW else (self.b.seq.edit,4)
@@ -260,7 +261,7 @@ class Tools:
     def adjust(self,d):
         b,i = self.b,self.slot
         if self.kind=='steps':
-            if self.field < PAD_ROW:
+            if self.field < UNDO_ROW:
                 b.panel.adjust(STEP_CONTROLS[self.field-16], d)
                 return
             with b.lock:
@@ -374,7 +375,10 @@ class Tools:
         elif k=='steps':
             with b.lock:
                 if j == TRANSPORT_ROW:
-                    b.seq.stop() if b.seq.running else b.seq.start()
+                    sq.perform(b, sq.PLAY)
+                    return
+                if j == UNDO_ROW:
+                    b.panel.notice(sq.perform(b, sq.UNDO))
                     return
                 if 16 <= j <= PAD_ROW:
                     self.field = j
@@ -384,12 +388,7 @@ class Tools:
                 if j == PATTERN_ROW:
                     self.field = j
                     return
-                row = b.seq.bars[b.seq.edit][j]
-                if i in row:
-                    del row[i]
-                else:
-                    row[i] = Hit()
-                b.version += 1
+                b.seq.toggle_hit(b, j, i)
         elif k=='style':
             if j<3:
                 self.field = j

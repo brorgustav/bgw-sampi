@@ -1,0 +1,35 @@
+"""Sequencer actions shared by the grid, editor, controllers and front panel."""
+
+PLAY = 'Sequencer play/stop'
+RECORD = 'Sequencer record'
+UNDO = 'Sequencer undo'
+CLICK = 'Sequencer click'
+ACTIONS = (PLAY, RECORD, UNDO, CLICK)
+EDITOR = {'seq_key_play': (PLAY, 'Space'), 'seq_key_record': (RECORD, 'R'),
+          'seq_key_undo': (UNDO, 'U'), 'seq_key_click': (CLICK, 'G')}
+# The remaining letters already operate the cursor, hit locks, clock or menu.
+KEYS = ('Space', *'DEFGIJLORUWXZ', *'0123456789')
+
+
+def perform(bank, action, enabled=None):
+    """No simulated grid keystrokes. In particular, Record never arms audio."""
+    with bank.lock:
+        q = bank.seq
+        if action == UNDO:
+            return q.undo(bank)
+        if action == PLAY:
+            if enabled is None or enabled != q.running:
+                q.stop() if q.running else q.start()
+            return 'SQ playing' if q.running else 'SQ stopped'
+        if action == RECORD:
+            if bank.readonly:
+                return 'Read-only bank'
+            q.record(not q.overdub if enabled is None else enabled)
+            return 'SQ recording' if q.overdub else 'SQ record off'
+        if action == CLICK:
+            on = not q.metronome if enabled is None else enabled
+            if on != q.metronome:
+                q.metronome = on
+                q.click_pos = None
+            return 'SQ click on' if on else 'SQ click off'
+        raise ValueError('Unknown sequencer action')

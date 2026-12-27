@@ -6,6 +6,7 @@ import time
 import live_controls as live
 import grid_keys
 import performance_cc
+import sequence_controls as sq
 
 GROUPS = {
     'Sound': ('volume', 'input', 'monitor', 'input_gain'),
@@ -276,11 +277,8 @@ class Menu:
                     raise ValueError('Loop unavailable')
             elif k == 'sync' and not b.set_sync(d > 0):
                 raise ValueError('Stop loops first')
-            elif k == 'sequence' and b.seq.running != (d > 0):
-                b.seq.start() if d > 0 else b.seq.stop()
-            elif k == 'click':
-                b.seq.metronome = d > 0
-                b.seq.click_pos = None
+            elif k in ('sequence', 'click'):
+                sq.perform(b, sq.PLAY if k == 'sequence' else sq.CLICK, d > 0)
 
     def save(self, k):
         b = self.b

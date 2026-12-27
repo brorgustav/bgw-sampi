@@ -8,6 +8,7 @@ import lcd_menu
 import live_menu
 import panel_controls
 import quick_settings
+import sequence_controls as sq
 from panel_tools import Tools, TOOLS
 
 
@@ -330,8 +331,8 @@ class Panel(lcd_menu.Menu):
                 if not getattr(b,'inputs',None):
                     raise ValueError('Input disabled')
                 b.inputs.toggle_monitor()
-            elif action == 'Sequencer':
-                self.adjust('sequence', -1 if b.seq.running else 1)
+            elif action in sq.ACTIONS:
+                self.notice(sq.perform(b, action))
             elif action == 'Copy':
                 import samples
                 samples.copy_slot(b,i)
@@ -608,9 +609,7 @@ class Panel(lcd_menu.Menu):
             with b.lock:
                 if b.readonly:
                     raise ValueError('Read-only bank')
-                if d>0 and not b.seq.running:
-                    b.seq.start()
-                b.seq.overdub = d>0
+                sq.perform(b, sq.RECORD, d > 0)
         else:
             super().adjust(k,d)
 

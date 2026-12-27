@@ -243,6 +243,8 @@ class Runtime:
                     c.shortcuts[key[5:]] = value
                 elif key.startswith('letter_'):
                     c.letters[key[7:]] = value
+                elif key in preferences.SECTIONS['Sequencer keys']:
+                    c.sequence.keys[key] = value
                 elif key.startswith('quick_'):
                     continue
                 elif key == 'sync':

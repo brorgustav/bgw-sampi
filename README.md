@@ -1111,7 +1111,10 @@ Each column is a sixteenth note. Esc returns to the pads while playback continue
 | Key | Action |
 |---|---|
 | Arrows / Enter | Move through 16 pads × 16 steps / toggle a hit |
-| Space / R | Start or stop / toggle live overdub (also CC96 / CC97) |
+| Space / CC96 | Start or stop the sequencer. Stopping also ends overdub. |
+| R / CC97 | Start recording pad hits. Press again to leave playback running. |
+| U / CC24 | Undo the last step edit, overdub, swing or chain change. |
+| F1–F16 | Play pads without leaving the step editor. |
 | + / - | Tempo, default 120 BPM. Stop synced loops before changing it |
 | T | Tap twice or more to set internal tempo and enable loop sync. Stop loops first. After a pause longer than two seconds, the first tap keeps the current BPM. |
 | s / S | Decrease / increase swing (0–50%) |
@@ -1119,7 +1122,7 @@ Each column is a sixteenth note. Esc returns to the pads while playback continue
 | p / P and b / B | Lower / raise pitch in semitones and pan for this hit |
 | [ / ] | Choose pattern 1–4. Without a chain it switches at the next bar |
 | A / Backspace | Append the displayed pattern to the chain (max 16) / remove last entry |
-| G | Toggle the metronome for this session. It clicks on steps 1, 5, 9 and 13 and accents step 1. It follows internal or MIDI clock and bypasses FX and input capture. |
+| G / CC116 | Toggle the metronome for this session. It clicks on steps 1, 5, 9 and 13 and accents step 1. It follows internal or MIDI clock and bypasses FX and input capture. |
 | M | Stop and switch between internal and incoming MIDI clock |
 | K | Save patterns, chain, tempo and swing in the bank |
 
@@ -1127,7 +1130,30 @@ Overdub rounds incoming pad hits to the nearest swung step. Press Esc to
 play from the regular grid while recording, then reopen with **;** and press
 R to finish. Each pad holds one hit per step, including one Key Mode pitch.
 Hits play the trimmed sample once. Delete and recreate a hit to reset its locks.
-The editor records notes, not microphone audio. Stop all sounds also stops SQ.
+**Sequencer record** captures notes. The grid's **R** and the record pedal
+still arm sample recording. Stop all sounds also stops SQ.
+
+**Sequencer undo** remembers 32 changes in the open bank. One overdub
+counts as one change, even if you played through several patterns. Undo
+restores the original hits and their velocity, chance, pitch and pan.
+Undo during recording keeps the transport running and starts a fresh
+pass on the next hit. Editing a step, swing or the chain also ends the
+current undo group. Loading a bank clears this history. Grid **U** keeps
+its separate sample history.
+
+Press **H** in the editor for the current keys and global CCs. Remap them
+in **sampi-config** or **V**.
+
+- **Interface → Sequencer keys** changes the four editor shortcuts.
+  Choosing an occupied key swaps the bindings.
+- **Interface → Letter shortcuts** or **Grid shortcuts** puts a sequencer
+  action on the main pad grid. **?** also finds these actions by name.
+- **MIDI & Controllers → Numpad → Performance keys**, **Hardware → Pirate
+  mappings** and **Hardware → Footswitch** offer the same actions.
+- **MIDI & Controllers → MIDI assignments** or **M** on the grid supports
+  MIDI Learn. If a custom mapping already uses CC24, Sampi assigns undo
+  a free CC and leaves the existing binding in place. Undo fires once
+  for 2–127 and rearms at 0–1 in both CC button modes.
 
 In MIDI mode send Start and clock from one controller, or press Space to
 wait for clock. The first source controls playback (six ticks per straight
@@ -2325,10 +2351,13 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 
 | Default CC | Control | Range |
 |---:|---|---|
+| 24 | Sequencer undo | Once per press |
 | 86 | Pad pitch (semitones) | -24 to 24 |
 | 87 | Pad fine tune (cents) | -100 to 100 |
 | 88 | Master volume | 0 to 100 |
 | 89 | Monitor level | 0 to 100 |
+| 96 | Sequencer play/stop | Toggle or value |
+| 97 | Sequencer record | Toggle or value |
 | 102 | Playback mode | One Shot / Gate / Loop |
 | 103 | Choke group | 0 to 16 |
 | 104 | Loop crossfade (ms) | 0 to 100 |
@@ -2706,7 +2735,7 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
   Write requires consecutive empty, unlocked pads. The original stays in
   place. One **U** in the main TUI undoes the entire split.
 - **Sequencer** opens the current pad’s 16 steps. **B** toggles a hit.
-  Continue past step 16 for tempo, click, sync, overdub, pad and pattern.
+  Continue past step 16 for tempo, click, sync, overdub, undo, pad and pattern.
   Press **X** twice from step 1 to reach Start or Stop.
 - **Quick → Bluetooth devices** shows paired devices with the last two address
   bytes. Reconnect audio requests A2DP. Disconnect and Forget affect the

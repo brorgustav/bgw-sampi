@@ -9,6 +9,7 @@ import midi_settings
 from copy import deepcopy
 import calculator
 import grid_keys
+import sequence_controls as sq
 import panel_controls as panel
 from terminal_size import PRESETS as TERMINAL_SIZES
 import controllers
@@ -178,6 +179,9 @@ SECTIONS['Letter shortcuts'] = {
 }
 PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings','Quick Settings')
                      for k in SECTIONS[group])
+SECTIONS['Sequencer keys'] = {
+    key: Field(action, default, sq.KEYS) for key, (action, default) in sq.EDITOR.items()
+}
 SECTIONS['Grid shortcuts'] = {
     'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS)
     for key, action in grid_keys.DEFAULTS.items()
@@ -241,6 +245,9 @@ def upgrade_pad_actions(values):
     keys = set(SECTIONS['Grid shortcuts']) | {calculator.field(k) for k in calculator.DEFAULTS}
     for key in keys.intersection(values):
         values[key] = upgrade(values[key])
+    for key in ('foot_action', *('hat_' + k for k in panel.GESTURES)):
+        if values.get(key) == 'Sequencer':
+            values[key] = sq.PLAY
     pads = values.get('extra_pads')
     if isinstance(pads, list):
         for pad in pads:
@@ -303,6 +310,8 @@ def validate(values):
     grid_keys.strip_order(values)
     quick_settings.order(values)
     grid_keys.validate_letters(values)
+    if len({values[k] for k in sq.EDITOR}) != len(sq.EDITOR):
+        raise ValueError('Choose a different key for each sequencer action')
     controllers.validate(values['keypad_device'], values['extra_pads'])
     if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Control strip'
                                      for k in calculator.DEFAULTS)
@@ -494,6 +503,7 @@ def apply(args):
     args.interface['screen_theme'] = v['screen_theme']
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
     args.interface['letters'] = {key:v['letter_'+key] for key in grid_keys.LETTERS}
+    args.interface['sequence_keys'] = {key: v[key] for key in sq.EDITOR}
     args.interface['shortcuts'] = {key:v['grid_'+key] for key in grid_keys.DEFAULTS}
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:

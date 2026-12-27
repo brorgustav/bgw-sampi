@@ -274,10 +274,16 @@ The hardware controls open their four-button equivalents.
 | Pad 05 | The last pad played. Empty pads offer recording, loading and paste when available. |
 | Record | Arming, input and recording options. The terminal also offers resampling and WAV capture. |
 | Banks | The bank browser. **G** is the direct terminal shortcut. |
-| Sequencer | The step editor. **;** opens it directly. **Space** plays or stops and **G** toggles click. |
+| Sequencer | The step editor. **;** opens it directly. **Space** plays or stops, **R** overdubs pad hits, **U** undoes a sequencer edit and **G** toggles click. |
 | Effects | The current bank’s master effects. **Y** opens them directly. |
 | Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
 | Back | The parent menu at its previous row, or the pads at the top level. |
+
+Inside the step editor press **R**, play **F1–F16**, then press **R** again
+to listen to the loop. Press **U** to remove that pass. For the same controls
+on a MIDI device, start with **CC97** for recording, **CC96** for playback and
+**CC24** for undo. **H** shows the current global assignments.
+See [Step sequencer](README.md#step-sequencer) for remapping.
 
 **K** saves the bank on the terminal grid. Inside Banks, **S** saves the bank
 and **C** copies without switching. Inside Settings, **S** saves preferences. On the

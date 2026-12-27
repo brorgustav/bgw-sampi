@@ -14,7 +14,7 @@ LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
-                  *prefs.SECTIONS['Quick Settings'], *prefs.SECTIONS['MIDI assignments']))
+                  *prefs.SECTIONS['Quick Settings'], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
 
 
 @dataclass(frozen=True)
@@ -98,6 +98,7 @@ MENU = {
         section('Settings strip','Settings strip'),
         section('Grid shortcuts','Grid shortcuts'),
         section('Letter shortcuts','Letter shortcuts'),
+        section('Sequencer keys','Sequencer keys'),
         section('Quick Settings','Quick Settings')),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)),
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles')),
@@ -175,6 +176,11 @@ def set_value(values, key, value):
     FIELDS[key].check(value)
     if key.startswith('letter_'):
         return prefs.grid_keys.assign_letter(values, key, value)
+    if key in prefs.SECTIONS['Sequencer keys']:
+        for other in prefs.SECTIONS['Sequencer keys']:
+            if other != key and values[other] == value:
+                values[other] = values[key]
+                break
     if key == 'input_mode':
         values.update(mixed_input=value == 'Mixed', virtual_input=value in ('Application','Bluetooth + apps','Mixed'),
                       bluetooth_audio=value == 'Bluetooth + apps' or (value == 'Mixed' and input_mode(values) == 'Mixed' and values['bluetooth_audio']), play_only=value == 'Disabled')
