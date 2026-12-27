@@ -156,14 +156,23 @@ class Bank(MidiRouting, Capture, Renderer):
         self.pads = [Pad() for _ in KEYS]
         self.envelopes = [Envelope() for _ in KEYS]
         self.gates = [None]*16
-        self.bus = Bus(FX(), self.sample_rate)
+        self.bus = Bus(FX(), self.sample_rate, len(self.mix))
 
     def set_effects(self, fx):
-        bus = Bus(fx, self.sample_rate, len(self.mix))
-        with self.lock:
-            self.bus = bus
-            if not self.readonly:
-                self.version += 1
+        # Allocate only newly enabled or structurally changed stages. Never
+        # mutate DSP memory from a control thread while a callback is using it.
+        while True:
+            previous = self.bus
+            if previous.fx == fx:
+                return
+            bus = Bus(fx, self.sample_rate, len(self.mix), previous)
+            with self.lock:
+                if previous is not self.bus:
+                    continue
+                self.bus = bus
+                if not self.readonly:
+                    self.version += 1
+                return
 
     def bounds(self, i):
         pad = self.pads[i]

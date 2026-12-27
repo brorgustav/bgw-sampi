@@ -71,27 +71,107 @@ class OnePole:
                 chunk[:] = work
 
 
-class Bus:
-    def __init__(self, fx, rate, block=2048):
-        self.fx = fx
-        self.has_tail = bool(fx.delay or fx.reverb or fx.compressor or fx.lowpass or fx.highpass)
-        if fx.lowpass:
-            self.lp = OnePole(fx.lowpass, rate)
-        if fx.highpass:
-            self.hp = OnePole(fx.highpass, rate)
-        if fx.delay or fx.reverb:
-            self.scratch = np.empty((block, 2), np.float32)
-        if fx.delay:
-            self.echo = Delay(round(rate * fx.delay_ms / 1000))
-        if fx.reverb:
-            self.wet = np.empty_like(self.scratch)
-            self.diffusers = [Delay(round(rate * t)) for t in (.0047, .0017)]
-            self.room = [Delay(round(rate * t)) for t in (.0297, .0371, .0411, .0437)]
+class WetLevel:
+    """A short linear ramp on live wet-level edits, owned by the render thread."""
+    def __init__(self, value, rate, block):
+        self.value = self.target = value
+        self.left = 0
+        self.length = max(1, round(rate*.003))
+        size = min(self.length, block)
+        self.frames = np.arange(1, size+1, dtype=np.float32)[:, None]
+        self.work = np.empty_like(self.frames)
+
+    def apply(self, signal, target):
+        if self.target != target:
+            self.target, self.left = target, self.length
+        if not self.left:
+            signal *= target
+            return
+        n = min(len(signal), self.left)
+        step = (target-self.value) / self.left
+        ramp = self.work[:n]
+        np.multiply(self.frames[:n], step, out=ramp)
+        ramp += self.value
+        signal[:n] *= ramp
+        signal[n:] *= target
+        self.left -= n
+        self.value = self.value + step*n if self.left else target
+
+
+class Dynamics:
+    def __init__(self):
         self.gain = 1.
-        self.rate = rate
+
+
+class Tail:
+    def __init__(self):
+        self.active = False
+        self.quiet = 0
+
+
+class Bus:
+    """Control-thread settings snapshot with render-thread-only DSP state."""
+    def __init__(self, fx, rate, block=2048, previous=None):
+        self.fx, self.rate, self.block = fx, rate, block
+        if previous is not None and (previous.rate != rate or previous.block != block):
+            previous = None
+        old = previous.fx if previous else FX()
+        shared = False
+        if fx.lowpass:
+            same = old.lowpass == fx.lowpass
+            self.lp = previous.lp if same else OnePole(fx.lowpass, rate)
+            shared |= same
+        if fx.highpass:
+            same = old.highpass == fx.highpass
+            self.hp = previous.hp if same else OnePole(fx.highpass, rate)
+            shared |= same
+        if fx.delay or fx.reverb:
+            self.scratch = (previous.scratch if old.delay or old.reverb
+                            else np.empty((block, 2), np.float32))
+        if fx.delay:
+            if old.delay and old.delay_ms == fx.delay_ms:
+                self.echo, self.echo_level = previous.echo, previous.echo_level
+                shared = True
+            else:
+                self.echo = Delay(round(rate * fx.delay_ms / 1000))
+                self.echo_level = WetLevel(fx.delay / 100, rate, block)
+        if fx.reverb:
+            if old.reverb:
+                self.room, self.diffusers = previous.room, previous.diffusers
+                self.wet, self.room_level = previous.wet, previous.room_level
+                shared = True
+            else:
+                self.wet = np.empty_like(self.scratch)
+                self.diffusers = [Delay(round(rate * t)) for t in (.0047, .0017)]
+                self.room = [Delay(round(rate * t)) for t in (.0297, .0371, .0411, .0437)]
+                self.room_level = WetLevel(fx.reverb / 400, rate, block)
+        if fx.compressor:
+            if old.compressor:
+                self.dynamics = previous.dynamics
+                shared = True
+            else:
+                self.dynamics = Dynamics()
+        self.tail = None
+        if fx.delay or fx.reverb or fx.compressor or fx.lowpass or fx.highpass:
+            self.tail = previous.tail if shared else Tail()
+            # A quiet block may sit between echoes. Wait a full delay plus
+            # several room transits and allow the compressor to recover.
+            delay = len(self.echo.buffer) if fx.delay else 0
+            self.hold = delay + round(rate*(1.2 if fx.compressor else .25))
+
+    @property
+    def has_tail(self):
+        return self.tail is not None and self.tail.active
 
     def process(self, signal):
         fx = self.fx
+        tail = self.tail
+        if tail is not None:
+            driven = signal.any()
+            if driven:
+                tail.active, tail.quiet = True, 0
+            elif not tail.active:
+                return
         if fx.saturation:
             drive = 1 + fx.saturation * .09
             signal *= drive / 32768
@@ -114,20 +194,31 @@ class Bus:
             threshold = 32767 * 10 ** (-fx.compressor * .24 / 20)
             target = min(1., (threshold / peak) ** .75)
             # Linked stereo, fast attack and 100 ms recovery.
-            self.gain = min(target, 1 - (1-self.gain)*math.exp(-len(signal)/(.1*self.rate)))
-            signal *= self.gain
+            dynamics = self.dynamics
+            dynamics.gain = min(target, 1 - (1-dynamics.gain)*math.exp(-len(signal)/(.1*self.rate)))
+            signal *= dynamics.gain
         if fx.limiter:
             ceiling = 32767 * fx.limiter / 100
             peak = float(np.max(np.abs(signal)))
             if peak > ceiling:
                 signal *= ceiling / peak
 
+        if tail is not None and not driven and len(signal):
+            # Well below a single 16-bit PCM step. Include the delay buffer
+            # in the hold even at 1% wet. A delayed hit can arrive seconds later.
+            if signal.max() > .0001 or signal.min() < -.0001:
+                tail.quiet = 0
+            else:
+                tail.quiet += len(signal)
+                if tail.quiet >= self.hold:
+                    tail.active = False
+
     def _spatial(self, signal):
         fx = self.fx
         work = self.scratch[:len(signal)]
         if fx.delay:
             self.echo.process(signal, fx.feedback / 100, work)
-            work *= fx.delay / 100
+            self.echo_level.apply(work, fx.delay / 100)
             signal += work
         if fx.reverb:
             wet = self.wet[:len(signal)]
@@ -140,7 +231,7 @@ class Bus:
                 work *= .75
                 wet *= -.5
                 wet += work
-            wet *= fx.reverb / 400
+            self.room_level.apply(wet, fx.reverb / 400)
             signal += wet
 
 
