@@ -117,3 +117,15 @@ In callback diagnostics, the deadline uses the frames actually delivered by the
 audio driver. **late/wait** counts callbacks that exceeded that deadline while
 the callback thread used less than 40% of the elapsed time as CPU. It indicates
 waiting or descheduling, but it does not identify the cause.
+
+## One menu across screens
+
+Use **Ctrl+G** on the terminal grid, **Tab** or **Menu** on the desktop, or hold **B** on the Pirate Audio HAT with the default mapping. The sampler shares the selected row with the LCD and OLED. You can start on one screen and finish on another.
+
+| Task | Keyboard | Numpad action | HAT at default rotation |
+| --- | --- | --- | --- |
+| Move or adjust | Up / Down | Up / Down | X / Y |
+| Open or apply | Enter | OK | B |
+| Go back one level | Esc or Left | Back | A |
+
+The desktop also has four clickable controls. In the terminal, **Right** opens a category and **Enter** confirms a prompt. In the full terminal settings editor, Left/Right still change field values. Held numpad arrows scroll through the panel. Release before selecting a row.

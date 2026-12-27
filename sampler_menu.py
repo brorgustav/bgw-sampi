@@ -129,7 +129,7 @@ class BackRow:
         return code
 
 
-def menu_key(win, title, rows, selected=0, message='', *, read=None, **kwargs):
+def menu_key(win, title, rows, selected=0, message='', *, read=None, browse=False, **kwargs):
     """Read one menu command, keeping Back outside the caller's row model."""
     back = BackRow()
     while True:
@@ -137,6 +137,10 @@ def menu_key(win, title, rows, selected=0, message='', *, read=None, **kwargs):
         code = read(win) if read else win.getch()
         while code == -1:
             code = read(win) if read else win.getch()
+        # Only pure navigation pages opt in. Right must never confirm a
+        # destructive choice or take over a slider/text cursor.
+        if browse:
+            code = {curses.KEY_LEFT: 27, curses.KEY_RIGHT: 10}.get(code, code)
         result = back.handle(code, selected, len(rows))
         if result is not None:
             return result

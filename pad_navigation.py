@@ -296,10 +296,12 @@ class Router:
             self.last_key = f'{key}  {action}' if action else ''
             if not self.c.strip_source and (self.headless or (getattr(panel, 'modal', False) and not nested and not self.c.menu.open)):
                 panel = self.c.bank.panel
-                button = {'Up':'X', 'Down':'Y', 'OK':'B', 'Back':'A',
-                          'Left':'A', 'Right':'B'}.get(action)
+                from panel_controls import BUTTON
+                button = BUTTON.get(action)
                 if button and panel.modal:
                     panel.navigate(button)
+                    if button in ('X','Y') and panel.modal and panel.repeat_allowed():
+                        self.repeat = (src, key, CODES[action], now+.43)
                 if not panel.modal:
                     self.reset()
                 return
@@ -389,6 +391,12 @@ class Router:
                 src, key, code, _ = self.repeat
                 self.repeat = (src,key,code,now+(.18 if self.fine else .08))
                 panel = getattr(self.c.bank, 'panel', None)
+                if not nested and not self.c.strip_source and getattr(panel,'modal',False) and not self.c.menu.open:
+                    if code in ARROWS[:2] and panel.repeat_allowed():
+                        panel.navigate('X' if code == curses.KEY_UP else 'Y')
+                    else:
+                        self.repeat = None
+                    return
                 if self.c.strip_source and code in ARROWS[:2] and panel and not panel.repeat_allowed():
                     self.repeat = None
                     return

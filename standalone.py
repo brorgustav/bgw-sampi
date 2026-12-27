@@ -169,6 +169,7 @@ class Panel(lcd_menu.Menu):
 
     def enter(self):
         self.back_selected = False
+        self.until = 0
         super().enter()
 
     def midi_menu(self, opened):

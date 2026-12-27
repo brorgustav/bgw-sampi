@@ -47,15 +47,10 @@ def draw(win, controls, rate, glitches, midi, saving):
     panel = getattr(controls.bank,'panel',None)
     if panel and panel.modal and not (controls.menu.open or controls.mode or controls.monitor):
         if panel.detail:
-            title,items,index,hint = panel.detail
-            line(0,0,title,curses.A_BOLD)
-            count = max(1,height-4)
-            first = max(0,index-count+1)
-            for j,text in enumerate(items[first:first+count]):
-                line(1+j,0,text,curses.A_REVERSE if first+j==index else 0)
-            line(height-2,0,hint)
-            line(height-1,0,'Up/down move or adjust   Enter select   Esc back')
-            win.refresh()
+            from panel_controls import keyboard_menu
+            from sampler_menu import screen
+            screen(win, *keyboard_menu(panel.detail),
+                   footer='Enter select  Esc back  Up/Down move or adjust')
             return
         if panel.editor is not None:
             from panel_view import snapshot

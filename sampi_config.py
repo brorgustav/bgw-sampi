@@ -314,7 +314,7 @@ def system_overview(values, runtime=None):
 def choose(win, title, labels, index=0, message=''):
     while True:
         key = menu_key(win, title, labels, index, message or labels[index], read=next_key)
-        if key in CANCEL:
+        if key in CANCEL or key == curses.KEY_LEFT:
             return None
         if key in ENTER:
             return index
@@ -370,7 +370,7 @@ def calculator_menu(win, values, original, running, focus):
                       + p.title for p in pages]
             code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
                    message or 'Numpad setup, key mappings and connected devices.',
-                   footer='Enter open  Esc back  S save  Q exit', read=next_key)
+                   footer='Enter open  Esc back  S save  Q exit', read=next_key, browse=True)
             message = ''
             if code == 27:
                 return
@@ -973,12 +973,13 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         if pending:
             hint = 'Unsaved changes. ' + hint
         code = menu_key(win, title, rows, row, message or hint,
+               browse=not pages or not pages[row].action,
                footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save  Q exit  / find  H help  R revert  Tab review', read=next_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))
             continue
-        if code == 27 and category:
+        if code in (27, curses.KEY_LEFT) and category:
             category = None
             continue
         if code in (ord('h'), ord('H')):

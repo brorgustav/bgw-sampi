@@ -13,6 +13,19 @@ ACTIONS = (*TAPS.values(), 'Menu', 'Next page', 'Previous page', 'Page lock',
            'Paste', 'Next pad', 'Previous pad', 'Sequencer', 'Off')
 IMMEDIATE = ('Play','Record','Stop')
 
+# A/B/X/Y are logical directions after the display rotation is applied.
+BUTTON = {'Up':'X', 'Down':'Y', 'Left':'A', 'Right':'B', 'OK':'B', 'Back':'A'}
+
+
+def keyboard_menu(detail):
+    """Use the same selection and actions as the small display, with keyboard labels."""
+    import re
+    title, rows, selected, hint = detail
+    keys = {'A':'Esc','B':'Enter','X':'Up','Y':'Down'}
+    hint = re.sub(r'\b[ABXY]\b', lambda token: keys[token[0]], hint)
+    return title, rows, selected, hint
+
+
 
 def pages(settings):
     enabled = [p for p in PAGES if settings.get('page_'+p.lower(), 1)]
@@ -120,7 +133,8 @@ class Gestures:
                 if now >= self.repeat[key]:
                     self.repeat[key] = now+.12
                     if panel.modal:
-                        panel.navigate(self.directions[key])
+                        if self.directions[key] in 'XY' and panel.repeat_allowed():
+                            panel.navigate(self.directions[key])
                     else:
                         panel.action(self.binding(key))
             elif key not in self.used and now-start >= hold and not panel.modal:

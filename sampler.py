@@ -419,7 +419,7 @@ def main(boot_marker=None):
         stick = sampler.joystick = startup.attempt('Joystick', lambda: Stick(args.joystick_threshold))
     sampler.lcd_hold_ms = args.lcd_hold_ms
     panel = None
-    if external or args.lcd or graphics or stick or (args.bank and (args.tui or args.headless)):
+    if external or args.lcd or graphics or stick or (args.bank and (args.tui or args.headless or args.gui)):
         from standalone import Panel
         panel = sampler.panel = Panel(sampler,gain,args.project,args.panel_options,glitches)
         if physical_keys or args.lcd or graphics or stick:

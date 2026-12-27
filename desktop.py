@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import storage
+import panel_controls
 import pygame as pg
 import numpy as np
 
@@ -14,6 +15,45 @@ def pad_rects(bank):
         yield i, pg.Rect(28 + (4-grid.cols)*82 + col*164, 220 + (4-grid.rows)*44 + row*88, 154, 78)
 
 
+MENU_BUTTON = pg.Rect(515, 199, 157, 21)
+MENU_KEYS = {pg.K_UP:'Up', pg.K_DOWN:'Down', pg.K_LEFT:'Left', pg.K_RIGHT:'Right',
+             pg.K_ESCAPE:'Back', pg.K_RETURN:'OK', pg.K_KP_ENTER:'OK'}
+MENU_BUTTONS = {action:pg.Rect(30+164*i,565,149,48) for i, action in
+                enumerate(('Back','Up','Down','OK'))}
+
+
+def draw_menu(screen, panel, fonts):
+    """Render the active panel, keeping one cursor across desktop and hardware."""
+    def text(x, y, value, size=25, color=WHITE, width=615):
+        font = fonts[size]
+        if font.size(value)[0] > width:
+            # Bound measuring work for long paths and Bluetooth messages.
+            value = value[:110]
+            while value and font.size(value+'...')[0] > width:
+                value = value[:-1]
+            value += '...'
+        screen.blit(font.render(value, True, color), (x,y))
+
+    if panel.detail:
+        title, items, index, hint = panel_controls.keyboard_menu(panel.detail)
+    else:
+        title, items, index, hint = 'Wave editor', (panel.display[0],), 0, panel.display[1]
+    pg.draw.rect(screen, '#19222b', (28,70,646,478), border_radius=10)
+    text(46,90,title,34,MINT,510)
+    text(570,94,f'{index+1}/{len(items)}',25,MUTED)
+    start = min(max(0, index-4), max(0,len(items)-9))
+    for j,item in enumerate(items[start:start+9]):
+        y = 131 + 40*j
+        focus = j+start == index
+        if focus:
+            pg.draw.rect(screen, MINT, (40,y,620,36), border_radius=5)
+        text(51,y+10,item,25,'#10151b' if focus else WHITE,596)
+    text(47,508,hint,20,MINT)
+    for action,rect in MENU_BUTTONS.items():
+        pg.draw.rect(screen,'#293744',rect,border_radius=8)
+        text(rect.left+20,rect.top+15,action,25,MINT if action=='OK' else WHITE)
+
+
 def run(bank, rate, active, glitches, project=None):
     pg.display.init()
     pg.font.init()
@@ -24,6 +64,7 @@ def run(bank, rate, active, glitches, project=None):
     held = set()
     worker = ThreadPoolExecutor(max_workers=1)
     pending = None
+    panel = getattr(bank, 'panel', None)
     saved = bank.version
     notice = ''
     until = 0
@@ -60,6 +101,13 @@ def run(bank, rate, active, glitches, project=None):
                 if e.type == pg.KEYDOWN and e.key not in held:
                     held.add(e.key)
                     command = getattr(e, 'mod', 0) & (pg.KMOD_GUI | pg.KMOD_CTRL)
+                    if panel and e.key == pg.K_TAB:
+                        panel.action('Menu')
+                        continue
+                    if panel and panel.modal:
+                        if e.key in MENU_KEYS:
+                            panel.navigate(panel_controls.BUTTON[MENU_KEYS[e.key]])
+                        continue
                     if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
                         bank.record_button.press(bank, ('desktop', e.key))
                     elif command and e.key in (pg.K_z, pg.K_u):
@@ -105,6 +153,14 @@ def run(bank, rate, active, glitches, project=None):
                     else:
                         bank.release(e.key)
                 if e.type == pg.MOUSEBUTTONDOWN and e.button in (1, 3):
+                    if panel and panel.modal:
+                        for action,rect in MENU_BUTTONS.items():
+                            if e.button == 1 and rect.collidepoint(e.pos):
+                                panel.navigate(panel_controls.BUTTON[action])
+                        continue
+                    if panel and e.button == 1 and MENU_BUTTON.collidepoint(e.pos):
+                        panel.action('Menu')
+                        continue
                     for i, rect in pad_rects(bank):
                         if rect.collidepoint(e.pos):
                             if e.button == 3:
@@ -126,6 +182,15 @@ def run(bank, rate, active, glitches, project=None):
                 pg.draw.rect(screen, '#303943', (484,33,190,8))
             pg.draw.rect(screen, RED if bank.peak > 32000 else MINT,
                          (484,33,int(190*bank.peak/32768),8))
+            if panel and panel.modal:
+                panel.poll()
+                if panel.modal:
+                    draw_menu(screen, panel, fonts)
+                    pg.display.flip()
+                    clock.tick(30)
+                    continue
+            if panel:
+                label('Tab    /    Menu', MENU_BUTTON.x+28, MENU_BUTTON.y+3, MINT)
             with bank.lock:
                 target = bank.target
                 selected = bank.selected if target is None else target

@@ -387,11 +387,15 @@ class Controls:
                     panel.action('Menu')
                     return
                 if panel.modal:
-                    direction = {curses.KEY_LEFT:'A', curses.KEY_RIGHT:'B',
-                                 curses.KEY_UP:'X', curses.KEY_DOWN:'Y', 'Enter':'B',
-                                 chr(10):'B', chr(13):'B', chr(27):'A', 27:'A'}.get(key)
+                    from panel_controls import BUTTON
+                    direction = {curses.KEY_LEFT:'Left', curses.KEY_RIGHT:'Right',
+                                 curses.KEY_UP:'Up', curses.KEY_DOWN:'Down', 'Enter':'OK',
+                                 curses.KEY_ENTER:'OK', chr(10):'OK', chr(13):'OK',
+                                 chr(27):'Back', 27:'Back'}.get(key)
                     if direction:
-                        panel.navigate(direction)
+                        if direction == 'Right' and (panel.confirm or getattr(panel.tool,'kind','') == 'confirm'):
+                            return
+                        panel.navigate(BUTTON[direction])
                         return
         if self.mode == 'paste':
             dest, kind, version = self.paste_request
