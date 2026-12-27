@@ -133,7 +133,13 @@ def snapshot(panel, now):
                 state = 'REC' if raw else 'LATCH' if b.record_button.latched else 'ARM' if b.armed or b.record_button.source else 'READY'
                 n = n if raw else 0
                 title = f'{state} {i+1:02}  {n/rate:.1f}s  -{(capacity-n)/rate:.1f}s'
-                info = (router.mode+'  '+router.monitor_label) if router else 'No input'
+                source_info = (router.mode+'  '+router.monitor_label) if router else 'No input'
+                if b.record_button.source and not b.record_button.used:
+                    info = ('Tap pad' if b.record_button.latched else 'Hold pad') + ' | ' + source_info
+                elif raw and b.record_button.source:
+                    info = ('Record to stop' if b.record_button.latched else 'Release pad to stop') + ' | ' + source_info
+                else:
+                    info = source_info
             else:
                 title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'

@@ -144,7 +144,7 @@ def render(lines, view, colour, theme='Mint'):
         label(199,lines[0],16)
         label(224,lines[1],20,mint)
     else:
-        recording_info = view.page == 'Recording' and not lines[0].startswith('Sample #')
+        recording_info = view.page == 'Recording'
         label(49, view.info if recording_info else lines[0])
         label(59,lines[1])
     return im

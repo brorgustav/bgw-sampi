@@ -2426,3 +2426,7 @@ In the warning monitor, use **Up/Down**, **Page Up/Page Down**, or **Home/End**
 to reach the full report on a shorter terminal. Playing and recording continue.
 When opening another bank on the standalone display, unsaved edits offer Cancel,
 Save and open, and Discard and open, just as in the terminal.
+
+On the standalone recording page, **Hold pad** starts a held take and **Tap
+pad** starts a latched take. The page shows the input and monitoring state as
+space permits, then indicates how to stop an active take.

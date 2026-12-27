@@ -46,6 +46,15 @@ class Standalone(unittest.TestCase):
         panel.adjust('audio_status', 1)
         self.assertIn('Monitor', panel.value('audio_status'))
 
+    def test_recording_page_shows_latch_action(self):
+        self.b.record_button.press(self.b, 'test', False)
+        self.p.page = 'Recording'
+        self.assertIn('Hold pad', snapshot(self.p, time.monotonic()).info)
+        self.b.record_button.latched = True
+        self.assertIn('Tap pad', snapshot(self.p, time.monotonic()).info)
+        self.b.record_button.slot(self.b, 5)
+        self.assertIn('Record to stop', snapshot(self.p, time.monotonic()).info)
+
     def test_pads_and_pages(self):
         p,b = self.p,self.b
         self.assertIn(snapshot(p,0).progress[0],range(50,60))
