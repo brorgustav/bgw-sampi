@@ -78,6 +78,11 @@ SECTIONS = {
     },
     'Controllers and Bluetooth': {
         'route': Field('MIDI input', 'default', ('default', 'all', 'auto', 'usb', 'named', 'ble', 'off')),
+        'clock_output': Field('MIDI clock output', ''),
+        'bank_program': Field('Program Change banks', 'Off', ('Off','Alphabetical','Numbered')),
+        'bend_range': number('Pitch bend ± semitones', 2, 0, 24),
+        'pedal_action': Field('Pedal action', 'Record', ('Record','Sustain','Off')),
+        'knob_pickup': Field('Knob pickup', False),
         'device_maps': Field('Use device mappings', False),
         'cc_mode': Field('CC buttons', 'toggle', ('toggle', 'value')),
         'port': Field('Exact MIDI name', ''),
@@ -435,6 +440,8 @@ def apply(args):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
     args.auto_controllers = not skip and v['auto_controllers']
     args.midi_devices = v['midi_devices']
+    for key in ('clock_output','bank_program','bend_range','pedal_action','knob_pickup'):
+        setattr(args, key, v[key])
     args.device_maps = v['device_maps']
     args.panel_options = {k:v[k] for k in PANEL_FIELDS}
     args.pad_colors = palette(v)

@@ -150,6 +150,7 @@ class Envelope:
         self.transition = self.last
         self.age = 0
         self.velocity = velocity
+        self.midi_channel = None
         self.release_at = None
 
     def apply(self, data, frames, pad, rate, remaining=None):

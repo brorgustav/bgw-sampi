@@ -81,6 +81,8 @@ class Renderer:
                 pad = self.pads[i]
                 env = self.envelopes[i]
                 speed = pad.speed * self.variation[i]
+                if env.midi_channel is not None and self.starts[i] is None:
+                    speed *= self.bends.get(env.midi_channel, 1.)
                 if speed == 1:
                     pos = int(pos)
                 # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
@@ -141,6 +143,7 @@ class Renderer:
                 source = self.audio[i, start:end]
                 size = end-start
                 pad = self.pads[i]
+                rate = step * self.bends.get(key[:2], 1.) if self.bends and isinstance(key, tuple) else step
                 # Pitched notes never latch, even on a saved Loop pad.
                 if not self.audible(i):
                     # Muted notes keep time and release without resampling.
@@ -149,11 +152,11 @@ class Renderer:
                     done = (env.release_at is not None and
                             env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
                 else:
-                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, step, False)
-                    remaining = (size-pos)/step
+                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, rate, False)
+                    remaining = (size-pos)/rate
                     done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
                     pan(total[:len(wave)], wave, pad, self.levels[i], channels == 2)
-                pos += step*len(out)
+                pos += rate*len(out)
                 if done or pos >= size:
                     del self.voices[key]
                 else:

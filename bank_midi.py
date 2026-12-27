@@ -3,6 +3,7 @@ import time
 from dataclasses import dataclass
 import live_controls as live
 import performance_cc
+import midi_pickup
 from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX
 from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN
 
@@ -15,6 +16,7 @@ class StripValue:
     raw: int
     slot: int
     recording_strip: bool
+    button: tuple = ()
 
 
 class MidiRouting:
@@ -39,6 +41,12 @@ class MidiRouting:
                 self.release(self.record_button.owner)
                 self.record_button.reset()
             self.pedals.discard(source)
+            self.sustain = {k for k in self.sustain if k[0] != source}
+            self.deferred_off = {k for k in self.deferred_off if k[0] != source}
+            for state in (self.bends, self.pickup_state):
+                for key in tuple(state):
+                    if key[0] == source:
+                        del state[key]
             if isinstance(self.owner, tuple) and self.owner[0] == source:
                 self.release(self.owner)
 
@@ -80,7 +88,11 @@ class MidiRouting:
                 elif (not menu.open and move.slot == self.control_slot
                       and move.recording_strip == self.record_button.strip):
                     import grid_keys
-                    grid_keys.set_strip_value(menu, move.raw)
+                    with self.lock:
+                        accept = midi_pickup.allow(self, move.button, grid_keys.strip_key(self),
+                                                   move.raw, strip=True)
+                    if accept:
+                        grid_keys.set_strip_value(menu, move.raw)
             elif move in STRIP_ARROWS:
                 # Dedicated buttons must never confirm a menu prompt.
                 if getattr(menu, 'modal', False) or menu.open:
@@ -124,16 +136,22 @@ class MidiRouting:
             channel = profile['channel']
             if channel and getattr(msg, 'channel', -1) != channel-1:
                 return
-            if role == 'Controls only' and msg.type != 'control_change':
+            if role == 'Controls only' and msg.type not in ('control_change','program_change'):
                 return
-            if role == 'Notes only' and msg.type not in ('note_on','note_off'):
+            if role == 'Notes only' and msg.type not in ('note_on','note_off','pitchwheel'):
                 return
             mapping = profile['mapping'] or mapping
         with self.lock:
             self.midi_activity = getattr(self,'midi_activity',0)+1
+            channel_key = (source, getattr(msg, 'channel', 0))
             if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
-                key = (source, getattr(msg, 'channel', 0), msg.note)
-                self.release_gate(key)
+                key = (*channel_key, msg.note)
+                # The record pad must always end a held take immediately.
+                if (channel_key in self.sustain and key != self.record_button.pad_key
+                        and (key in self.voices or key in self.gates)):
+                    self.deferred_off.add(key)
+                else:
+                    self.release_gate(key)
                 self.release(key)
                 return
             if msg.type == 'control_change':
@@ -151,10 +169,29 @@ class MidiRouting:
                 if msg.value <= release_max:
                     self.held_cc.discard(button)
                     self._arrow_release(button)
+                if (msg.control == mapping['pedal'] and self.pedal_action == 'Sustain'
+                        and msg.value < CC_PRESS_MIN):
+                    self.sustain.discard(channel_key)
+                    for key in tuple(self.deferred_off):
+                        if key[:2] == channel_key:
+                            self.deferred_off.remove(key)
+                            self._release_gate(key)
             if self.midi_editor is not None:
                 self.midi_editor.receive(msg)
                 return
+            if msg.type == 'program_change':
+                if self.bank_program != 'Off':
+                    self.program_request = (msg.program, self.version, self.project)
+                return
+            if msg.type == 'pitchwheel':
+                if self.bend_range and msg.pitch:
+                    span = 8192 if msg.pitch < 0 else 8191
+                    self.bends[channel_key] = 2 ** (self.bend_range * msg.pitch / (12*span))
+                else:
+                    self.bends.pop(channel_key, None)
+                return
             if msg.type == 'note_on':
+                self.deferred_off.discard((*channel_key, msg.note))
                 self.last_midi_note = (str(source), getattr(msg, 'channel', 0) + 1, msg.note)
                 self.last_device_map = profile['mapping'] if profile else None
                 self.last_note_channel = getattr(msg, 'channel', 0)
@@ -164,6 +201,10 @@ class MidiRouting:
                 if enabled is not None:
                     self.set_sync(enabled)
             elif msg.type == 'control_change' and msg.control == mapping['pedal']:
+                if self.pedal_action != 'Record':
+                    if self.pedal_action == 'Sustain' and msg.value >= CC_PRESS_MIN:
+                        self.sustain.add(channel_key)
+                    return
                 if msg.value >= CC_PRESS_MIN:
                     self.pedals.add(source)
                     self.live_notice = self.record_button.press(self, button)
@@ -187,8 +228,8 @@ class MidiRouting:
             elif msg.type == 'control_change':
                 if msg.control == mapping.get('strip_knob'):
                     # Collapse a sweep between navigation events to its final value.
-                    event = StripValue(msg.value, self.control_slot, self.record_button.strip)
-                    if self.strip_moves and isinstance(self.strip_moves[-1], StripValue):
+                    event = StripValue(msg.value, self.control_slot, self.record_button.strip, button)
+                    if (not self.knob_pickup and self.strip_moves and isinstance(self.strip_moves[-1], StripValue)):
                         self.strip_moves[-1] = event
                     else:
                         self.strip_moves.append(event)
@@ -207,10 +248,14 @@ class MidiRouting:
                     return
                 for key in performance_cc.FIELDS:
                     if msg.control == mapping[key]:
+                        if not midi_pickup.allow(self, button, key, msg.value):
+                            return
                         self.live_notice = performance_cc.apply(self, key, button, msg.value)
                         return
                 for key, spec in live.CONTROLS.items():
                     if msg.control == mapping[key]:
+                        if not midi_pickup.allow(self, button, key, msg.value):
+                            return
                         if spec.low == 0 and spec.high == 1:
                             value = self._cc_switch(button, msg.value, live.read(self, key))
                             if value is None:
@@ -232,6 +277,12 @@ class MidiRouting:
                     self.toggle_loop(i, msg.velocity)
                 else:
                     self.toggle_loop(i)
+                if self.looping[i]:
+                    self.envelopes[i].midi_channel = channel_key
             elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
                 key = (source, getattr(msg, 'channel', 0), msg.note)
-                self.trigger(msg.note - first, msg.velocity, key)
+                slot = msg.note - first
+                previous = self.envelopes[slot]
+                self.trigger(slot, msg.velocity, key)
+                if self.envelopes[slot] is not previous:
+                    self.envelopes[slot].midi_channel = channel_key

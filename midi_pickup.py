@@ -1,0 +1,73 @@
+"""Soft takeover for absolute controller values, scoped to a physical knob."""
+import time
+import live_controls as live
+import performance_cc as cc
+
+
+def target(bank, key, strip=False):
+    """Return a target identity and position in the physical knob's 0..127 range."""
+    slot = bank.control_slot
+    if key in live.FINE or key in ('slot','mode','monitor_mode','input_source','loop','menu'):
+        return None
+    if key in live.TRIM:
+        i = slot if strip else bank.trim_slot
+        edge = int(key == 'trim_end')
+        position = (bank.bounds(i)[edge]-edge) * 127 / max(1, bank.lengths[i]-1)
+        return (key, i), max(0, round(position))
+    if key in live.CONTROLS:
+        spec = live.CONTROLS[key]
+        low, high = spec.low, spec.high
+        if high == 1 or key == 'rgb_mode':
+            return None
+        value = live.read(bank, key)
+        scope = slot if key in live.SLOTS else None
+    elif key in cc.FIELDS:
+        _, _, low, high = cc.FIELDS[key]
+        scope = None
+        if high == 1:
+            return None
+        if key in cc.PAD:
+            value = getattr(bank.pads[slot], key)
+            scope = slot
+        elif key in cc.FX:
+            value = getattr(bank.bus.fx, key)
+        elif key == 'monitor':
+            value = getattr(getattr(bank, 'inputs', None), 'level', 0)
+        elif key == 'master':
+            value = getattr(getattr(bank, 'output_gain', None), 'level', 100)
+        elif key == 'swing':
+            value = bank.seq.swing
+        else:
+            value = getattr(bank, key)
+        value = bank.pending_cc.get(key, value)
+    else:
+        return None
+    if high == 0:
+        raw = 0 if not value else 1 + (value-low)*126/(-1-low)
+    elif low > 0 and key in live.CONTROLS:
+        raw = 0 if not value else 1 + (value-low)*126/(high-low)
+    elif low == -high:
+        raw = 64 + value*(64 if value < 0 else 63)/high
+    else:
+        raw = (value-low)*127/(high-low)
+    return (key, scope), max(0, min(127, round(raw)))
+
+
+def allow(bank, button, key, raw, *, strip=False):
+    if not bank.knob_pickup:
+        return True
+    wanted = target(bank, key, strip)
+    if wanted is None:
+        return True
+    identity, position = wanted
+    previous = bank.pickup_state.get(button)
+    near = abs(raw-position) <= 1
+    if previous and previous[0] == identity:
+        _, last, caught = previous
+        near |= (last-position)*(raw-position) <= 0 or (caught and abs(last-position) <= 1)
+    bank.pickup_state[button] = (identity, raw, near)
+    if not near:
+        message = f'Pickup {key.replace("_"," ")}: {raw} {"up to" if raw < position else "down to"} {position}'
+        bank.live_notice = message
+        bank.last_adjustment = (time.monotonic(), message)
+    return near

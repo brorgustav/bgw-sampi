@@ -24,6 +24,7 @@ class Sequencer:
         self.bars = [[{} for _ in range(16)] for _ in range(4)]
         self.edit = self.pattern = self.swing = self.link = 0
         self.chain = ()
+        self.generation = 0
         self.running = self.overdub = self.external = False
         self.source = None
         self.bar_take = None
@@ -76,6 +77,7 @@ class Sequencer:
         self.source = None
 
     def start(self):
+        self.generation += 1
         self.click_pos = None
         self.running = True
         self.step = -1

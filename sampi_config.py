@@ -90,6 +90,11 @@ HINTS = {
     'pad_layout': '3x3 and 4x2 use two pages. 4x4 shows all 16. J changes keypad controls only.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
+    'clock_output': 'Send Start, 24 ticks per beat and Stop with the internal sequencer. Blank disables.',
+    'bank_program': 'Programs 0-127 select sorted banks or files prefixed 001-128. Save edits first.',
+    'bend_range': 'Pitch wheel range for Key Mode and unsynced MIDI pads. 0 disables.',
+    'pedal_action': 'Use the mapped Record CC (default 64) to record, sustain notes, or do nothing.',
+    'knob_pickup': 'Wait for an absolute MIDI knob to reach the current value before adjusting it.',
     'auto_buffer': 'Raise the buffer on next launch after repeated gaps or late callbacks. Manual --block wins.',
     'dropout_report': 'Save a diagnostic report on input or output loss. Keeps the latest 8. No audio.',
     'audio_report': 'Save audio statistics after 30 minutes or on earlier exit.',
@@ -291,6 +296,9 @@ def system_overview(values, runtime=None):
     if runtime:
         from plug_detect import connections
         rows.extend(connections(runtime.bank, runtime.glitches))
+        clock = getattr(runtime.bank, 'clock_out', None)
+        if clock:
+            rows.append(f'MIDI clock: {clock.target} / {clock.status}')
         rows.append(f"Engine: {runtime.bank.sample_rate} Hz")
     else:
         rows.append('Connections: open Sampi for live status')
@@ -311,6 +319,9 @@ def choose(win, title, labels, index=0, message=''):
 def device_names(key):
     if key == 'keypad_device':
         return calculator.devices()
+    if key == 'clock_output':
+        import mido
+        return ['Virtual: Sampi Clock', *[v for v in mido.get_output_names() if not v.startswith('Midi Through')]]
     if key == 'port':
         import mido
         return [v for v in mido.get_input_names() if not v.startswith('Midi Through')]
@@ -545,9 +556,11 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 new = min(high, max(low, old + (1 if code == curses.KEY_RIGHT else -1)))
             elif code not in ENTER:
                 continue
-            elif key in ('input', 'output', 'port', 'keypad_device'):
+            elif key in ('input', 'output', 'port', 'keypad_device', 'clock_output'):
                 options = [''] + list(dict.fromkeys(device_names(key)))
                 labels = list(map(display, options))
+                if key == 'clock_output':
+                    labels[0] = 'Off'
                 if key == 'keypad_device':
                     labels = ['Terminal keyboard'] + [Path(path).name for path in options[1:]]
                 selected = choose(win, field.title, labels,

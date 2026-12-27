@@ -92,6 +92,15 @@ class Bank(MidiRouting, Capture, Renderer):
         self.trim_history = [deque(maxlen=32) for _ in range(16)]
         self.owner = self.target = None
         self.pedals = set()
+        self.pedal_action = 'Record'
+        self.sustain = set()
+        self.deferred_off = set()
+        self.bend_range = 2
+        self.bends = {}
+        self.knob_pickup = False
+        self.pickup_state = {}
+        self.bank_program = 'Off'
+        self.program_request = None
         self.cc_mode = 'toggle'
         self.pending_cc = {}
         self.strip_moves = deque()
@@ -733,6 +742,12 @@ class Bank(MidiRouting, Capture, Renderer):
             self.owner = self.target = None
             self.record_button.reset()
             self.pedals.clear()
+            self.sustain.clear()
+            self.deferred_off.clear()
+            self.bends.clear()
+            self.pickup_state.clear()
+            self.pending_cc.clear()
+            self.program_request = None
             self.held_cc.clear()
             self.arrow_holds.clear()
             self.strip_moves.clear()

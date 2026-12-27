@@ -360,6 +360,11 @@ def main(boot_marker=None):
         if args.effective_profile == 'custom':
             sampler.launch_settings.update(block=args.block, voices=args.voices)
         sampler.midi_devices = args.midi_devices
+        sampler.pedal_action = args.pedal_action
+        sampler.bend_range = args.bend_range
+        sampler.knob_pickup = args.knob_pickup
+        sampler.bank_program = args.bank_program
+        sampler.project = args.project
         sampler.device_maps = args.device_maps
         sampler.max_voices = args.voices
         sampler.pad_layout = args.interface['pad_layout']
@@ -394,6 +399,8 @@ def main(boot_marker=None):
     if args.bank:
         sampler.mix_writer = mix_writer
     gain = OutputLevel()
+    if args.bank:
+        sampler.output_gain = gain
 
     from startup_status import Status
     startup = Status(sampler)
@@ -615,6 +622,15 @@ def main(boot_marker=None):
             report = SessionReport(glitches, session=args.audio_report, capture=args.dropout_report)
             stack.callback(report.close)
 
+        programs = None
+        if args.bank and args.bank_program != 'Off':
+            from midi_transport import Programs
+            programs = Programs(sampler)
+            stack.callback(programs.close)
+        if args.bank and args.clock_output:
+            from midi_transport import Clock
+            sampler.clock_out = Clock(sampler, args.clock_output).start()
+            stack.callback(sampler.clock_out.close)
         last_menu = None
 
         def active():
@@ -627,6 +643,8 @@ def main(boot_marker=None):
                 hardware_volume.start(stack, sd, output, args.alsa_settings)
             if inputs and 'input' in audio.streams:
                 inputs.mic = audio.streams['input'][1]
+            if programs:
+                programs.poll()
             if strip_menu:
                 import performance_cc
                 sampler.poll_navigation(strip_menu)

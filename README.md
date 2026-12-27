@@ -352,6 +352,33 @@ the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a gated MIDI recording by releasing the note, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
 
+### Expressive MIDI and clock
+
+Open **sampi-config → MIDI & Controllers → Playing and pedals**.
+
+- **Pitch bend** defaults to ±2 semitones. Choose 0 to disable or up to 24.
+  A wheel affects its own port and channel in Key Mode and on MIDI-triggered
+  pads. Synced loops keep their timing. Pad settings stay unchanged.
+- **Pedal action** changes the mapped Record CC (CC64 by default) between
+  Record, Sustain and Off. Sustain holds gated notes until release. Values
+  2–127 engage it, 0–1 release it. One-shots and loops retain their behavior.
+- **Knob pickup** waits for an absolute controller to reach or cross its
+  current setting. It covers pad, mixer, FX and strip values. Relative
+  encoders, buttons and mode selectors still respond immediately.
+
+In **Clock and banks**, both features start off.
+
+- **MIDI clock output** sends Start, 24 clocks per beat and Stop with the
+  internal sequencer. Choose an output or **Virtual: Sampi Clock**. Other
+  apps can subscribe to that port. External clock is never echoed. Open
+  **System → Overview** in the running sampler to see the output state.
+- **Program Change banks** uses ZIP files beside the active bank. In
+  **Numbered**, programs 0–127 match filename prefixes 001–128, for example
+  `001 Drums.zip`. Duplicate numbers are rejected. **Alphabetical** uses
+  case-insensitive filename order, starting at program 0. Sampi reads the
+  next bank in the background. Finish recording and save first. A failed
+  load or a new edit keeps the current bank. Switching stops existing voices.
+
 ### Bluetooth power
 
 Open **sampi-config → Bluetooth → Bluetooth power → Enable Bluetooth**.
