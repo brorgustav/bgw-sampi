@@ -223,6 +223,24 @@ def find_setting(win, values, original, running):
                 return result
 
 
+def install_starter_sounds(win, values, choose):
+    """Install the optional bundled kits without replacing user files."""
+    if choose(win, 'Install starter sounds?', ['Cancel', 'Install'],
+              message='Adds separate banks and WAVs. Existing files are kept.') != 1:
+        return 'Starter sounds not installed.'
+    from sampler import startup_bank
+    from starter_kit import KITS, install
+    import samples
+    project = Path(values['project']).expanduser() if values['project'] else startup_bank()
+    library = Path(values['sample_dir'] or samples.DEFAULT_LIBRARY).expanduser()
+    created = count = 0
+    for kit in KITS:
+        _, added, wavs = install(project.parent, library, values['rate'], kit)
+        created += added
+        count += wavs
+    return f'Added {created} banks and {count} WAVs. Existing files kept.'
+
+
 def system_overview(values, runtime=None):
     """Describe configured devices, adding live connection state when available."""
     project = (getattr(runtime.bank, 'project', None) if runtime else None) or values.get('project') or 'Last used / default'
@@ -1016,6 +1034,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Close Sampi and use sampi-config for this tool.'
             elif action == 'Bluetooth devices':
                 message = bluetooth_devices(win) or ''
+            elif action == 'Install starter sounds':
+                message = install_starter_sounds(win, values, choose)
             elif action == 'Audio setup':
                 message = setup_ui.guided(win, values, choose)
             elif action == 'Connect Bluetooth numpad':

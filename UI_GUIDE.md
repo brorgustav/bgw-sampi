@@ -24,8 +24,9 @@ provides the same choices.
 
 A bank stores pad assignments and settings. The sample library stores individual
 WAV files. Configure their locations under Storage. Editing an empty pad offers
-library loading, WAV import and available paste actions. `sampi-kit` installs
-optional starter banks and WAVs without replacing existing files.
+recording, library loading, WAV import and available paste actions. Choose
+Storage → Install starter sounds in standalone configuration or run `sampi-kit`
+to install optional starter banks and WAVs without replacing existing files.
 
 ## Settings and controllers
 

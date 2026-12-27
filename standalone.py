@@ -262,13 +262,19 @@ class Panel(lcd_menu.Menu):
         except (ValueError,RuntimeError,OSError) as exc:
             self.notice(exc)
 
+    def missing_action(self, key):
+        if key in ('A', 'B'):
+            self.missing_sample = False
+        elif key == 'X':
+            self.tool = Tools(self.b, 'library')
+            self.missing_sample = False
+
     def navigate(self, key):
         self.touch()
         self.until = 0
         try:
             if self.missing_sample:
-                if key in ('A','B'):
-                    self.missing_sample = False
+                self.missing_action(key)
                 return
             if self.pairing:
                 session = self.pairing
@@ -533,8 +539,8 @@ class Panel(lcd_menu.Menu):
     def press(self,pad):
         b = self.b
         if self.missing_sample:
-            if pad in (0, 3):
-                self.missing_sample = False
+            if pad in range(4):
+                self.missing_action('AXYB'[pad])
             return
         if self.tool:
             if pad in range(4):
@@ -637,7 +643,7 @@ class Panel(lcd_menu.Menu):
             self.notice(exc)
         if self.missing_sample:
             self.display = ('ERROR 404', 'SAMPLE NOT FOUND')
-            self.detail = (self.display[0], (self.display[1],), 0, 'A/B Back')
+            self.detail = (self.display[0], (self.display[1],), 0, 'X Library A Back')
         elif self.tool and now >= self.until:
             self.detail = self.tool.screen()
             title,items,index,hint = self.detail

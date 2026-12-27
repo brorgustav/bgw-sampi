@@ -203,7 +203,7 @@ def first_run(win, values, choose):
             break
     preferences.validate(draft)
     values.update(draft)
-    return 'Setup staged. Press S to save. Run sampi-kit for starter banks.'
+    return 'Setup staged. Press S to save. Storage offers starter sounds.'
 
 
 def guided(win, values, choose):

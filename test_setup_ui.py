@@ -57,6 +57,21 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.v['keypad_device'], '/dev/input/by-id/usb-pad-event-kbd')
         self.assertTrue(self.v['exclusive_numpad'])
 
+    def test_install_starter_sounds_is_opt_in_and_preserves_existing(self):
+        values = dict(self.v, project=str(self.root/'bank.zip'), sample_dir=str(self.root/'Samples'))
+        with patch.object(Path, 'home', return_value=self.root):
+            cancelled = sampi_config.install_starter_sounds(self.win, values, MagicMock(return_value=0))
+            self.assertIn('not installed', cancelled)
+            self.assertFalse((self.root/'Pocket Orchestra.zip').exists())
+            message = sampi_config.install_starter_sounds(self.win, values, MagicMock(return_value=1))
+            self.assertIn('3 banks', message)
+            self.assertIn('48 WAVs', message)
+            bank = self.root/'Pocket Orchestra.zip'
+            bank.write_bytes(b'custom')
+            message = sampi_config.install_starter_sounds(self.win, values, MagicMock(return_value=1))
+            self.assertIn('0 banks', message)
+            self.assertEqual(bank.read_bytes(), b'custom')
+
     def test_formats(self):
         def check(**kw):
             if kw['samplerate'] != 44100 or kw['channels'] != 1:

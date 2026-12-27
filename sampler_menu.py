@@ -343,7 +343,8 @@ MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (
 
 def empty_sample(win, bank, slot):
     """Keep the library and paste paths available on an unrecorded pad."""
-    choices = [('Back', None), ('Load from library', 'load_sample'), ('Import WAV', 'import')]
+    choices = [('Back', None), ('Record a sample', 'record'),
+               ('Load from library', 'load_sample'), ('Import WAV', 'import')]
     if bank.clipboard:
         choices.extend([('Paste sample', 'paste'), ('Paste audio only', 'paste_audio')])
     index = 0
@@ -366,6 +367,16 @@ def empty_sample(win, bank, slot):
         elif code in (ord('V'), ord('v')):
             action = 'paste'
         else:
+            continue
+        if action == 'record':
+            with bank.lock:
+                if bank.record_button.source is not None:
+                    message = 'Finish or cancel the current recording first.'
+                    continue
+                bank.select_slot(slot)
+                message = bank.record_button.press(bank, ('terminal', None), False)
+                if bank.record_button.source is not None:
+                    return False
             continue
         try:
             sample_action(win, bank, slot, action)

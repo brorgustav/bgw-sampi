@@ -1,4 +1,5 @@
 import unittest
+import curses
 from unittest.mock import MagicMock
 from test_standalone import fixture
 from terminal_ui import Controls, draw
@@ -32,6 +33,21 @@ class EmptySample(unittest.TestCase):
         edit_menu(self.win,self.controls)
         self.check_error()
         self.assertFalse(self.bank.lengths[8])
+
+    def test_record_action_arms_selected_pad(self):
+        self.win.getch.side_effect = [curses.KEY_DOWN, 10]
+        edit_menu(self.win, self.controls)
+        self.assertEqual(self.bank.record_button.source, ('terminal', None))
+        self.assertEqual(self.bank.control_slot, 8)
+        self.assertTrue(self.bank.record_button.strip)
+        self.assertFalse(self.bank.recording)
+
+    def test_panel_empty_pad_can_open_library(self):
+        self.panel.action('Wave editor')
+        self.panel.poll()
+        self.panel.navigate('X')
+        self.assertFalse(self.panel.missing_sample)
+        self.assertEqual(self.panel.tool.kind, 'library')
 
     def test_panel(self):
         self.panel.action('Wave editor')
