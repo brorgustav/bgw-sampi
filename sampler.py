@@ -624,12 +624,15 @@ def main(boot_marker=None, startup_ui=None):
             return apps_stack.enter_context(VirtualInput(inputs or sampler, args.rate, args.block,
                                                     bluetooth=bluetooth))
 
-        if dynamic_inputs or args.mixed_input:
+        # A MIDI-only bank can use virtual capture without a terminal, LCD
+        # or monitoring. It needs the same loss handling as an interactive bank.
+        if dynamic_inputs or args.mixed_input or (args.bank and args.virtual_input):
             from input_router import Inputs
             from input_modes import route
             mode = route(args.virtual_input, args.bluetooth_audio, args.mixed_input)
             inputs = Inputs(sampler, args.block, mode, open_mic, open_apps)
             sampler.inputs = inputs
+            inputs.auto_retry = args.headless
             audio.input_changed = inputs.changed
         if args.virtual_input:
             try:
@@ -707,6 +710,10 @@ def main(boot_marker=None, startup_ui=None):
                 report.poll()
             if inputs:
                 inputs.poll()
+                if sampler.virtual_source is not inputs.virtual:
+                    sampler.virtual_source = inputs.virtual
+                    if panel:
+                        panel.virtual_source = inputs.virtual
                 return True
             return virtual is None or virtual.active
         startup.progress(4, 'Controllers')
@@ -831,6 +838,12 @@ def main(boot_marker=None, startup_ui=None):
                      'Ready' if sampler.length else 'Empty')
             if glitches.reconnecting:
                 state += ' | Reconnecting audio ' + glitches.reconnecting
+            if inputs and inputs.error:
+                state += ' | Input offline · ' + inputs.error
+                if inputs.auto_retry:
+                    state += ' · retrying'
+            if args.bank and sampler.input_offline and sampler.capture_notice:
+                state += ' | ' + ' '.join(sampler.capture_notice[:2])
             status = (state, *glitches, str(name))
             if status != previous:
                 print(state, name or '', 'audio warnings (in/out)', *glitches, flush=True)

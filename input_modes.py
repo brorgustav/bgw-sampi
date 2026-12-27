@@ -12,6 +12,14 @@ def route(virtual, bluetooth, mixed):
     return 'Apps' if virtual else 'Mic'
 
 
+def knob(modes, raw):
+    # Preserve the three established single-input ranges. Split only the
+    # former Mixed quarter, so existing Bluetooth controls still select BT.
+    if modes == MODES:
+        return modes[raw // 32 if raw < 96 else 3 + (raw >= 112)]
+    return modes[raw * len(modes) // 128]
+
+
 def badge(mode):
     """Mono-friendly labels for the meter line, including both mixed routes."""
     return {'Mic': 'MIC', 'Apps': 'APPS', 'Bluetooth': 'BT+APPS',

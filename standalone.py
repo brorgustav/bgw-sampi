@@ -476,8 +476,8 @@ class Panel(lcd_menu.Menu):
         import performance_cc
         b = self.b
         if key == 'input':
-            modes = b.inputs.modes
-            self.input_choice = modes[raw*len(modes)//128]
+            import input_modes
+            self.input_choice = input_modes.knob(b.inputs.modes, raw)
         elif key == 'monitor':
             with b.lock:
                 performance_cc.apply(b, 'monitor_mode', None, raw)

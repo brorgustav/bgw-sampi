@@ -1,6 +1,6 @@
 import curses
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import numpy as np
 from bank import Bank
 from input_router import Inputs
@@ -15,6 +15,47 @@ class Routing(unittest.TestCase):
         self.r = self.b.inputs = Inputs(self.b, 4, 'Mic', Mock(), lambda bt: self.apps)
         self.r.mic = object()
         self.ui = Controls(self.b, Mock(level=50))
+
+    def test_retry_backoff_preserves_selected_sources(self):
+        router = self.r
+        router.switch('Mix + BT')
+        router.auto_retry = True
+        self.apps.active = False
+        recovered = Mock(active=True)
+        router.open_apps = Mock(side_effect=[OSError('unavailable'), recovered])
+        with patch('input_router.time.monotonic') as clock:
+            clock.return_value = 10.
+            router.poll()
+            self.assertTrue(self.b.input_offline)
+            clock.return_value = 11.
+            router.poll()
+            router.open_apps.assert_not_called()
+            clock.return_value = 12.
+            router.poll()
+            self.assertEqual(router.error, 'unavailable')
+            clock.return_value = 15.
+            router.poll()
+            router.open_apps.assert_called_once_with(True)
+            clock.return_value = 16.
+            router.poll()
+            self.assertFalse(self.b.input_offline)
+            self.assertIs(router.virtual, recovered)
+            self.assertEqual(router.mode, 'Mix + BT')
+            self.assertEqual(router.error, '')
+            recovered.set_bluetooth.assert_called_once_with(True)
+
+    def test_source_knob_ranges_are_shared_and_preserve_single_inputs(self):
+        import grid_keys
+        from standalone import Panel
+        from types import SimpleNamespace
+        panel = SimpleNamespace(b=self.b)
+        for raw in range(128):
+            mode = (('Mic', 'Apps', 'Bluetooth')[raw // 32] if raw < 96 else
+                    'Mix' if raw < 112 else 'Mix + BT')
+            grid_keys.set_strip_value(self.ui, raw, 'input_source')
+            Panel.edit_knob(panel, 'input', raw)
+            self.assertEqual(self.r.mode, mode)
+            self.assertEqual(panel.input_choice, mode)
 
     def test_stereo_and_monitor(self):
         self.r.set_monitor(100)

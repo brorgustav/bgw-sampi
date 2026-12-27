@@ -520,7 +520,8 @@ def set_strip_value(c, raw, key=None):
         router = getattr(b, 'inputs', None)
         if not router or not router.modes:
             return c.say('Input selection unavailable')
-        mode = router.modes[raw * len(router.modes) // 128]
+        import input_modes
+        mode = input_modes.knob(router.modes, raw)
         if mode != router.mode:
             try:
                 router.switch(mode)

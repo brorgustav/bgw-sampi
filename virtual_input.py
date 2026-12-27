@@ -204,9 +204,8 @@ class VirtualInput:
         return 'Bluetooth routed'
 
     def set_bluetooth(self, enabled):
-        if enabled:
-            from bluetooth_power import require_enabled
-            require_enabled()
+        # Inputs.switch checks radio policy before taking either audio lock.
+        # Reading the preferences here would stall capture and playback.
         if enabled == self.bluetooth:
             return
         self.bluetooth = enabled

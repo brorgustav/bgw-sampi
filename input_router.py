@@ -62,6 +62,8 @@ class Inputs:
         self.open_mic, self.open_apps = open_mic, open_apps
         self.mic = self.virtual = None
         self.online = True
+        self.auto_retry = False
+        self.retry_at, self.retry_delay = 0., 2.
         self.error = ''
         self.listen_take = None
         self.peaks = [0, 0]
@@ -89,7 +91,17 @@ class Inputs:
     def poll(self):
         # Called by the control loop. Never tear down the output or bank
         # because the separate parec reader stopped.
-        if self.mode == 'Mic' or self.error:
+        if self.mode == 'Mic':
+            return
+        if self.error:
+            if (self.auto_retry and time.monotonic() >= self.retry_at
+                    and not self.bank.recording and not self.bank.pedal):
+                try:
+                    self.switch(self.mode)
+                except (ValueError, RuntimeError, OSError) as exc:
+                    self.error = str(exc) or 'Virtual input stopped'
+                    self.retry_delay = min(30., self.retry_delay * 2)
+                    self.retry_at = time.monotonic() + self.retry_delay
             return
         try:
             if self.virtual and self.virtual.active:
@@ -105,6 +117,7 @@ class Inputs:
         b = self.bank
         with self.lock, b.lock:
             self.error = reason or 'Virtual input stopped'
+            self.retry_at = time.monotonic() + self.retry_delay
             self.mix.clear()
             self.listen = Queue(self.listen.stats)
             self.peaks[1] = 0
@@ -142,6 +155,7 @@ class Inputs:
                 self.virtual.set_bluetooth(bluetooth)
             self.mode = mode
             self.error = ''
+            self.retry_delay = 2.
             self.mix.clear()
             self.listen = Queue(self.listen.stats)
             b.input_changed(self.online or mode not in ('Mic', *MIXED))

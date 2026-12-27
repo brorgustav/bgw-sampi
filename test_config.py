@@ -250,6 +250,50 @@ class Config(unittest.TestCase):
             self.launch('--no-midi')
             lcd.assert_not_called()
 
+    def test_headless_virtual_loss_protects_the_bank_without_a_display(self):
+        import time
+        import numpy as np
+        import samples
+        from input_router import Inputs
+        sd = MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value.latency = .01
+        argv = ['sampler.py', '--headless', '--bank', '--midi', 'auto', '--virtual-input',
+                '--project', str(self.root/'set.zip'), '--autosave', '--rate', '48000', '--seconds', '1']
+        ended = []
+        class Finished(Exception):
+            pass
+        def tick(delay):
+            router = factory.call_args.args[0]
+            self.assertIsInstance(router, Inputs)
+            b = router.bank
+            if not ended:
+                self.assertTrue(router.auto_retry)
+                samples.put(b, 0, np.full(1024, 8000, np.int16), samples.Pad(), 100)
+                samples.put(b, 1, np.full(1024, 3000, np.int16), samples.Pad(), 100)
+                b.toggle_loop(1)
+                b.record(0)
+                router.capture(np.full(256, 2000, np.int16), 1)
+                router.virtual.active = False
+                ended.append(b)
+                return
+            self.assertFalse(b.recording)
+            self.assertEqual(b.lengths[0], 1024)
+            self.assertTrue(b.looping[1])
+            block = np.empty((256, 2), np.int16)
+            b.render(block, 2)
+            self.assertTrue(block.any())
+            raise Finished
+        with patch.dict('sys.modules', sounddevice=sd, mido=MagicMock()), \
+                patch('sys.argv', argv), patch('ble_midi.Inputs'), \
+                patch('pathlib.Path.home', return_value=self.root), \
+                patch('sampler.time', wraps=time) as timer, patch('virtual_input.VirtualInput') as factory:
+            timer.sleep.side_effect = tick
+            factory.return_value.__enter__.return_value.active = True
+            with self.assertRaises(Finished):
+                sampler.main()
+        sd.RawInputStream.assert_not_called()
+        self.assertTrue(ended[0].interrupted.path.is_file())
+
     def test_startup_uses_saved_lcd(self):
         self.save(lcd=True)
         sd = MagicMock()
