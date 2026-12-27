@@ -2417,3 +2417,7 @@ setup**. The steps cover audio testing, numpad use and the display. They can be
 skipped, and cancelling leaves settings unchanged. Review the choices and press
 **S** in configuration to save. Install display drivers and configure the
 hardware wiring with the installer before enabling a physical display.
+
+When opening or creating a bank with unsaved edits, Sampi offers **Save and
+open**, **Discard and open**, or **Cancel**. Finish recording first. If the
+current bank changes after the confirmation, Sampi asks you to review it again.

@@ -480,6 +480,27 @@ def edit_menu(win, controls, master=False):
             message = explain(error)
 
 
+def confirm_bank_switch(win, bank, controls, rate):
+    """Ask before discarding and guard against edits made during the prompt."""
+    with bank.lock:
+        if bank.recording or any(bank.pending_take):
+            raise ValueError('Finish recording before switching banks')
+        version = bank.version
+        dirty = version != bank.saved_version
+    if not dirty:
+        return True, None
+    from sampi_config import choose
+    choice = choose(win, 'Unsaved bank: ' + Path(bank.project).name,
+                    ['Cancel', 'Save and open', 'Discard and open'],
+                    message='Your current bank has unsaved edits.')
+    if choice == 1:
+        controls.saved = storage.save(bank, rate, bank.project)
+        return True, None
+    if choice == 2:
+        return True, version
+    return False, None
+
+
 def banks(win, controls, rate):
     bank = controls.bank
     folder = Path(bank.project).parent
@@ -594,7 +615,10 @@ def banks(win, controls, rate):
                     if '/' in name or name.startswith('.'):
                         raise ValueError('Use a filename without folders')
                     path = folder / (name if name.endswith('.zip') else name + '.zip')
-                storage.switch(bank, rate, path, create=index == 0)
+                proceed, discard_version = confirm_bank_switch(win, bank, controls, rate)
+                if not proceed:
+                    continue
+                storage.switch(bank, rate, path, create=index == 0, discard_version=discard_version)
                 controls.saved, controls.selected = bank.version, 0
                 controls.say('Opened ' + path.name)
                 return

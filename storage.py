@@ -172,12 +172,14 @@ def rescale_ranges(pad, rate, source_rate, size):
                    loop_start=loop[0], loop_end=loop[1])
 
 
-def _load(bank, rate, path, switching=False):
+def _load(bank, rate, path, switching=False, discard_version=None):
     with bank.lock:
         version = bank.version
-        if switching and version != bank.saved_version:
+        if discard_version is not None and version != discard_version:
+            raise ValueError('Bank changed since confirmation. Review changes again.')
+        if switching and version != bank.saved_version and version != discard_version:
             raise ValueError('Save your bank with K before switching')
-        if bank.recording:
+        if bank.recording or any(bank.pending_take):
             raise ValueError('Finish recording before loading')
     from recording import Rows
     audio = Rows(bank.audio.shape[1])
@@ -334,7 +336,7 @@ def save_as(bank, rate, path):
             raise
 
 
-def switch(bank, rate, path, create=False):
+def switch(bank, rate, path, create=False, discard_version=None):
     """Switch only from a clean bank. The autosaver shares this lock."""
     path = Path(path)
     with bank.storage_lock:
@@ -343,14 +345,25 @@ def switch(bank, rate, path, create=False):
         if create:
             from bank import Bank
             with bank.lock:
-                if bank.recording or bank.version != bank.saved_version:
+                if bank.recording or any(bank.pending_take):
+                    raise ValueError('Finish recording before switching banks')
+                if discard_version is not None and bank.version != discard_version:
+                    raise ValueError('Bank changed since confirmation. Review changes again.')
+                if bank.version != bank.saved_version and bank.version != discard_version:
                     raise ValueError('Finish recording and save with K first')
             path.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=path.parent) as temp:
                 empty = Path(temp) / 'empty.zip'
                 save(Bank(1, 1), rate, empty)
                 os.link(empty, path)
-        _load(bank, rate, path, switching=True)
+                try:
+                    _load(bank, rate, path, switching=True, discard_version=discard_version)
+                except BaseException:
+                    if path.exists() and path.samefile(empty):
+                        path.unlink()
+                    raise
+        else:
+            _load(bank, rate, path, switching=True, discard_version=discard_version)
 
 
 def trash_bank(bank, path):

@@ -2,7 +2,7 @@ import curses
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 import zipfile
 
 from bank import Bank
@@ -52,6 +52,47 @@ class BankTrash(unittest.TestCase):
         storage.load(restored, 48000, self.bank.project)
         self.assertEqual(restored.levels[0], 77)
         self.assertEqual(self.bank.saved_version, self.bank.version)
+
+    def test_switch_confirmation_and_concurrent_edit(self):
+        controls = MagicMock(bank=self.bank)
+        self.bank.levels[0] = 77
+        self.bank.version += 1
+        version = self.bank.version
+        with patch('sampi_config.choose', return_value=0):
+            self.assertEqual(sampler_menu.confirm_bank_switch(MagicMock(), self.bank, controls, 48000), (False, None))
+        with patch('sampi_config.choose', return_value=2):
+            proceed, expected = sampler_menu.confirm_bank_switch(MagicMock(), self.bank, controls, 48000)
+        self.assertTrue(proceed)
+        self.assertEqual(expected, version)
+        self.bank.version += 1
+        with self.assertRaisesRegex(ValueError, 'changed since'):
+            storage.switch(self.bank, 48000, self.other, discard_version=expected)
+        self.assertEqual(self.bank.levels[0], 77)
+        storage.switch(self.bank, 48000, self.other, discard_version=self.bank.version)
+        self.assertEqual(self.bank.project, self.other)
+        self.assertEqual(self.bank.levels[0], 100)
+
+    def test_switch_save_and_active_recording(self):
+        controls = MagicMock(bank=self.bank)
+        self.bank.levels[0] = 77
+        self.bank.version += 1
+        with patch('sampi_config.choose', return_value=1):
+            self.assertEqual(sampler_menu.confirm_bank_switch(MagicMock(), self.bank, controls, 48000), (True, None))
+        restored = Bank(64, 8)
+        storage.load(restored, 48000, self.bank.project)
+        self.assertEqual(restored.levels[0], 77)
+        self.bank.record(0)
+        with self.assertRaisesRegex(ValueError, 'Finish recording'):
+            sampler_menu.confirm_bank_switch(MagicMock(), self.bank, controls, 48000)
+
+    def test_failed_load_keeps_dirty_bank(self):
+        self.bank.levels[0] = 77
+        self.bank.version += 1
+        self.other.write_bytes(b'broken')
+        with self.assertRaises(zipfile.BadZipFile):
+            storage.switch(self.bank, 48000, self.other, discard_version=self.bank.version)
+        self.assertEqual(self.bank.levels[0], 77)
+        self.assertNotEqual(self.bank.version, self.bank.saved_version)
 
     def test_protected_files(self):
         link = self.root / 'alias.zip'
