@@ -73,6 +73,19 @@ class PerformanceMidi(unittest.TestCase):
         b.disconnect('Keys')
         self.assertFalse(b.bends or b.voices)
 
+    def test_centering_wheel_keeps_fractional_position(self):
+        b = self.b
+        b.bend_range = 12
+        self.note(48)
+        self.send('pitchwheel', pitch=-8192)
+        data = np.empty(16, 'i2')
+        b.render(data[:15], 1)
+        self.assertEqual(b.positions[0], 7.5)
+        self.send('pitchwheel', pitch=0)
+        b.render(data, 1)
+        self.assertEqual(b.positions[0], 23.5)
+        np.testing.assert_array_equal(data, np.arange(16)*10 + 75)
+
     def test_pickup_rearms_per_slot_and_ignores_relative_controllers(self):
         b = self.b
         b.knob_pickup = True

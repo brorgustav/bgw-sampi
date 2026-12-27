@@ -562,11 +562,12 @@ callback. Reports contain no samples or MIDI data.
 
 ### Recording feedback
 
-During capture the grid, Record page and small screens show the target pad and
-progress. A timed recording uses its own length. **WAIT** means the input has
+During capture the grid, desktop, Record page and small screens show the target
+pad and progress. A timed recording uses its own length. **WAIT** means the input has
 not reached the trigger threshold. **IN CLIP** stays on through a clipped
 take and for three seconds after it finishes. Reduce input gain before the
-next take. **OUT CLIP** flags full-scale output separately. On a two-line
+next take. **MIX CLIP** identifies clipped resampling, including just after
+a take ends. **OUT CLIP** flags full-scale output separately. On a two-line
 display the Recording page keeps the clip warning beside the pad number.
 
 ### Automatic dropout reports and buffer calibration
@@ -575,8 +576,11 @@ Open **sampi-config → Performance → Audio reliability**. Both settings start
 off. Save and restart the sampler to apply them.
 
 - **Capture dropouts** writes a text snapshot to `~/Sampi/dropout-*.txt` on
-  input overflow or output underflow. Sampi writes at most once per minute
-  and keeps eight automatic files. Reports include device names, timing,
+  input overflow, output underflow, stream loss or callback failure. One
+  second of digital silence with active voices also triggers a snapshot when
+  master volume is above zero. The report labels this separately because
+  silence can be intentional. Sampi writes at most once per minute and
+  keeps eight automatic files. Reports include device names, timing,
   levels of activity and recent events. They contain no recorded audio.
   **W** shows the last filename or write error. **W → V** saves a separate
   manual report. Session reports still include output dropout capture.

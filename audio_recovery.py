@@ -54,6 +54,7 @@ class AudioStreams:
                 except Exception as exc:
                     stats.exceptions += 1
                     stats.last_error = type(exc).__name__
+                    self.monitor.incident(idx,'callback error '+stats.last_error)
                     raise
                 finally:
                     used = time.thread_time() - cpu

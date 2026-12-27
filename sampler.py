@@ -457,7 +457,7 @@ def main(boot_marker=None, startup_ui=None):
         else:
             sampler.capture(data, args.in_channels)
 
-    output_meter = args.tui or args.audio_report or any(
+    output_meter = args.tui or args.gui or args.lcd or graphics or args.audio_report or args.dropout_report or any(
         args.physical[k] and args.physical[k+'_role'] == 'Clip' for k in physical_controls.OUTPUTS)
     if output_meter:
         import numpy as np

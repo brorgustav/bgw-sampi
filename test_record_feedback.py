@@ -19,6 +19,28 @@ class Feedback(unittest.TestCase):
         b.capture(np.full(4,-32768,np.int16),1)
         self.assertTrue(record_feedback.snapshot(b).clipped)
 
+    def test_pre_roll_clipping_and_short_take(self):
+        b = Bank(64, 8, 48000, preroll_ms=10)
+        b.capture(np.zeros(12, np.int16), 1)
+        b.capture(np.array([1]*2 + [-32768] + [1]*5, np.int16), 1)
+        b.record(0)
+        self.assertTrue(record_feedback.snapshot(b).clipped)
+        b.release()
+        b.capture(np.array([1]*4+[32767]*4, np.int16), 1)
+        b.record(1, ('bar-take', 4))
+        self.assertFalse(b.take_clipped or b.recording)
+        self.assertEqual(b.lengths[1], 4)
+
+    def test_resample_warning_stays_distinct_from_mic(self):
+        b = Bank(64, 8, 48000)
+        b.record_empty('resample', 0)
+        b._capture_take(np.array([-32768]*4, np.int16))
+        now = time.monotonic()
+        self.assertEqual(record_feedback.warning(b, now), 'MIX CLIP')
+        b.release('resample')
+        self.assertEqual(record_feedback.warning(b, now+2), 'MIX CLIP')
+        self.assertEqual(record_feedback.warning(b, now+4), '')
+
     def test_timed_take_and_final_partial_block(self):
         b = Bank(64,8,48000,preroll_ms=0)
         b.record(0,('bar-take',8))

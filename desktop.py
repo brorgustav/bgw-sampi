@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import storage
+import record_feedback
 import panel_controls
 import pygame as pg
 import numpy as np
@@ -197,6 +198,8 @@ def run(bank, rate, active, glitches, project=None):
                 label('Tab    /    Menu', MENU_BUTTON.x+28, MENU_BUTTON.y+3, MINT)
             with bank.lock:
                 target = bank.target
+                take = record_feedback.snapshot(bank)
+                warning = record_feedback.warning(bank)
                 selected = bank.selected if target is None else target
                 lengths, positions = bank.lengths[:], list(map(int, bank.positions))
                 loops = bank.looping[:]
@@ -210,8 +213,8 @@ def run(bank, rate, active, glitches, project=None):
             n = lengths[selected]
             color = RED if target is not None else MINT
             pg.draw.rect(screen, '#1c242c', (28,70,646,130), border_radius=10)
-            status = 'REC' if target is not None else 'PLAY' if positions[selected]<n else 'READY' if n else 'EMPTY'
-            if loops[selected]:
+            status = take.state if take else 'PLAY' if positions[selected]<n else 'READY' if n else 'EMPTY'
+            if loops[selected] and not take:
                 status = 'QUEUED' if queued[selected] else 'LOOP'
             label('T   SYNC ON' if sync else 'T   SYNC OFF', 220,84,MINT if sync else MUTED)
             if cycle:
@@ -233,8 +236,15 @@ def run(bank, rate, active, glitches, project=None):
                 if positions[selected]<n:
                     x = 44+614*positions[selected]//n
                     pg.draw.line(screen,WHITE,(x,110),(x,188),2)
-            if bank.pad_layout != '4x4':
+            if take:
+                text = 'Listening for sound' if take.state == 'WAIT' else f'{take.percent}%   {take.remaining:.1f} s left'
+                label(text, 28, 202, RED)
+                if take.state != 'WAIT':
+                    pg.draw.rect(screen, RED, (44,192,614*take.percent//100,3))
+            elif bank.pad_layout != '4x4':
                 label('0   Switch page', 28, 202, MUTED)
+            if warning:
+                label(warning, 298, 202, RED)
             for i, rect in pad_rects(bank):
                 playing = positions[i]<lengths[i]
                 bg = RED if i == target else MINT if playing else '#253e3b' if lengths[i] else '#232b34'

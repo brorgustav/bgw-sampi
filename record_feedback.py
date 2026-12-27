@@ -57,7 +57,7 @@ def warning(bank, now=None):
     now = time.monotonic() if now is None else now
     incoming = clipped(bank, now)
     outgoing = now < bank.output_clip_until or bank.out_peak >= 32767
-    if incoming and bank.owner == 'resample':
+    if (incoming and bank.owner == 'resample') or now < bank.mix_clip_until:
         return 'MIX CLIP'
     if incoming and outgoing:
         return 'IN+OUT CLIP'

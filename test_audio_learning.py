@@ -19,6 +19,44 @@ class Learning(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.monitor = WarningMonitor(48000, 256)
 
+    def test_lost_stream_without_underflow_is_reported(self):
+        auto = SessionReport(self.monitor,self.root,session=False,capture=True)
+        self.monitor.transition(1,'lost','callback stalled')
+        auto.close()
+        report, = self.root.glob('dropout-*.txt')
+        text = report.read_text()
+        self.assertIn('out stream lost',text)
+        self.assertIn('output lost callback stalled',text)
+        self.assertEqual(self.monitor.stats[1].total,0)
+
+    def test_digital_silence_labels_are_distinct_and_ignore_master_mute(self):
+        from bank import Bank
+        m = self.monitor
+        m.bank = Bank(64,8)
+        m.bank.active_voices = 1
+        m.bank.output_gain = SimpleNamespace(level=0)
+        m.observe_output(48000,0)
+        self.assertFalse(m.dropouts)
+        m.observe_output(32,3)
+        m.bank.output_gain.level = 100
+        m.observe_output(48000,0)
+        m.observe_output(48000,0)
+        self.assertEqual(len(m.dropouts),1)
+        self.assertIn('may be intentional',' '.join(m.report()))
+
+    def test_burst_does_not_schedule_a_stale_report(self):
+        m = self.monitor
+        m.start = 100
+        auto = SessionReport(m,self.root,session=False,capture=True)
+        with patch('warning_monitor.time.monotonic',return_value=102):
+            m.incident(1,'stream lost')
+            auto.poll()
+            auto.incident.result(2)
+            m.incident(1,'stream lost',103)
+        with patch('warning_monitor.time.monotonic',return_value=170):
+            auto.close()
+        self.assertEqual(len(list(self.root.glob('dropout-*.txt'))),1)
+
     def test_bad_windows_only_affect_the_next_matching_launch(self):
         learner = Calibration('A', 256)
         with patch('buffer_calibration.time.monotonic', side_effect=[0, 10, 20, 30, 40]):

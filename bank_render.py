@@ -83,17 +83,19 @@ class Renderer:
                 speed = pad.speed * self.variation[i]
                 if env.midi_channel is not None and self.starts[i] is None:
                     speed *= self.bends.get(env.midi_channel, 1.)
-                if speed == 1:
+                # Centering the wheel restores speed without discarding fractional phase.
+                whole = speed == 1 and pos == int(pos)
+                if whole:
                     pos = int(pos)
                 # Contiguous, unshaped playback needs no intermediate mix or envelope pass.
                 width = (min(size//2, pad.crossfade*self.sample_rate//1000)
                          if self.looping[i] and self.starts[i] is None else 0)
-                if width and speed == 1 and width <= pos and pos+len(out) <= size-width:
+                if width and whole and width <= pos and pos+len(out) <= size-width:
                     width = 0
                 attack_done = not pad.attack or env.age >= round(pad.attack*self.sample_rate/1000)
                 before_release = (not pad.release or self.looping[i] or
                                   size-pos > round(pad.release*self.sample_rate/1000) + len(out))
-                if (not width and speed == 1 and self.starts[i] is None and pos+len(out) < size
+                if (not width and whole and self.starts[i] is None and pos+len(out) < size
                         and attack_done and before_release and not pad.velocity and not pad.random_velocity
                         and env.release_at is None and env.transition is None and self.levels[i] == 100 and not pad.pan):
                     chunk = source[pos:pos+len(out)]
@@ -109,7 +111,7 @@ class Renderer:
                 if self.starts[i] is not None:
                     a, b = self.loop_bounds(i)
                     self._mix_synced(i, self.audio[i, a:b], mix)
-                if (width or speed != 1) and pos < size:
+                if (width or not whole) and pos < size:
                     loop = self.starts[i] is None and self.looping[i]
                     wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop, crossfade=width)
                     mix[:len(wave)] += wave
@@ -194,9 +196,7 @@ class Renderer:
             take[:] = mono
             with self.lock:
                 if self.owner == 'resample' and resample == self.take_id:
-                    if not self.take_clipped and (take.max() >= 32767 or take.min() <= -32768):
-                        self.take_clipped = True
-                    self._append(take)
+                    self._capture_take(take)
         if click is not None:
             total[:, 0] += click
             if channels == 2:

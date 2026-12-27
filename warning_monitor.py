@@ -124,12 +124,18 @@ class WarningMonitor:
         now = time.monotonic()
         stats = self.stats[direction]
         stats.record(status, now)
-        bank = getattr(self, 'bank', None)
         if getattr(status, 'input_overflow', False) or getattr(status, 'output_underflow', False):
-            context = (bank.control_slot+1, bank.trigger_count, bank.rejected, len(bank.voices),
-                       bank.bus.fx.reverb) if bank is not None else (0, 0, 0, 0, 0)
-            self.dropouts.append((now-self.start, direction, *context,
-                                  stats.durations[-1] if stats.durations else 0))
+            self.incident(direction, 'overflow' if not direction else 'underflow', now)
+
+    def incident(self, direction, reason, now=None):
+        # A bounded, in-memory marker only. Snapshot and disk work happen later.
+        bank = getattr(self, 'bank', None)
+        stats = self.stats[direction]
+        context = (bank.control_slot+1, bank.trigger_count, bank.rejected, len(bank.voices),
+                   bank.bus.fx.reverb) if bank is not None else (0, 0, 0, 0, 0)
+        when = time.monotonic() if now is None else now
+        self.dropouts.append((when-self.start, direction, *context,
+                              stats.durations[-1] if stats.durations else 0, reason))
 
     def observe_output(self, frames, peak):
         bank = getattr(self, 'bank', None)
@@ -139,10 +145,13 @@ class WarningMonitor:
         self.zero_frames += frames
         if self.zero_frames-frames < self.rate <= self.zero_frames:
             self.silent_runs += 1
+            if getattr(getattr(bank, 'output_gain', None), 'level', 100):
+                self.incident(1,'zero output with active voices (may be intentional)')
 
     def transition(self, idx, state, detail=''):
         if state == 'lost':
             self.losses[idx] += 1
+            self.incident(idx,'stream lost')
         elif state == 'restored':
             self.restored[idx] += 1
         self.recovery.append((time.monotonic(), idx, state, detail))
@@ -152,7 +161,10 @@ class WarningMonitor:
             self.refresh = now + .5
             for i, stream in enumerate(self.streams):
                 if stream is not None:
-                    self.loads[i] = float(stream.cpu_load)
+                    try:
+                        self.loads[i] = float(stream.cpu_load)
+                    except (OSError,ValueError,RuntimeError,AttributeError):
+                        continue
                     self.peaks[i] = max(self.loads[i], self.peaks[i])
 
     def lines(self, now=None):
@@ -250,9 +262,9 @@ class WarningMonitor:
     def report(self):
         from hardware import model
         lines = ['Sampi audio warnings', model(), *self.lines()]
-        for stamp, side, pad, hits, rejected, voices, reverb, elapsed in tuple(self.dropouts):
+        for stamp, side, pad, hits, rejected, voices, reverb, elapsed, reason in tuple(self.dropouts):
             direction = 'out' if side else 'in'
-            lines.append(f'Dropout {stamp:.3f}s {direction} pad {pad} triggers {hits} rejected {rejected} '
+            lines.append(f'Dropout {stamp:.3f}s {direction} {reason} | pad {pad} triggers {hits} rejected {rejected} '
                          f'pitched voices {voices} reverb {reverb}% prior callback {elapsed*1000:.2f}ms')
         if self.recovery:
             lines.append('Stream recovery history (seconds since reset)')
@@ -310,12 +322,13 @@ class SessionReport:
     def poll(self):
         now = time.monotonic()
         m = self.monitor
+        m.sample_load(now)
         self._finish()
         events = m.dropouts
         # The older session option also captures output dropouts.
         if events and not self.incident and now >= self.last_capture+60:
             event = next((e for e in reversed(tuple(events)) if self.capture or e[1]), None)
-            if event and m.start+event[0] > self.last_capture:
+            if event and m.start+event[0] >= self.last_capture+60:
                 self.last_capture = now
                 try:
                     self.incident = self.worker.submit(write_dropout, m.report(), self.folder)

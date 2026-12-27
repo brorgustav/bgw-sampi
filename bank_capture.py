@@ -29,7 +29,8 @@ class Capture:
                     first = int(self._threshold_hits(chunk, self.trigger_level).argmax())
                     self._remember(chunk[:first])
                     self._begin_take()
-                    self._capture_take(chunk[first:],level)
+                    if self.recording:
+                        self._capture_take(chunk[first:], level)
                     if not self.recording:
                         break
                 elif self.recording and not self.armed:
@@ -44,12 +45,13 @@ class Capture:
         self.peak = peak
         return captured_take if self.recording else None
 
-    def _capture_take(self, data, level):
-        if level >= 32767 and not self.take_clipped:
-            # The input block can extend beyond a timed take. Only mark recorded frames.
+    def _capture_take(self, data, level=None):
+        # Pre-roll and the resampled mix have no input peak. A timed take can end
+        # inside any span. Only inspect the recorded portion when it might clip.
+        if not self.take_clipped and (level is None or level >= 32767):
             left = self.take_limit() - self.lengths[self.target]
-            if left >= len(data) or (left > 0 and
-                    (data[:left].max() >= 32767 or data[:left].min() <= -32768)):
+            span = data[:left]
+            if len(span) and (span.max() >= 32767 or span.min() <= -32768):
                 self.take_clipped = True
         self._append(data)
 
