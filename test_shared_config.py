@@ -100,6 +100,26 @@ class SharedMenu(unittest.TestCase):
         self.assertTrue(any(row.startswith('Engine:') for row in rows))
         self.assertEqual(set(schema.CATEGORY_HELP), set(schema.MENU))
 
+    def test_audio_overview_live_and_offline(self):
+        from warning_monitor import WarningMonitor
+        settings = preferences.defaults()
+        offline = sampi_config.audio_overview(settings)
+        self.assertIn('Rate: Auto at startup', offline)
+        monitor = WarningMonitor(48000, 256)
+        monitor.names = ['USB mic', 'USB speakers']
+        monitor.streams = [SimpleNamespace(latency=.01), SimpleNamespace(latency=.02)]
+        self.runtime.glitches = monitor
+        rows = sampi_config.audio_overview(settings, self.runtime)
+        self.assertIn('Engine: 48000 Hz / 256 frames', rows)
+        self.assertIn('Input: USB mic', rows)
+        self.assertIn('Output latency: 20.0 ms', rows)
+        self.assertTrue(any(row.startswith('Monitoring:') for row in rows))
+        self.assertIn('Output underflows: 0', rows)
+        self.b.inputs.mode = 'Bluetooth'
+        monitor.streams[0] = None
+        self.assertIn('Input latency: App capture (unavailable)',
+                      sampi_config.audio_overview(settings, self.runtime))
+
     def test_input_mode_round_trip(self):
         values = preferences.defaults()
         for mode in schema.MODES:

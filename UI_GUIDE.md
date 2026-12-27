@@ -4,7 +4,7 @@
 
 Run `sampi`. The grid shows the current bank, its save state and its pads.
 Number keys play pads, and 0 changes page when the current layout has pages.
-The control strip shows the selected setting and value. Use Left and Right to
+The color display also shows loaded sample names on its pad grid. The control strip shows the selected setting and value. Use Left and Right to
 browse, and Up and Down to adjust. The last played pad is the active pad.
 Press H for the complete controls and Tab for the main menu.
 
@@ -49,7 +49,9 @@ connections and shutdown.
 
 ## Audio status
 
-Press W in Sampi for warnings. Use Up/Down, Page Up/Page Down or Home/End to
+Choose Audio → Audio status in configuration for the current route, devices,
+engine rate, buffer, monitoring, latency and warning counts. Press W in Sampi
+for the full warning report. Use Up/Down, Page Up/Page Down or Home/End to
 scroll, Z to reset counters and V to save a report. Output underflows indicate
 playback gaps. Input overflows indicate missing recorded audio. On the standalone
 display, System → Audio status cycles through rate, buffer, input, monitoring,

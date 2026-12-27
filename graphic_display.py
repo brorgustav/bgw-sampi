@@ -70,8 +70,19 @@ def draw_matrix(draw, view, colour):
                 text = 'K'
             if selected:
                 draw.line((x,bottom+1,right,bottom+1),fill=1)
-        draw.text(((x+right)//2,(y+bottom)//2), text,
-                  font=font_at(20 if colour else 9), anchor='mm', fill=ink)
+        named = colour and bool(view.names) and bool(view.names[slot]) and bottom-y >= 35
+        center_y = (y+bottom)//2 - (4 if named else 0)
+        draw.text(((x+right)//2,center_y), text,
+                  font=font_at(16 if named else 20 if colour else 9), anchor='mm', fill=ink)
+        if named:
+            name = view.names[slot]
+            font = font_at(8)
+            available = max(1, right-x-10)
+            if draw.textlength(name, font=font) > available:
+                while name and draw.textlength(name+'…', font=font) > available:
+                    name = name[:-1]
+                name += '…'
+            draw.text(((x+right)//2,bottom-7), name, font=font, anchor='mm', fill=ink)
 
 
 def frame(lines, colour, view=None):

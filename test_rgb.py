@@ -37,6 +37,27 @@ class MatrixTest(unittest.TestCase):
         b.key_mode(False)
         self.assertIsNone(rgb.snapshot(b, 0).key_slot)
 
+    def test_snapshot_names_only_loaded_pads(self):
+        from dataclasses import replace
+        self.b.pads[0] = replace(self.b.pads[0], name='Kick')
+        self.b.pads[1] = replace(self.b.pads[1], name='Old name')
+        self.b.lengths[0] = 100
+        self.b.positions[0] = 100
+        view = rgb.snapshot(self.b, 0)
+        self.assertEqual(view.names[:2], ('Kick', ''))
+        self.assertEqual(rgb.snapshot(self.b, 0, leds=True).names, ())
+
+    def test_colour_grid_draws_loaded_sample_names(self):
+        from dataclasses import replace
+        import graphic_display
+        self.b.pads[0] = replace(self.b.pads[0], name='Kick')
+        self.b.lengths[0] = self.b.positions[0] = 100
+        draw = MagicMock()
+        draw.textlength.return_value = 10
+        with patch.object(graphic_display, 'font_at', return_value=object()):
+            graphic_display.draw_matrix(draw, rgb.snapshot(self.b, 0), True)
+        self.assertIn('Kick', [call.args[1] for call in draw.text.call_args_list])
+
     def test_static_selection(self):
         self.b.lengths[:2] = self.b.positions[:2] = [100, 100]
         self.b.pad_colors = rgb.palette({'color_selected': 'Orange', 'color_loaded': 'Red'})

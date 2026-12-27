@@ -241,6 +241,39 @@ def install_starter_sounds(win, values, choose):
     return f'Added {created} banks and {count} WAVs. Existing files kept.'
 
 
+def audio_overview(values, runtime=None):
+    """Format the current audio route without opening or probing a stream."""
+    if runtime is None:
+        return [f"Input mode: {schema.input_mode(values)}",
+                f"Input: {values.get('input') or 'Auto'}",
+                f"Output: {values.get('output') or 'Auto'}",
+                f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
+                f"Monitoring at startup: {values['monitor_default']}",
+                'Open this page in Sampi for live status.']
+    bank, monitor = runtime.bank, runtime.glitches
+    inputs = getattr(bank, 'inputs', None)
+    names = getattr(monitor, 'names', ('off', 'off'))
+    streams = getattr(monitor, 'streams', (None, None))
+    stats = getattr(monitor, 'stats', ())
+    def latency(index):
+        stream = streams[index]
+        if stream is None:
+            if index == 0 and getattr(inputs, 'mode', '') in ('Apps', 'Bluetooth'):
+                return 'App capture (unavailable)'
+            return 'Off / unavailable'
+        return f'{stream.latency * 1000:.1f} ms'
+    rows = [f"Input mode: {getattr(inputs, 'mode', 'Disabled')}",
+            f'Input: {names[0]}', f'Output: {names[1]}',
+            f'Engine: {bank.sample_rate} Hz / {monitor.block} frames',
+            f'Input latency: {latency(0)}', f'Output latency: {latency(1)}',
+            f"Monitoring: {getattr(inputs, 'monitor_label', 'Off')}"]
+    if len(stats) >= 2:
+        rows.append(f'Input overflows: {stats[0].counts[0]}')
+        rows.append(f'Output underflows: {stats[1].counts[2]}')
+    rows.append('Press W on the grid for the full warning report.')
+    return rows
+
+
 def system_overview(values, runtime=None):
     """Describe configured devices, adding live connection state when available."""
     project = (getattr(runtime.bank, 'project', None) if runtime else None) or values.get('project') or 'Last used / default'
@@ -888,7 +921,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in schema.MENU[names[row]]))
         if running and pages and pages[row].action and pages[row].action not in (
                 'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
-                'Reset settings to defaults', 'System overview', 'Open sampler for pad settings, FX and MIDI Learn'):
+                'Reset settings to defaults', 'System overview', 'Audio status', 'Open sampler for pad settings, FX and MIDI Learn'):
             hint = 'Close Sampi and use sampi-config for this tool.'
         if pending:
             hint = 'Unsaved changes. ' + hint
@@ -951,6 +984,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         if not action:
             continue
         pending = schema.pending(original, values)
+        if action == 'Audio status':
+            choose(win, 'Audio > Status', audio_overview(values, runtime),
+                   message='Read-only status. Esc returns to Audio.')
+            continue
         if action == 'System overview':
             pick = choose(win, 'System > Overview', system_overview(values, runtime),
                           message='Select a setting to open its category. Live status is read only.')

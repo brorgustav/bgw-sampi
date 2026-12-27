@@ -61,7 +61,7 @@ MENU = {
         Page('Input', ('input_mode','input','gain','monitor_default','monitor_level','monitoring')),
         Page('Output', ('output','audio','volume','out_channels')),
         Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
-        tool('Audio setup')),
+        tool('Audio setup'), Page('Audio status', action='Audio status')),
     'Sampler': (
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','preroll_ms','raw')),
         Page('Playback', ('sync','chromatic')),
