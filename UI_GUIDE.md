@@ -52,6 +52,7 @@ connections and shutdown.
 Press W in Sampi for warnings. Use Up/Down, Page Up/Page Down or Home/End to
 scroll, Z to reset counters and V to save a report. Output underflows indicate
 playback gaps. Input overflows indicate missing recorded audio. On the standalone
-display, System → Audio status cycles through rate, input, monitoring, loss
-counts and device names. Actual latency and hardware behavior depend on the Pi,
+display, System → Audio status cycles through rate, buffer, input, monitoring,
+loss counts, device names and reported latency. Menu position indicators show
+where you are in longer lists. Actual latency and hardware behavior depend on the Pi,
 audio devices and their drivers.

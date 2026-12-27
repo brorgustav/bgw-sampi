@@ -42,6 +42,8 @@ class Standalone(unittest.TestCase):
         panel.enter()
         self.assertIn('Hz', panel.value('audio_status'))
         panel.adjust('audio_status', 1)
+        self.assertIn('Buffer', panel.value('audio_status'))
+        panel.adjust('audio_status', 1)
         self.assertIn('Input', panel.value('audio_status'))
         panel.adjust('audio_status', 1)
         self.assertIn('Monitor', panel.value('audio_status'))
@@ -54,6 +56,17 @@ class Standalone(unittest.TestCase):
         self.assertIn('Tap pad', snapshot(self.p, time.monotonic()).info)
         self.b.record_button.slot(self.b, 5)
         self.assertIn('Record to stop', snapshot(self.p, time.monotonic()).info)
+
+    def test_menu_shows_position_on_character_display(self):
+        self.p.enter()
+        self.p.poll()
+        self.assertTrue(self.p.display[0].startswith('1/'))
+        self.p.navigate('B')
+        self.p.poll()
+        self.assertTrue(self.p.display[0].startswith('1/'))
+        self.p.navigate('Y')
+        self.p.poll()
+        self.assertTrue(self.p.display[0].startswith('2/'))
 
     def test_pads_and_pages(self):
         p,b = self.p,self.b

@@ -107,16 +107,16 @@ def test_streams(win, sd, mic, speaker, fmt, block):
             win.timeout(-1)
 
 
-def wizard(win, values, choose):
+def wizard(win, values, choose, *, remember=True):
     audio_settings.prepare_audio()
     import sounddevice as sd
     try:
-        return probe(win, values, choose, sd)
+        return probe(win, values, choose, sd, remember=remember)
     except sd.PortAudioError as error:
         raise ValueError(f'Cannot open audio. Try system audio or a different device. {error}') from error
 
 
-def probe(win, values, choose, sd):
+def probe(win, values, choose, sd, *, remember=True):
     devices = sd.query_devices()
     mic = device(win, choose, devices, 'input', values['input'])
     if mic is None:
@@ -136,7 +136,8 @@ def probe(win, values, choose, sd):
     candidate = dict(values, **fmt, input=devices[mic]['name'], output=devices[speaker]['name'],
                      block=block, performance='custom', virtual_input=False, mixed_input=False, bluetooth_audio=False, play_only=False)
     preferences.validate(candidate)
-    audio_settings.save(LAST, json.dumps({k:candidate[k] for k in AUDIO}))
+    if remember:
+        audio_settings.save(LAST, json.dumps({k:candidate[k] for k in AUDIO}))
     values.update(candidate)
     return 'Mic and output tested. S saves the new settings.'
 
@@ -153,7 +154,7 @@ def first_run(win, values, choose):
         from config_schema import set_value
         set_value(draft, 'input_mode', ('Microphone', 'Bluetooth + apps', 'Application', 'Disabled')[audio-2])
     if audio == 0:
-        result = wizard(win, draft, choose)
+        result = wizard(win, draft, choose, remember=False)
         if not result or 'cancel' in result.casefold():
             return 'Setup cancelled. Settings unchanged.'
     pad = choose(win, '2 / 4  Controller', ['Keep current setup', 'Enable numpad', 'Disable numpad', 'Choose dedicated numpad'],

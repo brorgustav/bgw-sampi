@@ -56,7 +56,8 @@ def render(lines, view, colour, theme='Mint'):
 
     if view.menu:
         title,items,index,hint = view.menu
-        label(18 if colour else 5,title,18,mint)
+        heading = title + (f'  {index+1}/{len(items)}' if len(items) > 1 else '')
+        label(18 if colour else 5,heading,18,mint)
         rows = 6 if colour else 4
         start = min(max(0,index-2),max(0,len(items)-rows))
         for j,item in enumerate(items[start:start+rows]):

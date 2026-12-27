@@ -72,6 +72,14 @@ class Setup(unittest.TestCase):
             self.assertIn('0 banks', message)
             self.assertEqual(bank.read_bytes(), b'custom')
 
+    def test_first_run_audio_then_cancel_does_not_save_tested_profile(self):
+        self.win.getch.return_value = 10
+        with patch.dict('sys.modules', sounddevice=self.sd), patch('hardware.model', return_value='Pi'):
+            result = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[0, 0, 0, None]))
+        self.assertIn('cancelled', result)
+        self.assertFalse((self.root / setup_ui.LAST).exists())
+        self.assertEqual(self.v, preferences.defaults())
+
     def test_formats(self):
         def check(**kw):
             if kw['samplerate'] != 44100 or kw['channels'] != 1:

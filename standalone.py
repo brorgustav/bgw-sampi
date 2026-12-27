@@ -492,9 +492,15 @@ class Panel(lcd_menu.Menu):
         stats = getattr(monitor, 'stats', ())
         in_loss = stats[0].counts[0] if len(stats) > 0 else 0
         out_gaps = stats[1].counts[2] if len(stats) > 1 else 0
-        return (f'{b.sample_rate} Hz', f'Input {mode}', f'Monitor {level}',
+        streams = getattr(monitor, 'streams', (None, None))
+        def latency(index):
+            stream = streams[index]
+            return f'{stream.latency*1000:.1f} ms' if stream is not None else 'Off'
+        return (f'{b.sample_rate} Hz', f'Buffer {monitor.block} fr',
+                f'Input {mode}', f'Monitor {level}',
                 f'In lost {in_loss}', f'Out gaps {out_gaps}',
-                'In ' + str(monitor.names[0]), 'Out ' + str(monitor.names[1]))
+                'In ' + str(monitor.names[0]), 'Out ' + str(monitor.names[1]),
+                'In latency ' + latency(0), 'Out latency ' + latency(1))
 
     def value(self,k):
         if self.inside and self.category == 'General Settings':
@@ -647,7 +653,8 @@ class Panel(lcd_menu.Menu):
         elif self.tool and now >= self.until:
             self.detail = self.tool.screen()
             title,items,index,hint = self.detail
-            self.display = (title[:16],items[index][:16])
+            count = f'{index+1}/{len(items)} ' if len(items) > 1 else ''
+            self.display = ((count+title)[:16],items[index][:16])
         elif self.pairing:
             lines = self.pairing.screen
             if lines[0] == 'Trust for reconnect?':
@@ -678,10 +685,11 @@ class Panel(lcd_menu.Menu):
                 with self.b.lock:
                     value = str(self.value(self.key))
                 self.detail = (self.category,rows,self.row,('Edit  ' if self.edit else '')+value)
-                self.display = (rows[self.row][:16], self.detail[3][:16])
+                count = f'{self.row+1}/{len(rows)} '
+                self.display = ((count+rows[self.row])[:16], self.detail[3][:16])
             else:
                 self.detail = ('Sampi menu',tuple(self.groups),self.group,'A Back   B Open')
-                self.display = (self.category, 'A Back  B Open')
+                self.display = (f'{self.group+1}/{len(self.groups)} {self.category}'[:16], 'A Back  B Open')
             title, items, index, hint = self.detail
             if self.back_selected:
                 index, hint = len(items), 'B Return'
