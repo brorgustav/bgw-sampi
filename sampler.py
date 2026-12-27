@@ -124,6 +124,8 @@ def main(boot_marker=None, startup_ui=None):
                         help='toggle switches on press or follow controller values')
     parser.add_argument('--normalize', action=argparse.BooleanOptionalAction)
     parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
+    parser.add_argument('--sample-autosave', action=argparse.BooleanOptionalAction,
+                        help='save finished takes as WAVs in the sample library (default off)')
     parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
     parser.add_argument('--key-mode', dest='chromatic', type=int, metavar='SLOT',
                         help='start Key Mode on slot 1-16 for all controllers')
@@ -279,7 +281,7 @@ def main(boot_marker=None, startup_ui=None):
     elif (service_bank or physical_keys or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = startup_bank()
     monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
-    args.bank = args.bank or monitor_start or args.gate_ms != 1000 or bool(args.silence_ms) or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.sample_autosave or monitor_start or args.gate_ms != 1000 or bool(args.silence_ms) or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -534,6 +536,16 @@ def main(boot_marker=None, startup_ui=None):
             stack.enter_context(storage.Autosave(sampler, args.rate, args.project))
         if args.bank:
             from concurrent.futures import ThreadPoolExecutor
+            # ExitStack closes streams, then normalization, then the WAV writer.
+            def close_library():
+                sampler.close_library()
+                if sampler.library_missed:
+                    import sys
+                    print(f'Library WAVs not saved: {sampler.library_missed}. Last error: {sampler.library_error}',
+                          file=sys.stderr)
+            stack.callback(close_library)
+            if args.sample_autosave:
+                startup.attempt('WAV auto-save', lambda: sampler.set_sample_autosave(True))
             sampler.processing = stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi take'))
             stack.callback(setattr, sampler, 'processing', None)
         if panel:
@@ -822,7 +834,7 @@ def main(boot_marker=None, startup_ui=None):
             stack.callback(pads.close)
             writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             pending = None
-        previous = None
+        previous = library_notice = None
         while active():
             if stopping:
                 return
@@ -842,6 +854,9 @@ def main(boot_marker=None, startup_ui=None):
                 state += ' | Input offline · ' + inputs.error
                 if inputs.auto_retry:
                     state += ' · retrying'
+            if args.bank and sampler.library_notice is not library_notice:
+                library_notice = sampler.library_notice
+                print(' | '.join(library_notice[1:]), flush=True)
             if args.bank and sampler.input_offline and sampler.capture_notice:
                 state += ' | ' + ' '.join(sampler.capture_notice[:2])
             status = (state, *glitches, str(name))

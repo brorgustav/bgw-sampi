@@ -53,3 +53,31 @@ def publish_new(source, destination):
             raise
         return identity
     return source.stat()
+
+
+def publish_wav(path, audio, rate):
+    """Flush a hidden mono capture before publishing a new library entry."""
+    from pathlib import Path
+    import tempfile
+    import wave
+
+    folder = path.parent
+    if folder.is_symlink():
+        raise OSError(f'{folder.name} cannot be a shortcut')
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder, prefix='.sampi-') as temp:
+        draft = Path(temp) / 'capture.wav'
+        with draft.open('xb') as f:
+            with wave.open(f, 'wb') as out:
+                out.setparams((1, 2, rate, 0, 'NONE', ''))
+                out.writeframes(memoryview(audio.astype('<i2', copy=False)))
+            f.flush()
+            os.fsync(f.fileno())
+        candidate = path
+        for suffix in range(2, 102):
+            try:
+                publish_new(draft, candidate)
+                return candidate
+            except FileExistsError:
+                candidate = path.with_name(f'{path.stem}-{suffix}.wav')
+        raise FileExistsError('Too many recordings with the same name')

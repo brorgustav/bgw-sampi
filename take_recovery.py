@@ -1,12 +1,10 @@
 """Keep a failed capture separate from both the original pad and its undo history."""
 from dataclasses import dataclass, replace
 from pathlib import Path
-import os
-import tempfile
 import time
 import wave
 
-from durable import publish_new
+from durable import publish_wav
 import samples
 
 
@@ -39,20 +37,9 @@ class InterruptedTake:
         folder = root / 'Recovered'
         path = folder / f'Pad {self.slot+1:02} interrupted {time.time_ns()}.wav'
         try:
-            if folder.is_symlink():
-                raise OSError('Recovered cannot be a shortcut')
-            folder.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=folder) as temp:
-                draft = Path(temp) / 'capture.wav'
-                with draft.open('xb') as f:
-                    with wave.open(f, 'wb') as out:
-                        out.setparams((1, 2, self.rate, 0, 'NONE', ''))
-                        out.writeframes(memoryview(self.audio.astype('<i2', copy=False)))
-                    f.flush()
-                    os.fsync(f.fileno())
-                publish_new(draft, path)
-                self.identity = self._identity(path)
-                self.path = path
+            path = publish_wav(path, self.audio, self.rate)
+            self.identity = self._identity(path)
+            self.path = path
         except (OSError, wave.Error) as exc:
             self.error = str(exc)
             with bank.lock:
@@ -97,6 +84,7 @@ class InterruptedTake:
 def interrupt(bank):
     """Called under the bank lock by device recovery, never by the render callback."""
     i, owner = bank.target, bank.owner
+    bank.library_buffer = None  # Partial audio belongs to recovery only.
     report(bank, i, 'Take cancelled')
     if bank.armed:
         bank.release(owner)

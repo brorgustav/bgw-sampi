@@ -271,6 +271,23 @@ class SharedMenu(unittest.TestCase):
         self.assertFalse(schema.visible('rgb_rotation',values))
         self.assertFalse(schema.visible('block',values))
 
+    def test_live_library_toggle_and_mid_take_guard(self):
+        self.addCleanup(self.b.close_library)
+        self.menu('6','2',curses.KEY_DOWN,curses.KEY_RIGHT,'s')
+        self.assertTrue(self.b.sample_autosave)
+        self.assertTrue(preferences.read_all()['sample_autosave'])
+        self.assertTrue(self.runtime.snapshot(preferences.defaults())['sample_autosave'])
+        self.assertFalse(self.b.autosave)
+        self.b.record(0)
+        settings = preferences.defaults()
+        for key in ('sample_dir','sample_autosave'):
+            with self.assertRaisesRegex(ValueError, 'Finish recording'):
+                self.runtime.prepare({key}, settings, Mock())
+        self.b.release()
+        self.menu('6','2',curses.KEY_DOWN,curses.KEY_LEFT,'s')
+        self.assertFalse(self.b.sample_autosave)
+        self.assertFalse(preferences.read_all()['sample_autosave'])
+
     def test_live_silence_stop(self):
         values = preferences.read_all()
         self.assertTrue(schema.visible('silence_ms', values))

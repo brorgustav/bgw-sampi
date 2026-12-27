@@ -131,7 +131,8 @@ HINTS = {
     'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',
     'play_only': 'Requires a saved bank. Microphone stays closed.',
-    'autosave': 'Saves completed edits automatically. Off by default.',
+    'autosave': 'Saves completed bank edits automatically. Off by default.',
+    'sample_autosave': 'Save each finished audio take as a WAV in Recordings. Independent of bank autosave.',
 }
 
 

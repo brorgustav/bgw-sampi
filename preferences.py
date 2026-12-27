@@ -79,6 +79,7 @@ SECTIONS = {
         'muted_choke': Field('Muted hits can choke other pads', False),
         'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
         'sample_dir': Field('Sample library folder', ''),
+        'sample_autosave': Field('Auto-save recordings', False),
         'project': Field('Bank ZIP path', ''),
         'autosave': Field('Autosave', False),
         'play_only': Field('Playback only', False),
@@ -467,6 +468,10 @@ def apply(args):
     args.monitor_default = v['monitor_default']
     args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']
+    if getattr(args, 'sample_autosave', None) is None:
+        args.sample_autosave = v['sample_autosave']
+    if args.demo or args.play_only or args.latency or args.optimize:
+        args.sample_autosave = False
     args.mixed_input = (v.get('mixed_input', False) and v['virtual_input']
                         and args.virtual_input is None and getattr(args, 'bluetooth_audio', None) is None
                         and args.input is None and not (args.demo or args.play_only or args.optimize or args.latency))

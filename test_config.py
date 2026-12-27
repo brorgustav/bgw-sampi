@@ -24,8 +24,9 @@ class Config(unittest.TestCase):
         old = preferences.read_all()
         preferences.save(dict(old, **changes), old)
 
-    def launch(self, *flags):
+    def launch(self, *flags, on_run=None):
         sd, ui, midi = MagicMock(), MagicMock(), MagicMock()
+        ui.run.side_effect = on_run
         sd.RawOutputStream.return_value.__enter__.return_value.latency = .01
         sd.RawInputStream.return_value.__enter__.return_value.latency = .01
         with patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui, mido=midi), \
@@ -33,6 +34,40 @@ class Config(unittest.TestCase):
              patch('pathlib.Path.home', return_value=self.root):
             sampler.main()
         return ui.run.call_args.args
+
+    def test_recording_library_opt_in_and_cli_overrides(self):
+        import numpy as np
+        import samples
+        import wave
+
+        def record(b, *args, **kwargs):
+            self.assertFalse(b.autosave)
+            self.assertEqual(b.sample_autosave, b.library_writer is not None)
+            b.record(6)
+            b.capture(np.full(11000, 1024, 'i2'), 1)
+            b.release()
+
+        def run(*flags):
+            b = self.launch('--no-midi', *flags, on_run=record)[0]
+            self.assertIsNone(b.library_writer)
+            return samples.library_files(b)
+
+        self.assertFalse(preferences.read_all()['sample_autosave'])
+        self.save(sample_dir=str(self.root/'My samples'), normalize=True)
+        self.assertEqual(run(), [])
+        path, = run('--sample-autosave')
+        self.assertFalse(preferences.load()['sample_autosave'])
+        self.assertEqual(path.parent, self.root/'My samples'/'Recordings')
+        with wave.open(str(path), 'rb') as wav:
+            self.assertEqual(np.frombuffer(wav.readframes(500), '<i2')[200], 29204)
+        self.save(sample_autosave=True)
+        self.assertEqual(run('--no-sample-autosave'), [path])
+        self.assertTrue(preferences.load()['sample_autosave'])
+        self.assertEqual(len(run()), 2)
+        with patch('bank.Bank.prepare_library') as start:
+            self.launch('--no-defaults', '--no-midi')
+            self.launch('--demo', '--no-midi')
+            start.assert_not_called()
 
     def test_manual_rate_and_auto_override(self):
         audio_settings.save('defaults.json', '{"rate": 44100}')

@@ -145,6 +145,15 @@ standalone empty-pad error, use X for the library or Y for Record, Paste and USB
 Storage → Install starter sounds in standalone configuration or run `sampi-kit`
 to install optional starter banks and WAVs without replacing existing files.
 
+### Keep each recorded take
+
+In **V → Storage → Sample library** turn on **Auto-save recordings** and
+press **S**. It starts off. Each finished take gets a separate WAV in the
+**Recordings** category. The default folder is `~/Sampi/Samples/Recordings/`.
+**WAV not saved** means you should save the sound manually before replacing
+that pad. Bank autosave is a separate setting for keeping pad assignments,
+settings and edits. [See the recording guide](README.md#auto-save-recordings).
+
 ### Find a sound and hear it first
 
 Open **E → L → Load sample from library**. The arrows preview each WAV.

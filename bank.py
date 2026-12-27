@@ -27,6 +27,10 @@ class Bank(MidiRouting, Capture, Renderer):
         self.clipboard = None
         self.resample_buffer = np.empty(block, np.int16)
         self.sample_dir = DEFAULT_LIBRARY
+        self.sample_autosave = False
+        self.library_writer = self.library_buffer = self.library_notice = None
+        self.library_missed = 0
+        self.library_error = ''
         self.audio = Rows(capacity)
         self.spare = np.empty(capacity, np.int16)
         self.original = np.empty(capacity, np.int16)
@@ -520,6 +524,31 @@ class Bank(MidiRouting, Capture, Renderer):
     def recording(self):
         return self.target is not None
 
+    def prepare_library(self):
+        """Start the worker on the control thread, before enabling capture."""
+        if self.library_writer is None:
+            from take_library import LibraryWriter
+            try:
+                self.library_writer = LibraryWriter(self)
+            except (MemoryError, RuntimeError) as exc:
+                raise ValueError('Cannot start WAV writer. Try fewer seconds per pad.') from exc
+
+    def set_sample_autosave(self, enabled):
+        if enabled:
+            self.prepare_library()
+        with self.lock:
+            self.sample_autosave = enabled
+
+    def close_library(self):
+        # Called after audio and pending normalization have stopped. Never
+        # wait for the filesystem with the bank lock held.
+        with self.lock:
+            writer = self.library_writer
+            self.sample_autosave = False
+            self.library_writer = self.library_buffer = None
+        if writer is not None:
+            writer.close()
+
     def record_empty(self, owner, after):
         with self.lock:
             if self.readonly or self.recording or self.chromatic is not None:
@@ -557,6 +586,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.take_clipped = False
         self.input_clip_until = self.mix_clip_until = 0.
         self.take_id += 1
+        self.library_buffer = self.library_writer.current if self.sample_autosave else None
         self.armed = False
         pad = self.target
         self.version += 1
@@ -603,6 +633,7 @@ class Bank(MidiRouting, Capture, Renderer):
                     else:
                         self.input_clip_until = time.monotonic()+3
                 self.target = self.owner = None
+                start = f = 0
                 if not n:
                     self.restore()
                 elif self.rate:
@@ -622,29 +653,48 @@ class Bank(MidiRouting, Capture, Renderer):
                 if n and self.gate_ms:
                     long_take = self.lengths[i] * 1000 >= self.gate_ms * self.sample_rate
                     self.pads[i] = replace(self.pads[i], mode='gate' if long_take else 'one-shot')
+                draft = None
+                if self.library_buffer is not None:
+                    self.library_buffer = None
+                    if n:
+                        draft = self.library_writer.prepare(i, start, f)
                 if n and self.normalize:
                     data = self.audio[i, :self.lengths[i]]
                     if self.processing is None or len(data) <= 8192:
                         self.normalize_take(data)
+                        if draft is not None:
+                            draft.audio[:] = data
                     else:
                         token = self.pending_take[i] = object()
-                        self.processing.submit(self._finish_gain, i, token)
+                        if draft is None:
+                            self.processing.submit(self._finish_gain, i, token)
+                        else:
+                            self.processing.submit(self._finish_gain, i, token, draft)
+                        return
+                if draft is not None:
+                    draft.queue()
 
-    def _finish_gain(self, i, token):
-        # Leave playback available during normalization. Never publish over an edit.
+    def _finish_gain(self, i, token, draft=None):
+        # A later edit invalidates publication to the pad, but that finished
+        # recording still belongs in the library. Normalize its snapshot once.
         try:
+            if draft is not None:
+                self.normalize_take(draft.audio)
             with self.lock:
                 if token is not self.pending_take[i]:
                     return
                 n = self.lengths[i]
             result = np.empty(self.audio.shape[1], np.int16)
-            for j in range(0, n, 8192):
-                end = min(j+8192, n)
-                with self.lock:
-                    if token is not self.pending_take[i]:
-                        return
-                    result[j:end] = self.audio[i, j:end]
-            self.normalize_take(result[:n])
+            if draft is not None:
+                result[:n] = draft.audio
+            else:
+                for j in range(0, n, 8192):
+                    end = min(j+8192, n)
+                    with self.lock:
+                        if token is not self.pending_take[i]:
+                            return
+                        result[j:end] = self.audio[i, j:end]
+                self.normalize_take(result[:n])
             with self.lock:
                 if token is self.pending_take[i]:
                     self.audio.rows[i] = result
@@ -656,6 +706,8 @@ class Bank(MidiRouting, Capture, Renderer):
             with self.lock:
                 if token is self.pending_take[i]:
                     self.pending_take[i] = None
+            if draft is not None:
+                draft.queue()
 
     def input_changed(self, online):
         with self.lock:

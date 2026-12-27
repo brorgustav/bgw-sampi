@@ -125,7 +125,7 @@ class Runtime:
         values.update(getattr(b, 'launch_settings', {}))
         values.update(getattr(c, 'terminal_options', {}))
         with b.lock:
-            for key in ('sample_dir','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke'):
+            for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke'):
                 values[key] = getattr(b, key)
             values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
@@ -166,6 +166,12 @@ class Runtime:
         if 'sync' in changes and any(b.looping):
             raise ValueError('Stop loops before changing sync.')
         if not restart:
+            if {'sample_autosave', 'sample_dir'}.intersection(changes) and b.recording:
+                raise ValueError('Finish recording before changing library settings.')
+            if 'sample_autosave' in changes and values['sample_autosave']:
+                if b.readonly:
+                    raise ValueError('Open a writable bank to auto-save recordings.')
+                b.prepare_library()
             if switching and (b.recording or b.pedal):
                 raise ValueError('Finish recording and release the pedal before switching inputs.')
             return None
@@ -211,6 +217,8 @@ class Runtime:
     def apply(self, changes, values):
         c, b = self.controls, self.bank
         c.saved_launch_keys = getattr(c, 'saved_launch_keys', set()).union(changes)
+        if 'sample_autosave' in changes:
+            b.set_sample_autosave(values['sample_autosave'])
         with b.lock:
             if set(changes).intersection(preferences.SECTIONS['MIDI assignments']):
                 b.mapping = {k[5:]:values[k] for k in preferences.SECTIONS['MIDI assignments']}
@@ -245,7 +253,7 @@ class Runtime:
                     c.letters[key[7:]] = value
                 elif key in preferences.SECTIONS['Sequencer keys']:
                     c.sequence.keys[key] = value
-                elif key.startswith('quick_'):
+                elif key == 'sample_autosave' or key.startswith('quick_'):
                     continue
                 elif key == 'sync':
                     b.set_sync(value)

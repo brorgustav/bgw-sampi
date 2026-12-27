@@ -814,6 +814,11 @@ class Panel(lcd_menu.Menu):
     def _update(self):
         now = time.monotonic()
         self.update_page(now)
+        event = self.b.library_notice
+        if (event and event is not getattr(self, 'library_notice', None)
+                and not self.b.recording and not self.modal):
+            self.library_notice = event
+            self.notice(event[1].ljust(16) + event[2][:16])
         event = self.b.capture_notice
         if event is not getattr(self, 'capture_notice', None) and not self.modal:
             self.capture_notice = event

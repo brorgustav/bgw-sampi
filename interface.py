@@ -379,6 +379,10 @@ def update(c, midi):
             c.say('Take finished')
         c.take = b.target
     c.capturing = b.recording and not b.armed
+    event = b.library_notice
+    if event and event is not getattr(c, 'library_notice', None) and not b.recording:
+        c.library_notice = event
+        c.say('  '.join(event[1:]))
     event = b.capture_notice
     if event is not getattr(c, 'capture_notice', None):
         c.capture_notice = event

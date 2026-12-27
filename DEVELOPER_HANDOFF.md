@@ -21,6 +21,29 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Recording auto-save
+
+- `sample_autosave` defaults to false. The shared Storage → Sample library
+  editor applies it live between takes. CLI overrides are `--sample-autosave`
+  and `--no-sample-autosave`. Bank ZIP persistence uses the separate
+  `autosave` setting. No bank format or routing changes are needed.
+- `Bank._begin_take` opts a take in before pre-roll. `Capture._append`
+  mirrors each block into a reusable buffer. `Bank.release` keeps the final
+  trimmed range and copies the faded edges. A long normalized take uses that
+  private audio even after a later edit invalidates its pad update. Input
+  loss clears the capture buffer reference before partial take recovery.
+- `take_library.LibraryWriter` owns 2–4 buffers including the one being
+  recorded. Default 30 s at 48 kHz uses up to 11 MiB extra. Only the writer
+  does file I/O. It calls `durable.publish_wav`, shared with recovery, and
+  publishes without overwriting existing names. A slow or full drive leaves
+  the pad intact. Check `library_missed` and `library_error` for failures.
+- Keep the exit order in `sampler.py`. Close audio, drain take processing,
+  then drain the WAV writer outside the bank lock. The disabled default
+  starts no writer. Test with `test_take_library.py`, `test_take_recovery.py`,
+  `test_config.py`, `test_shared_config.py` and `test_panel_settings.py`.
+  On the Pi compare **W** with auto-save off and on while repeatedly
+  replacing a pad and looping another. Use the same audio settings and drive.
+
 ## Sequencer controls and undo
 
 - Use `sequence_controls.perform` for play/stop, overdub, undo and click.

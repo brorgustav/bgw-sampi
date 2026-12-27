@@ -71,6 +71,18 @@ class Editor(unittest.TestCase):
             self.send('A')
         self.assertLessEqual(set(preferences.FIELDS),seen)
 
+    def test_recording_exports_use_shared_library_toggle(self):
+        b = self.p.b
+        self.addCleanup(b.close_library)
+        self.open('Storage', 'Sample library', 'Auto-save recordings', 'On')
+        self.assertIsNone(b.library_writer)
+        self.send('A', 'A')
+        self.open('Review & save', 'Save changes', 'Save & apply')
+        self.assertFalse(self.p.restart_request)
+        self.assertTrue(b.sample_autosave)
+        self.assertTrue(preferences.read_all()['sample_autosave'])
+        self.assertFalse(preferences.read_all()['autosave'])
+
     def test_volume_save_does_not_promote_live_overrides(self):
         audio_settings.save('defaults.json', '{"later":42}')
         self.open('Audio','Output','Sampi master')

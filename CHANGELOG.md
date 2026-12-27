@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Auto-save recordings](README.md#auto-save-recordings) optionally writes
+  each finished take to the sample library in the background. Enable it under
+  **Storage → Sample library**. It defaults to off and works independently
+  of bank autosave.
 - [Sequencer controls](README.md#step-sequencer) now include independent
   undo on **U** or **CC24**, remappable transport and click keys, recording
   from F1–F16 and matching numpad, HAT and footswitch actions.

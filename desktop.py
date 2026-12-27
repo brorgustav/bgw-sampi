@@ -72,6 +72,7 @@ def run(bank, rate, active, glitches, project=None):
         bank.project = project
     saved = bank.version
     notice = ''
+    library_notice = None
     until = 0
 
     def label(value, x, y, color=WHITE, size=20):
@@ -92,6 +93,11 @@ def run(bank, rate, active, glitches, project=None):
                     pg.display.set_caption(title)
             if bank.saved_version == bank.version:
                 saved = bank.version
+            event = bank.library_notice
+            if event and event is not library_notice and not bank.recording:
+                library_notice = event
+                notice = event[1]
+                until = pg.time.get_ticks() + 2000
             if pending and pending.done():
                 try:
                     saved = pending.result()

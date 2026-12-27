@@ -95,6 +95,9 @@ class Capture:
         end = min(start + len(data), limit)
         chunk = data[:end-start]
         self.audio[i, start:end] = chunk
+        if self.library_buffer is not None:
+            # Mirror one block at a time. Never copy a whole take at stop.
+            self.library_buffer[start:end] = chunk
         if self.rate:
             self.original[start:end] = chunk
         if self.rate and self.take_threshold:

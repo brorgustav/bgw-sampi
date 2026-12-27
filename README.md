@@ -955,7 +955,8 @@ same menu action. The navigation layout takes priority while it is active.
 
 For standalone use, try `sampi --headless --midi all` with calculator mode
 enabled and a saved local pad. Use `--no-midi` for numpads alone. Configure
-a **Save bank** key or enable autosave to keep recordings after shutdown.
+a **Save bank** key or enable bank autosave to restore pad assignments at
+startup. [Recording auto-save](#auto-save-recordings) keeps individual WAVs.
 Only the device that started a take can finish it with **Record / finish**.
 Disconnecting it releases the take. Other inputs stay active. Sampi retries
 when Linux makes the device available again. **Stop all** affects everyone.
@@ -1093,6 +1094,7 @@ Press **H** for settings and shortcuts, including in calculator mode. Use **Left
 
 Try `sampi --autosave --normalize --gain 120`. Autosave writes completed
 edits to the bank every two seconds when needed and flushes on normal exit.
+To save individual WAV files as well, add [`--sample-autosave`](#auto-save-recordings).
 
 To delete a saved bank, press **G**, select the file with the arrows, press
 **D**, then **Y** to confirm. Any other key cancels. Open another bank first
@@ -1230,6 +1232,33 @@ Blank uses `~/Sampi/Samples`. Changing folders leaves existing files in place.
 Library WAVs contain the trimmed mono audio before tuning, level or FX.
 Use a bank to preserve those settings.
 
+#### Auto-save recordings
+
+**Off by default.** Choose **Storage → Sample library → Auto-save recordings**
+in `sampi-config` or press **V** on the grid. Turn it **On** and save with
+**S**. Finish any current recording first. On the standalone display use
+**Settings → Storage → Sample library**, then **Review & save**.
+
+1. Record a pad as usual. The pad is playable as soon as the take ends.
+2. Look for **WAV saved** and the pad number. Each take gets its own
+   timestamped file in `Recordings/` under your chosen library. The default
+   folder is `~/Sampi/Samples/Recordings/`.
+3. Press **E → L → Load sample from library**. Use **Tab** to find
+   **Recordings**. Overwriting the pad later leaves the earlier WAV intact.
+
+For one session use `sampi --sample-autosave` or `sampi --no-sample-autosave`.
+This works for mic, app, Bluetooth, mixed input and resampling. Files contain
+the finished mono 16-bit audio at the engine rate, including any automatic
+trim, fades and normalization. Sequencer overdubs, imports and later edits
+create no extra files. [Interrupted takes](#recover-an-interrupted-recording)
+have their own recovery flow.
+
+A background worker writes the files. If the drive is full or too slow,
+**WAV not saved** means the take is still on its pad. Before replacing it,
+use **E → L → Save sample to library** or save the bank with **K**. Let
+Sampi finish exiting before removing a drive. At 48 kHz, a minute of mono
+audio uses about 5.8 MB. Old recordings stay until you remove them.
+
 #### Edit a sample with E
 
 Press a slot number and then **E**. Use **↑/↓** to select a row,
@@ -1328,7 +1357,9 @@ Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sample
 4. Tap note 64 to loop the first sound. Tap it again to stop.
 5. Press **Ctrl+C** before enabling startup.
 
-> **Headless recordings are temporary unless you enable `--autosave`.** To start with saved sounds, see [Save a bank](#save-a-bank).
+> Headless mode can keep [bank edits](#save-a-bank) with `--autosave` and
+> [individual WAVs](#auto-save-recordings) with `--sample-autosave`. You can
+> use either setting or both.
 
 ### External controls and power
 

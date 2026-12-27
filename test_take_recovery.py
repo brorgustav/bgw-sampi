@@ -134,7 +134,7 @@ class Recovery(unittest.TestCase):
 
     def test_archive_failure_keeps_memory_and_does_not_publish_partial_file(self):
         b = self.b
-        with patch('take_recovery.os.fsync', side_effect=OSError('full drive')), \
+        with patch('durable.os.fsync', side_effect=OSError('full drive')), \
                 ThreadPoolExecutor(1) as b.processing:
             self.lose_input()
         take = b.interrupted

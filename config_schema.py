@@ -9,7 +9,7 @@ MODE = prefs.Field('Input mode', MODES[0], MODES)
 MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record only'))
 FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
-LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
+LIVE = frozenset(('sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
@@ -100,7 +100,7 @@ MENU = {
         section('Letter shortcuts','Letter shortcuts'),
         section('Sequencer keys','Sequencer keys'),
         section('Quick Settings','Quick Settings')),
-    'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)),
+    'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir','sample_autosave')),
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles')),
     'Bluetooth': (Page('Devices', action='Bluetooth devices'),
                   tool('Pair device'),
@@ -209,7 +209,7 @@ def visible(key, v):
         return input_mode(v) in ('Microphone','Mixed')
     if key == 'monitor_level':
         return not v['play_only'] and v['monitor_default'] != 'Off'
-    if key in ('gain','monitor_default','monitoring','trigger_db') and v['play_only']:
+    if key in ('gain','monitor_default','monitoring','trigger_db','sample_autosave') and v['play_only']:
         return False
     if key == 'silence_ms':
         return not (v['raw'] or v['play_only']) and bool(v['trim_db'])
