@@ -5,6 +5,13 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## Capture timing and shared accent
+
+`0da4042` added optional silence stop, using the existing trim detector
+after pre-roll. The next display update shares `screen_theme` between the
+desktop, Studio terminal and Pirate LCD. See the [handoff](DEVELOPER_HANDOFF.md#shared-display-accent-after-0da4042)
+for tests and rendering details.
+
 ## Loop audition, libraries and live controls
 
 After `01b5da6`, the terminal and standalone editors gained loop previews,

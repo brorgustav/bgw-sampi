@@ -21,6 +21,18 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Shared display accent after 0da4042
+
+`screen_colors.ACCENTS` maps the saved `screen_theme` names to RGB and
+xterm colors. The setting is now in Interface → Display. Runtime changes
+update `Panel.options`, which is also read by the display driver and
+desktop. The color display includes the accent in its redraw check and
+the OLED ignores it. The terminal rebuilds its color pairs outside the
+audio lock. Test coverage includes pixel values, controller navigation,
+live palette changes and unchanged clip and pad indicators. Local curses
+checks covered 1,617 frames across the four Studio accents, three fallback
+themes, five terminal sizes and three pad layouts.
+
 ## Optional silence stop after 71db578
 
 `silence_ms` defaults to zero. The shared Sampler → Recording page and

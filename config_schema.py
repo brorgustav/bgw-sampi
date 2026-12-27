@@ -9,7 +9,7 @@ MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record onl
 FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
 LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
-                  'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
+                  'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
@@ -79,7 +79,7 @@ MENU = {
     'Hardware': (
         Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
         section('Screen pages', 'Screen pages'),
-        Page('Display power', ('screen_theme','screen_light','screen_dim','screen_sleep','sleep_play','wake_midi')),
+        Page('Display power', ('screen_light','screen_dim','screen_sleep','sleep_play','wake_midi')),
         section('Pirate mappings', 'Pirate mappings'),
         Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness')),
@@ -90,7 +90,7 @@ MENU = {
         section('Battery and power','Battery and power'),
         tool('Power readings')),
     'Interface': (
-        Page('Display', ('view','startup_view','theme','show_notes')),
+        Page('Display', ('view','startup_view','theme','screen_theme','show_notes')),
         Page('Pad layout', ('pad_layout','pad_origin')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),

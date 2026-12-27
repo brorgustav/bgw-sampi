@@ -968,7 +968,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         screen = win
         current_size = None
         controls.win = win
-        controls.colors = interface.palette(opts.get('theme', 'studio'))
+        controls.colors = interface.palette(opts.get('theme', 'studio'), opts.get('screen_theme', 'Mint'))
         win.keypad(True)
         panel = getattr(bank, 'panel', None)
         revision = None

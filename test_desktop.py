@@ -82,6 +82,31 @@ class DesktopTest(unittest.TestCase):
             storage.load(restored, 48000, second)
             self.assertEqual(restored.levels[0], 70)
 
+    def test_live_meter_uses_accent_but_preserves_clip_warning(self):
+        from types import SimpleNamespace
+        from screen_colors import ACCENTS
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
+            import desktop
+            pg = desktop.pg
+            bank = Bank(128, 16, 48000)
+            bank.panel = SimpleNamespace(options={'screen_theme':'Pink'}, modal=False, restart_request=None)
+            bank.peak = 12000
+            expected = iter([None, ACCENTS['Pink'].rgb, ACCENTS['White'].rgb, desktop.RED])
+
+            def active():
+                color = next(expected)
+                if color:
+                    self.assertEqual(pg.display.get_surface().get_at((485,35)), pg.Color(color))
+                    if color == desktop.RED:
+                        pg.event.post(pg.event.Event(pg.QUIT))
+                    elif color == ACCENTS['White'].rgb:
+                        bank.peak = 32767
+                    else:
+                        bank.panel.options['screen_theme'] = 'White'
+                return True
+
+            desktop.run(bank, 48000, active, [0,0])
+
     def test_demo_loop_controls(self):
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
             import desktop

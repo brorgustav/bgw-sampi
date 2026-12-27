@@ -235,9 +235,10 @@ class Runtime:
                     c.fit_terminal = False
                 elif key in ('view','show_notes'):
                     setattr(c, key, value)
-                elif key == 'theme':
-                    import interface
-                    c.colors = interface.palette(value)
+                elif key in ('theme', 'screen_theme'):
+                    if key == 'screen_theme' and getattr(b, 'panel', None):
+                        b.panel.options[key] = value
+                        b.panel.refresh_pending = True
                 elif key.startswith('grid_'):
                     c.shortcuts[key[5:]] = value
                 elif key.startswith('letter_'):
@@ -251,6 +252,9 @@ class Runtime:
                 elif key != 'monitoring' and key not in schema.INPUT_KEYS and not key.startswith('midi_'):
                     live.apply(b, 'input_gain' if key == 'gain' else key,
                                live.MODES.index(value) if key == 'rgb_mode' else value)
+        if ('theme' in changes or 'screen_theme' in changes) and getattr(c, 'win', None) is not None:
+            import interface
+            c.colors = interface.palette(values['theme'], values['screen_theme'])
         # Router capture takes the router lock before bank.lock.
         if 'monitoring' in changes:
             r = b.inputs

@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Interface → Display → Screen accent** now updates the Pirate display,
+  desktop and Studio terminal together. A dark cursor outline keeps pale
+  waveforms readable.
+
 - [Stop after silence](README.md#capture-the-start-of-a-sound) optionally
   finishes microphone and virtual input takes after a quiet interval.
   It starts disabled and uses the existing trim detector.

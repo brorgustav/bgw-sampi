@@ -1,6 +1,7 @@
 """Optional graphic mirrors of the shared Sampi menu."""
 from contextlib import contextmanager, ExitStack
 from functools import lru_cache
+from screen_colors import ACCENTS
 import time
 
 
@@ -85,13 +86,13 @@ def draw_matrix(draw, view, colour):
             draw.text(((x+right)//2,bottom-7), name, font=font, anchor='mm', fill=ink)
 
 
-def frame(lines, colour, view=None):
+def frame(lines, colour, view=None, theme='Mint'):
     from PIL import Image, ImageDraw
     size = (240, 240) if colour else (128, 64)
     image = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
     draw = ImageDraw.Draw(image)
     white = '#ffffff' if colour else 1
-    accent = '#52e3ca' if colour else 1
+    accent = ACCENTS[theme].rgb if colour else 1
     w, h = size
     def label(text, y, height, ink):
         # The existing character LCD represents waveform levels with CGRAM codes.
@@ -125,7 +126,7 @@ def frame(lines, colour, view=None):
 
 @contextmanager
 def outputs(pirate, oled, address, options=None):
-    options = options or {}
+    options = {} if options is None else options
     with ExitStack() as stack:
         devices = []
         if pirate:
@@ -150,6 +151,8 @@ def outputs(pirate, oled, address, options=None):
             for device, colour in devices:
                 last = previous.get(colour)
                 light = view.light if isinstance(view,Screen) else 100
+                theme = options.get('screen_theme', 'Mint') if colour else 'Mint'
+                state = (lines, view, light, theme)
                 before = last[2] if last else 100
                 if before != light:
                     if colour:
@@ -161,14 +164,14 @@ def outputs(pirate, oled, address, options=None):
                     else:
                         device.hide()
                 if not light:
-                    previous[colour] = (lines,view,light)
+                    previous[colour] = state
                     continue
-                if last == (lines,view,light):
+                if last == state:
                     continue
-                if not urgent and before == light and now < next_frame.get(colour,0):
+                if not urgent and last and last[2:] == state[2:] and now < next_frame.get(colour,0):
                     continue
                 if isinstance(view,Screen):
-                    picture = render(lines,view,colour,options.get('screen_theme','Mint'))
+                    picture = render(lines,view,colour,theme)
                     if colour and light < 100:
                         from PIL import ImageEnhance
                         picture = ImageEnhance.Brightness(picture).enhance(light/100)
@@ -176,9 +179,9 @@ def outputs(pirate, oled, address, options=None):
                         picture = picture.rotate(180)
                     next_frame[colour] = now+1/(fps if colour else options.get('oled_fps',5))
                 else:
-                    picture = frame(lines,colour,view)
+                    picture = frame(lines,colour,view,theme)
                 device.display(picture)
-                previous[colour] = (lines,view,light)
+                previous[colour] = state
         show(('Display ready', 'SAMPI'))
         yield show
 

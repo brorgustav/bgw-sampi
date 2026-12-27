@@ -36,6 +36,24 @@ class Screens(unittest.TestCase):
                 for device in (spi.ST7789.return_value, oled.ssd1306.return_value):
                     self.assertEqual(device.display.call_count,3)
 
+    def test_changed_accent_repaints_only_color_display(self):
+        from panel_view import Screen
+        spi, serial, oled = MagicMock(), MagicMock(), MagicMock()
+        options = dict(screen_theme='Mint')
+        modules = {'st7789': spi, 'luma.core.interface.serial': serial, 'luma.oled.device': oled}
+        with patch.dict('sys.modules', modules), patch.object(graphics, 'frame'), \
+                patch('panel_draw.render') as render, patch.object(graphics.time,'monotonic',return_value=1):
+            with graphics.outputs(True, True, '0x3c', options) as show:
+                lines = ('Pad', 'Level')
+                screen = Screen('Strip', 100)
+                show(lines, screen)
+                options['screen_theme'] = 'Pink'
+                show(lines, screen)
+                show(lines, screen)
+                render.assert_called_with(lines, screen, True, 'Pink')
+                self.assertEqual(spi.ST7789.return_value.display.call_count, 3)
+                self.assertEqual(oled.ssd1306.return_value.display.call_count, 2)
+
     def test_shared_states(self):
         from bank import Bank
         from hardware import character_lines
@@ -80,6 +98,18 @@ class Screens(unittest.TestCase):
             self.addCleanup(fonts.stop)
         elif not Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf').exists():
             self.skipTest('Display font unavailable')
+        from PIL import ImageColor
+        from panel_draw import render
+        from panel_view import Screen
+        from screen_colors import ACCENTS
+        lines = ('Pad', 'Pitch')
+        menu = Screen('Menu', 100, menu=('Pad', ('Level', 'Pitch'), 1, 'Enter'))
+        for name, spec in ACCENTS.items():
+            color = ImageColor.getrgb(spec.rgb)
+            self.assertEqual(render(lines, menu, True, name).getpixel((4, 79)), color)
+            self.assertEqual(render(lines, Screen('Text', 100), True, name).getpixel((4, 50)), color)
+            rec = Screen('Recording', 100, levels=(32767,), progress=(50,))
+            self.assertEqual(render(lines, rec, True, name).getpixel((7, 120)), (255,94,99))
         for colour, size, mode in [(True, (240,240), 'RGB'), (False, (128,64), '1')]:
             image = graphics.frame(('01 Pitch', '-3.00 st'), colour)
             self.assertEqual((image.size, image.mode), (size, mode))

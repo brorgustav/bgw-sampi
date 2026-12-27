@@ -7,7 +7,9 @@ import numpy as np
 
 from bank import KEYS
 import pad_layout
-MINT, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
+from screen_colors import ACCENTS
+
+PLAY, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
 
 def pad_rects(bank):
     grid = pad_layout.grid(bank)
@@ -23,7 +25,7 @@ MENU_BUTTONS = {action:pg.Rect(30+164*i,565,149,48) for i, action in
                 enumerate(('Back','Up','Down','OK'))}
 
 
-def draw_menu(screen, panel, fonts):
+def draw_menu(screen, panel, fonts, accent):
     """Render the active panel, keeping one cursor across desktop and hardware."""
     def text(x, y, value, size=25, color=WHITE, width=615):
         font = fonts[size]
@@ -40,19 +42,19 @@ def draw_menu(screen, panel, fonts):
     else:
         title, items, index, hint = 'Wave editor', (panel.display[0],), 0, panel.display[1]
     pg.draw.rect(screen, '#19222b', (28,70,646,478), border_radius=10)
-    text(46,90,title,34,MINT,510)
+    text(46,90,title,34,accent,510)
     text(570,94,f'{index+1}/{len(items)}',25,MUTED)
     start = min(max(0, index-4), max(0,len(items)-9))
     for j,item in enumerate(items[start:start+9]):
         y = 131 + 40*j
         focus = j+start == index
         if focus:
-            pg.draw.rect(screen, MINT, (40,y,620,36), border_radius=5)
+            pg.draw.rect(screen, accent, (40,y,620,36), border_radius=5)
         text(51,y+10,item,25,'#10151b' if focus else WHITE,596)
-    text(47,508,hint,20,MINT)
+    text(47,508,hint,20,accent)
     for action,rect in MENU_BUTTONS.items():
         pg.draw.rect(screen,'#293744',rect,border_radius=8)
-        text(rect.left+20,rect.top+15,action,25,MINT if action=='OK' else WHITE)
+        text(rect.left+20,rect.top+15,action,25,accent if action=='OK' else WHITE)
 
 
 def run(bank, rate, active, glitches, project=None):
@@ -178,6 +180,8 @@ def run(bank, rate, active, glitches, project=None):
                     bank.release_gate(('desktop', 'mouse'))
                     bank.release('mouse')
 
+            options = panel.options if panel else {}
+            accent = ACCENTS[options.get('screen_theme', 'Mint')].rgb
             screen.fill('#11161c')
             label('Sampi', 28, 24, WHITE, 34)
             state = 'Save failed' if bank.save_error else 'Unsaved' if saved != bank.version else 'Ready'
@@ -187,17 +191,17 @@ def run(bank, rate, active, glitches, project=None):
             label('MIC OFF' if bank.readonly else 'INPUT', 426, 31, MUTED)
             if not bank.readonly:
                 pg.draw.rect(screen, '#303943', (484,33,190,8))
-            pg.draw.rect(screen, RED if bank.peak > 32000 else MINT,
+            pg.draw.rect(screen, RED if bank.peak > 32000 else accent,
                          (484,33,int(190*bank.peak/32768),8))
             if panel and panel.modal:
                 panel.poll()
                 if panel.modal:
-                    draw_menu(screen, panel, fonts)
+                    draw_menu(screen, panel, fonts, accent)
                     pg.display.flip()
                     clock.tick(30)
                     continue
             if panel:
-                label('Tab    /    Menu', MENU_BUTTON.x+28, MENU_BUTTON.y+3, MINT)
+                label('Tab    /    Menu', MENU_BUTTON.x+28, MENU_BUTTON.y+3, accent)
             with bank.lock:
                 target = bank.target
                 take = record_feedback.snapshot(bank)
@@ -213,15 +217,15 @@ def run(bank, rate, active, glitches, project=None):
                         if not queued[i]:
                             positions[i] = min(lengths[i], int(((frame-start) % bank.period(bank.duration(i, lengths[i]))) * bank.pads[i].speed))
             n = lengths[selected]
-            color = RED if target is not None else MINT
+            color = RED if target is not None else accent
             pg.draw.rect(screen, '#1c242c', (28,70,646,130), border_radius=10)
             status = take.state if take else 'PLAY' if positions[selected]<n else 'READY' if n else 'EMPTY'
             if loops[selected] and not take:
                 status = 'QUEUED' if queued[selected] else 'LOOP'
-            label('T   SYNC ON' if sync else 'T   SYNC OFF', 220,84,MINT if sync else MUTED)
+            label('T   SYNC ON' if sync else 'T   SYNC OFF', 220,84,accent if sync else MUTED)
             if cycle:
                 pg.draw.rect(screen, '#43505a', (330,89,230,6))
-                pg.draw.rect(screen, MINT, (330,89,230*(frame%cycle)//cycle,6))
+                pg.draw.rect(screen, accent, (330,89,230*(frame%cycle)//cycle,6))
             label(f'PAD {selected+1:02}    /    {status}', 44,84,color)
             label(f'{n/rate:.2f} s', 590,84)
             pg.draw.line(screen, '#43505a', (44,149),(658,149))
@@ -237,6 +241,7 @@ def run(bank, rate, active, glitches, project=None):
                     pg.draw.line(screen,color,(x,149-h),(x,149+h))
                 if positions[selected]<n:
                     x = 44+614*positions[selected]//n
+                    pg.draw.line(screen,'#1c242c',(x,110),(x,188),4)
                     pg.draw.line(screen,WHITE,(x,110),(x,188),2)
             if take:
                 text = 'Listening for sound' if take.state == 'WAIT' else f'{take.percent}%   {take.remaining:.1f} s left'
@@ -249,7 +254,7 @@ def run(bank, rate, active, glitches, project=None):
                 label(warning, 298, 202, RED)
             for i, rect in pad_rects(bank):
                 playing = positions[i]<lengths[i]
-                bg = RED if i == target else MINT if playing else '#253e3b' if lengths[i] else '#232b34'
+                bg = RED if i == target else PLAY if playing else '#253e3b' if lengths[i] else '#232b34'
                 if queued[i]:
                     bg = '#f6c26c'
                 ink = '#11161c' if playing or queued[i] or i == target else WHITE

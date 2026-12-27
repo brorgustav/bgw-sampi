@@ -112,6 +112,7 @@ HINTS = {
     'startup_view': 'Startup opens recovery and device checks on the terminal, desktop or standalone display.',
     'first_screen': 'Choose an enabled screen. Set page order to 0 to hide a page.',
     'lock_screen': 'Keep the chosen screen during recording, trim and playback.',
+    'screen_theme': 'Shared accent for Studio, desktop and the Pirate color display. Pad colors and warnings stay independent.',
     'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',
     'double_ms': 'Single taps wait this long for a second tap. Set a double action to Off for faster response.',
     'hold_ms': 'B opens the handheld menu. Inside it, A backs out, B confirms and X/Y move.',
@@ -945,7 +946,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         original.setdefault('monitoring', 'Off')
     if not running:
         import interface
-        interface.palette(values['theme'])
+        interface.palette(values['theme'], values['screen_theme'])
     import setup_ui
     message = setup_ui.guided(win, values, choose) if setup else ''
     positions = {None: list(schema.MENU).index(category) if category else 0}
@@ -1103,7 +1104,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 if action == 'save_exit' or running:
                     return
                 saved = prefs.read_all()
-                interface.palette(saved['theme'])
+                interface.palette(saved['theme'], saved['screen_theme'])
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
                 message = 'Saved. Reboot for SPI.' if (values['button_matrix'] or values['joystick']) and not Path('/dev/spidev0.1').exists() else 'Settings saved.'

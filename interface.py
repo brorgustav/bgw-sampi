@@ -20,7 +20,7 @@ GROUPS = {
 }
 
 
-def palette(theme):
+def palette(theme, accent='Mint'):
     import terminal_style
     terminal_style.stop()
     if theme == 'mono':
@@ -30,7 +30,7 @@ def palette(theme):
         if not curses.has_colors():
             return {}
         if theme == 'studio' and getattr(curses,'COLORS',0) >= 256 and getattr(curses,'COLOR_PAIRS',0) >= 48:
-            return terminal_style.studio()
+            return terminal_style.studio(accent)
         try:
             curses.use_default_colors()
             background = -1

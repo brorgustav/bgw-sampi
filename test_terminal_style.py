@@ -32,6 +32,18 @@ class Style(TestCase):
         self.assertEqual(interface.palette('mono'),{})
         self.assertEqual(terminal_style.current,{})
 
+    def test_studio_shares_accents_without_recoloring_states(self):
+        from screen_colors import ACCENTS
+        for name, accent in ACCENTS.items():
+            curses.init_pair.reset_mock()
+            palette = interface.palette('studio', name)
+            pairs = {n:(fg,bg) for n,fg,bg in (call.args for call in curses.init_pair.call_args_list)}
+            self.assertEqual(pairs[palette['focus'] >> 8], (16, accent.xterm))
+            self.assertEqual(pairs[palette['meter'] >> 8], (accent.xterm, 234))
+            self.assertEqual(pairs[palette['record'] >> 8], (16, 210))
+            self.assertEqual(pairs[palette['PLAY'] >> 8], (120, 236))
+            self.assertEqual(interface.palette('mono', name), {})
+
     def test_resizing_and_quiet_grid_render(self):
         win = Mock()
         count = curses.init_pair.call_count

@@ -20,7 +20,9 @@ def stop():
     current.clear()
 
 
-def studio():
+def studio(accent='Mint'):
+    from screen_colors import ACCENTS
+    hue = ACCENTS[accent].xterm
     import rgb_matrix
     result = {}
     pairs = {}
@@ -35,6 +37,10 @@ def studio():
         return pairs[fg,bg]
 
     for key, (fg,bg) in INK.items():
+        if key in ('accent', 'meter'):
+            fg = hue
+        elif key == 'focus':
+            bg = hue
         result[key] = pair(fg,bg)
     for name, hue in HUES.items():
         rgb = rgb_matrix.COLORS[name]

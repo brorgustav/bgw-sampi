@@ -548,7 +548,7 @@ def main(boot_marker=None, startup_ui=None):
         for enabled, label, colour in ((args.pirate_audio, 'Pirate LCD', True), (args.oled, 'OLED', False)):
             if enabled:
                 show = startup.attempt(label, lambda: stack.enter_context(graphic_display.outputs(
-                    colour, not colour, args.oled_address, args.panel_options)))
+                    colour, not colour, args.oled_address, panel.options)))
                 if show:
                     mirrors.append(show)
 

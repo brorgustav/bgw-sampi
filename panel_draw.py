@@ -38,12 +38,13 @@ def wrap_oled_text(text, draw, font, width, max_lines=2):
 def render(lines, view, colour, theme='Mint'):
     from PIL import Image, ImageDraw
     from graphic_display import frame, font_at
+    from screen_colors import ACCENTS
     if view.page == 'Text':
-        return frame(lines,colour)
+        return frame(lines, colour, theme=theme)
     w,h = (240,240) if colour else (128,64)
     bg = '#101720' if colour else 0
     white = '#edf2fa' if colour else 1
-    mint = {'Mint':'#52e3ca','Amber':'#ffc257','White':'#ffffff','Pink':'#ff83bc'}[theme] if colour else 1
+    accent = ACCENTS[theme].rgb if colour else 1
     dark = '#263749' if colour else 0
     red = '#ff5e63' if colour else 1
     gold = '#ffbb42' if colour else 1
@@ -71,16 +72,16 @@ def render(lines, view, colour, theme='Mint'):
             draw.rectangle((x,y,x+length-1,y+height-1),fill=ink)
 
     if view.page == 'Strip':
-        label(22 if colour else 6, 'CONTROL STRIP', 16, mint)
+        label(22 if colour else 6, 'CONTROL STRIP', 16, accent)
         label(86 if colour else 23, lines[0], 24, white)
-        label(145 if colour else 40, lines[1], 32, mint)
+        label(145 if colour else 40, lines[1], 32, accent)
         label(218 if colour else 58, view.title, 15, white)
         return im
 
     if view.menu:
         title,items,index,hint = view.menu
         heading = title + (f'  {index+1}/{len(items)}' if len(items) > 1 else '')
-        label(18 if colour else 5,heading,18,mint)
+        label(18 if colour else 5,heading,18,accent)
         # On the OLED give a long hint its own second line. Never shrink it
         # to a single unreadably small line or cover the selected item.
         hints = wrap_oled_text(hint, draw, font_at(14 if colour else 9), w-6)
@@ -90,14 +91,14 @@ def render(lines, view, colour, theme='Mint'):
             y = 52+j*27 if colour else 16+j*10
             if j+start==index:
                 half = 12 if colour else 5
-                draw.rectangle((2,y-half,w-3,y+half),fill=mint)
+                draw.rectangle((2,y-half,w-3,y+half),fill=accent)
             label(y,item,16,bg if j+start==index else white)
         for n, part in enumerate(hints):
             y = (220 if len(hints) == 1 else 210+n*18) if colour else (58 if len(hints)==1 else 48+n*10)
-            label(y,part,14,mint)
+            label(y,part,14,accent)
         return im
 
-    label(14 if colour else 5,view.title,15,red if view.title.startswith('REC') else mint)
+    label(14 if colour else 5,view.title,15,red if view.title.startswith('REC') else accent)
     if view.matrix:
         height = 156 if colour else 64
         source = grid_image(view.matrix,colour)
@@ -126,7 +127,7 @@ def render(lines, view, colour, theme='Mint'):
         for i,(used,hit,current) in enumerate(view.steps):
             x = (i%4)*(57 if colour else 31)+5
             y = (i//4)*(36 if colour else 9)+(34 if colour else 11)
-            fill = mint if hit else '#386392' if used and colour else dark
+            fill = accent if hit else '#386392' if used and colour else dark
             if current:
                 fill = gold
             draw.rectangle((x,y,x+(52 if colour else 26),y+(30 if colour else 7)),
@@ -141,7 +142,7 @@ def render(lines, view, colour, theme='Mint'):
             label(y,name,15,white,20 if colour else 9)
             x = 42 if colour else 19
             bar(x,y-(6 if colour else 2),w-x-10,13 if colour else 5,level/32767,
-                red if level>=32767 else gold if level>26000 else mint)
+                red if level>=32767 else gold if level>26000 else accent)
         if colour:
             label(165,view.info,15)
     else:
@@ -153,7 +154,7 @@ def render(lines, view, colour, theme='Mint'):
         for j,p in enumerate(view.wave):
             x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
             dy = (bottom-top)*p//200
-            draw.line((x,middle-dy,x,middle+dy),fill=red if rec else mint,width=2 if colour else 1)
+            draw.line((x,middle-dy,x,middle+dy),fill=red if rec else accent,width=2 if colour else 1)
         for index, (mark, ink) in enumerate(zip(view.markers, (gold, gold, red, red, white))):
             if mark < 0:
                 continue
@@ -161,6 +162,8 @@ def render(lines, view, colour, theme='Mint'):
             # Trim flags point inward from the top, loop flags from the bottom.
             # The playhead stays distinct on a one-bit OLED and at coincident edges.
             if index == 4:
+                # A dark outline keeps the cursor readable on pale waveforms.
+                draw.line((x, top+3, x, bottom-3), fill=bg, width=4 if colour else 3)
                 draw.line((x, top+3, x, bottom-3), fill=ink, width=2 if colour else 1)
                 draw.polygon(((x-3, top-1), (x+3, top-1), (x, top+3)), fill=ink)
             else:
@@ -171,7 +174,7 @@ def render(lines, view, colour, theme='Mint'):
         if rec:
             level = view.levels[0]
             bar(6,119 if colour else 33,w-12,9 if colour else 3,view.progress[0]/100,red)
-            bar(6,137 if colour else 39,w-12,9 if colour else 3,level/32767,red if level>=32767 else mint)
+            bar(6,137 if colour else 39,w-12,9 if colour else 3,level/32767,red if level>=32767 else accent)
             if view.clipped or level>=32767:
                 y = 96 if colour else 22
                 draw.rectangle((w//2-24,y-8,w//2+24,y+8),fill=red)
@@ -190,7 +193,7 @@ def render(lines, view, colour, theme='Mint'):
     if colour:
         draw.line((6,185,233,185),fill=dark)
         label(199,lines[0],16)
-        label(224,lines[1],20,mint)
+        label(224,lines[1],20,accent)
     else:
         info = view.info if view.page == 'Recording' else lines[0]
         if view.page == 'Recording' and draw.textlength(info, font=font_at(9)) > w-6:

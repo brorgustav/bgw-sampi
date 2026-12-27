@@ -83,6 +83,15 @@ class Editor(unittest.TestCase):
         self.assertEqual(json.loads((self.root/'defaults.json').read_text())['later'],42)
         self.assertEqual(preferences.read_all()['trim_db'],-42)
 
+    def test_shared_accent_applies_without_restart(self):
+        self.open('Interface', 'Display', 'Screen accent', 'Pink')
+        self.assertEqual(self.p.options['screen_theme'], 'Mint')
+        self.send('A', 'A')
+        self.open('Review & save', 'Save changes', 'Save & apply')
+        self.assertFalse(self.p.restart_request)
+        self.assertEqual(self.p.options['screen_theme'], 'Pink')
+        self.assertEqual(preferences.read_all()['screen_theme'], 'Pink')
+
     def test_leave_and_midi_close_protect_edits(self):
         self.open('Interface','Display','Color theme','mono')
         self.p.midi_menu(False)

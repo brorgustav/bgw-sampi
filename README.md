@@ -2583,6 +2583,12 @@ Use Fine for single frames and Snap for zero crossings during coarse edits.
 
 Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence
 and Recording by rank. Zero hides a page. Keep the startup page enabled.
+Choose **Interface → Display → Screen accent** for Mint, Amber, White
+or Pink. Saving inside Sampi updates the Pirate display, desktop and
+Studio terminal theme together. Studio uses the closest available
+256-color accents. Custom pad colors, warnings and monochrome displays
+keep their own appearance.
+
 Lock the page to prevent automatic switching. **Display power** controls dimming and sleep. For rotation open **Advanced settings → Display wiring**. **Pirate mappings** changes the gestures.
 
 For older boards choose

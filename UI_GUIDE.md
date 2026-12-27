@@ -19,6 +19,12 @@ Play, loop, clip and offline indicators also use text. Simpler terminals
 fall back to basic colors or monochrome. Choose classic, bright or mono
 to set the look explicitly.
 
+**Interface → Display → Screen accent** controls highlights in Studio,
+the desktop and the Pirate Audio color display. Choose Mint, Amber, White
+or Pink. Save inside Sampi to apply it immediately. Monochrome screens
+keep their existing contrast. Pad state colors and red recording warnings
+are independent.
+
 **Interface → Letter shortcuts** remaps the grid alphabet. Choosing a
 command already assigned to a letter swaps the two. The help pages and
 action search follow your bindings. Editor and menu controls stay fixed.

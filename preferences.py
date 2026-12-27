@@ -15,6 +15,7 @@ import controllers
 import physical_controls
 import power_monitor
 import quick_settings
+from screen_colors import ACCENTS
 import pad_navigation as nav
 from rgb_matrix import MODES, COLORS, STATES, palette
 from pad_layout import LAYOUTS, ORIGINS
@@ -151,7 +152,7 @@ SECTIONS['Screen pages'] = {
        for i,name in enumerate(panel.PAGES,1)},
 }
 SECTIONS['Display power'] = {
-    'screen_theme': Field('Screen accent', 'Mint', ('Mint','Amber','White','Pink')),
+    'screen_theme': Field('Screen accent', 'Mint', tuple(ACCENTS)),
     'screen_light': number('Brightness %', 100, 5, 100),
     'screen_rotate': Field('Pirate rotation', 90, (0,90,180,270)),
     'oled_rotate': Field('OLED rotation', 0, (0,180)),
@@ -487,6 +488,7 @@ def apply(args):
     args.pad_colors = palette(v)
     args.strip = grid_keys.strip_order(v)
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
+    args.interface['screen_theme'] = v['screen_theme']
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
     args.interface['letters'] = {key:v['letter_'+key] for key in grid_keys.LETTERS}
     args.interface['shortcuts'] = {key:v['grid_'+key] for key in grid_keys.DEFAULTS}
