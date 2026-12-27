@@ -203,6 +203,8 @@ def apply(action, device):
 
 
 def run():
+    from bluetooth_power import require_enabled
+    require_enabled()
     interactive = sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get('TERM','dumb') != 'dumb'
     devices = scan()
     if not interactive:

@@ -198,6 +198,9 @@ class VirtualInput:
         return 'Bluetooth routed'
 
     def set_bluetooth(self, enabled):
+        if enabled:
+            from bluetooth_power import require_enabled
+            require_enabled()
         if enabled == self.bluetooth:
             return
         self.bluetooth = enabled

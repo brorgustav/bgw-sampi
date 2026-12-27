@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Bluetooth power](README.md#bluetooth-power) replaces Stop nanoKEY in
+  configuration. Saving Off blocks Bluetooth across the Pi, including HID
+  devices. Use a wired keyboard or SSH to turn it back on.
+
 - The terminal grid gives pads and settings more space at 80×24. Full and
   compact views report missing audio devices and reconnection.
 - Guided setup includes MIDI and optional starter sounds. The bank picker

@@ -95,7 +95,7 @@ MENU = {
                   Page('MIDI settings', ('ble','reconnect','auto_controllers')),
                   Page('Connect numpad', action='Connect Bluetooth numpad'),
                   Page('Advertise MIDI', action='Start BLE receiver until Ctrl+C'),
-                  Page('Stop nanoKEY', action='Stop nanoKEY bridge'),
+                  Page('Bluetooth power', ('bluetooth_enabled',)),
                   Page('Forget device', action='Forget paired device')),
     'Performance': (
         Page('Profile and limits', ('performance','voices','block')),

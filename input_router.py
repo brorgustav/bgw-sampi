@@ -75,6 +75,9 @@ class Inputs:
 
     def switch(self, mode):
         b = self.bank
+        if mode == 'Bluetooth':
+            from bluetooth_power import require_enabled
+            require_enabled()
         if mode not in self.modes:
             raise ValueError('Unknown input')
         with b.lock:

@@ -352,6 +352,26 @@ the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a gated MIDI recording by releasing the note, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
 
+### Bluetooth power
+
+Open **sampi-config → Bluetooth → Bluetooth power → Enable Bluetooth**.
+The default is **On**. To save power, select **Off**, press **S** and confirm.
+Use SSH over Wi-Fi or Ethernet, or a wired keyboard. Switching off disconnects
+**all Bluetooth devices on this Pi**, including Bluetooth keyboards and USB
+Bluetooth adapters. You may be prompted for sudo to run `rfkill`.
+
+Sampi skips BLE MIDI reconnection, Bluetooth numpads and phone audio routing.
+Bluetooth + apps falls back to application capture. USB audio, USB MIDI and
+Wi-Fi remain available. Restart any separately running sampler to reload its
+settings. Paired devices and controller mappings are kept. Save **On** to
+unblock the radios. Reconnect devices as needed. Sampi leaves the radio state
+alone on ordinary launches with Bluetooth enabled.
+
+Check the soft block with `rfkill list bluetooth`. If a boot-time permission
+error leaves the radio on, run `sudo rfkill block bluetooth`. To recover a
+wireless keyboard from SSH, run `sudo rfkill unblock bluetooth` and save
+**On** in Sampi before the next launch.
+
 ### Sample Bluetooth audio from a phone or computer
 
 On Trixie, close Sampi and disconnect Bluetooth senders. Use your normal Pi

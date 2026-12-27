@@ -94,7 +94,8 @@ def serve():
     import mido
     address = audio_settings.read('nanokey','')
     check(address)
-    while True:
+    from bluetooth_power import enabled
+    while enabled():
         try:
             with session(address) as fd:
                 port = None

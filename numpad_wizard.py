@@ -97,6 +97,8 @@ def test_key(win, identity):
 
 
 def wizard(win, values, choose):
+    from bluetooth_power import require_enabled
+    require_enabled()
     if not shutil.which('bluetoothctl'):
         return 'Install bluez and enable the Bluetooth service first.'
     try:

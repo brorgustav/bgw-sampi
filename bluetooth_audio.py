@@ -198,6 +198,8 @@ def pair(alias):
 
 
 def _pair(alias, ui=None):
+    from bluetooth_power import require_enabled
+    require_enabled()
     query('bluetoothctl', 'power', 'on')
     info = query('bluetoothctl', 'show')
     if UUID not in info.lower():
@@ -319,6 +321,8 @@ def reconnect_audio():
 
 
 def connect_audio(address):
+    from bluetooth_power import require_enabled
+    require_enabled()
     state = query('bluetoothctl', 'info', address)
     if re.search(r'^\s*Paired: yes$', state, re.M) and re.search(r'^\s*Trusted: no$', state, re.M):
         if input(f'Trust paired device {address} for audio reconnection? [y/N] ').strip().lower() != 'y':

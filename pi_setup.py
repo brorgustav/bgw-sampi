@@ -242,7 +242,7 @@ def bluetooth_required(p):
 
 
 def packages(p):
-    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils udisks2'.split()
+    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils rfkill udisks2'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
         if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
@@ -349,7 +349,7 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
         run(PYTHON, '-c', 'import sounddevice, mido, rtmidi, numpy, sampler, bank, terminal_ui, sampi_config', env=env)
         if p['tests'] == 'full':
             run(PYTHON, '-m', 'unittest', '-v', env=env)
-    if bluetooth_required(p):
+    if p['bluetooth_enabled'] and bluetooth_required(p):
         run('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service')
         if p['bluetooth'] in ('bridge', 'all') and not shutil.which('gatttool'):
             print('Missing gatttool. Native Bluetooth remains available.')

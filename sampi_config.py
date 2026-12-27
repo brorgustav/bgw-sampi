@@ -31,7 +31,6 @@ TOOLS = {
     'Forget paired device': ('bluetooth_audio.py', 'remove'),
     'Bluetooth status': ('ble_midi.py', 'status'),
     'Scan and connect Bluetooth MIDI': ('ble_midi.py', 'scan'),
-    'Stop nanoKEY bridge': ('ble_midi.py', 'stop-bridge'),
     'Start BLE receiver until Ctrl+C': ('ble_midi.py', 'advertise'),
     'Measure latency (plays a short pulse)': ('sampler.py', '--latency'),
     'Optimize buffer (saves best result)': ('sampler.py', '--optimize'),
@@ -84,6 +83,7 @@ HINTS = {
     'usb_filter': 'USB mode only. Blank includes all USB keyboards.',
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
     'auto_controllers': 'Retry paired, trusted MIDI devices and named numpads every 45 seconds. Explicit routes take priority.',
+    'bluetooth_enabled': 'Off blocks all Bluetooth radios on this Pi, including keyboards. USB and Wi-Fi stay on.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
@@ -869,7 +869,28 @@ def save_with_hardware(win, values, original):
             finally:
                 curses.reset_prog_mode()
                 win.clear()
-    prefs.save(values, original)
+    on = values['bluetooth_enabled']
+    if on == original.get('bluetooth_enabled', True):
+        prefs.save(values, original)
+        return True
+    import bluetooth_power
+    warning = ('Unblocks Bluetooth for the whole Pi.' if on else
+               'Disconnects ALL Bluetooth devices including keyboards. Use USB or SSH.')
+    if choose(win, 'Bluetooth power', ['Keep editing', 'Turn Bluetooth on' if on else 'Turn Bluetooth off'],
+              message=warning) != 1:
+        return False
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        bluetooth_power.set_radio(on, interactive=True)
+        try:
+            prefs.save(values, original)
+        except (ValueError, OSError):
+            bluetooth_power.set_radio(not on, interactive=True)
+            raise
+    finally:
+        curses.reset_prog_mode()
+        win.clear()
     return True
 
 
@@ -914,6 +935,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             mark = '* ' if schema.dirty(keys, pending) else ''
             number = (n + 1) % 10
             kind = ' •' if pages and pages[n].action else ' >'
+            if pages and pages[n].keys == ('bluetooth_enabled',):
+                label += '  On' if values['bluetooth_enabled'] else '  Off'
             rows.append(f'{mark}{number}. {label}{kind}')
         title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
         hint = ('Enter runs ' if pages and pages[row].action else 'Enter opens ') + names[row]
@@ -1069,6 +1092,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Return to the grid. E edits pads, Y edits FX and M opens MIDI Learn.'
             elif running:
                 message = 'Close Sampi and use sampi-config for this tool.'
+            elif action in ('Bluetooth devices', 'Connect Bluetooth numpad', 'Bluetooth audio receiver',
+                            'Scan and connect Bluetooth MIDI', 'Start BLE receiver until Ctrl+C') and not original.get('bluetooth_enabled', True):
+                message = 'Enable Bluetooth power and save first.'
             elif action == 'Bluetooth devices':
                 message = bluetooth_devices(win) or ''
             elif action == 'Install starter sounds':

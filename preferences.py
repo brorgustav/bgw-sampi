@@ -83,6 +83,7 @@ SECTIONS = {
         'port': Field('Exact MIDI name', ''),
         'usb_filter': Field('USB name filter', ''),
         'ble': Field('BLE name filter', ''),
+        'bluetooth_enabled': Field('Enable Bluetooth', True),
         'auto_controllers': Field('Reconnect trusted controllers', True),
         'reconnect': Field('BLE reconnect address', ''),
     },

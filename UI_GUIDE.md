@@ -73,7 +73,10 @@ drivers and wiring are handled by the installer. In MIDI & Controllers → Numpa
 → Strip keys, press G to learn navigation keys in sequence. Isolation applies
 only to the chosen dedicated device.
 
-Bluetooth has entries for a phone, MIDI controller, numpad and paired devices.
+**Bluetooth → Bluetooth power** controls Bluetooth for the whole Pi.
+Use SSH or a wired keyboard before saving **Off**. See the
+[power and recovery instructions](README.md#bluetooth-power).
+Bluetooth also has entries for a phone, MIDI controller, numpad and paired devices.
 Use System → Overview to inspect the configured setup and open related settings.
 The standalone Quick Settings menu includes input, monitoring, volume, banks,
 connections and shutdown.

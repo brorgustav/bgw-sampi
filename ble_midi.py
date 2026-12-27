@@ -172,6 +172,11 @@ class Inputs:
 
 
 def main():
+    import bluetooth_power
+    if sys.argv[1:2] not in (['status'], ['stop-bridge'], ['disconnect'], ['--help'], ['-h']) and not bluetooth_power.enabled():
+        if sys.argv[1:] == ['run-bridge']:
+            return  # A disabled bridge must not trigger Restart=on-failure.
+        sys.exit(bluetooth_power.OFF)
     if sys.argv[1:] == ['run-bridge']:
         from nanokey_bridge import serve
         return serve()

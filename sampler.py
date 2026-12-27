@@ -173,6 +173,8 @@ def main(boot_marker=None):
     import preferences
     try:
         preferences.apply(args)
+        import bluetooth_power
+        bluetooth_power.apply_launch(args)
         import graphic_display
         graphic_display.validate(args.pirate_audio, args.oled, args.button_matrix, args.joystick, args.gpio)
         hat_keys = args.pirate_audio and args.pirate_buttons != 'off'

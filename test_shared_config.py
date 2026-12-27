@@ -34,6 +34,63 @@ class SharedMenu(unittest.TestCase):
         self.b.inputs = Inputs(self.b, 256, 'Mic', Mock(), lambda bt: Mock(active=True))
         self.b.inputs.mic = object()
 
+    @patch('sampi_config.curses.reset_prog_mode')
+    @patch('sampi_config.curses.endwin')
+    @patch('sampi_config.curses.def_prog_mode')
+    @patch('sampi_config.choose')
+    @patch('bluetooth_power.set_radio')
+    def test_radio_changes_only_on_confirmed_save(self, radio, choose, *_):
+        old = preferences.read_all()
+        off = dict(old, bluetooth_enabled=False)
+        choose.return_value = 0
+        self.assertFalse(sampi_config.save_with_hardware(self.win, off, old))
+        radio.assert_not_called()
+        choose.return_value = 1
+        radio.side_effect = OSError('blocked')
+        with self.assertRaises(OSError):
+            sampi_config.save_with_hardware(self.win, off, old)
+        self.assertTrue(preferences.load()['bluetooth_enabled'])
+        radio.side_effect = None
+        sampi_config.save_with_hardware(self.win, off, old)
+        radio.assert_called_with(False, interactive=True)
+        self.assertFalse(preferences.load()['bluetooth_enabled'])
+        with self.assertRaisesRegex(ValueError, 'Bluetooth is off'):
+            self.b.inputs.switch('Bluetooth')
+        self.assertEqual(self.b.inputs.mode, 'Mic')
+        sampi_config.save_with_hardware(self.win, old, off)
+        radio.assert_called_with(True, interactive=True)
+        self.assertTrue(preferences.load()['bluetooth_enabled'])
+
+    def test_radio_off_preserves_wired_controls_and_app_capture(self):
+        import bluetooth_power
+        address = 'bt:00:11:22:33:44:55'
+        usb = dict(path='/dev/input/by-id/usb-Pad-event-kbd')
+        args = SimpleNamespace(ble='Keys', reconnect=address[3:], auto_controllers=True,
+                               bluetooth_audio=True, virtual_input=True, midi='all',
+                               numpad=address, exclusive_numpad=True, extra_pads=[usb, dict(path=address)],
+                               list=False, devices=False, midi_config=False)
+        with patch('bluetooth_power.enabled', return_value=False), patch('bluetooth_power.Path') as root, \
+                patch('bluetooth_power.set_radio') as radio:
+            adapter = MagicMock()
+            adapter.__truediv__.return_value.read_text.side_effect = ['bluetooth','0']
+            root.return_value.glob.return_value = [adapter]
+            bluetooth_power.apply_launch(args)
+            radio.assert_called_once_with(False)
+        self.assertFalse(any((args.ble, args.reconnect, args.auto_controllers, args.bluetooth_audio,
+                              args.numpad, args.exclusive_numpad)))
+        self.assertTrue(args.virtual_input)
+        self.assertEqual(args.extra_pads, [usb])
+        self.assertEqual(args.midi, 'all')
+
+    def test_radio_targets_bluetooth_only(self):
+        import bluetooth_power
+        with patch('bluetooth_power.shutil.which', return_value='/usr/sbin/rfkill'), \
+                patch('bluetooth_power.subprocess.run') as run:
+            run.return_value.returncode = 0
+            for on, action in ((False,'block'), (True,'unblock')):
+                bluetooth_power.set_radio(on)
+                self.assertEqual(run.call_args.args[0], ['/usr/sbin/rfkill', action, 'bluetooth'])
+
     def menu(self, *keys, running=True):
         self.win.getch.side_effect = [ord(k) if isinstance(k,str) else k for k in keys]
         with patch('curses.curs_set'):
