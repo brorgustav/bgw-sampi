@@ -98,7 +98,9 @@ MENU = {
                   Page('Connect numpad', action='Connect Bluetooth numpad'),
                   Page('Advertise MIDI', action='Start BLE receiver until Ctrl+C'),
                   Page('Bluetooth power', ('bluetooth_enabled',)),
-                  Page('Forget device', action='Forget paired device')),
+                  Page('Forget device', action='Forget paired device'),
+                  Page('Adapter', ('bluetooth_adapter',)),
+                  tool('Live connections')),
     'Performance': (
         Page('Profile and limits', ('performance','voices','block')),
         tool('Audio diagnostics'),

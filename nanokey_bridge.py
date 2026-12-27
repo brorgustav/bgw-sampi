@@ -63,7 +63,8 @@ def packets(fd):
 def session(address):
     master, slave = pty.openpty()
     try:
-        proc = subprocess.Popen(['gatttool','-i','hci0','-b',address,'--interactive'],
+        import bluetooth_adapter
+        proc = subprocess.Popen(['gatttool','-i',bluetooth_adapter.hci(),'-b',address,'--interactive'],
                                 stdin=slave,stdout=slave,stderr=slave)
     except BaseException:
         os.close(master)
@@ -120,7 +121,8 @@ def start(address):
     subprocess.run(system+['link',os.path.join(root,UNIT)],check=True)
     subprocess.run(system+['daemon-reload'],check=True)
     subprocess.run(system+['stop',UNIT],check=True)
-    subprocess.run(['bluetoothctl','disconnect',address],capture_output=True,timeout=12)
+    from ble_picker import ctl
+    ctl('disconnect', address, seconds=12, optional=True)
     audio_settings.save('nanokey',address)
     subprocess.run(system+['start',UNIT],check=True)
     print('Bridge started. Waiting for the MIDI port...',flush=True)

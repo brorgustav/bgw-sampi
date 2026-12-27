@@ -51,24 +51,28 @@ def a2dp(props):
 
 
 def bluetooth_sources():
+    from bluetooth_adapter import routing_filter
+    matches = routing_filter()
     sources = {}
     for row in json.loads(pactl('-f', 'json', 'list', 'sources')):
         props = row.get('properties') or {}
         name = row.get('name', '')
         if (name.startswith(('bluez_source.', 'bluez_input.')) and not name.endswith('.monitor')
-                and (a2dp(props) or 'a2dp_source' in name or 'a2dp-source' in name)):
+                and (a2dp(props) or 'a2dp_source' in name or 'a2dp-source' in name) and matches(props, name)):
             sources[name] = props.get('object.serial', row.get('index'))
     return sources
 
 
-def applications(bluetooth_only=False):
+def applications(bluetooth_only=False, *, all_radios=False):
+    from bluetooth_adapter import routing_filter
+    matches = routing_filter() if bluetooth_only and not all_radios else None
     rows = json.loads(pactl('-f', 'json', 'list', 'sink-inputs'))
     results = []
     for row in rows:
         props = row.get('properties') or {}
         bt = a2dp(props) or (not props.get('api.bluez5.profile') and
                              str(props.get('node.name', '')).startswith(('bluez_input.', 'bluez_source.')))
-        if bluetooth_only and not bt:
+        if bluetooth_only and (not bt or (matches and not matches(props, props.get('node.name','')))):
             continue
         pid = str(props.get('application.process.id', ''))
         name = str(props.get('application.name') or props.get('application.process.binary')
@@ -157,7 +161,7 @@ class VirtualInput:
         # A legacy playback stream may migrate to HDMI when the null sink
         # disappears. Mute only phone streams currently on our sink.
         if self.legacy:
-            for app in applications(bluetooth_only=True):
+            for app in applications(bluetooth_only=True, all_radios=True):
                 if app.output == self.sink_id and not app.muted:
                     pactl('set-sink-input-mute', app.index, '1')
                     if app.serial:

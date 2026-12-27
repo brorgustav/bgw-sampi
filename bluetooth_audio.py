@@ -40,6 +40,11 @@ def policy():
 
 
 def query(*args):
+    if args[0] == 'bluetoothctl':
+        import bluetooth_adapter as bt
+        wanted = bt.selected()
+        if wanted:
+            return bt.command(wanted, *args[1:])
     result = subprocess.run(args, capture_output=True, text=True, errors='replace',
                             timeout=6, env=dict(os.environ, LC_ALL='C'))
     if result.returncode:
@@ -288,15 +293,22 @@ class PairSession(threading.Thread):
 
 def request_audio_profile(address):
     # A BLE connection can exist even when the Classic audio bond has failed.
-    result = subprocess.run(
-        ['bluetoothctl', '--timeout', '20', 'connect', address,
-         '0000110a-0000-1000-8000-00805f9b34fb'],
-        capture_output=True, text=True, timeout=25)
-    output = result.stdout + result.stderr
+    import bluetooth_adapter as bt
+    wanted = bt.selected()
+    args = ('--timeout', '20', 'connect', address, '0000110a-0000-1000-8000-00805f9b34fb')
+    if wanted:
+        try:
+            bt.command(wanted, *args, seconds=25)
+            return
+        except RuntimeError as exc:
+            output, failed = str(exc), True
+    else:
+        result = subprocess.run(['bluetoothctl', *args], capture_output=True, text=True, timeout=25)
+        output, failed = result.stdout + result.stderr, result.returncode
     if 'br-connection-key-missing' in output:
         raise RuntimeError('Audio pairing key missing. Forget the Pi on the phone or tablet, '
                            'forget this device in Bluetooth > Devices, then use Pair phone.')
-    if result.returncode or 'Failed to connect' in output:
+    if failed or 'Failed to connect' in output:
         raise RuntimeError(output.strip() or 'Audio connection failed.')
 
 
@@ -353,7 +365,8 @@ def main():
             return 0 if connect_audio(args.device) else 1
         if args.action == 'remove' and input(f'Forget {args.device}? Type yes to confirm ') != 'yes':
             return 1
-        subprocess.run(['bluetoothctl', args.action, args.device], check=True, timeout=30)
+        from ble_picker import ctl
+        ctl(args.action, args.device, seconds=30)
     return 0
 
 

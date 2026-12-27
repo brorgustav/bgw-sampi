@@ -49,8 +49,13 @@ def pair(win, address):
         print('Pairing', address, flush=True)
         print('Type the displayed passkey on the numpad and press its Enter key.')
         print('Check any confirmation prompt. Ctrl+C cancels.', flush=True)
-        subprocess.run(['bluetoothctl', '--agent', 'KeyboardDisplay', '--timeout',
-                        '60', 'pair', address], timeout=65)
+        import bluetooth_adapter as bt
+        wanted = bt.selected()
+        if wanted:
+            bt.command(wanted, 'pair', address, seconds=60)
+        else:
+            subprocess.run(['bluetoothctl', '--agent', 'KeyboardDisplay', '--timeout',
+                            '60', 'pair', address], timeout=65)
     finally:
         curses.reset_prog_mode()
         win.clear()

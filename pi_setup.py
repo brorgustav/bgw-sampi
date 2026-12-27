@@ -253,8 +253,10 @@ def packages(p):
             apt.append('pulseaudio-utils')
     if bluetooth_required(p) or p['drivers'] == 'all' or p['calculator']:
         apt.append('bluez')
+    # Also used by the live Bluetooth dashboard when no BLE role is installed.
+    apt.append('python3-dbus')
     if p['bluetooth'] in ('peripheral', 'all'):
-        apt += ['python3-dbus', 'python3-gi']
+        apt.append('python3-gi')
     if p['oled'] or p['pirate_audio']:
         apt += ['python3-pil', 'fonts-dejavu-core']
     if p['pirate_audio']:

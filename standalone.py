@@ -22,7 +22,7 @@ class Panel(lcd_menu.Menu):
         'Effects': lcd_menu.GROUPS['Effects'],
         'Audio': lcd_menu.GROUPS['Sound'],
         'MIDI': ('last_note', 'first_note', 'cc_mode'),
-        'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input'),
+        'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input', 'bt_live'),
         'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep'),
     }
     titles = dict(lcd_menu.LABELS, volume='Master volume', startup_checks='Startup checks',

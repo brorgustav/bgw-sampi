@@ -171,12 +171,12 @@ def bluetooth_info(path):
     if not calculator.bluetooth_id(path):
         return ''
     try:
-        result = subprocess.run(['bluetoothctl', 'info', path[3:]], capture_output=True,
-                                text=True, timeout=3)
-    except (OSError, subprocess.TimeoutExpired):
+        from ble_picker import ctl
+        result = ctl('info', path[3:], seconds=3)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
         return ''
     rows = []
-    for line in result.stdout.splitlines():
+    for line in result.splitlines():
         if 'Battery Percentage:' in line or 'RSSI:' in line:
             rows.append(line.strip())
     return '  '.join(rows)

@@ -911,7 +911,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                 rows.append(mark + (p['name'] or pad.path) + '  ' + pad.status)
                         for src, (stamp, label, event_text) in getattr(midi, 'activity', {}).copy().items():
                             rows.append(('* ' if now-stamp < .5 else '  ') + label + ' ' + event_text)
+                        from bluetooth_dashboard import dashboard
+                        rows.extend(dashboard.read(controls.bank))
                         controls.device_rows = rows
+                        controls.menu.device_row = min(controls.menu.device_row, 1 + len(rows))
                     display = win
                     if router and router.owner and controls.menu.open:
                         display = Window(win, router, active)

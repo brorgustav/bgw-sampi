@@ -149,12 +149,11 @@ class Inputs:
         while not self.stop.is_set():
             if 'BLE' not in self.ports:
                 try:
-                    info = subprocess.run(['bluetoothctl','info',self.address], text=True,
-                                          capture_output=True,timeout=5).stdout
+                    from ble_picker import ctl
+                    info = ctl('info', self.address, seconds=5)
                     if 'Connected: no' in info and not self.stop.is_set() and 'BLE' not in self.ports:
-                        subprocess.run(['bluetoothctl','--timeout','10','connect',self.address],
-                                       capture_output=True,timeout=12)
-                except (OSError, subprocess.TimeoutExpired):
+                        ctl('--timeout', '10', 'connect', self.address, seconds=12)
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     pass
             self.stop.wait(interval)
 
@@ -197,7 +196,8 @@ def main():
             from hardware import model, bluetooth_profile
             print(model(), bluetooth_profile(model()), flush=True)
             subprocess.run(['bluetoothctl','list'], check=True)
-            subprocess.run(['bluetoothctl','show'], check=True)
+            from ble_picker import ctl
+            print(ctl('show'))
             subprocess.run(['aconnect','-i'], check=True)
         elif args.action == 'scan':
             import ble_picker

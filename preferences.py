@@ -89,6 +89,7 @@ SECTIONS = {
         'usb_filter': Field('USB name filter', ''),
         'ble': Field('BLE name filter', ''),
         'bluetooth_enabled': Field('Enable Bluetooth', True),
+        'bluetooth_adapter': Field('Bluetooth adapter', ''),
         'auto_controllers': Field('Reconnect trusted controllers', True),
         'reconnect': Field('BLE reconnect address', ''),
     },
@@ -295,6 +296,8 @@ def validate(values):
         raise ValueError('Choose an exact MIDI name')
     if values['route'] == 'ble' and not values['ble']:
         raise ValueError('Enter the BLE name filter')
+    if values['bluetooth_adapter'] and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', values['bluetooth_adapter']):
+        raise ValueError('Choose an adapter or Auto')
     if values['reconnect']:
         if not values['ble'] or values['route'] == 'off':
             raise ValueError('Enable MIDI and enter a BLE name for reconnect')

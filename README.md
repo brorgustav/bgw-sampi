@@ -379,6 +379,25 @@ In **Clock and banks**, both features start off.
   next bank in the background. Finish recording and save first. A failed
   load or a new edit keeps the current bank. Switching stops existing voices.
 
+### Bluetooth adapters and connections
+
+Open **Bluetooth → Live connections** in the settings or on the standalone
+screen. The same list appears under **Tab → Connections → Controllers**.
+Each radio shows its power, connected devices (+), offline pairings (−),
+MIDI, keyboard or audio role, battery when reported, and the active sampler
+audio route. Data refreshes every three seconds while visible. On older
+installations, rerun setup to add the system Python D-Bus bindings.
+
+**Bluetooth → Adapter** defaults to Auto. To use one particular radio, choose
+its address, save and restart Sampi. The [BlueZ adapter](https://manpages.debian.org/trixie/bluez/org.bluez.Adapter.5.en.html)
+and [device](https://manpages.debian.org/trixie/bluez/org.bluez.Device.5.en.html)
+properties identify the radio even after USB devices change order. The
+selection applies to discovery, pairing, saved connections, BLE advertising,
+the nanoKEY bridge and automatic A2DP capture. If the radio is missing, plug
+it in or choose Auto. Sampi leaves ambiguous audio sources alone. Already
+connected system MIDI and keyboard inputs still follow their input filters.
+The master power switch continues to control all Bluetooth radios.
+
 ### Bluetooth power
 
 Open **sampi-config → Bluetooth → Bluetooth power → Enable Bluetooth**.

@@ -142,7 +142,7 @@ class Menu:
             rows = ['MIDI  ' + str(midi or 'Off'), controls.pad_status or 'Terminal keyboard']
             rows.extend(getattr(controls, 'device_rows', []))
             self.back.draw(win, 'Sampi / Controllers', rows, min(self.device_row, len(rows)-1),
-                   'Use sampi-config to add devices and change mappings.', footer='Esc back  Up/Down scroll')
+                   '+ connected   - paired offline   Manage in sampi-config > Bluetooth.', footer='Esc back  Up/Down scroll')
             return
         if self.group is None:
             rows = [name + ' >' for name in ROOT]

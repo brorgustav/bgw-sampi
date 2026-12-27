@@ -79,9 +79,11 @@ def advertise(receive):
     import dbus
     from gi.repository import GLib
     from bluezero import adapter, peripheral
-    local = next(iter(adapter.Adapter.available()), None)
+    import bluetooth_adapter
+    wanted = bluetooth_adapter.selected()
+    local = next((r for r in adapter.Adapter.available() if not wanted or r.address.upper() == wanted), None)
     if local is None:
-        raise SystemExit('No Bluetooth adapter')
+        raise SystemExit('No Bluetooth adapter ' + wanted)
     server = peripheral.Peripheral(local.address, local_name='Sampi')
     server.add_service(1, MIDI_UUID, True)
     server.add_characteristic(1, 1, CHAR_UUID, [], False,

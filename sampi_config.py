@@ -83,6 +83,7 @@ HINTS = {
     'usb_filter': 'USB mode only. Blank includes all USB keyboards.',
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
     'auto_controllers': 'Retry paired, trusted MIDI devices and named numpads every 45 seconds. Explicit routes take priority.',
+    'bluetooth_adapter': 'Auto uses the system default. Pick a radio by address to use it for pairing and reconnects.',
     'bluetooth_enabled': 'Off blocks all Bluetooth radios on this Pi, including keyboards. USB and Wi-Fi stay on.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
@@ -317,6 +318,9 @@ def choose(win, title, labels, index=0, message=''):
 
 
 def device_names(key):
+    if key == 'bluetooth_adapter':
+        import bluetooth_adapter as bt
+        return list(bt.adapters(bt.inventory()))
     if key == 'keypad_device':
         return calculator.devices()
     if key == 'clock_output':
@@ -556,11 +560,13 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 new = min(high, max(low, old + (1 if code == curses.KEY_RIGHT else -1)))
             elif code not in ENTER:
                 continue
-            elif key in ('input', 'output', 'port', 'keypad_device', 'clock_output'):
+            elif key in ('input', 'output', 'port', 'keypad_device', 'clock_output', 'bluetooth_adapter'):
                 options = [''] + list(dict.fromkeys(device_names(key)))
                 labels = list(map(display, options))
                 if key == 'clock_output':
                     labels[0] = 'Off'
+                if key == 'bluetooth_adapter':
+                    labels[0] = 'Auto'
                 if key == 'keypad_device':
                     labels = ['Terminal keyboard'] + [Path(path).name for path in options[1:]]
                 selected = choose(win, field.title, labels,
@@ -587,15 +593,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
 
 
 def pick_paired_device(win):
-    result = subprocess.run(['bluetoothctl', 'devices', 'Paired'], capture_output=True,
-                            text=True, timeout=8, check=True)
-    devices = []
-    for line in result.stdout.splitlines():
-        parts = line.split(maxsplit=2)
-        if len(parts) >= 2 and parts[0] == 'Device':
-            address = parts[1]
-            name = parts[2] if len(parts) == 3 else 'Unnamed device'
-            devices.append((address, f'{name} ({address})'))
+    import bluetooth_audio
+    devices = [(a, f'{name} ({a})') for a, name in bluetooth_audio.paired_devices().items()]
     if not devices:
         choose(win, 'Bluetooth', ['No paired devices'])
         return None
@@ -1098,6 +1097,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 profile = {k:values[k] for k in prefs.FIELDS}
                 message = setup_ui.profiles(win, profile, choose)
                 values.update(profile)
+            elif action == 'Live connections':
+                from bluetooth_dashboard import show
+                show(win, getattr(runtime, 'bank', None))
             elif action == 'Audio diagnostics':
                 if runtime:
                     choose(win, 'Performance > Audio diagnostics', runtime.glitches.lines())

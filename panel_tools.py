@@ -18,7 +18,7 @@ from sequencer import Hit
 from ui_errors import ERRORS, explain
 
 TOOLS = {'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
-         'steps': 'Edit steps', 'devices': 'Devices', 'style': 'Pad appearance'}
+         'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'style': 'Pad appearance'}
 
 
 def bank_preview(path, rate):
@@ -132,6 +132,12 @@ class Tools:
     def rows(self):
         b,i = self.b,self.slot
         k = self.kind
+        if k == 'bt_live':
+            import textwrap
+            from bluetooth_dashboard import dashboard
+            rows = [part for row in dashboard.read(b) for part in textwrap.wrap(row, 16)]
+            self.index = min(self.index, len(rows))
+            return 'Bluetooth', rows
         if k == 'devices':
             return 'Paired devices', [f'{addr[-5:]} {name}' for addr,name in self.devices.items()] or ['No paired devices']
         if k == 'device':
@@ -278,7 +284,9 @@ class Tools:
             if k=='result' and key in 'XY':
                 self.index = (j+(1 if key=='Y' else -1))%len(self.screen()[1])
             return '' if key=='A' or (k=='result' and key=='B' and j==len(self.screen()[1])-1) else None
-        if k not in ('style','devices','device') and b.project != self.project:
+        if k == 'bt_live' and key == 'B':
+            return ''
+        if k not in ('style','devices','device','bt_live') and b.project != self.project:
             return 'Bank changed'
         if self.field is not None:
             if key in 'AB':

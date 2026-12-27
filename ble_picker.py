@@ -23,6 +23,15 @@ def quiet_output(text):
 
 
 def ctl(*args, seconds=6, optional=False):
+    import bluetooth_adapter as bt
+    wanted = bt.selected()
+    if wanted:
+        try:
+            return bt.command(wanted, *args, seconds=seconds)
+        except RuntimeError as exc:
+            if optional:
+                return str(exc)
+            raise
     result = subprocess.run(['bluetoothctl', *args], stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, errors='replace',
                             env=dict(os.environ, LC_ALL='C'), timeout=seconds)
