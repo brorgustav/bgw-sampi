@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from threading import Thread
 
 import audio_settings
 
@@ -19,7 +20,7 @@ def mixer(card, *args):
     return result.stdout
 
 
-def resolve(name, override=''):
+def inspect_mixer(name, override=''):
     if name == 'sampihdmi':
         card = 'vc4hdmi'
     else:
@@ -35,8 +36,50 @@ def resolve(name, override=''):
         if control in available:
             state = mixer(card, 'sget', control)
             if re.search(r'Capabilities:.*\bpvolume\b', state):
-                return card, control
+                return card, control, state
     raise ValueError('No playback volume control found. Use Sampi master volume.')
+
+
+def resolve(name, override=''):
+    return inspect_mixer(name, override)[:2]
+
+
+def playback_status(name, override=''):
+    """Only read the chosen hardware output. Never change its mixer."""
+    try:
+        card, control, state = inspect_mixer(name, override)
+        channels = []
+        for line in state.splitlines():
+            match = re.search(r'Playback\s+-?\d+\s+\[(\d+)%\]', line)
+            if match:
+                channels.append(match[1] + '%' + (' muted' if '[off]' in line else ''))
+        return f'{card} {control} ' + (' / '.join(channels) or 'level unavailable')
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return 'unavailable · ' + ' '.join(str(error).split())[:100]
+
+
+class MixerProbe:
+    """One bounded, read-only lookup at a time, requested by the diagnostics UI."""
+    def __init__(self, override=''):
+        self.override = override
+        self.result = self.worker = None
+        self.refresh = 0
+
+    def _read(self, name):
+        self.result = name, playback_status(name, self.override)
+
+    def line(self, name, now):
+        if not name or name == 'off':
+            return 'Hardware mixer unavailable'
+        if name != 'sampihdmi' and 'hw:' not in name:
+            return 'Hardware mixer unavailable for this output'
+        result = self.result
+        same = result and result[0] == name
+        if (not same or now >= self.refresh) and (not self.worker or not self.worker.is_alive()):
+            self.refresh = now + 5
+            self.worker = Thread(target=self._read, args=(name,), daemon=True, name='Sampi mixer status')
+            self.worker.start()
+        return 'Hardware mixer ' + (result[1] if same else 'checking…')
 
 
 def remember(card, control):

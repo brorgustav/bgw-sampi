@@ -591,6 +591,7 @@ def main(boot_marker=None, startup_ui=None):
             resolve=resolvers.get('output'),
             channels=args.out_channels, callback=render, **options)
         import hardware_volume
+        glitches.mixer = hardware_volume.MixerProbe(args.alsa_settings.get('alsa_mixer', '').strip())
         if output is not None:
             hardware_volume.start(stack, sd, output, args.alsa_settings)
         mic = virtual = None

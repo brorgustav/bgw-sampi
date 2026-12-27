@@ -120,6 +120,7 @@ class WarningMonitor:
         self.streams = [None, None]
         self.reconnecting = ''
         self.names = ['off', 'off']
+        self.mixer = None
         self.calibration = self.last_report = ''
         self.reset()
 
@@ -132,6 +133,8 @@ class WarningMonitor:
         self.expected_frames = self.trace_frames = 0
         self.queue_base = queue_totals(getattr(self, 'bank', None))
         self.timeline = deque(maxlen=32)
+        self.incident_window = ()
+        self.capture_until = None
         self.dropouts = deque(maxlen=32)
         self.recovery = deque(maxlen=32)
         self.refresh = 0
@@ -177,6 +180,9 @@ class WarningMonitor:
                      bank.last_source, bank.pads[slot].pitch, bank.out_peak,
                      getattr(getattr(bank, 'output_gain', None), 'level', 100),
                      queue_totals(bank))
+        # Keep recording a little after the latest event. Freeze just one
+        # window when the burst ends, regardless of the number of flags.
+        self.capture_until = when + 1.
         self.dropouts.append((when-self.start, direction, *context,
                               stats.durations[-1] if stats.durations else 0, reason,
                               gap, stats.last_cpu, stats.last_period, extra))
@@ -188,8 +194,14 @@ class WarningMonitor:
         self.trace_frames += frames
         if self.trace_frames >= self.rate // 10:
             self.trace_frames = 0
-            self.timeline.append((time.monotonic()-self.start, bank.rendered_pads,
-                                  bank.grid_rests, bank.trigger_count, peak, bank.clock, bank.cycle))
+            now = time.monotonic()
+            self.timeline.append((now-self.start, bank.rendered_pads, bank.grid_rests,
+                                  bank.trigger_count, peak, bank.clock, bank.cycle))
+            until = self.capture_until
+            if until is not None and now >= until:
+                self.incident_window = tuple(self.timeline)
+                if self.capture_until == until:
+                    self.capture_until = None
         if peak or not bank.active_voices:
             self.zero_frames = 0
             return
@@ -213,8 +225,13 @@ class WarningMonitor:
             if mask:
                 result.append(f'{label} | pads {pad_numbers(mask)}')
         if self.expected_frames:
-            result.append(f'Intentional silence {self.expected_frames/self.rate:.2f}s (grid or mute)')
+            result.append(f'Intentional silence {self.expected_frames/self.rate:.2f}s (grid, mute or zero level)')
+        result.append('Out  ' + self.names[1])
         result.append(f'Output buffer peak {bank.out_peak} | master {gain}%')
+        if self.reconnecting:
+            result.append('Reconnecting ' + self.reconnecting)
+        if self.mixer and self.streams[1] is not None:
+            result.append(self.mixer.line(self.names[1], now))
         if not gain:
             result.append('Master muted')
         elif bank.out_peak:
@@ -274,6 +291,13 @@ class WarningMonitor:
             summary.append('Mix or monitor gaps')
         if self.silent_runs:
             summary.append('Unexpected silence')
+        router = getattr(bank, 'inputs', None)
+        if router and (router.error or bank.input_offline):
+            summary.append('Input offline')
+        elif router and router.stale:
+            summary.append('Waiting for virtual PCM')
+        if self.reconnecting:
+            summary.append('Reconnecting ' + self.reconnecting)
         lines = [
             ' | '.join(summary) if summary else 'Audio: no reported gaps',
             f'{self.rate} Hz | {self.block} frames ({1000*self.block/self.rate:.2f} ms) | {now-self.start:.1f}s elapsed',
@@ -290,23 +314,26 @@ class WarningMonitor:
             else:
                 lines.append(f'{label:<10} {stat.total:8} {stat.recent(now):6}   '
                              f'{self.loads[i]:5.0%} / {self.peaks[i]:4.0%}    {stream.latency*1000:6.1f} ms')
+        counts = [x+y for x, y in zip(a.counts, b.counts)]
+        lines.extend([f'Input overflow {counts[0]}  |  underflow {counts[1]}',
+                      f'Output underflow {counts[2]}  |  overflow {counts[3]}'])
+        if bank is not None:
+            lines.extend(self.diagnostics(bank, now))
+        else:
+            lines.append('Out  ' + self.names[1])
         lines.extend([
             f'Unexplained zero output for 1s: {self.silent_runs}',
             f'Worst callback ms  In {a.longest*1000:.3f}  Out {b.longest*1000:.3f}',
             f'Over budget In {a.over_budget}/{a.callbacks}  Out {b.over_budget}/{b.callbacks}',
             f'Recovered/lost In {self.restored[0]}/{self.losses[0]}  Out {self.restored[1]}/{self.losses[1]}',
         ])
-        counts = [x+y for x, y in zip(a.counts, b.counts)]
         lines.extend([
-            f'Input overflow {counts[0]}  |  underflow {counts[1]}',
-            f'Output underflow {counts[2]}  |  overflow {counts[3]}',
             f'Other {a.unknown+b.unknown}  |  Priming (info) {a.priming+b.priming}',
-            'In   ' + self.names[0], 'Out  ' + self.names[1],
+            'In   ' + self.names[0],
         ])
         lines.extend([b.timing_line('Out'), a.timing_line('In'),
                       f'Callback errors In {a.exceptions} {a.last_error} Out {b.exceptions} {b.last_error}'])
         if bank is not None:
-            lines.extend(self.diagnostics(bank, now))
             total, rejected = bank.trigger_count, bank.rejected
             lines.extend([
                 f'Direct pad events {total} | rejected {rejected} | active voices {bank.active_voices}',
@@ -371,9 +398,12 @@ class WarningMonitor:
                              f'| zero level {pad_numbers(zero)} | phase {clock % (cycle or 1)}/{cycle}')
                 lines.append(f'  Last trigger {source} | selected pitch {pitch:+} st | peak {peak} | master {gain}% '
                              f'| session dropped/zero-filled frames Mix {queues[0]}/{queues[1]} Monitor {queues[2]}/{queues[3]}')
-        if self.timeline:
-            lines.append('Recent output snapshots (seconds since reset)')
-            for stamp, active, rests, hits, peak, clock, cycle in tuple(self.timeline):
+        recent = tuple(self.timeline)
+        for label, window in (('Incident', self.incident_window), ('Recent', recent)):
+            if not window or (label == 'Incident' and window == recent):
+                continue
+            lines.append(label + ' output snapshots (seconds since reset)')
+            for stamp, active, rests, hits, peak, clock, cycle in window:
                 lines.append(f'{stamp:.3f}s pads {pad_numbers(active)} | grid {pad_numbers(rests)} '
                              f'| triggers {hits} | peak {peak} | phase {clock % (cycle or 1)}/{cycle}')
         if self.recovery:

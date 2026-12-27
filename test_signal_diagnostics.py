@@ -107,6 +107,69 @@ class Signals(unittest.TestCase):
             self.assertEqual(b.lengths[0], 1200)
             self.assertIsNotNone(b.interrupted)
 
+    def test_mixer_checks_channels_without_writing(self):
+        import hardware_volume
+        controls = "Simple mixer control 'Speaker',0"
+        state = ("Capabilities: pvolume pswitch\n"
+                 "Front Left: Playback 5 [50%] [-5.0dB] [off]\n"
+                 "Front Right: Playback 7 [70%] [-3.0dB] [on]\n"
+                 "Mono: Capture 3 [30%] [off]\n")
+        with patch('hardware_volume.mixer', side_effect=[controls, state]) as read:
+            self.assertEqual(hardware_volume.playback_status('USB DAC (hw:Sound,0)'),
+                             'Sound Speaker 50% muted / 70%')
+        self.assertEqual([x.args for x in read.call_args_list],
+                         [('Sound', 'scontrols'), ('Sound', 'sget', 'Speaker')])
+        with patch('hardware_volume.mixer', side_effect=OSError('card gone')):
+            self.assertIn('card gone', hardware_volume.playback_status('sampihdmi'))
+
+    def test_mixer_is_lazy_nonblocking_and_tracks_output_changes(self):
+        from hardware_volume import MixerProbe
+        from threading import Event
+        started, release = Event(), Event()
+        def blocked(name, override):
+            started.set()
+            release.wait(3)
+            return name + ' ' + override + ' 70%'
+        m = self.m
+        m.mixer = probe = MixerProbe('Speaker')
+        m.streams[1] = SimpleNamespace(cpu_load=0, latency=.005)
+        m.names[1] = 'hw:First,0'
+        with patch('hardware_volume.playback_status', side_effect=blocked) as read:
+            m.record(1, SimpleNamespace(output_underflow=True))
+            self.advance(1)
+            read.assert_not_called()
+            try:
+                self.assertIn('Hardware mixer checking', ' '.join(m.lines(1.0)))
+                self.assertTrue(started.wait(1))
+                self.assertIn('Hardware mixer checking', ' '.join(m.lines(2.0)))
+                read.assert_called_once()
+            finally:
+                release.set()
+                probe.worker.join(1)
+            self.assertIn('First,0 Speaker 70%', ' '.join(m.lines(2.5)))
+            read.assert_called_once()
+            m.names[1] = 'hw:Second,0'
+            self.assertNotIn('First,0', ' '.join(m.lines(3.0)))
+            probe.worker.join(1)
+            self.assertIn('Second,0 Speaker 70%', ' '.join(m.lines(3.1)))
+            self.assertEqual(read.call_count, 2)
+
+    def test_recent_incident_history_survives_late_export(self):
+        monitor = self.m
+        t = monitor.start
+        with patch('warning_monitor.time.monotonic', side_effect=[t+i/10 for i in range(90)]):
+            for i in range(20):
+                monitor.observe_output(100, i)
+            monitor.incident(1, 'stream lost', t+2)
+            for i in range(20,90):
+                monitor.observe_output(100, i)
+        self.assertIn(18, [row[4] for row in monitor.incident_window])
+        self.assertIn(26, [row[4] for row in monitor.incident_window])
+        self.assertNotIn(18, [row[4] for row in monitor.timeline])
+        self.assertIn('Incident output snapshots', ' '.join(monitor.report()))
+        monitor.reset()
+        self.assertFalse(monitor.incident_window)
+
     def test_context_persists_when_playback_changes(self):
         m, b = self.m, self.b
         b.trigger(0, key=('controller', 1))
