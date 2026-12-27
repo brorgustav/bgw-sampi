@@ -21,6 +21,28 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Pirate Audio display timing
+
+- The ST7789 driver used to send 29 full-duplex chunks per 240×240 frame
+  from the sampler process. On a Pi Zero 2 W the original display call
+  coincided with gaps up to 52 ms in a 1 ms timer. A bulk write improved
+  that probe but did not eliminate misses during concurrent loop rendering.
+- Only a configured Pirate LCD starts `display_worker.pirate_screen`.
+  A spawned process owns the LCD, Pillow and SPI. The existing display
+  thread sends a screen snapshot and waits for one acknowledgement. Never
+  send audio, the bank or a controller to the worker. Keep the pad layout
+  comparable by value for the grid cache. EOF releases the display.
+- `graphic_display._show_pirate` uses the pinned ST7789 driver's window and
+  D/C pin with spidev bulk writes. Other driver interfaces use display().
+  Check all four rotations against the original RGB565 bytes after upgrades.
+- The physical LCD ran with two synthetic pitched loops and 48 kHz stereo
+  I/O buffers in memory. At 512 and 1024 frames the worker missed 0/366 and
+  0/183 output deadlines in a short redraw test. Four simultaneous loops
+  at 512 still had outliers with the display disabled. These measurements
+  do not test a USB audio stream or establish an upper bound on latency.
+- `test_display_worker.py` spawns an isolated fake display. Other tests cover
+  exact pixels, the write path, fallback, live themes and startup failures.
+
 ## Local controller discovery
 
 - `controller_discovery.start_pads` starts `local_hid.Discovery`. Its

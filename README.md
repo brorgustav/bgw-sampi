@@ -2773,6 +2773,11 @@ Sampi overlay line from `/boot/firmware/config.txt` and reboot.
 4. Run `sampi` or `sampi --headless`. To bypass both displays for one session,
    use `sampi --no-pirate-audio --no-oled`.
 
+Sampi draws the Pirate Audio screen in a separate process so a pad redraw
+can run while the audio engine is playing. This starts automatically with
+the screen. No new packages, audio buffer changes or SPI changes are needed.
+If the display fails, Sampi reports the error and keeps audio running.
+
 ### Standalone screens and Pirate Audio buttons
 
 Enable your display in **sampi-config → Hardware → LCD display** and run

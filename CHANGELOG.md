@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Pirate Audio draws its LCD in a separate process and sends frames in bulk.
+  This reduces audio interruptions during pad and menu changes on the Pi Zero 2 W.
+
 - Back keeps adjusted values in Settings. Back at the restart prompt keeps
   playing. A separate volume adjustment no longer blocks saves or restarts,
   and an edit to the same setting elsewhere is protected.

@@ -571,12 +571,16 @@ def main(boot_marker=None, startup_ui=None):
             hat_poll = startup.attempt('Pirate buttons', start_buttons)
 
         mirrors = []
-        for enabled, label, colour in ((args.pirate_audio, 'Pirate LCD', True), (args.oled, 'OLED', False)):
-            if enabled:
-                show = startup.attempt(label, lambda: stack.enter_context(graphic_display.outputs(
-                    colour, not colour, args.oled_address, panel.options)))
-                if show:
-                    mirrors.append(show)
+        if args.pirate_audio:
+            from display_worker import pirate_screen
+            show = startup.attempt('Pirate LCD', lambda: stack.enter_context(pirate_screen(panel.options)))
+            if show:
+                mirrors.append(show)
+        if args.oled:
+            show = startup.attempt('OLED', lambda: stack.enter_context(graphic_display.outputs(
+                False, True, args.oled_address, panel.options)))
+            if show:
+                mirrors.append(show)
 
         def mirror(*params, **kwargs):
             for show in tuple(mirrors):

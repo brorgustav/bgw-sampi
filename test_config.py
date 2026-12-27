@@ -270,6 +270,21 @@ class Config(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.save(gpio='12,17')
 
+    def test_pirate_display_worker_is_optional_and_failure_keeps_audio_running(self):
+        self.save(pirate_audio=True, pirate_buttons='off')
+        with patch('hardware.LCD') as lcd, patch('display_worker.pirate_screen') as screen:
+            self.launch('--no-midi')
+            screen.assert_called_once()
+            screen.return_value.__enter__.return_value.assert_called_once()
+            screen.return_value.__exit__.assert_called_once()
+            lcd.assert_called_once()
+            screen.reset_mock()
+            self.launch('--no-midi', '--no-pirate-audio')
+            screen.assert_not_called()
+            screen.side_effect = RuntimeError('LCD unavailable')
+            bank = self.launch('--no-midi')[0]
+            self.assertIn('Pirate LCD',bank.hardware_status.faults)
+
     def test_saved_lcd_and_override(self):
         self.save(lcd=True)
         with patch('hardware.LCD') as lcd:

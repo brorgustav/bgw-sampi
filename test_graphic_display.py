@@ -4,6 +4,40 @@ import graphic_display as graphics
 
 
 class Screens(unittest.TestCase):
+    def test_rgb565_matches_driver_order_for_every_rotation(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest('Optional Pillow unavailable')
+        import numpy as np
+        src = np.random.default_rng(42).integers(0, 256, (240,240,3), dtype=np.uint8)
+        src[0,:4] = [[255,0,0],[0,255,0],[0,0,255],[255,255,255]]
+        image = Image.fromarray(src)
+        for rotation in (0,90,180,270):
+            with self.subTest(rotation=rotation):
+                r,g,b = np.rot90(src,rotation//90).astype(np.uint16).transpose(2,0,1)
+                expected = ((r>>3)<<11) | ((g>>2)<<5) | (b>>3)
+                actual = graphics._rgb565(image,rotation)
+                self.assertEqual(len(actual), 240*240*2)
+                self.assertEqual(actual, expected.astype('>u2').tobytes())
+
+    def test_bulk_write_uses_one_transfer_and_propagates_io_errors(self):
+        from unittest.mock import call
+        lcd = MagicMock(_rotation=270, _dc=9)
+        with patch.object(graphics, '_rgb565', return_value=b'frame') as pack:
+            image = object()
+            graphics._show_pirate(lcd, image)
+            pack.assert_called_once_with(image,270)
+            self.assertEqual(lcd.mock_calls,[call.set_window(),call.set_pin(9,True),
+                                             call._spi.writebytes2(b'frame')])
+            lcd._spi.writebytes2.side_effect = OSError('SPI detached')
+            with self.assertRaisesRegex(OSError,'SPI detached'):
+                graphics._show_pirate(lcd, image)
+            lcd.display.assert_not_called()
+            lcd._spi.writebytes2 = None
+            graphics._show_pirate(lcd, image)
+            lcd.display.assert_called_once_with(image)
+
     def test_both_and_cleanup(self):
         spi, serial, oled = MagicMock(), MagicMock(), MagicMock()
         with patch.dict('sys.modules', {'st7789': spi, 'luma.core.interface.serial': serial,

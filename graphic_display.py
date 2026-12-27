@@ -124,6 +124,37 @@ def frame(lines, colour, view=None, theme='Mint'):
     return image
 
 
+def _rgb565(picture, rotation):
+    """Match the ST7789 window order, with two big-endian bytes per pixel."""
+    import numpy as np
+    # Rotate before packing so the channel operations use contiguous buffers.
+    if rotation:
+        picture = picture.rotate(rotation, expand=True)
+    red, green, blue = (np.frombuffer(ch.tobytes(), np.uint8) for ch in picture.split())
+    pixels = np.empty((len(red), 2), np.uint8)
+    pixels[:, 0] = (red & 0xf8) | (green >> 5)
+    pixels[:, 1] = ((green & 0x1c) << 3) | (blue >> 3)
+    return pixels.tobytes()
+
+
+def _show_pirate(lcd, picture):
+    """Avoid holding up the Python audio callbacks during a full SPI frame."""
+    # The installer pins st7789 1.0.1. Its display() repeatedly switches D/C
+    # and does a full-duplex xfer for every 4 KiB of a write-only image.
+    # spidev.writebytes2 accepts a buffer, chunks it in C and releases the GIL.
+    write = getattr(getattr(lcd, '_spi', None), 'writebytes2', None)
+    pin = getattr(lcd, '_dc', None)
+    rotation = getattr(lcd, '_rotation', None)
+    if (not callable(write) or pin is None or rotation not in (0, 90, 180, 270)
+            or not callable(getattr(lcd, 'set_pin', None))
+            or not callable(getattr(lcd, 'set_window', None))):
+        return lcd.display(picture)
+    data = _rgb565(picture, rotation)
+    lcd.set_window()
+    lcd.set_pin(pin, True)
+    write(data)
+
+
 @contextmanager
 def outputs(pirate, oled, address, options=None):
     options = {} if options is None else options
@@ -180,7 +211,10 @@ def outputs(pirate, oled, address, options=None):
                     next_frame[colour] = now+1/(fps if colour else options.get('oled_fps',5))
                 else:
                     picture = frame(lines,colour,view,theme)
-                device.display(picture)
+                if colour:
+                    _show_pirate(device, picture)
+                else:
+                    device.display(picture)
                 previous[colour] = state
         show(('Display ready', 'SAMPI'))
         yield show

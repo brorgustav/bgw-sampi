@@ -1,4 +1,5 @@
 """Pad identity stays fixed. Screen coordinates begin at the top left."""
+from dataclasses import dataclass
 
 
 def cell(slot):
@@ -19,11 +20,16 @@ def pixels(slot):
     return first, first+1, first+8, first+9
 
 
+@dataclass(frozen=True)
 class Layout:
-    def __init__(self, cols, rows, origin="Bottom left"):
-        self.origin = origin
-        self.cols, self.rows = cols, rows
-        self.size = cols * rows
+    # Screen snapshots must still compare equal after a process boundary.
+    cols: int
+    rows: int
+    origin: str = "Bottom left"
+
+    @property
+    def size(self):
+        return self.cols * self.rows
 
     def slots(self, slot):
         start = slot // self.size * self.size
