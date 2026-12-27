@@ -17,21 +17,10 @@ AUDIO = ('audio','input','output','auto_rate','rate','block','in_channels','out_
 LAST = 'tested-audio.json'
 
 
-def formats(sd, mic, speaker, rate):
-    def channels(direction, device, candidates, hz):
-        test = getattr(sd, 'check_'+direction+'_settings')
-        for n in candidates:
-            try:
-                test(device=device, channels=n, dtype='int16', samplerate=hz)
-                return n
-            except (ValueError, sd.PortAudioError):
-                continue
-    for hz in dict.fromkeys((rate, 48000, 44100, 32000)):
-        ins = channels('input', mic, (1,2), hz)
-        outs = channels('output', speaker, (2,1), hz)
-        if ins and outs:
-            return dict(rate=hz, in_channels=ins, out_channels=outs)
-    raise ValueError('No shared 16-bit format. Try another device or system audio.')
+def formats(sd, mic, speaker, rate, *, auto_rate=False, in_channels=0, out_channels=0):
+    devices = {'output': (speaker, out_channels), 'input': (mic, in_channels)}
+    return audio_settings.choose_format(sd, devices, rate, auto_rate=auto_rate,
+                                        allow_alternatives=True)
 
 
 def device(win, choose, devices, direction, current):
@@ -126,7 +115,9 @@ def probe(win, values, choose, sd, *, remember=True):
     if speaker is None:
         return ''
     speaker = audio_settings.output_device(sd, speaker)
-    fmt = formats(sd, mic, speaker, 48000 if values['auto_rate'] else values['rate'])
+    fmt = formats(sd, mic, speaker, values['rate'], auto_rate=values['auto_rate'],
+                  in_channels=values['in_channels'],
+                  out_channels=2 if values['audio'] == 'pirate-dac' else values['out_channels'])
     if not values['auto_rate'] and fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
             ['Keep existing rate and cancel', f"Use {fmt['rate']} Hz"],
             message='Banks will convert in memory when opened.') != 1:
@@ -134,7 +125,8 @@ def probe(win, values, choose, sd, *, remember=True):
     block = 512 if 'Zero' in hardware.model() else 256
     if not test_streams(win, sd, mic, speaker, fmt, block):
         return 'Cancelled. Settings unchanged.'
-    candidate = dict(values, **fmt, input=devices[mic]['name'], output=devices[speaker]['name'],
+    # Store channel preferences, not this device's temporary negotiation result.
+    candidate = dict(values, rate=fmt['rate'], input=devices[mic]['name'], output=devices[speaker]['name'],
                      block=block, performance='custom', virtual_input=False, mixed_input=False, bluetooth_audio=False, play_only=False)
     preferences.validate(candidate)
     if remember:

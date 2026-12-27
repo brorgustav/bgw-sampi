@@ -33,6 +33,15 @@ class Editor(unittest.TestCase):
         self.s = self.p.tool
         self.assertIsInstance(self.s, Settings)
 
+    def test_channel_choices_save_auto_and_fixed_independently(self):
+        self.open('Audio', 'Output', 'Output channels')
+        self.assertEqual(list(self.p.detail[1]), ['Auto', 'Stereo', 'Mono', 'Back'])
+        self.open('Mono')
+        self.assertEqual(preferences.load()['out_channels'], 1)
+        self.assertEqual(preferences.load()['in_channels'], 0)
+        self.open('Output channels', 'Auto')
+        self.assertEqual(preferences.load()['out_channels'], 0)
+
     def send(self,*keys):
         for key in keys:
             self.p.navigate(key)

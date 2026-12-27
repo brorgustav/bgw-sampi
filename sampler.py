@@ -95,8 +95,7 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--virtual-input', action=argparse.BooleanOptionalAction,
                         help='record the Sampi-Input PipeWire/PulseAudio app output instead of the mic')
     parser.add_argument('--output', type=device)
-    parser.add_argument('--rate', type=lambda v: 'auto' if v.lower() == 'auto' else int(v),
-                        help='auto or a fixed sample rate in Hz')
+    audio_settings.add_format_arguments(parser)
     import audio_settings as settings
     import hardware
     import midi_settings
@@ -132,8 +131,6 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--chromatic', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--reconnect', help='Bluetooth address to reconnect with --ble')
     parser.add_argument('--seconds', type=int, default=None)
-    parser.add_argument('--in-channels', type=int, choices=[1, 2], default=None)
-    parser.add_argument('--out-channels', type=int, choices=[1, 2], default=None)
     parser.add_argument('--joystick', action=argparse.BooleanOptionalAction, help='CrowPi2 joystick navigation')
     parser.add_argument('--button-matrix', action=argparse.BooleanOptionalAction, help='CrowPi2 4x4 sample pads')
     parser.add_argument('--gpio', type=int, nargs=2, metavar=('REC', 'PLAY'))
@@ -313,10 +310,14 @@ def main(boot_marker=None, startup_ui=None):
                 raise FileNotFoundError('No default ' + side)
             return index
         for side in ('input', 'output'):
-            if getattr(args, side) is None and not (side == 'input' and args.virtual_input):
+            if side == 'input' and args.virtual_input and not args.mixed_input:
+                continue
+            if getattr(args, side) is None:
                 resolvers[side] = lambda side=side: resolve(side)
     if 'input' not in resolvers and not args.demo and not args.play_only and not args.virtual_input:
         args.input = hardware.select(sd,'input',args.input,profile)
+    # Keep Auto in both settings editors. Only streams and DSP use resolved counts.
+    channel_modes = dict(in_channels=args.in_channels, out_channels=args.out_channels)
     speaker = None
     using_speaker = profile == 'pirate-dac' and args.output is None
     if using_speaker:
@@ -326,13 +327,20 @@ def main(boot_marker=None, startup_ui=None):
             parser.error('Pirate DAC reserves GPIO 18-21 and 25.')
     if 'output' not in resolvers:
         args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
-    if args.auto_rate:
-        from audio_settings import detect_rate
+    if args.auto_rate or not args.in_channels or not args.out_channels:
         try:
-            args.rate = detect_rate(sd, args, resolvers)
+            fmt = settings.detect_format(sd, args, resolvers, auto_rate=args.auto_rate)
         except ValueError as exc:
             parser.error(str(exc))
-    print(f"Engine sample rate {args.rate} Hz ({'auto' if args.auto_rate else 'manual'})")
+        vars(args).update(fmt)
+    mic_active = not (args.demo or args.play_only or (args.virtual_input and not args.mixed_input))
+    mic_label = settings.CHANNEL_NAMES[args.in_channels] if mic_active else 'Off'
+    print(f"Engine sample rate {args.rate} Hz ({'auto' if args.auto_rate else 'manual'}) "
+          f"| Mic {mic_label} | Output {settings.CHANNEL_NAMES[args.out_channels]}")
+    # Allocate safe initial buffers even when the device is absent at boot.
+    pending_input, pending_output = not args.in_channels, not args.out_channels
+    args.in_channels = args.in_channels or 1
+    args.out_channels = args.out_channels or 2
     if args.optimize:
         return hardware.optimize(sd,args)
     if args.latency:
@@ -383,6 +391,7 @@ def main(boot_marker=None, startup_ui=None):
             'auto_rate','rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
             'pirate_audio','pirate_buttons','oled','oled_address',
             'button_matrix','joystick','joystick_threshold','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
+        sampler.launch_settings.update(channel_modes)
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
             sampler.launch_settings.update(block=args.block, voices=args.voices)
@@ -592,6 +601,23 @@ def main(boot_marker=None, startup_ui=None):
         stack.callback(gain.done.set)
         from audio_recovery import AudioStreams
         audio = AudioStreams(sd, glitches)
+
+        # The bank now owns the engine rate. Late devices may negotiate a
+        # channel count at that rate before their first stream starts.
+        def first_input(options):
+            fmt = settings.choose_format(sd, {'input': (options['device'], 0)}, args.rate, auto_rate=False)
+            options['channels'] = args.in_channels = fmt['in_channels']
+
+        def first_output(options):
+            fmt = settings.choose_format(sd, {'output': (options['device'], 0)}, args.rate, auto_rate=False)
+            options['channels'] = args.out_channels = mix_writer.channels = fmt['out_channels']
+            if panel:
+                panel.meter_block = np.zeros((args.block, args.out_channels), np.int16)
+
+        if pending_input:
+            audio.first_open['input'] = first_input
+        if pending_output:
+            audio.first_open['output'] = first_output
         stack.callback(mix_writer.close)
         if profile == 'auto' and not args.no_defaults:
             automatic = [side for side in resolvers if not settings.read(side, '')]
@@ -614,7 +640,9 @@ def main(boot_marker=None, startup_ui=None):
                     raise RuntimeError('Audio is restarting')
                 if 'input' in audio.specs and 'input' not in audio.streams:
                     return None
-                device = hardware.select(sd, 'input', None, profile) if args.virtual_input else args.input
+                device = args.input
+                if args.virtual_input and 'input' not in resolvers:
+                    device = hardware.select(sd, 'input', None, profile)
                 stream = audio.start('input', sd.RawInputStream, device=device,
                                      resolve=resolvers.get('input'),
                                      channels=args.in_channels, callback=capture, **options)

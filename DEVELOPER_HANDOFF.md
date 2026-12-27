@@ -348,8 +348,15 @@ exercise the same settings on a desktop or terminal.
   diagnostics distinguish rejected events, mute/solo suppression, zero-level
   pads, loop-stop presses and Key Mode voice stealing. These session counters
   exclude sequencer-generated events and do not prove audio reached the speaker.
-- `audio_settings.detect_rate` can probe active physical devices at startup.
-  A manual `--rate` overrides automatic selection. `storage.py` rescales
+- `audio_settings.choose_format` negotiates one 16-bit engine rate and
+  independent channel counts for startup, guided setup and `sampi-demo-full`.
+  Rates start at 48 and 44.1 kHz. Only guided setup may propose a replacement
+  for a manually fixed rate. Channel preferences use 0 for Auto and preserve
+  existing 1 or 2 values. Keep the requested modes in `launch_settings` and
+  the resolved counts in stream options. `AudioStreams.first_open` handles
+  absent devices and later mic activation at the current rate outside the
+  callback. See `test_audio_formats` and `test_plug_play`.
+- `storage.py` rescales
   compatible bank audio and trim/loop points in memory when the engine rate
   differs. A later save writes at the active engine rate.
 - `starter_kit.py` installs Pocket Orchestra, Tape Cuts and Slow Glass banks

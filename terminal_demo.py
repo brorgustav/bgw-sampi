@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import wave
 
+import audio_settings
 from sampler import device
 from audio_settings import playback_bytes, prepare_audio, output_device
 
@@ -18,7 +19,7 @@ def run(cmd, argv, sd):
         parser.add_argument('seconds', type=int, nargs='?', default=5,
                             help='recording duration, 1 to 60 seconds (default 5)')
         parser.add_argument('--input', type=device, help='PortAudio input index or name')
-        parser.add_argument('--rate', type=int, choices=(44100, 48000), default=48000)
+        audio_settings.add_format_arguments(parser)
     args = parser.parse_args(argv)
     import hardware
     from audio_settings import read, speaker_mix
@@ -43,24 +44,32 @@ def run(cmd, argv, sd):
         return
 
     import numpy as np
-    # Validate the speaker route before asking the player to perform.
-    sd.check_output_settings(device=args.output, samplerate=args.rate,
-                             channels=2, dtype='int16')
+    # Validate capture and playback before asking the player to perform.
+    auto_rate = args.rate in (None, 'auto')
+    rate = 48000 if auto_rate else args.rate
+    if not audio_settings.RATE_LIMITS[0] <= rate <= audio_settings.RATE_LIMITS[1]:
+        parser.error('Choose auto or a rate from 8000 to 192000 Hz')
+    devices = {'output': (args.output, 2 if speaker else args.out_channels),
+               'input': (args.input, args.in_channels)}
+    fmt = audio_settings.choose_format(sd, devices, rate, auto_rate=auto_rate)
+    vars(args).update(fmt)
+    print(f'{args.rate} Hz | {args.in_channels} in / {args.out_channels} out')
     take = np.empty(args.seconds * args.rate, dtype=np.int16)
     with sd.RawInputStream(device=args.input, samplerate=args.rate,
-                           channels=1, dtype='int16') as mic:
-        print(f'Recording for {args.seconds} seconds. Speak now!', flush=True)
+                           channels=args.in_channels, dtype='int16') as mic:
+        duration = '1 second' if args.seconds == 1 else f'{args.seconds} seconds'
+        print(f'Recording for {duration}. Speak now!', flush=True)
         for start in range(0, len(take), 4096):
             chunk = take[start:start+4096]
             data, overflow = mic.read(len(chunk))
             if overflow:
                 print('Input overflow. Some audio was lost.', file=sys.stderr)
-            chunk[:] = np.frombuffer(data, dtype=np.int16)
+            chunk[:] = np.frombuffer(data, dtype=np.int16)[::args.in_channels]
     print('Playing back...', flush=True)
     with sd.RawOutputStream(device=args.output, samplerate=args.rate,
-                            channels=2, dtype='int16') as out:
+                            channels=args.out_channels, dtype='int16') as out:
         for start in range(0, len(take), 4096):
-            out.write(playback_bytes(take[start:start+4096].repeat(2).tobytes()))
+            out.write(playback_bytes(take[start:start+4096].repeat(args.out_channels).tobytes()))
 
 
 if __name__ == '__main__':

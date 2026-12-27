@@ -259,7 +259,9 @@ sampi-demo-full 10         # Record for 10 seconds instead
 
 Speak when you see **Speak now!** The recording stays in RAM and is discarded
 after playback. Use 1–60 whole seconds. Press Ctrl+C to cancel. Both commands
-support `--output`, and the recording test also accepts `--input` and `--rate`.
+support `--output`. The recording test automatically picks a shared rate and
+input/output channels. It accepts `--input`, `--rate`, `--in-channels` and
+`--out-channels`. It prints the chosen format before recording.
 For example, try `sampi-demo-full 5 --input 0 --output 1` if those are your
 PortAudio device numbers. Stop the startup service before testing if it owns
 the devices. To add the commands to an existing installation after updating,
@@ -2198,21 +2200,50 @@ Use the **Python audio device list** at the end. Its numbers can differ from ALS
 .venv/bin/python sampler.py --input 2 --output 4 --rate 48000 --block 256
 ```
 
-**Auto sample rate** is on by default for new setups. At startup Sampi probes
-the selected output and active physical microphone at the configured channel
-counts, trying 48 kHz first, then 44.1 kHz and other supported rates. Apps and
-Bluetooth use the virtual capture rate. The startup log shows the engine rate.
-Restart after changing devices to probe again.
+### Automatic sample rate and channels
 
-Use `sampi --rate auto` to try it once. In **sampi-config → Advanced settings →
-Audio engine**, switch Auto sample rate off to enter a fixed rate, or pass
-`sampi --rate 44100`. Previously saved explicit rates remain manual.
+New setups use **Auto** for the rate and both channel counts. To try it
+for one session without changing saved settings, run
+
+```bash
+sampi --rate auto --in-channels auto --out-channels auto
+```
+
+To save these choices in **sampi-config**, set the following and press **S**.
+
+| Menu | Setting | Automatic choice |
+| --- | --- | --- |
+| Advanced settings → Audio engine | Auto sample rate | On |
+| Audio → Input | Input channels | Auto, tries mono first |
+| Audio → Output | Output channels | Auto, tries stereo first |
+
+Open **Audio → Audio status** inside Sampi to see the running format.
+The input channel selector appears when a physical mic is in use. A stereo
+mic still records the left channel to a mono pad. The Pirate Speaker uses
+a stereo I²S bus and mixes both sides for its single speaker.
+
+At startup Sampi tries 48 and 44.1 kHz first. At each rate it checks the
+selected output and active microphone independently, trying both channel
+counts where needed. It also checks a saved rate, the remaining rates below
+and any device default in the 8–192 kHz range. The first shared 16-bit
+format wins. The full list of built-in rates in Hz is
+
+```text
+8000   11025   12000   16000   22050   24000   32000   44100
+48000  64000   88200   96000  128000  176400  192000
+```
+
+Existing explicit settings stay fixed. For example, `sampi --rate 44100
+--out-channels 1 --in-channels auto` pins the rate and mono output while
+allowing either mic format. App or Bluetooth capture follows the engine
+rate. Mixed capture also checks the physical mic. A device missing at boot
+can negotiate channels on its first connection at the running rate. Restart
+Sampi with both devices connected if they need a different common rate.
+
 Banks convert in memory on load, including trim and loop positions. Saving or
 autosaving edits writes the bank at the active engine rate. To see the current
 ALSA hardware rates during playback or recording, run
 `grep -H '^rate:' /proc/asound/card*/pcm*/sub*/hw_params`.
-
-Use `--in-channels 2` for stereo capture (left channel only) or `--out-channels 1` for mono output.
 
 ### Change startup settings
 

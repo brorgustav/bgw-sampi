@@ -62,7 +62,7 @@ CALCULATOR = (
 
 MENU = {
     'Audio': (
-        Page('Input', ('input_mode','bluetooth_audio','input','gain','monitor_default','monitor_level','monitoring')),
+        Page('Input', ('input_mode','bluetooth_audio','input','gain','in_channels','monitor_default','monitor_level','monitoring')),
         Page('Output', ('output','audio','volume','out_channels')),
         Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
         tool('Audio setup'), Page('Audio status', action='Audio status')),
@@ -114,7 +114,7 @@ MENU = {
     'System': (Page('Overview', action='System overview'), tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
                tool('Review changes')),
     'Advanced settings': (
-        Page('Audio engine', ('auto_rate','rate','in_channels','audio_report')),
+        Page('Audio engine', ('auto_rate','rate','audio_report')),
         Page('Display timing', ('tui_fps','lcd_fps','oled_fps','rgb_fps','lcd_hold_ms')),
         Page('Display wiring', ('screen_rotate','oled_rotate','oled_address','rgb_rotation','rgb_zigzag')),
         Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),

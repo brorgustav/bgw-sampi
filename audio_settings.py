@@ -8,6 +8,13 @@ import threading
 
 ROOT = Path.home() / '.config' / 'sampi'
 PROFILES = ('auto', 'system', 'hdmi', 'usb', 'i2s', 'pirate-dac')
+RATE_LIMITS = (8000, 192000)
+# Keep the normal Pi path short. Reserve the most demanding rates for fallback.
+AUTO_RATES = (48000, 44100, 32000, 96000, 88200, 64000, 24000, 22050,
+              16000, 12000, 11025, 8000, 128000, 176400, 192000)
+CHANNELS = {'input': (1, 2), 'output': (2, 1)}
+CHANNEL_KEYS = {'output': 'out_channels', 'input': 'in_channels'}
+CHANNEL_NAMES = ('Auto', 'Mono', 'Stereo')
 
 
 safe_mode = False
@@ -154,11 +161,85 @@ if __name__ == '__main__':
         print(f'Sampi volume: {volume()}%')
 
 
-def detect_rate(sd, args, resolvers):
-    """Probe only active physical endpoints, before allocating the bank."""
-    checks = {}
-    rates = [48000, 44100, args.rate, 32000, 96000, 88200, 22050, 16000, 8000, 192000]
-    for side, channels in [('output', args.out_channels), ('input', args.in_channels)]:
+def stream_channels(stream):
+    if stream is None:
+        return 'Off'
+    count = getattr(stream, 'channels', None)
+    return CHANNEL_NAMES[count] if count in (1, 2) else 'Unknown'
+
+
+def add_format_arguments(parser):
+    def channels(value):
+        if value.lower() == 'auto':
+            return 0
+        if value in ('1', '2'):
+            return int(value)
+        raise argparse.ArgumentTypeError('Choose auto, 1 (mono) or 2 (stereo)')
+
+    parser.add_argument('--rate', type=lambda v: 'auto' if v.lower() == 'auto' else int(v),
+                        help='auto or a fixed sample rate in Hz')
+    for direction in ('in', 'out'):
+        parser.add_argument(f'--{direction}-channels', metavar='{auto,1,2}',
+                            type=channels, help='auto, 1 (mono) or 2 (stereo)')
+
+
+def _rates(sd, devices, rate, auto_rate, allow_alternatives):
+    """Yield each candidate once. Consult device metadata only if needed."""
+    if not auto_rate and not allow_alternatives:
+        yield rate
+        return
+    preferred = (*AUTO_RATES[:2], rate) if auto_rate else (rate,)
+    tried = set()
+    for hz in (*preferred, *AUTO_RATES):
+        if hz not in tried and RATE_LIMITS[0] <= hz <= RATE_LIMITS[1]:
+            tried.add(hz)
+            yield hz
+    for side, (device, _) in devices.items():
+        try:
+            hz = float(sd.query_devices(device, side)['default_samplerate'])
+        except (AttributeError, LookupError, TypeError, ValueError, OverflowError, OSError, sd.PortAudioError):
+            continue
+        if hz.is_integer() and RATE_LIMITS[0] <= hz <= RATE_LIMITS[1] and hz not in tried:
+            tried.add(int(hz))
+            yield int(hz)
+
+
+def supported_channels(sd, side, device, requested, hz):
+    """Zero means Auto. A requested channel count is a hard constraint."""
+    check = getattr(sd, f'check_{side}_settings', None)
+    candidates = (requested,) if requested else CHANNELS[side]
+    for count in candidates:
+        if check is not None:
+            try:
+                check(device=device, channels=count, dtype='int16', samplerate=hz)
+            except (ValueError, OSError, sd.PortAudioError):
+                continue
+        return count
+
+
+def choose_format(sd, devices, rate=48000, *, auto_rate=True, allow_alternatives=False):
+    """Negotiate one engine rate, with independent input and output channel counts.
+
+    devices maps each active direction to (PortAudio device, requested channels).
+    Only the setup wizard may offer alternatives to a manual rate.
+    """
+    for hz in _rates(sd, devices, rate, auto_rate, allow_alternatives):
+        fmt = {'rate': hz}
+        for side, (device, requested) in devices.items():
+            count = supported_channels(sd, side, device, requested, hz)
+            if count is None:
+                break
+            fmt[CHANNEL_KEYS[side]] = count
+        else:
+            return fmt
+    raise ValueError('No common 16-bit sample rate for the selected devices and channels. '
+                     'Try Auto for rate and channels or run sampi-config --setup.')
+
+
+def detect_format(sd, args, resolvers, *, auto_rate=True):
+    """Probe active physical devices once before allocating the bank or buffers."""
+    devices = {}
+    for side, key in CHANNEL_KEYS.items():
         if side == 'input' and (args.demo or args.play_only or
                                (args.virtual_input and not args.mixed_input)):
             continue
@@ -166,22 +247,11 @@ def detect_rate(sd, args, resolvers):
             device = resolvers[side]() if side in resolvers else getattr(args, side)
         except (OSError, sd.PortAudioError):
             continue  # Let the normal reconnect handler wait for missing hardware.
-        check = getattr(sd, f'check_{side}_settings', None)
-        if check is None:
-            continue
-        checks[side] = (check, device, channels)
-        try:
-            hz = int(sd.query_devices(device, side)['default_samplerate'])
-            if 8000 <= hz <= 192000:
-                rates.append(hz)
-        except (AttributeError, KeyError, TypeError, ValueError, OSError, sd.PortAudioError):
-            pass
-    for hz in dict.fromkeys(rates):
-        try:
-            for check, device, channels in checks.values():
-                check(device=device, channels=channels, dtype='int16', samplerate=hz)
-        except (ValueError, OSError, sd.PortAudioError):
-            continue
-        return hz
-    raise ValueError('No common 16-bit sample rate for the selected devices and channels. '
-                     'Try sampi-config --setup or choose a manual rate with --rate.')
+        devices[side] = (device, getattr(args, key))
+    # Leave absent directions unresolved until they actually connect.
+    return choose_format(sd, devices, args.rate, auto_rate=auto_rate)
+
+
+def detect_rate(sd, args, resolvers):
+    """Rate-only API for callers that already supply channel counts."""
+    return detect_format(sd, args, resolvers)['rate']

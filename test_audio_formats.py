@@ -1,0 +1,184 @@
+"""Auto format selection with simulated PortAudio device capabilities."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+
+import audio_settings as audio
+import preferences
+import sampler
+import setup_ui
+import terminal_demo
+
+
+class Formats(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        home = Path(directory.name)
+        for p in (patch.object(audio, 'ROOT', home/'prefs'), patch('pathlib.Path.home', return_value=home)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.sd = sd = MagicMock(PortAudioError=RuntimeError)
+        self.ui = MagicMock()
+        self.devices = {'output': (1, 0), 'input': (0, 0)}
+        self.speakers = {(48000, 2)}
+        self.mic = {(48000, 1)}
+        self.defaults = [44100, 48000]
+        sd.default.device = (0, 1)
+        sd.query_devices.side_effect = self.query
+        sd.check_input_settings.side_effect = lambda **kw: self.check(self.mic, 0, **kw)
+        sd.check_output_settings.side_effect = lambda **kw: self.check(self.speakers, 1, **kw)
+        for index, factory in enumerate((sd.RawInputStream, sd.RawOutputStream)):
+            stream = factory.return_value.__enter__.return_value
+            stream.device, stream.latency = index, .01
+
+    def query(self, device=None, side=None):
+        rows = [dict(name='USB Mic', max_input_channels=2, max_output_channels=0,
+                     default_samplerate=self.defaults[0]),
+                dict(name='USB DAC', max_input_channels=0, max_output_channels=2,
+                     default_samplerate=self.defaults[1])]
+        if device is None and side:
+            device = int(side == 'output')
+        return rows if device is None else rows[device]
+
+    def check(self, supported, index, *, device, channels, dtype, samplerate):
+        self.assertIn(device, (None, index))
+        self.assertEqual(dtype, 'int16')
+        if (samplerate, channels) not in supported:
+            raise RuntimeError('unsupported format')
+
+    def launch(self, *args):
+        with patch.dict('sys.modules', sounddevice=self.sd, terminal_ui=self.ui), patch(
+                'sys.argv', ['sampler.py', '--tui', '--no-midi', '--seconds', '1', *args]):
+            sampler.main()
+        return self.ui.run.call_args.args[0]
+
+    def test_all_rates_and_channel_pairs(self):
+        expected = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000,
+                    64000, 88200, 96000, 128000, 176400, 192000}
+        self.assertTrue(expected.issubset(audio.AUTO_RATES))
+        for hz in expected:
+            for n in (1, 2):
+                for m in (1, 2):
+                    with self.subTest(rate=hz, mic=n, output=m):
+                        self.mic, self.speakers = {(hz, n)}, {(hz, m)}
+                        fmt = dict(rate=hz, in_channels=n, out_channels=m)
+                        self.assertEqual(audio.choose_format(self.sd, self.devices), fmt)
+                        self.assertEqual(setup_ui.formats(self.sd, 0, 1, 48000, auto_rate=True), fmt)
+
+    def test_rate_has_priority_over_channel_preferences(self):
+        self.speakers = {(48000, 1), (44100, 2)}
+        self.mic = {(48000, 2), (44100, 1)}
+        self.assertEqual(audio.choose_format(self.sd, self.devices),
+                         dict(rate=48000, in_channels=2, out_channels=1))
+        self.sd.query_devices.assert_not_called()
+        self.assertEqual(self.sd.check_output_settings.call_count, 2)
+        self.assertEqual(self.sd.check_input_settings.call_count, 2)
+        self.devices['input'] = (0, 1)
+        self.assertEqual(audio.choose_format(self.sd, self.devices),
+                         dict(rate=44100, in_channels=1, out_channels=2))
+
+    def test_native_rate_and_saved_fallback_validated_once(self):
+        self.mic, self.speakers = {(37800, 1)}, {(37800, 2)}
+        self.defaults = [37800.0, 37800.0]
+        self.assertEqual(audio.choose_format(self.sd, self.devices)['rate'], 37800)
+        probes = [tuple(c.kwargs.items()) for c in self.sd.check_output_settings.call_args_list]
+        self.assertEqual(len(probes), len(set(probes)))
+        self.sd.query_devices.reset_mock()
+        self.assertEqual(audio.choose_format(self.sd, self.devices, 37800)['rate'], 37800)
+        self.sd.query_devices.assert_not_called()
+
+    def test_bad_defaults_or_disjoint_devices_do_not_guess(self):
+        self.mic = {(24000, 1)}
+        for hz in [None, -1, 384000, float('inf'), float('nan'), 8000.5]:
+            self.defaults = [hz, hz]
+            with self.assertRaisesRegex(ValueError, 'No common'):
+                audio.choose_format(self.sd, self.devices)
+        self.assertTrue(all(c.kwargs['samplerate'] in audio.AUTO_RATES
+                            for c in self.sd.check_output_settings.call_args_list))
+
+    def test_manual_rate_kept_and_channels_independent(self):
+        self.speakers = {(48000, 2), (24000, 2), (24000, 1)}
+        self.mic = {(48000, 1), (24000, 2)}
+        b = self.launch('--rate', '24000', '--out-channels', '1')
+        self.assertEqual(b.sample_rate, 24000)
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 1)
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 2)
+        self.assertTrue(all(c.kwargs['samplerate'] == 24000
+                            for c in self.sd.check_input_settings.call_args_list))
+        with self.assertRaisesRegex(ValueError, 'No common'):
+            audio.choose_format(self.sd, {'input': (0, 1)}, 24000, auto_rate=False)
+
+    def test_old_channel_overrides_and_temporary_auto(self):
+        audio.save('defaults.json', '{"in_channels": 2, "out_channels": 1}')
+        self.mic.add((48000, 2))
+        self.speakers.add((48000, 1))
+        self.launch()
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 2)
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 1)
+        b = self.launch('--rate', 'auto', '--in-channels', 'auto', '--out-channels', 'auto')
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 1)
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 2)
+        self.assertEqual(b.launch_settings['in_channels'], 0)
+        self.assertEqual(b.launch_settings['out_channels'], 0)
+        self.assertEqual(preferences.load()['in_channels'], 2)
+        self.assertEqual(preferences.load()['out_channels'], 1)
+
+    def test_mixed_uses_selected_microphone_and_one_common_rate(self):
+        self.mic, self.speakers = {(24000, 2)}, {(24000, 1), (48000, 2)}
+        audio.save('input', 'USB Mic')
+        audio.save('defaults.json', '{"virtual_input": true, "mixed_input": true}')
+        with patch('virtual_input.VirtualInput') as factory:
+            b = self.launch()
+        self.assertEqual(b.sample_rate, 24000)
+        self.assertEqual(factory.call_args.args[1], 24000)
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['device'], 0)
+        self.assertTrue(all(c.kwargs['device'] == 0 for c in self.sd.check_input_settings.call_args_list))
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 2)
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 1)
+
+    def test_pirate_speaker_keeps_stereo_bus_even_when_mono_is_available(self):
+        audio.save('audio', 'pirate-dac')
+        self.speakers.add((48000, 1))
+        with patch('hardware.select', side_effect=lambda sd, side, requested, profile: int(side == 'output')):
+            self.launch('--out-channels', '1')
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 2)
+        self.assertTrue(all(c.kwargs['channels'] == 2 for c in self.sd.check_output_settings.call_args_list))
+
+    def test_virtual_only_does_not_probe_mic_until_switch(self):
+        self.mic = {(48000, 2)}
+        def play(bank, *args, **kwargs):
+            self.sd.check_input_settings.assert_not_called()
+            self.sd.RawInputStream.assert_not_called()
+            bank.inputs.switch('Mic')
+        self.ui.run.side_effect = play
+        with patch('virtual_input.VirtualInput'):
+            self.launch('--virtual-input')
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 2)
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['samplerate'], 48000)
+
+    def test_setup_tests_actual_counts_and_keeps_auto(self):
+        self.mic, self.speakers = {(12000, 2)}, {(12000, 1)}
+        values = preferences.defaults()
+        with patch('setup_ui.test_streams', return_value=True) as test:
+            setup_ui.probe(MagicMock(), values, MagicMock(return_value=0), self.sd)
+        self.assertEqual(test.call_args.args[4], dict(rate=12000, in_channels=2, out_channels=1))
+        self.assertEqual((values['in_channels'], values['out_channels']), (0, 0))
+        values.update(auto_rate=False, rate=48000)
+        with patch('setup_ui.test_streams') as test:
+            setup_ui.probe(MagicMock(), values, MagicMock(return_value=0), self.sd)
+        test.assert_not_called()
+        self.assertEqual(values['rate'], 48000)
+
+    def test_demo_captures_left_and_plays_to_mono_output(self):
+        self.mic, self.speakers = {(11025, 2)}, {(11025, 1)}
+        stream = self.sd.RawInputStream.return_value.__enter__.return_value
+        stream.read.side_effect = lambda n: (np.tile(np.array([101, -75], 'i2'), n).tobytes(), False)
+        terminal_demo.run('sampi-demo-full', ['1', '--rate', 'auto'], self.sd)
+        out = self.sd.RawOutputStream.return_value.__enter__.return_value
+        data = np.frombuffer(b''.join(c.args[0] for c in out.write.call_args_list), 'i2')
+        self.assertEqual(len(data), 11025)
+        self.assertTrue(np.all(data == 101))

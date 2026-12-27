@@ -192,11 +192,15 @@ class SharedMenu(unittest.TestCase):
         self.assertIn('Rate: Auto at startup', offline)
         monitor = WarningMonitor(48000, 256)
         monitor.names = ['USB mic', 'USB speakers']
-        monitor.streams = [SimpleNamespace(latency=.01), SimpleNamespace(latency=.02)]
+        monitor.streams = [SimpleNamespace(latency=.01, channels=2), SimpleNamespace(latency=.02, channels=1)]
         self.runtime.glitches = monitor
         rows = sampi_config.audio_overview(settings, self.runtime)
         self.assertIn('Engine: 48000 Hz / 256 frames', rows)
         self.assertIn('Input: USB mic', rows)
+        self.assertIn('Mic channels: Stereo', rows)
+        self.assertIn('Output channels: Mono', rows)
+        self.assertIn('Mic channels: Auto', offline)
+        self.assertIn('Output channels: Auto', offline)
         self.assertIn('Output latency: 20.0 ms', rows)
         self.assertTrue(any(row.startswith('Monitoring:') for row in rows))
         self.assertIn('Output underflows: 0', rows)

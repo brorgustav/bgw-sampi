@@ -327,6 +327,12 @@ The desktop also has four clickable controls. In the terminal, **Right** opens a
 4. Confirm a number or choice with **OK** (**B**) to save it. Back out when done. If a restart is needed, choose **Later** to keep playing or **Restart now** to use the new settings. Unsaved bank edits need separate confirmation.
 5. If saving fails, fix the highlighted settings or use **Settings → Unsaved** to retry. **Revert unsaved** leaves previously saved changes intact.
 
+For automatic audio, choose **Auto** in **Audio → Input → Input channels**
+and **Audio → Output → Output channels**. Turn on **Advanced settings →
+Audio engine → Auto sample rate**. The settings stay on Auto after a restart.
+Check **Audio → Live controls → Audio status** on the panel or **Audio →
+Audio status** in the terminal for the active rate and channel counts.
+
 MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision offers a swap. The Bluetooth power switch affects the whole Pi and can disconnect your controller. Use a wired control for this change. A permission error leaves the setting unchanged.
 
 Save or revert pending edits before opening **Live controls**. **System →

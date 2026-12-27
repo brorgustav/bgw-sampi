@@ -125,12 +125,13 @@ class Form:
             self.page.index = min(len(self.page.items)-1, raw*len(self.page.items)//128)
             self.changed_at = time.monotonic()
 
-    def choices(self, title, options, value, apply):
+    def choices(self, title, options, value, apply, *, labels=()):
         options = tuple(options)
         def select(item):
             self.back()
             apply(item)
-        self.push(title, lambda: [Item(show(v),partial(select, v),'B Apply  A Cancel') for v in options],
+        self.push(title, lambda: [Item(show(label), partial(select, v), 'B Apply  A Cancel')
+                                  for v, label in zip(options, labels or options)],
                   options.index(value) if value in options else 0)
 
     def number(self, title, limits, value, apply, *, presets=()):

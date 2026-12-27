@@ -30,11 +30,16 @@ class AudioStreams:
         self.next_scan = 0
         self.init_failed = False
         self.resolve = {}
+        self.first_open = {}
         self.identities = {}
         self.input_changed = None
 
     def _open(self, side):
         factory, options = self.specs[side]
+        # An absent device could not negotiate channels at launch. Resolve it
+        # on the opening thread before the first callback can touch a buffer.
+        if side in self.first_open:
+            self.first_open[side](options)
         callback = options.get('callback')
         if callback:
             idx = int(side == 'output')
@@ -65,6 +70,7 @@ class AudioStreams:
         raw = factory(**options)
         try:
             stream = raw.__enter__()
+            self.first_open.pop(side, None)
             # Opening USB hardware can take longer than the watchdog timeout.
             self.heartbeat[side] = time.monotonic()
             return raw, stream
@@ -84,7 +90,7 @@ class AudioStreams:
                 if resolve:
                     options['device'] = resolve()
                 pair = self._open(side)
-            except (self.sd.PortAudioError, OSError) as exc:
+            except (self.sd.PortAudioError, OSError, ValueError) as exc:
                 self.generation.pop(side, None)
                 self.monitor.transition(int(side == 'output'), 'open failed', str(exc)[:160])
                 if resolve and (isinstance(exc, FileNotFoundError) or

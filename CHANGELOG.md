@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Automatic audio setup](README.md#automatic-sample-rate-and-channels)
+  checks 15 built-in sample rates and device defaults. Input and output
+  can each use Auto, Mono or Stereo. Guided setup and `sampi-demo-full`
+  use the same format checks as Sampi.
+
 - [Settings inside Sampi](README.md#configure-sampi) now save each accepted
   change in the TUI and headless panel. Keep playing or restart on exit for
   launch settings. The separate `sampi-config` command still uses **S**.

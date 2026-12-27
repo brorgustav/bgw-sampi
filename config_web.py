@@ -17,8 +17,8 @@ def page(token, message='Changes apply at the next launch.'):
     for key in KEYS:
         field = prefs.FIELDS[key]
         if field.choices:
-            options = ''.join(f'<option{" selected" if item == values[key] else ""}>{escape(str(item))}</option>'
-                              for item in field.choices)
+            options = ''.join(f'<option value="{escape(str(item))}"{" selected" if item == values[key] else ""}>'
+                              f'{escape(str(field.label(item)))}</option>' for item in field.choices)
             control = f'<select name="{key}">{options}</select>'
         else:
             lo, hi = field.limits

@@ -71,7 +71,9 @@ HINTS = {
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
     'input': 'Enter selects hardware. D clears the override.',
     'output': 'Enter selects hardware. D clears the override.',
-    'auto_rate': 'Try 48000 then 44100 Hz at startup. Turn off to choose a rate.',
+    'auto_rate': 'Try 48 and 44.1 kHz first, then other shared rates from 8 to 192 kHz.',
+    'in_channels': 'Auto tries mono first. Stereo devices record the left channel.',
+    'out_channels': 'Auto tries stereo first, then mono. The Pirate Speaker bus needs stereo.',
     'rate': 'Banks convert to this rate in memory when opened.',
     'preroll_ms': 'Keep 0–250 ms before record. Raw recording bypasses this.',
     'trigger_db': 'Arm until input reaches this level. Try -30 dBFS. 0 starts immediately.',
@@ -202,7 +204,8 @@ def review(win, original, values, pending):
                     state = 'Added' if path not in old else 'Removed' if path not in new else 'Edited'
                     labels.append(state + ' numpad  ' + path)
         else:
-            labels.append(f'{schema.FIELDS[key].title}   {display(before)} -> {display(after)}')
+            field = schema.FIELDS[key]
+            labels.append(f'{field.title}   {display(field.label(before))} -> {display(field.label(after))}')
     choose(win, 'Pending changes', labels, message='Saved -> new   |   Return to the main menu to save.')
     return ''
 
@@ -270,6 +273,8 @@ def audio_overview(values, runtime=None):
                 f"Input: {values.get('input') or 'Auto'}",
                 f"Output: {values.get('output') or 'Auto'}",
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
+                f"Mic channels: {audio_settings.CHANNEL_NAMES[values['in_channels']]}",
+                f"Output channels: {audio_settings.CHANNEL_NAMES[values['out_channels']]}",
                 f"Monitoring at startup: {values['monitor_default']}",
                 'Open this page in Sampi for live status.']
     bank, monitor = runtime.bank, runtime.glitches
@@ -287,6 +292,8 @@ def audio_overview(values, runtime=None):
     rows = [f"Input mode: {getattr(inputs, 'mode', 'Disabled')}",
             f'Input: {names[0]}', f'Output: {names[1]}',
             f'Engine: {bank.sample_rate} Hz / {monitor.block} frames',
+            'Mic channels: ' + audio_settings.stream_channels(streams[0]),
+            'Output channels: ' + audio_settings.stream_channels(streams[1]),
             f'Input latency: {latency(0)}', f'Output latency: {latency(1)}',
             f"Monitoring: {getattr(inputs, 'monitor_label', 'Off')}"]
     if len(stats) >= 2:
@@ -445,7 +452,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         changed = schema.pending(original, values)
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') +
                         ('Include Bluetooth' if k == 'bluetooth_audio' and page else fields[k].title),
-                        schema.input_label(values) if k == 'input_mode' else display(schema.read(values,k)))
+                        schema.input_label(values) if k == 'input_mode' else display(fields[k].label(schema.read(values,k))))
                 for k in keys]
         hint = HINTS.get(key, '')
         if key.startswith('letter_'):
@@ -583,7 +590,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             if type(old) is bool:
                 new = not old
             elif field.choices and (code in ENTER or key.startswith('letter_')):
-                index = choose(win, field.title, list(map(display, field.choices)), field.choices.index(old), hint)
+                index = choose(win, field.title, list(map(display, field.labels or field.choices)), field.choices.index(old), hint)
                 if index is None:
                     continue
                 new = field.choices[index]
@@ -1250,7 +1257,7 @@ def main():
         for section, fields in prefs.SECTIONS.items():
             print(section)
             for key, field in fields.items():
-                print(f'  {field.title:24} {display(values[key])}')
+                print(f'  {field.title:24} {display(field.label(values[key]))}')
         return
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         parser.error('Use an interactive terminal or --show')

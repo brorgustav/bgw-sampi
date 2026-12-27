@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 from ui_errors import ERRORS
 from dataclasses import replace
+import audio_settings
 import grid_keys
 import lcd_menu
 import live_menu
@@ -635,7 +636,9 @@ class Panel(lcd_menu.Menu):
                 f'Input {mode}', f'Monitor {level}',
                 f'In lost {in_loss}', f'Out gaps {out_gaps}',
                 'In ' + str(monitor.names[0]), 'Out ' + str(monitor.names[1]),
-                'In latency ' + latency(0), 'Out latency ' + latency(1))
+                'In latency ' + latency(0), 'Out latency ' + latency(1),
+                'Mic ' + audio_settings.stream_channels(streams[0]),
+                'Out ' + audio_settings.stream_channels(streams[1]))
 
     def value(self,k):
         b = self.b

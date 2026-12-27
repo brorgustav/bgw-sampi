@@ -35,8 +35,14 @@ class PlugPlay(unittest.TestCase):
         def run(bank, rate, active, monitor, *args, **kw):
             self.assertTrue(bank.input_offline)
             self.assertFalse(sd.RawOutputStream.called)
-            devices.extend([dict(name='USB Mic', max_input_channels=1, max_output_channels=0),
-                            dict(name='USB DAC', max_input_channels=0, max_output_channels=2)])
+            def check(expected, **kw):
+                self.assertEqual(kw['samplerate'], rate)
+                if kw['channels'] != expected:
+                    raise OSError('unsupported layout')
+            sd.check_input_settings.side_effect = lambda **kw: check(2, **kw)
+            sd.check_output_settings.side_effect = lambda **kw: check(1, **kw)
+            devices.extend([dict(name='USB Mic', max_input_channels=2, max_output_channels=0),
+                            dict(name='USB DAC', max_input_channels=0, max_output_channels=1)])
             import time
             for _ in range(100):
                 active()
@@ -45,6 +51,13 @@ class PlugPlay(unittest.TestCase):
                 time.sleep(.005)
             self.assertFalse(bank.input_offline)
             self.assertEqual([x.device for x in monitor.streams], [0,1])
+            mic, out = sd.RawInputStream.call_args.kwargs, sd.RawOutputStream.call_args.kwargs
+            self.assertEqual((mic['channels'], out['channels']), (2, 1))
+            self.assertEqual(bank.mix_writer.channels, 1)
+            bank.panel.page = 'Mixer'
+            mic['callback'](bytes(4 * 64), 64, None, None)
+            out['callback'](bytearray(2 * 64), 64, None, None)
+            self.assertEqual(bank.panel.meter_block.shape[1], 1)
         ui.run.side_effect = run
         with patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui), patch('sys.argv', ['sampler.py','--tui','--no-midi']):
             sampler.main()

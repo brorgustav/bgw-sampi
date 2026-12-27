@@ -28,6 +28,12 @@ class Field:
     default: object
     choices: tuple = ()
     limits: tuple = ()
+    labels: tuple = ()
+
+    def label(self, value):
+        if self.labels and value in self.choices:
+            return self.labels[self.choices.index(value)]
+        return value
 
     def check(self, value):
         if type(value) is not type(self.default):
@@ -44,6 +50,12 @@ def number(label, default, low, high):
     return Field(label, default, limits=(low, high))
 
 
+def channel_field(side):
+    counts = (0, *settings.CHANNELS[side])
+    return Field(side.title() + ' channels', 0, counts,
+                 labels=tuple(settings.CHANNEL_NAMES[n] for n in counts))
+
+
 SECTIONS = {
     'Sound and devices': {
         'audio': Field('Audio profile', 'auto', settings.PROFILES),
@@ -58,10 +70,10 @@ SECTIONS = {
         'alsa_remember': Field('Remember last hardware volume', False),
         'alsa_mixer': Field('Mixer name (blank = auto)', ''),
         'auto_rate': Field('Auto sample rate', True),
-        'rate': number('Sample rate Hz', 48000, 8000, 192000),
+        'rate': number('Sample rate Hz', 48000, *settings.RATE_LIMITS),
         'block': number('Buffer frames', 256, 16, 8192),
-        'in_channels': Field('Input channels', 1, (1, 2)),
-        'out_channels': Field('Output channels', 2, (1, 2)),
+        'in_channels': channel_field('input'),
+        'out_channels': channel_field('output'),
     },
     'Recording and playback': {
         'monitor_default': Field('Monitoring at startup', 'Off', ('Off', 'Live', 'Record only')),

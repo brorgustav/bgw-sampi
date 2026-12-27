@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 
+import audio_settings
 import calculator
 import config_schema as schema
 import controller_setup
@@ -17,7 +18,7 @@ from runtime_config import Runtime, AutoSave
 from ui_errors import explain
 
 DEVICES = ('input','output','bluetooth_adapter','keypad_device','clock_output','port')
-PRESETS = {'block': (64,128,256,512,1024,2048), 'rate': (44100,48000,88200,96000)}
+PRESETS = {'block': (64,128,256,512,1024,2048), 'rate': audio_settings.AUTO_RATES}
 
 
 def panel_runtime(panel):
@@ -166,7 +167,7 @@ class Settings(Form):
                 hint = 'Restart for playback only'
             elif key == 'bluetooth_enabled':
                 hint = 'Whole Pi, including keyboards'
-            yield Item(f'{mark}{field.title}  {show(value)}', partial(self.edit,key),
+            yield Item(f'{mark}{field.title}  {show(field.label(value))}', partial(self.edit,key),
                        'Not saved' if mark else hint)
         if not page.visible(self.values):
             yield Item('No active fields', self.back, 'Enable the device first')
@@ -178,7 +179,7 @@ class Settings(Form):
         if key in DEVICES:
             self.device(key,field.title,value,apply)
         elif field.choices:
-            self.choices(field.title,field.choices,value,apply)
+            self.choices(field.title,field.choices,value,apply,labels=field.labels)
         elif type(value) is bool:
             self.choices(field.title,(False,True),value,apply)
         elif field.limits:
@@ -408,7 +409,8 @@ class Settings(Form):
                 if k in ('midi_devices','extra_pads'):
                     detail = 'Device settings changed'
                 else:
-                    detail = show(self.original[k])+' -> '+show(self.values[k])
+                    label = schema.FIELDS[k].label
+                    detail = show(label(self.original[k]))+' -> '+show(label(self.values[k]))
                 yield Item(title+'  '+detail, partial(self.message,title,detail),detail)
             if set(changes).intersection(schema.INPUT_KEYS):
                 detail = schema.input_mode(self.original)+' -> '+schema.input_mode(self.values)
