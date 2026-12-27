@@ -142,7 +142,7 @@ class Editor:
                     'Up/down marker    Left/right move    , . one frame',
                     '+/- zoom   A follow playhead   F step   N snap to zero',
                     '[ start preview   ] end preview   I full clip   P play',
-                    'J hear loop join at pitch, with the current crossfade',
+                    'J seam only at pitch, with crossfade. Skips Sync rests.',
                     'S/E trim   [ ] pinned loop   | playhead',
                     'Edge and full previews stop the slot loop.',
                     'L loop    B pin/unpin loop to current markers',
@@ -159,7 +159,7 @@ class Editor:
             pos = int(b.positions[i])
             if n and b.starts[i] is not None and b.clock >= b.starts[i] and pos == n:
                 a, z = b.loop_bounds(i)
-                phase = int(((b.clock-b.starts[i]) % b.period(b.duration(i, z-a))) * pad.speed)
+                phase = int(((b.clock-b.starts[i]) % b.period(b.duration(i, z-a))) * pad.speed * b.variation[i])
                 if phase < z-a:
                     pos = a + phase
             if pos == n:
@@ -176,7 +176,8 @@ class Editor:
         if not n:
             line(3, 0, 'ERROR 404 SAMPLE NOT FOUND   Enter Back')
             return
-        line(1, 0, f'Step {self.speed}% / zoom   Snap {"on" if self.snap else "off"}   ' +
+        timing = b.loop_label(i)
+        line(1, 0, (timing + '   ' if timing else '') + f'Step {self.speed}% / zoom   Snap {"on" if self.snap else "off"}   ' +
              ('Scroll  ' if self.scroll else '') + source[:16])
         peaks = np.zeros(width, dtype=np.int32)
         np.maximum.at(peaks, np.arange(count)*width//count, np.abs(data.astype(np.int32)))
@@ -210,5 +211,5 @@ class Editor:
         loop = f'Loop {pad.loop_start}-{pad.loop_end}' if pad.loop_end else 'B pin loop'
         line(11, 0, f'Length {(end-start)/b.sample_rate:.5f}s   {loop}  XF {pad.crossfade}ms')
         line(12, 0, 'Up/down marker  Left/right move  , . frame  +/- zoom')
-        line(13, 0, 'P play  S stop  J join  L loop  [ ] edges  U undo  T lock')
+        line(13, 0, 'P play  S stop  J seam only  L loop  [ ] edges  U undo  T lock')
         line(14, 0, c.notice if c.until > time.monotonic() else 'Tab settings  N snap  I full  Backspace reset  Enter Back')

@@ -366,10 +366,10 @@ def draw_help(c, line, height, width):
 
 
 STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
-         'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade')
+         'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade', 'free_loop')
 GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize')
 STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'menu')
-LABELS = {'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
+LABELS = {'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
 
 
 def strip_order(values):
@@ -416,6 +416,8 @@ def strip_parts(c, key=None):
             value = str(getattr(pad, key) or 'Off')
             if key == 'crossfade' and pad.crossfade:
                 value += ' ms'
+        elif key == 'free_loop':
+            value = 'On' if pad.free_loop else 'Off'
         elif key in ('mute', 'solo', 'loop'):
             enabled = b.looping[i] if key == 'loop' else i in getattr(b, key)
             value = 'On' if enabled else 'Off'
@@ -439,7 +441,7 @@ STRIP_GROUPS = {
     'Navigation': ('menu',),
     'Mix': ('level', 'pan', 'velocity', 'mute', 'solo', 'master'),
     'Pitch': ('pitch', 'fine'),
-    'Playback': ('mode', 'loop', 'choke', 'crossfade', 'tempo'),
+    'Playback': ('mode', 'loop', 'choke', 'crossfade', 'free_loop', 'tempo'),
     'Shape': ('attack', 'release', 'trim_start', 'trim_end'),
     'Input': ('input_source', 'input_gain', 'monitor', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db'),
 }
@@ -523,6 +525,8 @@ def set_strip_value(c, raw, key=None):
             except (ValueError, RuntimeError, OSError) as exc:
                 c.say(str(exc))
         return
+    if key == 'free_loop':
+        return adjust_strip(c, 1 if raw >= CC_PRESS_MIN else -1, key=key)
     with b.lock:
         i = b.control_slot
         if key in performance_cc.PAD or key in performance_cc.OUTPUT:
@@ -604,6 +608,8 @@ def adjust_strip(c, direction, fine=False, key=None):
                 cap = {'choke':16,'crossfade':100}.get(key,5000)
                 step = 1 if fine or key == 'choke' else 5 if key == 'crossfade' else 10
                 value = max(0, min(cap, getattr(pad,key)+direction*step))
+            elif key == 'free_loop':
+                value = direction > 0
             elif key == 'mode':
                 modes = ('one-shot','gate','loop')
                 value = modes[(modes.index(pad.mode)+direction)%3]

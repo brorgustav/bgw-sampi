@@ -51,6 +51,12 @@ class Menu:
             take = record_feedback.snapshot(self.bank)
             if take:
                 status = 'CLIP' if take.clipped else 'WAIT' if self.bank.armed else f'{take.percent}%'
+        if not status and self.bank.looping[slot-1]:
+            rest = self.bank.loop_rest(slot-1)
+            if rest:
+                status = f'+{max(1, round(1000*rest/self.bank.sample_rate))}ms'
+            else:
+                status = self.bank.loop_label(slot-1, compact=True)
         heading = f'Sample #{slot} {status}'.rstrip()
         if button.source is not None and not button.used:
             heading = status + '  Choose pad' if status == 'ARM' else 'LATCH  Tap pad'

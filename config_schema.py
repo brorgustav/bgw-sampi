@@ -11,7 +11,7 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
 LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
-                  'monitoring','sync','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
+                  'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
                   *prefs.SECTIONS['Quick Settings'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -67,7 +67,7 @@ MENU = {
         tool('Audio setup'), Page('Audio status', action='Audio status')),
     'Sampler': (
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
-        Page('Playback', ('sync','chromatic')),
+        Page('Playback', ('sync','chromatic','muted_choke')),
         Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
         Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),

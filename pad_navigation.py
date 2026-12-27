@@ -16,7 +16,7 @@ SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c'
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
 QUICK_DELAY = .36
-SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'input_source', 'normalize'}
+SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'input_source', 'normalize'}
 ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)
 
 

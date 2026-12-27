@@ -572,6 +572,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         page_hint = f'{switch} Page  {selected//grid.size+1}/2'
     info = (take_text or grid_keys.hints(c, connection_notice) or
             (c.notice if c.until > time.monotonic() else '') or
+            b.loop_label(selected, compact=width < 36) or
             grid_keys.hints(c, 'Empty | R record' if not b.lengths[selected] and not b.readonly else
                             'K Save bank' if dirty == 'BANK UNSAVED' or dirty == 'UNSAVED' else 'P play  E edit'))
     if c.mode == 'quit':

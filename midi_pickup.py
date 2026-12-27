@@ -7,7 +7,7 @@ import performance_cc as cc
 def target(bank, key, strip=False):
     """Return a target identity and position in the physical knob's 0..127 range."""
     slot = bank.control_slot
-    if key in live.FINE or key in ('slot','mode','monitor_mode','input_source','loop','menu'):
+    if key in live.FINE or key in ('slot','mode','monitor_mode','input_source','loop','free_loop','menu'):
         return None
     if key in live.TRIM:
         i = slot if strip else bank.trim_slot

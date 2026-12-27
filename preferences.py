@@ -75,6 +75,7 @@ SECTIONS = {
         'silence_ms': number('Stop after silence ms (0 off)', 0, 0, 10000),
         'raw': Field('Raw recording', False),
         'sync': Field('Sync loops', False),
+        'muted_choke': Field('Muted hits can choke other pads', False),
         'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
         'sample_dir': Field('Sample library folder', ''),
         'project': Field('Bank ZIP path', ''),
@@ -264,14 +265,15 @@ def load():
     check_version(saved)
     upgrade_pad_actions(saved)
     # Older users could hide every pad setting and keep just global controls.
-    if all(saved.get('strip_'+k) == 0 for k in grid_keys.STRIP_SETTINGS):
+    if all(saved.get('strip_'+k, 0 if k == 'free_loop' else None) == 0 for k in grid_keys.STRIP_SETTINGS):
         for k in grid_keys.STRIP_SETTINGS:
-            del saved['strip_'+k]
+            saved.pop('strip_'+k, None)
     # Older files only saved deviations from the longer factory lists.
     # A customized list inherits those old ranks for any omitted items.
     if any('strip_'+k in saved for k in grid_keys.STRIP_SETTINGS):
         for index, key in enumerate(grid_keys.STRIP_SETTINGS, 1):
-            values['strip_'+key] = index + (5 if key in ('choke', 'crossfade') else 0)
+            if key != 'free_loop':
+                values['strip_'+key] = index + (5 if key in ('choke', 'crossfade') else 0)
     if any('quick_'+k in saved for k in quick_settings.LABELS):
         for key in quick_settings.LABELS:
             ranks = quick_settings.LEGACY_DEFAULT
@@ -452,6 +454,7 @@ def apply(args):
     args.lcd_hold_ms = v['lcd_hold_ms']
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']
+    args.muted_choke = v['muted_choke']
     args.monitor_default = v['monitor_default']
     args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']

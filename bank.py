@@ -49,6 +49,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.looping = [False]*16
         self.sync = False
+        self.muted_choke = False
         self.cycle = self.clock = 0
         self.starts = [None]*16
         self.edge_frames = rate // 1000
@@ -175,6 +176,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if not self.lengths[i] or i == self.target:
                 return
             start, end = (0, 0) if clear else self.bounds(i)
+            self._anchor_repeat(i)
             self.pads[i] = replace(self.pads[i], loop_start=start, loop_end=end)
             if self.looping[i] and self.starts[i] is None:
                 self.positions[i] = self.loop_bounds(i)[0]
@@ -241,6 +243,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if edge != 'restore':
                 self.trim_history[i].append(self.bounds(i))
             self.auditions[i] = None
+            self._anchor_repeat(i)
             self.pads[i] = replace(self.pads[i], trim_start=start, trim_end=end if end < n else 0)
             pos = self.positions[i]
             if pos != n and not start <= pos < end and not (self.looping[i] and self.pads[i].loop_end):
@@ -315,6 +318,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self.trigger(0 if self.chromatic is not None else self.control_slot, key=key)
 
     def choke(self, slot):
+        if not self.muted_choke and not self.audible(slot):
+            return
         group = self.pads[slot].choke
         if not group or not self.lengths[slot]:
             return
@@ -428,7 +433,7 @@ class Bank(MidiRouting, Capture, Renderer):
                 self.forget_voices(i)
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
-            self.pads[i] = pad
+            self.apply_pad_settings(i, pad)
         else:
             put(self, *entry)
 
@@ -723,9 +728,63 @@ class Bank(MidiRouting, Capture, Renderer):
 
     def _remove_loop(self, i):
         self.looping[i] = False
+        self._leave_grid(i)
+
+    def _leave_grid(self, i):
         self.starts[i] = None
-        if not any(self.looping):
+        if self.cycle and all(start is None for start in self.starts):
             self.clock = self.cycle = 0
+
+    def _join_grid(self, i, size):
+        if not self.cycle:
+            self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else self.duration(i, size)
+        self.starts[i] = self.clock + (-self.clock % self.cycle)
+        self.positions[i] = self.lengths[i]
+
+    def _anchor_repeat(self, i):
+        # A new duration must not reinterpret all repeats since the initial hit.
+        # Move only this pad's origin, by whole multiples of its old period.
+        start = self.starts[i]
+        if start is not None and self.clock > start:
+            a, z = self.loop_bounds(i)
+            period = self.period(self.duration(i, z-a))
+            self.starts[i] = self.clock - (self.clock-start) % period
+
+    def apply_pad_settings(self, i, pad):
+        # Caller holds the bank lock. Keep other pads on their existing clock.
+        self._anchor_repeat(i)
+        changed = pad.free_loop != self.pads[i].free_loop
+        self.pads[i] = pad
+        if not changed or not self.looping[i] or not self.sync:
+            return
+        start, end = self.loop_bounds(i)
+        if not pad.free_loop:
+            self._join_grid(i, end-start)
+        elif self.starts[i] is not None:
+            elapsed = max(0, self.clock-self.starts[i])
+            point = (elapsed % self.period(self.duration(i, end-start))) * pad.speed * self.variation[i]
+            self.positions[i] = start + (point if point < end-start else 0)
+            self._leave_grid(i)
+
+    def loop_rest(self, i):
+        # Frames added by grid rounding, independent of edge fades or silent PCM.
+        if self.starts[i] is None or not self.cycle:
+            return 0
+        start, end = self.loop_bounds(i)
+        frames = self.duration(i, end-start)
+        return self.period(frames) - frames
+
+    def loop_label(self, i, compact=False):
+        with self.lock:
+            if not self.looping[i]:
+                return ''
+            if self.starts[i] is None:
+                return 'Free' if compact else 'Free · continuous'
+            rest = self.loop_rest(i)
+            if not rest:
+                return 'Sync' if compact else 'Sync · continuous'
+            ms = max(1, round(1000 * rest / self.sample_rate))
+            return f'Rest {ms}ms' if compact else f'Sync · {ms} ms rest'
 
     def duration(self, i, size):
         return ceil(size / (self.pads[i].speed * self.variation[i]))
@@ -751,12 +810,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self.looping[i] = True
             self.auditions[i] = None
             start, end = self.loop_bounds(i)
-            if self.sync:
-                if not self.cycle:
-                    self.cycle = round(self.sample_rate*60/self.tempo) if self.tempo else self.duration(i, end-start)
-                self.starts[i] = self.clock + (-self.clock % self.cycle)
-                # Positions remain available for independent one-shot triggers.
-                self.positions[i] = self.lengths[i]
+            if self.sync and not self.pads[i].free_loop:
+                self._join_grid(i, end-start)
             elif not start <= self.positions[i] < end:
                 self.positions[i] = start
             return True

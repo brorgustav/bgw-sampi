@@ -464,6 +464,9 @@ def draw(win, controls, rate, glitches, midi, saving):
             info = f'{name[:18]}   {metadata}'
         if dirty == 'BANK UNSAVED' and not info:
             info = grid_keys.hints(controls, 'K Save bank')
+        timing = b.loop_label(selected)
+        if timing:
+            info = (timing + '   ' + info).rstrip()
     elif not b.readonly:
         info = grid_keys.hints(controls, 'Empty pad   R Record   E Load sample')
     if not (take or b.record_button.source) and controls.until > now:

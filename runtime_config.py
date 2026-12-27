@@ -124,7 +124,7 @@ class Runtime:
         values.update(getattr(b, 'launch_settings', {}))
         values.update(getattr(c, 'terminal_options', {}))
         with b.lock:
-            for key in ('sample_dir','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync'):
+            for key in ('sample_dir','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke'):
                 values[key] = getattr(b, key)
             values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
@@ -247,7 +247,7 @@ class Runtime:
                     continue
                 elif key == 'sync':
                     b.set_sync(value)
-                elif key in ('tui_fps','cc_mode','gate_ms','silence_ms','sample_dir'):
+                elif key in ('tui_fps','cc_mode','gate_ms','silence_ms','sample_dir','muted_choke'):
                     setattr(b, key, value)
                 elif key != 'monitoring' and key not in schema.INPUT_KEYS and not key.startswith('midi_'):
                     live.apply(b, 'input_gain' if key == 'gain' else key,

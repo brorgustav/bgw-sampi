@@ -123,6 +123,7 @@ def _save(bank, rate, path, *, mark_saved=True):
             archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
                 sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
+            free_loops = [p.pop('free_loop') for p in pad_data]
             loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
             slot_pitch = [[p.pop('pitch'), p.pop('fine')] for p in pad_data]
@@ -131,7 +132,7 @@ def _save(bank, rate, path, *, mark_saved=True):
                          for p in pad_data]
             master = asdict(fx)
             color = {key: master.pop(key) for key in ('crusher', 'saturation')}
-            metadata = dict(performance=performance, slot_pitch=slot_pitch, pads=pad_data,
+            metadata = dict(performance=performance, slot_pitch=slot_pitch, pads=pad_data, free_loops=free_loops,
                             fx=master, loop_ranges=loops, tuning=tuning, variation=variation, color=color)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
@@ -228,8 +229,11 @@ def prepare_bank(path, rate, capacity, block):
                 variation = obj.get('variation', [[False, 0, 0]]*16)
                 if len(variation) != 16:
                     raise ValueError('Expected 16 variation settings')
-                pads = [replace(pad, locked=locked, random_pitch=pitch, random_velocity=velocity)
-                        for pad, (locked, pitch, velocity) in zip(pads, variation)]
+                free_loops = obj.get('free_loops', [False]*16)
+                if not isinstance(free_loops, list) or len(free_loops) != 16:
+                    raise ValueError('Expected 16 loop timing options')
+                pads = [replace(pad, locked=locked, random_pitch=pitch, random_velocity=velocity, free_loop=free)
+                        for pad, (locked, pitch, velocity), free in zip(pads, variation, free_loops)]
                 fx = FX(**obj['fx'], **obj.get('color', {}))
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')

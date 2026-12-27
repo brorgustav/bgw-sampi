@@ -181,7 +181,7 @@ class Panel(lcd_menu.Menu):
         if self.editor is not None:
             return self.wave_index < 5
         if not self.open:
-            return grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop')
+            return grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop','free_loop')
         return True
 
     def set_quick(self, values):
@@ -571,6 +571,7 @@ class Panel(lcd_menu.Menu):
                     from clip_editor import snap
                     x = snap(b.audio.clips[i][:n], x, old+1 if d>0 else low, old-1 if d<0 else high)
                 if loop:
+                    b._anchor_repeat(i)
                     b.pads[i] = replace(b.pads[i],loop_start=a if edge else x,loop_end=x if edge else z)
                     a,z = b.loop_bounds(i)
                     if b.looping[i] and not a <= b.positions[i] < z:

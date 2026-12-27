@@ -364,7 +364,7 @@ def sample_action(win, bank, i, key):
         if key == 'mode':
             modes = ('one-shot', 'gate', 'loop')
             value = modes[(modes.index(value)+1) % len(modes)]
-        elif key == 'velocity':
+        elif key in ('velocity', 'free_loop'):
             value = not value
         else:
             value = prompt(win, SAMPLE[key], value)
@@ -381,11 +381,11 @@ SAMPLE = dict(stretch='Time stretch', random_pitch='Random pitch ± cents (0–1
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
               choke='Choke group (0 off, 1–16)', crossfade='Loop crossfade ms (0–100)',
-              attack='Attack ms (0–5000)',
+              free_loop='Free loop (ignore Sync)', attack='Attack ms (0–5000)',
               release='Release ms (0–5000)', pan='Pan (-100 L to 100 R)', trim='Trim start / end',
               copy='Copy directly to empty slot', move='Move to empty slot', **{'import': 'Import WAV by path', 'export': 'Export WAV by path'})
 TABS = {
-    'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade'),
+    'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade', 'free_loop'),
     'Envelope': ('attack', 'release'),
     'Pitch': ('pitch', 'fine', 'transpose', 'cents', 'random_pitch', 'random_velocity'),
     'Tools': ('trim','stretch','slices','copy','move','import','export'),
@@ -478,6 +478,7 @@ def edit_menu(win, controls, master=False):
             'load_sample': 'Loads WAV audio into this slot. U on grid undoes.',
             'choke': 'A hit stops other pads in the same group. 0 disables it.',
             'crossfade': 'Blend loop edges without changing duration. Try 5 ms.',
+            'free_loop': 'On repeats immediately at any pitch. Off follows bank Sync.',
             'pitch': 'All triggers. +12 doubles playback speed. P previews.',
             'fine': 'Fine tune this slot. 100 cents = one semitone.',
             'transpose': 'Key Mode notes only. 12 semitones = one octave.',

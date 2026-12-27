@@ -301,7 +301,7 @@ class Controls:
         if key in ('j', 'J'):
             try:
                 self.clip.join.play(bank, self.selected)
-                self.say('Loop join  ·  J replay  ·  S stop')
+                self.say('Loop join · seam only · J replay · S stop')
             except ValueError as exc:
                 self.say(str(exc))
             return

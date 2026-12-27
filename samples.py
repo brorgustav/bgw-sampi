@@ -28,12 +28,15 @@ class Pad:
     random_velocity: int = 0
     choke: int = 0
     crossfade: int = 0
+    free_loop: bool = False
 
     @property
     def speed(self):
         return 2**((self.pitch + self.fine/100)/12) if self.pitch or self.fine else 1
 
     def __post_init__(self):
+        if type(self.free_loop) is not bool:
+            raise ValueError('Invalid loop timing')
         if type(self.locked) is not bool:
             raise ValueError('Invalid pad lock')
         if (type(self.loop_start) is not int or type(self.loop_end) is not int
@@ -283,7 +286,7 @@ def edit(bank, i, action, value, expected_version=None):
                 bank.forget_voices(i)
                 bank._remove_loop(i)
                 bank.positions[i] = bank.lengths[i]
-            bank.pads[i] = pad
+            bank.apply_pad_settings(i, pad)
         elif action == 'import':
             pad = Pad(name=path.stem[:32])
             bank.remember_edit([snapshot(bank, i)])
