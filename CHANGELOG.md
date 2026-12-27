@@ -4,6 +4,16 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The [shared menu](UI_GUIDE.md#one-menu-across-screens) opens Banks,
+  Sequencer, Effects and Settings directly. Quick starts with five live
+  controls. The pad and recording strips are shorter. Custom orders carry over.
+- The [terminal grid](UI_GUIDE.md#read-the-grid) shows the current key beside
+  page-two pad numbers, keeps the strip in place and gives the active take a
+  controller-specific finish prompt. Small windows retain clipping warnings
+  and block hidden edits. Choose **detailed** for per-pad information.
+- Bluetooth settings group device actions and pairing separately. Configuration
+  numbers now match the shortcuts actually available on each page.
+
 - [Audio reliability](README.md#automatic-dropout-reports-and-buffer-calibration)
   adds optional dropout reports and next-launch buffer calibration. Pitched
   loops skip unnecessary work between seams. Compare them on your Pi with

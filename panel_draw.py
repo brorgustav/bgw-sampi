@@ -81,15 +81,20 @@ def render(lines, view, colour, theme='Mint'):
         title,items,index,hint = view.menu
         heading = title + (f'  {index+1}/{len(items)}' if len(items) > 1 else '')
         label(18 if colour else 5,heading,18,mint)
-        rows = 6 if colour else 4
-        start = min(max(0,index-2),max(0,len(items)-rows))
+        # On the OLED give a long hint its own second line. Never shrink it
+        # to a single unreadably small line or cover the selected item.
+        hints = wrap_oled_text(hint, draw, font_at(14 if colour else 9), w-6)
+        rows = 6 if colour else 3 if len(hints) > 1 else 4
+        start = min(max(0,index-rows//2),max(0,len(items)-rows))
         for j,item in enumerate(items[start:start+rows]):
             y = 52+j*27 if colour else 16+j*10
             if j+start==index:
                 half = 12 if colour else 5
                 draw.rectangle((2,y-half,w-3,y+half),fill=mint)
             label(y,item,16,bg if j+start==index else white)
-        label(221 if colour else 58,hint,15,mint)
+        for n, part in enumerate(hints):
+            y = (220 if len(hints) == 1 else 210+n*18) if colour else (58 if len(hints)==1 else 48+n*10)
+            label(y,part,14,mint)
         return im
 
     label(14 if colour else 5,view.title,15,red if view.title.startswith('REC') else mint)
@@ -163,13 +168,24 @@ def render(lines, view, colour, theme='Mint'):
                 draw.rectangle((w//2-24,y-8,w//2+24,y+8),fill=red)
                 label(y,'CLIP',15,bg)
         if colour:
-            label(168,view.info if view.wave or rec else 'Empty pad',14)
+            if rec:
+                action, _, source = view.info.partition(' | ')
+                label(166, action, 18)
+                if source:
+                    # Keep the target once known. The prompt already names
+                    # the gesture required to start or finish the take.
+                    target = lines[0]+'  ' if lines[0].startswith('Sample') else ''
+                    lines = (target+source, lines[1])
+            else:
+                label(168,view.info if view.wave else 'Empty pad',14)
     if colour:
         draw.line((6,185,233,185),fill=dark)
         label(199,lines[0],16)
         label(224,lines[1],20,mint)
     else:
-        recording_info = view.page == 'Recording'
-        label(49, view.info if recording_info else lines[0])
+        info = view.info if view.page == 'Recording' else lines[0]
+        if view.page == 'Recording' and draw.textlength(info, font=font_at(9)) > w-6:
+            info = info.partition(' | ')[0]
+        label(49, info)
         label(59,lines[1])
     return im

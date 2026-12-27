@@ -5,29 +5,54 @@ from ui_errors import ERRORS
 from dataclasses import replace
 import grid_keys
 import lcd_menu
+import live_menu
 import panel_controls
 import quick_settings
 from panel_tools import Tools, TOOLS
 
 
+# Keep occasional live actions with the corresponding saved settings.
+LIVE_GROUPS = {
+    'Audio': (*lcd_menu.GROUPS['Sound'], 'audio_status'),
+    'Storage': ('save_bank', 'previous_bank', 'next_bank'),
+    'Interface': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light',
+                  'rgb_mode', 'rgb_brightness', 'sleep'),
+    'MIDI & Controllers': ('last_note', 'first_note', 'cc_mode'),
+    'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input', 'bt_live'),
+    'System': ('connections', 'audio_status', 'version', 'stop_all', 'power', 'recovery', 'shutdown'),
+}
+
+
+# Keep room for the position counter on the 16-column character display.
+# Larger screens and short rows continue to use the full titles.
+SHORT_TITLES = {
+    'audio_status': 'Audio info', 'auto_screen': 'Follow', 'bt_input': 'BT input',
+    'bt_live': 'BT status', 'connections': 'Devices', 'devices': 'BT devices',
+    'gate_ms': 'Gate ms', 'input': 'Source', 'library': 'Library',
+    'monitor': 'Monitor', 'power': 'Power', 'previous_bank': 'Prev bank',
+    'record_pad': 'Take', 'recovery': 'Recovery', 'save_defaults': 'Save prefs',
+    'shutdown': 'Shut down', 'slices': 'Slice pads', 'startup_checks': 'Checks',
+    'style': 'Pad style', 'usb_files': 'USB files', 'volume': 'Master vol',
+    'wave_editor': 'Wave edit',
+}
+
+
 class Panel(lcd_menu.Menu):
+    live_groups = LIVE_GROUPS
     groups = {
-        'General Settings': grid_keys.GENERAL_SETTINGS,
-        'Sampi Config': ('style', 'all_settings', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
-        'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
-        'Quick Settings': quick_settings.DEFAULT,
-        'Recording': ('arm_record', 'record_pad', *lcd_menu.GROUPS['Recording']),
-        'Banks': ('browse', 'save_bank', 'previous_bank', 'next_bank'),
-        'Sequencer': ('steps', 'sequence', 'tempo', 'click', 'sync', 'overdub'),
+        'Quick': quick_settings.DEFAULT,
+        'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
+                'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
+        'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
+                   *lcd_menu.GROUPS['Recording'], 'save_defaults'),
+        'Banks': ('browse',),
+        'Sequencer': ('steps',),
         'Effects': lcd_menu.GROUPS['Effects'],
-        'Audio': lcd_menu.GROUPS['Sound'],
-        'MIDI': ('last_note', 'first_note', 'cc_mode'),
-        'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input', 'bt_live'),
-        'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep', 'power', 'recovery'),
+        'Settings': (),
     }
-    titles = dict(lcd_menu.LABELS, all_settings='All settings', recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
+    titles = dict(lcd_menu.LABELS, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
-                  arm_record='Arm / finish', save_bank='Save bank', save_defaults='Save rec prefs',
+                  arm_record='Arm a pad', save_bank='Save bank', save_defaults='Save rec prefs',
                   page_lock='Page lock', screen_light='Brightness', auto_screen='Follow activity',
                   bt_input='Use BT input', pair_phone='Pair phone', bt_status='BT route')
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Undo trim','Clear loop','Done')
@@ -39,11 +64,12 @@ class Panel(lcd_menu.Menu):
         self.missing_started = 0.0
         self.back_selected = False
         self.tool = None
+        self.live_parent = None
         self.controls = None
         self.restart_request = None
         self.options = dict(options)
-        self.groups = dict(type(self).groups)
-        self.groups['Quick Settings'] = quick_settings.order(options)
+        self.groups = {key: type(self).groups[key] for key in live_menu.ROOT}
+        self.groups['Quick'] = quick_settings.order(options)
         self.pages = panel_controls.pages(options)
         self.base = options['first_screen']
         self.locked = options['lock_screen']
@@ -70,6 +96,11 @@ class Panel(lcd_menu.Menu):
         self.zoom = 1
         self.wave_index = 0
         super().__init__(bank, gain, project)
+
+    @property
+    def at_root(self):
+        return self.open and not (self.inside or self.tool or self.confirm or self.pairing or
+                                  self.missing_sample or self.editor is not None)
 
     @property
     def modal(self):
@@ -153,17 +184,17 @@ class Panel(lcd_menu.Menu):
 
     def set_quick(self, values):
         items = quick_settings.order(values)
-        if self.open and self.inside and self.category == 'Quick Settings':
+        if self.open and self.inside and self.category == 'Quick':
             self.row = items.index(self.key) if self.key in items else 0
             self.back_selected = self.edit = False
-        self.groups['Quick Settings'] = items
+        self.groups['Quick'] = items
         self.options.update({key:v for key,v in values.items() if key.startswith('quick_')})
 
     def open_quick(self):
         self.midi_menu(True)
         if self.tool:
             return
-        self.group = tuple(self.groups).index('Quick Settings')
+        self.group = tuple(self.groups).index('Quick')
         self.inside = True
         self.poll()
 
@@ -191,6 +222,23 @@ class Panel(lcd_menu.Menu):
         self.until = 0
         super().enter()
 
+    def open_live(self, category):
+        """Keep the saved-settings cursor while a live page is active."""
+        if self.live_parent:
+            raise ValueError('Return to Settings before opening live controls.')
+        self.live_parent, self.tool = self.tool, None
+        self.live_cursor = (self.group, self.row, self.inside)
+        self.group = live_menu.ROOT.index('Settings')
+        self.live_title = category + ' / Live'
+        self.groups['Settings'] = self.live_groups[category]
+        self.inside, self.row, self.back_selected = True, 0, False
+
+    def leave_live(self):
+        self.tool, self.live_parent = self.live_parent, None
+        self.groups['Settings'] = ()
+        self.group, self.row, self.inside = self.live_cursor
+        self.edit = self.back_selected = False
+
     def midi_menu(self, opened):
         """Jump directly to the top menu or performance view, never confirm."""
         self.touch()
@@ -204,6 +252,10 @@ class Panel(lcd_menu.Menu):
             if getattr(self.tool, 'changes', ()):
                 self.tool.ask_exit()
                 return
+            self.tool.close()
+            self.tool = None
+        if self.live_parent:
+            self.leave_live()
             self.tool.close()
             self.tool = None
         self.missing_sample = False
@@ -298,7 +350,6 @@ class Panel(lcd_menu.Menu):
                 self.editor = i
                 self.editor_source = b.audio.clips[i]
                 self.wave_index, self.zoom = 0,1
-                self.open = False
         except (ValueError,RuntimeError,OSError) as exc:
             self.notice(exc)
 
@@ -418,8 +469,6 @@ class Panel(lcd_menu.Menu):
             self.notice(exc)
 
     def edit_knob(self, key, raw):
-        if self.inside and self.category == 'General Settings':
-            return grid_keys.set_strip_value(self, raw, key)
         from midi_settings import CC_PRESS_MIN
         import performance_cc
         b = self.b
@@ -518,8 +567,6 @@ class Panel(lcd_menu.Menu):
                     b.trim(i,('trim_start','trim_end')[edge],x)
 
     def adjust(self,k,d):
-        if self.inside and self.category == 'General Settings':
-            return grid_keys.adjust_strip(self, d, key=k)
         if k == 'startup_checks':
             self.check_index = (getattr(self, 'check_index', 0)+d) % len(self.checks())
             return
@@ -571,12 +618,13 @@ class Panel(lcd_menu.Menu):
                 'In latency ' + latency(0), 'Out latency ' + latency(1))
 
     def value(self,k):
-        if self.inside and self.category == 'General Settings':
-            return grid_keys.strip_parts(self, k)[3]
         b = self.b
+        if k == 'monitor':
+            router = getattr(b, 'inputs', None)
+            return router.monitor_mode if router else 'Disabled'
         if k == 'startup_checks':
             return self.checks()[getattr(self, 'check_index', 0) % len(self.checks())]
-        if k in TOOLS or k in ('shutdown','all_settings','recovery'):
+        if k in TOOLS or k in ('shutdown','recovery'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -610,6 +658,12 @@ class Panel(lcd_menu.Menu):
             return 'Select'
         return super().value(k)
 
+    def pad_items(self):
+        if self.b.lengths[self.b.control_slot]:
+            return type(self).groups['Pad']
+        paste = ('paste',) if self.b.clipboard else ()
+        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'slot')
+
     def press(self,pad):
         b = self.b
         if self.missing_sample:
@@ -625,6 +679,13 @@ class Panel(lcd_menu.Menu):
                     if result:
                         self.notice(result)
             return
+        if pad == 7:
+            # Matrix shortcut to bank files, including Save bank.
+            self.midi_menu(True)
+            self.group = live_menu.ROOT.index('Banks')
+            pad = 3
+        if self.live_parent and not self.edit and (pad == 0 or (pad == 3 and self.back_selected)):
+            return self.leave_live()
         if not self.edit and pad in range(4):
             size = len(self.groups[self.category]) if self.inside else len(self.groups)
             index = self.row if self.inside else self.group
@@ -641,6 +702,16 @@ class Panel(lcd_menu.Menu):
             if (pad == 1 and index == 0) or (pad == 2 and index == size-1):
                 self.back_selected = True
                 return
+        if pad == 3 and not self.inside:
+            if self.category == 'Pad':
+                self.groups['Pad'] = self.pad_items()
+            if self.category == 'Settings':
+                from panel_settings import Settings
+                self.tool = Settings(self)
+                return
+            if self.category in ('Banks', 'Sequencer'):
+                self.tool = Tools(b, self.groups[self.category][0])
+                return
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
@@ -651,9 +722,6 @@ class Panel(lcd_menu.Menu):
         elif key in ('startup_checks','recovery'):
             from startup_recovery import Startup
             self.tool = Startup(self)
-        elif key == 'all_settings':
-            from panel_settings import Settings
-            self.tool = Settings(self)
         elif key in TOOLS:
             self.tool = Tools(b,key)
         elif key == 'preview':
@@ -691,17 +759,29 @@ class Panel(lcd_menu.Menu):
         elif key == 'sleep':
             if b.recording:
                 raise ValueError('Recording active')
-            self.open = False
+            self.midi_menu(False)
             self.forced_sleep = True
         elif key not in ('version','last_note','first_note','bt_status','audio_status'):
             super().press(pad)
 
     def title(self,key):
-        if self.inside and self.category == 'General Settings':
-            return grid_keys.strip_label(key)
+        if key == 'arm_record' and self.b.record_button.source:
+            return 'Finish take' if self.b.recording else 'Cancel arm'
+        if key == 'monitor':
+            return 'Monitor mode'
+        if key == 'devices':
+            return 'Bluetooth devices'
+        if key == 'input':
+            return 'Input source'
         if key in lcd_menu.live.CONTROLS:
             return lcd_menu.live.CONTROLS[key].label
         return self.titles.get(key,key.replace('_',' ').title())
+
+    def quick_label(self, key):
+        label = self.title(key)
+        if key in ('volume', 'tempo', 'input', 'monitor'):
+            return f'{label}  {self.value(key)}'
+        return label
 
     def poll(self):
         # Publish only after the control loop has applied the input and rebuilt
@@ -719,6 +799,12 @@ class Panel(lcd_menu.Menu):
     def _update(self):
         now = time.monotonic()
         self.update_page(now)
+        if self.open and self.inside and self.category == 'Pad' and not (self.edit or self.tool):
+            items = self.pad_items()
+            if items != self.groups['Pad']:
+                # A MIDI hit or a library load can change the selected pad.
+                self.row = items.index(self.key) if self.key in items else 0
+                self.groups['Pad'] = items
         try:
             super().poll()
         except ERRORS as exc:
@@ -771,16 +857,31 @@ class Panel(lcd_menu.Menu):
                 rows = tuple(self.title(k) for k in self.groups[self.category])
                 with self.b.lock:
                     value = str(self.value(self.key))
-                self.detail = (self.category,rows,self.row,('Edit  ' if self.edit else '')+value)
-                count = f'{self.row+1}/{len(rows)} '
-                self.display = ((count+rows[self.row])[:16], self.detail[3][:16])
+                name = self.live_title if self.live_parent else live_menu.labels(self.b)[self.group]
+                label = rows[self.row]
+                if self.category == 'Quick':
+                    rows = tuple(self.quick_label(k) for k in self.groups['Quick'])
+                    name = 'Quick / Live'
+                info = ('Edit  ' if self.edit else '')+value
+                hint = info
+                if self.category == 'Quick' and self.key in ('volume', 'tempo', 'input', 'monitor'):
+                    if self.edit:
+                        hint = 'X/Y adjust  B apply' if self.key == 'input' else 'X/Y adjust  B done'
+                    else:
+                        hint = 'B change source' if self.key == 'input' else 'B adjust'
+                self.detail = (name,rows,self.row,hint)
+                count = f'{self.row+1}/{len(rows)+1} '
+                if len(count + label) > 16:
+                    label = SHORT_TITLES.get(self.key, label)
+                self.display = ((count + label)[:16], info[:16])
             else:
-                self.detail = ('Sampi menu',tuple(self.groups),self.group,'A Back   B Open')
-                self.display = (f'{self.group+1}/{len(self.groups)} {self.category}'[:16], 'A Back  B Open')
+                labels = live_menu.labels(self.b)
+                self.detail = ('Sampi menu',labels,self.group,live_menu.hint(self.b, self.category))
+                self.display = (f'{self.group+1}/{len(labels)+1} {labels[self.group]}'[:16], 'A Back  B Open')
             title, items, index, hint = self.detail
             if self.back_selected:
                 index, hint = len(items), 'B Return'
-                self.display = ('Back', hint)
+                self.display = (f'{len(items)+1}/{len(items)+1} Back', hint)
             self.detail = (title, items + ('Back',), index, hint)
         else:
             self.detail = ()
@@ -789,6 +890,8 @@ class Panel(lcd_menu.Menu):
             self.display = ('Audio offline','Retrying')
 
     def close(self):
+        if self.live_parent:
+            self.live_parent.close()
         if self.closing_pair:
             self.closing_pair.join()
         if self.tool:

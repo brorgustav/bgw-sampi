@@ -274,7 +274,7 @@ def run(bank, rate, active, glitches, project=None):
                 label(f"Play only    /    MIDI {first}–{first+15}    /    Recording and saving disabled",28,611,MUTED)
             else:
                 label('K   Keys   /   SHIFT + PAD   Record   /   PAD   Play   /   L   Loop   /   SPACE   Replay   /   ESC   Stop',28,583)
-                label(f'Cmd/Ctrl + S   Save    /    Z   Undo    /    U   Raw take    /    Audio warnings  {sum(glitches)}',28,611,MUTED)
+                label(f'Cmd/Ctrl + S   Save bank   /    Z   Undo    /    U   Raw take    /    Audio warnings  {sum(glitches)}',28,611,MUTED)
             pg.display.flip()
             clock.tick(90)
         raise RuntimeError('Audio stream stopped')

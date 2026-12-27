@@ -89,7 +89,7 @@ class Style(TestCase):
         self.assertIn('REC 04 50%', labels)
         self.assertIn('01PLAY',labels)
         self.assertIn('02LOOP',labels)
-        self.assertIn('05RDY',labels)
+        self.assertIn('05+',labels)
 
     def test_basic_and_colorless_fallback(self):
         curses.COLORS = 8

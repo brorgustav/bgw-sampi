@@ -113,13 +113,13 @@ def wizard(win, values, choose):
     message = 'Put your numpad in pairing mode first.'
     while True:
         action = choose(win, 'Connect Bluetooth numpad',
-                        ['Scan for numpads (10 seconds)', 'Show known devices', 'Back'],
+                        ['Scan for numpads (10 seconds)', 'Show known devices'],
                         message=message)
         if action in (None, 2):
             return 'Keypad settings unchanged.'
         try:
             if not re.search(r'^\s*Powered: yes$', ctl('show'), re.M):
-                if choose(win, 'Bluetooth is off', ['Turn Bluetooth on', 'Back']) != 0:
+                if choose(win, 'Bluetooth is off', ['Turn Bluetooth on']) != 0:
                     continue
                 ctl('power', 'on')
             events = ''
@@ -140,7 +140,7 @@ def wizard(win, values, choose):
                 continue
             address, name = devices[index]
             if choose(win, name[:32] + '  ' + address,
-                      ['Pair if needed, trust and connect', 'Back'],
+                      ['Pair if needed, trust and connect'],
                       message='Bluetooth changes persist even if you cancel settings.') != 0:
                 continue
             screen(win, 'Bluetooth numpad', ['Connecting to ' + address])

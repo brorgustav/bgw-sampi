@@ -1,9 +1,10 @@
 """Stable ordering for the quick menu on every display."""
-DEFAULT = ('volume', 'input', 'monitor', 'devices', 'pair_phone', 'browse',
+DEFAULT = ('volume', 'tempo', 'input', 'monitor', 'devices')
+LEGACY_DEFAULT = ('volume', 'input', 'monitor', 'devices', 'pair_phone', 'browse',
            'connections', 'startup_checks', 'shutdown')
 LABELS = {
-    'volume':'Master volume', 'input':'Input source', 'monitor':'Monitoring',
-    'devices':'Paired devices', 'pair_phone':'Pair phone', 'browse':'Bank files',
+    'volume':'Master volume', 'input':'Input source', 'monitor':'Monitor mode',
+    'devices':'Bluetooth devices', 'pair_phone':'Pair phone', 'browse':'Bank files',
     'connections':'Connections', 'startup_checks':'Startup checks', 'shutdown':'Shut down Pi',
     'bt_live':'Live Bluetooth', 'audio_status':'Audio status', 'power':'Battery and power',
     'save_bank':'Save bank', 'library':'Sample files', 'usb_files':'USB samples',

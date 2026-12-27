@@ -33,8 +33,9 @@ class RecordButton:
             if bank.recording:
                 if bank.owner != self.owner:
                     return 'Another take is recording'
+                cancelled = bank.armed
                 bank.release(self.owner)
-                return 'Take finished'
+                return 'Take cancelled' if cancelled else 'Take finished'
             double = self.source == source and self.last is not None and now <= self.last + self.DOUBLE_TAP_SECONDS
             if self.source is not None and not double:
                 return self.disarm()
@@ -46,13 +47,24 @@ class RecordButton:
             self.latched = double
             return self.prompt
 
-    @property
-    def prompt(self):
+    def instruction(self, record_key='R', waiting=False):
+        # A terminal digit has no key-up, even if the record button wasn't latched.
+        terminal = self.source == ('terminal', None)
         if not self.used:
             if self.latched:
-                return 'ARMED | Latched: tap a pad'
-            return 'ARMED | Hold a pad or type a number then R'
-        return 'Release pad to finish' if self.pad_key is not None else 'Press Record to finish'
+                return 'Tap pad'
+            return 'Choose a pad' if terminal else 'Hold pad'
+        if self.pad_key is not None:
+            return 'Release pad'
+        if terminal:
+            return record_key + (' to cancel' if waiting else ' to finish')
+        return 'Record to cancel' if waiting else 'Record to stop'
+
+    @property
+    def prompt(self):
+        if self.used:
+            return self.instruction()
+        return ('LATCH' if self.latched else 'ARMED') + ' | ' + self.instruction()
 
     @property
     def owner(self):

@@ -5,6 +5,22 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## Shared performance menu and recording screens
+
+After `06e604f` the terminal, desktop and standalone root menus use the same
+seven destinations. See the [interface guide](UI_GUIDE.md#one-menu-across-screens)
+for the current controls and the [handoff](DEVELOPER_HANDOFF.md#ui-simplification-after-06e604f)
+for the implementation and regression checks.
+
+| Area | Where to review |
+| --- | --- |
+| Menu order, main cursor, editor return and live actions | `live_menu.py`, `standalone.py`, `interface.py`, `panel_settings.py`, `panel_tools.py` |
+| Compact pad grid, recording instructions, Inputs and step editing | `terminal_draw.py`, `record_feedback.py`, `input_view.py`, `sequence_ui.py` |
+| Key labels, shorter strips and stored orders | `grid_keys.py`, `quick_settings.py`, `preferences.py` |
+| Physical display text and recording layout | `panel_view.py`, `panel_draw.py`, `lcd_menu.py` |
+| Bluetooth organization, Back and number shortcuts | `config_schema.py`, `sampi_config.py`, `test_config.py` |
+| Final rendered cells, navigation and resize checks | `test_ui_simplicity.py`, `test_terminal_size.py` |
+
 ## Audio reliability, standalone UI and MIDI hardware
 
 These IDs follow the 48-item Apple Notes checklist. The older numbers in

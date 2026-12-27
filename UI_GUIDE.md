@@ -4,7 +4,11 @@
 
 Run `sampi`. On the default grid, **1–9** play pads and **0** changes pages.
 Page two uses **1–7** for pads 10–16. **F1–F12** play pads 1–12 directly.
-Press **Tab** for the menu or **H** for all controls.
+Press **Tab** for the menu, **H** for controls or **?** to find an action.
+On page two, `[10] Key 1` means key **1** plays pad **10**. A small screen
+uses `1/10` for the same mapping. In the default 3×3 layout, keys **8** and
+**9** are inactive on page two, including in calculator mode. Custom
+assignments such as **Play slot 9** still target the same pad on either page.
 
 ## Read the grid
 
@@ -22,12 +26,24 @@ action search follow your bindings. Editor and menu controls stay fixed.
 and physical screens. Set entries to zero to hide them.
 
 The header shows the bank and save state. The last pad you play becomes the
-active pad. At 80×24, loaded pads also show mode, level and pitch. The large
-logo appears in the standard view at 36 rows or more when it fits.
-The color display shows loaded sample names on its grid.
+active pad. The grid keeps loaded pads quiet until they play, loop or record.
+At 80×24 the selected sound has one summary with mode, level, pitch, duration
+and waveform. To see the extra information on each pad, select **Interface →
+Display → Grid view → detailed**. The large logo appears at 36 rows or more
+when it fits. The color display shows loaded sample names on its grid.
 
-Use **Left/Right** to browse the control strip and **Up/Down** to adjust.
-The strip switches from pad settings to recording controls when you arm a take.
+Use **Left/Right** to browse the strip and **Up/Down** to adjust.
+The strip stays on the same row while you arm, record and finish.
+
+| Strip | Default order |
+|---|---|
+| Pad | Level, Pitch, Start, End, Playback, Pan, Menu |
+| Record | Input, Input gain, Monitor level, Threshold, Menu |
+
+Choose **Interface → Settings strip** to reorder the pad strip or bring back
+more controls. Zero hides a setting. Existing custom orders are preserved.
+Use **L** for a live loop. **Playback** sets the pad’s saved behavior.
+**Up** or **Enter** on Menu opens the [main menu](#one-menu-across-screens).
 
 | Message | What to do |
 |---|---|
@@ -39,8 +55,11 @@ The strip switches from pad settings to recording controls when you arm a take.
 The compact grid fits 25×8. With extra rows it shows the selected sample's
 name, length, level and pitch. During a take that space shows elapsed time
 and a progress bar. When there is room for a status line, recording
-prompts and temporary notices take priority over device messages. Enlarge the
-terminal to at least 60×16 for the full warning report.
+prompts and device faults take priority over routine notices. Trim, live
+editing and audio warnings pause below **60×16**. Enlarge the terminal to
+resume or press **Esc** to go back. Hidden edits and warning resets have no
+effect. Playback continues. If you use a fixed resolution, **Ctrl+L** toggles
+the temporary fit option.
 
 ## Record
 
@@ -53,9 +72,25 @@ terminal to at least 60×16 for the full warning report.
 For example, to record pad 10 from page one of the default grid, press
 **0** to change pages, press **R**, then **1**. Press **R** to finish.
 
+Open **O** for the input screen. On **Source**, preview Mic, Apps, Bluetooth
+or Mix with **Left/Right**, then press **Enter** to switch. **Up/Down** moves
+between the rows. Choose a **Monitor mode** with Left/Right, then adjust
+**Monitor level** to hear the input. **Record only** stays silent until
+capture actually starts. **Live** also monitors between takes. Use headphones
+with a microphone. **Input gain** changes what you record.
+
+The armed strip shows **ARMED** or **LATCH** until you give it a pad. **WAIT**
+means the recorder is listening for the threshold. During capture, follow
+the finish prompt on screen. The recording strip stays available after a
+take until you play another pad. **P** listens, **K** saves the bank and
+**U** undoes. The grid follows your letter assignments.
+
 Arming alone leaves the pad intact. To cancel before choosing a pad, wait
-more than 400 ms and press Record again. Press **P** to preview a finished
-take and **K** to save the bank. Finish a take before changing banks.
+more than 400 ms and press Record again. Finish a take before changing banks.
+
+Under **Tab → Record**, choose **Arm a pad** for a normal take.
+**Resample mix to pad** puts the sampler output on an empty pad.
+**Record mix to WAV** writes the complete output to a separate stereo file.
 
 ## Banks and samples
 
@@ -91,10 +126,15 @@ only to the chosen dedicated device.
 **Bluetooth → Bluetooth power** controls Bluetooth for the whole Pi.
 Use SSH or a wired keyboard before saving **Off**. See the
 [power and recovery instructions](README.md#bluetooth-power).
-Bluetooth also has entries for a phone, MIDI controller, numpad and paired devices.
-Use System → Overview to inspect the configured setup and open related settings.
-The standalone Quick Settings menu includes input, monitoring, volume, banks,
-connections and shutdown.
+In `sampi-config`, **Bluetooth → Devices** lists paired devices and status
+tools. Choose a device to reconnect, disconnect or forget it. **Pair device**
+offers Phone or tablet, MIDI controller, Numpad and Advertise MIDI. While
+playing, **Settings → Bluetooth → Devices** opens the live connection list.
+Use **O** then **B** for phone pairing in the running terminal.
+
+**System → Overview** shows the configured setup. Only numbered rows have
+digit shortcuts. **0** opens Advanced settings from the root. Use the arrows
+to reach later rows and **/** to search by setting.
 
 ## Audio status
 
@@ -103,7 +143,7 @@ engine rate, buffer, monitoring, latency and warning counts. Press W in Sampi
 for the full warning report. Use Up/Down, Page Up/Page Down or Home/End to
 scroll, Z to reset counters and V to save a report. Output underflows indicate
 playback gaps. Input overflows indicate missing recorded audio. On the standalone
-display, System → Audio status cycles through rate, buffer, input, monitoring,
+display, **Settings → System → Live controls → Audio status** cycles through rate, buffer, input, monitoring,
 loss counts, device names and reported latency. Menu position indicators show
 where you are in longer lists. Actual latency and hardware behavior depend on the Pi,
 audio devices and their drivers.
@@ -122,7 +162,26 @@ waiting or descheduling, but it does not identify the cause.
 
 ## One menu across screens
 
-Use **Ctrl+G** on the terminal grid, **Tab** or **Menu** on the desktop, or hold **B** on the Pirate Audio HAT with the default mapping. The sampler shares the selected row with the LCD and OLED. You can start on one screen and finish on another.
+Use **Tab** or **Ctrl+G** on the grid, **Tab** or **Menu** on the desktop,
+or hold **B** with the default Pirate Audio HAT mapping. The same main menu
+also opens from the strip and MIDI. The root cursor follows the last
+navigation input across displays. The terminal opens full-size editors.
+The hardware controls open their four-button equivalents.
+
+| Choice | What opens |
+|---|---|
+| Quick | Master volume, tempo, input source, monitor mode and Bluetooth devices. Volume saves automatically. Source and monitoring changes are temporary. |
+| Pad 05 | The last pad played. Empty pads offer recording, loading and paste when available. |
+| Record | Arming, input and recording options. The terminal also offers resampling and WAV capture. |
+| Banks | The bank browser. **G** is the direct terminal shortcut. |
+| Sequencer | The step editor. **;** opens it directly. **Space** plays or stops and **G** toggles click. |
+| Effects | The current bank’s master effects. **Y** opens them directly. |
+| Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
+| Back | The parent menu at its previous row, or the pads at the top level. |
+
+**K** saves the bank on the terminal grid. Inside Banks, **S** saves the bank
+and **A** saves a copy. Inside Settings, **S** saves preferences. On the
+desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the bank.
 
 | Task | Keyboard | Numpad action | HAT at default rotation |
 | --- | --- | --- | --- |
@@ -134,11 +193,15 @@ The desktop also has four clickable controls. In the terminal, **Right** opens a
 
 ### Change settings without SSH
 
-1. Open the panel menu. Choose **Sampi Config → All settings**. The first entry in Sampi Config is still the appearance shortcut.
+1. Open the panel menu and choose **Settings**. For live appearance changes use **Interface → Live controls → Pad appearance**.
 2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back cancels the value. On the 16×2 display the field name is above its value.
 3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Choose **Apply text** to stage your entry. For device fields you can also select a detected name.
-4. Back out to **All settings → Review & save**. A star marks changes. Inspect the old and new values, then select **Save changes**. The sampler asks before applying a change or saving the current bank and restarting. Leave with unsaved edits to keep editing, review or discard them.
+4. Back out to **Settings → Review & save**. A star marks changes. Inspect the old and new values, then select **Save changes**. The sampler asks before applying a change or saving the current bank and restarting. Leave with unsaved edits to keep editing, review or discard them.
 
 MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision offers a swap. The Bluetooth power switch affects the whole Pi and can disconnect your controller. Use a wired control for this change. A permission error leaves the setting unchanged.
+
+Save or revert pending edits before opening **Live controls**. **System →
+Live controls** includes connections, diagnostics, recovery and shutdown.
+Shutdown asks for confirmation and requires a saved bank and an idle recorder.
 
 **System → Startup mode** applies separately after confirmation. It leaves this session running. Choose local tty1 login, a headless user service with lingering, or the normal console. Local automatic login is an OS setting. Driver installation, calibration that needs exclusive access to a device, and privileged repairs remain in the installer or local terminal. No SSH login is required.

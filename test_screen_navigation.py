@@ -24,8 +24,8 @@ class Screens(unittest.TestCase):
         c.press(chr(7))
         c.press(curses.KEY_DOWN)
         p.poll()
-        self.assertEqual(p.category, 'Sampi Config')
-        self.assertEqual(keyboard_menu(p.detail)[3], 'Esc Back   Enter Open')
+        self.assertEqual(p.category, 'Pad')
+        self.assertIn('last pad', keyboard_menu(p.detail)[3])
         p.navigate('B')
         c.press(curses.KEY_UP)
         p.poll()
@@ -83,7 +83,7 @@ class Screens(unittest.TestCase):
                         pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1,pos=pos))
                 elif n == 2:
                     self.assertTrue(p.inside)
-                    self.assertEqual(p.category, 'Sampi Config')
+                    self.assertEqual(p.category, 'Pad')
                     self.assertEqual(p.b.trigger_count, 0)
                     pg.event.post(pg.event.Event(pg.KEYDOWN,key=pg.K_LEFT))
                 else:

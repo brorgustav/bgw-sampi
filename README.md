@@ -381,8 +381,11 @@ In **Clock and banks**, both features start off.
 
 ### Bluetooth adapters and connections
 
-Open **Bluetooth → Live connections** in the settings or on the standalone
-screen. The same list appears under **Tab → Connections → Controllers**.
+In `sampi-config`, open **Bluetooth → Devices → Live connections**.
+Inside Sampi, **V → Bluetooth → Devices** opens that view directly.
+On the standalone panel, use **Settings → Bluetooth → Live controls →
+Live connections**. You can also press **?** on the grid and search for
+**Controller status** to include MIDI and keypad activity.
 Each radio shows its power, connected devices (+), offline pairings (−),
 MIDI, keyboard or audio role, battery when reported, and the active sampler
 audio route. Data refreshes every three seconds while visible. On older
@@ -439,13 +442,15 @@ ALSA, change the default sink, enable lingering or alter seat monitoring.
 
 **Pairing** uses one interactive bluetoothctl agent for up to three minutes.
 Omit the name to preserve the current alias. Check that status shows Audio Sink
-advertised. Choose **Pair phone**, then select the receiver in the phone's Bluetooth settings.
+advertised. Choose **Bluetooth → Pair device → Phone or tablet** in
+`sampi-config`, then select the receiver in the phone’s Bluetooth settings.
 Sampi starts the pairing agent, opens discovery for up to three minutes and
 closes discovery after pairing. Confirm the displayed device to trust it for
 reconnection. For an already paired phone, choose **Connect**.
-Use **sampi-config → Bluetooth → Devices** to view paired devices and connect,
-disconnect or forget them. Use `sampi-config → Bluetooth → Audio receiver` for status,
-pairing, connect, disconnect, forget and rule setup. To unpair a phone, MIDI controller or numpad, choose **Bluetooth → Forget device**, select its name and confirm.
+Open **sampi-config → Bluetooth → Devices** to see paired devices and
+receiver status or choose **Set up receiver**. Select a device for Connect,
+Disconnect, Forget and audio reconnection options. Forget asks for confirmation.
+The **Pair device** menu also offers MIDI controller, Numpad and Advertise MIDI.
 
 **Verify silence before relying on it.** Start phone playback with Sampi closed.
 **Pair inside Sampi** — Press **O** for Inputs, then **B**. Select the displayed
@@ -483,20 +488,21 @@ before their null sink. Never remove unrelated modules.
 
 ### Switch recording sources during a session
 
-Press **O** in the recording TUI. Use ↑/↓ and Enter to select Mic, Apps,
-Bluetooth or Mix (equal parts mic and app audio). Mix keeps Bluetooth routing
+Press **O** on the terminal grid. On the **Source** row, use **←/→** to
+preview Mic, Apps, Bluetooth or Mix and **Enter** to apply. Use **↑/↓**
+to select a row. Mix combines the mic and app audio in equal parts. Mix keeps Bluetooth routing
 if you came from Bluetooth. Finish recording and release the pedal before switching.
-Use headphones to avoid microphone feedback. Monitoring starts muted.
+Use headphones to avoid microphone feedback. Monitoring starts muted unless you change **Audio → Input → Monitoring at startup**.
 
 - Click **Monitor** on the main pad grid in mouse-enabled terminals, or press
   **'** (apostrophe) on the grid or input screen to toggle live monitoring,
   including while idle. First use is 25%, then it recalls the last level.
 - **O → T** toggles recording-only monitoring. It stays silent while armed.
-- In **O**, select Monitor and use ←/→ for level. **M** mutes either mode.
+- In **O**, select **Monitor mode** and use **←/→** to choose Off, Record only
+  or Live. Adjust **Monitor level** separately. **M** mutes either mode.
   Input Gain affects the recording. Monitor level affects only what you hear.
 
- **R**, **P** and **S** record,
-play and stop. **Esc** returns to the pads. Opened sources stay available until exit.
+**R** arms a take. Press a pad and then **R** to finish. **P** previews and **S** stops playback. **Esc** goes back. Opened sources stay available until exit.
 The main view shows a cached waveform and trim markers when space permits.
 
 ### Record audio from another Pi application
@@ -690,12 +696,14 @@ The live MIDI editor discards unsaved edits when you select Back.
 In **Interface → Settings strip**, give each control a priority from 1 to 99.
 Lower numbers come first, ties follow the original order and zero hides a
 control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order.
-The playback strip edits the selected sample. Open **Menu → General Settings**
-for master volume, tempo, input gain, monitoring and normalization.
-Use Up/Down to browse, Right to edit, Up/Down to adjust and Left to go back.
-**Menu → Sampi Config** opens the full configuration in the terminal and
-the onboard settings on standalone displays. The recording strip keeps
-its input controls.
+The playback strip edits the selected sample. **Menu → Quick** puts master
+volume, tempo, input source, monitor mode and Bluetooth devices first. Select
+a value with **↑/↓**, press **Enter**, adjust with **↑/↓** and press **Enter**
+again. Confirm a source change with Enter or cancel with Esc.
+**Menu → Settings** opens the full configuration categories.
+**Menu → Record** starts with **Arm a pad**. Use **Recording options**
+for input gain, normalization and automatic trim. The recording strip shows
+Input, Input gain, Monitor level, Threshold and Menu.
 Use headphones before raising monitoring. Fine adjustment uses one frame
 for trim, one millisecond for envelopes and one point for pad level or gain.
 
@@ -728,8 +736,9 @@ On the terminal number row, **1–9** restart One Shots, start/release Gates on 
 Synced replays rejoin the grid after the clip.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
-Start with slot level, then move right for pitch, fine tuning, pan, playback
-mode, attack, release, velocity, mute, solo, loop, clip start and clip end.
+The default order is Level, Pitch, Start, End, Playback, Pan and Menu.
+Open **E** for detailed pad settings or customize the strip under **Interface**.
+**L** toggles the live loop. **Playback** sets the pad’s saved behavior.
 Trim steps scale with clip length. Input gain and automatic normalization affect new recordings across slots. **:** then **Tab** opens the mixer.
 **?** finds actions like Duplicate and Performance view. **H** opens help.
 
@@ -744,8 +753,7 @@ the current bindings. **Esc** on the grid always stops all audio.
 
 Use **Interface → Quick Settings** to choose items for the shared quick
 menu. Zero hides an entry. Smaller numbers come first, ties keep the listed
-order, and at least one entry must remain. Open it via **Tab → Quick
-Settings**, the standalone main menu or a custom shortcut.
+order, and at least one entry must remain. Open it via **Tab → Quick**, the standalone main menu or a custom shortcut.
 
 Try the numpad with built-in sounds before recording.
 
@@ -759,10 +767,9 @@ shortcuts still work. Use `sampi --no-calculator` to override a saved default.
 
 | Default key | Action |
 |---|---|
-| 1–8 | Play the corresponding pad on this page (8 is unused on page two) |
-| 9 | Play slot 9 from either page and select page one |
+| 1–9 | Play the corresponding pad on this page. In 3×3, 8 and 9 are inactive on page two. |
 | 0 | Change pages without playing or stopping audio |
-| Enter | Start or finish recording in the selected slot |
+| Enter | Arm, then hold a pad to record. Double-tap Enter to latch. In an SSH terminal, press Enter again to finish. |
 | Decimal | Toggle looping for the selected slot |
 | Divide (/) | Toggle Key Mode |
 | Multiply (*) | Toggle loop sync while loops are stopped |
@@ -773,8 +780,9 @@ shortcuts still work. Use `sampi --no-calculator` to override a saved default.
 
 With the default 3×3 layout, the terminal and RGB matrix use three columns.
 The page follows the selected slot. **F12** followed by **1** plays slot 10.
-The grid shows the slots on each page. Key **9** always jumps to slot 9.
-Your saved key overrides take priority.
+The grid shows key and pad numbers together when they differ.
+Saved key overrides take priority. To play pad 9 on either page, map **9**
+to **Play slot 9** instead of the default **Page pad 9**.
 
 ```text
 Page 1        Page 2
@@ -899,7 +907,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 #### Bluetooth numpad on the Pi
 
 1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
-2. Run `sampi-config` and select **Bluetooth → Pair numpad**. You can also
+2. Run `sampi-config` and select **Bluetooth → Pair device → Numpad**. You can also
    press **B** under **MIDI & Controllers → Numpad → Setup**.
 3. Choose **Scan for numpads** or **Show known devices**. The list includes
    other Bluetooth devices. Check the name and address before connecting.
@@ -919,7 +927,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 After reboot, start Sampi with calculator mode enabled and wake the numpad
 by pressing a key. While its input device is missing, Sampi retries the
 saved paired and trusted Bluetooth address every 15 seconds. Check
-**Tab → Controllers** for status. If the device is missing from
+**?** and search for **Controller status**. If the device is missing from
 `bluetoothctl devices Paired`, repeat pairing.
 
 Pairing and trust apply to the Pi immediately. Cancelling leaves the Sampi
@@ -1040,7 +1048,7 @@ The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
 
 #### Step sequencer
 
-Press **;** or choose **Tab → Step sequencer**. Load a drum sample on pad 1,
+Press **;** or choose **Tab → Sequencer**. Load a drum sample on pad 1,
 move to its row and toggle steps 1, 5, 9 and 13 with Enter. Press Space.
 Each column is a sixteenth note. Esc returns to the pads while playback continues.
 
@@ -1253,7 +1261,7 @@ the configured displays, SPI, RGB matrix, DAC and existing GPIO controls.
   [power_supply](https://docs.kernel.org/power/power_supply_class.html)
   and supported INA sensors via [hwmon](https://docs.kernel.org/hwmon/sysfs-interface.html).
   Install the appropriate sensor driver separately. Open **Power readings**,
-  the warning report or **System → Battery & power** on the standalone display.
+  the warning report or **Settings → System → Live controls → Battery & power** on the standalone display.
   Readings refresh every five seconds in the sampler. They describe the
   measured circuit. A bare Pi cannot report total consumption here.
   Low battery is a warning only. Sampi never shuts down based on a reading.
@@ -1319,10 +1327,10 @@ must move either axis (default 82%, range 50–95%). Save and restart.
 Hold a direction for at least 18 ms. Brief spikes and diagonals are ignored.
 Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshold.
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
-Tab opens the TUI main menu. Choose **Pads → Control strip** (or **Pads → Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
+Tab opens the TUI main menu. Choose **Pad → Control strip** (or **Pad → Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
 at a time. Record arms a take and switches to the Record strip. Both show
-**Sample #** followed by the current sample number, including the destination
-during a take. Move left or right to browse and up or down to adjust.
+**Sample #** with the current number once a pad is known. Before a take
+has a destination, the strip shows **ARMED** or **LATCH**. Move left or right to browse and up or down to adjust.
 The keyboard arrows and joystick share the same position. On the final
 **Menu** item, press **Up** or keyboard **Enter** to open the main menu.
 The Pi display controls open the standalone menu. The absolute strip knob
@@ -2063,15 +2071,18 @@ Copyright © 2026 bgw (@brorgustav). Sampi is available under the [MIT License](
 
 ### Performance navigation
 
-Press **Tab** from the grid to open the main menu. Choose Pads, Record,
-Banks, Sequencer, Sound, Connections or System with the arrows, then press
-Enter. Escape returns to the previous menu. **F** pins a favorite within its
-category for this session. Choose **Settings** for launch
-preferences. Use standalone **sampi-config** for setup tools and pairing.
-The **Interface** section selects classic, bright or monochrome colors, a
-beginner, performance, compact or automatic grid, MIDI labels and an opening
-screen. The compact pad grid fits 25x8. Editors need at least 60x16.
-The top meters show input and output peaks. **W** opens detailed warnings.
+Press **Tab** or **Ctrl+G** on the grid to open the [shared menu](UI_GUIDE.md#one-menu-across-screens).
+Choose **Quick**, **Pad**, **Record**, **Banks**, **Sequencer**, **Effects**
+or **Settings**. The Pad label shows the last pad played. Empty pads offer
+recording, loading and any available paste actions. **Esc** or **Back**
+returns to the previous selection. **F** pins a favorite in Pad or Record
+for this session. **G**, **;**, **Y** and **V** remain direct shortcuts.
+
+The automatic view keeps the selected sound’s details above the strip.
+Choose **Interface → Display → Grid view → detailed** for more per-pad
+information. The compact grid fits 25×8. Below 60×16, Trim, live settings
+and audio warnings pause so an unseen command cannot modify a sound or reset
+the counters. Enlarge the window or press **Esc**. Playback continues.
 
 ### Clip editing shortcuts
 
@@ -2219,12 +2230,12 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 
 ### Live performance tools
 
-- **Tab → Pads → Lock / unlock pad** protects the audio against recording,
+- **Tab → Pad → Lock / unlock pad** protects the audio against recording,
   replacement and deletion. Playback controls remain editable. Save with K.
-- **U** undoes a take or sample edit. **Tab → Pads → Redo** reapplies it.
+- **U** undoes a take or sample edit. **Tab → Pad → Redo** reapplies it.
   The last eight edits are kept in memory until a bank change. Live mixer
   adjustments are outside this history.
-- **Tab → Record → Record performance** starts a stereo WAV in
+- **Tab → Record → Record mix to WAV** starts a stereo WAV in
   `~/Sampi/Performances`. Choose the same item to finish. This captures the
   output including monitoring, click and volume. Mono output duplicates
   the channel. The writer stops if storage falls behind.
@@ -2237,15 +2248,20 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 
 ### Plug and play
 
-**Menu → Quick Settings** groups volume, input, monitoring, Bluetooth
-devices, phone pairing, banks, connections, startup checks and shutdown.
-Use Up/Down to select, Enter to open and Left to go back. Shutdown needs
-confirmation and refuses to proceed during a take or with unsaved edits.
+Open **Quick** for volume, tempo, input, monitoring and Bluetooth devices.
+Use **Interface → Quick Settings** to add your own shortcuts. Existing
+custom orders are preserved. On a standalone display, **Settings → System
+→ Live controls** includes connections, diagnostics, recovery and shutdown.
+Shutdown requires confirmation, an idle recorder and a saved bank.
 
-**Open the hardware menu** with Ctrl+G on the grid, Tab on the desktop, or a hold on B on the default Pirate HAT layout. Choose **Sampi Config → All settings** to edit your launch settings using four buttons. Select **Review & save** to apply them. **System → Startup mode** inside that editor can change the next boot without interrupting this session. See the [standalone editing guide](UI_GUIDE.md#change-settings-without-ssh).
+**Open the hardware menu** with Tab or Ctrl+G on the grid, Tab on the desktop,
+or a hold on B on the default Pirate HAT layout. Choose **Settings** to edit
+your launch settings using four buttons. Select **Review & save** to apply
+them. **System → Startup mode** inside that editor can change the next boot
+without interrupting this session. See the [standalone editing guide](UI_GUIDE.md#change-settings-without-ssh).
 
 Startup reports display, audio and controller progress. The RGB matrix
-fills in quarters. Check **Quick Settings → Startup checks** for driver
+fills in quarters. Check **Settings → System → Live controls → Startup & recovery → Device checks** for driver
 errors. Optional hardware failures leave other working devices available.
 These checks open drivers and streams. They cannot verify that a speaker
 is audible or that an attached SPI display is showing pixels.
@@ -2253,7 +2269,7 @@ is audible or that an attached SPI display is showing pixels.
 With the default all-input MIDI route, Sampi retries paired, trusted
 Bluetooth MIDI devices every 45 seconds. With Calculator enabled and
 no primary keypad, it also retries trusted HID devices with numpad names.
-Disable this in **Bluetooth → MIDI settings → Reconnect trusted controllers**.
+Disable this in **Bluetooth → MIDI options → Reconnect trusted controllers**.
 Explicit Bluetooth addresses and selected keypads retain their own retry
 logic. Sampi never pairs unknown devices automatically.
 
@@ -2299,7 +2315,7 @@ match. Driver format errors and explicit CLI device errors still need attention.
 On clean exit Sampi remembers the last bank, selected pad, control strip item
 and main display page. Save edits separately. The Pads and Mixer screens show
 M for open MIDI ports and BT for routed Bluetooth input. In the standalone
-menu, **Samples → USB samples** scans mounted USB drives and their SAMPI
+menu, **Pad → USB samples** scans mounted USB drives and their SAMPI
 folders. Opening the USB browser also asks UDisks to mount unmounted FAT,
 exFAT and NTFS USB media read-only without prompting for permissions.
 If access is denied, mount the drive manually. Select a WAV to preview or confirm loading it into the current pad.
@@ -2331,12 +2347,12 @@ tunnel with Ctrl+C when finished.
 
 ### Reconnection and recovery
 
-- Run **`sampi --startup`** once or choose **Interface → Display → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **System → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
+- Run **`sampi --startup`** once or choose **Interface → Display → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **Settings → System → Live controls → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
 - On the terminal or desktop a missing audio device or failed driver opens recovery automatically. Headless MIDI sessions keep playing without waiting for input. A configured display and controller can use **`sampi --headless --startup`**.
 - If startup fails before the grid, open **`sampi --recovery`** from a terminal. You can choose another ZIP from `~/Sampi`, repair preferences with sampi-config, retry, or start a temporary safe session. Opening the recovery menu leaves a running sampler alone until you choose to launch.
 - **`sampi --safe-mode`** starts an empty temporary bank with automatic audio, default MIDI assignments and no optional hardware. It skips the normal bank, monitoring and controller settings. Quit and run `sampi` normally to return to the saved setup.
 
-**System → Connections** on the standalone display shows audio, MIDI,
+**Settings → System → Live controls → Connections** on the standalone display shows audio, MIDI,
 Bluetooth audio and keypad status. Use the adjustment keys to cycle.
 Sampi probes keypad descriptors and reconnects stale MIDI ports. MIDI devices
 that send Active Sensing can be reopened after three seconds of silence.
@@ -2376,7 +2392,7 @@ Use `sampi --version` and `sampi --simulate` for a hardware-free check.
 For custom input on a Mac with NumPy, run `python3 simulation.py r 1 r 1 right up`.
 The simulator prints LCD lines and audio peaks. It uses synthetic input.
 
-In Tab → Pads → Control strip, use left/right to jump between groups,
+In Tab → Pad → Control strip, use left/right to jump between groups,
 F to pin a setting for the session, and * to visit pinned items. Edit history
 shows the next undo and redo. Older undo entries share a 16 MiB budget.
 The W screen counts digital silence with active voices. Muting and silent
@@ -2505,10 +2521,10 @@ Press chord buttons together. In the menu use **X/Y** to move, **B** to
 open or confirm and **A** to go back. In the TUI use **Ctrl+G** and the
 arrow keys. MIDI uses Screen menu CC 68 by default and the mapped arrows.
 
-For a take with just the HAT, choose the pad in **Samples**, then choose
-**Recording → Take on pad** and confirm. Press **A+Y** to finish.
+For a take with just the HAT, choose the destination using **Pad → Slot**, then choose
+**Record → Take on pad** and confirm. Press **A+Y** to finish.
 With an external controller, hold **A+Y** and trigger the target pad.
-In **Samples → Wave editor**, B cycles fields, X/Y adjust and A exits.
+In **Pad → Wave editor**, B cycles fields, X/Y adjust and A exits.
 Use Fine for single frames and Snap for zero crossings during coarse edits.
 
 Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence
@@ -2527,24 +2543,24 @@ Hold **B** on the Pirate Audio HAT or press **Ctrl+G** in the TUI.
 Use **X/Y** to move, **B** to open or apply and **A** to go back.
 When adjusting a field, **X/Y** change the value and **B** resumes navigation.
 
-- **Samples → Sample files** opens the configured WAV library for the current
+- **Pad → Sample files** opens the configured WAV library for the current
   pad. Save exports the trimmed region with a timestamp. Choose a file to
   preview or load it. Loading asks for confirmation. Back stops the preview.
-- **Banks → Bank files** lists ZIP banks beside the current bank. Preview
+- **Banks** lists ZIP banks beside the current bank. Preview
   plays up to two seconds from the first nonempty pad at the current sample
   rate. Save the current bank before loading another.
-- **Samples → Slice to pads** divides the trimmed region into 2–15 equal
+- **Pad → Slice to pads** divides the trimmed region into 2–15 equal
   parts. Set the first destination and use Listen to audition each part.
   Write requires consecutive empty, unlocked pads. The original stays in
   place. One **U** in the main TUI undoes the entire split.
-- **Sequencer → Edit steps** opens the current pad's 16 steps. **B** toggles
-  a hit. Scroll past step 16 or press **X** from step 1 to reach playback,
-  pad and pattern controls.
-- **Bluetooth → Devices** shows paired devices with the last two address
+- **Sequencer** opens the current pad’s 16 steps. **B** toggles a hit.
+  Continue past step 16 for tempo, click, sync, overdub, pad and pattern.
+  Press **X** twice from step 1 to reach Start or Stop.
+- **Quick → Bluetooth devices** shows paired devices with the last two address
   bytes. Reconnect audio requests A2DP. Disconnect and Forget affect the
   whole device, including MIDI, and require confirmation. Leaving a running
   Bluetooth operation does not cancel it.
-- **Settings → Pad appearance** changes the layout, first pad corner and
+- **Settings → Interface → Live controls → Pad appearance** changes the layout, first pad corner and
   current pad colour. Use Save defaults to keep the appearance across
   launches. Loaded-pad colours are shared by the RGB matrix, colour LCD
   and TUI. Terminal colours depend on the terminal palette. The monochrome
@@ -2597,7 +2613,7 @@ there is room. Open the menu for general settings, banks and configuration.
 In **sampi-config**, select **System → Overview** to review the configured bank,
 input, output, MIDI, numpad and displays. When opened from Sampi, it also shows
 live connection information and the active engine sample rate. On the small
-screen, **System → Audio status** cycles through the rate, input, monitoring and
+screen, **Settings → System → Live controls → Audio status** cycles through the rate, input, monitoring and
 input/output loss counts using the adjustment buttons.
 
 A bank contains its pad assignments and settings. The sample library contains

@@ -108,7 +108,7 @@ class Config(unittest.TestCase):
 
         def start(bank, matrix):
             self.assertFalse(matrix)
-            self.assertIn('Slot level', bank.lcd_menu.display[1])
+            self.assertIn('Level', bank.lcd_menu.display[1])
             for t, x in [(0, 512), (.1, 1023), (.15, 1023)]:
                 bank.joystick.update(x, 512, t)
             return MagicMock()

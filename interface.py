@@ -2,30 +2,22 @@
 import curses
 import time
 from sampler_menu import BackRow, navigate, NAV, ENTER, CANCEL
-
-ITEMS = (
-    ('Trim & waveform', 'z'), ('Sample settings', 'e'), ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
-    ('Edit history', 'history'), ('Undo', 'u'), ('Redo', 'redo'), ('Lock / unlock pad', 'lock'),
-    ('Record performance', 'mix_wave'),
-    ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
-    ('Next empty recording', chr(14)), ('Resample mix', chr(18)),
-    ('Quick recording settings', ':'), ('Key Mode', 'c'), ('Effects', 'y'),
-    ('Banks', 'g'), ('Controllers', 'devices'), ('Audio settings', 'a'),
-    ('MIDI settings and Learn', 'm'), ('Input and monitoring', 'o'), ('All settings', 'settings'),
-    ('Diagnostics', 'w'), ('Help', 'h'), ('Save bank', 'k'),
-    ('Step sequencer', ';'), ('Stop all sounds', chr(27)), ('Quit', 'q'))
-LABELS = dict((key, label) for label, key in ITEMS)
+from live_menu import ROOT, labels
 
 GROUPS = {
-    'Pads': ('history', 'redo', 'u', 'lock', 'z', 'e', 'strip', 'mixer', chr(25), chr(16), chr(1), 'c'),
-    'Record': ('mix_wave', chr(14), chr(18), ':', 'o'),
-    'Banks': ('g', 'k'),
-    'Sequencer': (';',),
-    'Sound': ('y', 'a'),
-    'Connections': ('devices', 'm'),
-    'System': ('settings', 'w', 'h', chr(27), 'q'),
+    'Pad': (
+        ('Trim & waveform', 'z'), ('Sample settings', 'e'),
+        ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
+        ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
+        ('Key Mode', 'c'), ('Lock / unlock pad', 'lock'),
+        ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
+    ),
+    'Record': (
+        ('Arm a pad', 'r'), ('Record to empty pad', chr(14)),
+        ('Input and monitoring', 'o'), ('Recording options', ':'),
+        ('Resample mix to pad', chr(18)), ('Record mix to WAV', 'mix_wave'),
+    ),
 }
-
 
 
 def palette(theme):
@@ -88,9 +80,6 @@ def progress(bank, slot):
         return next((v[1]/size for v in bank.voices.values() if v[0] == slot), 0)
 
 
-ROOT = ('General Settings', 'Sampi Config', 'Quick Settings', *GROUPS)
-
-
 class Menu:
     def __init__(self):
         self.open = False
@@ -102,11 +91,10 @@ class Menu:
         self.general_row = 0
         self.edit_general = False
         self.back = BackRow()
-        self.quick_panel = False
         self.pinned = set()
 
     def entries(self):
-        items = tuple(item for item in ITEMS if self.group is None or item[1] in GROUPS[self.group])
+        items = GROUPS.get(self.group, ())
         return sorted(items, key=lambda item: item[1] != self.favorite) if self.favorite else items
 
     def draw(self, win, controls, midi):
@@ -116,7 +104,7 @@ class Menu:
             for key in grid_keys.GENERAL_SETTINGS:
                 _, _, label, value = grid_keys.strip_parts(controls, key)
                 rows.append(f'{label:<15} {value}')
-            self.back.draw(win, 'Sampi / General Settings', rows, self.general_row,
+            self.back.draw(win, 'Quick / Live', rows, self.general_row,
                    'Changes apply immediately.', footer=('Up/Down adjust  Left done' if self.edit_general else 'Up/Down move  Right edit  Left back'))
             return
         if self.open == 'history':
@@ -149,7 +137,7 @@ class Menu:
                    '+ connected   - paired offline   Manage in sampi-config > Bluetooth.', footer='Esc back  Up/Down scroll')
             return
         if self.group is None:
-            rows = [name + ' >' for name in ROOT]
+            rows = [name + ' >' for name in labels(controls.bank)]
             self.back.draw(win, 'Sampi / Main menu', rows, self.group_row,
                    'Choose a category. Audio stays live.', footer='Enter open  Tab close  Up/Down move')
             return
@@ -159,28 +147,67 @@ class Menu:
             tag = 'Esc' if key == chr(27) else grid_keys.letter_tag(controls,key.upper()) if len(key) == 1 else ''
             if len(key) == 1 and ord(key) < 27:
                 tag = 'Ctrl+' + chr(64+ord(key))
+            if key == 'r' and controls.bank.record_button.source:
+                name = 'Finish take' if controls.bank.recording else 'Arm / cancel'
             if key == 'mix_wave' and getattr(controls.bank, 'mix_writer', None) and controls.bank.mix_writer.active:
-                name = 'Stop performance WAV'
+                name = 'Stop mix WAV'
             if key == 'strip' and controls.bank.record_button.strip:
                 name = 'Record strip'
-            rows.append(('* ' if key == self.favorite else '  ') + name.ljust(22) + tag)
-        hint = 'F pins a favorite for this session. Audio stays live.'
-        if self.group == 'Pads' and controls.bank.clipboard:
+            rows.append(('* ' if key == self.favorite else '  ') + name.ljust(21) + ' ' + tag)
+        hint = grid_keys.hints(controls, 'Bank edits  •  K on the grid saves this bank.')
+        if self.group == 'Pad' and controls.bank.clipboard:
             source, _, pad, _ = controls.bank.clipboard
             hint = f'Copied pad {source+1:02} {pad.name or ""} | destination {controls.selected+1:02}'
 
         if self.group == 'Record':
-            hint = 'R arms a take. Press a pad to start. Record performance saves the full output.'
-        elif self.group == 'Connections':
-            hint = 'Pair and reconnect devices in sampi-config > Bluetooth.'
-        elif self.group == 'Banks':
-            hint = 'K saves your bank. G opens the bank browser.'
-        if controls.navigator:
-            hint = 'Keypad navigation active. Other pads keep playing.'
-        if self.group in ('Banks', 'Record'):
-            hint = grid_keys.hints(controls,hint)
-        self.back.draw(win, 'Sampi / Main menu / ' + self.group, rows, self.row, hint,
-               footer='Enter open  Esc back  Tab close  Up/Down move')
+            action = self.entries()[self.row][1]
+            hint = {
+                'r': 'R arms. Press a pad to start.',
+                chr(14): 'Start a take on the next empty pad.',
+                'o': 'Choose the source and listen to the input.',
+                ':': 'Set gain, trigger and trim for new takes.',
+                chr(18): 'Capture sampler output on an empty pad.',
+                'mix_wave': 'Save the full output as a separate WAV file.',
+            }[action]
+            if action == 'r':
+                hint = grid_keys.hints(controls,hint)
+        title = labels(controls.bank)[self.group_row]
+        self.back.draw(win, 'Sampi / ' + title, rows, self.row, hint,
+               footer='Enter open  Esc back  Tab close  F pin')
+
+    def resume(self, c):
+        """Return to the row that opened the editor, including on the LCD."""
+        self.parent = self.back.selected = False
+        panel = getattr(c.bank, 'panel', None)
+        if self.group is None and panel:
+            self.open = False
+            panel.enter()
+            panel.group = self.group_row
+            panel.poll()
+        else:
+            self.open = True
+
+    def choose(self, c, index):
+        """Enter a terminal editor from the shared main menu."""
+        self.group_row, self.row = index, 0
+        self.open = self.parent = self.back.selected = False
+        choice = ROOT[index]
+        self.group = None
+        if choice == 'Pad' and not c.bank.lengths[c.selected]:
+            if c.command('e') == 'sample':
+                return 'empty_pad'
+        elif choice in GROUPS:
+            self.group, self.open = choice, True
+        elif choice == 'Quick':
+            self.edit_general = False
+            self.open = 'general'
+        elif choice == 'Settings':
+            return 'settings'
+        elif choice == 'Sequencer':
+            c.command(';')
+            self.parent = True
+        else:
+            return c.command({'Banks': 'g', 'Effects': 'y'}[choice])
 
     def position(self, c):
         if self.open == 'general':
@@ -264,7 +291,7 @@ class Menu:
             return
         if self.open == 'devices':
             if code in CANCEL:
-                self.open = True
+                self.open = False
             elif code in NAV:
                 self.device_row = navigate(c.win, code, self.device_row, 2+len(c.device_rows))
             return
@@ -274,27 +301,12 @@ class Menu:
             elif code in NAV:
                 self.group_row = navigate(c.win, code, self.group_row, len(ROOT))
             elif code in ENTER:
-                choice = ROOT[self.group_row]
-                if choice == 'General Settings':
-                    self.edit_general = False
-                    self.open = 'general'
-                    return
-                if choice == 'Quick Settings':
-                    panel = getattr(c.bank, 'panel', None)
-                    if panel is None:
-                        return c.say('Standalone panel unavailable')
-                    self.open = False
-                    self.quick_panel = True
-                    panel.open_quick()
-                    return
-                if choice == 'Sampi Config':
-                    return 'settings'
-                self.group = choice
-                self.row = 0
+                return self.choose(c, self.group_row)
             return
         if code in CANCEL:
             self.group = None
             self.row = 0
+            self.resume(c)
             return
         if code in NAV:
             self.row = navigate(c.win, code, self.row, len(self.entries()))
@@ -333,11 +345,6 @@ class Menu:
                     c.say(str(exc))
         elif action == 'strip':
             self.open = 'strip'
-        elif action == 'devices':
-            self.device_row = 0
-            self.open = 'devices'
-        elif action == 'settings':
-            return 'settings'
         elif action == 'mixer':
             c.slot_page, c.mode = True, 'live'
             c.live_row = 0
@@ -357,13 +364,6 @@ def update(c, midi):
         b.stretch_job = None
         error = job.exception()
         c.say(str(error) if error else 'Stretch complete. U undoes.')
-    if c.menu.quick_panel:
-        panel = b.panel
-        if not panel.open or (not panel.inside and not panel.edit):
-            c.menu.quick_panel = False
-            if panel.open:
-                panel.midi_menu(False)
-                c.menu.open = True
     status = getattr(b, 'hardware_status', None)
     if status and status.until > time.monotonic() and status.until != getattr(c, 'status_seen', None):
         c.status_seen = status.until
@@ -375,9 +375,10 @@ def update(c, midi):
             c.say('Controllers updated  ' + c.pad_status + '  ' + str(midi or ''))
         c.connections = state
     if b.target != c.take:
-        if c.take is not None and b.lengths[c.take] and not b.armed:
-            c.say(f'Pad {c.take+1:02}  {b.lengths[c.take]/b.sample_rate:.2f}s  {b.live_notice}')
+        if c.take is not None and b.target is None and b.lengths[c.take] and c.capturing:
+            c.say('Take finished')
         c.take = b.target
+    c.capturing = b.recording and not b.armed
     if b.last_adjustment != c.adjustment:
         c.adjustment = b.last_adjustment
         c.say(c.adjustment[1])
@@ -422,6 +423,30 @@ def pad_attr(c, i, state, selected):
 def bar(fraction, width):
     filled = max(0, min(width, round(width*fraction)))
     return '#'*filled + '.'*(width-filled)
+
+
+def take_hint(c, width):
+    """A complete action fits even on the smallest grid. Read the actual pad owner."""
+    import grid_keys
+    import record_feedback
+    b = c.bank
+    button = b.record_button
+    if b.recording:
+        return record_feedback.instruction(b, c)
+    if button.source is not None:
+        prompt = button.prompt
+        if button.source == ('terminal', None):
+            suffix = grid_keys.hints(c, '  ·  R to finish')
+            if len(prompt + suffix) < width:
+                return prompt + suffix
+            return grid_keys.hints(c, ('LATCH' if button.latched else 'ARMED') + '  Pad then R')
+        return prompt
+    if c.notice == 'Take finished' and c.until > time.monotonic():
+        hint = 'P Listen  K Save  U Undo' if width < 38 else 'Take ready   P Listen   K Save bank   U Undo'
+        if len(hint) >= width:
+            hint = 'P Listen   K Save bank   U Undo'
+        return grid_keys.hints(c, hint)
+    return ''
 
 
 def compact_detail(line, c, start, space, width, selected, pad, take):
@@ -485,7 +510,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         if len(status) + len(detail) < width-x:
             status += detail
         if take.clipped and width-x <= len(status):
-            status = f'CLIP {take.percent}%'
+            status = f'{take.state} {take.slot+1:02} CLIP'
+            if len(status) >= width-x:
+                status = f'{take.state} CLIP'
         line(1, x, status, curses.A_BOLD | c.colors.get('REC',0))
     elif warning:
         line(1, x, warning + '  '+meter(b.peak, 4), curses.A_BOLD | c.colors.get('REC',0))
@@ -496,19 +523,32 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         line(1, x, 'In '+meter(b.peak, 5)+' Out '+meter(b.out_peak, 5))
     import pad_layout
     grid = pad_layout.grid(b)
-    for i in grid.slots(selected):
+    import grid_keys
+    slots = grid.slots(selected)
+    keys, switch = grid_keys.visible_keys(c, slots)
+    for i in slots:
         row, col = grid.cell(i)
         state = pads[i][0]
         cell = (width-1)//grid.cols
-        role = 'KEY' if i == b.key_slot else {'READY':'RDY','EMPTY':'-'}.get(state,state)
+        role = 'KEY' if i == b.key_slot else state
+        key = keys.get(i, '')
+        tag = '>' if i == selected else ' '
+        # Ready pads use their sound name. Keep a distinct empty marker in mono.
+        if role == 'READY':
+            role = b.pads[i].name or (b.names[i] if b.names else '+')
+        elif role == 'EMPTY':
+            role = '-'
+        if i in b.mute or i in b.solo:
+            role = 'MUTE' if i in b.mute else 'SOLO'
         if cell < 7:
-            role = {'PLAY':'PLY','LOOP':'LP','WAIT':'Q'}.get(role,role)
-        label = f'{i+1:02}{role}'
-        if 'focus' in c.colors:
-            tag = '>' if i==selected else ' '
-            if cell >= 9:
-                label = f'{i+1:02} {role}'
-            label = (tag+label)[:cell].ljust(max(0,cell-1))
+            role = {'PLAY':'▶','LOOP':'LP','REC':'R','ARM':'A','KEY':'K','WAIT':'Q','MUTE':'M','SOLO':'S'}.get(role,role)
+        index = f'{i+1:02}'
+        if key and key != str(i+1):
+            index = f'{key}/{index}'
+        if cell <= 8 and len(index) > 2 and role in ('PLAY', 'LOOP', 'KEY', 'REC', 'ARM'):
+            role = {'PLAY':'▶','LOOP':'L','KEY':'K','REC':'R','ARM':'A'}[role]
+        gap = ' ' if cell >= 9 else ''
+        label = (tag+index+gap+role)[:cell-1].ljust(cell-1)
         line(2+row, col*cell, label, pad_attr(c,i,state,i==selected))
     compact_detail(line,c,grid.rows+2,height-grid.rows-5,width,selected,pads[selected],take)
     from plug_detect import connections
@@ -522,22 +562,28 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         'INPUT/OUTPUT OFF | O W' if input_offline and output_offline else
         'INPUT OFF | O input' if input_offline else
         'OUTPUT OFF | W details' if output_offline else '')
-    info = c.notice if c.until > time.monotonic() else (
-        b.record_button.prompt if b.record_button.source is not None else
-        'RECORDING | finish with record' if b.recording else
-        connection_notice or
-        ('Empty | R record' if not b.lengths[selected] and not b.readonly else
-         'P play E edit K save bank'))
+    take_text = take_hint(c, width)
+    page_hint = ''
+    if grid.size < 16 and switch:
+        page_hint = f'{switch} Page  {selected//grid.size+1}/2'
+    info = (take_text or grid_keys.hints(c, connection_notice) or
+            (c.notice if c.until > time.monotonic() else '') or
+            grid_keys.hints(c, 'Empty | R record' if not b.lengths[selected] and not b.readonly else
+                            'K Save bank' if dirty == 'BANK UNSAVED' or dirty == 'UNSAVED' else 'P play  E edit'))
     if c.mode == 'quit':
-        info = 'Q again discards | K save'
+        info = grid_keys.hints(c, 'Q discard  K save bank')
     elif c.mode == 'delete':
-        info = f'D again deletes pad {selected+1}'
-    if height >= grid.rows + 5:
-        import grid_keys
-        if not (c.until > time.monotonic()) or c.mode in ('quit','delete'):
-            info = grid_keys.hints(c,info)
-        line(height-3, 0, info)
+        info = grid_keys.hints(c, f'D again deletes pad {selected+1}')
+    room = height >= grid.rows + 5
+    if room:
+        if page_hint and len(info) + len(page_hint) + 2 < width:
+            info = info.ljust(width-1-len(page_hint)) + page_hint
+        line(height-3, 0, info, curses.A_BOLD)
     draw_strip(line, c, height-2, width)
-    import grid_keys
     guide = '←→ Browse  ↑↓ Adjust  H Help' if width >= 29 else '←→ Pick  ↑↓ Set  H Help'
-    line(height-1, 0, grid_keys.hints(c,guide), curses.A_BOLD | c.colors.get('section',0))
+    guide = grid_keys.hints(c, guide)
+    if not room and (c.mode in ('delete','quit') or connection_notice or take_text):
+        guide = info
+        if len(guide) + 8 < width:
+            guide += grid_keys.hints(c, '  H Help')
+    line(height-1, 0, guide, curses.A_BOLD | c.colors.get('section',0))

@@ -35,7 +35,7 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.b.levels[0],100)
         self.send('0',.2)
         self.send(calculator.KeyUp('0'),.3)
-        self.assertEqual(grid_keys.strip_key(self.b),'crossfade')
+        self.assertEqual(grid_keys.strip_key(self.b),'pan')
         self.router.tick(1)
         self.send('*',1.1)
         self.send(calculator.KeyUp('*'),1.15)
@@ -106,7 +106,7 @@ class Devices(unittest.TestCase):
         self.pad['keys'].update({'0':'Navigate Left', '+':'Navigate Up'})
         self.send('0', 0)
         self.router.tick(.6)
-        self.assertEqual(grid_keys.strip_key(self.b), 'choke')
+        self.assertEqual(grid_keys.strip_key(self.b), 'mode')
         self.send(calculator.KeyUp('0'), .7)
         self.b.strip_index = grid_keys.control_items(self.b).index('mode')
         self.send('+', 1)
@@ -139,17 +139,18 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.router.binding('+'),'Back')
 
     def test_terminal_menu_uses_navigate_keys(self):
+        self.b.lengths[0] = self.b.positions[0] = 16
         self.c.keymap.update(dict(zip('/*+-', calculator.QUICK_STRIP)))
         self.c.open_strip_menu()
         self.c.press('-')
         self.assertEqual(self.c.menu.group_row,1)
-        self.assertEqual(self.c.press('*'), 'settings')
-        self.c.press('-')
-        self.c.press('-')
         self.c.press('*')
-        self.assertIsNotNone(self.c.menu.group)
+        self.assertEqual(self.c.menu.group, 'Pad')
         self.c.press('/')
         self.assertIsNone(self.c.menu.group)
+        for _ in range(5):
+            self.c.press('-')
+        self.assertEqual(self.c.press('*'), 'settings')
         self.assertEqual(self.b.levels[0],100)
 
     def test_quick_terminal_keys(self):

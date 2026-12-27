@@ -14,6 +14,29 @@ def size(options):
     return int(height), int(width)
 
 
+def blocked_editor(controls):
+    """Use the same visible area for input and paint, even after an SSH resize."""
+    name = 'Audio warnings' if controls.monitor else {
+        'live': 'Slot mixer' if controls.slot_page else 'Live settings',
+        'trim': 'Trim',
+    }.get(controls.mode)
+    win = getattr(controls, 'win', None)
+    if not name or win is None:
+        return None
+    size = win.getmaxyx()
+    if not isinstance(size, tuple):
+        return None
+    rows, cols = size
+    # A fixed canvas can be larger than its real window. Keypad Window
+    # delegates attribute access to its wrapped curses window.
+    canvas = win if isinstance(win, Canvas) else getattr(win, 'win', win)
+    if isinstance(canvas, Canvas):
+        height, width = canvas.screen.getmaxyx()
+        rows, cols = min(rows, height), min(cols, width)
+    if rows < 16 or cols < 60:
+        return name, cols, rows
+
+
 class Canvas:
     """Draw at fixed dimensions, keeping input and refresh on the real screen."""
     def __init__(self, screen, dimensions):

@@ -76,6 +76,13 @@ def device_action(action, address):
     return 'Device forgotten'
 
 
+# Keep the transport at the end so two Up presses from step 1 still reach it.
+STEP_CONTROLS = ('tempo', 'click', 'sync', 'overdub')
+PAD_ROW = 16 + len(STEP_CONTROLS)
+PATTERN_ROW = PAD_ROW + 1
+TRANSPORT_ROW = PATTERN_ROW + 1
+
+
 class Tools:
     def __init__(self, bank, kind):
         self.b = bank
@@ -167,7 +174,8 @@ class Tools:
                     f'{j+1:02}  {"HIT" if i in row else "---"}'+
                     ('  >' if q.running and q.pattern==q.edit and q.step==j else '')
                     for j,row in enumerate(bar)] + [
-                    f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
+                    f'{b.panel.title(key)}  {b.panel.value(key)}' for key in STEP_CONTROLS
+                ] + [f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
         if k == 'slices':
             return f'Slice pad {i+1:02}', [f'Slices   {self.count}',f'First pad  {self.first+1:02}',
                     f'Listen {self.part+1:02} / {self.count:02}',
@@ -216,7 +224,10 @@ class Tools:
             self.index = min(count-1, raw*count//128)
             return
         if self.kind == 'steps':
-            current, count = (self.slot,16) if self.field == 16 else (self.b.seq.edit,4)
+            if self.field < PAD_ROW:
+                self.b.panel.edit_knob(STEP_CONTROLS[self.field-16], raw)
+                return
+            current, count = (self.slot,16) if self.field == PAD_ROW else (self.b.seq.edit,4)
         elif self.kind == 'slices':
             current, count = ((self.count-2,14), (self.first,17-self.count),
                               (self.part,self.count))[self.field]
@@ -235,8 +246,11 @@ class Tools:
     def adjust(self,d):
         b,i = self.b,self.slot
         if self.kind=='steps':
+            if self.field < PAD_ROW:
+                b.panel.adjust(STEP_CONTROLS[self.field-16], d)
+                return
             with b.lock:
-                if self.field==16:
+                if self.field == PAD_ROW:
                     self.slot = (self.slot+d)%16
                 elif not b.readonly:
                     b.seq.edit = (b.seq.edit+d)%4
@@ -333,15 +347,15 @@ class Tools:
                 self.run(device_action,action,self.address)
         elif k=='steps':
             with b.lock:
-                if j==18:
+                if j == TRANSPORT_ROW:
                     b.seq.stop() if b.seq.running else b.seq.start()
                     return
-                if j==16:
+                if 16 <= j <= PAD_ROW:
                     self.field = j
                     return
                 if b.readonly or b.project != self.project:
                     raise ValueError('Read only or bank changed')
-                if j==17:
+                if j == PATTERN_ROW:
                     self.field = j
                     return
                 row = b.seq.bars[b.seq.edit][j]

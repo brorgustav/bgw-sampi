@@ -67,10 +67,12 @@ class Controls:
         self.shortcuts = grid_keys.DEFAULTS.copy()
         self.letters = grid_keys.LETTERS.copy()
         self.help_return = ''
+        self.trim_return = ''
         self.help_page = self.help_top = 0
         self.context_help = False
         self.show_notes = False
         self.connections = self.take = self.adjustment = None
+        self.capturing = False
         self.device_rows = []
         self.navigator = ''
         self.strip_source = None
@@ -206,13 +208,14 @@ class Controls:
 
     def open_strip_menu(self):
         self.strip_focus(None)
-        if getattr(self, 'headless', False):
-            self.bank.panel.midi_menu(True)
-        else:
-            self.menu.group = None
-            self.menu.back.selected = False
-            self.menu.group_row = 0
-            self.menu.open, self.menu.parent = True, False
+        panel = getattr(self.bank, 'panel', None)
+        self.menu.group = None
+        self.menu.back.selected = False
+        self.menu.group_row = 0
+        self.menu.open, self.menu.parent = not panel, False
+        if panel:
+            panel.midi_menu(True)
+            panel.poll()
 
     def strip_control(self, action, fine=False):
         if action == 'OK' and grid_keys.strip_key(self.bank) == 'menu':
@@ -292,9 +295,9 @@ class Controls:
     def trim_key(self, key):
         bank = self.bank
         if key in ('z', 'Z', 'q', 'Q', chr(27), 'Enter', chr(10), chr(13), curses.KEY_ENTER):
-            self.mode = ''
-            if self.menu.parent:
-                self.menu.open, self.menu.parent = True, False
+            self.mode, self.trim_return = self.trim_return, ''
+            if not self.mode and self.menu.parent:
+                self.menu.resume(self)
             return
         with bank.lock:
             if key in ('e', 'E'):
@@ -346,6 +349,24 @@ class Controls:
         # text editors must retain their canonical keys even with a custom map.
         if keyboard is None:
             keyboard = physical and self.source == 'terminal'
+        if key == chr(12) and terminal_size.size(self.terminal_options):
+            self.fit_terminal = not self.fit_terminal
+            return
+        if terminal_size.blocked_editor(self):
+            # Never dispatch a hidden edit or reset, including on resize between frames.
+            if key in (27, chr(27), 'Enter', chr(10), chr(13), curses.KEY_ENTER, 'q', 'Q'):
+                self.context_help = self.monitor = False
+                if self.mode == 'trim':
+                    return self.trim_key(chr(27))
+                self.mode = ''
+                if self.menu.parent:
+                    self.menu.resume(self)
+            elif key in ('s', 'S'):
+                # Keep the performance stop available without leaving the editor.
+                editor = self.mode
+                self.command('s')
+                self.mode = editor
+            return
         if (keyboard and isinstance(key, str) and key.lower() in self.letters and
                 self.mode in ('', 'delete', 'quit') and not (self.monitor or self.menu.open or
                 getattr(getattr(self.bank, 'panel', None), 'modal', False))):
@@ -360,7 +381,8 @@ class Controls:
                 and (not self.calculator or self.strip_source == 'terminal')
                 and grid_keys.strip_key(self.bank) == 'menu'):
             return self.open_strip_menu()
-        if physical and self.calculator and self.menu.open:
+        panel = getattr(self.bank, 'panel', None)
+        if physical and self.calculator and (self.menu.open or (panel and panel.modal)):
             import pad_navigation as nav
             button = calculator.terminal_button(key)
             if self.keymap.get(button) in calculator.QUICK_STRIP:
@@ -379,12 +401,14 @@ class Controls:
             return self.pad('Backspace')
         if physical and self.calculator and self.keymap.get(key) == 'Escape':
             return self.pad(key)
-        panel = getattr(self.bank,'panel',None)
         if panel:
             panel.touch()
             if not (self.mode or self.menu.open or self.monitor):
-                if key == chr(7):
-                    panel.action('Menu')
+                if key in (chr(7), chr(9)):
+                    if panel.modal:
+                        panel.midi_menu(False)
+                    else:
+                        self.open_strip_menu()
                     return
                 if panel.modal:
                     from panel_controls import BUTTON
@@ -395,9 +419,15 @@ class Controls:
                     if direction:
                         if direction == 'Right' and (panel.confirm or getattr(panel.tool,'kind','') == 'confirm'):
                             return
+                        if (direction in ('Right', 'OK') and panel.at_root and
+                                not panel.back_selected and panel.category != 'Quick'):
+                            index = panel.group
+                            panel.midi_menu(False)
+                            return self.menu.choose(self, index)
                         panel.navigate(BUTTON[direction])
+                        panel.poll()
                         return
-                    if keyboard and panel.tool:
+                    if keyboard:
                         if key in ('q','Q'):
                             panel.navigate('A')
                         return
@@ -412,9 +442,6 @@ class Controls:
         if not (self.mode or self.menu.open or self.monitor) and key in (
                 chr(25), chr(16), chr(1), chr(14), chr(18), '{', '}'):
             return self.shortcut(key)
-        if key == chr(12) and terminal_size.size(self.terminal_options):
-            self.fit_terminal = not self.fit_terminal
-            return
         if key == curses.KEY_MOUSE:
             try:
                 _, x, y, _, state = curses.getmouse()
@@ -444,12 +471,12 @@ class Controls:
             key = chr(27) if self.context_help else 'q'
         if self.context_help:
             self.context_help = False
-            if key in ('h', 'H', '?', chr(27)):
-                return
+            return
         if key in ('h','H','?') and (self.mode == 'live' or self.monitor):
             self.context_help = True
             return
         if key == '?' and self.mode in ('', 'help'):
+            self.search_return = self.mode
             self.mode, self.query, self.result = 'search', '', 0
             return
         if self.mode == 'live' and self.live_row == len(live.MIXER if self.slot_page else live.SESSION):
@@ -460,11 +487,11 @@ class Controls:
                 return
         returning = (key in (chr(27), 'q', 'Q') or
                      (self.mode == 'help' and key in ('h', 'H')) or
-                     (self.mode == 'live' and key in ('v', 'V')) or
+                     (self.mode == 'live' and key in (':', 'v', 'V')) or
                      (self.monitor and key in ('w', 'W')))
-        if self.menu.parent and self.mode != 'trim' and returning:
+        if self.menu.parent and self.mode != 'trim' and returning and not self.help_return:
             self.mode, self.monitor = '', False
-            self.menu.open, self.menu.parent = True, False
+            self.menu.resume(self)
             return
         if self.mode == 'help':
             if key in ('h', 'H', 'q', 'Q', chr(27)):
@@ -479,9 +506,7 @@ class Controls:
             return self.trim_key('e')
         if key == chr(9) and self.mode != 'live':
             self.mode, self.monitor = '', False
-            self.menu.open = True
-            self.menu.group = None
-            return
+            return self.open_strip_menu()
         if self.mode == 'trim':
             if key in FUNCTIONS:
                 return self.pad_key(FUNCTIONS[key])
@@ -498,7 +523,7 @@ class Controls:
                 return
             if self.slot_page and key in (chr(10), chr(13)):
                 self.selected = self.bank.control_slot
-                self.mode = 'trim'
+                self.trim_return, self.mode = 'live', 'trim'
                 return
             if self.slot_page and key in ('z', 'Z'):
                 with self.bank.lock:
@@ -618,7 +643,8 @@ class Controls:
             bank.live_notice = ''
         elif key == 'o':
             if getattr(bank, 'inputs', None):
-                self.input_row = bank.inputs.modes.index(bank.inputs.mode)
+                self.input_row = 0
+                self.input_choice = bank.inputs.mode
                 self.mode = 'inputs'
                 return
             if self.virtual:
@@ -860,7 +886,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
     controls.letters.update(opts.get('letters', {}))
     controls.show_notes = opts.get('show_notes', False)
     start = 'pads' if getattr(getattr(bank, 'panel', None),'modal', False) else opts.get('startup_view', 'pads')
-    controls.menu.open = start == 'menu'
+    if start == 'menu':
+        controls.open_strip_menu()
     if start == 'mixer':
         controls.slot_page, controls.mode = True, 'live'
     elif start == 'trim':
@@ -923,7 +950,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 if pending and pending.done():
                     try:
                         controls.saved = pending.result()
-                        controls.say('Saved')
+                        controls.say('Bank saved')
                     except Exception as error:
                         controls.say(f'Save failed: {error}')
                     pending = None
@@ -959,7 +986,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 event = local.poll() if local and controls.calculator else None
                 if local and controls.calculator:
                     controls.pad_status = local.status()
-                from_menu = bool(controls.menu.open)
+                from_menu = bool(controls.menu.open or (panel and panel.modal))
                 if controls.deferred_save and not pending and not event:
                     controls.deferred_save = False
                     action = controls.command('k')
@@ -993,7 +1020,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             router.reset()
                             local.close()
                 next_draw = 0
-                menu = action in ('audio','midi','sample','effects','banks','routes','settings')
+                menu = action in ('audio','midi','sample','empty_pad','effects','banks','routes','settings')
                 dialog = win
                 if router and controls.calculator:
                     dialog = Window(dialog, router, active)
@@ -1041,7 +1068,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             controls.monitor_notice = f'Report failed: {exc}'
                     elif action == 'midi':
                         configure(dialog, action, bank, controls)
-                    elif action in ('sample', 'effects', 'banks'):
+                    elif action in ('sample', 'empty_pad', 'effects', 'banks'):
                         import sampler_menu
                         if pending:
                             controls.say('Waiting for save')
@@ -1049,6 +1076,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         try:
                             if action == 'effects':
                                 sampler_menu.edit_menu(dialog, controls, master=True)
+                            elif action == 'empty_pad':
+                                sampler_menu.empty_sample(dialog, bank, controls.selected, from_menu=True)
                             elif action == 'sample':
                                 if sampler_menu.edit_menu(dialog, controls) == 'waveform':
                                     controls.menu.parent = from_menu or controls.menu.parent
@@ -1075,14 +1104,14 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         router.mirror(None)
                     if menu and getattr(bank, 'joystick', None):
                         bank.joystick.events.clear()
-                if from_menu and menu:
-                    controls.menu.open = True
-                if router and router.owner and not (controls.strip_source or controls.menu.open or controls.mode or controls.monitor):
+                if from_menu and menu and not bank.record_button.source:
+                    controls.menu.resume(controls)
+                if router and router.owner and not (controls.strip_source or controls.menu.open or controls.mode or controls.monitor or (panel and panel.modal)):
                     router.reset()
                 if menu and router:
                     router.last = time.monotonic()
                     router.repeat = None
-                    if router.owner and not (controls.menu.open or controls.mode):
+                    if router.owner and not (controls.menu.open or controls.mode or (panel and panel.modal)):
                         router.reset()
             raise RuntimeError('Audio stream stopped')
 

@@ -53,6 +53,22 @@ class FixedTerminal(unittest.TestCase):
         self.assertIn('Ctrl+L', screen.addnstr.call_args.args[2])
 
     @patch('terminal_size.curses.newpad')
+    def test_edit_guard_uses_visible_portion_of_fixed_canvas(self, pad):
+        from pad_navigation import Window
+        ui = Controls(Bank(48000, 256), SimpleNamespace(level=50))
+        screen = Mock()
+        canvas = terminal_size.Canvas(screen, (24,80))
+        ui.mode = 'trim'
+        ui.bank.lengths[0] = 10000
+        screen.getmaxyx.return_value = (12,40)
+        for ui.win in (canvas, Window(canvas, Mock(), lambda: True)):
+            ui.press(curses.KEY_RIGHT)
+            self.assertEqual(ui.bank.bounds(0)[0],0)
+        screen.getmaxyx.return_value = (16,60)
+        ui.press(curses.KEY_RIGHT)
+        self.assertEqual(ui.bank.bounds(0)[0],100)
+
+    @patch('terminal_size.curses.newpad')
     def test_live_and_mouse(self, pad):
         ui = Controls(Bank(16, 8), SimpleNamespace(level=50))
         runtime = Runtime(ui, None)

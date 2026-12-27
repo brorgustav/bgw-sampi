@@ -235,7 +235,8 @@ class Standalone(unittest.TestCase):
         for expected in (True, False):
             p.navigate('X')
             p.poll()
-            self.assertEqual(p.display[0], 'Back')
+            count = len(p.detail[1])
+            self.assertEqual(p.display[0], f'{count}/{count} Back')
             p.navigate('B')
             self.assertFalse(p.inside)
             self.assertEqual(p.open, expected)
@@ -243,7 +244,7 @@ class Standalone(unittest.TestCase):
     def test_menu_and_editor(self):
         p,b = self.p,self.b
         p.action('Menu')
-        for key in 'YYBYYB':
+        for key in 'YBYYB':
             p.navigate(key)
         self.assertEqual(p.editor,0)
         p.fine=True
@@ -263,6 +264,12 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertEqual(p.zoom,2)
         self.assertTrue(snapshot(p,0).editing)
+        p.navigate('A')
+        self.assertEqual(p.key, 'wave_editor')
+        self.assertTrue(p.inside)
+        p.navigate('A')
+        self.assertTrue(p.at_root)
+        self.assertEqual(p.category, 'Pad')
         p.navigate('A')
         self.assertFalse(p.modal)
 

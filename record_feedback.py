@@ -48,6 +48,24 @@ def snapshot(bank, now=None):
                     max(1,bank.sample_rate), clipped(bank,now))
 
 
+def instruction(bank, controls=None, *, fixed_keys=False):
+    """Short enough for a character LCD. Only advertise a control that can stop this take."""
+    button = bank.record_button
+    key = 'R'
+    if not fixed_keys and controls is not None and hasattr(controls, 'letters'):
+        from grid_keys import letter_tag
+        key = letter_tag(controls, 'r')
+        if key == '–':
+            key = 'Record'
+    if button.source is not None:
+        return button.instruction(key, bank.armed)
+    if bank.owner in ('terminal', 'resample'):
+        return key + (' to cancel' if bank.armed else ' to finish')
+    if isinstance(bank.owner, tuple) and bank.owner[0] == 'bar-take':
+        return 'Timed take'
+    return 'Use same control' if bank.recording else ''
+
+
 def clipped(bank, now=None):
     now = time.monotonic() if now is None else now
     return (bank.recording and not bank.armed and bank.take_clipped) or now < bank.input_clip_until

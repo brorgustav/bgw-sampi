@@ -43,7 +43,7 @@ class Menu:
         button = self.bank.record_button
         target = self.bank.target
         _, slot, label, value = grid_keys.strip_parts(self)
-        status = 'REC' if button.strip else ''
+        status = 'Setup' if button.strip else ''
         if button.source is not None and not button.used:
             status = 'LATCH' if button.latched else 'ARM'
         elif target is not None:
@@ -52,6 +52,15 @@ class Menu:
             if take:
                 status = 'CLIP' if take.clipped else 'WAIT' if self.bank.armed else f'{take.percent}%'
         heading = f'Sample #{slot} {status}'.rstrip()
+        if button.source is not None and not button.used:
+            heading = status + '  Choose pad' if status == 'ARM' else 'LATCH  Tap pad'
+        if (button.source is not None and getattr(self.bank, 'lcd_view', 'text') == 'text'
+                and time.monotonic() >= getattr(self, 'quick_strip_until', 0)):
+            import record_feedback
+            if not button.used:
+                heading = 'LATCH' if button.latched else 'ARMED'
+            self.display = (heading, record_feedback.instruction(self.bank, getattr(self, 'controls', None)))
+            return
         # Reserve room for the value even on the two-line character LCD.
         self.display = (heading, f'{label} {value}')
 
@@ -223,9 +232,7 @@ class Menu:
             if k == 'input':
                 self.input_choice = r.modes[(r.modes.index(self.input_choice)+d) % len(r.modes)]
             else:
-                index = 0 if not r.level else 1 if r.record_only else 2
-                mode = (index+d) % 3
-                r.set_monitor(r.last_level if mode else 0, mode == 1)
+                r.change_monitor_mode(d)
             return
         if k in GROUPS['Effects']:
             fx = b.bus.fx

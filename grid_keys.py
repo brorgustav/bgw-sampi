@@ -18,7 +18,7 @@ COMMANDS = {
 LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.isalpha()))
 ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
-           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Quick Settings', 'Off')
+           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Quick Settings', 'Controller status', 'Off')
 
 
 def letter_tag(c, original):
@@ -52,10 +52,43 @@ def assign_letter(values, key, action):
     values[key] = action
 
 
+def visible_keys(c, slots):
+    """Resolve labels from the same mappings as the controller on this page."""
+    if c.bank.chromatic is not None:
+        return {}, ''
+    actions = c.keymap if c.calculator else c.shortcuts
+    keys = {}
+    turn = ''
+    for key, action in actions.items():
+        if action == 'Switch page':
+            turn = key
+        elif action.startswith(('Page pad ', 'Page slot ')):
+            offset = int(action.split()[-1]) - 1
+            if 0 <= offset < len(slots):
+                keys[slots[offset]] = key
+        elif action.startswith('Play slot '):
+            slot = int(action.split()[-1]) - 1
+            if slot in slots:
+                keys.setdefault(slot, key)
+    return keys, turn
+
+
+def play_hint(keys, slots):
+    digits = [keys[i] for i in slots if i in keys]
+    if digits == [str(i) for i in range(1, len(digits)+1)] and len(digits) > 1:
+        return f'1–{len(digits)} play'
+    return 'Custom keys' if digits else ''
+
+
 def run(c, action, *, terminal_digit=False):
     import samples
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
+    if action == 'Controller status':
+        c.menu.device_row = 0
+        c.menu.back.selected = c.menu.parent = False
+        c.menu.open = 'devices'
+        return
     if action == 'Quick Settings':
         panel = getattr(c.bank, 'panel', None)
         if panel:
@@ -131,14 +164,15 @@ def matches(c):
 
 def search(c, key):
     if key in ('\x1b', '?'):
-        c.mode = ''
+        c.mode = getattr(c, 'search_return', '')
     elif key in ('Enter', '\r', '\n'):
         rows = matches(c)
         if c.result == len(rows):
-            c.mode = ''
+            c.mode = getattr(c, 'search_return', '')
             return
         if rows:
-            c.mode = ''
+            c.help_return = c.mode = ''
+            c.menu.parent = False
             return run(c, rows[c.result])
     elif key in (curses.KEY_UP, curses.KEY_DOWN):
         c.result = (c.result + (1 if key == curses.KEY_DOWN else -1)) % (1+len(matches(c)))
@@ -180,10 +214,11 @@ HELP = {
         'Ctrl+R  Resample mix to empty pad / end',
         '< / >   Fine adjust strip (Shift+arrows too)',
         'W       Warnings and diagnostics',
+        '?       Find Controller status for live connections',
         'W Z/V   Reset warnings / save report',
         'J       Toggle calculator mode',
         'Tab     Main menu',
-        'Ctrl+G  Standalone screen menu',
+        'Ctrl+G  Main menu (same as Tab)',
         'Ctrl+L  Fit fixed terminal temporarily',
         '?       Search grid actions',
         'Inside V settings',
@@ -207,7 +242,9 @@ HELP = {
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
         'R        Arm, then hold a pad. Terminal: R, number, R',
-        'Record x2  Latch, tap pad, press Record to finish',
+        'Record twice within 400 ms to latch',
+        'Tap a pad, then press the same Record to finish',
+        'Before a pad, press Record after 400 ms to cancel',
         'P Space  Play selected pad',
         'S        Stop selected pad',
         'L        Toggle loop',
@@ -223,7 +260,9 @@ HELP = {
         '[ / ]    Slot volume',
         ', / .    Input gain',
         "'        Toggle live monitoring",
-        'O Enter  Use selected input / retry',
+        'O ←/→    Choose source, Enter applies or retries',
+        'O ↑/↓    Move to gain, monitor mode or level',
+        'O B      Pair phone',
         'O T      Monitor during recording',
         'O M      Turn monitoring off',
         'O A      Route app audio',
@@ -250,6 +289,8 @@ HELP = {
         'Enter    Toggle hit',
         'Space    Play / stop',
         'R        Overdub',
+        'N        Take length in bars',
+        'Y        Count in / cancel / finish take',
         'G        Metronome',
         'M        MIDI / internal clock',
         '+/- T    Tempo / tap tempo',
@@ -260,7 +301,7 @@ HELP = {
         'A        Append pattern to chain',
         'Bksp     Remove last pattern',
         'K        Save bank',
-        'Esc      Return to pads',
+        'Esc      Return to the previous screen',
     ),
     'Grid letters': (),
     'Grid digits': (),
@@ -320,8 +361,8 @@ def draw_help(c, line, height, width):
 STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade')
 GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize')
-STRIP = STRIP_SETTINGS + ('menu',)
-LABELS = {'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
+STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'menu')
+LABELS = {'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop'}
 
 
 def strip_order(values):
@@ -331,7 +372,7 @@ def strip_order(values):
     return tuple(sorted(keys, key=lambda k: values['strip_'+k])) + ('menu',)
 
 
-RECORD_STRIP = ('input_source', 'input_gain', 'monitor', 'trigger_db', 'preroll_ms', 'trim_db', 'normalize', 'menu')
+RECORD_STRIP = ('input_source', 'input_gain', 'monitor', 'trigger_db', 'menu')
 
 
 def strip_key(bank):
@@ -363,7 +404,7 @@ def strip_parts(c, key=None):
         elif key == 'master':
             value = f'{c.gain.level}%'
         elif key == 'monitor':
-            value = b.inputs.monitor_label if getattr(b, 'inputs', None) else 'Disabled'
+            value = f'{b.inputs.level}%' if getattr(b, 'inputs', None) else 'Disabled'
         elif key in ('choke','crossfade'):
             value = str(getattr(pad, key) or 'Off')
             if key == 'crossfade' and pad.crossfade:
@@ -374,7 +415,7 @@ def strip_parts(c, key=None):
         elif key in ('trim_start', 'trim_end'):
             frame = b.bounds(i)[int(key == 'trim_end')]
             value = f'{frame}fr' if b.lengths[i] < b.sample_rate // 10 else f'{frame/b.sample_rate:.3f}s'
-        elif key in LABELS:
+        elif key in ('fine', 'pitch', 'mode'):
             value = str(getattr(pad, key)) + {'fine':' ct', 'pitch':' st', 'mode':''}[key]
         else:
             owner = b if key in live.SESSION else pad
@@ -421,10 +462,26 @@ def strip_heading(bank):
     return 'Control', bank.strip_index + 1, len(control_items(bank))
 
 
+def strip_target(bank, slot):
+    button = bank.record_button
+    if button.source is not None and not button.used:
+        return 'LATCH' if button.latched else 'ARMED'
+    return f'Sample #{slot}'
+
+
+def compact_strip(target, label, value, width):
+    """Preserve the editable value even without the Studio color renderer."""
+    prefix = target.removeprefix('Sample ')
+    space = max(1, width - len(prefix) - len(value) - 3)
+    if len(label) > space:
+        label = {'Monitor level':'Monitor', 'Input gain':'Gain', 'Threshold':'Trigger'}.get(label, label)
+    return f'{prefix} {label[:space]} {value}'
+
+
 def strip_text(c, width=None):
     _, slot, label, value = strip_parts(c)
     name, _, _ = strip_heading(c.bank)
-    sample = f'Sample #{slot}'
+    sample = strip_target(c.bank, slot)
     short = f'{sample}  {label}  {value}'
     keys = strip_items(c.bank)
     current = strip_key(c.bank)
@@ -433,6 +490,8 @@ def strip_text(c, width=None):
     following = strip_label(keys[(index+1) % len(keys)])
     full = f'{sample}  |  {previous}  < {label}  {value} >  {following}'
     if width and len(full) >= width:
+        if len(short) >= width:
+            return compact_strip(sample, label, value, width)
         return short
     return full
 

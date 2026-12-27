@@ -11,8 +11,8 @@ import time
 KeyUp = namedtuple("KeyUp", "key")
 
 
-DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 9)}
-DEFAULTS.update({'9': 'Play slot 9', '0': 'Switch page', '.': 'Loop',
+DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 10)}
+DEFAULTS.update({'0': 'Switch page', '.': 'Loop',
                  '/': 'Key Mode', '*': 'Sync', '-': 'Reverse',
                  '+': 'Tap tempo', 'Enter': 'Record / finish', 'Escape': 'Escape', 'Backspace': 'Escape'})
 COMMANDS = {

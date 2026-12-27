@@ -158,7 +158,7 @@ class Router:
         self.c.strip_control(action, self.fine)
         if not self.c.strip_source:
             self.repeat = None
-            if not (self.c.menu.open or (self.headless and self.c.bank.panel.modal)):
+            if not (self.c.menu.open or getattr(getattr(self.c.bank, 'panel', None), 'modal', False)):
                 self.reset()
 
     def plays_sample(self, event):

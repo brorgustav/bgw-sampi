@@ -138,18 +138,14 @@ def snapshot(panel, now):
                     capacity = feedback.limit
                 state = feedback.state if feedback else 'LATCH' if b.record_button.latched else 'ARM' if b.armed or b.record_button.source else 'READY'
                 n = n if raw else 0
-                title = f'{state} {i+1:02}  {n/rate:.1f}s  -{(capacity-n)/rate:.1f}s'
-                source_info = (router.mode+'  '+router.monitor_label) if router else 'No input'
-                if b.record_button.source and not b.record_button.used:
-                    info = ('Tap pad' if b.record_button.latched else 'Hold pad') + ' | ' + source_info
-                elif raw and b.record_button.source:
-                    info = ('Record to stop' if b.record_button.latched else 'Release pad to stop') + ' | ' + source_info
-                else:
-                    info = source_info
+                title = f'{state} {i+1:02}  {n/rate:.1f}s  {(capacity-n)/rate:.1f}s left'
+                if not feedback and b.record_button.source is not None:
+                    title = state
+                source_info = (router.mode+'  Mon '+router.monitor_label) if router else 'No input'
+                action = record_feedback.instruction(b, getattr(panel, 'controls', None))
                 if b.armed:
-                    info = f'Wait {b.trigger_db} dBFS | ' + source_info
-                if clipping:
-                    info = 'CLIP | ' + info
+                    source_info = f'Wait {b.trigger_db} dBFS'
+                info = (action + ' | ' if action else '') + source_info
             else:
                 title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
@@ -187,7 +183,11 @@ def compact(view,lines):
     elif view.page == 'Mixer':
         top = ' '.join(f'{name}{min(100,100*v//32767)}' for name,v in zip('LRI',view.levels))
     elif view.page == 'Recording':
-        top = view.title.split('  ')[0] + f' {view.progress[0]}%' + (' CLIP' if view.clipped else '')
+        state = view.title.split('  ')[0]
+        if state.startswith(('ARM ', 'LATCH ')):
+            state = state.split()[0]
+        top = state + (' CLIP' if view.clipped else f' {view.progress[0]}%' if state.startswith(('REC ', 'MIX ')) else '')
+        return top[:16], view.info.split(' | ')[0][:16]
     else:
         top = ''.join(chr(max(1,7*x//100)) if x else ' ' for x in view.wave[::max(1,len(view.wave)//16)][:16])
     return top[:16], ((' '.join(lines)) if view.editing else view.info)[:16]

@@ -74,13 +74,12 @@ def strip(line, controls, row, width):
     previous = grid_keys.strip_label(keys[pos-1])
     following = grid_keys.strip_label(keys[(pos+1)%len(keys)])
     center = f' {label}  {value} '
-    sample = f' Sample #{slot} '
+    target = grid_keys.strip_target(controls.bank, slot)
+    sample = f' {target} '
     space = width-1-len(center)-len(sample)
     attr = colors['armed' if controls.bank.record_button.strip else 'focus']
     if space < 2:
-        text = f'#{slot} {label} {value}'
-        if len(text) >= width:
-            text = f'#{slot} {label[:max(1,width-len(value)-7)]} {value}'
+        text = grid_keys.compact_strip(target, label, value, width)
         line(row,0,text.center(width-1),attr|curses.A_BOLD)
         return
     line(row,0,sample,colors['header']|curses.A_BOLD)

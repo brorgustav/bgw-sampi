@@ -101,6 +101,10 @@ class Calculator(unittest.TestCase):
         self.assertEqual(self.controls.selected, 6)
         press('0')
         press('9')
+        self.assertEqual(self.controls.selected, 15)
+        self.assertEqual(self.bank.positions, self.bank.lengths)
+        self.controls.keymap['9'] = 'Play slot 9'
+        press('9')
         self.assertEqual(self.controls.selected, 8)
         self.assertEqual(self.bank.positions[8], 0)
         press(curses.KEY_F12)
@@ -296,7 +300,7 @@ class Calculator(unittest.TestCase):
         c.keymap['.'] = 'Escape'
         self.bank.toggle_loop(0)
         c.menu.open = True
-        c.menu.group = 'Pads'
+        c.menu.group = 'Pad'
         c.press('.')
         self.assertIsNone(c.menu.group)
         self.assertTrue(c.menu.open)

@@ -25,6 +25,8 @@ class TestPanelTools(unittest.TestCase):
     def open(self,kind):
         p = self.p
         p.enter()
+        if kind == 'style':
+            p.set_quick({'quick_style': 1})
         p.inside = True
         p.group = next(j for j,rows in enumerate(p.groups.values()) if kind in rows)
         p.row = p.groups[p.category].index(kind)
@@ -158,6 +160,17 @@ class TestPanelTools(unittest.TestCase):
         self.b.readonly = False
         self.keys('B')
         self.assertFalse(self.b.seq.bars[0][1])
+
+    def test_transport_controls_do_not_write_steps(self):
+        tool = self.open('steps')
+        self.keys('Y' * 16)
+        self.assertIn('Tempo',self.p.detail[1][tool.index])
+        self.b.looping[1] = False
+        self.keys('BXB')
+        self.assertGreater(self.b.tempo, 108)
+        self.keys('YBXB')
+        self.assertTrue(self.b.seq.metronome)
+        self.assertFalse(any(self.b.seq.bars[0]))
 
     def test_pattern_and_transport(self):
         self.open('steps')

@@ -27,9 +27,7 @@ class Editor(unittest.TestCase):
         b.project = self.root/'sounds.zip'
         b.saved_version = b.version
         self.p.enter()
-        self.p.group = tuple(self.p.groups).index('Sampi Config')
-        self.p.navigate('B')
-        self.p.row = self.p.groups['Sampi Config'].index('all_settings')
+        self.p.group = tuple(self.p.groups).index('Settings')
         self.p.navigate('B')
         self.p.poll()
         self.s = self.p.tool
@@ -179,7 +177,7 @@ class Editor(unittest.TestCase):
         self.send('Y','B')
         self.assertEqual(self.s.values['gate_ms'],900)
         self.send('A','A')
-        self.open('Bluetooth','MIDI settings','BLE name filter','Letters a-z','b')
+        self.open('Bluetooth','MIDI options','BLE name filter','Letters a-z','b')
         self.send('B','A')
         self.open('Apply text')
         self.assertEqual(self.s.values['ble'],'bb')

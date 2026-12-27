@@ -27,11 +27,12 @@ TOOLS = {
     'System diagnostics': ('doctor.py',),
     'Open sampler for pad settings, FX and MIDI Learn': ('sampler.py', '--tui'),
     'List audio and MIDI devices': ('sampler.py', '--list'),
-    'Bluetooth audio receiver': ('bluetooth_audio.py',),
-    'Forget paired device': ('bluetooth_audio.py', 'remove'),
+    'Phone or tablet': ('bluetooth_audio.py', 'pair'),
+    'Receiver status': ('bluetooth_audio.py', 'status'),
+    'Set up receiver': ('bluetooth_audio.py', 'setup'),
     'Bluetooth status': ('ble_midi.py', 'status'),
-    'Scan and connect Bluetooth MIDI': ('ble_midi.py', 'scan'),
-    'Start BLE receiver until Ctrl+C': ('ble_midi.py', 'advertise'),
+    'MIDI controller': ('ble_midi.py', 'scan'),
+    'Advertise MIDI': ('ble_midi.py', 'advertise'),
     'Measure latency (plays a short pulse)': ('sampler.py', '--latency'),
     'Optimize buffer (saves best result)': ('sampler.py', '--optimize'),
     'Check for Sampi updates': ('bash', 'sampi-update', '--check'),
@@ -480,9 +481,11 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             hint = 'Switches live between active inputs. Entering or leaving playback only restarts.'
         elif running:
             hint = ('Live on save. ' if key in schema.LIVE else 'Restart on save. ') + hint
+        elif key == 'bluetooth_enabled':
+            hint = 'On save, this changes Bluetooth power for the whole Pi, including keyboards.'
         title = section + (' > '+page.title if page else extra)
         code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
-               footer=extra.strip()+'  S save  Esc back  D default  R revert  H help  Q exit',
+               footer=extra.strip()+'  S save settings  Esc back  D default  R revert  H help  Q exit',
                dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=next_key)
         warning = ''
         if code == 27:
@@ -600,23 +603,14 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             warning = str(exc)
 
 
-def pick_paired_device(win):
-    import bluetooth_audio
-    devices = [(a, f'{name} ({a})') for a, name in bluetooth_audio.paired_devices().items()]
-    if not devices:
-        choose(win, 'Bluetooth', ['No paired devices'])
-        return None
-    index = choose(win, 'Choose paired Bluetooth device', [label for _, label in devices])
-    return devices[index][0] if index is not None else None
-
-
-def bluetooth_devices(win):
+def bluetooth_devices(win, running=False, bank=None, pending=False):
+    """Keep live inspection available without changing the radio during a set."""
+    if running:
+        from bluetooth_dashboard import show
+        show(win, bank)
+        return
     import bluetooth_audio
     devices = bluetooth_audio.paired_devices()
-    if not devices:
-        choose(win, 'Devices', ['No paired devices'],
-               message='Pair a phone, MIDI controller or numpad first.')
-        return
     addresses = sorted(devices, key=lambda a: devices[a].casefold())
     labels = []
     for address in addresses:
@@ -629,21 +623,51 @@ def bluetooth_devices(win):
             labels.append(f"{role}  {devices[address]}  {'Connected' if connected else 'Offline'}")
         except (OSError, RuntimeError, subprocess.SubprocessError):
             labels.append(devices[address] + '  Unknown')
+    tools = schema.TOOL_GROUPS['Bluetooth devices']
+    labels.extend(tools)
     selected = 0
     while True:
-        selected = choose(win, 'Bluetooth devices', labels, selected)
+        hint = '' if devices else 'No paired devices. Back, then Pair device.'
+        selected = choose(win, 'Bluetooth devices', labels, selected, hint)
         if selected is None:
             return
+        if selected >= len(addresses):
+            action = tools[selected-len(addresses)]
+            if action == 'Live connections':
+                from bluetooth_dashboard import show
+                show(win, bank)
+            elif action == 'Set up receiver' and pending:
+                return 'Save or revert edits before setting up the receiver.'
+            else:
+                tools_menu(win, action)
+            continue
         address = addresses[selected]
         action = 0
         while True:
             action = choose(win, devices[address] + ' ' + address,
-                            ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect', 'Back'], action)
-            if action is None or action == 5:
+                            ['Connect', 'Disconnect', 'Forget', 'Auto-connect audio', 'Disable auto-connect'], action)
+            if action is None:
                 break
             result = device_action(win, devices, address, action)
             if result is not None:
                 return result
+
+
+def pair_device(win, values, pending):
+    tools = schema.TOOL_GROUPS['Pair device']
+    selected = 0
+    while True:
+        selected = choose(win, 'Bluetooth / Pair device', tools, selected,
+                          'Advertise MIDI lets a controller connect to Sampi.')
+        if selected is None:
+            return
+        action = tools[selected]
+        if action == 'Numpad':
+            from numpad_wizard import wizard
+            return wizard(win, values, choose)
+        if pending:
+            return 'Save or revert edits before pairing.'
+        tools_menu(win, action)
 
 
 def device_action(win, devices, address, action):
@@ -688,35 +712,14 @@ def tools_menu(win, label=None):
     args = TOOLS[label]
     if args == ('joystick.py', '--reset') and prompt(win, 'Type yes to erase joystick calibration') != 'yes':
         return
-    if label == 'Forget paired device':
-        address = pick_paired_device(win)
-        if address is None:
+    if label == 'Phone or tablet':
+        name = prompt(win, 'Receiver name (blank keeps current name)')
+        if name is None:
             return
-        args += (address,)
-    if label == 'Bluetooth audio receiver':
-        actions = ('status', 'pair', 'connect', 'disconnect', 'remove', 'setup')
-        selection = 0
-        while True:
-            selection = choose(win, 'Audio receiver', ['Status', 'Pair phone', 'Connect',
-                               'Disconnect', 'Forget device', 'Set up receiver'], selection)
-            if selection is None:
-                return
-            action = actions[selection]
-            extra = ()
-            if action == 'pair':
-                name = prompt(win, 'Receiver name (blank keeps current name)')
-                if name is None:
-                    continue
-                if name.strip():
-                    extra = (name.strip(),)
-            elif action in ('connect', 'disconnect', 'remove'):
-                address = pick_paired_device(win)
-                if not address:
-                    continue
-                extra = (address.strip(),)
-            elif action == 'setup' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
-                continue
-            run_tool(win, (*args, action, *extra))
+        if name.strip():
+            args += (name.strip(),)
+    if label == 'Set up receiver' and prompt(win, 'Disconnect phones. May restart WirePlumber. Type yes') != 'yes':
+        return
     if label == 'Startup mode':
         modes = ['tui', 'headless', 'console']
         labels = ['Terminal UI on local tty1 login', 'Headless MIDI host at boot',
@@ -958,24 +961,33 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             if 'calculator' in keys:
                 keys.add('extra_pads')
             mark = '* ' if schema.dirty(keys, pending) else ''
-            number = (n + 1) % 10
-            kind = ' •' if pages and pages[n].action else ' >'
+            number = str(n+1) if n < 9 else '0' if n == 9 and not pages else ''
+            shortcut = f'{number}. ' if number else '   '
+            kind = ' •' if pages and pages[n].action and pages[n].action not in schema.TOOL_GROUPS else ' >'
             if pages and pages[n].keys == ('bluetooth_enabled',):
                 label += '  On' if values['bluetooth_enabled'] else '  Off'
-            rows.append(f'{mark}{number}. {label}{kind}')
+            rows.append(f'{mark}{shortcut}{label}{kind}')
         title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
         hint = ('Enter runs ' if pages and pages[row].action else 'Enter opens ') + names[row]
         if not pages:
             hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in schema.MENU[names[row]]))
-        if running and pages and pages[row].action and pages[row].action not in (
+        if pages and pages[row].action == 'Bluetooth devices':
+            hint = ('Live connections. Use sampi-config outside Sampi to manage devices.' if running
+                    else 'View status, reconnect, disconnect or forget a device.')
+        elif pages and pages[row].action == 'Pair device':
+            hint = ('For a phone, use O then B from the grid. Other devices use sampi-config.' if running
+                    else 'Pair a phone, MIDI controller or numpad.')
+        elif pages and pages[row].keys == ('bluetooth_enabled',):
+            hint = 'Affects the whole Pi, including Bluetooth keyboards.'
+        elif running and pages and pages[row].action and pages[row].action not in (
                 'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
                 'Reset settings to defaults', 'System overview', 'Audio status', 'Open sampler for pad settings, FX and MIDI Learn'):
             hint = 'Close Sampi and use sampi-config for this tool.'
         if pending:
             hint = 'Unsaved changes. ' + hint
         code = menu_key(win, title, rows, row, message or hint,
-               browse=not pages or not pages[row].action,
-               footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save  Q exit  / find  H help  R revert  Tab review', read=next_key)
+               browse=not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS,
+               footer=('Esc back  ' if pages else '0 Advanced  ') + 'S save settings  Q exit  / find  H help  R revert  Tab review', read=next_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))
@@ -1100,9 +1112,15 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 import power_monitor
                 reading = power_monitor.measure(values['power_mode'], values['battery_low'])
                 choose(win, 'Hardware / Power', list(reading.lines))
-            elif action == 'Live connections':
-                from bluetooth_dashboard import show
-                show(win, getattr(runtime, 'bank', None))
+            elif action in ('Bluetooth devices', 'Pair device'):
+                if not original.get('bluetooth_enabled', True):
+                    message = 'Enable Bluetooth power and save first.'
+                elif action == 'Bluetooth devices':
+                    message = bluetooth_devices(win, running, getattr(runtime, 'bank', None), pending) or ''
+                elif running:
+                    message = 'From the grid use O then B for a phone. Pair other devices in sampi-config.'
+                else:
+                    message = pair_device(win, values, pending) or ''
             elif action == 'Audio diagnostics':
                 if runtime:
                     choose(win, 'Performance > Audio diagnostics', runtime.glitches.lines())
@@ -1112,18 +1130,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 message = 'Return to the grid. E edits pads, Y edits FX and M opens MIDI Learn.'
             elif running:
                 message = 'Close Sampi and use sampi-config for this tool.'
-            elif action in ('Bluetooth devices', 'Connect Bluetooth numpad', 'Bluetooth audio receiver',
-                            'Scan and connect Bluetooth MIDI', 'Start BLE receiver until Ctrl+C') and not original.get('bluetooth_enabled', True):
-                message = 'Enable Bluetooth power and save first.'
-            elif action == 'Bluetooth devices':
-                message = bluetooth_devices(win) or ''
             elif action == 'Install starter sounds':
                 message = install_starter_sounds(win, values, choose)
             elif action == 'Audio setup':
                 message = setup_ui.guided(win, values, choose)
-            elif action == 'Connect Bluetooth numpad':
-                from numpad_wizard import wizard
-                message = wizard(win, values, choose)
             elif pending:
                 message = 'Save or revert edits before running system tools.'
             elif action == 'Restart headless Sampi':

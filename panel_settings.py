@@ -70,7 +70,7 @@ class Settings(Form):
         self.original = self.runtime.snapshot(self.saved)
         self.values = deepcopy(self.original)
         self.pool = self.job = self.operation = None
-        self.push('All settings', self.root)
+        self.push('Settings', self.root)
 
     @property
     def changes(self):
@@ -86,12 +86,18 @@ class Settings(Form):
             if 'calculator' in keys:
                 keys.update(('extra_pads','midi_devices'))
             mark = '* ' if schema.dirty(keys, changes) else ''
-            yield Item(mark+title, partial(self.push, title, partial(self.category, pages)),
+            yield Item(mark+title, partial(self.push, title, partial(self.category, pages, title)),
                        schema.CATEGORY_HELP[title])
         yield Item(f'Review & save ({len(changes)})', self.review)
         yield Item('Revert edits', lambda: self.confirm('Revert edits?', 'Revert', self.revert))
 
+    def live(self, category):
+        if self.changes:
+            raise ValueError('Save or revert your edits before using live controls.')
+        self.panel.open_live(category)
+
     def system(self):
+        yield Item('Live controls', partial(self.live, 'System'), 'Status, recovery and power')
         yield Item('Startup mode',partial(self.startup,'status'),'Applies separately')
         yield Item('Review & save',self.review)
 
@@ -123,7 +129,7 @@ class Settings(Form):
                            partial(self.confirm,title,label,partial(self.startup,value),'Next boot only'))
         self.push('Startup mode',rows)
 
-    def category(self, pages):
+    def category(self, pages, title=None):
         for page in pages:
             if page.title == 'Numpad':
                 yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)))
@@ -135,13 +141,20 @@ class Settings(Form):
                 mark = '* ' if schema.dirty(page.keys,self.changes) else ''
                 yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'))
 
+        if title in self.panel.live_groups:
+            yield Item('Live controls', partial(self.live, title), 'Applies immediately')
+
     def fields(self, page):
         changes = self.changes
         for key in page.visible(self.values):
             field = schema.FIELDS[key]
             value = schema.read(self.values, key)
             mark = '* ' if schema.dirty((key,),changes) else ''
-            hint = 'Live' if key in schema.LIVE else 'Check on save'
+            hint = 'Live on save' if key in schema.LIVE else 'Restart on save'
+            if key == 'input_mode':
+                hint = 'Restart for playback only'
+            elif key == 'bluetooth_enabled':
+                hint = 'Whole Pi, including keyboards'
             yield Item(f'{mark}{field.title}  {show(value)}', partial(self.edit,key), hint)
         if not page.visible(self.values):
             yield Item('No active fields', self.back, 'Enable the device first')

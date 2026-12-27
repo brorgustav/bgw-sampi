@@ -19,7 +19,7 @@ def press(c, key):
             session.trust = key.lower() == 'y'
             session.answer.set()
         return
-    if c.input_row == 6 and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+    if c.input_row == 4 and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
         c.input_row = 0
         key = chr(27)
     if key in ('b', 'B'):
@@ -28,7 +28,8 @@ def press(c, key):
         c.pair_session.start()
     elif key in (27, chr(27), 'q', 'Q', 'o', 'O'):
         c.mode = ''
-        c.menu.open, c.menu.parent = c.menu.parent, False
+        if c.menu.parent:
+            c.menu.resume(c)
     elif key in ('a', 'A'):
         if r.virtual and not r.error and r.mode != 'Mic':
             return 'routes'
@@ -49,17 +50,25 @@ def press(c, key):
     elif key in ('m', 'M'):
         r.set_monitor(0)
     elif key in (curses.KEY_UP, curses.KEY_DOWN):
-        c.input_row = (c.input_row + (1 if key == curses.KEY_DOWN else -1)) % 7
+        c.input_row = (c.input_row + (1 if key == curses.KEY_DOWN else -1)) % 5
+        c.input_choice = r.mode
     elif key in (curses.KEY_LEFT, curses.KEY_RIGHT, '-', '+', '='):
-        step = -5 if key in (curses.KEY_LEFT, '-') else 5
-        if c.input_row == 4:
+        direction = -1 if key in (curses.KEY_LEFT, '-') else 1
+        if c.input_row == 0:
+            c.input_choice = r.modes[(r.modes.index(c.input_choice) + direction) % len(r.modes)]
+        elif c.input_row == 1:
             with c.bank.lock:
-                c.bank.input_gain = min(400, max(0, c.bank.input_gain + step))
-        elif c.input_row == 5:
-            r.set_monitor(r.level + step)
-    elif key in ('Enter', chr(10), chr(13), curses.KEY_ENTER) and c.input_row < 4:
+                c.bank.input_gain = min(400, max(0, c.bank.input_gain + 5 * direction))
+        elif c.input_row == 2:
+            r.change_monitor_mode(direction)
+        elif c.input_row == 3:
+            if r.level:
+                r.set_monitor(r.level + 5 * direction)
+            else:
+                c.say('Choose a monitor mode first')
+    elif key in ('Enter', chr(10), chr(13), curses.KEY_ENTER) and c.input_row == 0:
         try:
-            r.switch(r.modes[c.input_row])
+            r.switch(c.input_choice)
             c.virtual = r.virtual if r.mode != 'Mic' else None
             c.say('Input: ' + r.mode)
         except (ValueError, RuntimeError, OSError) as exc:
@@ -82,48 +91,63 @@ def draw(c, line, height, width):
                     y += 1
         line(height-1, 0, 'Esc cancel' if running else 'Esc back')
         return
-    if height < 12 or width < 32:
-        line(0, 0, f'Input {r.mode} | slot {c.selected+1:02}', curses.A_BOLD)
-        labels = ['Mic', 'Apps', 'Bluetooth', 'Mix', f'Gain {b.input_gain}%', f'Monitor {r.monitor_label}', 'Back']
-        visible = max(1, height-3)
-        first = min(max(0, c.input_row-visible+1), max(0, len(labels)-visible))
-        for row, i in enumerate(range(first, min(len(labels), first+visible)), 1):
-            line(row, 0, labels[i], curses.A_REVERSE if c.input_row == i else 0)
-        line(height-2, 0, (r.error or '↑↓ select  ←→ adjust'))
-        line(height-1, 0, 'B pair  Esc back')
-        return
-    line(0, 0, f'INPUT / {r.mode}   Pad {c.selected+1:02}   ' +
-         ('ARM' if b.armed else 'REC' if b.recording else 'Ready'), curses.A_BOLD)
-    labels = ['Mic        Microphone', 'Apps       Virtual input',
-              'Bluetooth  Auto-route to Apps', 'Mix        Mic + Apps (50/50)',
-              f'Gain       {b.input_gain}%', f'Monitor    {r.monitor_label}', 'Back']
-    for i, label in enumerate(labels):
-        text = ('* ' if i < 4 and r.mode == r.modes[i] else '  ') + label
-        line(i+1, 0, text.ljust(32), curses.A_REVERSE if c.input_row == i else 0)
-    line(8, 0, 'Mic '+meter(r.peaks[0], 6)+' Apps '+meter(r.peaks[1], 6))
     import record_feedback
     take = record_feedback.snapshot(b)
-    line(9, 0, 'Input '+meter(b.peak, 12) + (' CLIP' if record_feedback.clipped(b) else '') +
-         ('  ' + take.detail() if take else ''))
-    if height >= 15:
-        line(10, 0, "' live monitor   T record only   M mute")
-        line(11, 0, 'R then pad / R finish   P play   S stop | Use headphones')
+    action = record_feedback.instruction(b, c, fixed_keys=True)
+    alert = record_feedback.warning(b)
+    narrow = width < 36
+    pending = c.input_row == 0 and c.input_choice != r.mode
+    source = c.input_choice if pending else r.mode
+    header = r.mode + '  '
+    if take:
+        header += f'{take.state} {take.slot+1:02}'
+        if width >= 36:
+            header += f'   {take.elapsed:.1f}s   {take.remaining:.1f}s left'
+    elif b.record_button.source is not None:
+        header += 'LATCH' if b.record_button.latched else 'ARMED'
+    else:
+        header += f'Pad {c.selected+1:02}   Live'
+    line(0, 0, header, curses.A_BOLD | c.colors.get('header', 0))
+    # Keep alerts, the finish gesture and the source on separate rows even at 25x8.
+    size = min(20, max(4, width-14))
+    line(1, 0, (alert or 'Input') + ' ' + meter(b.peak, size),
+         curses.A_BOLD | c.colors.get('REC' if alert else 'meter', 0))
+    labels = [('Source', source + (' *' if pending else '')),
+              ('Gain' if narrow else 'Input gain', f'{b.input_gain}%'),
+              ('Monitor' if narrow else 'Monitor mode', r.monitor_mode),
+              ('Level' if narrow else 'Monitor level', f'{r.level}%' if r.level else '—'),
+              ('Back', '')]
+    start = 3 if height >= 12 else 2
+    count = min(len(labels), max(1, height-start-2))
+    first = max(0, c.input_row-count+1)
+    for i, (name, value) in enumerate(labels[first:first+count], first):
+        row = ('> ' if i == c.input_row else '  ') + name.ljust(10 if narrow else 19) + value
+        line(start+i-first, 0, row, curses.A_REVERSE if c.input_row == i else 0)
     status = r.virtual.bt_status if r.virtual and r.virtual.bluetooth else ''
     if not status and b.last_midi_note:
-        source, channel, note = b.last_midi_note
-        status = f'MIDI {source} | ch {channel} note {note}'
+        device, channel, note = b.last_midi_note
+        status = f'MIDI {device} | ch {channel} note {note}'
+    if c.until > time.monotonic():
+        status = c.notice
     if not r.online and r.mode in ('Mic', 'Mix'):
         status = 'Mic disconnected'
     if r.error:
-        status = 'Enter retries | ' + r.error
-    if c.until > time.monotonic():
-        status = c.notice
-    line(height-3, 0, status or 'Monitor with headphones only', curses.A_BOLD)
-    line(height-2, 0, 'Up/down select  Left/right adjust')
-    line(height-1, 0, 'Enter use  B pair  A apps  Esc')
+        status = 'Source Enter retries | ' + r.error
+    if height >= 13:
+        line(8, 0, 'Mic '+meter(r.peaks[0], 5)+' Apps '+meter(r.peaks[1], 5))
+    if height >= 15:
+        line(9, 0, "' Live   T Record only   M Off")
+        line(10, 0, 'R Record  P Play  S Stop')
+    if height >= 11:
+        line(height-3, 0, status or 'Use headphones', curses.A_BOLD)
+    hint = '←→ Choose  Enter Use' if c.input_row == 0 else '↑↓ Select  ←→ Adjust'
+    if c.input_row == 4:
+        hint = 'Enter Back'
+    line(height-2, 0, action or (status if height < 11 and status else hint), curses.A_BOLD)
+    line(height-1, 0, 'B Pair  A Apps  Esc Back' if narrow else '↑↓ Move   B Pair   A Apps   Esc Back')
 
 
-def waveform(c, line, y, width, rate):
+def waveform(c, line, y, width, rate, *, caption=True):
     b, slot = c.bank, c.selected
     with b.lock:
         n = b.lengths[slot]
@@ -150,7 +174,8 @@ def waveform(c, line, y, width, rate):
     left, right = start*cols//n, (end-1)*cols//n
     import grid_keys
     label = f'Pad {slot+1:02}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim'
-    line(y, 0, grid_keys.hints(c,label), c.colors.get('muted',0))
+    if caption:
+        line(y, 0, grid_keys.hints(c,label), c.colors.get('muted',0))
     line(y+1, 0, wave, curses.A_DIM)
     line(y+1, left, wave[left:right+1], c.colors.get('accent',curses.A_REVERSE))
     line(y+1, left, '[' if left != right else '|', curses.A_BOLD)

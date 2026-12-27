@@ -141,7 +141,8 @@ class LogoLayout(unittest.TestCase):
             self.assertTrue(any('[01]' in text for _, _, text, *_ in rows))
             if height < 36:
                 from version import VERSION
-                self.assertIn('SAMPI ' + VERSION, rows[0][2])
+                self.assertIn('Vol 50%', rows[0][2])
+                self.assertNotIn(VERSION, rows[0][2])
             else:
                 self.assertEqual(tuple(r[2] for r in rows[:len(LOGO)]), LOGO)
                 for _, x, text, limit, *_ in rows[:len(LOGO)]:
@@ -166,8 +167,9 @@ class PadSpace(unittest.TestCase):
                     win.getmaxyx.return_value = (height, width)
                     draw(win, ui, 48000, (0, 0), '', False)
                     rows = [call.args for call in win.addnstr.call_args_list]
-                    headings = [row for row in rows if re.match(r'^\s*(?:\[\d{2}\]|\d{2})\s+READY', row[2])]
-                    self.assertEqual(len(headings), len(pad_layout.grid(b).slots(0)))
+                    headings = [row[2].strip(' []') for row in rows if re.fullmatch(r'\s*(?:\[\d{2}\]|\d{2})\s*', row[2])]
+                    self.assertEqual(headings, [f'{i+1:02}' for i in pad_layout.grid(b).slots(0)])
+                    self.assertFalse(any('READY' in row[2] for row in rows))
                     self.assertTrue(any('Sample #1' in row[2] for row in rows))
                     self.assertTrue(any('Q quit' in row[2][:row[3]] for row in rows))
                     self.assertTrue(all(0 <= row[0] < height for row in rows))
@@ -255,8 +257,10 @@ class PadSpace(unittest.TestCase):
         win.getmaxyx.return_value = (24, 80)
         draw(win, ui, 48000, (0, 0), '', False)
         text = '\n'.join(call.args[2] for call in win.addnstr.call_args_list)
-        self.assertIn('RECORD READY', text)
-        self.assertIn('RECORD SETTINGS', text)
+        self.assertIn('ARMED | Choose a pad', text)
+        self.assertIn('R to finish', text)
+        self.assertIn('Input  Default', text)
+        self.assertNotIn('Sample #1', text)
         self.assertIn('Q quit', text)
 
     def test_common_terminal_prioritizes_pads_and_shows_mode(self):

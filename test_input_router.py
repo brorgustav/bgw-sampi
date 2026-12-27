@@ -25,7 +25,7 @@ class Routing(unittest.TestCase):
         self.assertEqual(self.b.peak, 30000)
 
     def test_switch_and_record(self):
-        for key in ('o', curses.KEY_DOWN, curses.KEY_DOWN, 'Enter'):
+        for key in ('o', curses.KEY_RIGHT, curses.KEY_RIGHT, 'Enter'):
             self.ui.press(key)
         self.apps.set_bluetooth.assert_called_with(True)
         self.assertEqual(self.ui.press('a'), 'routes')

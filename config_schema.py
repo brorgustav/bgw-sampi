@@ -35,6 +35,8 @@ def tool(name):
 
 
 TOOL_GROUPS = {
+    'Bluetooth devices': ('Live connections', 'Bluetooth status', 'Receiver status', 'Set up receiver'),
+    'Pair device': ('Phone or tablet', 'MIDI controller', 'Numpad', 'Advertise MIDI'),
     'Hardware tests': (
         'Test joystick (close sampler first)', 'Test 4x4 buttons (close sampler first)',
         'Test RGB matrix (close sampler first)', 'Test CrowPi2 LCD (close sampler first)'),
@@ -98,17 +100,11 @@ MENU = {
         section('Quick Settings','Quick Settings')),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)),
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles')),
-    'Bluetooth': (Page('Paired devices', action='Bluetooth devices'),
-                  Page('Status', action='Bluetooth status'),
-                  Page('Connect phone / audio', action='Bluetooth audio receiver'),
-                  Page('Connect MIDI controller', action='Scan and connect Bluetooth MIDI'),
-                  Page('MIDI settings', ('ble','reconnect','auto_controllers')),
-                  Page('Connect numpad', action='Connect Bluetooth numpad'),
-                  Page('Advertise MIDI', action='Start BLE receiver until Ctrl+C'),
-                  Page('Bluetooth power', ('bluetooth_enabled',)),
-                  Page('Forget device', action='Forget paired device'),
+    'Bluetooth': (Page('Devices', action='Bluetooth devices'),
+                  tool('Pair device'),
+                  Page('MIDI options', ('ble','reconnect','auto_controllers')),
                   Page('Adapter', ('bluetooth_adapter',)),
-                  tool('Live connections')),
+                  Page('Bluetooth power', ('bluetooth_enabled',))),
     'Performance': (
         Page('Profile and limits', ('performance','voices','block')),
         tool('Audio diagnostics'),

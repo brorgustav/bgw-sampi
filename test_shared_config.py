@@ -121,6 +121,34 @@ class SharedMenu(unittest.TestCase):
         actions.update(t for group in schema.TOOL_GROUPS.values() for t in group)
         self.assertFalse(set(sampi_config.TOOLS)-actions)
 
+    def test_numbers_appear_only_on_reachable_shortcuts(self):
+        with patch('sampler_menu.screen') as screen:
+            self.menu('4','0',27,'7',27,'q')
+        pages = {call.args[1]: call.args[2] for call in screen.call_args_list}
+        self.assertIn('0. Advanced settings',pages['SAMPI CONFIG'][9])
+        hardware = pages['SAMPI CONFIG > Hardware']
+        self.assertGreater(len(hardware), 10)
+        for i, line in enumerate(hardware[:-1]):
+            if i < 9:
+                self.assertTrue(line.startswith(f'{i+1}. '))
+            else:
+                self.assertFalse(line.strip()[0].isdigit())
+        self.assertEqual(pages['SAMPI CONFIG > Bluetooth'],
+                         ['1. Devices >', '2. Pair device >', '3. MIDI options >',
+                          '4. Adapter >', '5. Bluetooth power  On >', 'Back'])
+
+    def test_bluetooth_pair_and_device_paths(self):
+        with patch.object(sampi_config,'tools_menu') as tool:
+            self.menu('7','2',10,27,27,'q',running=False)
+            tool.assert_called_once_with(self.win,'Phone or tablet')
+        with patch.object(sampi_config,'run_tool') as run, patch.object(sampi_config,'prompt',return_value='My Pi'):
+            sampi_config.tools_menu(self.win,'Phone or tablet')
+            run.assert_called_once_with(self.win,('bluetooth_audio.py','pair','My Pi'))
+        with patch('bluetooth_dashboard.show') as show, patch('bluetooth_audio.query') as change:
+            self.menu('7','1',27,'q')
+            show.assert_called_once_with(self.win,self.b)
+            change.assert_not_called()
+
     def test_back_one_level(self):
         with patch('sampler_menu.screen') as screen:
             self.menu('0','4',10,27,27,27,'q',running=False)

@@ -120,7 +120,7 @@ class Recovery(unittest.TestCase):
         self.assertEqual(p.detail[0],'Sampi ready')
         p.tool.page.index = 4
         p.navigate('B')
-        self.assertEqual(p.tool.page.title,'All settings')
+        self.assertEqual(p.tool.page.title,'Settings')
         p.navigate('A')
         p.poll()
         self.assertEqual(p.detail[0],'Sampi ready')

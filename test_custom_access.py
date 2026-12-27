@@ -77,13 +77,13 @@ class Access(TestCase):
         schema.set_value(self.v,'letter_a','Quick Settings')
         self.apply()
         self.c.press('a')
-        self.assertEqual(self.p.groups['Quick Settings'],('bt_live','power','volume'))
+        self.assertEqual(self.p.groups['Quick'],('bt_live','power','volume'))
         self.c.press(curses.KEY_DOWN)
         self.assertEqual(self.p.key,'power')
         self.v.update(quick_power=0)
         self.runtime.apply(('quick_power',),self.v)
         self.assertEqual(self.p.key,'bt_live')
-        self.assertIs(type(self.p).groups['Quick Settings'],quick_settings.DEFAULT)
+        self.assertIs(type(self.p).groups['Quick'],quick_settings.DEFAULT)
 
     def test_mapped_numpad_and_calculator_independent(self):
         schema.set_value(self.v,'letter_v','Calculator')

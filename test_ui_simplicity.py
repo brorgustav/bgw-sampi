@@ -1,0 +1,384 @@
+"""Exercise the real input handlers and final cells, including overwritten rows."""
+import curses
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import audio_settings
+from bank import Bank
+import grid_keys
+from input_router import Inputs
+import panel_view
+import preferences
+import quick_settings
+from terminal_ui import Controls, draw
+from test_standalone import fixture
+
+
+class Screen:
+    def __init__(self, width=80, height=24):
+        self.width, self.height = width, height
+        self.erase()
+
+    def erase(self):
+        self.rows = [' ' * self.width for _ in range(self.height)]
+
+    def getmaxyx(self):
+        return self.height, self.width
+
+    def addnstr(self, y, x, text, n, *attrs):
+        value = text[:n]
+        self.rows[y] = self.rows[y][:x] + value + self.rows[y][x+len(value):]
+
+    def refresh(self):
+        pass
+
+
+class Simplicity(unittest.TestCase):
+    def setUp(self):
+        self.b = Bank(48000, 256, 48000, preroll_ms=0, trim_db=0)
+        self.b.inputs = Inputs(self.b, 256, 'Mic', None, None)
+        self.b.lengths[0] = self.b.positions[0] = 27600
+        self.c = Controls(self.b, SimpleNamespace(level=80))
+        self.c.win = Screen()
+
+    def frame(self, width=80, height=24):
+        win = Screen(width, height)
+        draw(win, self.c, 48000, (0, 0), 'Keys', False)
+        return '\n'.join(row.rstrip() for row in win.rows)
+
+    def test_hidden_edits_and_warning_reset_are_blocked_after_resize(self):
+        c, b = self.c, self.b
+        for key in ('z', ':', 'w'):
+            c.press(key)
+            for size in ((25,8), (40,12), (59,16), (60,15)):
+                self.assertIn('paused', self.frame(*size))
+                c.press(curses.KEY_RIGHT)
+                if key == 'w':
+                    self.assertIsNone(c.press('z'))
+                self.assertEqual(b.bounds(0), (0, 27600))
+                self.assertEqual(b.input_gain, 100)
+            c.press(chr(27))
+            self.assertFalse(c.mode or c.monitor)
+        c.press('z')
+        self.assertIn('Clip 01', self.frame(60,16))
+        c.press(curses.KEY_RIGHT)
+        self.assertEqual(b.bounds(0)[0], 276)
+
+    def test_input_clip_and_finish_never_overwrite_each_other(self):
+        for key in 'r4':
+            self.c.press(key)
+        self.b.capture(np.full(1024,32767, np.int16),1)
+        self.c.press('o')
+        for height in range(8, 17):
+            for width in (25,40,80):
+                screen = self.frame(width,height)
+                self.assertIn('REC 04', screen)
+                self.assertIn('IN CLIP', screen)
+                self.assertIn('R to finish', screen)
+        self.c.press('r')
+        self.assertFalse(self.b.recording)
+
+    def test_panel_gives_the_actual_stop_gesture(self):
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        c = p.controls = Controls(b, p.gain)
+        c.press('r')
+        c.press('4')
+        b.capture(np.full(64, 32767, np.int16), 1)
+        p.poll()
+        def lcd():
+            return panel_view.compact(panel_view.snapshot(p, time.monotonic()), p.display)
+        self.assertIn('CLIP',lcd()[0])
+        self.assertEqual(lcd()[1], 'R to finish')
+        c.press('r')
+        c.press('r')
+        b.trigger(3, key=('midi', 1))
+        p.poll()
+        self.assertEqual(lcd()[1], 'Release pad')
+
+    def test_strip_fixed_while_recording(self):
+        c, b = self.c, self.b
+        for layout in ('3x3', '4x2', '4x4'):
+            b.pad_layout = layout
+            positions = []
+            for key in (None, 'r', '4', 'r'):
+                if key:
+                    c.press(key)
+                if b.recording:
+                    b.capture(np.full(64, 1500, np.int16), 1)
+                positions.append([next(y for y, row in enumerate(self.frame(w,h).splitlines())
+                                       if 'Browse' in row) for w,h in ((40,12),(60,16),(80,24))])
+            self.assertEqual(positions, [positions[0]]*4)
+            self.assertIn('K Save bank', self.frame())
+            c.press('1')
+
+    def test_page_two_shows_real_remapped_key(self):
+        self.c.press('0')
+        self.assertIn('[10] Key 1', self.frame())
+        self.c.shortcuts.update({'1':'Off', '8':'Page slot 1'})
+        self.assertIn('[10] Key 8', self.frame())
+        self.assertNotIn('1–7 play', self.frame())
+
+    def test_clipped_take_is_identifiable_on_four_by_four(self):
+        self.b.pad_layout = '4x4'
+        self.c.press('r')
+        self.c.press('4')
+        self.b.capture(np.full(1024,32767, np.int16),1)
+        for level in (0,25,100):
+            self.b.inputs.set_monitor(level, True)
+            text = self.frame(25,8)
+            self.assertIn('CLIP',text)
+            self.assertIn('REC',text)
+            self.assertIn('R to finish',text)
+
+    def test_monochrome_strip_never_clips_the_value(self):
+        b = self.b
+        b.inputs.set_monitor(100)
+        b.select_slot(15)
+        b.record_button.strip = True
+        b.record_button.index = grid_keys.RECORD_STRIP.index('monitor')
+        text = self.frame(25,8).splitlines()[-2]
+        self.assertIn('#16 Monitor level 100%',text)
+
+    def test_sequence_and_record_prompts_fit_25_by_8(self):
+        self.c.press(';')
+        screen = self.frame(25,8)
+        self.assertIn('Space Play',screen)
+        self.assertIn('Esc Back',screen)
+        self.c.press(chr(27))
+        self.c.press('r')
+        self.assertIn('Pad then R', self.frame(25,8))
+        self.c.press('3')
+        self.assertIn('R to finish', self.frame(25,8))
+
+    def test_default_and_custom_orders_survive_saving(self):
+        with TemporaryDirectory() as path, patch.object(audio_settings, 'ROOT', Path(path)):
+            default = preferences.defaults()
+            self.assertEqual(grid_keys.strip_order(default), ('level','pitch','trim_start','trim_end','mode','pan','menu'))
+            self.assertEqual(grid_keys.RECORD_STRIP, ('input_source','input_gain','monitor','trigger_db','menu'))
+            self.assertEqual(quick_settings.order(default), ('volume','tempo','input','monitor','devices'))
+            old = {'strip_level':0, 'quick_volume':0, 'other_app':True}
+            file = Path(path)/'defaults.json'
+            file.write_text(json.dumps(old))
+            values = preferences.load()
+            self.assertIn('fine',grid_keys.strip_order(values))
+            self.assertIn('shutdown',quick_settings.order(values))
+            preferences.save(dict(values, show_notes=True), values)
+            self.assertTrue(json.loads(file.read_text())['other_app'])
+            again = preferences.load()
+            self.assertEqual(grid_keys.strip_order(again),grid_keys.strip_order(values))
+            self.assertEqual(quick_settings.order(again),quick_settings.order(values))
+            preferences.save(default, again)
+            self.assertEqual(grid_keys.strip_order(preferences.load()),grid_keys.STRIP)
+
+
+class MenuFlow(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = patch.object(audio_settings, 'ROOT', Path(folder.name))
+        root.start()
+        self.addCleanup(root.stop)
+        self.p = fixture()
+        self.addCleanup(self.p.close)
+        self.b = self.p.b
+        self.b.project = Path(folder.name)/'working.zip'
+        self.c = self.p.controls = Controls(self.b, self.p.gain)
+        self.c.win = Screen()
+
+    def open(self, category):
+        import live_menu
+        self.c.press(chr(9))
+        for _ in range(live_menu.ROOT.index(category)):
+            self.c.press(curses.KEY_DOWN)
+        return self.c.press(chr(10))
+
+    def test_same_root_from_grid_panel_strip_and_midi(self):
+        p, c, b = self.p, self.c, self.b
+        b.select_slot(4)
+        b.strip_index = grid_keys.control_items(b).index('menu')
+        for launch in (lambda: c.press(chr(9)), lambda: c.press(chr(7)),
+                       lambda: c.press(curses.KEY_UP), lambda: p.action('Menu'),
+                       lambda: p.midi_menu(True)):
+            launch()
+            p.poll()
+            self.assertTrue(p.at_root)
+            self.assertEqual(p.detail[1], ('Quick', 'Pad 05', 'Record', 'Banks',
+                                          'Sequencer', 'Effects', 'Settings', 'Back'))
+            self.assertEqual(p.group, 0)
+            p.navigate('Y')
+            c.press(curses.KEY_DOWN)
+            self.assertEqual(p.category, 'Record')
+            c.press(chr(27))
+            self.assertFalse(p.modal or c.menu.open)
+
+    def test_quick_labels_fit_the_character_display(self):
+        p = self.p
+        p.action('Menu')
+        p.navigate('B')
+        for n, label in enumerate(('Master vol', 'Tempo', 'Input source',
+                                   'Monitor mode', 'BT devices', 'Back'), 1):
+            p.poll()
+            self.assertEqual(p.display[0], f'{n}/6 {label}')
+            self.assertLessEqual(len(p.display[0]), 16)
+            if n == 1:
+                self.assertIn('Master volume', p.detail[1][0])
+            p.navigate('Y')
+
+    def test_terminal_session_returns_to_banks_then_grid(self):
+        import terminal_ui
+        win = Screen()
+        win.keypad = win.timeout = lambda value: None
+        keys = iter([9, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_DOWN, 10, 27, 27, ord('q')])
+        frames = []
+
+        def read():
+            frames.append((win.rows[0], self.p.category if self.p.at_root else None))
+            return next(keys)
+
+        win.getch = read
+        with patch('curses.wrapper', side_effect=lambda f: f(win)), patch('curses.curs_set'), \
+                patch('curses.set_escdelay', create=True):
+            terminal_ui.run(self.b, 12000, lambda: True, self.p.monitor, self.b.project,
+                            self.p.gain, None, interface_settings={'theme': 'mono'})
+        self.assertIn('Current bank: working.zip', frames[5][0])
+        self.assertEqual(frames[6][1], 'Banks')
+        self.assertEqual(frames[-1], frames[0])
+
+    def test_direct_actions_and_return_cursor(self):
+        for title, action in [('Banks','banks'), ('Effects','effects'), ('Settings','settings')]:
+            self.assertEqual(self.open(title),action)
+            self.c.menu.resume(self.c)
+            self.assertEqual(self.p.category,title)
+            self.c.press(chr(27))
+        self.open('Sequencer')
+        self.assertEqual(self.c.mode,'seq')
+        self.c.press('h')
+        self.c.press('?')
+        self.c.press(chr(27))
+        self.assertEqual(self.c.mode,'help')
+        self.c.press(chr(27))
+        self.assertEqual(self.c.mode,'seq')
+        self.c.press(chr(27))
+        self.assertTrue(self.p.at_root)
+        self.assertEqual(self.p.category, 'Sequencer')
+        self.c.press(chr(27))
+        self.open('Pad')
+        self.c.press(chr(10))
+        self.assertEqual(self.c.mode, 'trim')
+        self.c.press(chr(27))
+        self.assertEqual(self.c.menu.group, 'Pad')
+        self.c.press(chr(27))
+        self.assertTrue(self.p.at_root)
+        self.assertEqual(self.p.category, 'Pad')
+        self.c.press(chr(27))
+        self.assertFalse(self.p.modal or self.c.menu.open)
+
+    def test_arm_is_the_first_record_action(self):
+        self.open('Record')
+        self.assertEqual(self.c.menu.entries()[0], ('Arm a pad','r'))
+        self.assertEqual(self.c.menu.entries()[-1], ('Record mix to WAV','mix_wave'))
+        self.c.press(chr(10))
+        self.assertEqual(self.b.record_button.source, ('terminal',None))
+        self.assertFalse(self.b.recording or self.p.modal or self.c.menu.open)
+        self.c.press('2')
+        self.assertEqual(self.b.target,1)
+        self.c.press('r')
+        self.assertFalse(self.b.recording)
+
+    def test_empty_pad_offers_actions_before_editors(self):
+        self.b.select_slot(7)
+        self.assertEqual(self.open('Pad'), 'empty_pad')
+        from sampler_menu import empty_sample
+        with patch.object(self.c.win, 'getch', return_value=10, create=True):
+            empty_sample(self.c.win,self.b,7,from_menu=True)
+        self.assertIn('Record a sample', self.c.win.rows[2])
+        self.assertEqual(self.b.record_button.source, ('terminal',None))
+        self.b.record_button.disarm()
+        self.p.enter()
+        self.p.navigate('Y')
+        self.p.navigate('B')
+        self.assertEqual(self.p.key, 'arm_record')
+        self.assertIn('library', self.p.groups['Pad'])
+        self.assertNotIn('paste', self.p.groups['Pad'])
+        self.assertIn('record_pad', self.p.groups['Pad'])
+        self.p.row = self.p.groups['Pad'].index('slot')
+        self.p.navigate('B')
+        self.p.edit_knob('slot', 0)
+        self.p.navigate('B')
+        self.p.poll()
+        self.assertEqual(self.p.key, 'slot')
+        self.assertIn('wave_editor', self.p.groups['Pad'])
+
+    def test_panel_direct_browsers_and_live_settings_return_one_level(self):
+        import live_menu
+        p = self.p
+        p.enter()
+        for title, kind in [('Banks', 'browse'), ('Sequencer','steps')]:
+            p.group = live_menu.ROOT.index(title)
+            p.navigate('B')
+            self.assertEqual(p.tool.kind, kind)
+            p.navigate('A')
+            self.assertTrue(p.at_root)
+            self.assertEqual(p.category, title)
+        p.group = live_menu.ROOT.index('Settings')
+        p.navigate('B')
+        settings = p.tool
+        for label in ('Interface','Live controls'):
+            page = settings.page
+            page.index = next(i for i, item in enumerate(page.items) if item.label==label)
+            p.navigate('B')
+        self.assertEqual(p.key, 'style')
+        p.navigate('B')
+        self.assertEqual(p.tool.kind,'style')
+        p.navigate('A')
+        self.assertTrue(p.inside)
+        self.assertEqual(p.key,'style')
+        p.navigate('A')
+        self.assertIs(p.tool, settings)
+        self.assertEqual(settings.page.title,'Interface')
+        self.assertEqual(settings.page.items[settings.page.index].label,'Live controls')
+        p.navigate('A')
+        self.assertEqual(settings.page.title,'Settings')
+        p.navigate('A')
+        self.assertTrue(p.at_root)
+        self.assertEqual(p.category,'Settings')
+
+    def test_mixer_trim_returns_to_mixer(self):
+        self.open('Pad')
+        self.c.menu.row = self.c.menu.entries().index(('Slot mixer', 'mixer'))
+        self.c.press(chr(10))
+        self.c.press(chr(10))
+        self.assertEqual(self.c.mode, 'trim')
+        self.c.press(chr(27))
+        self.assertEqual(self.c.mode, 'live')
+        self.c.press(chr(27))
+        self.assertTrue(self.c.menu.open)
+        self.assertEqual(self.c.menu.group, 'Pad')
+
+    def test_back_after_resize_still_visits_the_mixer(self):
+        self.open('Pad')
+        self.c.menu.row = self.c.menu.entries().index(('Slot mixer', 'mixer'))
+        self.c.press(chr(10))
+        self.c.press(chr(10))
+        self.c.win = Screen(40, 12)
+        self.c.press(chr(27))
+        self.assertEqual(self.c.mode, 'live')
+        self.c.press('s')
+        self.assertEqual(self.c.mode, 'live')
+        self.c.press(chr(27))
+        self.assertTrue(self.c.menu.open)
+        self.assertEqual(self.c.menu.group, 'Pad')
+
+    def test_controller_status_can_be_found_and_closed(self):
+        grid_keys.run(self.c,'Controller status')
+        self.assertEqual(self.c.menu.open,'devices')
+        self.c.press(chr(27))
+        self.assertFalse(self.c.menu.open)

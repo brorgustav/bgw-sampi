@@ -185,7 +185,7 @@ def first_run(win, values, choose):
                     return 'Setup cancelled. Settings unchanged.'
                 draft['exclusive_numpad'] = isolate == 1
         elif pad == 4:
-            route = choose(win, 'MIDI input', ['All MIDI inputs', 'First available', 'Choose a connected port', 'Back'],
+            route = choose(win, 'MIDI input', ['All MIDI inputs', 'First available', 'Choose a connected port'],
                            message='USB and paired Bluetooth MIDI ports are supported.')
             if route in (None, 3):
                 continue
@@ -232,7 +232,7 @@ def first_run(win, values, choose):
             return 'Setup cancelled. Settings unchanged.'
         if row == len(summary):
             sounds = ['Pocket Orchestra - hits', 'Tape Cuts - loops',
-                      'Slow Glass - textures', 'Install now', 'Back']
+                      'Slow Glass - textures', 'Install now']
             selected = 3
             while True:
                 selected = choose(win, 'Starter sounds', sounds, selected,
@@ -242,7 +242,7 @@ def first_run(win, values, choose):
                 if selected == 3:
                     from sampi_config import install_starter_sounds
                     message = install_starter_sounds(win, draft, lambda *a, **k: 1)
-                    choose(win, 'Starter sounds', ['Back'], message=message)
+                    choose(win, 'Starter sounds', [message], message='Enter returns to setup.')
                     break
             row = len(summary)+1
             continue
@@ -296,7 +296,7 @@ def guided(win, values, choose):
                 values['performance'] = recommended
                 return 'Profile staged. Press S to save.'
         except (RuntimeError, ValueError, OSError, ImportError, SystemExit) as exc:
-            if choose(win, 'Setup could not finish', ['Retry', 'Back'],
+            if choose(win, 'Setup could not finish', ['Retry'],
                       message=str(exc) + ' Check the device or try another option.') != 0:
                 return 'Setup did not finish. Previous Sampi settings kept.'
 

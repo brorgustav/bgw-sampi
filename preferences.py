@@ -189,8 +189,9 @@ SECTIONS['Loaded pad colors'] = {
     for slot in range(1, 17)
 }
 SECTIONS['Settings strip'] = {
-    'strip_'+key: number(key.replace('_',' ').title(), index + (5 if key in ('choke', 'crossfade') else 0), 0, 99)
-    for index,key in enumerate(grid_keys.STRIP_SETTINGS, 1)
+    'strip_'+key: number(key.replace('_',' ').title(),
+                         grid_keys.STRIP.index(key)+1 if key in grid_keys.STRIP else 0, 0, 99)
+    for key in grid_keys.STRIP_SETTINGS
 }
 SECTIONS['Interface'] = {
     'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
@@ -199,7 +200,7 @@ SECTIONS['Interface'] = {
     'terminal_size': Field('Terminal resolution', 'auto', TERMINAL_SIZES),
     'terminal_columns': number('Terminal columns', 100, 60, 300),
     'terminal_rows': number('Terminal rows', 32, 16, 120),
-    'view': Field('Grid view', 'auto', ('auto', 'compact', 'performance', 'beginner')),
+    'view': Field('Grid view', 'auto', ('auto', 'compact', 'performance', 'beginner', 'detailed')),
     'startup_view': Field('Opening screen', 'pads', ('pads', 'menu', 'mixer', 'trim', 'startup')),
     'show_notes': Field('Pad MIDI labels', False),
 }
@@ -264,6 +265,15 @@ def load():
     if all(saved.get('strip_'+k) == 0 for k in grid_keys.STRIP_SETTINGS):
         for k in grid_keys.STRIP_SETTINGS:
             del saved['strip_'+k]
+    # Older files only saved deviations from the longer factory lists.
+    # A customized list inherits those old ranks for any omitted items.
+    if any('strip_'+k in saved for k in grid_keys.STRIP_SETTINGS):
+        for index, key in enumerate(grid_keys.STRIP_SETTINGS, 1):
+            values['strip_'+key] = index + (5 if key in ('choke', 'crossfade') else 0)
+    if any('quick_'+k in saved for k in quick_settings.LABELS):
+        for key in quick_settings.LABELS:
+            ranks = quick_settings.LEGACY_DEFAULT
+            values['quick_'+key] = ranks.index(key)+1 if key in ranks else 0
     if 'rate' in saved and 'auto_rate' not in saved:
         values['auto_rate'] = False  # Respect legacy manual rates.
     for key in OPTIONS.intersection(saved):
@@ -382,6 +392,12 @@ def save(values, original):
     if options_changed:
         saved = {k:v for k,v in existing.items() if k not in OPTIONS}
         saved.update({k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default})
+        # Store a complete custom order, so future default changes cannot
+        # silently add, remove or move entries. Factory lists stay implicit.
+        for section in ('Settings strip', 'Quick Settings'):
+            keys = SECTIONS[section]
+            if any(key in saved for key in keys):
+                saved.update((key, values[key]) for key in keys)
         if 'rate' in saved:
             saved['auto_rate'] = values['auto_rate']
         saved['schema_version'] = SCHEMA_VERSION

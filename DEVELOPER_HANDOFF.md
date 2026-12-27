@@ -21,7 +21,35 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
-## Latest development batch
+## UI simplification after 06e604f
+
+- `live_menu.py` owns the seven destinations. `standalone.Panel` holds the
+  shared cursor. Tab, Ctrl+G, the strip and mapped controls open that menu.
+  Quick uses the same controls on every display. `interface.Menu.choose`
+  opens the other full terminal editors. `Menu.resume` returns to the row
+  that launched an editor. The panel has four-button equivalents, with
+  infrequent live actions under Settings → category → Live controls.
+- `grid_keys.py` and `quick_settings.py` define the shorter default lists.
+  `preferences.load` fills in omitted ranks in older customized lists using
+  the former defaults. A subsequent settings save writes the entire custom
+  order. Uncustomized lists follow the new defaults. There is no bank format
+  change. Page two shows the actual bindings. Explicit fixed-slot mappings
+  still work on either page.
+- `record_button.py` and `record_feedback.py` determine the finish instruction
+  from the active control. Check a terminal tap, a held pad and a latched take.
+  `input_view.py` separates clipping, source selection and finishing a take.
+  Left and Right preview a source and Enter switches it. Monitoring changes
+  immediately. The audio routing and callback code are unchanged.
+- `terminal_size.blocked_editor` guards both drawing and input when Trim,
+  the mixer, live settings or warnings no longer fit. The limit uses the
+  visible window even when a fixed-size canvas is set. `test_ui_simplicity.py`
+  checks final screen cells, Back behavior, page keys, controller prompts,
+  preference compatibility and a complete Tab → Banks → Back session.
+- Bluetooth in `sampi-config` has Devices, Pair device, MIDI options, Adapter
+  and Bluetooth power. The running terminal opens live status under Devices.
+  Use the separate configuration command to manage paired devices.
+
+## Previous development batch
 
 See the [21-item review map](DEVELOPMENT_HISTORY.md#audio-reliability-standalone-ui-and-midi-hardware)
 for Apple Notes items 2, 4, 6 and 17–34. The original wishlist has different
@@ -160,6 +188,14 @@ work. Pairing changes persist independently of staged Sampi settings.
 
 ## Verification
 
+For the UI simplification, all 720 tests passed on macOS with Python 3.14.7,
+an isolated home, Pillow and dummy SDL drivers. A separate curses
+pseudo-terminal check exercised 360 frames across Studio and monochrome,
+all three layouts and five sizes from 25×8 through 80×24. It covered the
+grid, menu, Trim, recording, Inputs and the sequencer. The simulated Pirate
+Audio, OLED and 16×2 layouts used synthetic audio and controller state.
+Pi hardware and real Bluetooth devices still need a physical check.
+
 At `8d6dd5c`, all 697 tests passed on macOS with Python 3.14.7, temporary
 settings and banks, Pillow and a dummy SDL driver for the desktop tests.
 The updater round trip used GitHub Desktop Git 2.56.1. Apple Git 2.54.0
@@ -198,8 +234,9 @@ limits and end-to-end Pi playback remain unverified.
    names and compare the same loops with A2DP off and on. Enable **Capture
    dropouts** and inspect **W**. Confirm that calibration stays out of an
    explicitly sized session and that any learned size applies on relaunch.
-2. On the panel, exercise **Startup**, **Device checks**, **All settings**,
-   Back, review, live apply and a confirmed restart. Verify the next boot
+2. On the panel, open **Settings → System → Live controls → Startup &
+   recovery**. Exercise **Device checks**, **All settings**, Back, review,
+   live apply and a confirmed restart. Verify the next boot
    mode after a deliberate reboot. With a wired fallback available, check
    the Bluetooth dashboard, selected radio and reconnect after unplugging it.
 3. With a test controller and two disposable banks, check MIDI transport,

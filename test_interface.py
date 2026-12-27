@@ -10,6 +10,7 @@ import interface
 class Interface(unittest.TestCase):
     def setUp(self):
         self.b = Bank(128, 16)
+        self.b.lengths[0] = self.b.positions[0] = 100
         self.c = ui.Controls(self.b, SimpleNamespace(level=55))
         self.c.win = MagicMock()
         self.c.win.getmaxyx.return_value = (16, 60)
@@ -41,7 +42,7 @@ class Interface(unittest.TestCase):
     def test_return_and_favorite(self):
         c = self.c
         c.press(chr(9))
-        c.menu.group_row = interface.ROOT.index('Pads')
+        c.menu.group_row = interface.ROOT.index('Pad')
         c.press(chr(10))
         c.press(chr(10))
         self.assertEqual(c.mode, 'trim')
@@ -57,7 +58,7 @@ class Interface(unittest.TestCase):
         for record, expected in ((False, 'pitch'), (True, 'input_gain')):
             self.b.record_button.strip = record
             self.c.press(chr(9))
-            self.c.menu.group_row = interface.ROOT.index('Pads')
+            self.c.menu.group_row = interface.ROOT.index('Pad')
             self.c.press(chr(10))
             self.c.menu.row = self.c.menu.entries().index(('Control strip', 'strip'))
             self.c.press(chr(10))
@@ -67,11 +68,12 @@ class Interface(unittest.TestCase):
             self.assertEqual(grid_keys.strip_key(self.b), expected)
 
     def test_compact(self):
+        self.b.lengths[0] = 0
         self.c.win.getmaxyx.return_value = (8, 28)
         ui.draw(self.c.win, self.c, 48000, (0, 0), None, False)
         text = [a.args[2] for a in self.c.win.addnstr.call_args_list]
-        self.assertIn('09-', text)
-        self.assertIn('01-', text)
+        self.assertIn('09 -', [s.strip() for s in text])
+        self.assertIn('>01 -', [s.strip() for s in text])
 
     def test_main_monitor_button(self):
         from input_router import Inputs
@@ -104,7 +106,7 @@ class Interface(unittest.TestCase):
     def test_keypad_enter_selects_without_recording(self):
         self.c.press('j')
         self.c.press(chr(9))
-        self.c.menu.group_row = interface.ROOT.index('Pads')
+        self.c.menu.group_row = interface.ROOT.index('Pad')
         self.c.win.getch.return_value = curses.KEY_ENTER
         self.c.press(ui.terminal_key(self.c.win, True))
         self.c.press(ui.terminal_key(self.c.win, True))

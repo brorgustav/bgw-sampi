@@ -348,17 +348,21 @@ MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (
               limiter='Limiter ceiling %', crusher='Bitcrusher %', saturation='Saturation %', reset='Bypass all effects')
 
 
-def empty_sample(win, bank, slot):
+def empty_sample(win, bank, slot, *, from_menu=False):
     """Keep the library and paste paths available on an unrecorded pad."""
     choices = [('Back', None), ('Record a sample', 'record'),
                ('Load from library', 'load_sample'), ('Import WAV', 'import')]
     if bank.clipboard:
         choices.extend([('Paste sample', 'paste'), ('Paste audio only', 'paste_audio')])
+    if from_menu:
+        choices.append(choices.pop(0))
     index = 0
-    message = f'Pad {slot+1:02} is empty. Press R on the grid to record.'
+    title = f'Pad {slot+1:02} / Empty' if from_menu else 'ERROR 404'
+    message = 'Record arms the input. Press a pad to start.' if from_menu else f'Pad {slot+1:02} is empty.'
     while not bank.lengths[slot]:
-        screen(win, 'ERROR 404', [item[0] for item in choices], index,
-               'SAMPLE NOT FOUND  ' + message, footer='Enter select   L library   V paste')
+        screen(win, title, [item[0] for item in choices], index,
+               message if from_menu else 'SAMPLE NOT FOUND  ' + message,
+               footer='Enter select  Esc back  L library' + ('  V paste' if bank.clipboard else ''))
         code = win.getch()
         if code in CANCEL:
             return False
@@ -410,8 +414,9 @@ def edit_menu(win, controls, master=False):
             if isinstance(value, bool):
                 value = 'on' if value else 'off'
             rows.append(columns(win, label, str(value)))
-        title = 'Master FX | 0 = off' if master else f'Pad {i+1} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
-        hint = 'Press K on the sampler grid to save edits.'
+        title = 'Bank / Master FX | 0 = off' if master else f'Bank / Pad {i+1:02} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
+        import grid_keys
+        hint = grid_keys.hints(controls, 'K on the grid saves this bank.')
         if bank.readonly:
             hint = 'Read-only bank. Changes are temporary.'
         if title_tab == 'Library' and not master:
@@ -436,13 +441,13 @@ def edit_menu(win, controls, master=False):
         }.get(key, '')
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
-            footer = 'Tab next  H help  L library  C copy  V paste  Enter edit  Esc back'
+            footer = 'Enter edit  Esc back  Tab next  L library  C copy  V paste  H help'
         code = menu_key(win, title, rows, index, message or detail or hint, footer=footer)
         if code in (ord('h'), ord('H'), ord('?')):
             screen(win, 'Sample editor help' if not master else 'Effects help',
                    ['Tab / arrows change tab', 'Enter edits the selected item',
                     'C copy, V paste, L library', 'P preview, S stop',
-                    'Esc returns. K on the grid saves the bank.'],
+                    grid_keys.hints(controls, 'Esc returns. K on the grid saves the bank.')],
                    footer='Any key returns')
             win.getch()
             continue
@@ -521,6 +526,8 @@ def confirm_bank_switch(win, bank, controls, rate):
 
 def banks(win, controls, rate):
     bank = controls.bank
+    if not bank.project:
+        raise ValueError('Temporary bank. Select a bank file in Settings > Storage first.')
     folder = Path(bank.project).parent
     choices = sorted(folder.glob('*.zip'))
     index, message = 0, ''
@@ -529,7 +536,7 @@ def banks(win, controls, rate):
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
         if bank.version != bank.saved_version:
             hint = 'Unsaved edits. S saves before switching. ' + hint
-        code = menu_key(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('S save   A save as   H history   U import USB   ' + hint))
+        code = menu_key(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('S save bank   A save as   H history   U import USB   ' + hint))
         if code in CANCEL:
             return
         if code in NAV:

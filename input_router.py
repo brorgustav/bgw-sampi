@@ -118,6 +118,15 @@ class Inputs:
             return 'OFF'
         return ('REC ' if self.record_only else 'LIVE ') + f'{self.level}%'
 
+    @property
+    def monitor_mode(self):
+        return 'Off' if not self.level else 'Record only' if self.record_only else 'Live'
+
+    def change_monitor_mode(self, direction):
+        current = 0 if not self.level else 1 if self.record_only else 2
+        mode = (current + direction) % 3
+        self.set_monitor(self.last_level if mode else 0, mode == 1)
+
     def toggle_monitor(self, record_only=False):
         turn_off = self.level and self.record_only == record_only
         self.set_monitor(0 if turn_off else self.last_level, record_only)
