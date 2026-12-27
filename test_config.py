@@ -63,6 +63,15 @@ class Config(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No common'):
             detect(sd, args, {})
 
+    def test_launcher_replaces_only_playback(self):
+        with patch('sampi_quit.replace_session') as replace:
+            self.launch('--replace-session', '--no-midi')
+            replace.assert_called_once_with(False)
+            with patch.dict('sys.modules', sounddevice=MagicMock(), mido=MagicMock()), \
+                    patch('sys.argv', ['sampler.py', '--tui', '--replace-session', '--list']):
+                sampler.main()
+            replace.assert_called_once()
+
     def test_old_pad_actions(self):
         values = {'grid_1': 'Select pad 4', 'keypad_1': 'Select slot 8',
                   'extra_pads': [{'keys': {'1': 'Select slot 12'}}]}

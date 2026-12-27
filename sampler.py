@@ -86,6 +86,7 @@ def main(boot_marker=None):
     parser = argparse.ArgumentParser(description=__doc__)
     from version import VERSION
     parser.add_argument('--version', action='version', version='Sampi ' + VERSION)
+    parser.add_argument('--replace-session', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--simulate', action='store_true', help='run an offline pad and LCD demo')
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--input', type=device)
@@ -231,6 +232,16 @@ def main(boot_marker=None):
         args.numpad or any(p['enabled'] for p in args.extra_pads))
     if standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
+    if args.gui and args.headless:
+        parser.error('Choose GUI or headless')
+    if min(args.rate, args.block, args.seconds) <= 0:
+        parser.error('Rate, block and seconds must be positive')
+    if args.replace_session and not (args.list or args.devices or args.optimize or args.latency):
+        from sampi_quit import replace_session
+        try:
+            replace_session(args.virtual_input)
+        except RuntimeError as exc:
+            parser.error(str(exc))
     service_bank = args.headless and args.bank and not args.no_defaults and not args.project
     if settings.safe_mode:
         args.project = None
@@ -239,8 +250,6 @@ def main(boot_marker=None):
         args.project = Path(args.project).expanduser()
     elif (service_bank or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = startup_bank()
-    if args.gui and args.headless:
-        parser.error('Choose GUI or headless')
     monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
     args.bank = args.bank or monitor_start or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
@@ -260,8 +269,6 @@ def main(boot_marker=None):
         except (ImportError, OSError, RuntimeError) as error:
             print('MIDI unavailable:', error)
         return
-    if min(args.rate, args.block, args.seconds) <= 0:
-        parser.error('Rate, block and seconds must be positive')
     profile = settings.read('audio','auto')
     resolvers = {}
     if args.bank and not (args.optimize or args.latency or args.demo):
@@ -462,6 +469,13 @@ def main(boot_marker=None):
             for sig in signals:
                 previous_handler = signal.signal(sig, request_stop)
                 stack.callback(signal.signal, sig, previous_handler)
+        if args.bank and args.project and not (args.play_only or args.demo):
+            # Runs after audio, take processing and normal autosave have closed.
+            def recover_on_exit(kind, exc, traceback):
+                if stopping or kind is KeyboardInterrupt:
+                    from sampi_quit import recover_interrupted
+                    recover_interrupted(sampler, args.rate)
+            stack.push(recover_on_exit)
         if args.autosave:
             import storage
             stack.enter_context(storage.Autosave(sampler, args.rate, args.project))

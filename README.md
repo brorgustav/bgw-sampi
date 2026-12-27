@@ -1740,6 +1740,19 @@ run `sampi --performance economy`. Explicit `--block` and `--voices` win.
 
 ## Troubleshooting
 
+### Starting a fresh session
+
+On the Pi, launching `sampi` stops the current user's headless Sampi service
+and closes sampler and demo processes from this installation before opening
+audio. This leaves boot settings, MIDI helpers and configuration tools alone.
+Device listing, setup, help and version commands leave playback running.
+Restart a stopped headless service with `systemctl --user start sampi.service`.
+
+Save important takes before switching sessions. Updated sessions try to save
+interrupted, unsaved bank edits to `~/Sampi/Recovered-*.zip` after normal
+autosave cleanup. Older sessions and processes still frozen after the
+10-second interrupt timeout can lose unsaved work.
+
 ### Emergency stop if Sampi freezes
 
 Open another terminal or SSH session as the same Pi user and run
