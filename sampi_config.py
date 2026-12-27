@@ -841,9 +841,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 keys.add('extra_pads')
             mark = '* ' if schema.dirty(keys, pending) else ''
             number = (n + 1) % 10
-            rows.append(f'{mark}{number}. {label} >')
+            kind = ' •' if pages and pages[n].action else ' >'
+            rows.append(f'{mark}{number}. {label}{kind}')
         title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
-        hint = 'Enter opens '+names[row]
+        hint = ('Enter runs ' if pages and pages[row].action else 'Enter opens ') + names[row]
         if not pages:
             hint = ', '.join(p.title for p in schema.MENU[names[row]])
         if running and pages and pages[row].action and pages[row].action not in (

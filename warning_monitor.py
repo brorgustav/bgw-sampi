@@ -157,7 +157,13 @@ class WarningMonitor:
             self.vitals = vitals()
             self.next_vitals = now+3
         a, b = self.stats
+        summary = []
+        if a.counts[0]:
+            summary.append('Input losing audio')
+        if b.counts[2]:
+            summary.append('Output playback gaps')
         lines = [
+            ' | '.join(summary) if summary else 'Audio: no reported gaps',
             f'{self.rate} Hz | {self.block} frames ({1000*self.block/self.rate:.2f} ms) | {now-self.start:.1f}s elapsed',
             'Stream     Warnings   ~10s    Load / peak    Latency',
         ]
