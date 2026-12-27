@@ -90,6 +90,12 @@ the finish prompt on screen. The recording strip stays available after a
 take until you play another pad. **P** listens, **K** saves the bank and
 **U** undoes. The grid follows your letter assignments.
 
+To finish a take automatically, open **V → Sampler → Recording**. Set
+**Trim dBFS** to **−42** and **Stop after silence ms** to **750**. Save
+with **S**. Each new sound restarts the wait. Initial quiet and pre-roll
+do not start the timer. **0** disables automatic stopping. Timed takes,
+resampling and raw recording keep their usual behavior.
+
 Arming alone leaves the pad intact. To cancel before choosing a pad, wait
 more than 400 ms and press Record again. Finish a take before changing banks.
 

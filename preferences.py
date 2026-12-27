@@ -71,6 +71,7 @@ SECTIONS = {
         'preroll_ms': number('Pre-roll ms', 50, 0, 250),
         'trigger_db': number('Trigger dBFS (0 off)', 0, -90, 0),
         'trim_db': number('Trim dBFS (0 off)', -42, -90, 0),
+        'silence_ms': number('Stop after silence ms (0 off)', 0, 0, 10000),
         'raw': Field('Raw recording', False),
         'sync': Field('Sync loops', False),
         'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
@@ -428,13 +429,13 @@ def apply(args):
     args.effective_profile = args.performance or v['performance']
     performance.tune(args, v, hardware.model() if 'auto' in (args.performance, v['performance']) else '')
     if args.demo or args.latency or args.optimize:
-        for k in ('play_only', 'autosave', 'gpio'):
+        for k in ('play_only', 'autosave', 'gpio', 'silence_ms'):
             v[k] = FIELDS[k].default
     args.auto_rate = v['auto_rate'] if args.rate is None else args.rate == 'auto'
     if args.rate == 'auto':
         args.rate = None
     for k in ('rate', 'seconds', 'in_channels', 'out_channels', 'gain', 'sync',
-              'button_matrix', 'joystick', 'cc_mode', 'normalize', 'gate_ms', 'preroll_ms', 'trigger_db', 'trim_db', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
+              'button_matrix', 'joystick', 'cc_mode', 'normalize', 'gate_ms', 'preroll_ms', 'trigger_db', 'trim_db', 'silence_ms', 'raw', 'lcd', 'autosave', 'play_only', 'chromatic'):
         if getattr(args, k) is None:
             setattr(args, k, v[k] if k != 'chromatic' else v[k] or None)
     for key in ('pirate_audio', 'pirate_buttons', 'oled', 'oled_address'):

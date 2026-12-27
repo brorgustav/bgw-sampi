@@ -19,7 +19,8 @@ from bank_render import Renderer
 
 
 class Bank(MidiRouting, Capture, Renderer):
-    def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0):
+    def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0,
+                 silence_ms=0):
         self.slice_count = 0
         self.library_preview = None
         self.library_position = 0
@@ -61,6 +62,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.rate = rate
         self.trim_db, self.preroll_ms = trim_db, preroll_ms
         self.live_notice = ''
+        self.silence_ms = silence_ms
+        self.silence_frames = 0
         self.trigger_db = trigger_db
         self.trigger_level = live.amplitude(trigger_db)
         self.armed = False
@@ -548,6 +551,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
         self.raw = None
         self.take_threshold = self.threshold
+        self.silence_frames = 0
         self.first = self.last = None
         self.positions[pad] = self.lengths[pad] = 0
         if self.available:
@@ -558,6 +562,12 @@ class Bank(MidiRouting, Capture, Renderer):
                 self._capture_take(self.history[pos-n:])
             if pos and self.recording:
                 self._capture_take(self.history[max(0, pos-n):pos])
+        # Snapshot this take's stop rule after pre-roll. A previous note in
+        # the history must never count as the first sound of a new take.
+        if (self.silence_ms and self.rate and self.take_threshold and self.recording
+                and self.owner != 'resample' and not self.timed_take()):
+            self.take_input_start = self.lengths[pad]
+            self.silence_frames = (self.rate * self.silence_ms + 999) // 1000
 
     def release(self, owner='manual'):
         with self.lock:

@@ -167,6 +167,14 @@ class Config(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.save(**changes)
 
+    def test_silence_stop_default_and_override(self):
+        self.assertEqual(self.launch('--no-midi')[0].silence_ms, 0)
+        self.save(silence_ms=750)
+        self.assertEqual(self.launch('--no-midi')[0].silence_ms, 750)
+        self.assertEqual(self.launch('--no-midi','--silence-ms','0')[0].silence_ms, 0)
+        with self.assertRaises(ValueError):
+            self.save(silence_ms=10001)
+
     def test_existing_settings(self):
         audio_settings.save('volume', 25)
         audio_settings.save('input', 'Mic')

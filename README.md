@@ -1764,11 +1764,25 @@ numbers are preserved. Check the quick controls for the actual CCs after upgradi
 
 ### Capture the start of a sound
 
-In `sampi-config` open **Sampler → Recording**. Save with **S** and restart Sampi. These settings apply to microphone and virtual input recordings in bank mode.
+Open **Sampler → Recording** in `sampi-config` or with **V** on the grid.
+Save with **S**. Changes to the thresholds and silence duration from the
+running sampler apply to the next take. The settings work with microphone,
+application, Bluetooth and mixed input in bank mode.
 
 - **Trigger dBFS** waits for sound after you press **R**. Try `sampi --trigger-db -30` or `sampi --virtual-input --trigger-db -30`. **ARM** means waiting. Press **R** again while waiting to cancel and keep the previous sample. When input reaches the threshold after gain, **REC** appears. Press **R** to finish. For a gated take, hold the destination pad until finished. The default 0 starts immediately. Triggering works in raw mode too.
 - **Pre-roll ms** keeps up to 250 ms from before you press record. The default is 50 ms. Set it to 0 to start at the trigger or button press.
 - **Trim dBFS** removes quiet edges around sounds above the threshold. Start at the default of -42. Try -60 for quiet attacks or -30 for a noisy room. Set 0 to keep all the pre-roll and trailing silence. If nothing reaches the threshold, Sampi keeps the full take.
+- **Stop after silence ms** ends a take when input stays below **Trim dBFS**
+  after the first sound. The default **0** leaves it off. Try **750** for
+  short samples. A new sound resets the wait. Pre-roll alone never starts
+  the timer. The sampler checks at the end of each input block, then trims
+  the quiet tail as usual. Raw recording, zero trim, timed bar recording
+  and internal resampling bypass it.
+
+To start at −30 dBFS and finish after 750 ms below −42 dBFS for one
+session, run `sampi --trigger-db -30 --trim-db -42 --silence-ms 750`.
+Arm with **R** and choose a pad. **Auto 750ms** appears during capture
+when there is room. You can still stop earlier by hand.
 
 For a single session with 150 ms of pre-roll and no trimming, run `sampi --preroll-ms 150 --trim-db 0`. Short fades still apply.
 

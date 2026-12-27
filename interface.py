@@ -563,6 +563,10 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         'INPUT OFF | O input' if input_offline else
         'OUTPUT OFF | W details' if output_offline else '')
     take_text = take_hint(c, width)
+    if take and take.silence_ms:
+        auto = f'  Auto {take.silence_ms}ms'
+        if len(take_text) + len(auto) < width:
+            take_text += auto
     page_hint = ''
     if grid.size < 16 and switch:
         page_hint = f'{switch} Page  {selected//grid.size+1}/2'

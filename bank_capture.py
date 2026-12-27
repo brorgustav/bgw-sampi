@@ -82,10 +82,11 @@ class Capture:
             return self.history[-n:]
         return np.concatenate((self.history[pos-n:], self.history[:pos]))
 
+    def timed_take(self):
+        return isinstance(self.owner, tuple) and self.owner[0] == 'bar-take'
+
     def take_limit(self):
-        if isinstance(self.owner, tuple) and self.owner[0] == 'bar-take':
-            return self.owner[1]
-        return self.audio.shape[1]
+        return self.owner[1] if self.timed_take() else self.audio.shape[1]
 
     def _append(self, data):
         i = self.target
@@ -108,3 +109,8 @@ class Capture:
         self.positions[i] = self.lengths[i] = end
         if end == limit:
             self.release(self.owner)
+        elif (self.silence_frames and self.last is not None
+              and self.last > self.take_input_start and end - self.last >= self.silence_frames):
+            # Reuse the trim detector's exclusive end. No extra scan or timer.
+            self.release(self.owner)
+            self.live_notice = 'Take finished after silence'

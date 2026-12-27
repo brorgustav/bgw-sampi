@@ -8,7 +8,7 @@ MODE = prefs.Field('Input mode', MODES[0], MODES)
 MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record only'))
 FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
-LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','preroll_ms',
+LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
@@ -66,7 +66,7 @@ MENU = {
         Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
         tool('Audio setup'), Page('Audio status', action='Audio status')),
     'Sampler': (
-        Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','preroll_ms','raw')),
+        Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
         Page('Playback', ('sync','chromatic')),
         Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
@@ -182,6 +182,8 @@ def visible(key, v):
         return not v['play_only'] and v['monitor_default'] != 'Off'
     if key in ('gain','monitor_default','monitoring','trigger_db') and v['play_only']:
         return False
+    if key == 'silence_ms':
+        return not (v['raw'] or v['play_only']) and bool(v['trim_db'])
     if key in ('trim_db','preroll_ms') and v['raw']:
         return False
     if key in ('block','voices','tui_fps','rgb_fps','lcd_fps') and v['performance'] != 'custom':

@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Stop after silence](README.md#capture-the-start-of-a-sound) optionally
+  finishes microphone and virtual input takes after a quiet interval.
+  It starts disabled and uses the existing trim detector.
+
 - [Sampling and live controls](UI_GUIDE.md#banks-and-samples) add loop
   audition, separate trim and loop markers, WAV categories and favorites,
   replacement previews, bank copies and templates, and four mute groups per

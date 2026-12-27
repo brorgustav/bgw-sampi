@@ -217,6 +217,17 @@ class SharedMenu(unittest.TestCase):
         self.assertFalse(schema.visible('rgb_rotation',values))
         self.assertFalse(schema.visible('block',values))
 
+    def test_live_silence_stop(self):
+        values = preferences.read_all()
+        self.assertTrue(schema.visible('silence_ms', values))
+        for mode in (dict(raw=True), dict(play_only=True), dict(trim_db=0)):
+            self.assertFalse(schema.visible('silence_ms', dict(values, **mode)))
+        self.assertFalse(self.runtime.needs_restart({'silence_ms'}, values))
+        self.runtime.apply({'silence_ms'}, dict(values, silence_ms=750))
+        self.assertEqual(self.runtime.snapshot(values)['silence_ms'], 750)
+        self.b.record(0)
+        self.assertEqual(self.b.silence_frames, 36000)
+
     def test_live_input_and_monitor(self):
         self.menu('1','1',curses.KEY_RIGHT,curses.KEY_RIGHT,curses.KEY_END,curses.KEY_RIGHT,'s')
         self.assertEqual(self.b.inputs.mode, 'Bluetooth')

@@ -308,6 +308,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         import numpy as np
         n = take.frames
         progress = take.short() + f'  {take.remaining:.1f}s left  '
+        if take.silence_ms:
+            progress += f'Auto {take.silence_ms}ms  '
         cols = max(1, min(72, width-len(progress)-1))
         recent = b.audio[target, max(0, n-cols*64):n]
         bars = ''

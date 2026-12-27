@@ -11,6 +11,7 @@ class Take:
     limit: int
     rate: int
     clipped: bool
+    silence_ms: int = 0
 
     @property
     def percent(self):
@@ -44,8 +45,10 @@ def snapshot(bank, now=None):
         owner = bank.owner
         limit = bank.take_limit()
         state = 'WAIT' if bank.armed else 'MIX' if owner == 'resample' else 'REC'
+        rate = max(1, bank.sample_rate)
+        silence = bank.silence_frames * 1000 // rate if state == 'REC' else 0
         return Take(i, state, 0 if bank.armed else bank.lengths[i], limit,
-                    max(1,bank.sample_rate), clipped(bank,now))
+                    rate, clipped(bank,now), silence)
 
 
 def instruction(bank, controls=None, *, fixed_keys=False):
@@ -61,7 +64,7 @@ def instruction(bank, controls=None, *, fixed_keys=False):
         return button.instruction(key, bank.armed)
     if bank.owner in ('terminal', 'resample'):
         return key + (' to cancel' if bank.armed else ' to finish')
-    if isinstance(bank.owner, tuple) and bank.owner[0] == 'bar-take':
+    if bank.timed_take():
         return 'Timed take'
     return 'Use same control' if bank.recording else ''
 

@@ -21,6 +21,18 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Optional silence stop after 71db578
+
+`silence_ms` defaults to zero. The shared Sampler → Recording page and
+`--silence-ms` accept 0–10000 ms. `Bank._begin_take` snapshots the duration
+after pre-roll. `bank_capture.Capture._append` uses the trim detector’s last
+above-threshold frame and calls the usual release path at a block boundary.
+It ignores initial silence, raw mode, disabled trimming, bar takes and
+resampling. `test_silence_stop.py` covers the four simulated capture routes,
+button reset, threshold arming, sample-rate rounding and exceptions.
+Local verification passed 754 tests. Check real microphone noise floors
+and Bluetooth gaps on the Pi before choosing a nonzero default.
+
 ## Live controls and sampling after 01b5da6
 
 The [interface guide](UI_GUIDE.md#banks-and-samples) covers the shortcuts.

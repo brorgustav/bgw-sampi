@@ -146,6 +146,8 @@ def snapshot(panel, now):
                 action = record_feedback.instruction(b, getattr(panel, 'controls', None))
                 if b.armed:
                     source_info = f'Wait {b.trigger_db} dBFS'
+                elif feedback and feedback.silence_ms:
+                    source_info = f'Auto {feedback.silence_ms}ms'
                 info = (action + ' | ' if action else '') + source_info
             else:
                 title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')

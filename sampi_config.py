@@ -75,7 +75,8 @@ HINTS = {
     'rate': 'Banks convert to this rate in memory when opened.',
     'preroll_ms': 'Keep 0–250 ms before record. Raw recording bypasses this.',
     'trigger_db': 'Arm until input reaches this level. Try -30 dBFS. 0 starts immediately.',
-    'trim_db': 'Higher values cut louder edges. 0 disables trimming. Raw bypasses this.',
+    'trim_db': 'Higher values cut louder edges. 0 disables trimming and silence stop. Raw bypasses both.',
+    'silence_ms': 'After the first sound, finish when input stays below Trim for this long. Try 750 ms. 0 disables. Timed takes and resampling ignore it.',
     'raw': 'Skip automatic trim, pre-roll and fades.',
     'device_maps': 'Off uses global notes and CCs on all inputs. On enables profile maps and filters. Disabled ports stay off.',
     'cc_mode': 'Toggle once per press, or follow value (2-127 on, 0-1 off). CC64 stays a pedal.',
@@ -149,9 +150,11 @@ def help_page(win, title, text):
 
 
 def inactive(key, values):
-    if key in ('preroll_ms','trim_db') and values['raw']:
+    if key == 'silence_ms' and not values['trim_db']:
+        return 'Set a negative Trim dBFS threshold first.'
+    if key in ('preroll_ms','trim_db','silence_ms') and values['raw']:
         return 'Raw recording bypasses this setting.'
-    if key in ('input','gain','trigger_db','in_channels') and values['play_only']:
+    if key in ('input','gain','trigger_db','silence_ms','in_channels') and values['play_only']:
         return 'Playback only disables the mic.'
     if key == 'rgb_mode' and (values['lcd'] or values['oled'] or values['pirate_audio']):
         return ''
@@ -349,7 +352,7 @@ def display(value):
 
 BASIC = {
     'Sound and devices': ('audio','input','virtual_input','bluetooth_audio','output','volume'),
-    'Recording and playback': ('gain','seconds','normalize','trigger_db','trim_db','project','autosave','play_only'),
+    'Recording and playback': ('gain','seconds','normalize','trigger_db','trim_db','silence_ms','project','autosave','play_only'),
     'Pi hardware': ('rgb','rgb_mode','rgb_brightness','lcd','button_matrix','gpio'),
     'Performance': ('performance','voices'),
 }

@@ -162,6 +162,7 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--preroll-ms', type=int, help='keep 0-250 ms before recording')
     parser.add_argument('--trigger-db', type=int, help='wait for sound in dBFS (-90 to -1, 0 starts immediately)')
     parser.add_argument('--gate-ms', type=int, help='gate new takes at this duration in ms (0 keeps slot mode)')
+    parser.add_argument('--silence-ms', type=int, help='finish after 0-10000 ms below the trim threshold (0 off)')
     parser.add_argument('--trim-db', type=int, help='edge threshold in dBFS (-90 to -1, 0 disables)')
     parser.add_argument('--raw', action=argparse.BooleanOptionalAction, help='disable bank pre-roll, trim and fades')
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
@@ -221,6 +222,8 @@ def main(boot_marker=None, startup_ui=None):
         parser.error('Choose slot 1 to 16')
     if not 0 <= args.gate_ms <= 60000:
         parser.error('--gate-ms must be 0 to 60000')
+    if not 0 <= args.silence_ms <= 10000:
+        parser.error('--silence-ms must be 0 to 10000')
     if not -90 <= args.trigger_db <= 0:
         parser.error('Choose trigger from -90 to 0 dBFS')
     if not 0 <= args.preroll_ms <= 250 or not -90 <= args.trim_db <= 0:
@@ -276,7 +279,7 @@ def main(boot_marker=None, startup_ui=None):
     elif (service_bank or physical_keys or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = startup_bank()
     monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
-    args.bank = args.bank or monitor_start or args.gate_ms != 1000 or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or monitor_start or args.gate_ms != 1000 or bool(args.silence_ms) or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -354,7 +357,8 @@ def main(boot_marker=None, startup_ui=None):
     elif args.bank:
         from bank import Bank
         sampler = Bank(args.rate * args.seconds, args.block, 0 if args.raw else args.rate,
-                       preroll_ms=args.preroll_ms, trim_db=args.trim_db, trigger_db=args.trigger_db)
+                       preroll_ms=args.preroll_ms, trim_db=args.trim_db, trigger_db=args.trigger_db,
+                       silence_ms=args.silence_ms)
         if args.project:
             import storage
             if args.project.exists():
