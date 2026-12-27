@@ -30,6 +30,19 @@ class MonitorTests(unittest.TestCase):
                      'input overflow', '15%', '40%', '5.33 ms', 'DAC'):
             self.assertIn(part, text)
 
+    def test_advice_tracks_actual_warnings_and_wait_time(self):
+        self.assertEqual(self.monitor.advice(), [])
+        self.monitor.record(0, SimpleNamespace(input_overflow=True))
+        self.monitor.record(1, SimpleNamespace(output_underflow=True))
+        self.monitor.stats[1].timed(.030, 256, 48000, start=1.0, cpu=.002, stream=self.out)
+        advice = ' '.join(self.monitor.advice())
+        self.assertIn('Input overflow', advice)
+        self.assertIn('Output gaps', advice)
+        self.assertIn('playback-only', advice)
+        self.assertIn('waiting or descheduled', advice)
+        self.monitor.reset()
+        self.assertEqual(self.monitor.advice(), [])
+
     def test_bounded_history_and_window(self):
         stat = self.monitor.stats[0]
         for i in range(1000):

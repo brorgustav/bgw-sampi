@@ -40,6 +40,20 @@ class Persistence(unittest.TestCase):
         storage.load(restored, 48000, target)
         self.assertEqual(restored.levels[0], 77)
 
+    def test_load_does_not_discard_take_processing_started_during_read(self):
+        previous = self.bank.lengths.copy()
+        original = zipfile.ZipFile.open
+        token = object()
+        def opening(archive, name, *args, **kwargs):
+            if getattr(name, 'filename', name) == storage.name(15):
+                self.bank.pending_take[1] = token
+            return original(archive, name, *args, **kwargs)
+        with patch.object(zipfile.ZipFile, 'open', opening):
+            with self.assertRaisesRegex(ValueError, 'changed during load'):
+                storage.load(self.bank, 48000, self.path)
+        self.assertIs(self.bank.pending_take[1], token)
+        self.assertEqual(self.bank.lengths, previous)
+
     def test_roundtrip(self):
         other = Bank(16, 8)
         storage.load(other, 48000, self.path)

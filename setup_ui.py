@@ -1,5 +1,6 @@
 """Guided setup. Probe devices with temporary streams before staging any settings."""
 import curses
+from copy import deepcopy
 import json
 from pathlib import Path
 import subprocess
@@ -144,7 +145,7 @@ def probe(win, values, choose, sd, *, remember=True):
 
 def first_run(win, values, choose):
     """Stage a small set of common choices. Each step may be skipped."""
-    draft = dict(values)
+    draft = deepcopy(values)
     audio = choose(win, '1 / 4  Audio', ['Test microphone and speakers', 'Keep current audio',
                                          'Microphone', 'Bluetooth audio', 'Application audio', 'Playback only'],
                    message='Connect your devices. You can skip any step.')
@@ -157,29 +158,57 @@ def first_run(win, values, choose):
         result = wizard(win, draft, choose, remember=False)
         if not result or 'cancel' in result.casefold():
             return 'Setup cancelled. Settings unchanged.'
-    pad = choose(win, '2 / 4  Controller', ['Keep current setup', 'Enable numpad', 'Disable numpad', 'Choose dedicated numpad'],
-                 message='Connect MIDI automatically or configure individual devices later.')
-    if pad is None:
-        return 'Setup cancelled. Settings unchanged.'
-    if pad in (1, 2):
-        draft['calculator'] = pad == 1
-    elif pad == 3:
-        devices = calculator.devices()
-        if not devices:
-            raise ValueError('No keypad found. Connect it first or keep the current setup.')
-        selected = choose(win, 'Choose numpad', devices,
-                          message='Choose a dedicated device. Esc cancels setup.')
-        if selected is None:
+    while True:
+        pad = choose(win, '2 / 4  Controller',
+                     ['Keep current setup', 'Enable numpad', 'Disable numpad',
+                      'Choose dedicated numpad', 'Choose MIDI input', 'Pair Bluetooth MIDI'],
+                     message='Pairing changes Bluetooth immediately. Settings are staged.')
+        if pad is None:
             return 'Setup cancelled. Settings unchanged.'
-        path = devices[selected]
-        draft['calculator'], draft['keypad_device'] = True, path
-        draft['exclusive_numpad'] = False
-        if calculator.stable_device(path):
-            isolate = choose(win, 'Isolate numpad?', ['Shared input', 'Isolate numpad'],
-                             message='Isolation prevents this device typing in other applications.')
-            if isolate is None:
+        if pad in (1, 2):
+            draft['calculator'] = pad == 1
+        elif pad == 3:
+            devices = calculator.devices()
+            if not devices:
+                raise ValueError('No keypad found. Connect it first or keep the current setup.')
+            selected = choose(win, 'Choose numpad', devices,
+                              message='Choose a dedicated device. Esc cancels setup.')
+            if selected is None:
                 return 'Setup cancelled. Settings unchanged.'
-            draft['exclusive_numpad'] = isolate == 1
+            path = devices[selected]
+            draft['calculator'], draft['keypad_device'] = True, path
+            draft['exclusive_numpad'] = False
+            if calculator.stable_device(path):
+                isolate = choose(win, 'Isolate numpad?', ['Shared input', 'Isolate numpad'],
+                                 message='Isolation prevents this device typing in other applications.')
+                if isolate is None:
+                    return 'Setup cancelled. Settings unchanged.'
+                draft['exclusive_numpad'] = isolate == 1
+        elif pad == 4:
+            route = choose(win, 'MIDI input', ['All MIDI inputs', 'First available', 'Choose a connected port', 'Back'],
+                           message='USB and paired Bluetooth MIDI ports are supported.')
+            if route in (None, 3):
+                continue
+            if route == 2:
+                import mido
+                ports = [name for name in mido.get_input_names() if not name.startswith('Midi Through')]
+                if not ports:
+                    choose(win, 'MIDI input', ['No MIDI input found'], message='Connect a controller and retry.')
+                    continue
+                selected = choose(win, 'Choose MIDI port', ports)
+                if selected is None:
+                    continue
+                draft['route'], draft['port'] = 'named', ports[selected]
+            else:
+                draft['route'] = ('all', 'auto')[route]
+            continue
+        elif pad == 5:
+            if choose(win, 'Pair Bluetooth MIDI?', ['Cancel', 'Scan and pair'],
+                      message='Pairing persists even if setup is cancelled.') == 1:
+                from sampi_config import run_tool
+                run_tool(win, ('ble_midi.py', 'scan'))
+            continue
+        break
     display = choose(win, '3 / 4  Display', ['Keep current display', 'Terminal', 'CrowPi LCD',
                                               'Pirate Audio screen', 'I2C OLED'],
                      message='Display drivers and wiring must already be installed.')
@@ -190,17 +219,34 @@ def first_run(win, values, choose):
     from config_schema import input_mode
     summary = ['Input: ' + input_mode(draft),
                'Output: ' + (draft['output'] or 'Auto'),
+               'MIDI: ' + draft['route'],
                'Numpad: ' + ('On' if draft['calculator'] else 'Off'),
                'Display: ' + ('CrowPi LCD' if draft['lcd'] else 'Pirate' if draft['pirate_audio']
                               else 'OLED' if draft['oled'] else 'Terminal')]
-    options = summary + ['Apply choices', 'Cancel']
-    row = len(summary)
+    options = summary + ['Preview starter sounds', 'Apply choices', 'Cancel']
+    row = len(summary)+1
     while True:
         row = choose(win, '4 / 4  Review', options, row,
                      message='Review choices. Select Apply to stage them or Cancel to discard.')
-        if row is None or row == len(summary) + 1:
+        if row is None or row == len(summary) + 2:
             return 'Setup cancelled. Settings unchanged.'
         if row == len(summary):
+            sounds = ['Pocket Orchestra - hits', 'Tape Cuts - loops',
+                      'Slow Glass - textures', 'Install now', 'Back']
+            selected = 3
+            while True:
+                selected = choose(win, 'Starter sounds', sounds, selected,
+                                  message='Writes files now. Files persist if setup is cancelled.')
+                if selected is None or selected == 4:
+                    break
+                if selected == 3:
+                    from sampi_config import install_starter_sounds
+                    message = install_starter_sounds(win, draft, lambda *a, **k: 1)
+                    choose(win, 'Starter sounds', ['Back'], message=message)
+                    break
+            row = len(summary)+1
+            continue
+        if row == len(summary)+1:
             break
     preferences.validate(draft)
     values.update(draft)
@@ -250,9 +296,9 @@ def guided(win, values, choose):
                 values['performance'] = recommended
                 return 'Profile staged. Press S to save.'
         except (RuntimeError, ValueError, OSError, ImportError, SystemExit) as exc:
-            if choose(win, 'Audio setup could not finish', ['Retry', 'Back'],
-                      message='Check cables and close audio apps. ' + str(exc)) != 0:
-                return 'Audio test failed. Previous settings kept.'
+            if choose(win, 'Setup could not finish', ['Retry', 'Back'],
+                      message=str(exc) + ' Check the device or try another option.') != 0:
+                return 'Setup did not finish. Previous Sampi settings kept.'
 
 
 def profiles(win, values, choose):

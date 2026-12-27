@@ -39,7 +39,7 @@ class Setup(unittest.TestCase):
         message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, None]))
         self.assertIn('cancelled', message)
         self.assertEqual(self.v, before)
-        message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, 1, 4]))
+        message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, 1, 6]))
         self.assertIn('Press S', message)
         self.assertTrue(self.v['calculator'])
         self.assertFalse(self.v['lcd'])
@@ -50,7 +50,7 @@ class Setup(unittest.TestCase):
         with patch('calculator.devices', return_value=['/dev/input/by-id/usb-pad-event-kbd']), \
              patch('calculator.stable_device', return_value=True):
             result = setup_ui.first_run(self.win, self.v,
-                      MagicMock(side_effect=[3, 3, 0, 1, 0, 4]))
+                      MagicMock(side_effect=[3, 3, 0, 1, 0, 6]))
         self.assertIn('Press S', result)
         self.assertTrue(self.v['virtual_input'])
         self.assertTrue(self.v['bluetooth_audio'])
@@ -79,6 +79,27 @@ class Setup(unittest.TestCase):
         self.assertIn('cancelled', result)
         self.assertFalse((self.root / setup_ui.LAST).exists())
         self.assertEqual(self.v, preferences.defaults())
+
+    def test_first_run_selects_midi_port(self):
+        midi = MagicMock()
+        midi.get_input_names.return_value = ['Midi Through:0', 'USB Keys 20:0']
+        with patch.dict('sys.modules', mido=midi):
+            result = setup_ui.first_run(self.win, self.v,
+                      MagicMock(side_effect=[1, 4, 2, 0, 0, 0, 6]))
+        self.assertIn('Press S', result)
+        self.assertEqual((self.v['route'], self.v['port']), ('named', 'USB Keys 20:0'))
+
+    def test_first_run_bluetooth_pair_and_starter_preview_are_opt_in(self):
+        with patch('sampi_config.run_tool') as run, \
+             patch('sampi_config.install_starter_sounds', return_value='Installed') as install:
+            choose = MagicMock(side_effect=[1, 5, 1, 0, 0, 5, 3, 0, 6])
+            result = setup_ui.first_run(self.win, self.v, choose)
+        self.assertIn('Press S', result)
+        run.assert_called_once_with(self.win, ('ble_midi.py', 'scan'))
+        install.assert_called_once()
+        labels = [str(c.kwargs.get('message', '')) for c in choose.call_args_list]
+        self.assertTrue(any('Pairing persists' in label for label in labels))
+        self.assertTrue(any('persist if setup is cancelled' in label for label in labels))
 
     def test_formats(self):
         def check(**kw):

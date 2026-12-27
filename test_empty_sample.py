@@ -49,6 +49,56 @@ class EmptySample(unittest.TestCase):
         self.assertFalse(self.panel.missing_sample)
         self.assertEqual(self.panel.tool.kind, 'library')
 
+    def test_panel_can_arm_recording_from_empty_pad(self):
+        self.panel.action('Wave editor')
+        self.panel.navigate('Y')
+        self.panel.poll()
+        self.assertEqual(self.panel.display, ('Empty pad', 'Record'))
+        self.panel.navigate('B')
+        self.assertFalse(self.panel.missing_sample)
+        self.assertEqual(self.bank.record_button.source, 'hat-latch')
+        self.assertFalse(self.bank.recording)
+        self.assertEqual(self.bank.control_slot, 8)
+
+    def test_panel_can_paste_from_empty_pad(self):
+        import samples
+        samples.copy_slot(self.bank, 0)
+        self.panel.action('Wave editor')
+        self.panel.navigate('Y')
+        self.panel.navigate('Y')
+        self.panel.navigate('B')
+        self.assertEqual(self.panel.confirm[0], 'paste')
+        self.panel.navigate('B')
+        self.assertEqual(self.bank.lengths[8], self.bank.lengths[0])
+
+    def test_panel_can_open_usb_import(self):
+        from unittest.mock import patch
+        self.panel.action('Wave editor')
+        self.panel.navigate('Y')
+        self.panel.navigate('Y')
+        self.panel.navigate('Y')
+        with patch('standalone.Tools') as make:
+            self.panel.navigate('B')
+        self.assertEqual(make.call_args.args[1], 'usb_files')
+        self.assertFalse(self.panel.missing_sample)
+
+    def test_panel_shows_shortcut_after_error(self):
+        import time
+        self.panel.action('Wave editor')
+        self.panel.missing_started = time.monotonic() - 3
+        self.panel.poll()
+        self.assertEqual(self.panel.display, ('ERROR 404', 'X Lib Y Options'))
+
+    def test_panel_reports_recording_unavailable(self):
+        self.bank.readonly = True
+        self.panel.action('Wave editor')
+        self.panel.navigate('Y')
+        self.panel.navigate('B')
+        self.panel.poll()
+        self.assertTrue(self.panel.missing_sample)
+        self.assertIn('Recording input', ' '.join(self.panel.display))
+        self.assertIsNone(self.bank.record_button.source)
+
     def test_panel(self):
         self.panel.action('Wave editor')
         self.panel.poll()

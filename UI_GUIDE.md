@@ -24,7 +24,8 @@ provides the same choices.
 
 A bank stores pad assignments and settings. The sample library stores individual
 WAV files. Configure their locations under Storage. Editing an empty pad offers
-recording, library loading, WAV import and available paste actions. Choose
+recording, library loading, WAV import and available paste actions. On a
+standalone empty-pad error, use X for the library or Y for Record, Paste and USB import. Choose
 Storage → Install starter sounds in standalone configuration or run `sampi-kit`
 to install optional starter banks and WAVs without replacing existing files.
 
@@ -36,8 +37,9 @@ system and advanced options. An asterisk marks unsaved changes. Actions carry
 a dot, and settings that require a running sampler to restart say so when edited.
 Back returns to the previous menu and its selection.
 
-Use Audio → Audio setup → Guided first setup for audio, numpad and display
-choices. Review and stage the choices, then press S to save. Physical display
+Use Audio → Audio setup → Guided first setup for audio, MIDI, numpad and display
+choices, plus an optional starter-sound preview. Bluetooth pairing and optional
+starter-sound installation take effect immediately and persist if setup is cancelled. Review and stage the choices, then press S to save. Physical display
 drivers and wiring are handled by the installer. In MIDI & Controllers → Numpad
 → Strip keys, press G to learn navigation keys in sequence. Isolation applies
 only to the chosen dedicated device.

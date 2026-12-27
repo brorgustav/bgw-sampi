@@ -206,6 +206,10 @@ class WarningMonitor:
             if stat.last_start is not None:
                 lines.append(f'{label} max gap {stat.max_gap*1000:.1f} ms | >1.5 blocks {stat.late_intervals}'
                              f' | CPU at worst {stat.longest_cpu*1000:.2f} ms')
+        notes = self.advice()
+        if notes:
+            lines.append('Suggested checks')
+            lines.extend(notes)
         events = [(t, side, flags) for side, stat in zip(('IN', 'OUT'), (a,b))
                   for t, flags in tuple(stat.events)]
         if events:
@@ -216,6 +220,21 @@ class WarningMonitor:
         else:
             lines.append('No audio warnings since start or reset.')
         return lines
+
+    def advice(self):
+        """Describe observed warning counts without attributing a root cause."""
+        incoming, outgoing = self.stats
+        notes = []
+        if incoming.counts[0]:
+            notes.append('Input overflow: check the microphone, USB connection and system load.')
+        if outgoing.counts[2]:
+            notes.append('Output gaps: compare high audio latency or a larger buffer.')
+        if incoming.counts[0] and outgoing.counts[2] and all(self.streams):
+            notes.append('Compare playback-only to check whether capture contributes.')
+        if any(stat.last_start is not None and stat.longest > self.block/self.rate
+               and stat.longest_cpu < stat.longest * .4 for stat in self.stats):
+            notes.append('A long callback spent much of its time waiting or descheduled.')
+        return notes
 
     def report(self):
         from hardware import model

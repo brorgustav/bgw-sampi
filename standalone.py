@@ -34,6 +34,9 @@ class Panel(lcd_menu.Menu):
 
     def __init__(self, bank, gain, project, options, monitor):
         self.missing_sample = False
+        self.missing_options = False
+        self.missing_index = 0
+        self.missing_started = 0.0
         self.back_selected = False
         self.tool = None
         self.options = dict(options)
@@ -254,6 +257,8 @@ class Panel(lcd_menu.Menu):
                     raise ValueError('Finish recording')
                 if not b.lengths[i]:
                     self.missing_sample = True
+                    self.missing_started = time.monotonic()
+                    self.missing_options = False
                     return
                 self.editor = i
                 self.editor_source = b.audio.clips[i]
@@ -263,11 +268,39 @@ class Panel(lcd_menu.Menu):
             self.notice(exc)
 
     def missing_action(self, key):
-        if key in ('A', 'B'):
-            self.missing_sample = False
-        elif key == 'X':
-            self.tool = Tools(self.b, 'library')
-            self.missing_sample = False
+        if not self.missing_options:
+            if key in ('A', 'B'):
+                self.missing_sample = False
+            elif key == 'X':
+                self.tool = Tools(self.b, 'library')
+                self.missing_sample = False
+            elif key == 'Y':
+                self.missing_options = True
+                self.missing_index = 0
+            return
+        if key == 'A':
+            self.missing_options = False
+            return
+        if key in ('X', 'Y'):
+            self.missing_index = (self.missing_index + (1 if key == 'Y' else -1)) % 4
+            return
+        if key != 'B':
+            return
+        action = self.missing_index
+        if action == 0:
+            if self.b.record_button.source is not None:
+                raise ValueError('Finish current recording first')
+            message = self.b.record_button.press(self.b, 'hat-latch', False)
+            if self.b.record_button.source is None:
+                raise ValueError(message or 'Recording unavailable')
+            self.open = False
+        elif action == 1:
+            if self.b.clipboard is None:
+                raise ValueError('Copy a pad first')
+            self.confirm = ('paste', self.b.control_slot, self.b.version)
+        elif action == 2:
+            self.tool = Tools(self.b, 'usb_files')
+        self.missing_sample = self.missing_options = False
 
     def navigate(self, key):
         self.touch()
@@ -578,6 +611,8 @@ class Panel(lcd_menu.Menu):
         key = self.key
         if key in ('slices','trim_start','trim_end') and not b.lengths[b.control_slot]:
             self.missing_sample = True
+            self.missing_started = time.monotonic()
+            self.missing_options = False
         elif key in TOOLS:
             self.tool = Tools(b,key)
         elif key == 'preview':
@@ -648,8 +683,18 @@ class Panel(lcd_menu.Menu):
         except ERRORS as exc:
             self.notice(exc)
         if self.missing_sample:
+            if now < self.until:
+                self.detail = ('Sampi', self.display, 0, '')
+                return
             self.display = ('ERROR 404', 'SAMPLE NOT FOUND')
-            self.detail = (self.display[0], (self.display[1],), 0, 'X Library A Back')
+            if self.missing_options:
+                items = ('Record', 'Paste', 'Import USB', 'Back')
+                self.detail = ('Empty pad', items, self.missing_index, 'X/Y Move B Open A Back')
+                self.display = ('Empty pad', items[self.missing_index])
+            else:
+                self.detail = (self.display[0], (self.display[1],), 0, 'X Library Y Options')
+                if now - self.missing_started >= 2.5:
+                    self.display = ('ERROR 404', 'X Lib Y Options')
         elif self.tool and now >= self.until:
             self.detail = self.tool.screen()
             title,items,index,hint = self.detail

@@ -241,7 +241,7 @@ def _load(bank, rate, path, switching=False, discard_version=None):
                     audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
                 lengths.append(size)
     with bank.lock:
-        if version != bank.version or bank.recording:
+        if version != bank.version or bank.recording or any(bank.pending_take):
             raise ValueError('Bank changed during load')
         bank.stop()
         bank.undo_stack.clear()

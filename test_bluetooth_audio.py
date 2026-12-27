@@ -59,7 +59,7 @@ class Receiver(unittest.TestCase):
         import input_view
         from types import SimpleNamespace
         for key in ('y', 'n', 27):
-            controls = SimpleNamespace(bank=SimpleNamespace(inputs=None))
+            controls = SimpleNamespace(bank=SimpleNamespace(inputs=None), input_row=0)
             with patch.object(bt, 'query', return_value=bt.UUID) as cmd, patch.object(
                     bt, 'phone_agent') as agent, patch.object(
                     bt, 'paired_devices', side_effect=[{}, {'A': 'Phone'}]):
