@@ -177,6 +177,20 @@ class Bank(MidiRouting, Capture, Renderer):
             if not self.readonly:
                 self.version += 1
 
+    def start_preview(self, audio):
+        """Hand off prepared mono audio without disturbing any pad playheads."""
+        with self.lock:
+            self.library_position = 0
+            self.library_preview = audio
+
+    def stop_preview(self, audio):
+        """A closing editor must never cancel another controller's newer preview."""
+        with self.lock:
+            if audio is not None and self.library_preview is audio:
+                self.library_preview = None
+                return True
+            return False
+
     def audition(self, i, part):
         with self.lock:
             if i == self.target or not self.lengths[i]:
@@ -744,6 +758,7 @@ class Bank(MidiRouting, Capture, Renderer):
         with self.lock:
             if self.recording:
                 self.release(self.owner)
+            self.library_preview = None
             self.auditions[:] = [None]*16
             self.looping[:] = [False]*16
             self.starts[:] = [None]*16
@@ -808,6 +823,30 @@ class Bank(MidiRouting, Capture, Renderer):
     @property
     def trim_slot(self):
         return self.control_slot if self.chromatic is not None or self.trim_lock is None else self.trim_lock
+
+    def mute_group(self, index, *, store=False):
+        """Store both switches per pad. Recall changes only live mixer state."""
+        with self.lock:
+            if not 0 <= index < 4:
+                raise ValueError('Choose mute group 1-4')
+            group = self.seq.mute_groups[index]
+            if store:
+                if self.readonly:
+                    raise ValueError('Read-only bank')
+                current = (frozenset(self.mute), frozenset(self.solo))
+                if group != current:
+                    self.seq.mute_groups[index] = current
+                    self.version += 1
+                return f'Stored mute group {index+1}'
+            if group is None:
+                return f'Mute group {index+1} is empty'
+            self.mute, self.solo = map(set, group)
+            return f'Recalled mute group {index+1}'
+
+    def mute_labels(self):
+        with self.lock:
+            return ['Empty' if group is None else 'Live' if group == (self.mute, self.solo)
+                    else f'{len(group[0])}M {len(group[1])}S' for group in self.seq.mute_groups]
 
     def audible(self, i):
         return i not in self.mute and (not self.solo or i in self.solo)

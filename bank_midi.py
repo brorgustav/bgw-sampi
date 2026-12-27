@@ -177,7 +177,7 @@ class MidiRouting:
                             self.deferred_off.remove(key)
                             self._release_gate(key)
             if self.midi_editor is not None:
-                self.midi_editor.receive(msg)
+                self.midi_editor.receive(msg, source, profile)
                 return
             if msg.type == 'program_change':
                 if self.bank_program != 'Off':

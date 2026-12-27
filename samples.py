@@ -61,20 +61,38 @@ def library_path(bank):
 
 
 def library_files(bank):
+    """Include the library root and one level of category folders."""
     root = library_path(bank)
     if not root.exists():
         return []
-    return sorted((p for p in root.iterdir() if p.suffix.lower() == '.wav' and p.is_file()),
-                  key=lambda p: p.name.casefold())
+    def visible(entry):
+        return not entry.name.startswith('.') and not entry.is_symlink() and entry.name.isprintable()
+    files = []
+    for path in root.iterdir():
+        if not visible(path):
+            continue
+        if path.is_dir():
+            files.extend(p for p in path.iterdir()
+                         if visible(p) and p.suffix.lower() == '.wav' and p.is_file())
+        elif path.suffix.lower() == '.wav' and path.is_file():
+            files.append(path)
+    return sorted(files, key=lambda p: (p.parent != root, str(p).casefold()))
 
 
-def save_sample(bank, i, name):
+def save_sample(bank, i, name, *, category=None):
     name = name.strip()
     if name.lower().endswith('.wav'):
         name = name[:-4].strip()
-    if not name or not name.isprintable() or name.startswith('.') or '/' in name or chr(92) in name:
-        raise ValueError('Enter a filename without folders')
+    if category is None and '/' in name:
+        category, name = (part.strip() for part in name.split('/', 1))
     root = library_path(bank)
+    for part in ([name] if category is None else [category, name]):
+        if not part or not part.isprintable() or part.startswith('.') or '/' in part or chr(92) in part:
+            raise ValueError('Enter a filename or one folder and filename, e.g. Drums/Kick')
+    if category is not None:
+        root = root / category
+        if root.is_symlink():
+            raise ValueError('Choose a folder inside the sample library')
     root.mkdir(parents=True, exist_ok=True)
     path = root / (name + '.wav')
     export_wav(bank, i, path)
@@ -86,6 +104,22 @@ def copy_slot(bank, i):
         if not 0 <= i < len(bank.lengths) or bank.target == i or not bank.lengths[i]:
             raise ValueError('Choose a finished sample')
         bank.clipboard = snapshot(bank, i)
+
+
+@dataclass(frozen=True, eq=False)
+class WavPreview:
+    """Bind the filename to the decoded audio the player actually heard."""
+    path: Path
+    audio: np.ndarray
+    rate: int
+
+    @classmethod
+    def read(cls, bank, path):
+        path = Path(path).expanduser()
+        rate = bank.sample_rate
+        audio = read_wav(path, rate, bank.audio.shape[1])
+        audio.flags.writeable = False
+        return cls(path, audio, rate)
 
 
 def read_wav(path, rate, capacity):
@@ -214,8 +248,10 @@ def edit(bank, i, action, value, expected_version=None):
     if action == 'stretch':
         stretched = time_stretch(source, bank.sample_rate, length)
     if action == 'import':
-        path = Path(value).expanduser()
-        data = read_wav(path, bank.sample_rate, bank.audio.shape[1])
+        wav = value if isinstance(value, WavPreview) else WavPreview.read(bank, value)
+        path, data = wav.path, wav.audio
+        if wav.rate != bank.sample_rate or not 0 < len(data) <= bank.audio.shape[1]:
+            raise ValueError('Sample format changed. Preview the file again.')
     with bank.lock:
         if bank.version != version or bank.recording:
             raise ValueError('Bank changed. Try again')

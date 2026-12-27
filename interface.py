@@ -581,6 +581,8 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         line(height-3, 0, info, curses.A_BOLD)
     draw_strip(line, c, height-2, width)
     guide = '←→ Browse  ↑↓ Adjust  H Help' if width >= 29 else '←→ Pick  ↑↓ Set  H Help'
+    if c.view == 'performance':
+        guide = 'LIVE  Ctrl+F exit  H Help' if width >= 26 else 'LIVE  Ctrl+F exit'
     guide = grid_keys.hints(c, guide)
     if not room and (c.mode in ('delete','quit') or connection_notice or take_text):
         guide = info

@@ -26,7 +26,7 @@ LIVE_GROUPS = {
 # Keep room for the position counter on the 16-column character display.
 # Larger screens and short rows continue to use the full titles.
 SHORT_TITLES = {
-    'audio_status': 'Audio info', 'auto_screen': 'Follow', 'bt_input': 'BT input',
+    'mute_groups': 'Groups', 'audio_status': 'Audio info', 'auto_screen': 'Follow', 'bt_input': 'BT input',
     'bt_live': 'BT status', 'connections': 'Devices', 'devices': 'BT devices',
     'gate_ms': 'Gate ms', 'input': 'Source', 'library': 'Library',
     'monitor': 'Monitor', 'power': 'Power', 'previous_bank': 'Prev bank',
@@ -42,7 +42,7 @@ class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
-                'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
+                'slices', *lcd_menu.GROUPS['Sample'], 'mute_groups', 'loop', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    *lcd_menu.GROUPS['Recording'], 'save_defaults'),
         'Banks': ('browse',),
@@ -55,7 +55,7 @@ class Panel(lcd_menu.Menu):
                   arm_record='Arm a pad', save_bank='Save bank', save_defaults='Save rec prefs',
                   page_lock='Page lock', screen_light='Brightness', auto_screen='Follow activity',
                   bt_input='Use BT input', pair_phone='Pair phone', bt_status='BT route')
-    editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Undo trim','Clear loop','Done')
+    editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Hear join','Undo trim','Clear loop','Done')
 
     def __init__(self, bank, gain, project, options, monitor):
         self.missing_sample = False
@@ -94,6 +94,8 @@ class Panel(lcd_menu.Menu):
         self.editor_source = None
         self.trim_snap = self.fine = False
         self.zoom = 1
+        from clip_editor import JoinPreview
+        self.join = JoinPreview()
         self.wave_index = 0
         super().__init__(bank, gain, project)
 
@@ -259,6 +261,7 @@ class Panel(lcd_menu.Menu):
             self.tool.close()
             self.tool = None
         self.missing_sample = False
+        self.join.stop(self.b)
         self.confirm = self.editor = None
         self.open = self.inside = self.edit = False
         self.until = 0
@@ -502,9 +505,19 @@ class Panel(lcd_menu.Menu):
     def wave_press(self,key,raw=None):
         b,i = self.b,self.editor
         if key == 'A':
+            self.join.stop(b)
             self.editor = None
             return
         op = self.editor_items[self.wave_index]
+        if op == 'Hear join' and key != 'B':
+            if raw is None:
+                if key == 'X':
+                    self.join.play(b, i, self.editor_source)
+                else:
+                    self.join.stop(b)
+            return
+        if op in ('Done', 'Preview') and key != 'B':
+            self.join.stop(b)
         with b.lock:
             if b.recording or not b.lengths[i] or b.audio.clips[i] is not self.editor_source:
                 self.editor = None
@@ -662,7 +675,7 @@ class Panel(lcd_menu.Menu):
         if self.b.lengths[self.b.control_slot]:
             return type(self).groups['Pad']
         paste = ('paste',) if self.b.clipboard else ()
-        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'slot')
+        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'mute_groups', 'slot')
 
     def press(self,pad):
         b = self.b
@@ -849,7 +862,8 @@ class Panel(lcd_menu.Menu):
             a,z = b.bounds(i)
             lo,hi = b.loop_bounds(i)
             value = {'Start':a,'End':z,'Loop start':lo,'Loop end':hi,'Zoom':str(self.zoom)+'x',
-                     'Fine':self.fine,'Snap':self.trim_snap}.get(op,'X apply')
+                     'Fine':self.fine,'Snap':self.trim_snap,
+                     'Hear join':'X play  Y stop'}.get(op,'X apply')
             self.display = (f'{i+1:02} {op}',str(value))
             self.detail = ()
         elif self.open:

@@ -54,6 +54,7 @@ def playhead(b,i):
         if slot == i:
             return start+pos
     if b.starts[i] is not None and b.clock >= b.starts[i]:
+        start, end = b.loop_bounds(i)
         length = b.duration(i,end-start)
         elapsed = (b.clock-b.starts[i]) % max(1,b.period(length))
         if elapsed < length:
@@ -173,7 +174,7 @@ def compact(view,lines):
         _, items, index, hint = view.menu
         compact_hint = hint.replace(' Up','^').replace(' Down','v')
         return items[index][:16], compact_hint.replace(' OK','OK').replace(' Back','Back')[:16]
-    if view.menu or view.page == 'Text':
+    if view.menu or view.page == 'Text' or (view.editing and lines[0].endswith('Hear join')):
         return lines
     if view.matrix:
         from hardware import character_lines

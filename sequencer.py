@@ -24,6 +24,7 @@ class Sequencer:
         self.bars = [[{} for _ in range(16)] for _ in range(4)]
         self.edit = self.pattern = self.swing = self.link = 0
         self.chain = ()
+        self.mute_groups = [None] * 4
         self.generation = 0
         self.running = self.overdub = self.external = False
         self.source = None
@@ -38,8 +39,12 @@ class Sequencer:
     def snapshot(self, tempo):
         events = [[p, s, i, *hit] for p, bar in enumerate(self.bars)
                   for s, row in enumerate(bar) for i, hit in row.items()]
-        return dict(events=events, swing=self.swing, chain=self.chain,
+        data = dict(events=events, swing=self.swing, chain=self.chain,
                     edit=self.edit, bpm=tempo)
+        if any(self.mute_groups):
+            data['mute_groups'] = [[sorted(pads) for pads in group] if group else None
+                                   for group in self.mute_groups]
+        return data
 
     @classmethod
     def load(cls, data):
@@ -51,6 +56,17 @@ class Sequencer:
         events, chain = data.get('events'), data.get('chain')
         if not isinstance(events, list) or len(events) > 1024 or not isinstance(chain, list) or len(chain) > 16:
             raise ValueError('Invalid pattern length')
+        groups = data.get('mute_groups', [None] * 4)
+        if not isinstance(groups, list) or len(groups) != 4:
+            raise ValueError('Expected four mute groups')
+        for i, group in enumerate(groups):
+            if group is None:
+                continue
+            if (not isinstance(group, list) or len(group) != 2 or
+                    any(not isinstance(slots, list) or len(slots) > 16 for slots in group)):
+                raise ValueError('Invalid mute group')
+            seq.mute_groups[i] = tuple(frozenset(number(slot, 0, 15) for slot in slots)
+                                       for slots in group)
         seq.chain = tuple(number(p, 0, 3) for p in chain)
         seq.swing = number(data.get('swing'), 0, 50)
         seq.edit = number(data.get('edit'), 0, 3)

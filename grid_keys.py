@@ -16,9 +16,10 @@ COMMANDS = {
     'Input monitoring': "'", 'Quick recording': ':', 'Main menu': chr(9),
 }
 LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.isalpha()))
+MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
-           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Quick Settings', 'Controller status', 'Off')
+           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
 
 
 def letter_tag(c, original):
@@ -114,6 +115,8 @@ def run(c, action, *, terminal_digit=False):
         else:
             c.previous_view, c.view = c.view, 'performance'
         return
+    if action in MUTE_ACTIONS:
+        return c.say(c.bank.mute_group(MUTE_ACTIONS.index(action)))
     if action == 'Slot mixer':
         c.slot_page, c.live_row, c.mode = True, 0, 'live'
         return
@@ -188,6 +191,8 @@ def draw_search(win, c):
     for action in matches(c):
         code = COMMANDS.get(action)
         keys = [k.upper() for k, v in c.letters.items() if v == action]
+        if action == 'Performance view':
+            keys.append('Ctrl+F')
         if code and code not in LETTERS:
             keys.append('Tab' if code == chr(9) else 'Ctrl+'+chr(64+ord(code)) if ord(code)<27 else code)
         if not c.calculator:
@@ -202,6 +207,8 @@ HELP = {
         'V       All settings (sampi-config)',
         ':       Quick recording settings',
         ': Tab   Slot mixer and MIDI CCs',
+        'Mixer   G then 1-4 stores mutes and solos. 1-4 recalls.',
+        'Ctrl+F  Toggle performance view',
         'O       Input source and monitoring',
         'A       Audio settings',
         'M       MIDI mappings and Learn',

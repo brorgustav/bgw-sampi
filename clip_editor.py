@@ -17,8 +17,52 @@ def snap(audio, frame, low, high, radius=256):
 WIDTH = 52
 
 
+class JoinPreview:
+    """Listen across a loop boundary without enabling a loop or moving voices."""
+    audio = None
+
+    def play(self, bank, slot, expected=None):
+        from recording import Interpolator
+        with bank.lock:
+            clip = bank.audio.clips[slot]
+            if (not bank.lengths[slot] or bank.target == slot or bank.pending_take[slot]
+                    or (expected is not None and clip is not expected)):
+                raise ValueError('Choose a finished sample')
+            version = bank.version
+            a, z = bank.loop_bounds(slot)
+            pad = bank.pads[slot]
+            level = bank.levels[slot]
+            rate = bank.sample_rate
+
+        # Do the interpolation on the control thread, outside the audio lock.
+        # Short loops repeat. The exact wrap is always at the midpoint.
+        half = max(1, rate // 4)
+        width = min((z-a)//2, pad.crossfade * rate // 1000)
+        start = (-half * pad.speed) % (z-a)
+        wave = Interpolator(2*half).render(clip[a:z], np.arange(2*half), start,
+                                          pad.speed, True, crossfade=width)
+        wave *= level / 100
+        # Soften only the two outer cuts, never the seam being auditioned.
+        fade = min(half//3, rate//500)
+        if fade:
+            ramp = np.linspace(0, 1, fade)
+            wave[:fade] *= ramp
+            wave[-fade:] *= ramp[::-1]
+        with bank.lock:
+            if (clip is not bank.audio.clips[slot] or bank.version != version
+                    or bank.target == slot or bank.loop_bounds(slot) != (a, z)):
+                raise ValueError('Sample changed. Try again.')
+            self.audio = wave
+            bank.start_preview(wave)
+
+    def stop(self, bank):
+        audio, self.audio = self.audio, None
+        return audio is not None and bank.stop_preview(audio)
+
+
 class Editor:
     def __init__(self):
+        self.join = JoinPreview()
         self.zoom = 1
         self.snap = False
         self.speed = 1
@@ -31,6 +75,10 @@ class Editor:
         i = c.selected if self.locked is None else b.trim_slot
         if not b.lengths[i] and key != 't':
             return
+        if key in ('p', ' ', 's', 'i', '[', ']'):
+            stopped = self.join.stop(b)
+            if stopped and key == 's':
+                return
         if key in ('+', '=', '-'):
             # Keep zoom steps reversible, down to one source frame per column.
             maximum = 1 << ((max(1, b.lengths[i])-1)//WIDTH).bit_length()
@@ -94,6 +142,8 @@ class Editor:
                     'Up/down marker    Left/right move    , . one frame',
                     '+/- zoom   A follow playhead   F step   N snap to zero',
                     '[ start preview   ] end preview   I full clip   P play',
+                    'J hear loop join at pitch, with the current crossfade',
+                    'S/E trim   [ ] pinned loop   | playhead',
                     'Edge and full previews stop the slot loop.',
                     'L loop    B pin/unpin loop to current markers',
                     'U undo trim    Backspace reset    T lock this clip',
@@ -133,18 +183,32 @@ class Editor:
         heights = np.ceil(peaks * 3 / max(1, int(peaks.max())))
         left = max(0, (start-first)*width//span)
         right = min(width, ((end-first)*width+span-1)//span)
-        for row in range(-3, 4):
+        for row in range(-2, 3):
             wave = ''.join('#' if h > abs(row) else '-' if not row else ' ' for h in heights)
             line(row+5, 2, wave, curses.A_DIM)
             if right > left:
                 line(row+5, left+2, wave[left:right], curses.A_REVERSE | c.colors.get('READY', 0))
             if first <= pos < first+span:
                 line(row+5, 2+(pos-first)*width//span, '|', curses.A_BOLD | c.colors.get('PLAY', 0))
+        # Separate marker rows keep the trim, pinned loop and cursor visible
+        # even when all three occupy the same waveform column.
+        def marks(y, frames, symbols, color, selected=None):
+            order = (1, 0) if selected == 0 else (0, 1)
+            for edge in order:
+                frame = frames[edge] - edge  # end is exclusive
+                if first <= frame < first + span:
+                    x = 2 + (frame-first)*width//span
+                    style = curses.A_BOLD | c.colors.get(color, 0)
+                    line(y, x, symbols[edge], style | (curses.A_REVERSE if edge == selected else 0))
+
+        marks(2, (start, end), 'SE', 'accent', c.trim_edge)
+        if pad.loop_end:
+            marks(8, (pad.loop_start, pad.loop_end), '[]', 'LOOP')
         for j, (name, frame, cc) in enumerate((('Start',start,'trim_start'), ('End',end,'trim_end'))):
             line(9+j, 0, f'{name:5} {frame:9} fr {frame*1000/b.sample_rate:9.2f} ms  {100*frame/n:5.1f}%  CC {b.mapping[cc]}',
                  curses.A_REVERSE if j == c.trim_edge else 0)
         loop = f'Loop {pad.loop_start}-{pad.loop_end}' if pad.loop_end else 'B pin loop'
-        line(11, 0, f'Length {(end-start)/b.sample_rate:.5f}s   {loop}')
+        line(11, 0, f'Length {(end-start)/b.sample_rate:.5f}s   {loop}  XF {pad.crossfade}ms')
         line(12, 0, 'Up/down marker  Left/right move  , . frame  +/- zoom')
-        line(13, 0, 'P replay  S stop  L loop  [ ] edges  U undo  T lock')
+        line(13, 0, 'P play  S stop  J join  L loop  [ ] edges  U undo  T lock')
         line(14, 0, c.notice if c.until > time.monotonic() else 'Tab settings  N snap  I full  Backspace reset  Enter Back')

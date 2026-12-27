@@ -5,6 +5,14 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## Loop audition, libraries and live controls
+
+After `01b5da6`, the terminal and standalone editors gained loop previews,
+WAV favorites and folders, protected replacement, bank copies, templates
+and four mute groups per bank. The terminal also gained a live grid toggle
+and MIDI assignment lookup. See the [interface guide](UI_GUIDE.md#banks-and-samples)
+and [implementation notes](DEVELOPER_HANDOFF.md#live-controls-and-sampling-after-01b5da6).
+
 ## Shared performance menu and recording screens
 
 After `06e604f` the terminal, desktop and standalone root menus use the same

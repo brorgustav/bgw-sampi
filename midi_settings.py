@@ -118,6 +118,7 @@ class Editor:
         self.bank = bank
         self.field = None
         self.pending = None
+        self.latest = None
 
     def __enter__(self):
         with self.bank.lock:
@@ -135,8 +136,10 @@ class Editor:
             self.field = field
             self.pending = None
 
-    def receive(self, msg):
-        # Bank.midi holds the lock. Capture only the first matching event.
+    def receive(self, msg, source='MIDI', profile=None):
+        # Bank.midi holds the lock. Only the UI resolves names or formats text.
+        if msg.type == 'control_change' or (msg.type == 'note_on' and msg.velocity):
+            self.latest = (msg, source, profile)
         if self.field is None:
             return
         value = learn_number(self.field, msg)
@@ -144,6 +147,38 @@ class Editor:
             return
         self.pending = (self.field, value)
         self.field = None
+
+    def activity(self, values):
+        """Show the last input against the pending map or its device override."""
+        latest = self.latest
+        if not latest:
+            return None, 'Play a note or move a CC', ''
+        msg, source, profile = latest
+        override = profile and profile.get('mapping')
+        mapping = override or values
+        name = (profile and profile.get('alias')) or source
+        details = f"Ch {getattr(msg, 'channel', 0) + 1}  {name}"
+        if override:
+            details = 'Device map  ' + details
+        key = None
+        label = 'Unmapped'
+        if msg.type == 'control_change':
+            message = f'CC {msg.control}={msg.value}'
+            key = next((k for k in CC_KEYS if mapping[k] == msg.control), None)
+            if key:
+                label = LABELS[key].removesuffix(' CC')
+        else:
+            message = f'Note {msg.note} v{msg.velocity}'
+            first = self.bank.first_play_note(getattr(msg, 'channel', 0), mapping)
+            if self.bank.chromatic is not None:
+                key, label = 'root', f"Key {msg.note - mapping['root']:+d}"
+            elif mapping['loop'] <= msg.note < mapping['loop'] + 16:
+                key, label = 'loop', f"Loop {msg.note - mapping['loop'] + 1:02d}"
+            elif first <= msg.note < first + 16:
+                key, label = 'play', f'Pad {msg.note - first + 1:02d}'
+            elif msg.note == mapping['root']:
+                key, label = 'root', 'Key root'
+        return key, f'{message}  {label}', details
 
     def take(self):
         with self.bank.lock:

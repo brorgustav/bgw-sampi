@@ -32,6 +32,11 @@ and waveform. To see the extra information on each pad, select **Interface →
 Display → Grid view → detailed**. The large logo appears at 36 rows or more
 when it fits. The color display shows loaded sample names on its grid.
 
+Press **Ctrl+F** on the grid to switch to the live view. It keeps the pad
+names, playing states, level meters and warnings visible with fewer hints.
+On a full-size terminal you can also see the four mute groups. Press
+**Ctrl+F** again to return to your previous layout.
+
 Use **Left/Right** to browse the strip and **Up/Down** to adjust.
 The strip stays on the same row while you arm, record and finish.
 
@@ -94,10 +99,19 @@ Under **Tab → Record**, choose **Arm a pad** for a normal take.
 
 ## Banks and samples
 
-Open Banks with G. S saves the current bank and A saves it under a new name.
-Save As does not replace existing files. When opening a bank with unsaved edits,
-choose Save and open, Discard and open, or Cancel. The standalone bank browser
-provides the same choices.
+Open Banks with **G**. All four commands below act on the current bank.
+
+| Key | Result |
+|---|---|
+| **S** | Save changes to the current file. |
+| **A** | Save under a new name and switch to that file. |
+| **C** | Copy the current bank, including unsaved edits. Keep playing the original. |
+| **T** | Save a template or create a new bank from one. The template stays separate. |
+
+**C** and **T** leave the current bank’s unsaved indicator intact. Press
+**Enter** on a new copy to open it. When switching banks with unsaved edits,
+choose Save and open, Discard and open, or Cancel. Standalone users can
+choose **Banks → Copy current** or **Banks → Templates**.
 
 A bank stores pad assignments and settings. The sample library stores individual
 WAV files. Configure their locations under Storage. Editing an empty pad offers
@@ -106,6 +120,33 @@ standalone empty-pad error, use X for the library or Y for Record, Paste and USB
 Storage → Install starter sounds in standalone configuration or run `sampi-kit`
 to install optional starter banks and WAVs without replacing existing files.
 
+### Find a sound and hear it first
+
+Open **E → L → Load sample from library**. The arrows preview each WAV.
+**F** adds or removes a favorite. **Tab** cycles through all sounds, favorites
+and category folders. Use **P** to replay or **S** to stop. **Enter** loads an
+empty pad. On a used pad the first choice keeps your original sound. Choose
+**Replace** explicitly to use the preview. **Esc** cancels.
+
+Save a sound as `Drums/Kick` to create `Drums/Kick.wav` in the sample
+library. The browser reads one folder level. Favorites remember paths,
+so moving a file means starring it again. On the panel, open **Pad →
+Sample files**. Choose **Filter files** to browse by category, or open a
+file to preview it, load it or change its star.
+
+### Check the loop and prepare a live mix
+
+- **Z → J** previews half a second across the loop join, including the
+  pad’s pitch and crossfade. It uses the trim region until you pin a loop.
+  Press **S** during the preview to stop just the preview. On the panel
+  choose **Pad → Wave editor → Hear join**, then **X** to play or **Y** to stop.
+- Inside the slot mixer (**:** then **Tab**), press **G**, then **1–4** to
+  store or replace a combination of mutes and solos. Press **1–4** alone
+  to recall it. **Z** clears the live switches. Playing loops keep their
+  place. On the panel use **Pad → Mute groups**.
+- Press **K** on the grid to save groups with the bank. Opening a bank
+  starts with all its mutes and solos clear. Grid digits still play pads.
+
 ## Settings and controllers
 
 Run `sampi-config`, or open configuration from Sampi. The categories group audio,
@@ -113,6 +154,13 @@ sampler, MIDI and numpad, hardware, interface, storage, Bluetooth, performance,
 system and advanced options. An asterisk marks unsaved changes. Actions carry
 a dot, and settings that require a running sampler to restart say so when edited.
 Back returns to the previous menu and its selection.
+
+On the grid press **M** and move a MIDI control. The editor displays its
+number, value, channel, source and assignment. **F** jumps to the matching
+row. **L** arms Learn, **Enter** saves and **Esc** discards the edits.
+Triggers pause while the editor is open. If **Device map** appears, the
+input uses a device override. This editor changes the global map. Use
+**MIDI & Controllers → MIDI devices and profiles** to edit that device.
 
 Use Audio → Audio setup → Guided first setup for audio, MIDI, numpad and display
 choices, plus an optional starter-sound preview. Review the choices,
@@ -180,7 +228,7 @@ The hardware controls open their four-button equivalents.
 | Back | The parent menu at its previous row, or the pads at the top level. |
 
 **K** saves the bank on the terminal grid. Inside Banks, **S** saves the bank
-and **A** saves a copy. Inside Settings, **S** saves preferences. On the
+and **C** copies without switching. Inside Settings, **S** saves preferences. On the
 desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the bank.
 
 | Task | Keyboard | Numpad action | HAT at default rotation |

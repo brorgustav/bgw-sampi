@@ -59,6 +59,77 @@ class Clips(unittest.TestCase):
         self.c.press('u')
         self.assertEqual(self.b.bounds(0), (1,16))
 
+    def test_join_uses_pinned_markers_and_leaves_playheads_alone(self):
+        from dataclasses import replace
+        b = self.b
+        b.pads[0] = replace(b.pads[0], loop_start=2, loop_end=10)
+        before = (b.version, b.trigger_count, b.positions.copy(), b.looping.copy())
+        self.c.press('j')
+        self.assertEqual(self.audio(9), [7, 8, 9, 10, 3, 4, 5, 6, 0])
+        self.assertEqual((b.version, b.trigger_count, b.positions, b.looping), before)
+        b.toggle_loop(0)
+        self.c.press('J')
+        self.c.press('s')
+        self.assertIsNone(b.library_preview)
+        self.assertTrue(b.looping[0])
+        self.c.press('j')
+        self.c.press(chr(27))
+        self.assertIsNone(b.library_preview)
+        self.assertTrue(b.looping[0])
+
+    def test_join_matches_pitched_crossfaded_loop(self):
+        from dataclasses import replace
+        b = self.b
+        b.pads[0] = replace(b.pads[0], pitch=-12, crossfade=100, loop_start=4, loop_end=8)
+        self.c.press('j')
+        preview = self.audio(8)
+        b.toggle_loop(0)
+        self.audio(4)
+        self.assertEqual(self.audio(8), preview)
+
+    def test_join_never_stops_newer_preview_or_touches_empty_pads(self):
+        b = self.b
+        self.c.press('j')
+        audio = np.arange(6, dtype=np.int16)
+        b.start_preview(audio)
+        self.c.press(chr(27))
+        self.assertIs(b.library_preview, audio)
+        b.stop()
+        self.assertIsNone(b.library_preview)
+        self.c.select(3)
+        self.c.press('z')
+        self.c.press('j')
+        self.assertIn('finished sample', self.c.notice)
+        self.assertIsNone(b.library_preview)
+
+    def test_separate_trim_loop_and_cursor_rows(self):
+        b = self.b
+        b.pin_loop(0)
+        b.play(0)
+        cells = {}
+        self.c.clip.draw(lambda y, x, text, *a: cells.update({(y, x): text}), self.c)
+        self.assertEqual([cells[y, 2] for y in (2, 5, 8)], ['S', '|', '['])
+        self.assertIn('E', cells.values())
+        self.assertIn(']', cells.values())
+
+    def test_panel_join_and_cancel(self):
+        from test_standalone import fixture
+        from panel_view import compact, snapshot
+        import time
+        p = fixture()
+        self.addCleanup(p.close)
+        p.action('Wave editor')
+        p.wave_index = p.editor_items.index('Hear join')
+        p.navigate('X')
+        p.poll()
+        self.assertEqual(len(p.b.library_preview), p.b.sample_rate // 2)
+        self.assertIn('X play  Y stop', compact(snapshot(p, time.monotonic()), p.display))
+        p.navigate('Y')
+        self.assertIsNone(p.b.library_preview)
+        p.navigate('X')
+        p.navigate('A')
+        self.assertIsNone(p.b.library_preview)
+
     def test_lock(self):
         self.c.press('t')
         self.b.trigger(1)

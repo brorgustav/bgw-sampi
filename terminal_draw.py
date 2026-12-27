@@ -126,6 +126,9 @@ def draw(win, controls, rate, glitches, midi, saving):
             hints = ['Slot mixer' if controls.slot_page else 'Recording settings',
                      'Up/down field   Left/right adjust', 'Tab switches pages   V returns',
                      'Enter trim   Z clear mute/solo' if controls.slot_page else 'R record   P play   S stop']
+        if not controls.monitor and controls.slot_page:
+            hints.extend(['G then 1-4 stores mutes and solos in a group',
+                          '1-4 recalls a group. M muted, S solo, Live matches.'])
         for y, hint in enumerate(hints + ['Enter Back']):
             line(y, 0, hint)
         win.refresh()
@@ -164,8 +167,14 @@ def draw(win, controls, rate, glitches, midi, saving):
 
         if controls.slot_page:
             line(1, 0, f'Slot {selected+1:02} | {b.pads[selected].name or "Unnamed"}')
-            line(12, 0, 'Enter trims clip | Z clears all mutes and solos')
-            line(13, 0, 'Temporary changes' if b.readonly else 'K on main saves slot settings except mute and solo')
+            groups = '   '.join(f'{i} {label}' for i, label in enumerate(b.mute_labels(), 1))
+            line(10, 0, groups, controls.colors.get('accent', curses.A_BOLD))
+            line(12, 0, 'Enter trim   Z clear mute/solo   1-4 recall group')
+            if controls.store_mutes:
+                line(13, 0, 'Store or replace group 1-4   G cancel', curses.A_REVERSE)
+            else:
+                line(13, 0, 'Temporary changes' if b.readonly else
+                     'G then 1-4 store group   K on grid saves bank')
         else:
             line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
                  'Trim and pre-roll apply when the next take starts.')
@@ -226,7 +235,9 @@ def draw(win, controls, rate, glitches, midi, saving):
     power = getattr(b, 'power', None)
     badge = power.reading.badge if power else ''
     tempo = f'{b.tempo:g} BPM' if b.tempo else 'Free'
-    flags = [badge, project[:20], dirty if dirty != 'READY' else '', 'Sync' if sync else '']
+    flags = ['LIVE' if performing else '', badge, project[:20],
+             dirty if dirty != 'READY' and not (performing and dirty == 'SAVED') else '',
+             'Sync' if sync else '']
     status = '  '.join(item for item in flags if item)
     if detailed and not top:
         status = f'SAMPI {VERSION}  ' + status
@@ -253,7 +264,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         route += f'  |  {loaded}/16 pads'
     if pedal:
         route += '  [REC]'
-    for label in (midi_status, bt, pad):
+    # Keep errors and meters visible on stage, without scrolling device names.
+    for label in (() if performing else (midi_status, bt, pad)):
         if not detailed and label in ('MIDI off', 'MIDI Off', 'BT audio off', 'Keypad off'):
             continue
         room = width-x-len(route)-len(page)-7
@@ -312,8 +324,12 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(3, 0, interface.take_hint(controls, width), curses.A_BOLD | colors.get('armed',0))
     elif key_status:
         line(3, 0, key_status, colors.get('section',0))
-    elif b.seq.running:
-        line(3, 0, f'SQ {"REC" if b.seq.overdub else "PLAY"} {b.seq.pattern+1}:{b.seq.step+1:02}', colors.get('section',0))
+    elif b.seq.running or performing:
+        status = (f'SQ {"REC" if b.seq.overdub else "PLAY"} {b.seq.pattern+1}:{b.seq.step+1:02}'
+                  if b.seq.running else 'Mute groups')
+        if performing:
+            status += '   ' + '  '.join(f'{i} {label}' for i, label in enumerate(b.mute_labels(), 1))
+        line(3, 0, status, colors.get('section', 0))
     elif b.last_midi_note or controls.show_notes or detailed:
         line(3, 0, f'MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop',
              colors.get('section',0))
@@ -354,17 +370,36 @@ def draw(win, controls, rate, glitches, midi, saving):
             status = ''
         if performing:
             name = b.pads[i].name or (b.names[i] if b.names else f'{size/rate:.2f}s')
-            details = [f'{mark} {status}', name if size else '',
-                       f'{b.pads[i].mode} {b.levels[i]}%' if size else '']
-            if i in b.mute or i in b.solo:
-                details[1] = ('MUTE ' if i in b.mute else 'SOLO ') + details[1]
-            if recording:
-                details[1:3] = [take.short(),interface.bar(take.frames/max(1,take.limit),cell-1)]
-            elif stride >= 4 and state in ('PLAY', 'LOOP'):
-                details.append(interface.bar(interface.progress(b,i),cell-1))
-            for offset in range(stride):
-                text = details[offset] if offset < len(details) else ''
-                line(y+offset, x, text[:cell-1].center(cell-1), attr)
+            if not recording and state not in ('ARM', 'EMPTY') and size:
+                if i in b.mute:
+                    status = 'MUTE'
+                elif i in b.solo:
+                    status = 'SOLO'
+                elif b.solo:
+                    status = 'OUT'
+                if not b.audible(i) and i != selected:
+                    attr = colors.get('empty', curses.A_DIM)
+            heading = f'{mark} {status}'.strip()
+            if controls.show_notes and len(heading)+6 < cell:
+                heading += f'  {first+i}'
+            label = take.short() if recording else name if size else ''
+            active = recording or state in ('PLAY', 'LOOP')
+            fraction = take.frames / max(1, take.limit) if recording else (
+                interface.progress(b, i) if active else 0)
+            rows = stride - int(stride >= 4)
+            middle = max(1, (rows-1)//2)
+            for offset in range(rows):
+                style = attr
+                text = ''
+                if offset == 0:
+                    text = heading
+                elif offset == middle:
+                    text = label
+                    if size or recording:
+                        style |= curses.A_BOLD
+                elif offset == rows-1 and active:
+                    text = interface.bar(fraction, cell-3)
+                line(y+offset, x, text[:cell-1].center(cell-1), style)
             continue
         if not detailed and stride >= 3 and not controls.show_notes:
             tail = ''
@@ -469,6 +504,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         if play and not controls.calculator and len(guide)+len(play)+2 < width:
             guide += '  ' + play
         footer = '  '.join(shortcuts[-6:])
+    if performing:
+        footer = grid_keys.hints(controls, 'Ctrl+F return  R rec  Tab menu  H help  G banks  Esc stop  Q quit'
+                                 if width >= 68 else 'Ctrl+F return  R rec  Tab menu  H help  Esc stop')
     line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
     line(strip_y+2, 0, footer.ljust(width-1), curses.A_BOLD | colors.get('footer',0))
     win.refresh()

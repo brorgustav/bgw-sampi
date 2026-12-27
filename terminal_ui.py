@@ -84,6 +84,7 @@ class Controls:
         self.clip = clip_editor.Editor()
         self.live_row = 0
         self.slot_page = False
+        self.store_mutes = None
         self.monitor_button = None
         self.monitor = False
         self.monitor_notice = ''
@@ -116,7 +117,10 @@ class Controls:
             self.bank.trim_flash = None
             self.bank.trim_zoom = self.clip.zoom
         self._mode = value
+        if value != 'live':
+            self.store_mutes = None
         if value != 'trim':
+            self.clip.join.stop(self.bank)
             self.bank.trim_lock = self.clip.locked = None
             self.clip.help = False
         self.bank.follow_trim = value == 'trim' and self.clip.locked is None
@@ -294,6 +298,13 @@ class Controls:
 
     def trim_key(self, key):
         bank = self.bank
+        if key in ('j', 'J'):
+            try:
+                self.clip.join.play(bank, self.selected)
+                self.say('Loop join  ·  J replay  ·  S stop')
+            except ValueError as exc:
+                self.say(str(exc))
+            return
         if key in ('z', 'Z', 'q', 'Q', chr(27), 'Enter', chr(10), chr(13), curses.KEY_ENTER):
             self.mode, self.trim_return = self.trim_return, ''
             if not self.mode and self.menu.parent:
@@ -349,6 +360,7 @@ class Controls:
         # text editors must retain their canonical keys even with a custom map.
         if keyboard is None:
             keyboard = physical and self.source == 'terminal'
+        store_mutes, self.store_mutes = self.store_mutes, None
         if key == chr(12) and terminal_size.size(self.terminal_options):
             self.fit_terminal = not self.fit_terminal
             return
@@ -514,6 +526,19 @@ class Controls:
                 return self.pad(key)
             return self.trim_key(key)
         if self.mode == 'live':
+            if self.slot_page and key in ('g', 'G'):
+                if not store_mutes:
+                    self.store_mutes = self.bank.seq
+                return
+            if self.slot_page and key in ('1', '2', '3', '4'):
+                try:
+                    with self.bank.lock:
+                        if store_mutes and self.bank.seq is not store_mutes:
+                            raise ValueError('Bank changed. Select the group again.')
+                        self.say(self.bank.mute_group(int(key)-1, store=bool(store_mutes)))
+                except ValueError as exc:
+                    self.say(str(exc))
+                return
             if key in (':', 'v', 'V', 'q', 'Q', chr(27)):
                 self.mode = ''
                 return
@@ -580,6 +605,8 @@ class Controls:
             if key not in ('p', 'P', ' ', 's', 'S', 'l', 'L', 'r', 'R', '+', '-',
                            chr(27)) and not (self.calculator and key in self.keymap):
                 self.monitor = False
+        if not self.mode and not self.monitor and key == chr(6):
+            return grid_keys.run(self, 'Performance view')
         if not self.mode and not self.monitor and key in ('<','>'):
             return grid_keys.adjust_strip(self, 1 if key == '>' else -1, fine=True)
         if key in ARROWS and not self.mode and not self.monitor:
@@ -772,7 +799,48 @@ def configure(win, action, bank, controls):
         controls.say(str(exc))
 
 
-def _configure(win, action, bank, controls, editor=None):
+def _draw_mapping(win, editor, values, fields, row, warning):
+    import midi_settings
+    height, width = win.getmaxyx()
+    active, status, details = editor.activity(values)
+    dirty = '*' if values != editor.bank.mapping else ''
+    title = 'Sampi / MIDI' if width >= 40 else 'MIDI'
+    lines = [f'{title}{dirty}  |  Triggers paused', status,
+             details or 'Listening on all inputs']
+    first = len(lines)
+    help_line = ('L Learn  F Find  D Defaults  Enter Save  Esc Back' if width >= 50
+                 else 'L Learn  F Find  D Reset' if width >= 25 else 'L Learn  F Find')
+    guide = ('Up/down select  Left/right change' if width >= 50
+             else 'Enter Save  Esc Back')
+    count = max(1, height - first - 2)
+    start = max(0, row - count + 1)
+    for k in (fields + [None])[start:start+count]:
+        if k is None:
+            lines.append('  Back (discard edits)')
+            continue
+        value = values[k]
+        if k in ('play', 'loop'):
+            number = f'N{value}-{value + 15}'
+        elif k == 'root':
+            number = f'N{value}'
+        else:
+            number = f'CC {value}'
+        marker = '?' if editor.field == k else '>' if active == k else ' '
+        label = midi_settings.LABELS[k].removesuffix(' CC')
+        lines.append(f'{marker} {number:8} {label}')
+    lines.extend((help_line, warning or guide))
+    win.erase()
+    for i, line in enumerate(lines[:height]):
+        if width > 1:
+            style = curses.A_REVERSE if i == row - start + first else 0
+            if line.startswith('>') or (i == 1 and editor.latest):
+                style |= curses.A_BOLD
+            win.addnstr(i, 0, line, width - 1, style)
+    win.refresh()
+    return active
+
+
+def _configure(win, action, bank, controls, editor):
     import midi_settings
     import audio_settings as settings
     fields = list(midi_settings.DEFAULTS)
@@ -789,39 +857,24 @@ def _configure(win, action, bank, controls, editor=None):
 
     row, warning = 0, ''
     while True:
-        if editor:
-            learned = editor.take()
-            if learned:
-                field, number = learned
-                if number in options[field]:
-                    warning = (f'Learned {number}. Enter saves, Esc cancels.'
-                               if assign(field, number) else 'Mapping unchanged.')
-                else:
-                    warning = 'Choose a first note from 0 to 112 for 16 slots.'
-        height,width = win.getmaxyx()
-        win.erase()
-        lines = [f'Sampi / {action.upper()}','Up/down field | Left/right value | Enter apply | Esc cancel']
-        start = max(0, row - max(1, height-4) + 1)
-        for k in (fields + [None])[start:start+max(1, height-4)]:
-            if k is None:
-                lines.append('Back (discard unsaved edits)')
-                continue
-            value = values[k] if values[k] != '' else 'default'
-            if editor:
-                if k in ('play', 'loop'):
-                    value = f'{value}–{value + 15}'
-                marker = '  < listening' if editor.field == k else ''
-                lines.append(f'{midi_settings.LABELS[k]:17} {value}{marker}')
+        learned = editor.take()
+        if learned:
+            field, number = learned
+            if number in options[field]:
+                warning = (f'Learned {number}. Enter saves, Esc cancels.'
+                           if assign(field, number) else 'Mapping unchanged.')
             else:
-                lines.append(f'{k:8} {value}')
-        if editor:
-            lines.append('L learn | D defaults | MIDI triggers paused in this menu')
-        lines.append(warning)
-        for i,line in enumerate(lines[:height]):
-            if width > 1:
-                win.addnstr(i,0,line,width-1,curses.A_REVERSE if i==row-start+2 else 0)
-        win.refresh()
+                warning = 'Choose a first note from 0 to 112 for 16 slots.'
+        active = _draw_mapping(win, editor, values, fields, row, warning)
         code = win.getch()
+        if code in (ord('f'), ord('F')):
+            editor.arm(None)
+            if active:
+                row = fields.index(active)
+                warning = 'Editing the global map' if editor.latest[2] and editor.latest[2].get('mapping') else ''
+            else:
+                warning = 'No matching assignment'
+            continue
         if row == len(fields):
             if code in (10, 13, curses.KEY_ENTER, 27, ord('q')):
                 return
@@ -831,22 +884,21 @@ def _configure(win, action, bank, controls, editor=None):
         key = fields[row]
         if code in (27,ord('q')):
             return
-        if editor:
-            if code in (ord('l'), ord('L')):
-                editor.arm(key)
-                warning = ('Move a controller or press a pedal' if key in midi_settings.CC_KEYS
-                           else 'Play a MIDI note')
-                continue
-            if code in (ord('d'), ord('D')):
-                editor.arm(None)
-                values = midi_settings.DEFAULTS.copy()
-                warning = 'Defaults selected. Enter saves, Esc cancels.'
-                continue
-            if code in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_LEFT, curses.KEY_RIGHT):
-                editor.arm(None)
-                warning = ''
-            if code in (10, 13, curses.KEY_ENTER) and (editor.field or editor.pending):
-                continue
+        if code in (ord('l'), ord('L')):
+            editor.arm(key)
+            warning = ('Move a controller or press a pedal' if key in midi_settings.CC_KEYS
+                       else 'Play a MIDI note')
+            continue
+        if code in (ord('d'), ord('D')):
+            editor.arm(None)
+            values = midi_settings.DEFAULTS.copy()
+            warning = 'Defaults selected. Enter saves, Esc cancels.'
+            continue
+        if code in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_LEFT, curses.KEY_RIGHT):
+            editor.arm(None)
+            warning = ''
+        if code in (10, 13, curses.KEY_ENTER) and (editor.field or editor.pending):
+            continue
         if code in (curses.KEY_UP,curses.KEY_DOWN):
             row = (row+(1 if code==curses.KEY_DOWN else -1)) % (len(fields)+1)
         if code in (curses.KEY_LEFT,curses.KEY_RIGHT):

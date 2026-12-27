@@ -93,7 +93,7 @@ def save_current(bank, rate, expected):
         return _save(bank, rate, Path(expected))
 
 
-def _save(bank, rate, path):
+def _save(bank, rate, path, *, mark_saved=True):
     with bank.lock:
         if bank.recording:
             raise ValueError('Finish recording before saving')
@@ -135,7 +135,7 @@ def _save(bank, rate, path):
                             fx=master, loop_ranges=loops, tuning=tuning, variation=variation, color=color)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
-            if bank.version != version:
+            if bank.version != version or bank.recording or any(bank.pending_take):
                 raise ValueError('Bank changed during save. Try again')
         previous, expired = backup(path)
         try:
@@ -154,10 +154,11 @@ def _save(bank, rate, path):
                 old.unlink(missing_ok=True)
             except OSError as error:
                 print(f'Could not prune bank history: {error}', file=sys.stderr)
-        with bank.lock:
-            # Edits during replacement remain dirty for the next save.
-            bank.saved_version = version
-            bank.save_error = ''
+        if mark_saved:
+            with bank.lock:
+                # Edits during replacement remain dirty for the next save.
+                bank.saved_version = version
+                bank.save_error = ''
         return version
     finally:
         temp.unlink(missing_ok=True)
@@ -332,6 +333,68 @@ class Autosave:
         self.flush()
         if self.bank.save_error and not exc[0]:
             raise OSError(self.bank.save_error)
+
+
+def templates(project):
+    """Reusable banks live outside the normal bank and MIDI program lists."""
+    folder = Path(project).parent / 'Templates'
+    if folder.is_symlink():
+        raise ValueError('Templates cannot be a shortcut')
+    return sorted((p for p in folder.glob('*.zip') if p.is_file() and not p.is_symlink()),
+                  key=lambda p: p.name.casefold())
+
+
+def copy_bank(bank, rate, expected, *, template=False, source=None, title=None):
+    """Save a snapshot or instantiate a template without switching or marking saved."""
+    with bank.storage_lock:
+        if not expected or bank.project != expected or bank.readonly:
+            raise ValueError('Choose a writable bank and retry')
+        project = Path(expected)
+        folder = project.parent
+        automatic = title is None
+        if source is not None:
+            if template or source not in templates(project):
+                raise ValueError('Choose a saved template')
+            default = 'New ' + source.stem
+        elif template:
+            folder = folder / 'Templates'
+            if folder.is_symlink():
+                raise ValueError('Templates cannot be a shortcut')
+            default = project.stem
+        else:
+            default = 'Copy of ' + project.stem
+        stem = default if automatic else title.strip()
+        if stem.lower().endswith('.zip'):
+            stem = stem[:-4].strip()
+        if not stem or stem.startswith('.') or '/' in stem or chr(92) in stem or not stem.isprintable():
+            raise ValueError('Enter a filename without folders')
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            draft = Path(temp) / 'bank.zip'
+            if source is None:
+                _save(bank, rate, draft, mark_saved=False)
+            else:
+                shutil.copyfile(source, draft)
+                with zipfile.ZipFile(draft) as archive:
+                    if sorted(archive.namelist()) != [name(i) for i in range(16)]:
+                        raise ValueError('Invalid template')
+                with draft.open('rb') as f:
+                    os.fsync(f.fileno())
+            # Publish atomically with the same no-overwrite guarantee as Save As.
+            n = 1
+            while True:
+                dest = folder / (stem + (f' {n}' if n > 1 else '') + '.zip')
+                try:
+                    # An unsaved bank may not have a file on disk yet.
+                    if dest == project:
+                        raise FileExistsError
+                    os.link(draft, dest)
+                    return dest
+                except FileExistsError:
+                    if not automatic:
+                        raise ValueError('Name already taken. Choose another name.') from None
+                    n += 1
+
 
 def save_as(bank, rate, path):
     """Save to a new name without overwriting an existing bank."""

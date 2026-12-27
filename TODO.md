@@ -180,12 +180,12 @@ excluded from the user's current plug-and-play request.
 ## Live sampling wishlist
 
 1. Audio dropout capture (implemented, opt-in)
-2. One-button loop audition
+2. One-button loop audition (implemented)
 3. Undo last pad edit
 4. Sequencer count-in and bar-length recording (implemented)
 5. Chromatic sample slices (implemented)
 6. Sample-library audition (implemented)
 7. Combined Bluetooth connection screen (implemented)
-8. Recallable mute groups
+8. Recallable mute groups (implemented)
 9. Favorite strip settings
 10. Record the stereo performance to WAV

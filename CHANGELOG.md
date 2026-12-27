@@ -4,6 +4,12 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Sampling and live controls](UI_GUIDE.md#banks-and-samples) add loop
+  audition, separate trim and loop markers, WAV categories and favorites,
+  replacement previews, bank copies and templates, and four mute groups per
+  bank. **Ctrl+F** toggles the live grid and **M → F** locates the last
+  incoming MIDI assignment.
+
 - The [shared menu](UI_GUIDE.md#one-menu-across-screens) opens Banks,
   Sequencer, Effects and Settings directly. Quick starts with five live
   controls. The pad and recording strips are shorter. Custom orders carry over.

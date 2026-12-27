@@ -46,6 +46,57 @@ class MidiLearn(unittest.TestCase):
         self.assertIsNone(self.bank.midi_editor)
         return win
 
+    def test_find_active_cc_is_read_only_until_learn(self):
+        with patch.object(self.bank, 'play') as play:
+            win = self.menu(cc(90, 112), ord('f'), 27)
+            play.assert_not_called()
+        lines = [call.args[2] for call in win.addnstr.call_args_list]
+        self.assertIn('CC 90=112  Strip left', lines)
+        self.assertIn('Ch 1  USB', lines)
+        self.assertTrue(any(c.args[2].startswith('> CC 90') and c.args[4] & curses.A_REVERSE
+                            for c in win.addnstr.call_args_list))
+        self.assertFalse((audio_settings.ROOT / 'midi.json').exists())
+        self.menu(cc(90), ord('F'), ord('l'), cc(43), 10)
+        self.assertEqual(self.bank.mapping['strip_left'], 43)
+
+    def test_activity_note_ranges_and_ignored_releases(self):
+        b = self.bank
+        with midi_settings.Editor(b) as editor:
+            b.midi(note(53, 87))
+            b.midi(note(48, 0))
+            self.assertEqual(editor.activity(b.mapping)[:2], ('play', 'Note 53 v87  Pad 06'))
+            b.midi(note(79))
+            self.assertEqual(editor.activity(b.mapping)[:2], ('loop', 'Note 79 v100  Loop 16'))
+            b.midi(note(25))
+            self.assertIsNone(editor.activity(b.mapping)[0])
+            self.assertEqual(editor.activity(dict(b.mapping, play=25))[0], 'play')
+            b.chromatic = 2
+            self.assertEqual(editor.activity(b.mapping)[:2], ('root', 'Note 25 v100  Key -35'))
+        self.assertFalse(b.voices)
+
+    def test_find_from_back_and_unmapped_control(self):
+        win = self.menu(curses.KEY_UP, cc(43), ord('f'), cc(90), ord('F'), 27)
+        lines = [call.args[2] for call in win.addnstr.call_args_list]
+        self.assertIn('CC 43=127  Unmapped', lines)
+        self.assertIn('No matching assignment', lines)
+        self.assertTrue(any(s.startswith('> CC 90') for s in lines))
+
+    def test_device_assignment_respects_channel_and_global_map(self):
+        b = self.bank
+        b.device_maps = True
+        profile = dict(mapping=dict(b.mapping, strip_right=43),
+                       alias='Pads', role='Controls only', channel=2)
+        with midi_settings.Editor(b) as editor:
+            event = cc(43)
+            event.channel = 0
+            b.midi(event, 'USB', profile)
+            self.assertIsNone(editor.latest)
+            event.channel = 1
+            b.midi(event, 'USB', profile)
+            self.assertEqual(editor.activity(b.mapping),
+                             ('strip_right', 'CC 43=127  Strip right', 'Device map  Ch 2  Pads'))
+        self.assertEqual(b.mapping['strip_right'], 91)
+
     def test_learn_and_trigger(self):
         with patch.object(self.bank, 'play') as play:
             self.menu(ord('l'), cc(64), note(48, 0), note(36), note(48), 10)

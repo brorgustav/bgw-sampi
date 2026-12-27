@@ -17,7 +17,7 @@ import storage
 from sequencer import Hit
 from ui_errors import ERRORS, explain
 
-TOOLS = {'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
+TOOLS = {'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
          'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'power': 'Battery & power', 'style': 'Pad appearance'}
 
 
@@ -90,7 +90,7 @@ class Tools:
         self.stack = []
         self.index = 0
         self.job = self.pool = None
-        self.preview = None
+        self.preview = self.wav = self.library = None
         self.field = None
         self.kind = kind
         self.version = bank.version
@@ -111,7 +111,9 @@ class Tools:
             from usb_bank import loose_samples
             self.run(loose_samples)
         if kind == 'library':
-            self.files = samples.library_files(bank)
+            from sample_library import Library
+            self.library = Library(bank)
+            self.files = self.library.files
         if kind == 'devices':
             self.run(bt.paired_devices)
 
@@ -127,9 +129,7 @@ class Tools:
 
     def silence(self):
         if self.preview is not None:
-            with self.b.lock:
-                if self.b.library_preview is self.preview:
-                    self.b.library_preview = None
+            self.b.stop_preview(self.preview)
             self.preview = None
 
     def push(self, kind):
@@ -157,15 +157,29 @@ class Tools:
             return self.address[-8:], ['Reconnect audio','Disconnect','Forget']
         if k == 'confirm':
             return self.question, ['Cancel', 'Confirm']
+        if k == 'mute_groups':
+            return 'Mute groups', [*(f'{n} {label}' for n, label in enumerate(b.mute_labels(), 1)),
+                                   *(f'Store group {n}' for n in range(1, 5)), 'Clear mute/solo']
         if k == 'bank_changes':
             return 'Unsaved bank', ['Cancel', 'Save and open', 'Discard and open']
         if k == 'usb_files':
             return f'USB > pad {i+1:02}', [f'{p.stem} / {p.parent.name}' for p in self.files]
-        if k in ('library','browse'):
-            return ('Bank files' if k=='browse' else f'Files > pad {i+1:02}'), [
-                'Save bank' if k=='browse' else f'Save pad {i+1:02} WAV', *(p.stem for p in self.files)]
+        if k == 'browse':
+            return 'Bank files', ['Save bank', *(p.stem for p in self.files),
+                                  'Copy current', 'Templates']
+        if k == 'templates':
+            return 'Templates', ['Save template', *(p.stem for p in self.templates)]
+        if k == 'library':
+            group = self.library.filters[self.library.index]
+            return f'{group} > pad {i+1:02}', [
+                f'Save pad {i+1:02} WAV', *self.library.labels, 'Filter files']
+        if k == 'filters':
+            return 'Show samples', self.library.filters
         if k == 'file':
-            return self.path.stem, ['Preview','Load bank' if self.is_bank else f'Load to pad {i+1:02}']
+            rows = ['Preview', 'Load bank' if self.is_bank else f'Load to pad {i+1:02}']
+            if self.library:
+                rows.append('Remove favorite' if self.library.starred(self.path) else 'Add favorite')
+            return self.path.stem, rows
         if k == 'steps':
             q = b.seq
             with b.lock:
@@ -317,6 +331,8 @@ class Tools:
             return
         if key=='A' or (key=='B' and j==len(self.rows()[1])):
             self.silence()
+            if k == 'file':
+                self.wav = None
             if not self.stack:
                 return ''
             self.kind,self.index = self.stack.pop()
@@ -336,7 +352,17 @@ class Tools:
                 return self.load()
             return self.load(discard_version=self.discard_version)
 
-        if k=='devices' and self.devices:
+        if k == 'mute_groups':
+            if j < 4:
+                return b.mute_group(j)
+            if j < 8:
+                self.ask(f'Store group {j-3}?', lambda: b.mute_group(j-4, store=True))
+            else:
+                with b.lock:
+                    b.mute.clear()
+                    b.solo.clear()
+                return 'Mute/solo clear'
+        elif k=='devices' and self.devices:
             self.address = tuple(self.devices)[j]
             self.push('device')
         elif k=='device':
@@ -384,22 +410,48 @@ class Tools:
                 split(b,i,self.count,self.first,self.version)
                 return 'Slices created'
         elif k == 'usb_files':
+            self.wav = None
             self.is_bank = False
             self.path = self.files[j]
             self.push('file')
-        elif k in ('library','browse'):
+        elif k == 'browse' and j == len(self.files)+1:
+            self.ask('Copy current?', self.copy_bank)
+        elif k == 'browse' and j == len(self.files)+2:
+            self.templates = storage.templates(self.project)
+            self.push('templates')
+        elif k == 'templates':
             if not j:
+                self.ask('Save template?', lambda: self.copy_bank(template=True))
+            else:
+                source = self.templates[j-1]
+                self.ask('New from ' + source.stem + '?', lambda: self.copy_bank(source=source))
+        elif k == 'filters':
+            self.library.select(j)
+            self.files = self.library.files
+            self.kind, _ = self.stack.pop()
+            self.index = 1 if self.files else 0
+        elif k in ('library','browse'):
+            if k == 'library' and j == len(self.files)+1:
+                self.push('filters')
+                self.index = self.library.index
+            elif not j:
                 if k=='browse':
                     self.ask('Save bank?',self.save_bank)
                 else:
-                    path = samples.save_sample(b,i,time.strftime(f'Pad-{i+1:02}-%Y%m%d-%H%M%S'))
+                    path = samples.save_sample(b, i, time.strftime(f'Pad-{i+1:02}-%Y%m%d-%H%M%S'),
+                                               category=self.library.category)
                     return path.name
             else:
+                self.wav = None
                 self.is_bank = k=='browse'
                 self.path = self.files[j-1]
                 self.push('file')
         elif k=='file':
-            if j:
+            if j == 2 and self.library:
+                self.library.toggle(self.path)
+                self.files = self.library.files
+                self.stack[-1] = ('library', min(len(self.files), self.stack[-1][1]))
+            elif j:
                 self.silence()
                 if self.is_bank and b.version != b.saved_version:
                     with b.lock:
@@ -410,11 +462,20 @@ class Tools:
                 else:
                     self.ask('Load bank?' if self.is_bank else f'Replace pad {i+1:02}?',self.load)
             else:
-                audio = bank_preview(self.path,b.sample_rate) if self.is_bank else samples.read_wav(
-                    self.path,b.sample_rate,b.audio.shape[1])
-                with b.lock:
-                    self.preview = b.library_preview = audio
-                    b.library_position = 0
+                if self.is_bank:
+                    self.preview = bank_preview(self.path, b.sample_rate)
+                else:
+                    if self.wav is None:
+                        self.wav = samples.WavPreview.read(b, self.path)
+                    self.preview = self.wav.audio
+                b.start_preview(self.preview)
+
+    def copy_bank(self, **options):
+        def write():
+            path = storage.copy_bank(self.b, self.b.sample_rate, self.project, **options)
+            return 'Created ' + path.name + '. Current bank stays open.'
+        self.job_title = 'Templates' if options else 'Copy bank'
+        self.run(write)
 
     def save_bank(self):
         if self.b.readonly or self.b.recording or self.b.project != self.project:
@@ -428,5 +489,5 @@ class Tools:
         if self.is_bank:
             storage.switch(self.b,self.b.sample_rate,self.path, discard_version=discard_version)
             return 'Bank loaded'
-        samples.edit(self.b,self.slot,'import',self.path,expected_version=self.version)
+        samples.edit(self.b, self.slot, 'import', self.wav or self.path, expected_version=self.version)
         return 'Sample loaded'

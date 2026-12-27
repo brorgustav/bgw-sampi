@@ -292,7 +292,15 @@ prompt use `sampi --line` with r, s, p and q followed by Enter.
 ### Trim a clip while listening
 
 Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
-Press **P** to replay from the start marker or **L** to loop. **S** stops the slot.
+Press **P** to replay from the start marker or **L** to loop. **J** plays a
+half-second mono preview across the loop join at the pad’s pitch and level
+with its crossfade. It uses the pinned loop if set, otherwise the trim.
+It leaves playing voices and the loop switch alone. **S** stops an active
+join preview first, or stops the slot when there is no preview.
+
+Above the waveform **S** and **E** mark the trim. Below it **[** and **]**
+mark a pinned loop. The vertical line tracks playback. **XF** gives the
+crossfade in milliseconds.
 The waveform stays open when you retrigger a pad. Play a different sample
 from MIDI or a numpad to edit that clip immediately. Each slot keeps its own
 markers. **F1–F16** selects a slot silently. The grid, LCD, RGB matrix and mixer
@@ -1132,10 +1140,18 @@ Set **Storage → Sample library → Sample library folder** in **V** or
 **sampi-config**. Use an absolute path or a path starting with `~/`.
 Blank uses `~/Sampi/Samples`. Changing folders leaves existing files in place.
 
-- **E → L → Save WAV to library** creates the folder on first save.
-  Enter a filename without a directory. Existing files are never overwritten.
-- **E → L → Load WAV from library** lists WAV files in that folder.
-  Use arrows and **Enter** to load into the selected slot. **Esc** cancels.
+- **E → L → Save sample to library** accepts a plain name or a single
+  category, such as `Drums/Kick`. Sampi creates missing folders and never
+  overwrites an existing WAV.
+- **E → L → Load sample from library** previews the selected sound as you
+  browse with the arrows. Press **F** to star or unstar the file and **Tab**
+  to cycle between all sounds, favorites and category folders. **P** replays,
+  **S** stops, **Enter** selects and **Esc** cancels. Stars are per user
+  and follow file paths.
+- On an occupied pad choose **Replace** to confirm. **Keep current pad** is
+  selected initially. **E → Tools → Import WAV by path** also plays the
+  sound before you confirm. Sampi loads the audio you heard even if the
+  source file changes while you decide.
 
 Library WAVs contain the trimmed mono audio before tuning, level or FX.
 Use a bank to preserve those settings.
@@ -1172,8 +1188,12 @@ banks. Existing loops can keep playing.
 
 Press **G** to open a bank or create an empty one next to the current ZIP.
 Finish recording first. If you have unsaved edits, choose **Save and open**,
-**Discard and open**, or **Cancel**. To keep a separate copy, use **A** in
-the bank picker before switching. Save As refuses to overwrite an existing file.
+**Discard and open**, or **Cancel**. **A** saves under a new name and switches
+to the new bank. **C** copies the current bank including unsaved edits and
+keeps the original open. **T** saves a reusable template or creates a new
+bank from one. Press **Enter** to open the newly created file. These actions
+never overwrite another bank. Templates live in a separate `Templates`
+folder beside your bank files and stay out of MIDI Program Change lists.
 
 Opening a bank switches all 16 pads and effects together. Autosave follows
 the bank you opened. On the next launch Sampi recalls the bank open at quit.
@@ -1699,6 +1719,17 @@ other silenced slots **-**. The RGB grid uses an orange or white corner for
 mute or solo. Mutes and solos clear when loading a bank. **K** on the main
 screen saves level, pan, envelopes and velocity in a writable bank.
 
+In the slot mixer press **G** followed by **1–4** to store or replace one of
+four mute groups. Each group remembers both mutes and solos. Press **1–4**
+alone in the mixer to recall. **Live** identifies a group matching your
+current mix. **Z** clears the live switches without erasing any groups.
+**K** on the grid saves the groups with the bank. You can also search for
+**Recall mute group** with **?** or map it to a grid shortcut.
+
+Use **Ctrl+F** on the grid for a performance view with fewer hints. Press
+it again to return to your previous layout. Digits on the grid still play
+the pads. The full view includes mute group status.
+
 ### Live recording and tempo controls
 
 Press **:** on the main screen. Select a row with ↑/↓ and adjust it with ←/→.
@@ -2151,6 +2182,15 @@ Both values default to zero and leave the recorded WAV untouched.
 Key Mode offsets and individual sequencer hit pitches add to the slot tuning.
 Save with **K** from the grid.
 
+### Find a MIDI assignment
+
+Press **M** on the grid and move a knob, tap a button or play a note.
+The editor shows the last note or CC, its value, source, channel and matching
+control. **F** finds the corresponding row without changing it. Press **L**
+to learn a new assignment, **Enter** to save or **Esc** to cancel. Pad
+triggering pauses while this screen is open. A **Device map** label means
+the sender has its own assignments. **M** edits the global map.
+
 ### MIDI Learn in sampi-config
 
 1. Connect the MIDI controller and open **MIDI & Controllers → MIDI assignments**.
@@ -2545,10 +2585,14 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
 
 - **Pad → Sample files** opens the configured WAV library for the current
   pad. Save exports the trimmed region with a timestamp. Choose a file to
-  preview or load it. Loading asks for confirmation. Back stops the preview.
+  preview, load or star it. **Filter files** shows favorites or a category.
+  Loading asks for confirmation. Back stops the preview.
+- **Pad → Wave editor → Hear join** previews the loop boundary with **X**.
+  **Y** stops the preview. **Pad → Mute groups** recalls or stores a mix.
 - **Banks** lists ZIP banks beside the current bank. Preview
   plays up to two seconds from the first nonempty pad at the current sample
-  rate. Save the current bank before loading another.
+  rate. **Copy current** and **Templates** make independent copies without
+  switching. Opening another bank prompts you about unsaved changes.
 - **Pad → Slice to pads** divides the trimmed region into 2–15 equal
   parts. Set the first destination and use Listen to audition each part.
   Write requires consecutive empty, unlocked pads. The original stays in

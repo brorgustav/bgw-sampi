@@ -21,6 +21,39 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Live controls and sampling after 01b5da6
+
+The [interface guide](UI_GUIDE.md#banks-and-samples) covers the shortcuts.
+
+- `clip_editor.JoinPreview` snapshots a finished clip under the bank lock,
+  renders a half-second mono loop join on the control thread, then checks
+  the clip and version before starting the preview. It uses the pad pitch,
+  level and loop crossfade. It does not simulate sync or live modulation.
+  `Bank.stop_preview` checks ownership so an older browser cannot stop a
+  newer audition. `panel_view.py` and `panel_draw.py` share the loop bounds
+  with the playhead. See `test_clip_editor.py`.
+- `sample_library.Library` indexes the library root and one folder level
+  per visit. Stars live in `sample-favorites.json` under user settings.
+  `samples.WavPreview` keeps the decoded samples through confirmation.
+  `sampler_menu.py` and `panel_tools.py` share the same file and preview
+  helpers. See `test_sample_library.py` and `test_panel_tools.py`.
+- `storage.copy_bank` stages a new ZIP and publishes it without replacing
+  anything. `_save(mark_saved=False)` leaves the active project and error
+  state intact. `Templates/` is outside the normal program list. See
+  `test_bank_copies.py`.
+- `Bank.mute_group` stores four optional mute and solo pairs in the
+  sequencer metadata. Each pair is two lists of zero-based pad indices.
+  Old banks load with empty groups. Recall only changes the live switches.
+  `grid_keys.py` exposes recall actions and the reversible Ctrl+F layout.
+  `test_mute_groups.py` checks actual rendered audio across mute and recall.
+- `midi_settings.Editor` retains only the latest accepted note or CC while
+  open. Mapping lookup and formatting run in the UI. F selects a global
+  field and never arms Learn. A per-device override is labeled separately.
+  See `test_midi_learn.py` for source and channel filtering.
+- Local verification passed 748 tests and 420 curses screen checks across
+  three layouts, two themes and five terminal sizes from 25×8 to 80×24.
+  Check the join by ear and verify the HAT and OLED on the target Pi.
+
 ## UI simplification after 06e604f
 
 - `live_menu.py` owns the seven destinations. `standalone.Panel` holds the

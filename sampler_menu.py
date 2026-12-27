@@ -216,42 +216,82 @@ def trim(win, bank, i):
 
 
 def pick_sample(win, bank):
-    try:
-        return browse_sample(win, bank)
-    finally:
-        with bank.lock:
-            bank.library_preview = None
-
-
-def browse_sample(win, bank):
-    files = samples.library_files(bank)
-    if not files:
-        raise ValueError(f'No WAV files in {samples.library_path(bank)}. Save a pad or change the library folder in Sampi Config > Storage.')
-    labels = [p.name for p in files]
+    from sample_library import Library
+    library = Library(bank)
+    if not library.paths:
+        raise ValueError(f'No WAV files in {library.root}. Save a pad or change the folder in Settings > Storage.')
     index = 0
-    previous = None
-    while True:
-        if index != previous:
-            error = ''
-            try:
-                audio = samples.read_wav(files[index], bank.sample_rate, bank.audio.shape[1])
-            except ERRORS as exc:
-                audio = None
-                error = str(exc)
-            with bank.lock:
-                bank.library_preview = audio
-                bank.library_position = 0
-            previous = index
-        code = menu_key(win, 'Load sample', labels, index, error or str(samples.library_path(bank)),
-               footer='Arrows audition  P replay  Enter load  Esc cancel')
-        if code in CANCEL:
-            return None
-        if code in (ord('p'), ord('P')):
-            previous = None
-        if code in ENTER:
-            return files[index]
-        if code in NAV:
-            index = navigate(win, code, index, len(files))
+    preview = previous = None
+    error = ''
+    try:
+        while True:
+            files = library.files
+            path = files[index] if files else None
+            if path != previous:
+                if preview is not None:
+                    bank.stop_preview(preview.audio)
+                preview = None
+                error = ''
+                if path:
+                    try:
+                        preview = samples.WavPreview.read(bank, path)
+                        bank.start_preview(preview.audio)
+                    except ERRORS as exc:
+                        error = explain(exc)
+                previous = path
+            hint = error or ('No favorites yet. Press Tab, then F on a sample.' if not path else
+                             f'{path.name}  {len(preview.audio)/preview.rate:.2f}s')
+            code = menu_key(win, library.filters[library.index], library.labels or ['No favorites'],
+                            index, hint, footer='F star  Tab filter  P replay  S stop  Enter load  Esc back')
+            if code in CANCEL:
+                return None
+            if code == 9:
+                library.select((library.index + 1) % len(library.filters))
+                index = 0
+            elif code in (ord('f'), ord('F')) and path:
+                library.toggle(path)
+                index = max(0, min(index, len(library.files)-1))
+            elif code in (ord('p'), ord('P')):
+                if preview is not None:
+                    bank.start_preview(preview.audio)
+                else:
+                    previous = None
+            elif code in (ord('s'), ord('S')) and preview is not None:
+                bank.stop_preview(preview.audio)
+            elif code in ENTER and preview is not None:
+                return preview
+            elif code in NAV and files:
+                index = navigate(win, code, index, len(files))
+    finally:
+        if preview is not None:
+            bank.stop_preview(preview.audio)
+
+
+def confirm_sample(win, bank, i, preview, *, play=False):
+    """Offer replay and a safe default before replacing an occupied pad."""
+    occupied = bool(bank.lengths[i])
+    label = ('Replace' if occupied else 'Load to') + f' pad {i+1:02}'
+    rows = ['Keep current pad', label] if occupied else [label]
+    index = 0
+    if play:
+        bank.start_preview(preview.audio)
+    try:
+        while True:
+            code = menu_key(win, preview.path.name, rows, index,
+                            f'{len(preview.audio)/preview.rate:.2f}s  P replay  S stop',
+                            footer='Enter choose  Esc cancel')
+            if code in CANCEL:
+                return False
+            if code in ENTER:
+                return rows[index] == label
+            if code in NAV:
+                index = navigate(win, code, index, len(rows))
+            if code in (ord('p'), ord('P')):
+                bank.start_preview(preview.audio)
+            if code in (ord('s'), ord('S')):
+                bank.stop_preview(preview.audio)
+    finally:
+        bank.stop_preview(preview.audio)
 
 
 def sample_action(win, bank, i, key):
@@ -274,19 +314,33 @@ def sample_action(win, bank, i, key):
         samples.copy_slot(bank, i)
         return f'Copied slot {i+1}. Select a destination and use E then V.'
     if key == 'save_sample':
-        name = prompt(win, 'Save WAV as', pad.name or f'Slot {i+1:02}')
+        name = prompt(win, 'Save WAV as', pad.name or f'Slot {i+1:02}',
+                      'Use Drums/Kick to save in a category folder.')
         if name is not None:
             return 'Saved ' + str(samples.save_sample(bank, i, name))
         return
-    if key in ('paste', 'paste_audio', 'load_sample'):
-        if key != 'load_sample' and bank.clipboard is None:
+    if key in ('load_sample', 'import'):
+        version = bank.version
+        if key == 'import':
+            path = prompt(win, 'WAV path (e.g. ~/Sampi/kick.wav)')
+            if not path:
+                return
+            preview = samples.WavPreview.read(bank, path)
+        else:
+            preview = pick_sample(win, bank)
+            if preview is None:
+                return
+        if key == 'import' or bank.lengths[i]:
+            if not confirm_sample(win, bank, i, preview, play=key == 'import'):
+                return 'Cancelled'
+        samples.edit(bank, i, 'import', preview, expected_version=version)
+        return f'Updated pad {i+1}. U on grid undoes. K saves bank.'
+    if key in ('paste', 'paste_audio'):
+        if bank.clipboard is None:
             raise ValueError('Copy a slot first')
-        path = pick_sample(win, bank) if key == 'load_sample' else None
-        if key == 'load_sample' and path is None:
-            return
         if bank.lengths[i] and prompt(win, f'Replace slot {i+1}? Type yes') != 'yes':
             return 'Cancelled'
-        samples.edit(bank, i, 'import' if path else key, path)
+        samples.edit(bank, i, key, None)
         return f'Updated slot {i+1}. U on grid undoes. K saves bank.'
     if key == 'stretch':
         value = prompt(win, 'Duration % (50–200). Replaces audio with stretched trim', 100)
@@ -301,15 +355,10 @@ def sample_action(win, bank, i, key):
         slot = prompt(win, 'Empty destination slot (1–16)')
         if slot is not None:
             samples.edit(bank, i, key, int(slot)-1)
-    elif key in ('import', 'export'):
+    elif key == 'export':
         path = prompt(win, 'WAV path (e.g. ~/Sampi/kick.wav)')
         if path:
-            if key == 'export':
-                samples.export_wav(bank, i, path)
-            else:
-                if bank.lengths[i] and prompt(win, 'Replace this take? Type yes') != 'yes':
-                    return
-                samples.edit(bank, i, key, path)
+            samples.export_wav(bank, i, path)
     else:
         value = getattr(pad, key)
         if key == 'mode':
@@ -524,6 +573,24 @@ def confirm_bank_switch(win, bank, controls, rate):
     return False, None
 
 
+def template_menu(win, bank, rate, project):
+    from sampi_config import choose
+    choices = storage.templates(project)
+    selected = choose(win, 'Bank templates', ['+ Save current as template', *(p.stem for p in choices)],
+                      message='Choose a template to create a new bank. The active bank stays open.')
+    if selected is None:
+        return None
+    if selected == 0:
+        title = prompt(win, 'Save template as', Path(project).stem)
+        if title:
+            return storage.copy_bank(bank, rate, project, template=True, title=title)
+    else:
+        source = choices[selected-1]
+        title = prompt(win, 'New bank from template', 'New ' + source.stem)
+        if title:
+            return storage.copy_bank(bank, rate, project, source=source, title=title)
+
+
 def banks(win, controls, rate):
     bank = controls.bank
     if not bank.project:
@@ -536,7 +603,28 @@ def banks(win, controls, rate):
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
         if bank.version != bank.saved_version:
             hint = 'Unsaved edits. S saves before switching. ' + hint
-        code = menu_key(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('S save bank   A save as   H history   U import USB   ' + hint))
+        project = bank.project
+        code = menu_key(win, 'Current bank: ' + Path(project).name, rows, index,
+                        message or ('S save   A save as   H history   U USB   ' + hint),
+                        footer='C copy  T templates  Enter choose  Esc back')
+        if code in (ord('c'), ord('C'), ord('t'), ord('T')):
+            try:
+                if code in (ord('t'), ord('T')):
+                    dest = template_menu(win, bank, rate, project)
+                else:
+                    title = prompt(win, 'Copy current bank', 'Copy of ' + Path(project).stem,
+                                   'Includes unsaved edits. Your current bank stays open.')
+                    dest = storage.copy_bank(bank, rate, project, title=title) if title else None
+                if dest is not None:
+                    if dest.parent == folder:
+                        choices = sorted(folder.glob('*.zip'))
+                        index = choices.index(dest)
+                        message = 'Created ' + dest.name + '. Enter opens it.'
+                    else:
+                        message = 'Saved template ' + dest.name
+            except ERRORS as error:
+                message = explain(error)
+            continue
         if code in CANCEL:
             return
         if code in NAV:

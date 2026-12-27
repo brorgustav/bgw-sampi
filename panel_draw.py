@@ -154,11 +154,20 @@ def render(lines, view, colour, theme='Mint'):
             x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
             dy = (bottom-top)*p//200
             draw.line((x,middle-dy,x,middle+dy),fill=red if rec else mint,width=2 if colour else 1)
-        for mark,ink in zip(view.markers,(gold,gold,red,red,white)):
-            if mark>=0:
-                x = 6+(w-13)*mark//100
-                draw.line((x,top,x,bottom),fill=ink,width=2 if colour else 1)
-                draw.rectangle((x-2,top,x+2,top+2),fill=ink)
+        for index, (mark, ink) in enumerate(zip(view.markers, (gold, gold, red, red, white))):
+            if mark < 0:
+                continue
+            x = 6 + (w-13)*mark//100
+            # Trim flags point inward from the top, loop flags from the bottom.
+            # The playhead stays distinct on a one-bit OLED and at coincident edges.
+            if index == 4:
+                draw.line((x, top+3, x, bottom-3), fill=ink, width=2 if colour else 1)
+                draw.polygon(((x-3, top-1), (x+3, top-1), (x, top+3)), fill=ink)
+            else:
+                y = top if index < 2 else bottom-2
+                flag = (7 if colour else 4) * (-1 if index % 2 else 1)
+                draw.line((x, top+3, x, bottom-3), fill=ink, width=2 if colour else 1)
+                draw.rectangle((min(x, x+flag), y, max(x, x+flag), y+2), fill=ink)
         if rec:
             level = view.levels[0]
             bar(6,119 if colour else 33,w-12,9 if colour else 3,view.progress[0]/100,red)
