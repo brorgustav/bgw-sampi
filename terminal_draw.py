@@ -183,7 +183,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.bank.save_error:
         dirty = 'SAVE ERROR'
     if (width < 60 or height < 16 or controls.view == 'compact') and controls.mode != 'help':
-        interface.compact(line, controls, pads, selected, dirty, width, height)
+        interface.compact(line, controls, pads, selected, dirty, width, height, glitches)
         win.refresh()
         return
     b = controls.bank

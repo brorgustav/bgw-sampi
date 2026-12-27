@@ -204,6 +204,30 @@ class PadSpace(unittest.TestCase):
         self.assertIn('INPUT OFF', text)
         self.assertIn('OUTPUT OFF', text)
 
+    def test_compact_audio_status_and_recording_prompt(self):
+        from input_router import Inputs
+        from terminal_ui import draw
+        from warning_monitor import WarningMonitor
+        b = Bank(64, 8, 48000)
+        b.inputs = Inputs(b, 8, 'Mic', MagicMock(), MagicMock())
+        b.input_changed(False)
+        ui = Controls(b, SimpleNamespace(level=50))
+        win = MagicMock()
+        win.getmaxyx.return_value = (12, 40)
+        warnings = WarningMonitor(48000, 256)
+
+        def visible():
+            win.reset_mock()
+            draw(win, ui, 48000, warnings, '', False)
+            return '\n'.join(call.args[2][:call.args[3]] for call in win.addnstr.call_args_list)
+
+        self.assertIn('INPUT/OUTPUT OFF', visible())
+        warnings.reconnecting = 'USB audio'
+        self.assertIn('Reconnecting | W details', visible())
+        b.input_changed(True)
+        ui.press('r')
+        self.assertIn(b.record_button.prompt[:20], visible())
+
     def test_numpad_page_hint_does_not_cover_pad_name(self):
         from dataclasses import replace
         from terminal_ui import draw

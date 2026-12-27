@@ -6,7 +6,8 @@ Run `sampi`. The grid shows the current bank, its save state and its pads.
 Number keys play pads, and 0 changes page when the current layout has pages.
 The color display also shows loaded sample names on its pad grid. The control strip shows the selected setting and value. On a typical 80×24
 terminal, loaded pads also show their playback mode, level and pitch. The large
-logo appears on taller screens. Use Left and Right to browse the strip, and Up
+logo appears on taller screens. Both the main and compact views flag missing
+audio devices; active recording prompts take priority in the compact view. Use Left and Right to browse the strip, and Up
 and Down to adjust. The last played pad is the active pad.
 Press H for the complete controls and Tab for the main menu.
 

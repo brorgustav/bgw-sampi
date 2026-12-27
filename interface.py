@@ -406,7 +406,7 @@ def pad_attr(c, i, state, selected):
     return attr | curses.A_UNDERLINE | curses.A_BOLD if selected else attr
 
 
-def compact(line, c, pads, selected, dirty, width, height):
+def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     b = c.bank
     writer = getattr(b, 'mix_writer', None)
     title = 'WAV REC' if writer and writer.active else (getattr(b.project, 'stem', '') or 'Sampi')
@@ -431,11 +431,23 @@ def compact(line, c, pads, selected, dirty, width, height):
         label = f'{i+1:02}' + ('KEY' if i == b.key_slot else '-' if state == 'EMPTY' else state[:3])
         line(2+row, col*((width-1)//grid.cols), label,
              pad_attr(c,i,state,i==selected))
+    from plug_detect import connections
+    audio = connections(b, glitches)[0]
+    router = getattr(b, 'inputs', None)
+    input_offline = bool(router and not b.readonly and
+                         (router.error or b.input_offline))
+    output_offline = audio == 'Output unavailable'
+    connection_notice = (
+        'Reconnecting | W details' if getattr(glitches, 'reconnecting', '') else
+        'INPUT/OUTPUT OFF | O W' if input_offline and output_offline else
+        'INPUT OFF | O input' if input_offline else
+        'OUTPUT OFF | W details' if output_offline else '')
     info = c.notice if c.until > time.monotonic() else (
         b.record_button.prompt if b.record_button.source is not None else
         'RECORDING | finish with record' if b.recording else
-        'Empty | R record' if not b.lengths[selected] and not b.readonly else
-        'P play E edit K save bank')
+        connection_notice or
+        ('Empty | R record' if not b.lengths[selected] and not b.readonly else
+         'P play E edit K save bank'))
     if c.mode == 'quit':
         info = 'Q again discards | K save'
     elif c.mode == 'delete':
