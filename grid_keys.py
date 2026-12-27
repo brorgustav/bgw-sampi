@@ -419,9 +419,10 @@ def strip_parts(c, key=None):
                 value += ' ms'
         elif key == 'free_loop':
             value = 'On' if pad.free_loop else 'Off'
-        elif key in ('mute', 'solo', 'loop'):
-            enabled = b.looping[i] if key == 'loop' else i in getattr(b, key)
-            value = 'On' if enabled else 'Off'
+        elif key == 'loop':
+            value = b.loop_label(i, compact=True) or 'Off'
+        elif key in ('mute', 'solo'):
+            value = 'On' if i in getattr(b, key) else 'Off'
         elif key in ('trim_start', 'trim_end'):
             frame = b.bounds(i)[int(key == 'trim_end')]
             value = f'{frame}fr' if b.lengths[i] < b.sample_rate // 10 else f'{frame/b.sample_rate:.3f}s'

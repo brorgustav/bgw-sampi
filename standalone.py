@@ -574,8 +574,10 @@ class Panel(lcd_menu.Menu):
                     b._anchor_repeat(i)
                     b.pads[i] = replace(b.pads[i],loop_start=a if edge else x,loop_end=x if edge else z)
                     a,z = b.loop_bounds(i)
-                    if b.looping[i] and not a <= b.positions[i] < z:
-                        b.positions[i] = b.loop_bounds(i)[0]
+                    # Synced pads use a separate clock. Moving their one-shot
+                    # cursor off the end would mix a second copy into the loop.
+                    if b.looping[i] and b.starts[i] is None and not a <= b.positions[i] < z:
+                        b.positions[i] = a
                     b.version += 1
                 else:
                     b.trim(i,('trim_start','trim_end')[edge],x)

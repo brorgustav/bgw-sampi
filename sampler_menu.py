@@ -492,6 +492,10 @@ def edit_menu(win, controls, master=False):
             'velocity': 'Use MIDI key strength to control playback volume.',
             'reset': 'Enter switches off all master effects.',
         }.get(key, '')
+        if not master and key in ('pitch', 'fine', 'free_loop', 'crossfade', 'trim'):
+            timing = bank.loop_label(i)
+            if timing:
+                detail = timing + '   ' + detail
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
             footer = 'Enter edit  Esc back  Tab next  L library  C copy  V paste  H help'

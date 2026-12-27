@@ -74,6 +74,28 @@ class Timing(unittest.TestCase):
             self.assertTrue(other.pads[1].free_loop)
             self.assertFalse(other.pads[0].free_loop)
 
+    def test_lcd_marker_edit_keeps_single_grid_voice(self):
+        import preferences
+        from standalone import Panel
+        from warning_monitor import WarningMonitor
+        b = fixture()
+        panel = Panel(b, SimpleNamespace(level=80), None, preferences.defaults(), WarningMonitor(48000, 512))
+        self.addCleanup(panel.close)
+        b.set_sync(True)
+        b.toggle_loop(1)
+        render(b, 512)
+        panel.editor = 1
+        panel.editor_source = b.audio.clips[1]
+        panel.wave_index = panel.editor_items.index('Loop end')
+        panel.wave_press('Y')
+        self.assertEqual(b.positions[1], b.lengths[1])
+        self.assertEqual(b.starts[1], 0)
+        self.assertTrue(np.all(render(b, 512) == 5000))
+        self.assertIn('Rest', grid_keys.strip_parts(panel, 'loop')[-1])
+        panel.home()
+        self.assertIn('ms', panel.display[0])
+        self.assertLessEqual(len(panel.display[0]), 16)
+
     def test_choke_is_shared_by_live_and_sequence(self):
         for path in ('direct', 'sequence', 'midi', 'loop'):
             for state in ('mute', 'solo', 'legacy', 'normal'):
