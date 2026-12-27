@@ -14,6 +14,7 @@ from terminal_size import PRESETS as TERMINAL_SIZES
 import controllers
 import physical_controls
 import power_monitor
+import quick_settings
 import pad_navigation as nav
 from rgb_matrix import MODES, COLORS, STATES, palette
 from pad_layout import LAYOUTS, ORIGINS
@@ -167,7 +168,12 @@ SECTIONS['Pirate mappings'] = {
                           action, panel.ACTIONS + (('Shutdown',) if name in panel.CHORDS else ()) + (('Shift','Repeat') if name.startswith('hold_') else ()))
        for name,action in panel.GESTURES.items()},
 }
-PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings')
+SECTIONS['Quick Settings'] = quick_settings.fields(number)
+SECTIONS['Letter shortcuts'] = {
+    'letter_'+key: Field('Key '+key.upper(), action, grid_keys.ACTIONS)
+    for key, action in grid_keys.LETTERS.items()
+}
+PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings','Quick Settings')
                      for k in SECTIONS[group])
 SECTIONS['Grid shortcuts'] = {
     'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS)
@@ -281,6 +287,8 @@ def validate(values):
     if values['first_screen'] not in panel.pages(values):
         raise ValueError('Enable the startup page by giving it a nonzero order')
     grid_keys.strip_order(values)
+    quick_settings.order(values)
+    grid_keys.validate_letters(values)
     controllers.validate(values['keypad_device'], values['extra_pads'])
     if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Control strip'
                                      for k in calculator.DEFAULTS)
@@ -463,6 +471,7 @@ def apply(args):
     args.strip = grid_keys.strip_order(v)
     args.interface = {k: v[k] for k in SECTIONS['Interface']}
     args.interface.update({k:v[k] for k in SECTIONS['Numpad navigation']})
+    args.interface['letters'] = {key:v['letter_'+key] for key in grid_keys.LETTERS}
     args.interface['shortcuts'] = {key:v['grid_'+key] for key in grid_keys.DEFAULTS}
     args.keymap = {key: v[calculator.field(key)] for key in calculator.DEFAULTS}
     if args.gpio is None and v['gpio']:

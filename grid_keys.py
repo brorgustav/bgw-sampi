@@ -11,16 +11,58 @@ COMMANDS = {
     'Copy pad': chr(25), 'Paste pad': chr(16), 'Paste sound': chr(1),
     'Record next empty': chr(14), 'Resample mix': chr(18),
     'Step sequencer': ';', 'Live settings': 'v', 'Audio warnings': 'w', 'Calculator': 'j',
+    'Audio settings': 'a', 'Delete sample': 'd', 'Help': 'h', 'Original take': 'i',
+    'Normalize takes': 'n', 'Input settings': 'o', 'Quit': 'q', 'Effects': 'y',
+    'Input monitoring': "'", 'Quick recording': ':', 'Main menu': chr(9),
 }
+LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.isalpha()))
 ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
-           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Off')
+           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, 'Quick Settings', 'Off')
+
+
+def letter_tag(c, original):
+    action = LETTERS.get(original.lower())
+    if not action:
+        return original
+    return next((k.upper() for k,v in c.letters.items() if v == action), '–')
+
+
+def hints(c, text):
+    # Only for grid command labels. Never rewrite a bank name or text input.
+    if c.letters == LETTERS:
+        return text
+    import re
+    return re.sub(r'(?<![\w+])([A-Z])(?!\w)', lambda m:letter_tag(c,m[1]), text)
+
+
+def validate_letters(values):
+    actions = [values['letter_'+k] for k in LETTERS if values['letter_'+k] != 'Off']
+    if len(set(actions)) != len(actions):
+        raise ValueError('Assign each grid action to at most one letter')
+
+
+def assign_letter(values, key, action):
+    if action != 'Off':
+        for letter in LETTERS:
+            other = 'letter_'+letter
+            if other != key and values[other] == action:
+                values[other] = values[key]
+                break
+    values[key] = action
 
 
 def run(c, action, *, terminal_digit=False):
     import samples
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
+    if action == 'Quick Settings':
+        panel = getattr(c.bank, 'panel', None)
+        if panel:
+            panel.open_quick()
+        else:
+            c.say('Quick Settings unavailable')
+        return
     if action == 'Switch page':
         return c.pad('0') if c.calculator and c.keymap.get('0') == action else c.turn_page()
     if action.startswith('Page slot '):
@@ -111,7 +153,9 @@ def draw_search(win, c):
     rows = []
     for action in matches(c):
         code = COMMANDS.get(action)
-        keys = [('Ctrl+' + chr(64+ord(code))) if ord(code) < 27 else code.upper()] if code else []
+        keys = [k.upper() for k, v in c.letters.items() if v == action]
+        if code and code not in LETTERS:
+            keys.append('Tab' if code == chr(9) else 'Ctrl+'+chr(64+ord(code)) if ord(code)<27 else code)
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         rows.append(f'{action:22} {" / ".join(keys)}')
@@ -218,6 +262,7 @@ HELP = {
         'K        Save bank',
         'Esc      Return to pads',
     ),
+    'Grid letters': (),
     'Grid digits': (),
     'Calculator': (),
 }
@@ -240,11 +285,28 @@ def draw_help(c, line, height, width):
     import textwrap
     title = tuple(HELP)[c.help_page]
     rows = HELP[title]
-    if title in ('Grid digits', 'Calculator'):
+    if title == 'Grid letters':
+        rows = [f'{k.upper():6}  {v}' for k,v in c.letters.items()]
+    elif title in ('Grid digits', 'Calculator'):
         calc = title == 'Calculator'
         mapping = c.keymap if calc else c.shortcuts
-        rows = ['J toggles calculator mode', *[f'{k:6}  {v}' for k, v in mapping.items()]]
+        rows = [hints(c,'J toggles calculator mode'), *[f'{k:6}  {v}' for k, v in mapping.items()]]
         title += ' (active)' if calc == c.calculator else ' (inactive)'
+    elif title in ('Settings', 'Play and record', 'Sound and input', 'Sample editing'):
+        translated = []
+        grid = True
+        for row in rows:
+            if row == 'Inside V settings':
+                grid = False
+                row = hints(c,row)
+            if grid and row[:1] in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' and row[1:2] == ' ':
+                row = letter_tag(c, row[0])+row[1:]
+                if 'Terminal:' in row or 'Delete sample' in row:
+                    row = row[:1]+hints(c,row[1:])
+            if grid and 'U undo' in row:
+                row = hints(c,row)
+            translated.append(row)
+        rows = translated
     lines = [part for row in rows for part in textwrap.wrap(row, max(1, width-1))]
     count = max(1, height-2)
     c.help_top = min(c.help_top, max(0, len(lines)-count))

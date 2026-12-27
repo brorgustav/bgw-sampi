@@ -151,7 +151,8 @@ class Menu:
             return
         rows = []
         for name, key in self.entries():
-            tag = 'Esc' if key == chr(27) else key.upper() if len(key) == 1 else ''
+            import grid_keys
+            tag = 'Esc' if key == chr(27) else grid_keys.letter_tag(controls,key.upper()) if len(key) == 1 else ''
             if len(key) == 1 and ord(key) < 27:
                 tag = 'Ctrl+' + chr(64+ord(key))
             if key == 'mix_wave' and getattr(controls.bank, 'mix_writer', None) and controls.bank.mix_writer.active:
@@ -172,6 +173,8 @@ class Menu:
             hint = 'K saves your bank. G opens the bank browser.'
         if controls.navigator:
             hint = 'Keypad navigation active. Other pads keep playing.'
+        if self.group in ('Banks', 'Record'):
+            hint = grid_keys.hints(controls,hint)
         self.back.draw(win, 'Sampi / Main menu / ' + self.group, rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  Up/Down move')
 
@@ -461,6 +464,10 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     elif c.mode == 'delete':
         info = f'D again deletes pad {selected+1}'
     if height >= grid.rows + 5:
+        import grid_keys
+        if not (c.until > time.monotonic()) or c.mode in ('quit','delete'):
+            info = grid_keys.hints(c,info)
         line(height-3, 0, info)
     draw_strip(line, c, height-2, width)
-    line(height-1, 0, '←→ Browse  ↑↓ Adjust  H Help', curses.A_BOLD)
+    import grid_keys
+    line(height-1, 0, grid_keys.hints(c,'←→ Browse  ↑↓ Adjust  H Help'), curses.A_BOLD)

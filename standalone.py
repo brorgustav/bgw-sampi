@@ -6,6 +6,7 @@ from dataclasses import replace
 import grid_keys
 import lcd_menu
 import panel_controls
+import quick_settings
 from panel_tools import Tools, TOOLS
 
 
@@ -14,8 +15,7 @@ class Panel(lcd_menu.Menu):
         'General Settings': grid_keys.GENERAL_SETTINGS,
         'Sampi Config': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
         'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
-        'Quick Settings': ('volume', 'input', 'monitor', 'devices', 'pair_phone', 'browse',
-                           'connections', 'startup_checks', 'shutdown'),
+        'Quick Settings': quick_settings.DEFAULT,
         'Recording': ('arm_record', 'record_pad', *lcd_menu.GROUPS['Recording']),
         'Banks': ('browse', 'save_bank', 'previous_bank', 'next_bank'),
         'Sequencer': ('steps', 'sequence', 'tempo', 'click', 'sync', 'overdub'),
@@ -40,6 +40,8 @@ class Panel(lcd_menu.Menu):
         self.back_selected = False
         self.tool = None
         self.options = dict(options)
+        self.groups = dict(type(self).groups)
+        self.groups['Quick Settings'] = quick_settings.order(options)
         self.pages = panel_controls.pages(options)
         self.base = options['first_screen']
         self.locked = options['lock_screen']
@@ -146,6 +148,14 @@ class Panel(lcd_menu.Menu):
         if not self.open:
             return grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop')
         return True
+
+    def set_quick(self, values):
+        items = quick_settings.order(values)
+        if self.open and self.inside and self.category == 'Quick Settings':
+            self.row = items.index(self.key) if self.key in items else 0
+            self.back_selected = self.edit = False
+        self.groups['Quick Settings'] = items
+        self.options.update({key:v for key,v in values.items() if key.startswith('quick_')})
 
     def open_quick(self):
         self.midi_menu(True)

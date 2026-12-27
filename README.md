@@ -707,10 +707,19 @@ mode, attack, release, velocity, mute, solo, loop, clip start and clip end.
 Trim steps scale with clip length. Input gain and automatic normalization affect new recordings across slots. **:** then **Tab** opens the mixer.
 **?** finds actions like Duplicate and Performance view. **H** opens help.
 
-Reassign the ten digit keys in **sampi-config → Interface → Grid
-shortcuts**. Press **D** to restore one key or **R** to revert unsaved edits.
-Save and relaunch. Calculator mode keeps its own number keys. Use **?**
-there to access the same actions. Esc on the performance grid stops all audio.
+Open **sampi-config → Interface** or the same settings inside Sampi.
+Choose **Grid shortcuts** for digits or **Letter shortcuts** for A–Z.
+Pick an action to swap it with its previous letter. **Off** frees the key.
+Press **D** to restore one key, **R** to revert edits and **S** to save.
+The grid picks up changes immediately when saved inside the sampler.
+Letter bindings apply to the grid. Text input, editor shortcuts and numpad
+assignments remain independent. **?** finds actions by name and shows
+the current bindings. **Esc** on the grid always stops all audio.
+
+Use **Interface → Quick Settings** to choose items for the shared quick
+menu. Zero hides an entry. Smaller numbers come first, ties keep the listed
+order, and at least one entry must remain. Open it via **Tab → Quick
+Settings**, the standalone main menu or a custom shortcut.
 
 Try the numpad with built-in sounds before recording.
 

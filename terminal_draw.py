@@ -355,6 +355,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = f'D again to delete slot {selected+1}. Esc cancels.'
     if controls.mode == 'quit':
         info = 'Bank has unsaved changes. Q again discards, K saves bank.'
+    if (controls.mode in ('quit','delete') or b.record_button.source is not None
+            or (not b.lengths[selected] and not b.readonly and controls.until <= time.monotonic())):
+        info = grid_keys.hints(controls,info)
     if overview:
         import input_view
         input_view.waveform(controls, line, footer_y, width, rate)
@@ -390,5 +393,5 @@ def draw(win, controls, rate, glitches, midi, saving):
     footer = 'R rec  Tab menu  H help  G banks  +/- vol  Esc stop  Q quit'
     if width >= 76:
         footer = footer.replace('G banks', 'G banks  ; steps  E edit')
-    line(strip_y+2, 0, footer, curses.A_BOLD)
+    line(strip_y+2, 0, grid_keys.hints(controls, footer), curses.A_BOLD)
     win.refresh()

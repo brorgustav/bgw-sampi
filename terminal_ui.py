@@ -65,6 +65,7 @@ class Controls:
         self.colors = {}
         self.view = 'auto'
         self.shortcuts = grid_keys.DEFAULTS.copy()
+        self.letters = grid_keys.LETTERS.copy()
         self.help_return = ''
         self.help_page = self.help_top = 0
         self.context_help = False
@@ -340,7 +341,20 @@ class Controls:
         except (ValueError, OSError) as exc:
             self.say(str(exc))
 
-    def press(self, key, *, physical=True):
+    def press(self, key, *, physical=True, keyboard=None):
+        # Resolve letter actions once. Menu commands, controller bindings and
+        # text editors must retain their canonical keys even with a custom map.
+        if keyboard is None:
+            keyboard = physical and self.source == 'terminal'
+        if (keyboard and isinstance(key, str) and key.lower() in self.letters and
+                self.mode in ('', 'delete', 'quit') and not (self.monitor or self.menu.open or
+                getattr(getattr(self.bank, 'panel', None), 'modal', False))):
+            action = self.letters[key.lower()]
+            if action not in grid_keys.COMMANDS:
+                self.mode = ''
+                return grid_keys.run(self, action, terminal_digit=True)
+            key = grid_keys.COMMANDS[action]
+            physical = False
         if (key in ('Enter', chr(10), chr(13)) and not self.mode and not self.monitor
                 and not self.menu.open and not getattr(getattr(self.bank, 'panel', None), 'modal', False)
                 and (not self.calculator or self.strip_source == 'terminal')
@@ -637,7 +651,7 @@ class Controls:
             if not bank.tap():
                 self.say('Stop loops before tapping')
             else:
-                self.say(f'{bank.tempo} BPM' if len(bank.taps) > 1 else 'Tap B again')
+                self.say(f'{bank.tempo} BPM' if len(bank.taps) > 1 else grid_keys.hints(self,'Tap B again'))
         elif key == 'h':
             self.help_page = self.help_top = 0
             self.mode = '' if prior == 'help' else 'help'
@@ -832,6 +846,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                  ('terminal_size','terminal_columns','terminal_rows') if key in opts}
     controls.view = opts.get('view', 'auto')
     controls.shortcuts.update(opts.get('shortcuts', {}))
+    controls.letters.update(opts.get('letters', {}))
     controls.show_notes = opts.get('show_notes', False)
     start = opts.get('startup_view', 'pads')
     controls.menu.open = start == 'menu'
@@ -957,8 +972,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                     controls.say('Keypad disconnected')
                             next_draw = 0
                             continue
-                        action = controls.press(key, physical=not exclusive)
-                        if local and not controls.calculator and key in ('j', 'J'):
+                        was_calculator = controls.calculator
+                        action = controls.press(key, physical=not exclusive, keyboard=True)
+                        if local and was_calculator and not controls.calculator:
                             router.reset()
                             local.close()
                 next_draw = 0

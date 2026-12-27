@@ -170,6 +170,8 @@ class Runtime:
         with b.lock:
             if set(changes).intersection(preferences.SECTIONS['MIDI assignments']):
                 b.mapping = {k[5:]:values[k] for k in preferences.SECTIONS['MIDI assignments']}
+            if any(k.startswith('quick_') for k in changes) and getattr(b,'panel',None):
+                b.panel.set_quick(values)
             for key in changes:
                 value = values[key]
                 if key == 'volume':
@@ -193,6 +195,10 @@ class Runtime:
                     c.colors = interface.palette(value)
                 elif key.startswith('grid_'):
                     c.shortcuts[key[5:]] = value
+                elif key.startswith('letter_'):
+                    c.letters[key[7:]] = value
+                elif key.startswith('quick_'):
+                    continue
                 elif key == 'sync':
                     b.set_sync(value)
                 elif key in ('tui_fps','cc_mode','gate_ms','sample_dir'):

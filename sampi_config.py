@@ -433,7 +433,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') + fields[k].title,
                         display(schema.read(values,k))) for k in keys]
         hint = HINTS.get(key, '')
-        if key.startswith('strip_'):
+        if key.startswith('letter_'):
+            hint = 'Grid only. Enter picks an action and swaps its previous letter. Off unbinds.'
+        elif key.startswith(('strip_','quick_')):
             hint = '0 hides. Lower numbers appear first. Equal ranks use default order.'
         elif key == 'color_selected':
             hint = 'LCD border and LED corner color. Default uses brightness on LEDs. Off disables LED highlighting.'
@@ -551,7 +553,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         try:
             if type(old) is bool:
                 new = not old
-            elif field.choices and code in ENTER:
+            elif field.choices and (code in ENTER or key.startswith('letter_')):
                 index = choose(win, field.title, list(map(display, field.choices)), field.choices.index(old), hint)
                 if index is None:
                     continue

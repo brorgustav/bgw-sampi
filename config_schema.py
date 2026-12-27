@@ -12,7 +12,8 @@ LIVE = frozenset(('sample_dir','volume','gain','normalize','gate_ms','trigger_db
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
-                  *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['MIDI assignments']))
+                  *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
+                  *prefs.SECTIONS['Quick Settings'], *prefs.SECTIONS['MIDI assignments']))
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,9 @@ MENU = {
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
         section('Settings strip','Settings strip'),
-        section('Grid shortcuts','Grid shortcuts')),
+        section('Grid shortcuts','Grid shortcuts'),
+        section('Letter shortcuts','Letter shortcuts'),
+        section('Quick Settings','Quick Settings')),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir',)),
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles')),
     'Bluetooth': (Page('Paired devices', action='Bluetooth devices'),
@@ -153,6 +156,8 @@ def read(values, key):
 
 def set_value(values, key, value):
     FIELDS[key].check(value)
+    if key.startswith('letter_'):
+        return prefs.grid_keys.assign_letter(values, key, value)
     if key == 'input_mode':
         values.update(mixed_input=value == 'Mixed', virtual_input=value in ('Application','Bluetooth + apps','Mixed'),
                       bluetooth_audio=value == 'Bluetooth + apps' or (value == 'Mixed' and values['bluetooth_audio']), play_only=value == 'Disabled')
