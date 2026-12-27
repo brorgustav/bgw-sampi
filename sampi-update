@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep update output streaming even when Git or systemd would open a pager.
+# These exports affect only this updater and its child processes.
+export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
+
 usage() {
     echo 'Usage: sampi-update [dev|stable] [--rollback] [--check] [--force] [--reboot]'
     echo 'Development installs automatically. Main asks for confirmation. --check only previews.'

@@ -59,6 +59,16 @@ test -e "$HOME/active"
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    def test_update_disables_pagers_in_child_processes(self):
+        self.env.update(GIT_PAGER='blocked-pager', SYSTEMD_PAGER='blocked-pager',
+                        PAGER='blocked-pager')
+        (self.origin / 'setup-pi.sh').write_text(
+            'printf "%s\\n" "$GIT_PAGER:$SYSTEMD_PAGER:$PAGER" > "$HOME/pagers"\n')
+        self.commit('pager check')
+        self.update()
+        self.assertEqual((self.root / 'pagers').read_text().strip(), 'cat:cat:cat')
+        self.assertEqual(self.env['GIT_PAGER'], 'blocked-pager')
+
     def test_recover_previous_build(self):
         old = self.git('rev-parse', 'HEAD')
         self.commit('later')

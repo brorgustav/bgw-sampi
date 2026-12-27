@@ -1664,6 +1664,9 @@ dependencies using cached package lists. If the cache is stale, run
 `sudo apt-get update` and retry `sampi-update dev`. Stable updates and
 manual installs still refresh package lists.
 
+`sampi-update` streams command output directly, so Git and systemd output
+does not pause in a pager at `(END)`. This only affects the update process.
+
 Use `--check` with either branch to fetch and preview changes without
 switching branches, running setup or restarting the service. The full
 branch names `development` and `main` also work. Stable follows the latest
