@@ -963,7 +963,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
             pass
         if hasattr(curses, 'set_escdelay'):
             curses.set_escdelay(25)
-        from pad_navigation import Router, Window, NavigationLost
+        from pad_navigation import Router, Window, PollingWindow, NavigationLost
         router = Router(local, opts) if local else None
         screen = win
         current_size = None
@@ -1073,9 +1073,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             local.close()
                 next_draw = 0
                 menu = action in ('audio','midi','sample','empty_pad','effects','banks','routes','settings')
-                dialog = win
-                if router and controls.calculator:
-                    dialog = Window(dialog, router, active)
+                if menu:
+                    dialog = (Window(win, router, active) if router and controls.calculator
+                              else PollingWindow(win, active))
+                    bank.dialog_open = True
                 try:
                     if action in ('previous_bank', 'next_bank'):
                         import sampler_menu
@@ -1152,6 +1153,11 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     router.lost = False
                     continue
                 finally:
+                    if menu:
+                        with bank.lock:
+                            bank.dialog_open = False
+                            bank.arrow_holds.clear()
+                            bank.strip_moves.clear()
                     if menu and router:
                         router.mirror(None)
                     if menu and getattr(bank, 'joystick', None):

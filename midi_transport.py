@@ -131,7 +131,7 @@ class Programs:
             raise ValueError('Save bank before Program Change')
         panel = getattr(b, 'panel', None)
         controls = getattr(panel, 'controls', None)
-        if (getattr(panel, 'modal', False) or b.midi_editor or
+        if (getattr(panel, 'modal', False) or b.midi_editor or b.dialog_open or
                 (controls and (controls.mode or controls.menu.open or controls.monitor))):
             raise ValueError('Close menu before Program Change')
 

@@ -406,12 +406,10 @@ class Router:
                 return self.send(code, nested)
 
 
-class Window:
-    """Poll other pads even in an editor's getch loop."""
-    def __init__(self, win, router, active):
-        self.win, self.router, self.active = win, router, active
-        self.typing = False
-        router.lost = False
+class PollingWindow:
+    """One maintenance tick per timed key read, including nested dialogs."""
+    def __init__(self, win, active):
+        self.win, self.active = win, active
 
     def __getattr__(self, name):
         return getattr(self.win, name)
@@ -419,6 +417,21 @@ class Window:
     def getch(self):
         if not self.active():
             raise RuntimeError('Audio stream stopped')
+        return self.read()
+
+    def read(self):
+        return self.win.getch()
+
+
+class Window(PollingWindow):
+    """The keypad-aware variant also translates nested navigation events."""
+    def __init__(self, win, router, active):
+        super().__init__(win, active)
+        self.router = router
+        self.typing = False
+        router.lost = False
+
+    def read(self):
         code = self.router.handle(self.router.hub.poll(), time.monotonic(), True, self.typing)
         if self.router.lost:
             # Leave nested dialogs without accepting prompts or changing settings.

@@ -150,6 +150,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.last_note_channel = 0
         self.last_device_map = None
         self.midi_editor = None
+        self.dialog_open = False
         self.project = None
         self.pads = [Pad() for _ in KEYS]
         self.envelopes = [Envelope() for _ in KEYS]

@@ -689,9 +689,9 @@ def main(boot_marker=None, startup_ui=None):
                 sampler.poll_navigation(strip_menu)
                 performance_cc.flush(sampler, gain)
             if lcd_menu:
-                if hat_poll:
+                if hat_poll and not sampler.dialog_open:
                     hat_poll(lcd_menu.move)
-                if stick:
+                if stick and not sampler.dialog_open:
                     stick.lcd(lcd_menu)
                 lcd_menu.poll()
                 if not (graphics or args.lcd or args.gui or args.tui) and lcd_menu.display != last_menu:
