@@ -33,7 +33,14 @@ def connections(bank, monitor):
     pads = getattr(bank, 'pad_hub', None)
     virtual = getattr(getattr(bank, 'inputs', None), 'virtual', None) or getattr(bank,'virtual_source',None)
     missing = getattr(monitor,'reconnecting','')
-    return ('Retry '+missing if missing else 'Audio ready',
+    streams = getattr(monitor, 'streams', None)
+    if missing:
+        audio = 'Retry ' + missing
+    elif isinstance(streams, (list, tuple)) and len(streams) >= 2:
+        audio = 'Audio ready' if streams[1] is not None else 'Output unavailable'
+    else:
+        audio = 'Audio status unknown'
+    return (audio,
             'MIDI '+str(host or 'off'),
             getattr(virtual,'bt_status','') or 'BT audio off',
             pads.status() if pads else 'Keypad off')

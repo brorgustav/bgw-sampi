@@ -106,6 +106,30 @@ class TestPanelTools(unittest.TestCase):
         self.assertEqual(self.b.project, target)
         self.assertNotEqual(version, self.b.version)
 
+    def test_dirty_bank_save_and_cancel(self):
+        storage.save(self.b, self.b.sample_rate, self.b.project)
+        target = self.b.project.with_name('second.zip')
+        target.write_bytes(self.b.project.read_bytes())
+        self.b.levels[0] = 77
+        self.b.version += 1
+        tool = tools.Tools(self.b, 'browse')
+        self.addCleanup(tool.close)
+        tool.is_bank, tool.path = True, target
+        tool.kind, tool.index = 'file', 1
+        tool.key('B')
+        tool.index = 0
+        tool.key('B')
+        self.assertEqual(self.b.project, self.b.project.with_name('first.zip'))
+        self.assertNotEqual(self.b.version, self.b.saved_version)
+        tool.index = 1
+        tool.key('B')
+        tool.index = 1
+        self.assertEqual(tool.key('B'), 'Bank loaded')
+        restored = type(self.b)(24000, 128, 12000)
+        storage.load(restored, 12000, target.with_name('first.zip'))
+        self.assertEqual(restored.levels[0], 77)
+        self.assertEqual(self.b.project, target)
+
     def test_slice(self):
         self.open('slices')
         self.keys('BXBYYB')

@@ -144,20 +144,41 @@ def probe(win, values, choose, sd):
 def first_run(win, values, choose):
     """Stage a small set of common choices. Each step may be skipped."""
     draft = dict(values)
-    audio = choose(win, '1 / 4  Audio', ['Test microphone and speakers', 'Keep current audio'],
+    audio = choose(win, '1 / 4  Audio', ['Test microphone and speakers', 'Keep current audio',
+                                         'Microphone', 'Bluetooth audio', 'Application audio', 'Playback only'],
                    message='Connect your devices. You can skip any step.')
     if audio is None:
         return 'Setup cancelled. Settings unchanged.'
+    if audio >= 2:
+        from config_schema import set_value
+        set_value(draft, 'input_mode', ('Microphone', 'Bluetooth + apps', 'Application', 'Disabled')[audio-2])
     if audio == 0:
         result = wizard(win, draft, choose)
         if not result or 'cancel' in result.casefold():
             return 'Setup cancelled. Settings unchanged.'
-    pad = choose(win, '2 / 4  Controller', ['Keep current setup', 'Enable numpad', 'Disable numpad'],
+    pad = choose(win, '2 / 4  Controller', ['Keep current setup', 'Enable numpad', 'Disable numpad', 'Choose dedicated numpad'],
                  message='Connect MIDI automatically or configure individual devices later.')
     if pad is None:
         return 'Setup cancelled. Settings unchanged.'
-    if pad:
+    if pad in (1, 2):
         draft['calculator'] = pad == 1
+    elif pad == 3:
+        devices = calculator.devices()
+        if not devices:
+            raise ValueError('No keypad found. Connect it first or keep the current setup.')
+        selected = choose(win, 'Choose numpad', devices,
+                          message='Choose a dedicated device. Esc cancels setup.')
+        if selected is None:
+            return 'Setup cancelled. Settings unchanged.'
+        path = devices[selected]
+        draft['calculator'], draft['keypad_device'] = True, path
+        draft['exclusive_numpad'] = False
+        if calculator.stable_device(path):
+            isolate = choose(win, 'Isolate numpad?', ['Shared input', 'Isolate numpad'],
+                             message='Isolation prevents this device typing in other applications.')
+            if isolate is None:
+                return 'Setup cancelled. Settings unchanged.'
+            draft['exclusive_numpad'] = isolate == 1
     display = choose(win, '3 / 4  Display', ['Keep current display', 'Terminal', 'CrowPi LCD',
                                               'Pirate Audio screen', 'I2C OLED'],
                      message='Display drivers and wiring must already be installed.')
@@ -165,15 +186,21 @@ def first_run(win, values, choose):
         return 'Setup cancelled. Settings unchanged.'
     if display:
         draft.update(lcd=display == 2, pirate_audio=display == 3, oled=display == 4)
-    summary = ['Input: ' + ('Apps' if draft['virtual_input'] else 'Microphone'),
+    from config_schema import input_mode
+    summary = ['Input: ' + input_mode(draft),
                'Output: ' + (draft['output'] or 'Auto'),
                'Numpad: ' + ('On' if draft['calculator'] else 'Off'),
                'Display: ' + ('CrowPi LCD' if draft['lcd'] else 'Pirate' if draft['pirate_audio']
-                              else 'OLED' if draft['oled'] else 'Terminal'),
-               'Use R to record, number keys to play and H for help.']
-    if choose(win, '4 / 4  Review', ['Stage these settings', 'Cancel'],
-              message=' | '.join(summary)) != 0:
-        return 'Setup cancelled. Settings unchanged.'
+                              else 'OLED' if draft['oled'] else 'Terminal')]
+    options = summary + ['Apply choices', 'Cancel']
+    row = len(summary)
+    while True:
+        row = choose(win, '4 / 4  Review', options, row,
+                     message='Review choices. Select Apply to stage them or Cancel to discard.')
+        if row is None or row == len(summary) + 1:
+            return 'Setup cancelled. Settings unchanged.'
+        if row == len(summary):
+            break
     preferences.validate(draft)
     values.update(draft)
     return 'Setup staged. Press S to save. Run sampi-kit for starter banks.'

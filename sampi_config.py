@@ -225,7 +225,8 @@ def find_setting(win, values, original, running):
 
 def system_overview(values, runtime=None):
     """Describe configured devices, adding live connection state when available."""
-    project = values.get('project') or 'Last used / default'
+    project = (getattr(runtime.bank, 'project', None) if runtime else None) or values.get('project') or 'Last used / default'
+    project = str(project)
     rows = [f"Bank: {Path(project).name if project != 'Last used / default' else project}",
             f"Input: {schema.input_mode(values)} / {values.get('input') or 'Auto'}",
             f"Output: {values.get('output') or 'Auto'} / {values.get('audio', 'auto')}",
@@ -933,7 +934,15 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             continue
         pending = schema.pending(original, values)
         if action == 'System overview':
-            choose(win, 'System > Overview', system_overview(values, runtime), message='Configured settings and current connection status.')
+            pick = choose(win, 'System > Overview', system_overview(values, runtime),
+                          message='Select a setting to open its category. Live status is read only.')
+            targets = (('Storage', 'Bank and autosave'), ('Audio', 'Input'),
+                       ('Audio', 'Output'), ('MIDI & Controllers', 'MIDI input'),
+                       ('MIDI & Controllers', 'Numpad'), ('Hardware', 'LCD display'))
+            if pick is not None and pick < len(targets):
+                category, title = targets[pick]
+                positions[category] = next(i for i, item in enumerate(schema.MENU[category])
+                                           if item.title == title)
             continue
         if action == 'Review changes':
             message = review(win, original, values, pending)

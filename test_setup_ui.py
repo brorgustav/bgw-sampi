@@ -39,12 +39,23 @@ class Setup(unittest.TestCase):
         message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, None]))
         self.assertIn('cancelled', message)
         self.assertEqual(self.v, before)
-        message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, 1, 0]))
+        message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, 1, 4]))
         self.assertIn('Press S', message)
         self.assertTrue(self.v['calculator'])
         self.assertFalse(self.v['lcd'])
         self.assertFalse(self.v['pirate_audio'])
         self.assertFalse(self.v['oled'])
+
+    def test_first_run_selects_input_and_dedicated_keypad(self):
+        with patch('calculator.devices', return_value=['/dev/input/by-id/usb-pad-event-kbd']), \
+             patch('calculator.stable_device', return_value=True):
+            result = setup_ui.first_run(self.win, self.v,
+                      MagicMock(side_effect=[3, 3, 0, 1, 0, 4]))
+        self.assertIn('Press S', result)
+        self.assertTrue(self.v['virtual_input'])
+        self.assertTrue(self.v['bluetooth_audio'])
+        self.assertEqual(self.v['keypad_device'], '/dev/input/by-id/usb-pad-event-kbd')
+        self.assertTrue(self.v['exclusive_numpad'])
 
     def test_formats(self):
         def check(**kw):

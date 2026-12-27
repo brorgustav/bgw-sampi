@@ -91,6 +91,17 @@ class PlugPlay(unittest.TestCase):
         disk['children'].append(dict(mountpoints=['/']))
         self.assertFalse(mount_candidates(disk))
 
+    def test_connection_status_does_not_claim_missing_output_is_ready(self):
+        from types import SimpleNamespace
+        from plug_detect import connections
+        bank = SimpleNamespace()
+        monitor = SimpleNamespace(streams=[None, None], reconnecting='')
+        self.assertEqual(connections(bank, monitor)[0], 'Output unavailable')
+        monitor.streams[1] = object()
+        self.assertEqual(connections(bank, monitor)[0], 'Audio ready')
+        monitor.reconnecting = 'output'
+        self.assertEqual(connections(bank, monitor)[0], 'Retry output')
+
     def test_card_renumber(self):
         audio_settings.save('working-output','USB (hw:3,0)')
         sd = MagicMock()

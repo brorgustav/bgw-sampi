@@ -2430,3 +2430,6 @@ Save and open, and Discard and open, just as in the terminal.
 On the standalone recording page, **Hold pad** starts a held take and **Tap
 pad** starts a latched take. The page shows the input and monitoring state as
 space permits, then indicates how to stop an active take.
+
+For a concise walkthrough of the grid, recording, banks, numpad and diagnostics,
+see [the interface guide](UI_GUIDE.md).
