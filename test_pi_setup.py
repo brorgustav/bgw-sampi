@@ -50,6 +50,11 @@ class Installer(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.launch('--gpio', '7,17')
 
+    def test_headless_waits_for_usb_without_midi_or_saved_keyboard(self):
+        self.launch('--startup','headless','--midi','off','--drivers','selected')
+        self.assertIn('python3-evdev',self.commands()[1])
+        self.assertTrue(preferences.read_all()['all_keyboards'])
+
     def test_headless_additional_bluetooth_pad(self):
         import controllers
         values = preferences.defaults()
@@ -63,7 +68,7 @@ class Installer(unittest.TestCase):
         with patch('builtins.input', side_effect=['5','q']), self.assertRaises(SystemExit):
             self.launch('--menu')
         for flags in (['--gpio','12,13','--rgb'], ['--gpio','2,6','--lcd'],
-                      ['--exclusive-numpad'], ['--startup','headless','--midi','off']):
+                      ['--exclusive-numpad'], ['--startup','headless','--midi','off','--no-auto-hid']):
             with self.assertRaises(ValueError):
                 self.launch(*flags)
         self.run.assert_not_called()
@@ -102,7 +107,7 @@ class Installer(unittest.TestCase):
                                  [('sudo','apt-get','install','-y','python3-venv')])
 
     def test_small_install_and_full_tests(self):
-        self.launch('--drivers','selected','--tests','full','--audio','hdmi','--midi','usb')
+        self.launch('--drivers','selected','--tests','full','--audio','hdmi','--midi','usb','--no-auto-hid')
         packages = self.commands()[1]
         for name in ('python3-evdev','python3-gpiozero','pulseaudio-utils','bluez','swig'):
             self.assertNotIn(name, packages)

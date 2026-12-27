@@ -62,9 +62,9 @@ HINTS = {
     'sync': 'Align loops to the first loop or the tapped tempo.',
     'chromatic': 'Choose a starting Key Mode slot from 1 to 16. Use 0 for normal pads.',
     'voices': 'Maximum simultaneous Key Mode notes. Lower to reduce CPU use.',
-    'calculator': 'J toggles this mode in the sampler grid.',
+    'calculator': 'J toggles terminal numpad shortcuts. Auto-connected hardware stays active.',
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
-    'keypad_device': 'Choose the dedicated Pi USB or Bluetooth pad. Blank uses terminal keys.',
+    'keypad_device': 'Optional. Choose a specific keypad to override automatic isolation.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'pirate-dac uses the Speaker HAT instead of saved output. Install with setup-pi.sh --pirate-dac.',
     'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
@@ -87,6 +87,8 @@ HINTS = {
     'usb_filter': 'USB mode only. Blank includes all USB keyboards.',
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
     'auto_controllers': 'Retry paired, trusted MIDI devices and named numpads every 45 seconds. Explicit routes take priority.',
+    'all_keyboards': 'Follow local USB and Bluetooth HID keys, even after unplugging. SSH uses normal terminal controls.',
+    'isolate_mapped_keys': 'Hide mapped keys on shared keyboards. Requires writable /dev/uinput. Other keys pass through.',
     'bluetooth_adapter': 'Auto uses the system default. Pick a radio by address to use it for pairing and reconnects.',
     'bluetooth_enabled': 'Off blocks all Bluetooth radios on this Pi, including keyboards. USB and Wi-Fi stay on.',
     'reconnect': 'Optional Bluetooth address. Clear to disable.',
@@ -311,7 +313,7 @@ def system_overview(values, runtime=None):
             f"Input: {schema.input_label(values)} / {values.get('input') or 'Auto'}",
             f"Output: {values.get('output') or 'Auto'} / {values.get('audio', 'auto')}",
             f"MIDI: {values.get('route', 'default')}",
-            f"Numpad: {values.get('keypad_device') or 'Terminal / auto'}",
+            f"Local HIDs: {'Auto' if values.get('all_keyboards') else 'Configured only' if values['calculator'] else 'Off'}",
             'Display: ' + (', '.join(name for key, name in
                 (('lcd', 'LCD'), ('pirate_audio', 'Pirate'), ('oled', 'OLED'), ('rgb', 'RGB'))
                 if values.get(key)) or 'Terminal')]
@@ -611,7 +613,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 if key == 'bluetooth_adapter':
                     labels[0] = 'Auto'
                 if key == 'keypad_device':
-                    labels = ['Terminal keyboard'] + [Path(path).name for path in options[1:]]
+                    labels = ['No primary keypad'] + [Path(path).name for path in options[1:]]
                 selected = choose(win, field.title, labels,
                                   options.index(old) if old in options else 0)
                 if selected is None:
@@ -843,7 +845,7 @@ def controllers_menu(win, values):
     from numpad_wizard import wizard
     message = ''
     import controller_discovery
-    if controller_discovery.offer(win, values, choose):
+    if not values['all_keyboards'] and controller_discovery.offer(win, values, choose):
         return 'Numpad selected. Save to apply.'
     row = 0
     while True:
@@ -855,7 +857,7 @@ def controllers_menu(win, values):
             state = 'connected' if pad['path'] in paths else 'offline'
             labels.append((state if pad['enabled'] else 'disabled') + '  ' +
                           (pad['name'] or pad['path']))
-        labels.append('Test or map a keypad key')
+        labels.append('Test or map a local key')
         row = choose(win, 'Numpad / Devices and pairing', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
         message = ''
         if row is None:

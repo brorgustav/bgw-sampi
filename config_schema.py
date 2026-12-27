@@ -51,7 +51,7 @@ TOOL_GROUPS = {
 
 
 CALCULATOR = (
-    Page('Setup', ('calculator','keypad_device','exclusive_numpad')),
+    Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
     Page('Performance keys', tuple(k for k in prefs.SECTIONS['Calculator controls']
                                    if k.startswith('keypad_') and k != 'keypad_device')),
     Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),

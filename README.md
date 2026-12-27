@@ -82,8 +82,8 @@ Saved settings are preselected.
    keyboard, choose native and pair it after installation with `sampi-ble`.
 3. **CrowPi2 and GPIO** — select the 4×4 buttons, RGB matrix, LCD and
    external record/play pins. For the LCD, enable I²C in `sudo raspi-config`.
-4. **Numpad** — enable calculator mode, choose a keypad and optionally
-   isolate its keys from other programs.
+4. **Numpad** — leave **Auto-connect local HIDs** on to follow USB and
+   Bluetooth keyboards and pads. You can also choose a primary keypad.
 5. **Startup and installation** — choose the boot mode, driver set and checks.
    Choose **selected** to install only the drivers needed for your choices.
 6. **Review** — press Enter on a setting to revisit it. Press **Tab** to
@@ -838,9 +838,10 @@ Try the numpad with built-in sounds before recording.
 sampi --demo --calculator
 ```
 
-Turn on Num Lock. Press **J** to toggle calculator mode for this session
-and **H → Left** to see your current calculator assignments. With calculator mode off, normal
-shortcuts still work. Use `sampi --no-calculator` to override a saved default.
+Turn on Num Lock. Press **H → Left** to see the calculator assignments.
+**J** toggles the terminal shortcut layout. Automatically connected local
+controllers keep working. To run once without local HID controllers or
+calculator shortcuts, use `sampi --no-calculator`.
 
 | Default key | Action |
 |---|---|
@@ -876,12 +877,14 @@ Recording replaces the selected take. Test your layout in demo mode first.
 #### Map your own keypad
 
 1. Run `sampi-config` and open **MIDI & Controllers → Numpad → Setup**.
-2. Turn **Numpad mode** on. Press **Esc**, open **Performance keys** and select a key.
+2. Leave **Auto-connect local HIDs** on for devices attached to the Pi.
+   **Numpad mode** enables the calculator layout for terminal input.
+   Go back, open **Performance keys** and select a key.
 3. Pick an action. **Page pad** follows the current group of nine.
    **Play slot** always triggers a specific slot. Old select-only mappings now play their original slots. All 16 slots are available. Choose **Disabled**
    to ignore a key or press **D** on the key row to restore its default.
 4. Press **S** to save, exit settings and launch `sampi`. Press **H** to
-   check the layout. MIDI assignments and F1–F16 are independent.
+   check the layout. MIDI assignments are independent.
 
 **Learn a performance key** by pressing **L** in **Performance keys** or
 choosing **Enter → Learn a key press**. Press a key, choose its action and
@@ -936,26 +939,53 @@ same menu action. The navigation layout takes priority while it is active.
 
 #### Where to plug in the keypad
 
-- **Keyboard attached to the computer running the terminal:** leave
-  **Pi keypad (SSH)** blank. This works over SSH. Terminals often send
-  the same characters for number-row and numpad keys. Both use the map,
-  including Return and either decimal separator. Tap keys to avoid repeat.
-- **Keypad attached directly to the Pi while using SSH:** in **MIDI & Controllers → Numpad → Setup**, choose its USB entry under **Pi keypad (SSH)**. The Pi user
-  needs read access to that input device. The installer includes
-  `python3-evdev`. For one session, list devices with
-  `ls /dev/input/by-id/*-event-kbd` and pass the chosen path to
-  `sampi --numpad /dev/input/by-id/…-event-kbd`. This enables calculator
-  mode and retries the selected path after unplugging. Only keypad and
-  function key presses are mapped. Other keys and repeats are ignored.
-  To block typing and double triggers, select the dedicated USB numpad by ID
-  and turn on **Isolate keypad** in **MIDI & Controllers → Numpad → Setup**. Save with S
-  and relaunch. Check for **USB isolated** on the grid. This grabs every key
-  from that one input interface while calculator mode is active, including
-  during menus. A separate keyboard and SSH remain available. Never choose
-  your main keyboard. J on the grid releases the keypad, as does exiting.
-  With isolation off, the keypad remains shared with other applications.
-  Isolation requires a stable USB or Bluetooth keypad ID. It cannot separate keys
-  typed into the same SSH terminal on another computer.
+Plug a USB keypad or keyboard into the Pi, or connect a Bluetooth device
+to Linux. Start `sampi` and try **1–9** to play, **0** to change page and
+**F1–F12** for slots 1–12. The arrow keys adjust the control strip.
+You can also plug it in after launch. No device selection is needed.
+
+For a standalone check, start this over SSH with no controllers connected,
+then plug in the pad and press **1**. End the demo with **Ctrl+C**.
+
+```bash
+sampi --demo --headless --no-midi
+```
+
+- **On the Pi** the TUI, desktop and headless sampler look for local
+  controls about once a second. Disconnecting a controller releases its
+  held notes. Reconnect it to play again. A missing saved pad does not
+  block other devices. Bluetooth devices must be connected to Linux.
+  Sampi never pairs an unknown device automatically.
+- **Over SSH** your remote keyboard uses the normal terminal shortcuts.
+  A pad connected to the Pi works at the same time. SSH cannot provide
+  physical key releases or distinguish the number row from a numpad.
+- **To remap a button**, open **MIDI & Controllers → Numpad → Performance
+  keys** in `sampi-config`. Press **L**, press the physical key on the Pi,
+  choose an action and save. **Row 1** and keypad **1** can do different
+  things. Letters, media keys and supported controller buttons can be
+  assigned here too. Motion and analog axes are ignored.
+
+Under **MIDI & Controllers → Numpad → Setup** choose how keys are shared.
+
+- **Auto-connect local HIDs** is on by default. Sampi takes exclusive
+  control of detected dedicated numpads, including the USB 8BitDo Retro
+  18, while running. Ordinary keyboards are shared. To share a dedicated
+  pad, select it as **Primary keypad** and leave **Isolate whole primary**
+  off. Saved device mappings and isolation settings take priority.
+- **Isolate mapped keys** optionally hides assigned controls on shared
+  keyboards while passing other keys through. It requires write access to
+  `/dev/uinput`. If forwarding is unavailable the keyboard stays shared.
+  Dedicated numpads can be isolated without `uinput`.
+- **Isolate whole primary** sends every key from the selected interface
+  only to Sampi. Choose a dedicated device with a stable ID for this.
+  Exiting Sampi releases it.
+
+For one session, `sampi --no-auto-hid` turns off discovery, while
+`sampi --auto-hid` enables it. To use one specific keypad, pass
+`sampi --numpad /dev/input/by-id/…-event-kbd` with the actual path from
+`ls /dev/input/by-id/*-event-kbd`. The installer includes `python3-evdev`
+when automatic input is enabled. If the grid reports **HID access denied**,
+check that the Sampi user can read the device under `/dev/input/`.
 
 #### Use multiple controllers together
 
@@ -972,11 +1002,11 @@ same menu action. The navigation layout takes priority while it is active.
    grid and GPIO target. Both pads use the same bank.
 4. Save with **S** on the main screen and relaunch. Try
    `sampi --demo --midi all` with both pads and a MIDI keyboard. The grid
-   shows how many configured pads are open. Press **J** to release all
-   local pads. An explicit `--numpad` uses just that device for the session.
+   shows the controller status. An explicit `--numpad` uses just that local
+   device for the session unless you also request `--auto-hid`.
 
-For standalone use, try `sampi --headless --midi all` with calculator mode
-enabled and a saved local pad. Use `--no-midi` for numpads alone. Configure
+For standalone use, try `sampi --headless`. Use `--no-midi` for local
+controllers alone. Configure
 a **Save bank** key or enable bank autosave to restore pad assignments at
 startup. [Recording auto-save](#auto-save-recordings) keeps individual WAVs.
 Only the device that started a take can finish it with **Record / finish**.
@@ -995,7 +1025,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 5. Turn on Num Lock and press **1** on the numpad when prompted.
 6. Press **Enter** for **Primary input - isolated**. This enables calculator
    mode and replaces the previous primary keypad. Only Sampi gets this pad's
-   keys while calculator mode is active. **J** toggles the mode.
+   keys while the pad is active. Exit Sampi to release it.
    Choose **shared** to allow typing in other apps, or **Keep current settings**
    to pair without changing inputs. MIDI settings stay unchanged.
 7. If you already have a primary keypad, **Additional input** keeps it active.
@@ -1003,8 +1033,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
    extra pad to primary removes its extra profile and uses the primary mappings.
 8. Press **S** to save. Start `sampi --demo` and press **1** to test playback.
 
-After reboot, start Sampi with calculator mode enabled and wake the numpad
-by pressing a key. While its input device is missing, Sampi retries the
+After reboot, start Sampi and wake the numpad by pressing a key. While its input device is missing, Sampi retries the
 saved paired and trusted Bluetooth address every 15 seconds. Check
 **?** and search for **Controller status**. If the device is missing from
 `bluetoothctl devices Paired`, repeat pairing.
@@ -1037,13 +1066,13 @@ quit
 ```
 
 Run `sampi-config` → **MIDI & Controllers → Numpad → Setup**, enable **Numpad mode** and
-select **Pi keypad (SSH)** → `bt:AA:BB:CC:DD:EE:FF`. For a dedicated pad,
-enable **Isolate keypad** to prevent double input. Save with **S** and start
+select **Primary keypad** → `bt:AA:BB:CC:DD:EE:FF`. For a dedicated pad,
+enable **Isolate whole primary** to prevent double input. Save with **S** and start
 `sampi`. Or try `sampi --demo --numpad bt:AA:BB:CC:DD:EE:FF --exclusive-numpad`.
 
 The picker requires a connected, readable device reporting a Bluetooth
 address and numeric keypad keys. A keyboard sending only top-row digits
-can use terminal mode instead. Sampi retries the selected interface every
+can use **Auto-connect local HIDs** instead. Sampi retries the selected interface every
 half second while disconnected. Wake the pad to reconnect. If Linux still
 shows it disconnected, run `bluetoothctl connect AA:BB:CC:DD:EE:FF`.
 You can keep Sampi running during this step.
@@ -2492,18 +2521,15 @@ These checks open drivers and streams. They cannot verify that a speaker
 is audible or that an attached SPI display is showing pixels.
 
 With the default all-input MIDI route, Sampi retries paired, trusted
-Bluetooth MIDI devices every 45 seconds. With Calculator enabled and
-no primary keypad, it also retries trusted HID devices with numpad names.
-Disable this in **Bluetooth → MIDI options → Reconnect trusted controllers**.
-Explicit Bluetooth addresses and selected keypads retain their own retry
-logic. Sampi never pairs unknown devices automatically.
+Bluetooth MIDI devices every 45 seconds. Automatic HID input also retries
+trusted Bluetooth devices with numpad names. Disable these attempts in
+**Bluetooth → MIDI options → Reconnect trusted controllers**. Explicit
+Bluetooth addresses and selected keypads retain their own retry logic.
 
-With evdev available and no saved keypad, the TUI checks for dedicated
-numpads every five seconds. Press **Ctrl+B** on the grid to enable one for
-this session. Choose **Use and isolate** to keep it from typing elsewhere.
-For persistent setup use the installer or **MIDI & Controllers → Numpad →
-Devices and pairing** and save. Full keyboards require manual selection.
-Connection changes appear briefly on the grid and attached displays.
+[Local input discovery](#where-to-plug-in-the-keypad) works independently
+of MIDI. If you disable **Auto-connect local HIDs** and enable **Numpad
+mode** with no saved devices, the TUI offers **Ctrl+B** when it finds a
+dedicated numpad. This manual choice lasts for the session.
 
 From the repository, preview a hardware preset before applying it.
 
@@ -2525,8 +2551,8 @@ before switching back to a CrowPi2 joystick. Reboot after changing overlays.
 
 The wizard shows the reported HAT product when available and checks SPI
 and I2C availability. Verify the actual wiring yourself. With evdev installed,
-the wizard flags likely dedicated numeric keypads. Enable Calculator, choose
-the device, then select isolation if desired. The first login installer on
+the wizard flags likely dedicated numeric keypads. Leave automatic discovery
+enabled or choose a primary device for manual control. The first login installer on
 new Sampi images opens this wizard.
 
 With automatic audio, Sampi remembers working device names on exit and

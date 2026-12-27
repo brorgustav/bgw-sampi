@@ -41,6 +41,7 @@ def apply_launch(args):
             return
         raise
     import calculator
+    args.hid_bluetooth = False
     args.ble = args.reconnect = None
     args.auto_controllers = args.bluetooth_audio = False
     if args.numpad and calculator.bluetooth_id(args.numpad):

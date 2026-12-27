@@ -188,12 +188,17 @@ def bluetooth_info(path):
 def learn_pad(win, values, choose):
     from keypad_config import capture
     paths = [values['keypad_device']] + [p['path'] for p in values['extra_pads']]
-    if not any(paths):
-        return 'Choose a keypad in Calculator > Setup first.'
-    selection = choose(win, 'Test or map a key', [p or 'No primary device' for p in paths])
-    if selection is None or not paths[selection]:
+    choices = [(i, path) for i, path in enumerate(paths) if path]
+    if values.get('all_keyboards'):
+        choices.insert(0, (None, 'Any local controller / shared map'))
+    if not choices:
+        return 'Enable Auto-connect local HIDs or choose a primary keypad in Numpad > Setup.'
+    row = choose(win, 'Test or map a key', [label for _, label in choices]) if len(choices) > 1 else 0
+    if row is None:
         return ''
-    info = bluetooth_info(paths[selection])
+    selection = choices[row][0]
+    path = paths[selection] if selection is not None else ''
+    info = bluetooth_info(path)
     overrides = values['extra_pads'][selection-1]['keys'] if selection else {}
     layout = {k: overrides.get(k, values[calculator.field(k)]) for k in calculator.DEFAULTS}
     duplicates = Counter(layout.values())
@@ -201,8 +206,9 @@ def learn_pad(win, values, choose):
             for row in (('/', '*', '-'), ('7','8','9'), ('4','5','6'), ('1','2','3'),
                         ('0','.', '+'), ('Enter','Escape','Backspace'))]
     isolated = values['extra_pads'][selection-1]['isolated'] if selection else values['exclusive_numpad']
-    device = dict(keypad_device=paths[selection], exclusive_numpad=isolated)
-    key = capture(win, device, 'Test or map a keypad key', device_only=True,
+    device = dict(keypad_device=path, exclusive_numpad=bool(path and isolated),
+                  all_keyboards=selection is None, bluetooth_enabled=values['bluetooth_enabled'])
+    key = capture(win, device, 'Test or map a local key', device_only=True,
                   rows=rows, info=info or '* repeated assignment')
     if key is None:
         return ''

@@ -58,36 +58,133 @@ def remember(values, path, enabled, isolated):
 
 
 class Hub:
-    def __init__(self, controls, device, exclusive, extras):
+    def __init__(self, controls, device, exclusive, extras, *, desktop=False):
         self.controls = controls
         self.queue = deque()
         self.slots = {}
         self.on_disconnect = None
+        self.discovery = getattr(controls.bank, 'hid_discovery', None)
+        self.connected = ()
+        from local_hid import via_ssh
+        self.desktop = desktop
+        self.remote = not desktop and via_ssh()
         profiles = ([profile(device, exclusive)] if device else []) + list(extras)
         for p in profiles:
             if p['enabled']:
-                pad = calculator.LocalPad(p['path'], p['isolated'])
-                pad.auto_connect = True
-                pad.releases = True
-                self.queue.append((pad, p, 'pad:' + p['path']))
-        if self.queue:
-            controls.bank.pad_hub = self
+                self.add(calculator.LocalPad(p['path'],p['isolated']),p)
         self.exclusive = any(pad.exclusive for pad, _, _ in self.queue)
+        if self.queue or self.discovery:
+            controls.bank.pad_hub = self
 
-    def poll(self):
+    def add(self, pad, config):
+        import pad_navigation as nav
+        mapping = self.controls.keymap | config['keys']
+        options = self.controls.nav_options
+        pad.allowed = {key for key,action in mapping.items()
+                       if action != 'Disabled' or options.get(nav.field(key),nav.DEFAULTS[key]) != 'Disabled'}
+        pad.isolate_mapped = getattr(self.controls.bank,'isolate_mapped_keys',False)
+        pad.auto_connect = True
+        pad.releases = True
+        self.queue.append((pad,config,'pad:' + config['path']))
+
+    def disconnect(self, source):
+        self.controls.bank.disconnect(source)
+        if self.on_disconnect:
+            self.on_disconnect(source)
+
+    def sync_devices(self):
+        devices = self.discovery.devices
+        if devices == self.connected:
+            return
+        for entry in tuple(self.queue):
+            pad, _, source = entry
+            if pad.hid and pad.hid not in devices:
+                self.queue.remove(entry)
+                opened = pad.device is not None
+                pad.close()
+                if opened:
+                    self.disconnect(source)
+                self.slots.pop(source,None)
+        for hid in devices:
+            if hid not in self.connected:
+                config = profile(hid.path,hid.dedicated)
+                self.add(calculator.LocalPad(hid.path,hid.dedicated,hid=hid),config)
+        self.connected = devices
+
+    def poll(self, *, learn=False):
+        if self.discovery:
+            self.sync_devices()
         for _ in range(len(self.queue)):
             pad, config, source = self.queue[0]
             self.queue.rotate(-1)
+            # A composite HID can advertise a second interface containing
+            # only unmapped buttons. Open it only while learning an assignment.
+            if self.discovery and pad.hid and not learn and pad.hid.keys.isdisjoint(pad.allowed):
+                if pad.device is not None:
+                    pad.close()
+                continue
             opened = pad.device is not None
-            key = pad.poll()
+            pad.track_echo = bool(self.discovery and not self.remote and
+                                  (self.desktop or not getattr(self.controls, 'headless', False)))
+            key = pad.poll(learn=True) if learn else pad.poll()
             if opened and pad.device is None:
-                self.controls.bank.disconnect(source)
-                if self.on_disconnect:
-                    self.on_disconnect(source)
+                self.disconnect(source)
             if key is not None:
+                # A shared keyboard already operates the local config dialog
+                # via curses. Always deliver releases to end gates and holds.
+                if (not learn and self.discovery and not pad.grabbed and self.local_editor()
+                        and not isinstance(key,calculator.KeyUp)):
+                    continue
                 return key, config, source
 
+    def local_editor(self):
+        c = self.controls
+        return not self.remote and (self.desktop or not getattr(c,'headless',False)) and (
+            c.mode or c.monitor or c.menu.open or getattr(c.bank,'dialog_open',False)
+            or getattr(getattr(c.bank,'panel',None),'modal',False))
+
+    def terminal_echo(self, keys):
+        # The same action can reach us through evdev and the local window.
+        # Capabilities alone cannot distinguish e.g. KP Enter from Return.
+        if self.remote or not self.discovery or self.local_editor():
+            return False
+        for pad, config, source in self.queue:
+            if not pad.track_echo or pad.device is None or pad.grabbed:
+                continue
+            possible = [k for k in keys if k in pad.allowed and
+                        config['keys'].get(k, self.controls.keymap.get(k)) != 'Escape']
+            if not possible:
+                continue
+            if pad.consume_echo(possible):
+                return True
+            if not pad.pending:
+                # The key may have arrived while curses was waiting in getch.
+                # Preserve the evdev event for normal routing on the next poll.
+                event = pad.poll()
+                if event is not None:
+                    pad.pending.appendleft(event)
+                elif pad.device is None:
+                    self.disconnect(source)
+                if pad.consume_echo(possible):
+                    return True
+        return False
+
     def status(self):
+        if self.discovery:
+            connected = [pad for pad,_,_ in self.queue if pad.device is not None]
+            if len(connected) == 1:
+                return connected[0].status
+            if connected:
+                return f'HIDs connected: {len(connected)}'
+            for pad,_,_ in self.queue:
+                if pad.status and not pad.status.startswith('Waiting'):
+                    return pad.status
+            if self.discovery.error:
+                return self.discovery.error
+            if self.connected and all(p.hid and p.hid.keys.isdisjoint(p.allowed)
+                                      for p, _, _ in self.queue):
+                return 'HID detected / map keys'
+            return 'Searching for HIDs'
         if len(self.queue) == 1:
             return self.queue[0][0].status
         count = sum(p.device is not None for p, _, _ in self.queue)
@@ -129,9 +226,7 @@ class Hub:
                     if gate and gate[0] == source:
                         self.controls.bank.release_gate(gate)
             if opened and pad.device is None:
-                self.controls.bank.disconnect(source)
-                if self.on_disconnect:
-                    self.on_disconnect(source)
+                self.disconnect(source)
 
     def close(self):
         for pad, _, source in self.queue:

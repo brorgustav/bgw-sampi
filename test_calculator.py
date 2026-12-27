@@ -324,7 +324,7 @@ class Calculator(unittest.TestCase):
             OSError('unplugged'), [event(4)]]
         with patch.dict('sys.modules', evdev=evdev):
             self.assertEqual(pad.poll(), '3')
-            self.assertEqual(pad.poll(), 12)
+            self.assertEqual(pad.poll(), 'F12')  # Remappable. Its default action is still slot 12.
             self.assertEqual(pad.poll(), 'Escape')
             self.assertEqual(pad.poll(), 'Backspace')
             self.assertIsNone(pad.poll())

@@ -119,10 +119,13 @@ SECTIONS = {
     },
     'Calculator controls': {
         'calculator': Field('Numpad mode', False),
-        'keypad_device': Field('Pi keypad (SSH)', ''),
-        **{calculator.field(k): Field('Key ' + calculator.LABELS.get(k, k), action, calculator.ACTIONS)
+        'keypad_device': Field('Primary keypad', ''),
+        **{calculator.field(k): Field('Key ' + calculator.LABELS.get(k, k) if k in calculator.PAD_KEYS else k,
+                                       action, calculator.ACTIONS)
            for k, action in calculator.DEFAULTS.items()},
-        'exclusive_numpad': Field('Isolate keypad', False),
+        'exclusive_numpad': Field('Isolate whole primary', False),
+        'all_keyboards': Field('Auto-connect local HIDs', True),
+        'isolate_mapped_keys': Field('Isolate mapped keys', False),
     },
     'Pi hardware': {
         'rgb': Field('CrowPi2 RGB matrix', False),
@@ -496,6 +499,12 @@ def apply(args):
     if args.virtual_input is None:
         args.virtual_input = (v['virtual_input'] and args.input is None and not
                               (args.demo or args.play_only or args.optimize or args.latency))
+    if getattr(args,'all_keyboards',None) is None:
+        args.all_keyboards = v['all_keyboards'] and args.numpad is None
+    if args.calculator is False or args.line or settings.safe_mode:
+        args.all_keyboards = False
+    args.isolate_mapped_keys = v['isolate_mapped_keys']
+    args.hid_bluetooth = v['bluetooth_enabled']
     if args.calculator is None:
         args.calculator = v['calculator'] or bool(args.numpad)
     args.extra_pads = v['extra_pads'] if args.numpad is None else []

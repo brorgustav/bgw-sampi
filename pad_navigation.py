@@ -5,8 +5,9 @@ import calculator
 import grid_keys
 
 DEFAULTS = {'8':'Up', '2':'Down', '4':'Left', '6':'Right', '0':'Back', '5':'OK',
-            'Enter':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
+            'Enter':'OK', 'Return':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
             '+':'Fine', '-':'Back', '.':'Reset', '/':'Preview', '*':'Stop', 'Escape':'Back', 'Backspace':'Back'}
+DEFAULTS.update({k:'Disabled' for k in calculator.KEYS if k not in DEFAULTS})
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Right':curses.KEY_RIGHT, 'Home':curses.KEY_HOME, 'End':curses.KEY_END,
          'Page up':curses.KEY_PPAGE, 'Page down':curses.KEY_NPAGE,
@@ -82,8 +83,10 @@ class Router:
             self.mirror(('Text entry', ('Use terminal',), 0, 'Enter OK / Back'))
             return 'Enter apply  / cancel  * clear  - delete'
         keys = {}
-        for key, action in self.menu_map().items():
-            keys.setdefault(action, key)
+        # Prefer compact keypad labels over duplicate keyboard arrows.
+        mapping = self.menu_map()
+        for key in sorted(mapping,key=lambda k:k not in calculator.PAD_KEYS):
+            keys.setdefault(mapping[key], key)
         labels = [f'{keys[a]} {a}' for a in ('Up','Down','OK','Back','Left','Right','Fine')
                   if a in keys]
         hint = ' '.join(labels[:4])

@@ -60,9 +60,24 @@ def reconnect(stop, midi, keypad, excluded):
             continue  # An asleep device should not prevent trying the next one.
 
 
+def start_pads(stack, bank, args):
+    if not (args.tui or args.headless or args.gui):
+        return
+    bank.isolate_mapped_keys = args.isolate_mapped_keys
+    if args.all_keyboards:
+        from local_hid import Discovery
+        # Reserve even disabled profiles. Re-resolve their aliases each scan.
+        paths = [args.numpad, *(p['path'] for p in args.extra_pads)]
+        bank.hid_discovery = Discovery(paths,args.hid_bluetooth).start(stack)
+    elif args.tui and args.calculator and not (args.numpad or args.extra_pads or args.no_defaults):
+        stop = threading.Event()
+        stack.callback(stop.set)
+        threading.Thread(target=watch_pads,args=(bank,stop),name='Sampi numpads',daemon=True).start()
+
+
 def start(stack, args):
     midi = args.midi in ('all', 'auto') and args.usb_midi is None and not args.reconnect
-    keypad = args.calculator and not args.numpad
+    keypad = args.all_keyboards or (args.calculator and not args.numpad)
     if not (args.auto_controllers and (midi or keypad) and shutil.which('bluetoothctl')):
         return
     paths = [args.numpad, *(p['path'] for p in args.extra_pads)]

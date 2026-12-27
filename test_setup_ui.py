@@ -46,6 +46,12 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.v['pirate_audio'])
         self.assertFalse(self.v['oled'])
 
+    def test_guided_hid_disable_and_reenable(self):
+        for choice in (2, 1):
+            setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, choice, 0, 6]))
+            self.assertEqual(self.v['calculator'], choice == 1)
+            self.assertEqual(self.v['all_keyboards'], choice == 1)
+
     def test_first_run_selects_input_and_dedicated_keypad(self):
         with patch('calculator.devices', return_value=['/dev/input/by-id/usb-pad-event-kbd']), \
              patch('calculator.stable_device', return_value=True):

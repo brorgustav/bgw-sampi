@@ -152,13 +152,13 @@ def first_run(win, values, choose):
             return 'Setup cancelled. Settings unchanged.'
     while True:
         pad = choose(win, '2 / 4  Controller',
-                     ['Keep current setup', 'Enable numpad', 'Disable numpad',
+                     ['Keep current setup', 'Auto-connect local HIDs', 'Disable local HIDs',
                       'Choose dedicated numpad', 'Choose MIDI input', 'Pair Bluetooth MIDI'],
                      message='Pairing changes Bluetooth immediately. Settings are staged.')
         if pad is None:
             return 'Setup cancelled. Settings unchanged.'
         if pad in (1, 2):
-            draft['calculator'] = pad == 1
+            draft['all_keyboards'] = draft['calculator'] = pad == 1
         elif pad == 3:
             devices = calculator.devices()
             if not devices:
@@ -212,7 +212,8 @@ def first_run(win, values, choose):
     summary = ['Input: ' + input_mode(draft),
                'Output: ' + (draft['output'] or 'Auto'),
                'MIDI: ' + draft['route'],
-               'Numpad: ' + ('On' if draft['calculator'] else 'Off'),
+               'Local HIDs: ' + ('Auto' if draft['all_keyboards'] else
+                                 'Configured only' if draft['calculator'] else 'Off'),
                'Display: ' + ('CrowPi LCD' if draft['lcd'] else 'Pirate' if draft['pirate_audio']
                               else 'OLED' if draft['oled'] else 'Terminal')]
     options = summary + ['Preview starter sounds', 'Apply choices', 'Cancel']
@@ -340,6 +341,9 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         data.setdefault('joystick', False)
         data.setdefault('button_matrix', False)
         data.setdefault('mixed_input', False)
+        for key, field in preferences.FIELDS.items():
+            if key.startswith(('keypad_hid_', 'nav_keypad_hid_')) or key in ('all_keyboards', 'isolate_mapped_keys'):
+                data.setdefault(key, field.default)
     if isinstance(data, dict) and set(data) == set(preferences.FIELDS) - set(shortcuts):
         data.update({key: field.default for key, field in shortcuts.items()})
     if not isinstance(data, dict) or set(data) != set(preferences.FIELDS):

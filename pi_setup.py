@@ -26,9 +26,9 @@ FIELDS = {
     'rgb': ('CrowPi2 RGB matrix + helper', None),
     'lcd': ('CrowPi2 LCD (I2C bus 1)', None),
     'gpio': ('GPIO record,play BCM pins', None),
-    'calculator': ('Calculator controls', None),
-    'keypad_device': ('USB or Bluetooth keypad', None),
-    'exclusive_numpad': ('Isolate selected keypad', None),
+    'calculator': ('Terminal numpad mode', None),
+    'keypad_device': ('Primary keypad', None),
+    'exclusive_numpad': ('Isolate whole primary', None),
     'startup': ('Startup mode', STARTUP),
     'tests': ('Installation checks', CHECKS),
     'drivers': ('Standard drivers', ('all', 'selected')),
@@ -37,6 +37,7 @@ FIELDS = {
     'bluetooth_audio': ('Bluetooth audio input via Sampi-Input', None),
     'pirate_audio': ('Pirate Audio Speaker LCD (SPI)', None),
     'oled': ('SSD1306 OLED (I2C)', None),
+    'all_keyboards': ('Auto-connect local HIDs', None),
 }
 LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
 
@@ -70,6 +71,7 @@ def parse(argv):
     for name in ('virtual-input', 'bluetooth-audio', 'calculator', 'exclusive-numpad', 'button-matrix', 'joystick', 'pirate-audio', 'oled'):
         parser.add_argument('--'+name, action=argparse.BooleanOptionalAction)
     parser.add_argument('--gpio', help='BCM record,play pair, e.g. 17,27 or off')
+    parser.add_argument('--auto-hid', dest='all_keyboards', action=argparse.BooleanOptionalAction)
     parser.add_argument('--numpad', dest='keypad_device', help='USB input path, bt:ADDRESS or off')
     return parser.parse_args(argv)
 
@@ -109,8 +111,8 @@ def validate(p):
         if p[key] not in FIELDS[key][1]:
             raise ValueError(f'Invalid {key} setting')
     preferences.validate(p)
-    has_pad = p['calculator'] and (p['keypad_device'] or any(
-        item['enabled'] for item in p['extra_pads']))
+    has_pad = p['all_keyboards'] or (p['calculator'] and (p['keypad_device'] or any(
+        item['enabled'] for item in p['extra_pads'])))
     import physical_controls
     if p['startup'] == 'headless' and p['route'] == 'off' and not (physical_controls.controls(p) or p['gpio'] or p['button_matrix'] or p['joystick'] or (p['pirate_audio'] and p['pirate_buttons'] != 'off') or has_pad):
         raise ValueError('Choose a MIDI input or GPIO buttons or a numpad for headless mode')
@@ -138,8 +140,10 @@ def summary(p):
         print('Explicit receiver setup installs PipeWire and applies a user capture rule. Disconnect phones first.')
     if p['bluetooth'] != 'off':
         print('Setup enables Bluetooth. Pair controllers later with sampi-ble.')
+    if p['all_keyboards']:
+        print('Auto-connect follows local HID keys. Dedicated numpads are isolated. Full keyboards stay shared by default.')
     if p['exclusive_numpad']:
-        print('Isolation blocks typing from the entire selected keyboard in calculator mode.')
+        print('Isolation blocks typing from the entire selected keyboard while it is in use.')
     if p['startup'] != 'keep':
         print('Changing startup can stop a running sampler. Save recordings first.')
     if p['startup'] == 'headless' and Path('sampi.env').exists():
@@ -148,7 +152,7 @@ def summary(p):
 
 def pick(items, current):
     for i, item in enumerate(items, 1):
-        print(f'{i}. {item or "Terminal keys"}')
+        print(f'{i}. {item or "No primary keypad"}')
     answer = input('Choose a number or press Enter to keep: ').strip()
     if not answer:
         return current
@@ -161,7 +165,7 @@ STEPS = (
     ('Audio', ('audio', 'virtual_input', 'bluetooth_audio')),
     ('MIDI and Bluetooth', ('route', 'bluetooth')),
     ('CrowPi2 and GPIO', ('button_matrix', 'joystick', 'rgb', 'lcd', 'pirate_audio', 'oled', 'gpio')),
-    ('Numpad', ('calculator', 'keypad_device', 'exclusive_numpad')),
+    ('Numpad', ('all_keyboards', 'calculator', 'keypad_device', 'exclusive_numpad')),
     ('Startup and installation', ('startup', 'drivers', 'tests')),
 )
 
@@ -178,7 +182,8 @@ HELP = {
     'oled': 'Install SSD1306 128x64 support and enable I2C. Set address in sampi-config.',
     'lcd': 'Use the 16x2 LCD menu? Requires I2C bus 1.',
     'gpio': 'External record and play buttons. Enter two BCM pins such as 17,27 or clear to disable.',
-    'calculator': 'Use a number pad for sampling and navigation?',
+    'calculator': 'Use the numpad layout in the terminal or select a primary device?',
+    'all_keyboards': 'Use local HID keys as controllers, including devices connected later. SSH stays separate.',
     'keypad_device': 'Select a dedicated keypad or use terminal keys. Pair new Bluetooth devices later in sampi-config.',
     'exclusive_numpad': 'Stop only this keypad from typing into other applications?',
     'startup': 'Keep existing startup, boot to console, launch the TUI or run without a screen.',
@@ -246,7 +251,7 @@ def packages(p):
     apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils rfkill udisks2'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
-        if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['calculator'] or p['extra_pads'])):
+        if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['all_keyboards'] or p['calculator'] or p['extra_pads'])):
             apt.append(package)
     import physical_controls
     if physical_controls.enabled(p) and 'python3-gpiozero' not in apt:

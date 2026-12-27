@@ -140,16 +140,18 @@ def main(boot_marker=None, startup_ui=None):
                              help='Linux USB host inputs, optionally filtered by name')
     parser.add_argument('--play-only', action=argparse.BooleanOptionalAction,
                         help='load a saved bank read-only without opening a microphone')
-    midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI')
+    midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI or headless sampler')
     midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
     parser.add_argument('--audio-report', action=argparse.BooleanOptionalAction,
                         help='save audio statistics at 30 minutes or earlier on exit')
     parser.add_argument('--headless', action='store_true', help='run without a screen in the foreground (Ctrl+C to exit)')
     parser.add_argument('--calculator', action=argparse.BooleanOptionalAction,
-                        help='enable mapped numpad controls in the terminal grid')
+                        help='use numpad shortcuts in the terminal grid. --no-calculator also disables local HID input')
+    parser.add_argument('--auto-hid', dest='all_keyboards', action=argparse.BooleanOptionalAction,
+                        help='follow local USB and Bluetooth HID keys, including devices connected later')
     parser.add_argument('--exclusive-numpad', action=argparse.BooleanOptionalAction,
-                        help='isolate only the selected Pi keypad while calculator mode is on')
-    parser.add_argument('--numpad', metavar='DEVICE', help='use a local Pi keypad from an SSH session')
+                        help='isolate the entire primary keypad while in use')
+    parser.add_argument('--numpad', metavar='DEVICE', help='use a specific local keypad. Add --auto-hid to follow other devices too')
     parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
     parser.add_argument('--startup', action='store_true', help='open device checks and recovery on the panel')
     parser.add_argument('--recovery', action='store_true', help='show the terminal recovery menu before starting audio')
@@ -249,14 +251,15 @@ def main(boot_marker=None, startup_ui=None):
     args.tui = args.tui and not (args.headless or args.gui or args.line)
     if args.no_midi and args.ble:
         parser.error('--no-midi cannot be combined with --ble')
-    if (args.tui or standalone) and not (args.no_midi or args.midi or args.ble):
+    if (args.tui or args.headless) and not (args.no_midi or args.midi or args.ble):
         args.midi = 'all'
     if args.demo:
         if args.project or args.input is not None:
             parser.error('Demo uses generated sounds only')
         args.gui = not (args.headless or args.tui)
-    headless_pads = args.headless and args.calculator and bool(
+    configured_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
+    headless_pads = args.headless and (configured_pads or args.all_keyboards)
     if external or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
     if args.gui and args.headless:
@@ -390,7 +393,8 @@ def main(boot_marker=None, startup_ui=None):
         sampler.launch_settings = {k:getattr(args, k) for k in (
             'auto_rate','rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',
             'pirate_audio','pirate_buttons','oled','oled_address',
-            'button_matrix','joystick','joystick_threshold','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator')}
+            'button_matrix','joystick','joystick_threshold','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator',
+            'all_keyboards','isolate_mapped_keys')}
         sampler.launch_settings.update(channel_modes)
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
@@ -767,7 +771,7 @@ def main(boot_marker=None, startup_ui=None):
             from gpiozero import Button
             with contextlib.ExitStack() as pins:
                 rec, play = [pins.enter_context(Button(pin, bounce_time=0.01)) for pin in args.gpio]
-                if args.bank and (headless_pads or args.button_matrix or args.tui):
+                if args.bank and (configured_pads or args.button_matrix or args.tui):
                     rec.when_pressed = lambda: sampler.record_button.press(sampler, 'gpio')
                     rec.when_released = lambda: sampler.record_button.release(sampler, 'gpio')
                 else:
@@ -775,7 +779,7 @@ def main(boot_marker=None, startup_ui=None):
                     rec.when_released = lambda: sampler.release()
                 if args.bank:
                     gpio_key = ('gpio', 'play')
-                    if headless_pads or args.button_matrix or args.tui:
+                    if configured_pads or args.button_matrix or args.tui:
                         play.when_pressed = lambda: sampler.play_selected(gpio_key)
                     else:
                         play.when_pressed = lambda: sampler.trigger(0, key=gpio_key)
@@ -808,11 +812,7 @@ def main(boot_marker=None, startup_ui=None):
         if args.bank:
             import controller_discovery
             controller_discovery.start(stack, args)
-            if args.tui and not (args.numpad or args.extra_pads or args.no_defaults):
-                done = threading.Event()
-                stack.callback(done.set)
-                threading.Thread(target=controller_discovery.watch_pads, args=(sampler, done),
-                                 name='Sampi numpads', daemon=True).start()
+            controller_discovery.start_pads(stack,sampler,args)
         sampler.virtual_source = virtual
         if panel:
             panel.midi_host = name
@@ -841,25 +841,28 @@ def main(boot_marker=None, startup_ui=None):
             return run(sampler, args.rate, active, glitches, args.project, gain,
                        name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad, exclusive=args.exclusive_numpad,
                        extras=args.extra_pads, interface_settings=args.interface)
+        pad_router = None
+        if headless_pads or (args.gui and (args.all_keyboards or args.calculator)):
+            from controllers import Hub
+            from terminal_ui import Controls
+            from pad_navigation import Router
+            controls = panel.controls = Controls(sampler, gain, args.calculator, args.keymap)
+            controls.nav_options = args.interface
+            pads = Hub(controls, args.numpad, args.exclusive_numpad, args.extra_pads, desktop=args.gui)
+            pad_router = Router(pads, args.interface, headless=True)
+            stack.callback(pads.close)
         if args.gui:
             from desktop import run
-            return run(sampler, args.rate, active, glitches, args.project)
+            return run(sampler, args.rate, active, glitches, args.project, pad_router=pad_router)
         if not args.headless:
             print('Enter a command and press Return. r record, s finish/stop, p play, q quit')
             print(f'Volume {gain.level}%  |  + / - adjust, v shows volume, v 30 sets 30%')
             import sys
             import select
         if headless_pads:
-            from controllers import Hub
-            from terminal_ui import Controls
             from concurrent.futures import ThreadPoolExecutor
             import storage
             sampler.project = args.project
-            controls = panel.controls = Controls(sampler, gain, True, args.keymap)
-            from pad_navigation import Router
-            pads = Hub(controls, args.numpad, args.exclusive_numpad, args.extra_pads)
-            pad_router = Router(pads, args.interface, headless=True)
-            stack.callback(pads.close)
             writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             pending = None
         previous = library_notice = None
@@ -887,6 +890,8 @@ def main(boot_marker=None, startup_ui=None):
                 print(' | '.join(library_notice[1:]), flush=True)
             if args.bank and sampler.input_offline and sampler.capture_notice:
                 state += ' | ' + ' '.join(sampler.capture_notice[:2])
+            if headless_pads:
+                state += ' | ' + pads.status()
             status = (state, *glitches, str(name))
             if status != previous:
                 print(state, name or '', 'audio warnings (in/out)', *glitches, flush=True)

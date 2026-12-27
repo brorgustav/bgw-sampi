@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- [Local controllers](README.md#where-to-plug-in-the-keypad) connect automatically
+  in the TUI, desktop and headless sampler. Plug a keyboard or keypad in
+  after boot, learn its keys and reconnect it without restarting. SSH
+  controls remain independent. Includes USB 8BitDo Retro 18 detection.
+
 - [Automatic audio setup](README.md#automatic-sample-rate-and-channels)
   checks 15 built-in sample rates and device defaults. Input and output
   can each use Auto, Mono or Stereo. Guided setup and `sampi-demo-full`

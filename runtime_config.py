@@ -23,6 +23,8 @@ class Restart:
 def launch_args(argv, request):
     """Retain unrelated launch overrides, including flags with attached values."""
     changed = set(request.changed) | {'startup', 'recovery'}
+    if 'all_keyboards' in changed:
+        changed.add('auto_hid')
     if 'auto_rate' in changed:
         changed.add('rate')
     if 'performance' in changed:

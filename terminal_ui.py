@@ -28,6 +28,26 @@ SS3 = dict(zip("pqrstuvwxy", "0123456789"))
 SS3.update({'j': '*', 'k': '+', 'm': '-', 'n': '.', 'l': '.', 'o': '/', 'M': 'Enter'})
 
 
+def hid_keys(key):
+    """Physical equivalents of a local terminal key on the performance grid."""
+    if key in FUNCTIONS:
+        return ('F'+str(FUNCTIONS[key]+1),)
+    if key in ARROWS:
+        return ({curses.KEY_UP:'Up',curses.KEY_DOWN:'Down',
+                 curses.KEY_LEFT:'Left',curses.KEY_RIGHT:'Right'}[key],)
+    if isinstance(key,str) and len(key)==1:
+        if key.isdigit():
+            return ('Row '+key, key)
+        if key.isalpha():
+            return ('Key '+key.upper(),)
+    return {chr(10):('Enter','Return'), chr(13):('Enter','Return'), chr(27):('Escape',),
+            chr(9):('Tab',), chr(127):('Backspace',), ' ':('Space',), '.':('.','Period'),
+            '/':('/','Slash'), '-':('-','Dash'), ',':('Comma','KP comma'), '=':('Equals','KP equals'),
+            '[':('Left bracket',), ']':('Right bracket',), ';':('Semicolon',), "'":('Quote',),
+            chr(92):('Backslash',), chr(96):('Grave',), chr(8):('Backspace',),
+            }.get(key,(key,))
+
+
 def terminal_key(win, enabled):
     code = win.getch()
     if code == curses.KEY_MOUSE:
@@ -907,7 +927,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         controls.mode = 'trim'
     bank.meter_enabled = True
     from controllers import Hub
-    local = Hub(controls, device, exclusive, extras) if device or extras else None
+    auto_hid = bool(getattr(bank, 'hid_discovery', None))
+    local = Hub(controls, device, exclusive, extras) if device or extras or auto_hid else None
     exclusive = bool(local and local.exclusive)
     bank.project = project
 
@@ -996,32 +1017,35 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         boot_guard.ready(bank.boot_marker)
                         bank.boot_marker = None
                     next_draw = now + (.25 if controls.monitor else 1/bank.tui_fps)
-                event = local.poll() if local and controls.calculator else None
-                if local and controls.calculator:
+                reading_pads = local and (auto_hid or controls.calculator)
+                event = local.poll() if reading_pads else None
+                if reading_pads:
                     controls.pad_status = local.status()
                 from_menu = bool(controls.menu.open or (panel and panel.modal))
                 if controls.deferred_save and not pending and not event:
                     controls.deferred_save = False
                     action = controls.command('k')
                 else:
-                    action = router.handle(event, time.monotonic()) if router and controls.calculator else None
+                    action = router.handle(event, time.monotonic()) if reading_pads else None
                     if not event and action is None:
-                        key = terminal_key(win, controls.calculator and not exclusive)
-                        if key is None:
+                        # SSH is a separate terminal, never a local HID echo.
+                        physical = not exclusive and not (auto_hid and local.remote)
+                        key = terminal_key(win, controls.calculator and physical)
+                        if key is None or (auto_hid and local.terminal_echo(hid_keys(key))):
                             continue
                         if idle and key == chr(2):
                             action = 'detect_keypad'
                         else:
                             was_calculator = controls.calculator
-                            action = controls.press(key, physical=not exclusive, keyboard=True)
-                            if local and was_calculator and not controls.calculator:
+                            action = controls.press(key, physical=physical, keyboard=True)
+                            if local and not auto_hid and was_calculator and not controls.calculator:
                                 router.reset()
                                 local.close()
                 next_draw = 0
                 menu = action in ('audio','midi','sample','empty_pad','effects','banks','routes',
                                   'settings','detect_keypad')
                 if menu:
-                    dialog = (Window(win, router, active) if router and controls.calculator
+                    dialog = (Window(win, router, active) if reading_pads
                               else PollingWindow(win, active))
                     bank.dialog_open = True
                 try:

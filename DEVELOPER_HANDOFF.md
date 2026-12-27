@@ -21,6 +21,24 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Local controller discovery
+
+- `controller_discovery.start_pads` starts `local_hid.Discovery`. Its
+  one-second snapshots use device identity and reserve configured paths.
+  Keep event reads in `controllers.Hub` and key routing in
+  `pad_navigation.Router`. Retire held notes and navigation on disconnect.
+- `calculator.KEYS` separates the number row, keypad, keyboard and HID
+  buttons. Preserve `PAD_KEYS` preference names. The USB 8BitDo Retro 18
+  reports letters on its numeric interface and has a separate pointer.
+  Verify the open descriptor before auto-isolating a dedicated pad.
+- Shared keyboard isolation is opt-in. Create the unmapped-key output
+  before taking a grab and exclude virtual input from discovery. Deduplicate
+  local terminal and SDL key events only. SSH stays independent.
+- `test_local_hid.py` exercises discovery, replacement, mapped-key isolation,
+  Learn, gates, the desktop, the terminal and headless startup. For a
+  physical check start `sampi --demo --headless --no-midi`, attach a pad,
+  play, disconnect and reconnect. Verify that quitting releases the device.
+
 ## In-app settings
 
 - `runtime_config.AutoSave` is shared by the TUI (`sampi_config.menu` with

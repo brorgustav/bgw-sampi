@@ -36,8 +36,14 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
     raw = win.win if running else win
     path = values['keypad_device']
     pad = calculator.LocalPad(path, values['exclusive_numpad']) if path and not running else None
+    discovered = {}
+    scan = None
+    next_scan = 0
+    if not running and values.get('all_keyboards') and (not device_only or not path):
+        from local_hid import Discovery
+        scan = Discovery([path], values.get('bluetooth_enabled', True))
     delay = raw.getdelay() if hasattr(raw, 'getdelay') else (-1 if not running else 10)
-    screen(win, title, rows or ['Press a calculator key'], message=info or 'Waiting up to 15 seconds.',
+    screen(win, title, rows or ['Press a local keyboard, numpad or controller key'], message=info or 'Waiting up to 15 seconds.',
            footer='Esc or Q cancel')
     raw.timeout(40)
     try:
@@ -49,14 +55,36 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
                     raise RuntimeError('Audio stream stopped')
                 router = win.router
                 router.repeat = None
-                event = router.hub.poll()
+                event = router.hub.poll(learn=True)
                 if event:
                     if isinstance(event[0], calculator.KeyUp):
                         router.handle(event, time.monotonic(), nested=True)
                     else:
                         key = event[0]
-            elif pad:
-                key = pad.poll()
+            else:
+                if pad:
+                    key = pad.poll(learn=True)
+                if scan and time.monotonic() >= next_scan:
+                    # No sampler thread in standalone sampi-config. Keep existing
+                    # readers across scans so a new press cannot fall in a gap.
+                    next_scan = time.monotonic() + 1
+                    try:
+                        scan.scan()
+                    except ImportError:
+                        scan = None  # The terminal still works without evdev.
+                    except (OSError, ValueError, RuntimeError):
+                        pass  # Retry while a device is being attached.
+                    else:
+                        for endpoint in tuple(discovered):
+                            if endpoint not in scan.devices:
+                                discovered.pop(endpoint).close()
+                        for endpoint in scan.devices:
+                            if endpoint not in discovered:
+                                discovered[endpoint] = calculator.LocalPad(endpoint.path, hid=endpoint)
+                for other in discovered.values():
+                    if key is not None:
+                        break
+                    key = other.poll(learn=True)
             if key in calculator.DEFAULTS:
                 return key
             typed = terminal_key(raw, True)
@@ -70,6 +98,8 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
         raw.timeout(delay)
         if pad:
             pad.close()
+        for other in discovered.values():
+            other.close()
 
 
 def learn_navigation(win, values, choose, *, strip=False, on_change=None):

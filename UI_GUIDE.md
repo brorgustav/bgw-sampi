@@ -235,8 +235,15 @@ starter-sound installation take effect immediately and persist if setup is
 cancelled. Physical display
 drivers and wiring are handled by the installer. In **MIDI & Controllers →
 Numpad → Performance keys**, press **G** to learn the four Navigate keys.
-Use **Menu keys** to customize navigation inside menus. Isolation applies
-only to the chosen dedicated device.
+Use **Menu keys** to customize navigation inside menus. Press **L** in
+**Performance keys** to map a key or button from a controller on the Pi.
+
+**Numpad → Setup → Auto-connect local HIDs** follows plugged-in keyboards
+and numpads in headless mode, on the desktop and in the terminal. The
+SSH keyboard stays separate. Dedicated numpads are isolated automatically.
+Ordinary keyboards stay shared unless you enable **Isolate mapped keys**
+and forwarding is available. See [local input setup](README.md#where-to-plug-in-the-keypad)
+for overrides and the standalone demo.
 
 **Bluetooth → Bluetooth power** controls Bluetooth for the whole Pi.
 Use SSH or a wired keyboard before saving **Off**. See the

@@ -63,11 +63,11 @@ def visible_keys(c, slots):
     turn = ''
     for key, action in actions.items():
         if action == 'Switch page':
-            turn = key
+            turn = turn or key
         elif action.startswith(('Page pad ', 'Page slot ')):
             offset = int(action.split()[-1]) - 1
             if 0 <= offset < len(slots):
-                keys[slots[offset]] = key
+                keys.setdefault(slots[offset], key)
         elif action.startswith('Play slot '):
             slot = int(action.split()[-1]) - 1
             if slot in slots:
@@ -346,8 +346,12 @@ def draw_help(c, line, height, width):
     elif title in ('Grid digits', 'Calculator'):
         calc = title == 'Calculator'
         mapping = c.keymap if calc else c.shortcuts
-        rows = [hints(c,'J toggles calculator mode'), *[f'{k:6}  {v}' for k, v in mapping.items()]]
-        title += ' (active)' if calc == c.calculator else ' (inactive)'
+        automatic = bool(getattr(c.bank, 'hid_discovery', None))
+        rows = [hints(c,'J toggles terminal numpad mode')]
+        if calc and automatic:
+            rows.append(c.pad_status or 'Searching for local HIDs')
+        rows.extend(f'{k:6}  {v}' for k, v in mapping.items() if not calc or v != 'Disabled')
+        title += ' (active)' if calc == c.calculator or (calc and automatic) else ' (inactive)'
     elif title in ('Settings', 'Play and record', 'Sound and input', 'Sample editing'):
         translated = []
         grid = True

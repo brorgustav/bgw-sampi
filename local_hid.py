@@ -1,0 +1,130 @@
+"""Physical Linux HID discovery. No terminal, SSH or synthetic input sources."""
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import threading
+
+import calculator
+
+
+def via_ssh():
+    return any(os.environ.get(key) for key in ('SSH_CONNECTION','SSH_CLIENT','SSH_TTY'))
+
+
+def token(stat):
+    # The kernel can reuse an event number after an unplug.
+    return stat.st_dev, stat.st_ino, stat.st_rdev, stat.st_ctime_ns
+
+
+def nodes():
+    for event in Path('/sys/class/input').glob('event*'):
+        # uinput keyboards live here. Bluetooth UHID endpoints have their own
+        # physical HID parent, even on hosts using /devices/virtual/misc/uhid.
+        if '/virtual/input/' not in str(event.resolve()):
+            yield '/dev/input/' + event.name
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    path: str
+    identity: tuple
+    dedicated: bool
+    bluetooth: bool
+    keys: frozenset
+
+    def verify(self, dev, codes, exclusive):
+        if token(os.fstat(dev.fd)) != self.identity:
+            raise OSError('HID changed during discovery')
+        if exclusive:
+            if not self.dedicated or not calculator.dedicated_device(dev, codes, dev.capabilities()):
+                raise ValueError('Only a verified numpad can be auto-isolated')
+
+
+def inspect_device(evdev, path, identity, reserved, bluetooth, mapping):
+    dev = evdev.InputDevice(path)
+    try:
+        # USB, Bluetooth, PS/2, I2C and SPI. Exclude host power buttons and
+        # virtual devices. An SSH pseudo-terminal has no input event node.
+        bus = dev.info.bustype
+        if bus not in (3,5,0x11,0x18,0x1c):
+            return
+        if bus == 5 and (not bluetooth or 'bt:' + (dev.uniq or '').lower() in reserved):
+            return
+        capabilities = dev.capabilities()
+        keys = set(capabilities.get(evdev.ecodes.EV_KEY, ()))
+        usable = frozenset(mapping[k] for k in keys.intersection(mapping))
+        if usable:
+            dedicated = calculator.dedicated_device(dev, evdev.ecodes, capabilities)
+            return Endpoint(path,identity,dedicated,bus == 5,usable)
+    finally:
+        dev.close()
+
+
+def passthrough(evdev, dev, keys, allowed):
+    """Opt-in only. Create the unmapped keyboard output before taking a grab."""
+    capabilities = dev.capabilities()
+    codes = set(capabilities.get(evdev.ecodes.EV_KEY, ()))
+    mapped = {code for code in codes if keys.get(code) in allowed}
+    if not mapped:
+        return
+    # A key-only output could swallow motion or axes on a composite device.
+    if calculator.combined_interface(evdev.ecodes, capabilities):
+        raise ValueError('Combined interface')
+    remaining = sorted(codes - mapped)
+    if not remaining:
+        raise ValueError('No unassigned keys')
+    return evdev.UInput({evdev.ecodes.EV_KEY:remaining}, name='Sampi shared keys', bustype=6)
+
+
+class Discovery:
+    """Publish immutable snapshots. Only the controller loop opens event readers."""
+
+    def __init__(self, reserved=(), bluetooth=True):
+        self.reserved = tuple(p for p in reserved if p)
+        self.bluetooth = bluetooth
+        self.devices = ()
+        self.cache = {}
+        self.error = ''
+
+    def scan(self):
+        import evdev
+        reserved = {p.lower() if calculator.bluetooth_id(p) else os.path.realpath(p)
+                    for p in self.reserved}
+        mapping = calculator.key_codes(evdev.ecodes)
+        current = {}
+        error = ''
+        for path in nodes():
+            if path in reserved:
+                continue
+            try:
+                identity = token(os.stat(path))
+                key = (path,identity)
+                if key in self.cache:
+                    current[key] = self.cache[key]
+                else:
+                    current[key] = inspect_device(evdev,path,identity,reserved,self.bluetooth,mapping)
+            except PermissionError:
+                error = 'HID access denied'
+            except (OSError,ValueError):
+                continue  # Disconnected while scanning. Try the other devices.
+        self.cache = current
+        self.error = error
+        self.devices = tuple(device for device in current.values() if device is not None)
+
+    def watch(self, stop):
+        while not stop.is_set():
+            try:
+                self.scan()
+            except ImportError:
+                self.error = 'Install python3-evdev'
+            except (OSError,ValueError,RuntimeError):
+                self.error = 'HID scan failed, retrying'
+            stop.wait(1)
+
+    def start(self, stack):
+        stop = threading.Event()
+        thread = threading.Thread(target=self.watch,args=(stop,),name='Sampi HID discovery',daemon=True)
+        thread.start()
+        stack.callback(thread.join,2)
+        stack.callback(stop.set)
+        return self

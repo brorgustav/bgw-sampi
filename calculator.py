@@ -36,13 +36,61 @@ KEYS.update({'.': 'KEY_KPDOT', '/': 'KEY_KPSLASH', '*': 'KEY_KPASTERISK',
              'Backspace': 'KEY_BACKSPACE'})
 
 
+# Separate physical names keep KP1 and the number row independent. The
+# original calculator field names remain the on-disk and terminal format.
+PAD_KEYS = tuple(KEYS)
+KEYS.update({f'Row {n}': f'KEY_{n}' for n in range(10)})
+KEYS.update({f'Key {ch}': 'KEY_' + ch for ch in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'})
+KEYS.update({f'F{n}': f'KEY_F{n}' for n in range(1, 25)})
+KEYS.update({label: 'KEY_' + code for label, code in (
+    ('Return','ENTER'), ('Space','SPACE'), ('Tab','TAB'),
+    ('Left','LEFT'), ('Right','RIGHT'), ('Up','UP'), ('Down','DOWN'),
+    ('Home','HOME'), ('End','END'), ('Page up','PAGEUP'), ('Page down','PAGEDOWN'),
+    ('Insert','INSERT'), ('Delete','DELETE'), ('Pause','PAUSE'), ('Print','SYSRQ'),
+    ('Comma','COMMA'), ('Period','DOT'), ('Slash','SLASH'), ('Dash','MINUS'),
+    ('Equals','EQUAL'), ('Semicolon','SEMICOLON'), ('Quote','APOSTROPHE'),
+    ('Left bracket','LEFTBRACE'), ('Right bracket','RIGHTBRACE'),
+    ('Backslash','BACKSLASH'), ('Grave','GRAVE'), ('ISO key','102ND'),
+    ('Left shift','LEFTSHIFT'), ('Right shift','RIGHTSHIFT'),
+    ('Left Ctrl','LEFTCTRL'), ('Right Ctrl','RIGHTCTRL'),
+    ('Left Alt','LEFTALT'), ('Right Alt','RIGHTALT'),
+    ('Left Meta','LEFTMETA'), ('Right Meta','RIGHTMETA'), ('Menu','COMPOSE'),
+    ('Caps Lock','CAPSLOCK'), ('Scroll Lock','SCROLLLOCK'), ('Num Lock','NUMLOCK'),
+    ('KP equals','KPEQUAL'), ('KP comma','KPCOMMA'), ('KP plus/minus','KPPLUSMINUS'),
+    ('KP left paren','KPLEFTPAREN'), ('KP right paren','KPRIGHTPAREN'),
+    ('Calculator','CALC'), ('Clear','CLEAR'), ('Undo','UNDO'), ('Redo','REDO'),
+    ('Copy','COPY'), ('Cut','CUT'), ('Paste','PASTE'), ('Find','FIND'),
+    ('Play/Pause','PLAYPAUSE'), ('Next track','NEXTSONG'), ('Prev track','PREVIOUSSONG'),
+    ('Mute','MUTE'), ('Volume up','VOLUMEUP'), ('Volume down','VOLUMEDOWN'),
+)})
+# HID button controllers can use the same Learn screen as a keyboard.
+KEYS.update({'Button ' + name: 'BTN_' + name for name in (
+    'SOUTH','EAST','NORTH','WEST','C','Z','TL','TR','TL2','TR2','SELECT','START',
+    'MODE','THUMBL','THUMBR','DPAD_UP','DPAD_DOWN','DPAD_LEFT','DPAD_RIGHT',
+    'TRIGGER','THUMB','THUMB2','TOP','TOP2','PINKIE','BASE','BASE2','BASE3',
+    'BASE4','BASE5','BASE6','SIDE','EXTRA', *map(str,range(10)))})
+DEFAULTS.update({key: 'Disabled' for key in KEYS if key not in DEFAULTS})
+DEFAULTS.update({f'Row {n}': DEFAULTS[str(n)] for n in range(10)})
+DEFAULTS.update({f'F{n}': f'Play slot {n}' for n in range(1, 13)})
+DEFAULTS.update({direction: action for action,direction in NAVIGATE.items()})
+
+
+def key_codes(ecodes):
+    codes = {getattr(ecodes, code, None): key for key, code in KEYS.items()}
+    codes[getattr(ecodes, 'KEY_BACK', None)] = 'Backspace'
+    codes.pop(None, None)
+    return codes
+
+
 def terminal_button(key):
     return {chr(13): 'Enter', chr(10): 'Enter', ',': '.',
             chr(8): 'Backspace', chr(127): 'Backspace'}.get(key, key)
 
 
 def field(key):
-    return 'keypad_' + LABELS.get(key, key).lower()
+    if key in PAD_KEYS:
+        return 'keypad_' + LABELS.get(key, key).lower()
+    return 'keypad_hid_' + KEYS[key].removeprefix('KEY_').lower()
 
 
 def bluetooth_id(path):
@@ -91,16 +139,35 @@ def open_bluetooth(evdev, identity):
     raise FileNotFoundError('Waiting for Bluetooth keypad')
 
 
+def combined_interface(ecodes, capabilities):
+    # A grab affects every event on this interface, including pointer motion.
+    return any(getattr(ecodes, kind, None) in capabilities for kind in ('EV_REL', 'EV_ABS', 'EV_SW'))
+
+
+def dedicated_device(device, ecodes, capabilities):
+    """Distinguish a numeric-only keypad from the numpad on a full keyboard."""
+    codes = set(capabilities.get(ecodes.EV_KEY, ()))
+    if not all(getattr(ecodes, 'KEY_KP'+str(i)) in codes for i in range(10)):
+        return False
+    info = device.info
+    if (info.bustype, info.vendor, info.product) == (3, 0x2dc8, 0x5204):
+        # The USB Retro 18 keyboard reports letters, volume and horizontal
+        # scroll. Its separate pointer has X/Y. Never take that interface.
+        rel = set(capabilities.get(ecodes.EV_REL, ()))
+        axes = {a[0] if isinstance(a, tuple) else a for a in capabilities.get(ecodes.EV_ABS, ())}
+        return (not capabilities.get(ecodes.EV_SW) and
+                rel <= {getattr(ecodes, 'REL_HWHEEL', None), getattr(ecodes, 'REL_HWHEEL_HI_RES', None)} and
+                axes <= {getattr(ecodes, 'ABS_VOLUME', None)})
+    return not combined_interface(ecodes, capabilities) and not any(
+        getattr(ecodes, 'KEY_'+k, None) in codes for k in ('SPACE', *'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
+
+
 def dedicated(path):
-    # A full keyboard typically has the same numeric keys. Never grab on detection.
     try:
         import evdev
         dev = open_bluetooth(evdev, path) if bluetooth_id(path) else evdev.InputDevice(path)
         try:
-            codes = set(dev.capabilities().get(evdev.ecodes.EV_KEY, ()))
-            return (all(getattr(evdev.ecodes, 'KEY_KP'+str(i)) in codes for i in range(10))
-                    and not codes.intersection({evdev.ecodes.KEY_A, evdev.ecodes.KEY_Z,
-                                               evdev.ecodes.KEY_SPACE}))
+            return dedicated_device(dev, evdev.ecodes, dev.capabilities())
         finally:
             dev.close()
     except (ImportError, OSError, ValueError):
@@ -143,8 +210,12 @@ def reconnect_pad(identity, cancelled):
 
 
 class LocalPad:
-    """Only grab an explicitly selected stable input interface."""
-    def __init__(self, path, exclusive=False):
+    """Read one selected controller or a verified, hot-plugged HID interface."""
+    def __init__(self, path, exclusive=False, *, hid=None):
+        self.hid = hid
+        self.allowed = None  # The mapping editor explicitly reads one unassigned key.
+        self.isolate_mapped = False
+        self.passthrough = None
         self.exclusive = exclusive
         self.grabbed = False
         self.path = path
@@ -153,6 +224,8 @@ class LocalPad:
         self.retry = self.health_check = 0
         self.keys = {}
         self.pending = deque()
+        self.track_echo = False
+        self.echoes = deque(maxlen=32)
         self.releases = False
         self.status = ''
         self.auto_connect = False
@@ -194,7 +267,25 @@ class LocalPad:
             except OSError:
                 pass  # Device already removed.
             self.device = None
+        if self.passthrough is not None:
+            try:
+                self.passthrough.close()
+            except OSError:
+                pass
+            self.passthrough = None
         self.pending.clear()
+        self.echoes.clear()
+
+    def consume_echo(self, keys):
+        # A burst of repeated taps must consume one local copy per press.
+        oldest = time.monotonic() - .2
+        while self.echoes and self.echoes[0][1] < oldest:
+            self.echoes.popleft()
+        for event in self.echoes:
+            if event[0] in keys:
+                self.echoes.remove(event)
+                return True
+        return False
 
     def discard(self):
         """Ignore menu-time presses while retaining the exclusive descriptor."""
@@ -209,7 +300,7 @@ class LocalPad:
             except OSError:
                 self.close()
 
-    def poll(self):
+    def poll(self, *, learn=False):
         if self.pending:
             return self.pending.popleft()
         if self.device is None and time.monotonic() < self.retry:
@@ -219,21 +310,34 @@ class LocalPad:
                 import evdev
                 if not valid_device(self.path):
                     raise ValueError('Invalid keypad path')
-                if self.exclusive and not stable_device(self.path):
+                if self.exclusive and not self.hid and not stable_device(self.path):
                     raise ValueError('Choose a stable keypad ID')
-                self.keys = {getattr(evdev.ecodes, code): key for key, code in KEYS.items()}
-                if hasattr(evdev.ecodes, 'KEY_BACK'):
-                    self.keys[evdev.ecodes.KEY_BACK] = 'Backspace'
-                self.keys.update({getattr(evdev.ecodes, f'KEY_F{n}'): n for n in range(1, 13)})
+                self.keys = key_codes(evdev.ecodes)
                 self.device = (open_bluetooth(evdev, self.path) if self.bluetooth
                                else evdev.InputDevice(self.path))
+                if self.hid:
+                    self.hid.verify(self.device, evdev.ecodes, self.exclusive)
+                label = 'Bluetooth' if self.bluetooth or (self.hid and self.hid.bluetooth) else 'USB'
+                self.status = label + (' HID' if self.hid and not self.hid.dedicated else ' keypad')
                 if self.exclusive:
                     self.device.grab()
                     self.grabbed = True
+                    self.status = label + ' isolated'
+                elif self.isolate_mapped and self.allowed:
+                    from local_hid import passthrough
+                    try:
+                        self.passthrough = passthrough(evdev,self.device,self.keys,self.allowed)
+                    except Exception:
+                        # Some evdev versions raise their own UInputError.
+                        # If forwarding is unavailable, leave the keyboard shared.
+                        self.status += ' shared (check uinput)'
+                    else:
+                        if self.passthrough is not None:
+                            self.device.grab()
+                            self.grabbed = True
+                            self.status += ' mapped keys isolated'
                 self.cancelled.set()
                 self.next_connect = 0
-                label = 'Bluetooth' if self.bluetooth else 'USB'
-                self.status = label + (' isolated' if self.grabbed else ' keypad')
             if time.monotonic() >= self.health_check:
                 self.health_check = time.monotonic()+2
                 if hasattr(self.device, 'active_keys'):
@@ -243,10 +347,21 @@ class LocalPad:
                     if not os.path.samestat(os.stat(self.path), os.fstat(self.device.fd)):
                         raise OSError('Input device replaced')
             for event in self.device.read():
-                if event.type != 1 or event.code not in self.keys:
+                if event.type != 1:
                     continue
-                key = self.keys[event.code]
-                if event.value == 1:
+                key = self.keys.get(event.code)
+                if self.allowed is not None and key not in self.allowed:
+                    if self.passthrough is not None:
+                        self.passthrough.write_event(event)
+                        self.passthrough.syn()
+                    if not learn or self.pending or event.value != 1:
+                        continue
+                if key is None:
+                    continue
+                if self.track_echo and not self.grabbed and not learn and event.value in (1, 2):
+                    # Only mapped controls need local terminal/SDL deduplication.
+                    self.echoes.append((key, time.monotonic()))
+                if event.value == 1 and not (learn and self.pending):
                     self.pending.append(key)
                 elif self.releases and event.value == 0:
                     self.pending.append(KeyUp(key))

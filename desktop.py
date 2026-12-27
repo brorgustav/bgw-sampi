@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import time
 import storage
 import record_feedback
 import panel_controls
@@ -57,7 +58,17 @@ def draw_menu(screen, panel, fonts, accent):
         text(rect.left+20,rect.top+15,action,25,accent if action=='OK' else WHITE)
 
 
-def run(bank, rate, active, glitches, project=None):
+# SDL reports the same physical key as evdev on an ungrabbed keyboard.
+HID_KEYS = {pg.K_RETURN: 'Return', pg.K_KP_ENTER: 'Enter', pg.K_TAB: 'Tab',
+            pg.K_ESCAPE: 'Escape', pg.K_SPACE: 'Space', pg.K_LSHIFT: 'Left shift',
+            pg.K_RSHIFT: 'Right shift', pg.K_UP: 'Up', pg.K_DOWN: 'Down',
+            pg.K_LEFT: 'Left', pg.K_RIGHT: 'Right'}
+HID_KEYS.update({ord(str(n)): f'Row {n}' for n in range(10)})
+HID_KEYS.update({ord(ch): 'Key ' + ch.upper() for ch in 'abcdefghijklmnopqrstuvwxyz'})
+HID_KEYS.update({pg.K_F1 + n: f'F{n+1}' for n in range(12)})
+
+
+def run(bank, rate, active, glitches, project=None, *, pad_router=None):
     pg.display.init()
     pg.font.init()
     screen = pg.display.set_mode((702, 644))
@@ -107,6 +118,15 @@ def run(bank, rate, active, glitches, project=None):
                     notice = 'Save failed. See terminal'
                 pending = None
                 until = pg.time.get_ticks() + 3000
+            if pad_router:
+                # Drain a short chord without letting a noisy controller starve SDL.
+                for _ in range(16):
+                    event = pad_router.hub.poll()
+                    action = pad_router.handle(event, time.monotonic())
+                    if action == 'save' and bank.project and not (pending or bank.recording or bank.readonly):
+                        pending = worker.submit(storage.save_current, bank, rate, bank.project)
+                    if event is None:
+                        break
             for e in pg.event.get():
                 if e.type == pg.QUIT:
                     return
@@ -114,8 +134,10 @@ def run(bank, rate, active, glitches, project=None):
                     held.clear()
                     bank.stop()
                 if e.type == pg.KEYDOWN and e.key not in held:
-                    held.add(e.key)
                     command = getattr(e, 'mod', 0) & (pg.KMOD_GUI | pg.KMOD_CTRL)
+                    if pad_router and not command and pad_router.hub.terminal_echo((HID_KEYS.get(e.key),)):
+                        continue
+                    held.add(e.key)
                     if panel and e.key == pg.K_TAB:
                         panel.action('Menu')
                         continue
@@ -160,7 +182,7 @@ def run(bank, rate, active, glitches, project=None):
                         bank.play_selected(('desktop', e.key))
                     elif e.key in map(ord, KEYS):
                         press(KEYS.index(chr(e.key)), e.key)
-                if e.type == pg.KEYUP:
+                if e.type == pg.KEYUP and e.key in held:
                     held.discard(e.key)
                     bank.release_gate(('desktop', e.key))
                     if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):

@@ -15,9 +15,10 @@ def label(value):
 
 def visible(keys, values):
     return [k for k in keys
-            if (k != 'keypad_device' or values['calculator'])
+            if (k != 'keypad_device' or values['calculator'] or values['keypad_device'])
             and (k != 'exclusive_numpad' or
-                 (values['calculator'] and calculator.stable_device(values['keypad_device'])))]
+                 ((values['calculator'] or values['all_keyboards']) and
+                  calculator.stable_device(values['keypad_device'])))]
 
 
 def change(p, fields, key, delta):
@@ -32,7 +33,7 @@ def change(p, fields, key, delta):
         p[key] = options[(options.index(old)+delta) % len(options)]
     else:
         p[key] = not old
-    if (key == 'calculator' and not p[key]) or (key == 'keypad_device' and p[key] != old):
+    if (key == 'calculator' and not p[key] and not p['all_keyboards']) or (key == 'keypad_device' and p[key] != old):
         p['exclusive_numpad'] = False
 
 
@@ -81,10 +82,11 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
     import controller_discovery
     from sampi_config import choose
     pads = controller_discovery.candidates()
-    controller_discovery.offer(win, p, choose, pads)
+    if not p['all_keyboards']:
+        controller_discovery.offer(win, p, choose, pads)
     hints = dict(hints)
     if pads:
-        hints['calculator'] = f'{len(pads)} likely dedicated keypad(s). Enable to choose one and optionally isolate it.'
+        hints['all_keyboards'] = f'{len(pads)} dedicated keypad(s) detected. Auto also follows new devices.'
     try:
         product = Path('/proc/device-tree/hat/product').read_text().strip('\0\n')
         board = f'{model} / HAT {product}'
@@ -107,7 +109,7 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
             keys = visible(group, p)
         row = min(row, len(keys)-1)
         key = keys[row]
-        rows = [(fields[k][0], 'Terminal keys' if k == 'keypad_device' and not p[k] else label(p[k]))
+        rows = [(fields[k][0], 'No primary' if k == 'keypad_device' and not p[k] else label(p[k]))
                 for k in keys]
         buttons = ['Next' if not review else ('Finish preview' if plan else 'Install'), 'Back', 'Cancel']
         help_text = hints[key]
