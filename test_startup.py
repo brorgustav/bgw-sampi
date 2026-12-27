@@ -69,6 +69,18 @@ if [ "$#" -gt 2 ]; then exec "$3"; fi
         self.switch('headless')
         self.assertEqual(options.read_text(), 'OPTIONS="--usb-midi --play-only"')
 
+    def test_changes_for_next_boot_leave_session_running(self):
+        service = self.home/'systemctl'
+        service.write_text(service.read_text().replace('case "$2"', 'echo "$@" >> "$HOME/calls"\ncase "$2"'))
+        (self.home/'locked').touch()
+        for mode in ('headless','tui','console'):
+            self.switch(mode,'--next-boot')
+            self.assertEqual(self.switch('status'),mode)
+        calls = (self.home/'calls').read_text()
+        self.assertNotIn('--now',calls)
+        self.assertNotIn(' restart ',calls)
+        self.assertEqual((self.home/'.profile.before-sampi').read_text(),'export KEEP=1\n')
+
     def test_modes(self):
         self.switch()
         self.assertEqual(self.switch('status'), 'headless')

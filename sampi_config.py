@@ -1068,36 +1068,22 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 if not pending:
                     message = 'No changes.'
                     continue
-                # Runtime overrides and MIDI movements must never leak into unrelated defaults.
-                draft = dict(saved or prefs.defaults())
-                draft.update({k:values[k] for k in pending if k in prefs.FIELDS})
-                if set(pending).intersection(schema.INPUT_KEYS):
-                    draft.update({k:values[k] for k in schema.INPUT_KEYS})
-                prefs.validate(draft)
-                request = None
-                if runtime:
-                    def confirm(dirty):
-                        label = 'Save bank and settings, then restart' if dirty else 'Save settings and restart'
-                        return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
-                                      message='Stops playback. Uses startup monitoring.') == 1
-                    request = runtime.prepare(pending, draft, confirm)
-                if resetting and saved:
-                    prefs.backup()
-                    resetting = False
-                switch = runtime and not request and set(pending).intersection(schema.INPUT_KEYS)
-                if switch:
-                    runtime.switch(draft)
-                try:
-                    if pending != ['monitoring'] and not save_with_hardware(win, draft, saved):
-                        raise ValueError('Setup cancelled. Changes are still pending.')
-                except (ValueError, OSError):
-                    if switch:
-                        runtime.switch(original)
-                    raise
+                from runtime_config import persist
+
+                def confirm(dirty):
+                    label = 'Save bank and settings, then restart' if dirty else 'Save settings and restart'
+                    return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
+                                  message='Stops playback. Uses startup monitoring.') == 1
+
+                def write(draft, saved):
+                    if resetting and saved:
+                        prefs.backup()
+                    return save_with_hardware(win, draft, saved)
+
+                request = persist(runtime, saved, original, values, pending, confirm, write)
+                resetting = False
                 if request:
                     return request
-                if runtime:
-                    runtime.apply(pending, values)
                 if action == 'save_exit' or running:
                     return
                 saved = prefs.read_all()

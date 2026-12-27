@@ -72,6 +72,46 @@ def relaunch(request):
     os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name('sampler.py')), *args])
 
 
+def busy(bank):
+    return (bank.recording or bank.pedal or any(bank.pending_take)
+            or getattr(bank.record_button, 'source', None)
+            or getattr(getattr(bank, 'mix_writer', None), 'active', False))
+
+
+def ready_to_restart(bank):
+    with bank.lock:
+        return not busy(bank) and (bank.readonly or bank.version == bank.saved_version)
+
+
+def draft_settings(saved, pending, values):
+    # Never promote CLI overrides, MIDI movements or temporary monitoring
+    # to saved defaults when the user changes an unrelated setting.
+    draft = dict(saved or preferences.defaults())
+    draft.update({k:values[k] for k in pending if k in preferences.FIELDS})
+    if set(pending).intersection(schema.INPUT_KEYS):
+        draft.update({k:values[k] for k in schema.INPUT_KEYS})
+    preferences.validate(draft)
+    return draft
+
+
+def persist(runtime, saved, original, values, pending, confirm, write):
+    draft = draft_settings(saved, pending, values)
+    request = runtime.prepare(pending, draft, confirm) if runtime else None
+    switch = runtime and not request and set(pending).intersection(schema.INPUT_KEYS)
+    if switch:
+        runtime.switch(draft)
+    try:
+        if pending != ['monitoring'] and not write(draft, saved):
+            raise ValueError('Setup cancelled. Changes are still pending.')
+    except Exception:
+        if switch:
+            runtime.switch(original)
+        raise
+    if runtime and not request:
+        runtime.apply(pending, values)
+    return request
+
+
 class Runtime:
     def __init__(self, controls, glitches):
         self.controls = controls
@@ -107,14 +147,18 @@ class Runtime:
     def can_switch(self, values):
         return bool(getattr(self.bank, 'inputs', None)) and not values['play_only']
 
+    def needs_restart(self, changes, values):
+        restart = set(changes) - schema.LIVE
+        if self.can_switch(values):
+            restart.difference_update(schema.INPUT_KEYS)
+        return bool(restart)
+
     def prepare(self, changes, values, confirm):
         b = self.bank
-        restart = set(changes) - schema.LIVE
+        restart = self.needs_restart(changes, values)
         if set(changes).intersection(preferences.SECTIONS['MIDI assignments']) and (b.pedal or b.recording):
             raise ValueError('Release pedals and finish recording before changing MIDI mappings.')
-        switching = restart.intersection(schema.INPUT_KEYS) and self.can_switch(values)
-        if switching:
-            restart.difference_update(schema.INPUT_KEYS)
+        switching = set(changes).intersection(schema.INPUT_KEYS) and self.can_switch(values)
         if 'monitoring' in changes and (restart or not getattr(b, 'inputs', None)):
             raise ValueError('Set session monitoring after opening the new input.')
         if 'sync' in changes and any(b.looping):
@@ -123,14 +167,14 @@ class Runtime:
             if switching and (b.recording or b.pedal):
                 raise ValueError('Finish recording and release the pedal before switching inputs.')
             return None
-        if b.recording or b.pedal or any(b.pending_take):
-            raise ValueError('Finish the take and release the pedal before restarting.')
+        if busy(b):
+            raise ValueError('Finish recording and release the pedal before restarting.')
         if b.names:
             raise ValueError('Exit the demo before changing launch settings.')
         path = b.project
         if 'project' in changes:
             path = Path(values['project']).expanduser() if values['project'] else Path.home()/'Sampi/bank.zip'
-        if path and Path(path).exists() and restart.intersection(('rate','seconds','project')):
+        if path and Path(path).exists() and set(changes).intersection(('rate','seconds','project')):
             seconds = values['seconds'] if 'seconds' in changes else b.audio.shape[1]/b.sample_rate
             try:
                 with zipfile.ZipFile(path) as archive:
@@ -152,7 +196,7 @@ class Runtime:
             raise ValueError('Restart cancelled. Changes are still pending.')
         if dirty:
             self.controls.saved = storage.save(b, b.sample_rate, b.project)
-        if b.recording or b.pedal or any(b.pending_take) or (not b.readonly and b.version != b.saved_version):
+        if not ready_to_restart(b):
             raise ValueError('Bank changed. Finish recording and try again.')
         return Restart(frozenset(changes).union(getattr(self.controls, 'saved_launch_keys', ())), path)
 

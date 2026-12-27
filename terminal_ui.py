@@ -842,6 +842,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         calculator_mode=False, keymap=None, device='', virtual=None, exclusive=False, extras=(), interface_settings=None):
     controls = Controls(bank, gain, calculator_mode, keymap)
 
+    if getattr(bank,'panel',None):
+        bank.panel.controls = controls
     controls.virtual = virtual
     controls.saved_launch_keys = set()
     opts = interface_settings or {}
@@ -892,6 +894,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         offered = ()
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
+                if panel and panel.restart_request and not pending:
+                    request = panel.take_restart()
+                    if request:
+                        return request
                 pads = getattr(bank, 'available_pads', ())
                 idle = not (local or bank.recording or controls.mode or controls.monitor or
                             controls.menu.open or (panel and panel.modal))
@@ -1008,11 +1014,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         request = sampi_config.menu(dialog, running=True, runtime=Runtime(controls, glitches),
                                                    category='Audio' if action == 'audio' else None)
                         if request:
-                            with bank.lock:
-                                if (bank.recording or bank.pedal or any(bank.pending_take)
-                                        or (not bank.readonly and bank.version != bank.saved_version)):
-                                    controls.say('Settings saved. Bank changed. Save it before relaunching.')
-                                    continue
+                            from runtime_config import ready_to_restart
+                            if not ready_to_restart(bank):
+                                controls.say('Settings saved. Bank changed. Save it before relaunching.')
+                                continue
                             return request
                     if action == 'routes':
                         import virtual_input

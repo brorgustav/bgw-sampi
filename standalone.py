@@ -13,7 +13,7 @@ from panel_tools import Tools, TOOLS
 class Panel(lcd_menu.Menu):
     groups = {
         'General Settings': grid_keys.GENERAL_SETTINGS,
-        'Sampi Config': ('style', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
+        'Sampi Config': ('style', 'all_settings', 'page', 'page_lock', 'auto_screen', 'screen_light', 'rgb_mode', 'rgb_brightness', 'save_defaults'),
         'Samples': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files', 'slices', *lcd_menu.GROUPS['Sample'], 'loop', 'keys'),
         'Quick Settings': quick_settings.DEFAULT,
         'Recording': ('arm_record', 'record_pad', *lcd_menu.GROUPS['Recording']),
@@ -25,7 +25,7 @@ class Panel(lcd_menu.Menu):
         'Bluetooth': ('devices', 'bt_status', 'pair_phone', 'bt_input', 'bt_live'),
         'System': ('connections', 'audio_status', 'version', 'stop_all', 'sleep', 'power'),
     }
-    titles = dict(lcd_menu.LABELS, volume='Master volume', startup_checks='Startup checks',
+    titles = dict(lcd_menu.LABELS, all_settings='All settings', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   arm_record='Arm / finish', save_bank='Save bank', save_defaults='Save rec prefs',
                   page_lock='Page lock', screen_light='Brightness', auto_screen='Follow activity',
@@ -39,6 +39,8 @@ class Panel(lcd_menu.Menu):
         self.missing_started = 0.0
         self.back_selected = False
         self.tool = None
+        self.controls = None
+        self.restart_request = None
         self.options = dict(options)
         self.groups = dict(type(self).groups)
         self.groups['Quick Settings'] = quick_settings.order(options)
@@ -159,9 +161,20 @@ class Panel(lcd_menu.Menu):
 
     def open_quick(self):
         self.midi_menu(True)
+        if self.tool:
+            return
         self.group = tuple(self.groups).index('Quick Settings')
         self.inside = True
         self.poll()
+
+    def take_restart(self):
+        if self.restart_request is None:
+            return
+        from runtime_config import ready_to_restart
+        request, self.restart_request = self.restart_request, None
+        if ready_to_restart(self.b):
+            return request
+        self.notice('Bank changed. Save first.')
 
     def checks(self):
         status = getattr(self.b, 'hardware_status', None)
@@ -180,6 +193,11 @@ class Panel(lcd_menu.Menu):
             self.closing_pair = self.pairing
             self.pairing = None
         if self.tool:
+            if self.tool.kind == 'working':
+                return
+            if getattr(self.tool, 'changes', ()):
+                self.tool.ask_exit()
+                return
             self.tool.close()
             self.tool = None
         self.missing_sample = False
@@ -552,7 +570,7 @@ class Panel(lcd_menu.Menu):
         b = self.b
         if k == 'startup_checks':
             return self.checks()[getattr(self, 'check_index', 0) % len(self.checks())]
-        if k in TOOLS or k == 'shutdown':
+        if k in TOOLS or k in ('shutdown','all_settings'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -624,6 +642,9 @@ class Panel(lcd_menu.Menu):
             self.missing_sample = True
             self.missing_started = time.monotonic()
             self.missing_options = False
+        elif key == 'all_settings':
+            from panel_settings import Settings
+            self.tool = Settings(self)
         elif key in TOOLS:
             self.tool = Tools(b,key)
         elif key == 'preview':
@@ -710,7 +731,8 @@ class Panel(lcd_menu.Menu):
             self.detail = self.tool.screen()
             title,items,index,hint = self.detail
             count = f'{index+1}/{len(items)} ' if len(items) > 1 else ''
-            self.display = ((count+title)[:16],items[index][:16])
+            self.display = (self.tool.character(self.detail, now) if hasattr(self.tool, 'character')
+                            else ((count+title)[:16],items[index][:16]))
         elif self.pairing:
             lines = self.pairing.screen
             if lines[0] == 'Trust for reconnect?':

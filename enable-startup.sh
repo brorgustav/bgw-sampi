@@ -4,6 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mode=${1:-headless}
 marker="$HOME/.config/sampi/tty1"
+defer=false
+if [[ ${2:-} == --next-boot ]]; then
+    defer=true
+elif [[ $# -gt 1 ]]; then
+    echo "Expected --next-boot" >&2
+    exit 2
+fi
 case "$mode" in
     status)
         if systemctl --user is-enabled --quiet sampi.service 2>/dev/null; then
@@ -41,6 +48,9 @@ if [[ $mode == tui ]]; then
     done
     mkdir -p "$HOME/.config/sampi"
     if ! grep -Fxq '# Sampi local console startup' "$profile" 2>/dev/null; then
+        if [[ -f $profile && ! -e $profile.before-sampi ]]; then
+            cp -p "$profile" "$profile.before-sampi"
+        fi
         cat >> "$profile" <<'HOOK'
 
 # Sampi local console startup
@@ -59,7 +69,11 @@ if [[ $mode != headless ]]; then
         [[ $state == not-found ]] || exit 1
     }
     if [[ $state != not-found ]]; then
-        systemctl --user disable --now sampi.service
+        if $defer; then
+            systemctl --user disable sampi.service
+        else
+            systemctl --user disable --now sampi.service
+        fi
     fi
     if [[ $mode == tui ]]; then
         touch "$marker"
@@ -76,8 +90,8 @@ if [[ ! . -ef "$HOME/bgw-sampi" ]]; then
     exit 1
 fi
 mkdir -p "$HOME/.config/sampi"
-exec 9>"$HOME/.config/sampi/tty1.lock"
-if ! flock -n 9; then
+exec 9>>"$HOME/.config/sampi/tty1.lock"
+if ! $defer && ! flock -n 9; then
     echo 'Save and quit the Sampi TUI with Q before enabling headless mode.' >&2
     exit 1
 fi
@@ -93,11 +107,23 @@ else
     echo "Keeping existing settings in sampi.env"
 fi
 
-install -Dm644 sampi.service "$HOME/.config/systemd/user/sampi.service"
+unit="$HOME/.config/systemd/user/sampi.service"
+if [[ -f $unit && ! -e $unit.before-sampi ]] && ! cmp -s sampi.service "$unit"; then
+    cp -p "$unit" "$unit.before-sampi"
+fi
+install -Dm644 sampi.service "$unit"
 systemctl --user daemon-reload
-loginctl enable-linger "$(id -un)"
-rm -f -- "$marker"
+if $defer; then
+    loginctl --no-ask-password enable-linger "$(id -un)"
+else
+    loginctl enable-linger "$(id -un)"
+fi
 systemctl --user enable sampi.service
+rm -f -- "$marker"
+if $defer; then
+    echo "Headless service enabled for next boot."
+    exit 0
+fi
 systemctl --user restart sampi.service
 sleep 3
 if ! systemctl --user is-active --quiet sampi.service; then

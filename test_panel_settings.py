@@ -1,0 +1,237 @@
+"""Drive hardware settings through the same four inputs used by the HAT."""
+from pathlib import Path
+from unittest.mock import patch, Mock
+import json
+import tempfile
+import unittest
+
+import audio_settings
+import config_schema as schema
+import midi_settings
+from panel_settings import Settings
+import preferences
+from test_standalone import fixture
+
+
+class Editor(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        mock = patch.object(audio_settings, 'ROOT', self.root)
+        mock.start()
+        self.addCleanup(mock.stop)
+        self.p = fixture()
+        self.addCleanup(self.p.close)
+        b = self.p.b
+        b.project = self.root/'sounds.zip'
+        b.saved_version = b.version
+        self.p.enter()
+        self.p.group = tuple(self.p.groups).index('Sampi Config')
+        self.p.navigate('B')
+        self.p.row = self.p.groups['Sampi Config'].index('all_settings')
+        self.p.navigate('B')
+        self.p.poll()
+        self.s = self.p.tool
+        self.assertIsInstance(self.s, Settings)
+
+    def send(self,*keys):
+        for key in keys:
+            self.p.navigate(key)
+            self.p.poll()
+            self.assertLessEqual(max(map(len,self.p.display)),16)
+
+    def open(self,*names):
+        for name in names:
+            self.p.poll()
+            title,items,current,hint = self.p.detail
+            match = next((i for i,text in enumerate(items) if text.lstrip('* ').startswith(name)),None)
+            self.assertIsNotNone(match,(title,items,name))
+            self.send(*('Y' * ((match-current) % len(items))),'B')
+
+    def test_schema_reaches_each_saved_setting(self):
+        seen = set(schema.INPUT_KEYS)
+        for group, pages in schema.MENU.items():
+            if group == 'System':
+                continue
+            self.open(group)
+            for page in pages:
+                if page.action == 'Controllers':
+                    self.open('MIDI profiles')
+                    seen.add('midi_devices')
+                elif page.title == 'Numpad':
+                    self.open('Numpad','More numpads')
+                    seen.add('extra_pads')
+                    self.send('A')
+                    seen.update(k for p in schema.CALCULATOR for k in p.keys)
+                elif page.keys:
+                    self.open(page.title)
+                    seen.update(page.keys)
+                else:
+                    continue
+                self.send('A')
+            self.send('A')
+        self.assertLessEqual(set(preferences.FIELDS),seen)
+
+    def test_volume_save_does_not_promote_live_overrides(self):
+        audio_settings.save('defaults.json', '{"later":42}')
+        self.open('Audio','Output','Sampi master')
+        self.send('X','B','A','A')
+        self.assertEqual(self.p.gain.level,75)
+        self.open('Review & save','Save changes','Save & apply')
+        self.assertIsNone(self.p.tool)
+        self.assertEqual(self.p.gain.level,76)
+        self.assertEqual(preferences.read_all()['volume'],76)
+        self.assertEqual(json.loads((self.root/'defaults.json').read_text())['later'],42)
+        self.assertEqual(preferences.read_all()['trim_db'],-42)
+
+    def test_leave_and_midi_close_protect_edits(self):
+        self.open('Interface','Display','Color theme','mono')
+        self.p.midi_menu(False)
+        self.assertIs(self.p.tool,self.s)
+        self.open('Keep editing')
+        self.assertTrue(self.s.changes)
+        self.send('A','A','A')
+        self.open('Discard & exit')
+        self.assertFalse(self.p.tool)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_restart_passes_only_after_save(self):
+        self.p.b.version += 1
+        self.open('Performance','Profile and limits','Buffer frames','512')
+        self.send('A','A')
+        self.open('Review & save','Save changes')
+        self.assertFalse(self.p.restart_request)
+        self.assertFalse(self.p.repeat_allowed())
+        self.open('Save bank + restart')
+        self.assertTrue(self.p.b.project.is_file())
+        self.assertEqual(self.p.take_restart().changed,{'block'})
+        self.assertIsNone(self.p.take_restart())
+        self.assertEqual(preferences.read_all()['block'],512)
+
+    def test_changed_bank_after_confirmation(self):
+        self.s.assign('block',512)
+        self.open('Review & save','Save changes')
+        self.p.b.version += 1
+        self.open('Save + restart')
+        self.assertIsNone(self.p.take_restart())
+        self.assertFalse(self.p.b.project.exists())
+        self.assertEqual(self.s.page.title,'Check settings')
+        self.assertEqual(preferences.read_all()['block'],256)
+
+    def test_mix_writer_and_conflicting_updates(self):
+        self.s.assign('voices',2)
+        self.p.b.mix_writer = Mock(active=True)
+        self.open('Review & save','Save changes','Save + restart')
+        self.assertEqual(self.s.page.title,'Check settings')
+        self.p.b.mix_writer.active = False
+        self.send('A')
+        audio_settings.save('volume',43)
+        self.open('Save changes','Save + restart')
+        self.assertEqual(self.s.page.title,'Check settings')
+        self.assertFalse(self.p.restart_request)
+        self.assertEqual(preferences.read_all()['volume'],43)
+
+    def test_cc_swap_confirmation_and_profiles(self):
+        self.s.assign('midi_strip_right',90)
+        self.assertEqual(self.s.kind,'confirm')
+        self.send('A')
+        self.assertFalse(self.s.changes)
+        self.s.assign('midi_strip_right',90)
+        self.open('Swap CCs')
+        self.assertEqual(self.s.values['midi_strip_left'],91)
+        self.assertEqual(self.s.values['midi_strip_right'],90)
+        self.open('MIDI & Controllers','MIDI profiles')
+        self.s.open_profile('Piano 10:1')
+        self.open('Role','Controls only')
+        self.open('Map','First play note')
+        self.send('Y','B')
+        profile = self.s.values['midi_devices']['Piano port 1']
+        self.assertEqual(profile['role'],'Controls only')
+        self.assertEqual(profile['mapping']['play'],midi_settings.DEFAULTS['play']-1)
+        self.assertEqual(self.s.original['midi_devices'],{})
+        preferences.validate(self.s.values)
+
+    @patch('sampi_config.device_names',return_value=[])
+    def test_all_fields_can_open_and_cancel_without_changing_draft(self, devices):
+        for key in schema.FIELDS.keys() - set(schema.INPUT_KEYS) - {'midi_devices','extra_pads'}:
+            with self.subTest(key=key):
+                self.s.edit(key)
+                self.s.key('A')
+                self.assertEqual(len(self.s.stack),1)
+        self.assertEqual(self.s.values,self.s.original)
+
+    def test_lcd_splits_name_and_value_and_knob_adjusts(self):
+        from physical_controls import Controls
+        self.open('Audio','Output')
+        self.assertEqual(self.p.display,('Speakers / DAC','(default)'))
+        self.open('Sampi master')
+        from types import SimpleNamespace
+        Controls.turn(SimpleNamespace(panel=self.p),'encoder',1)
+        self.send('B')
+        self.assertEqual(self.s.values['volume'],76)
+
+    def test_num_and_text_entry_with_cancel(self):
+        self.open('Sampler','Recording','Gate from','Adjust +/- 100')
+        self.send('X','X','A')
+        self.assertFalse(self.s.changes)
+        self.open('Adjust +/- 100')
+        self.send('Y','B')
+        self.assertEqual(self.s.values['gate_ms'],900)
+        self.send('A','A')
+        self.open('Bluetooth','MIDI settings','BLE name filter','Letters a-z','b')
+        self.send('B','A')
+        self.open('Apply text')
+        self.assertEqual(self.s.values['ble'],'bb')
+
+    def test_explicit_radio_confirmation_and_rollback(self):
+        self.s.assign('bluetooth_enabled',False)
+        self.open('Review & save','Save changes')
+        self.assertEqual(self.s.page.title,'All Bluetooth')
+        with patch('bluetooth_power.set_radio') as radio, patch.object(preferences,'save',side_effect=OSError):
+            self.open('Disconnect all')
+            radio.assert_not_called()
+            self.open('Save + restart')
+            self.assertEqual([call.args for call in radio.call_args_list],[(False,),(True,)])
+        self.assertFalse(self.p.restart_request)
+
+    def test_device_scan_and_manual_path(self):
+        with patch('sampi_config.device_names',return_value=['USB microphone']):
+            self.open('Audio','Input','Microphone')
+            if self.s.job:
+                self.s.job[0].result(timeout=2)
+            self.open('USB microphone')
+        self.assertEqual(self.s.values['input'],'USB microphone')
+        self.send('A','A')
+        self.open('MIDI & Controllers','Numpad','More numpads')
+        self.s.add_pad('bt:AA:BB:CC:DD:EE:FF')
+        self.open('Isolated','On')
+        self.assertTrue(self.s.values['extra_pads'][0]['isolated'])
+        self.assertEqual(self.s.original['extra_pads'],[])
+        preferences.validate(self.s.values)
+
+    def test_startup_change_is_separate_and_confirmed(self):
+        with patch('panel_settings.startup',return_value='console') as run:
+            self.open('System','Startup mode')
+            if self.s.operation:
+                self.s.operation[1].result(timeout=2)
+                self.p.poll()
+            self.open('Headless MIDI')
+            run.assert_called_once_with('status','default')
+            self.open('Headless MIDI')
+            if self.s.operation:
+                self.s.operation[1].result(timeout=2)
+                self.p.poll()
+            run.assert_called_with('headless','default')
+            self.assertEqual(self.s.page.title,'Next startup')
+            self.assertFalse(self.p.restart_request)
+
+    def test_invalid_device_keeps_editor_available(self):
+        with patch('sampi_config.device_names',side_effect=OSError('unplugged')):
+            self.open('Audio','Output','Speakers')
+            if self.s.job:
+                self.s.job[0].exception(timeout=2)
+            self.p.poll()
+        self.assertEqual(self.s.page.title,'Device list')
+        self.send('A','A','A','A')
+        self.assertFalse(self.s.changes)

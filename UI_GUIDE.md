@@ -129,3 +129,14 @@ Use **Ctrl+G** on the terminal grid, **Tab** or **Menu** on the desktop, or hold
 | Go back one level | Esc or Left | Back | A |
 
 The desktop also has four clickable controls. In the terminal, **Right** opens a category and **Enter** confirms a prompt. In the full terminal settings editor, Left/Right still change field values. Held numpad arrows scroll through the panel. Release before selecting a row.
+
+### Change settings without SSH
+
+1. Open the panel menu. Choose **Sampi Config → All settings**. The first entry in Sampi Config is still the appearance shortcut.
+2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back cancels the value. On the 16×2 display the field name is above its value.
+3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Choose **Apply text** to stage your entry. For device fields you can also select a detected name.
+4. Back out to **All settings → Review & save**. A star marks changes. Inspect the old and new values, then select **Save changes**. The sampler asks before applying a change or saving the current bank and restarting. Leave with unsaved edits to keep editing, review or discard them.
+
+MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision offers a swap. The Bluetooth power switch affects the whole Pi and can disconnect your controller. Use a wired control for this change. A permission error leaves the setting unchanged.
+
+**System → Startup mode** applies separately after confirmation. It leaves this session running. Choose local tty1 login, a headless user service with lingering, or the normal console. Local automatic login is an OS setting. Driver installation, calibration that needs exclusive access to a device, and privileged repairs remain in the installer or local terminal. No SSH login is required.

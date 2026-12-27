@@ -422,6 +422,7 @@ def main(boot_marker=None):
     if external or args.lcd or graphics or stick or (args.bank and (args.tui or args.headless or args.gui)):
         from standalone import Panel
         panel = sampler.panel = Panel(sampler,gain,args.project,args.panel_options,glitches)
+        panel.interface = args.interface
         if physical_keys or args.lcd or graphics or stick:
             lcd_menu = sampler.lcd_menu = panel
 
@@ -779,7 +780,7 @@ def main(boot_marker=None):
             from concurrent.futures import ThreadPoolExecutor
             import storage
             sampler.project = args.project
-            controls = Controls(sampler, gain, True, args.keymap)
+            controls = panel.controls = Controls(sampler, gain, True, args.keymap)
             from pad_navigation import Router
             pads = Hub(controls, args.numpad, args.exclusive_numpad, args.extra_pads)
             pad_router = Router(pads, args.interface, headless=True)
@@ -790,6 +791,10 @@ def main(boot_marker=None):
         while active():
             if stopping:
                 return
+            if panel and panel.restart_request and not (headless_pads and pending):
+                request = panel.take_restart()
+                if request:
+                    return request
             if args.bank:
                 state = 'Recording' if sampler.recording else 'Bank ready'
             else:

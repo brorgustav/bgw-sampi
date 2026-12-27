@@ -154,8 +154,9 @@ class Controls:
         panel = self.panel
         panel.touch()
         if panel.modal:
-            editing = (getattr(panel, 'edit', False) or
-                       getattr(getattr(panel, 'tool', None), 'field', None) is not None)
+            tool = getattr(panel, 'tool', None)
+            editing = (getattr(panel, 'edit', False) or getattr(tool, 'kind', '') == 'number'
+                       or getattr(tool, 'field', None) is not None)
             panel.navigate('X' if (direction > 0) == editing else 'Y')
             return
         mode = self.mode[key]

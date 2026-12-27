@@ -77,6 +77,10 @@ def run(bank, rate, active, glitches, project=None):
 
     try:
         while active():
+            if panel and panel.restart_request and not pending:
+                request = panel.take_restart()
+                if request:
+                    return request
             if getattr(bank, 'joystick', None):
                 title = 'Sampi   /   ' + '   |   '.join(bank.lcd_menu.display)
                 if pg.display.get_caption()[0] != title:
