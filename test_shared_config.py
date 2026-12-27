@@ -293,6 +293,49 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(save.call_count,2)
         self.assertNotIn('Unsaved changes',[c.args[1] for c in screen.call_args_list])
 
+    def test_back_saves_picker_values_and_typed_numbers_once(self):
+        with patch.object(preferences, 'save', wraps=preferences.save) as save:
+            # Sampi master, typed at its cursor and accepted with Escape.
+            self.menu('1', '2', curses.KEY_DOWN, curses.KEY_DOWN, 10, 21, '4', '6', 27, 27, 27, 27)
+            self.assertEqual((self.c.gain.level, preferences.read_all()['volume']), (46, 46))
+            # The selectable Back row keeps the last highlighted output count.
+            self.menu('1','2', curses.KEY_END, 10, curses.KEY_END, curses.KEY_DOWN, 10, 27, 27, 27, 27)
+            self.assertEqual(preferences.read_all()['out_channels'], 1)
+            self.assertEqual(self.b.restart_settings, {'out_channels': 0})
+            self.assertEqual(save.call_count, 2)
+            self.assertFalse(self.b.project.exists())
+
+    def test_back_from_choice_via_left_and_explicit_cancel(self):
+        self.menu('1','1',10,curses.KEY_DOWN,curses.KEY_LEFT,'q')
+        self.assertEqual(self.b.inputs.mode, 'Apps')
+        self.assertTrue(preferences.read_all()['virtual_input'])
+        with patch.object(preferences, 'save') as save:
+            self.menu('1','1',10,curses.KEY_DOWN,'q','q')
+            self.menu('1','2',curses.KEY_DOWN,curses.KEY_DOWN,10,21,'1',7,'q')
+            self.menu('1','1',10,27,'q')
+            save.assert_not_called()
+
+    def test_typed_text_back_row_and_standalone_review(self):
+        self.menu('6','2',10,21,'/','t','m','p',curses.KEY_DOWN,10,27,27,'q')
+        self.assertEqual(preferences.read_all()['sample_dir'], '/tmp')
+        # The external command still stages its edits until S.
+        self.menu('1','2',curses.KEY_END,10,curses.KEY_END,27,'q',curses.KEY_END,10,running=False)
+        self.assertEqual(preferences.read_all()['out_channels'], 0)
+        self.menu('1','2',curses.KEY_END,10,curses.KEY_END,27,'s',27,27,running=False)
+        self.assertEqual(preferences.read_all()['out_channels'], 1)
+
+    def test_volume_cc_during_restart_prompt_keeps_both_values(self):
+        def choose(win, title, labels, *a, **kw):
+            self.assertEqual(title, 'Restart Sampi?')
+            audio_settings.adjust('v 43')
+            return 1
+        with patch.object(sampi_config, 'choose', side_effect=choose):
+            request = self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,27,27,27)
+        self.assertEqual(request.changed, {'block'})
+        self.assertEqual(preferences.read_all()['block'], 257)
+        self.assertEqual(preferences.read_all()['volume'], 43)
+        self.assertFalse(self.b.project.exists())
+
     def test_saved_restart_edits_reopen_and_restart_without_extra_write(self):
         self.b.launch_settings = {'block':256}
         self.b.version += 1

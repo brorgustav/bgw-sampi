@@ -204,9 +204,10 @@ system and advanced options. An asterisk marks unsaved changes. Actions carry
 a dot. Back returns to the previous menu and its selection.
 
 **V** on the grid and **Settings** on the panel save each accepted change.
-In the TUI, Left/Right adjusts and saves a value. For a typed value, use
-Enter to accept or Esc to cancel. The separate `sampi-config` command
-lets you review edits before **S** saves them.
+In the TUI, Left/Right adjusts and saves a value. In a value editor, Enter
+or Esc keeps the change. To cancel, press **Q** in a choice list or **Ctrl+G**
+in a text field. The separate `sampi-config` command keeps edits for review
+until you save with **S**.
 
 | Label | Effect |
 |---|---|
@@ -329,9 +330,9 @@ The desktop also has four clickable controls. In the terminal, **Right** opens a
 ### Change settings without SSH
 
 1. Open the panel menu and choose **Settings**. For live appearance changes use **Interface → Live controls → Pad appearance**.
-2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back cancels the value. On the 16×2 display the field name is above its value.
-3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Choose **Apply text** to save your entry. For device fields you can also select a detected name.
-4. Confirm a number or choice with **OK** (**B**) to save it. Back out when done. If a restart is needed, choose **Later** to keep playing or **Restart now** to use the new settings. Unsaved bank edits need separate confirmation.
+2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back keeps a changed value. On the 16×2 display the field name is above its value.
+3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Press Back again or choose **Apply text** to save your entry. For device fields you can also select a detected name.
+4. Keep a changed number or choice with **OK** (**B**) or **Back** (**A**). At the restart prompt, Back selects **Later** and keeps playback running. Choose **Restart now** to use the new settings. Unsaved bank edits need separate confirmation.
 5. If saving fails, fix the highlighted settings or use **Settings → Unsaved** to retry. **Revert unsaved** leaves previously saved changes intact.
 
 For automatic audio, choose **Auto** in **Audio → Input → Input channels**

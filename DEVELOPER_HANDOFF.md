@@ -51,8 +51,14 @@ inspect `git status -sb` and `git log` for the current state.
   immediately. The bank's in-memory `restart_settings` tracks prior values
   across menu visits. A restart rechecks recording state, external changes
   and bank edits before closing the streams. No bank format change.
+- Value editors opt in to retaining changes on Back with `Page.on_back`
+  or `keep_on_back`. Action menus and confirmations never accept a highlighted
+  command on Back. A second menu close at the restart prompt means Later.
+- `AutoSave.current` compares only the affected keys against disk. The input
+  selector is one logical group. Merge unrelated live writes, and preserve
+  the prior baseline for untouched fields so later collisions remain visible.
 - `test_shared_config.py` and `test_panel_settings.py` cover both paths,
-  including cancelled entry, controller assignments and deferred restarts.
+  including Back, concurrent edits, controller assignments and deferred restarts.
 
 ## Recording auto-save
 

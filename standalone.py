@@ -250,16 +250,13 @@ class Panel(lcd_menu.Menu):
             self.pairing.stop()
             self.closing_pair = self.pairing
             self.pairing = None
+        if self.live_parent:
+            self.leave_live()
         if self.tool:
             if self.tool.kind == 'working':
                 return
-            if getattr(self.tool, 'changes', ()) or getattr(self.tool, 'restart_pending', False):
-                self.tool.ask_exit()
+            if hasattr(self.tool, 'can_close') and not self.tool.can_close():
                 return
-            self.tool.close()
-            self.tool = None
-        if self.live_parent:
-            self.leave_live()
             self.tool.close()
             self.tool = None
         self.missing_sample = False

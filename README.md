@@ -149,11 +149,14 @@ one level. **/** finds a setting and **H** shows help.
 
 **Inside Sampi, settings save automatically.** Press **V** on the grid
 or open **Settings** on the standalone display. Each arrow adjustment in
-the TUI saves immediately. On the panel, confirm a value with **OK** (**B**)
-or use **Back** (**A**) to cancel before accepting it. You can keep editing
-or leave without a separate save step.
+the TUI saves immediately. Inside a setting, **Esc** in the TUI or **Back**
+(**A**) on the panel keeps the changed value, just like **OK** (**B**).
+Back from a character picker returns to the text field first. In the TUI,
+**Q** cancels a choice and **Ctrl+G** cancels text entry. Back never
+approves a confirmation such as powering off Bluetooth or swapping MIDI CCs.
 
-When you run `sampi-config` from the shell, **S** still saves your edits.
+In the separate `sampi-config` command, Back keeps edits for review.
+Press **S** to save them.
 An asterisk marks unsaved changes. **Tab** on a category list reviews them.
 **R** reverts unsaved changes, **D** restores the selected default, and **Q**
 exits. In text fields use **Ctrl+U** to clear the value.
@@ -191,7 +194,11 @@ frame while the screen is busy. Hold and double-tap detection still apply.
 
 Gain, MIDI assignments, input switching and grid appearance can change live.
 For settings such as the output device or buffer size, Sampi offers **Later**
-or **Restart now** when you leave settings. **Later** keeps playback running.
+or **Restart now** when you leave settings. **Back** here means **Later**
+and keeps playback running. Changes to other settings, such as a live
+volume adjustment, no longer block a restart. If another editor changed the
+same setting, Sampi keeps the newer saved value. Choose **Discard unsaved**
+for a conflicting edit or **Later** for a pending restart, then reopen Settings.
 Finish recording and release pedals before restarting. If the bank has
 unsaved edits, Sampi asks before saving it and restarting. It reopens the
 current bank unless you chose another path. A failed save leaves a star on

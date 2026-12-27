@@ -121,6 +121,17 @@ class Editor(unittest.TestCase):
         self.assertIsNone(self.p.tool)
         self.assertEqual(preferences.read_all()['theme'], 'mono')
 
+    def test_direct_menu_close_keeps_value_and_second_close_defers_restart(self):
+        self.open('Audio', 'Output', 'Output channels')
+        self.send('Y')
+        self.p.midi_menu(False)
+        self.assertEqual(preferences.read_all()['out_channels'], 2)
+        self.assertEqual(self.s.page.title, 'Restart Sampi?')
+        self.p.midi_menu(False)
+        self.assertIsNone(self.p.tool)
+        self.assertFalse(self.p.modal)
+        self.assertIsNone(self.p.take_restart())
+
     def test_restart_passes_only_after_confirmation(self):
         self.p.b.version += 1
         self.open('Performance','Profile and limits','Buffer frames','512')
@@ -195,7 +206,7 @@ class Editor(unittest.TestCase):
         self.assertEqual(self.s.page.title,'Check settings')
         self.assertEqual(preferences.read_all()['block'],512)
 
-    def test_mix_writer_and_conflicting_updates(self):
+    def test_mix_writer_blocks_restart_but_unrelated_volume_does_not(self):
         self.s.assign('voices',2)
         self.p.b.mix_writer = Mock(active=True)
         self.open('Restart Sampi','Restart now')
@@ -204,9 +215,78 @@ class Editor(unittest.TestCase):
         self.send('A')
         audio_settings.save('volume',43)
         self.open('Restart now')
-        self.assertEqual(self.s.page.title,'Check settings')
-        self.assertFalse(self.p.restart_request)
+        self.assertEqual(self.p.take_restart().changed, {'voices'})
         self.assertEqual(preferences.read_all()['volume'],43)
+
+    def test_same_launch_setting_changed_elsewhere_back_leaves_restart_prompt(self):
+        self.s.assign('block', 512)
+        audio_settings.save('block', 1024)
+        self.send('A')
+        self.open('Restart now')
+        self.assertEqual(self.s.page.title, 'Check settings')
+        self.assertIn('Buffer frames', ' '.join(self.p.detail[1]))
+        self.send('A')
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Later')
+        self.send('A')
+        self.assertIsNone(self.p.tool)
+        self.assertIsNone(self.p.take_restart())
+        self.send('A')
+        self.assertFalse(self.p.modal)
+        self.assertEqual(preferences.read_all()['block'], 1024)
+        self.assertFalse(self.p.b.project.exists())
+
+    def test_back_saves_number_choice_and_knob_with_no_extra_writes(self):
+        with patch.object(preferences, 'save', wraps=preferences.save) as save:
+            self.open('Audio', 'Output', 'Sampi master')
+            self.send('X', 'A')
+            self.assertEqual((self.p.gain.level, preferences.read_all()['volume']), (76, 76))
+            self.open('Sampi master')
+            self.p.menu_knob(127)
+            self.send('A')
+            self.assertEqual((self.p.gain.level, preferences.read_all()['volume']), (100, 100))
+            self.open('Output channels')
+            self.send('Y', 'Y', 'Y')  # Auto -> Stereo -> Mono -> Back
+            self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Back')
+            self.send('B')
+            self.assertEqual(self.s.page.title, 'Output')
+            self.assertEqual(preferences.read_all()['out_channels'], 1)
+            self.open('Output channels')
+            self.send('X', 'Y', 'A')  # Returned to the existing value.
+            self.send('A', 'A', 'A')
+            self.assertEqual(self.s.page.title, 'Restart Sampi?')
+            self.send('A')
+            self.assertIsNone(self.p.tool)
+            self.assertIsNone(self.p.take_restart())
+            self.assertEqual(save.call_count, 3)
+        self.assertFalse(self.p.b.project.exists())
+
+    def test_back_on_changed_radio_or_cc_still_requires_explicit_confirmation(self):
+        with patch('bluetooth_power.set_radio') as radio, patch.object(preferences,'save') as save:
+            self.s.edit('bluetooth_enabled')
+            self.send('X','A')
+            self.assertEqual(self.s.page.title,'All Bluetooth')
+            self.send('A')
+            self.assertTrue(self.s.values['bluetooth_enabled'])
+            self.s.edit('midi_strip_right')
+            self.send('Y','A')
+            self.assertEqual(self.s.kind,'confirm')
+            self.send('A')
+            self.assertEqual(self.s.values['midi_strip_right'], 91)
+            radio.assert_not_called()
+            save.assert_not_called()
+
+    def test_unrelated_save_retains_external_defaults_and_detects_later_conflict(self):
+        other = preferences.read_all()
+        preferences.save(dict(other, normalize=True), other)
+        self.s.assign('gate_ms', 750)
+        self.assertTrue(preferences.read_all()['normalize'])
+        self.assertEqual(preferences.read_all()['gate_ms'], 750)
+        audio_settings.save('volume', 43)
+        self.s.assign('gate_ms', 800)
+        with self.assertRaisesRegex(ValueError,'changed elsewhere'):
+            self.s.assign('volume', 76)
+        self.assertEqual(preferences.read_all()['volume'], 43)
+        self.assertEqual(preferences.read_all()['gate_ms'], 800)
 
     def test_external_change_does_not_get_overwritten(self):
         self.open('Audio','Output','Sampi master')
@@ -271,19 +351,44 @@ class Editor(unittest.TestCase):
         self.send('B')
         self.assertEqual(self.s.values['volume'],76)
 
-    def test_num_and_text_entry_with_cancel(self):
+    def test_back_from_stepper_saves_and_reopens_at_the_updated_number(self):
         self.open('Sampler','Recording','Gate from','Adjust +/- 100')
         self.send('X','X','A')
         self.assertFalse(self.s.changes)
+        self.assertEqual(preferences.read_all()['gate_ms'],1200)
         self.open('Adjust +/- 100')
         self.send('Y','B')
-        self.assertEqual(self.s.values['gate_ms'],900)
+        self.assertEqual(self.s.values['gate_ms'],1100)
+        self.assertEqual(self.p.b.gate_ms,1100)
         self.send('A','A')
         self.open('Bluetooth','MIDI options','BLE name filter','Letters a-z','b')
         self.send('B','A')
         self.open('Apply text')
         self.assertEqual(self.s.values['ble'],'bb')
         self.assertEqual(preferences.read_all()['ble'],'bb')
+
+    def test_text_saves_only_on_leaving_text_editor(self):
+        self.open('Bluetooth','MIDI options','BLE name filter','Letters a-z','b')
+        self.send('A')
+        self.assertEqual(preferences.read_all()['ble'], '')
+        # Navigate to the actual Back row, past the Backspace command.
+        self.send(*'X'*4)
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Back')
+        self.send('B')
+        self.assertEqual(preferences.read_all()['ble'],'b')
+        self.assertEqual(self.s.page.title, 'MIDI options')
+
+    def test_step_presets_and_nested_number_keep_edits(self):
+        self.open('Performance','Profile and limits','Buffer frames','Type number')
+        self.open('Clear text','Digits','5','1','2')
+        self.send('A','A')
+        self.assertEqual(self.s.page.title, 'Buffer frames')
+        self.assertEqual(preferences.read_all()['block'], 512)
+        self.send('A')
+        self.assertEqual(self.s.page.title, 'Profile and limits')
+        self.open('Buffer frames')
+        self.send('Y', 'A')
+        self.assertEqual(preferences.read_all()['block'], 1024)
 
     def test_explicit_radio_confirmation_and_rollback(self):
         self.s.assign('bluetooth_enabled',False)
@@ -297,6 +402,16 @@ class Editor(unittest.TestCase):
         self.assertTrue(self.s.values['bluetooth_enabled'])
         self.assertFalse(self.s.changes)
         self.assertFalse(self.p.restart_request)
+
+    def test_back_keeps_detected_device(self):
+        with patch('sampi_config.device_names',return_value=['USB microphone']):
+            self.open('Audio','Input','Microphone')
+            if self.s.job:
+                self.s.job[0].result(timeout=2)
+            self.p.poll()
+            self.send('Y','Y','A')
+        self.assertEqual(preferences.read_all()['input'], 'USB microphone')
+        self.assertEqual(self.s.page.title, 'Input')
 
     def test_device_scan_and_manual_path(self):
         with patch('sampi_config.device_names',return_value=['USB microphone']):

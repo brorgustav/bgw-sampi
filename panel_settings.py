@@ -229,17 +229,21 @@ class Settings(Form):
         from sampi_config import device_names
         found = []
         def select(name):
-            self.back()
+            self.pop()
+            apply(name)
+        def keep(name):
+            nonlocal value
+            value = name
             apply(name)
         def rows():
             if not adding:
                 label = 'Clock off' if key == 'clock_output' else 'Use default'
-                yield Item(label,partial(select,''))
-            yield Item('Type name or ID', lambda: self.text(title,value,select))
+                yield self.option(label, '', value, apply)
+            yield Item('Type name or ID', lambda: self.text(title, value, select, on_back=False if adding else keep))
             if self.job:
                 yield Item('Scanning...',lambda: None)
             for name in found:
-                yield Item(name,partial(select,name))
+                yield Item(name, partial(select, name)) if adding else self.option(name, name, value, apply)
         if self.pool is None:
             self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='Sampi device list')
         self.job = self.pool.submit(device_names,key),found
@@ -268,11 +272,11 @@ class Settings(Form):
         if not self.operation:
             return super().key(key)
 
-    def back(self):
+    def pop(self):
         if self.kind == 'devices' and self.job:
             self.job[0].cancel()
             self.job = None
-        return super().back()
+        super().pop()
 
     def close(self):
         if self.pool:
@@ -366,6 +370,18 @@ class Settings(Form):
             return self.ask_exit()
         return ''
 
+    def can_close(self):
+        """A direct return to the pads keeps an edit and never confirms a prompt."""
+        if self.kind == 'confirm' and self.page.on_back:
+            return True  # Later
+        if self.kind == 'text' and self.stack[-2].kind == 'text':
+            self.pop()  # character picker
+        if self.page.on_back:
+            self.key('A')
+            if self.kind == 'confirm' or self.page.title == 'Check settings':
+                return False
+        return self.leave() is not None
+
     def ask_exit(self):
         if self.changes:
             if self.kind != 'exit':
@@ -380,6 +396,9 @@ class Settings(Form):
             self.push('Restart Sampi?', lambda: [
                 Item('Later', lambda: '', 'Saved for next launch'),
                 Item(label, partial(self.restart, dirty), 'Stops playback')], kind='confirm')
+            # Back means Later, even after a failed restart. Returning to the
+            # root here would ask the same question on the very next Back.
+            self.page.on_back = lambda: ''
 
     def discard(self):
         # Remove pages whose callbacks still reference the discarded draft.
@@ -388,6 +407,8 @@ class Settings(Form):
         return self.leave()
 
     def restart(self, allow_bank_save):
+        # A failed restart must leave the safe exit highlighted.
+        self.page.index = 0
         self.panel.restart_request = self.autosave.request_restart(allow_bank_save)
         return 'Restarting'
 

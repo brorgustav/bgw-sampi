@@ -87,18 +87,19 @@ def edit_profile(win, values, choose, name, ids, ports, profiles, on_change=None
         if index is None:
             return ''
         if index == 0:
-            text = prompt(win, 'Display name', item['alias'])
+            text = prompt(win, 'Display name', item['alias'], keep_on_back=True)
             if text is None:
                 continue
             item['alias'] = text[:32]
         elif index == 1:
             role = choose(win, 'Role', ROLES, ROLES.index(item['role']),
-                          'All note inputs share Key Mode. Controls only receives CC messages.')
+                          'All note inputs share Key Mode. Controls only receives CC messages.', keep_on_back=True)
             if role is None:
                 continue
             item['role'] = ROLES[role]
         elif index == 2:
-            channel = choose(win, 'MIDI channel', ['All'] + list(map(str, range(1,17))), item['channel'])
+            channel = choose(win, 'MIDI channel', ['All'] + list(map(str, range(1,17))),
+                             item['channel'], keep_on_back=True)
             if channel is None:
                 continue
             item['channel'] = channel
@@ -115,7 +116,7 @@ def edit_profile(win, values, choose, name, ids, ports, profiles, on_change=None
                     item['mapping'] = None
                     break
                 k = fields[choice-1]
-                number = prompt(win, midi_settings.LABELS[k], mapping[k])
+                number = prompt(win, midi_settings.LABELS[k], mapping[k], keep_on_back=True)
                 if number is None:
                     continue
                 try:

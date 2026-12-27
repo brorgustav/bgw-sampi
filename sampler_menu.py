@@ -149,7 +149,7 @@ def menu_key(win, title, rows, selected=0, message='', *, read=None, browse=Fals
             return result
 
 
-def prompt(win, label, initial='', hint=''):
+def prompt(win, label, initial='', hint='', *, keep_on_back=False):
     value = str(initial)
     pos = len(value)
     back = False
@@ -157,9 +157,11 @@ def prompt(win, label, initial='', hint=''):
         width = max(1, win.getmaxyx()[1]-5)
         start = max(0, pos-width+1)
         shown = value[:pos] + '|' + value[pos:]
+        footer = ('Enter/Esc keep  Ctrl+G cancel  Ctrl+U clear' if keep_on_back else
+                  'Enter apply   Esc cancel   Ctrl+U clear')
         screen(win, label, ['> ' + shown[start:start+width], 'Back'], int(back),
                message=hint or 'Left/Right move cursor   Backspace delete',
-               footer='Enter apply   Esc cancel   Ctrl+U clear', text_entry=True)
+               footer=footer, text_entry=True)
         from pad_navigation import Window
         if isinstance(win, Window):
             win.typing = True
@@ -171,8 +173,10 @@ def prompt(win, label, initial='', hint=''):
         if code in (curses.KEY_UP, curses.KEY_DOWN):
             back = not back
             continue
-        if code == 27 or (back and code in ENTER):
+        if keep_on_back and code == 7:  # Ctrl+G
             return None
+        if code == 27 or (back and (code in ENTER or code == curses.KEY_LEFT)):
+            return value.strip() if keep_on_back and value != str(initial) else None
         if back:
             continue
         if code in ENTER:

@@ -87,13 +87,19 @@ def ready_to_restart(bank):
         return not busy(bank) and (bank.readonly or bank.version == bank.saved_version)
 
 
+def saved_keys(changes):
+    """Fields a save can replace. The input selector writes one logical group."""
+    keys = set(changes).intersection(preferences.FIELDS)
+    if keys.intersection(schema.INPUT_KEYS):
+        keys.update(schema.INPUT_KEYS)
+    return keys
+
+
 def draft_settings(saved, pending, values):
     # Never promote CLI overrides, MIDI movements or temporary monitoring
     # to saved defaults when the user changes an unrelated setting.
     draft = dict(saved or preferences.defaults())
-    draft.update({k:values[k] for k in pending if k in preferences.FIELDS})
-    if set(pending).intersection(schema.INPUT_KEYS):
-        draft.update({k:values[k] for k in schema.INPUT_KEYS})
+    draft.update({k: values[k] for k in saved_keys(pending)})
     preferences.validate(draft)
     return draft
 
@@ -140,24 +146,32 @@ class AutoSave:
             else:
                 original[key] = deepcopy(saved[key])
 
-    def check_current(self):
-        if self.saved and preferences.read_all() != self.saved:
-            raise ValueError('Settings changed elsewhere. Reopen Settings.')
+    def current(self, keys, values=None):
+        """Use fresh defaults while protecting the values being edited."""
+        latest = preferences.read_all()
+        for key in sorted(keys):
+            if latest[key] == self.saved[key] or (values is not None and latest[key] == values[key]):
+                continue
+            title = 'Input mode' if key in schema.INPUT_KEYS else preferences.FIELDS[key].title
+            help_text = 'Choose Later.' if values is None else 'Discard the unsaved edit or reopen Settings.'
+            raise ValueError(f'{title} changed elsewhere. Newer setting kept. {help_text}')
+        return latest
 
     def commit(self, values):
         changes = schema.pending(self.original, values)
         if not changes:
             return ''
-        session_only = changes == ['monitoring']
-        if not session_only:
-            self.check_current()
+        keys = saved_keys(changes)
+        session_only = not keys
+        current = self.current(keys, values) if keys else self.saved
         # Validate restart settings now, but leave playback and the current
         # bank alone until the user actually chooses to restart.
-        request = persist(self.runtime, self.saved, self.original, values, changes, None, self.write)
-        if not session_only:
+        request = persist(self.runtime, current, self.original, values, changes, None, self.write)
+        if keys:
+            # Keep the original baseline for unedited fields still visible in
+            # this menu. An unrelated save must not mask a later collision.
             saved = preferences.read_all()
-            self.saved.clear()
-            self.saved.update(saved)
+            self.saved.update({k: saved[k] for k in keys})
         for key in changes:
             if key in preferences.FIELDS:
                 if request and key in request.changed:
@@ -174,12 +188,13 @@ class AutoSave:
     def request_restart(self, allow_bank_save):
         if not self.restart:
             return
-        self.check_current()
+        current = self.current(saved_keys(self.restart))
+        preferences.validate(current)
         def confirm(dirty):
             if dirty and not allow_bank_save:
                 raise ValueError('Bank changed. Confirm again to save it.')
             return True
-        return self.runtime.prepare(set(self.restart), self.saved, confirm)
+        return self.runtime.prepare(set(self.restart), current, confirm)
 
 
 class Runtime:

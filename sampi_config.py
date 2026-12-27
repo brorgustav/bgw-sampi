@@ -329,10 +329,15 @@ def system_overview(values, runtime=None):
     return rows
 
 
-def choose(win, title, labels, index=0, message=''):
+def choose(win, title, labels, index=0, message='', *, keep_on_back=False):
+    """Only a setting picker may accept a changed value on Back."""
+    initial = index
+    footer = 'Enter/Esc keep  Q cancel  Up/Down move' if keep_on_back else None
     while True:
-        key = menu_key(win, title, labels, index, message or labels[index], read=next_key)
-        if key in CANCEL or key == curses.KEY_LEFT:
+        key = menu_key(win, title, labels, index, message or labels[index], read=next_key, footer=footer)
+        if key in (27, curses.KEY_LEFT):
+            return index if keep_on_back and index != initial else None
+        if key in CANCEL:
             return None
         if key in ENTER:
             return index
@@ -588,11 +593,13 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
             continue
         old = schema.read(values, key)
+        keep_on_back = page is not None or bool(on_change)
         try:
             if type(old) is bool:
                 new = not old
             elif field.choices and (code in ENTER or key.startswith('letter_')):
-                index = choose(win, field.title, list(map(display, field.labels or field.choices)), field.choices.index(old), hint)
+                index = choose(win, field.title, list(map(display, field.labels or field.choices)),
+                               field.choices.index(old), hint, keep_on_back=keep_on_back)
                 if index is None:
                     continue
                 new = field.choices[index]
@@ -615,13 +622,13 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 if key == 'keypad_device':
                     labels = ['No primary keypad'] + [Path(path).name for path in options[1:]]
                 selected = choose(win, field.title, labels,
-                                  options.index(old) if old in options else 0)
+                                  options.index(old) if old in options else 0, keep_on_back=keep_on_back)
                 if selected is None:
                     continue
                 new = options[selected]
             else:
                 help_text = f'Enter a whole number from {field.limits[0]} to {field.limits[1]}' if field.limits else hint
-                text = prompt(win, field.title, old, help_text)
+                text = prompt(win, field.title, old, help_text, keep_on_back=keep_on_back)
                 if text is None:
                     continue
                 if type(old) is int:
