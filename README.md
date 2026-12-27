@@ -2408,3 +2408,6 @@ controller, display and sampler controls. The checklist can be reopened and
 makes no changes. In the bank picker, **S** saves the current bank before you
 open or create another one. The picker marks unsaved edits and still prevents
 switching until they are saved.
+
+In the bank picker, **A** saves the current bank under a new name and makes it
+the active bank. Existing files are never overwritten by Save As.

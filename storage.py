@@ -311,6 +311,29 @@ class Autosave:
         if self.bank.save_error and not exc[0]:
             raise OSError(self.bank.save_error)
 
+def save_as(bank, rate, path):
+    """Save to a new name without overwriting an existing bank."""
+    path = Path(path)
+    with bank.storage_lock:
+        if bank.readonly:
+            raise ValueError('Read-only bank')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with bank.lock:
+            previous = bank.saved_version
+        try:
+            with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+                draft = Path(temp) / 'bank.zip'
+                version = _save(bank, rate, draft)
+                os.link(draft, path)
+            with bank.lock:
+                bank.project = path
+            return version
+        except BaseException:
+            with bank.lock:
+                bank.saved_version = previous
+            raise
+
+
 def switch(bank, rate, path, create=False):
     """Switch only from a clean bank. The autosaver shares this lock."""
     path = Path(path)

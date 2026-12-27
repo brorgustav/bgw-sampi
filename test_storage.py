@@ -21,6 +21,25 @@ class Persistence(unittest.TestCase):
             self.bank.release()
         storage.save(self.bank, 48000, self.path)
 
+    def test_save_as_preserves_existing_and_changes_project_on_success(self):
+        target = self.path.parent / 'copy.zip'
+        self.bank.project = self.path
+        self.bank.levels[0] = 77
+        self.bank.version += 1
+        previous = self.bank.saved_version
+        target.write_bytes(b'other')
+        with self.assertRaises(FileExistsError):
+            storage.save_as(self.bank, 48000, target)
+        self.assertEqual(target.read_bytes(), b'other')
+        self.assertEqual(self.bank.project, self.path)
+        self.assertEqual(self.bank.saved_version, previous)
+        target.unlink()
+        storage.save_as(self.bank, 48000, target)
+        self.assertEqual(self.bank.project, target)
+        restored = Bank(16, 8)
+        storage.load(restored, 48000, target)
+        self.assertEqual(restored.levels[0], 77)
+
     def test_roundtrip(self):
         other = Bank(16, 8)
         storage.load(other, 48000, self.path)

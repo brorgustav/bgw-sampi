@@ -490,7 +490,7 @@ def banks(win, controls, rate):
         hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
         if bank.version != bank.saved_version:
             hint = 'Unsaved edits. S saves before switching. ' + hint
-        code = menu_key(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('H history   U import USB   ' + hint))
+        code = menu_key(win, 'Current bank: ' + Path(bank.project).name, rows, index, message or ('S save   A save as   H history   U import USB   ' + hint))
         if code in CANCEL:
             return
         if code in NAV:
@@ -500,6 +500,20 @@ def banks(win, controls, rate):
             try:
                 controls.saved = storage.save(bank, rate, bank.project)
                 message = 'Bank saved: ' + Path(bank.project).name
+            except ERRORS as error:
+                message = str(error) or 'Could not save bank'
+            continue
+        if code in (ord('a'), ord('A')):
+            try:
+                name = prompt(win, 'Save bank as', '', 'A new filename. Existing banks are never overwritten.')
+                if not name:
+                    continue
+                if '/' in name or chr(92) in name or name.startswith('.'):
+                    raise ValueError('Use a filename without folders')
+                path = folder / (name if name.lower().endswith('.zip') else name + '.zip')
+                controls.saved = storage.save_as(bank, rate, path)
+                controls.say('Saved bank as ' + path.name)
+                return
             except ERRORS as error:
                 message = str(error) or 'Could not save bank'
             continue
