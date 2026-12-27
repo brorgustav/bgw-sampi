@@ -22,6 +22,7 @@ class StreamStats:
         self.over_budget = self.waiting_over_budget = 0
         self.last_stream = self.last_start = None
         self.last_period = self.max_gap = self.longest_cpu = 0.
+        self.last_cpu = self.last_gap = 0.
         self.late_intervals = 0
         self.counts = [0] * len(FLAGS)
         self.priming = 0
@@ -30,9 +31,11 @@ class StreamStats:
         self.seconds = deque(maxlen=11)
 
     def timed(self, elapsed, frames, rate, *, start=None, cpu=0., stream=None):
+        self.last_cpu = cpu
+        self.last_gap = 0.
         if start is not None and frames:
             if self.last_stream is stream and self.last_start is not None:
-                gap = start - self.last_start
+                gap = self.last_gap = start - self.last_start
                 self.max_gap = max(self.max_gap, gap)
                 if gap > 1.5 * self.last_period:
                     self.late_intervals += 1
@@ -83,6 +86,33 @@ class StreamStats:
         return sum(n for t, n in tuple(self.seconds) if int(now)-t < 10)
 
 
+def pad_numbers(mask):
+    return ','.join(str(i+1) for i in range(16) if mask & (1 << i)) or 'none'
+
+
+def reasons(bank):
+    # Read primitive values only. Never acquire the bank lock in telemetry.
+    muted = zero = 0
+    mask = bank.rendered_pads
+    while mask:
+        bit = mask & -mask
+        mask ^= bit
+        slot = bit.bit_length()-1
+        if not bank.audible(slot):
+            muted |= bit
+        elif not bank.levels[slot]:
+            zero |= bit
+    return muted, zero
+
+
+def queue_totals(bank):
+    router = getattr(bank, 'inputs', None)
+    if not router:
+        return (0, 0, 0, 0)
+    mix, listen = router.mix.stats, router.listen.stats
+    return mix.dropped, mix.missing, listen.dropped, listen.missing
+
+
 class WarningMonitor:
     def __init__(self, rate, block):
         self.rate = rate
@@ -99,6 +129,9 @@ class WarningMonitor:
         self.losses = [0, 0]
         self.restored = [0, 0]
         self.zero_frames = self.silent_runs = 0
+        self.expected_frames = self.trace_frames = 0
+        self.queue_base = queue_totals(getattr(self, 'bank', None))
+        self.timeline = deque(maxlen=32)
         self.dropouts = deque(maxlen=32)
         self.recovery = deque(maxlen=32)
         self.refresh = 0
@@ -134,19 +167,75 @@ class WarningMonitor:
         context = (bank.control_slot+1, bank.trigger_count, bank.rejected, len(bank.voices),
                    bank.bus.fx.reverb) if bank is not None else (0, 0, 0, 0, 0)
         when = time.monotonic() if now is None else now
+        gap = (when-stats.last_start if reason in ('underflow', 'overflow')
+               and stats.last_start is not None else stats.last_gap)
+        extra = None
+        if bank is not None:
+            slot = bank.control_slot
+            muted, zero = reasons(bank)
+            extra = (bank.rendered_pads, bank.grid_rests, muted, zero, bank.clock, bank.cycle,
+                     bank.last_source, bank.pads[slot].pitch, bank.out_peak,
+                     getattr(getattr(bank, 'output_gain', None), 'level', 100),
+                     queue_totals(bank))
         self.dropouts.append((when-self.start, direction, *context,
-                              stats.durations[-1] if stats.durations else 0, reason))
+                              stats.durations[-1] if stats.durations else 0, reason,
+                              gap, stats.last_cpu, stats.last_period, extra))
 
     def observe_output(self, frames, peak):
         bank = getattr(self, 'bank', None)
-        if peak or bank is None or not bank.active_voices:
+        if bank is None:
+            return
+        self.trace_frames += frames
+        if self.trace_frames >= self.rate // 10:
+            self.trace_frames = 0
+            self.timeline.append((time.monotonic()-self.start, bank.rendered_pads,
+                                  bank.grid_rests, bank.trigger_count, peak, bank.clock, bank.cycle))
+        if peak or not bank.active_voices:
+            self.zero_frames = 0
+            return
+        muted, zero = reasons(bank)
+        if (not getattr(getattr(bank, 'output_gain', None), 'level', 100)
+                or (bank.rendered_pads and not bank.rendered_pads & ~(muted | zero | bank.grid_rests))):
+            self.expected_frames += frames
             self.zero_frames = 0
             return
         self.zero_frames += frames
         if self.zero_frames-frames < self.rate <= self.zero_frames:
             self.silent_runs += 1
-            if getattr(getattr(bank, 'output_gain', None), 'level', 100):
-                self.incident(1,'zero output with active voices (may be intentional)')
+            self.incident(1,'zero output with active voices (may be intentional)')
+
+    def diagnostics(self, bank, now):
+        result = []
+        muted, zero = reasons(bank)
+        gain = getattr(getattr(bank, 'output_gain', None), 'level', 100)
+        for label, mask in (('Grid wait', bank.grid_rests), ('Muted or solo excluded', muted),
+                            ('Pad level zero', zero)):
+            if mask:
+                result.append(f'{label} | pads {pad_numbers(mask)}')
+        if self.expected_frames:
+            result.append(f'Intentional silence {self.expected_frames/self.rate:.2f}s (grid or mute)')
+        result.append(f'Output buffer peak {bank.out_peak} | master {gain}%')
+        if not gain:
+            result.append('Master muted')
+        elif bank.out_peak:
+            result.append('Meter active but silent? Check output device and hardware volume.')
+        router = getattr(bank, 'inputs', None)
+        if router:
+            import input_modes
+            result.append('Capture ' + input_modes.label(router.mode) + ' | monitor ' + router.monitor_label)
+            if router.error:
+                result.append('Virtual input offline | ' + router.error)
+            elif router.stale:
+                result.append('Virtual input waiting for PCM | O then Enter retries')
+            totals = queue_totals(bank)
+            for name, pos, q in (('Mix', 0, router.mix), ('Monitor', 2, router.listen)):
+                lost = totals[pos] - self.queue_base[pos]
+                missing = totals[pos+1] - self.queue_base[pos+1]
+                row = f'{name} frames | dropped {lost} | zero-filled {missing}'
+                if (lost or missing) and q.stats.last_gap is not None:
+                    row += f' | last gap {max(0, now-q.stats.last_gap):.1f}s ago'
+                result.append(row)
+        return result
 
     def transition(self, idx, state, detail=''):
         if state == 'lost':
@@ -180,6 +269,11 @@ class WarningMonitor:
             summary.append('Input losing audio')
         if b.counts[2]:
             summary.append('Output playback gaps')
+        bank = getattr(self, 'bank', None)
+        if queue_totals(bank) != self.queue_base:
+            summary.append('Mix or monitor gaps')
+        if self.silent_runs:
+            summary.append('Unexpected silence')
         lines = [
             ' | '.join(summary) if summary else 'Audio: no reported gaps',
             f'{self.rate} Hz | {self.block} frames ({1000*self.block/self.rate:.2f} ms) | {now-self.start:.1f}s elapsed',
@@ -197,7 +291,7 @@ class WarningMonitor:
                 lines.append(f'{label:<10} {stat.total:8} {stat.recent(now):6}   '
                              f'{self.loads[i]:5.0%} / {self.peaks[i]:4.0%}    {stream.latency*1000:6.1f} ms')
         lines.extend([
-            f'Active voices with zero output for 1s: {self.silent_runs}',
+            f'Unexplained zero output for 1s: {self.silent_runs}',
             f'Worst callback ms  In {a.longest*1000:.3f}  Out {b.longest*1000:.3f}',
             f'Over budget In {a.over_budget}/{a.callbacks}  Out {b.over_budget}/{b.callbacks}',
             f'Recovered/lost In {self.restored[0]}/{self.losses[0]}  Out {self.restored[1]}/{self.losses[1]}',
@@ -211,8 +305,8 @@ class WarningMonitor:
         ])
         lines.extend([b.timing_line('Out'), a.timing_line('In'),
                       f'Callback errors In {a.exceptions} {a.last_error} Out {b.exceptions} {b.last_error}'])
-        bank = getattr(self, 'bank', None)
         if bank is not None:
+            lines.extend(self.diagnostics(bank, now))
             total, rejected = bank.trigger_count, bank.rejected
             lines.extend([
                 f'Direct pad events {total} | rejected {rejected} | active voices {bank.active_voices}',
@@ -241,8 +335,10 @@ class WarningMonitor:
             for t, side, flags in sorted(events, reverse=True)[:32]:
                 text = ', '.join(LABELS[i] for i in flags) or 'other status'
                 lines.append(f'{max(0, now-t):6.1f}s ago  {side:3}  {text}')
-        else:
+        elif not summary:
             lines.append('No audio warnings since start or reset.')
+        else:
+            lines.append('No recent PortAudio flags.')
         return lines
 
     def advice(self):
@@ -262,10 +358,24 @@ class WarningMonitor:
     def report(self):
         from hardware import model
         lines = ['Sampi audio warnings', model(), *self.lines()]
-        for stamp, side, pad, hits, rejected, voices, reverb, elapsed, reason in tuple(self.dropouts):
+        for event in tuple(self.dropouts):
+            stamp, side, pad, hits, rejected, voices, reverb, elapsed, reason, gap, cpu, budget, extra = event
             direction = 'out' if side else 'in'
             lines.append(f'Dropout {stamp:.3f}s {direction} {reason} | pad {pad} triggers {hits} rejected {rejected} '
                          f'pitched voices {voices} reverb {reverb}% prior callback {elapsed*1000:.2f}ms')
+            lines.append(f'  Interval {gap*1000:.2f} ms | prior CPU {cpu*1000:.2f} ms | deadline {budget*1000:.2f} ms')
+            if extra:
+                active, rests, muted, zero, clock, cycle, source, pitch, peak, gain, queues = extra
+                source = ''.join(c for c in source if c.isprintable())[:72] or 'unknown'
+                lines.append(f'  Pads {pad_numbers(active)} | grid {pad_numbers(rests)} | muted {pad_numbers(muted)} '
+                             f'| zero level {pad_numbers(zero)} | phase {clock % (cycle or 1)}/{cycle}')
+                lines.append(f'  Last trigger {source} | selected pitch {pitch:+} st | peak {peak} | master {gain}% '
+                             f'| session dropped/zero-filled frames Mix {queues[0]}/{queues[1]} Monitor {queues[2]}/{queues[3]}')
+        if self.timeline:
+            lines.append('Recent output snapshots (seconds since reset)')
+            for stamp, active, rests, hits, peak, clock, cycle in tuple(self.timeline):
+                lines.append(f'{stamp:.3f}s pads {pad_numbers(active)} | grid {pad_numbers(rests)} '
+                             f'| triggers {hits} | peak {peak} | phase {clock % (cycle or 1)}/{cycle}')
         if self.recovery:
             lines.append('Stream recovery history (seconds since reset)')
             for stamp, idx, state, detail in self.recovery:

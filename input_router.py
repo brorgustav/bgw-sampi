@@ -1,28 +1,57 @@
 """One capture clock per mode. Never wait for the other device in a callback."""
 from collections import deque
 import threading
+import time
 import numpy as np
 from input_modes import MIXED, MIX_BT, MODES
 
 
-class Queue:
-    """Bounded mono audio, tolerant of different callback sizes and clocks."""
+class QueueStats:
+    """One consumer per queue. Keep counts across intentional queue swaps."""
     def __init__(self):
+        self.dropped = self.missing = 0
+        self.last_gap = None
+
+
+class Queue:
+    """Four blocks, with producer frame offsets to detect evictions at consumption."""
+    def __init__(self, stats=None):
+        self.stats = stats or QueueStats()
         self.blocks = deque(maxlen=4)
+        self.sent = self.next_frame = 0
+        self.partial = None
 
     def put(self, data):
-        self.blocks.append(data.copy())
+        self.blocks.append((self.sent, data.copy()))
+        self.sent += len(data)
+
+    def clear(self):
+        self.blocks.clear()
+        self.partial = None
+        self.next_frame = self.sent
 
     def take(self, out):
         out.fill(0)
         pos = 0
-        while self.blocks and pos < len(out):
-            data = self.blocks.popleft()
+        while pos < len(out):
+            if self.partial is not None:
+                data, self.partial = self.partial, None
+            elif self.blocks:
+                frame, data = self.blocks.popleft()
+                if frame > self.next_frame:
+                    self.stats.dropped += frame-self.next_frame
+                    self.stats.last_gap = time.monotonic()
+                self.next_frame = frame
+            else:
+                self.stats.missing += len(out)-pos
+                self.stats.last_gap = time.monotonic()
+                break
             n = min(len(data), len(out)-pos)
             out[pos:pos+n] = data[:n]
             pos += n
+            self.next_frame += n
             if n < len(data):
-                self.blocks.appendleft(data[n:])
+                self.partial = data[n:]
 
 
 class Inputs:
@@ -52,6 +81,11 @@ class Inputs:
         if self.mode in ('Mic', *MIXED):
             self.bank.input_changed(online and not self.error)
 
+    @property
+    def stale(self):
+        return (self.mode != 'Mic' and self.virtual is not None and
+                getattr(self.virtual, 'stalled', False) is True)
+
     def poll(self):
         # Called by the control loop. Never tear down the output or bank
         # because the separate parec reader stopped.
@@ -59,15 +93,20 @@ class Inputs:
             return
         try:
             if self.virtual and self.virtual.active:
-                return
-            reason = 'Virtual input stopped'
+                # A suspended source can be idle. Only interrupt an actual take.
+                if (not self.stale or not self.bank.recording or self.bank.armed
+                        or self.bank.owner == 'resample'):
+                    return
+                reason = 'No PCM from virtual input'
+            else:
+                reason = 'Virtual input stopped'
         except (RuntimeError, OSError) as exc:
             reason = str(exc)
         b = self.bank
         with self.lock, b.lock:
             self.error = reason or 'Virtual input stopped'
-            self.mix.blocks.clear()
-            self.listen = Queue()
+            self.mix.clear()
+            self.listen = Queue(self.listen.stats)
             self.peaks[1] = 0
             interrupted = b.recording and b.owner != 'resample'
             b.input_changed(False)
@@ -89,7 +128,7 @@ class Inputs:
             self.mic = self.open_mic()
         if mode != 'Mic':
             try:
-                ready = self.virtual is not None and self.virtual.active
+                ready = self.virtual is not None and self.virtual.active and not self.stale
             except (RuntimeError, OSError):
                 ready = False
             if not ready:
@@ -103,8 +142,8 @@ class Inputs:
                 self.virtual.set_bluetooth(bluetooth)
             self.mode = mode
             self.error = ''
-            self.mix.blocks.clear()
-            self.listen = Queue()
+            self.mix.clear()
+            self.listen = Queue(self.listen.stats)
             b.input_changed(self.online or mode not in ('Mic', *MIXED))
 
     @property
@@ -138,7 +177,7 @@ class Inputs:
                 self.last_level = self.level
             if record_only is not None:
                 self.record_only = record_only
-            self.listen = Queue()
+            self.listen = Queue(self.listen.stats)
 
     def capture(self, data, channels):
         self.feed(1, data, channels)
@@ -177,7 +216,7 @@ class Inputs:
                     self.peaks[side] = self.bank.peak
                 if self.monitoring and (not self.record_only or take == self.bank.take_id):
                     if self.record_only and self.listen_take != self.bank.take_id:
-                        self.listen = Queue()
+                        self.listen = Queue(self.listen.stats)
                         self.listen_take = take
                     self.listen.put(part)
 
@@ -189,8 +228,8 @@ class Inputs:
         if self.record_only and take != self.bank.take_id:
             return
         if not self.monitoring:
-            if queue.blocks:
-                queue.blocks.clear()
+            if queue.blocks or queue.partial is not None:
+                queue.clear()
             return
         frames = np.frombuffer(data, np.int16).reshape(-1, channels)
         for pos in range(0, len(frames), len(self.monitor)):

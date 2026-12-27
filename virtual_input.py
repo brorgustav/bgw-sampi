@@ -90,6 +90,7 @@ class VirtualInput:
 
     def __init__(self, bank, rate, block, bluetooth=False):
         self.bank, self.rate, self.block = bank, rate, block
+        self.last_pcm = None
         self.module = self.process = self.thread = None
         self.sink_id = None
         self.routes = {}
@@ -132,6 +133,7 @@ class VirtualInput:
                 ['parec', '--raw', '--client-name=Sampi', '--device=' + SOURCE,
                  '--format=s16ne', '--channels=1', f'--rate={self.rate}', '--latency-msec=20'],
                 stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.last_pcm = time.monotonic()
             self.thread = threading.Thread(target=self.read, name='Sampi input', daemon=True)
             self.thread.start()
             if self.bluetooth:
@@ -262,11 +264,18 @@ class VirtualInput:
                     break
                 if len(data) % 2:
                     raise ValueError('Truncated PCM frame')
+                self.last_pcm = time.monotonic()
                 self.bank.capture(data, 1)
         except Exception as exc:
             self.error = str(exc)
         if not self.closing and not self.error:
             self.error = 'App audio stopped. Check pactl info and restart Sampi.'
+
+    @property
+    def stalled(self):
+        # Even all-zero samples are a healthy PCM stream.
+        return (self.last_pcm is not None and not self.closing and
+                time.monotonic() - self.last_pcm > max(3., 8*self.block/self.rate))
 
     @property
     def active(self):

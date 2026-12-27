@@ -187,6 +187,8 @@ def draw(c, line, height, width):
         status = c.notice
     if not r.online and r.mode in ('Mic', *input_modes.MIXED):
         status = 'Mic disconnected'
+    if r.stale:
+        status = 'No PCM. Source Enter retries.'
     if r.error:
         status = 'Source Enter retries | ' + r.error
     if height >= 13:

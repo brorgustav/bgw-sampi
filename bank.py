@@ -39,6 +39,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.processing = None
         self.pending_take = [None]*16
         self.trigger_count = self.rejected = self.active_voices = 0
+        self.rendered_pads = self.grid_rests = 0
         self.inaudible_triggers = self.zero_level_triggers = 0
         self.loop_stop_events = self.key_voice_steals = 0
         self.max_wait = self.max_fx = 0.

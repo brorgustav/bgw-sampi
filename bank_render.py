@@ -11,14 +11,17 @@ class Renderer:
         elapsed = self.clock - self.starts[i]
         skip = max(0, -elapsed)
         if skip >= len(mix):
-            return
+            return True
         dest = mix[skip:]
         speed = self.pads[i].speed * self.variation[i]
-        period = self.period(self.duration(i, size))
+        duration = self.duration(i, size)
+        period = self.period(duration)
         pos = (elapsed + skip) % period
+        if pos >= duration and pos + len(dest) <= period:
+            return True  # Entire block is a scheduled grid rest, even at non-unit speed.
         fade = min(self.edge_frames, size // 4)
         width = min(size//2, self.pads[i].crossfade*self.sample_rate//1000)
-        if width and period == self.duration(i, size):
+        if width and period == duration:
             dest += self.interpolator.render(source, self.frames[:len(dest)], pos, speed,
                                              True, period=period, crossfade=width)
             return
@@ -28,8 +31,6 @@ class Renderer:
             return
         if pos >= fade and pos + len(dest) <= size - fade:
             dest += source[pos:pos+len(dest)]
-            return
-        if pos >= size and pos + len(dest) <= period:
             return
         idx = self.indices[:len(dest)]
         np.add(self.frames[:len(dest)], pos, out=idx)
@@ -57,11 +58,11 @@ class Renderer:
         waiting = time.monotonic()
         with self.lock:
             self.max_wait = max(self.max_wait, time.monotonic()-waiting)
-            active = 0
+            active = rendered = rests = 0
             if (not self.voices and not self.seq.running and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
                     and not self.cycle and self.owner != 'resample' and not self.bus.has_tail):
-                self.active_voices = 0
+                self.active_voices = self.rendered_pads = self.grid_rests = 0
                 out.fill(0)
                 return
             for i, pos in enumerate(self.positions):
@@ -69,6 +70,7 @@ class Renderer:
                 if pos == size and not self.looping[i]:
                     continue
                 active += 1
+                rendered |= 1 << i
                 full = size
                 start, end = self.auditions[i] or self.bounds(i)
                 if self.looping[i] and self.starts[i] is None:
@@ -110,7 +112,9 @@ class Renderer:
                 mix.fill(0)
                 if self.starts[i] is not None:
                     a, b = self.loop_bounds(i)
-                    self._mix_synced(i, self.audio[i, a:b], mix)
+                    waiting = self._mix_synced(i, self.audio[i, a:b], mix)
+                    if waiting and pos == size:
+                        rests |= 1 << i
                 if (width or not whole) and pos < size:
                     loop = self.starts[i] is None and self.looping[i]
                     wave = self.interpolator.render(source, self.frames[:len(out)], pos, speed, loop, crossfade=width)
@@ -141,6 +145,8 @@ class Renderer:
                 if self.audible(i):
                     pan(total, mix, pad, self.levels[i], channels == 2)
             for key, (i, pos, step, env) in list(self.voices.items()):
+                rendered |= 1 << i
+                rests &= ~(1 << i)
                 start, end = self.bounds(i)
                 source = self.audio[i, start:end]
                 size = end-start
@@ -170,6 +176,7 @@ class Renderer:
                 self.library_position += len(chunk)
                 if self.library_position >= len(self.library_preview):
                     self.library_preview = None
+            self.rendered_pads, self.grid_rests = rendered, rests
             click = None
             if self.seq.running:
                 if self.seq.metronome or self.seq.bar_take:

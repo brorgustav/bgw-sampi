@@ -203,6 +203,8 @@ class Sequencer:
                 if self.click_pos >= len(tone):
                     self.click_pos = None
             for i, (pos, end, speed, velocity, pad, env) in list(self.voices.items()):
+                bank.rendered_pads |= 1 << i
+                bank.grid_rests &= ~(1 << i)
                 if bank.audible(i):
                     wave = bank.interpolator.render(bank.audio[i, :end], bank.frames[:n], pos, speed, False)
                     env.apply(wave, bank.frames[:len(wave)], pad, bank.sample_rate, (end-pos)/speed)
