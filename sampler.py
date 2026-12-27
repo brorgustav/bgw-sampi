@@ -292,8 +292,8 @@ def main(boot_marker=None):
     if 'input' not in resolvers and not args.demo and not args.play_only and not args.virtual_input:
         args.input = hardware.select(sd,'input',args.input,profile)
     speaker = None
-    if profile == 'pirate-dac' and args.output is None:
-        speaker = settings.speaker_mix(args.block)
+    using_speaker = profile == 'pirate-dac' and args.output is None
+    if using_speaker:
         # The physical speaker is mono but the I2S bus expects two channels.
         args.out_channels = 2
         if set(args.gpio or ()) & {18, 19, 20, 21, 25}:
@@ -317,6 +317,16 @@ def main(boot_marker=None):
     if args.headless and not (headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
         parser.error('Headless mode needs a numpad, --joystick, --button-matrix, --gpio, --midi or --ble')
 
+    calibration = None
+    if args.auto_buffer and args.bank:
+        from buffer_calibration import Calibration, identify
+        key = identify(sd, args, resolvers)
+        if key:
+            calibration = Calibration(key, args.block)
+            args.block = calibration.block
+            print(f'Auto buffer: {args.block} frames')
+    if using_speaker:
+        speaker = settings.speaker_mix(args.block)
     if args.demo:
         from demo import kit
         sampler = kit(args.rate, args.block)
@@ -596,13 +606,13 @@ def main(boot_marker=None):
                 inputs.set_monitor(args.monitor_level, args.monitor_default == 'Record only')
 
         report = None
-        if args.tui or args.audio_report:
+        if args.tui or args.audio_report or args.dropout_report or calibration:
             glitches.attach(sd, mic, output)
             if virtual:
                 glitches.names[0] = virtual.virtual_name
-        if args.audio_report:
+        if args.audio_report or args.dropout_report:
             from warning_monitor import SessionReport
-            report = SessionReport(glitches)
+            report = SessionReport(glitches, session=args.audio_report, capture=args.dropout_report)
             stack.callback(report.close)
 
         last_menu = None
@@ -632,6 +642,8 @@ def main(boot_marker=None):
                     print(' | '.join(last_menu), flush=True)
             elif panel:
                 panel.poll()
+            if calibration:
+                calibration.poll(glitches)
             if report:
                 report.poll()
             if inputs:

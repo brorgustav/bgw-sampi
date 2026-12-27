@@ -90,6 +90,8 @@ HINTS = {
     'pad_layout': '3x3 and 4x2 use two pages. 4x4 shows all 16. J changes keypad controls only.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
+    'auto_buffer': 'Raise the buffer on next launch after repeated gaps or late callbacks. Manual --block wins.',
+    'dropout_report': 'Save a diagnostic report on input or output loss. Keeps the latest 8. No audio.',
     'audio_report': 'Save audio statistics after 30 minutes or on earlier exit.',
     'terminal_size': 'Fixed columns x rows for Sampi only. Ctrl+L on the main screen toggles fit.',
     'terminal_columns': 'Width in character cells.',

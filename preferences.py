@@ -121,6 +121,8 @@ SECTIONS = {
         'voices': number('Key Mode voices', 16, 1, 16),
         'tui_fps': number('Terminal FPS', 20, 4, 40),
         'rgb_fps': number('Matrix FPS', 20, 2, 30),
+        'auto_buffer': Field('Auto buffer calibration', False),
+        'dropout_report': Field('Capture dropouts', False),
         'audio_report': Field('Save audio report', False),
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
@@ -378,6 +380,9 @@ def apply(args):
     args.alsa_settings = {key: value for key, value in v.items() if key.startswith("alsa_")}
     import performance, hardware
     v['block'] = int(settings.read('block', '256'))
+    args.auto_buffer = v['auto_buffer'] and args.block is None and not (
+        skip or args.demo or args.optimize or args.latency)
+    args.dropout_report = v['dropout_report']
     args.effective_profile = args.performance or v['performance']
     performance.tune(args, v, hardware.model() if 'auto' in (args.performance, v['performance']) else '')
     if args.demo or args.latency or args.optimize:

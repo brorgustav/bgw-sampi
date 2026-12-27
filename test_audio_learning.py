@@ -1,0 +1,79 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch, Mock
+
+import audio_settings
+from buffer_calibration import Calibration, identify
+from warning_monitor import WarningMonitor, SessionReport, write_dropout
+
+
+class Learning(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        patcher = patch.object(audio_settings, 'ROOT', self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.monitor = WarningMonitor(48000, 256)
+
+    def test_bad_windows_only_affect_the_next_matching_launch(self):
+        learner = Calibration('A', 256)
+        with patch('buffer_calibration.time.monotonic', side_effect=[0, 10, 20, 30, 40]):
+            learner.poll(self.monitor)
+            for total in (3, 3, 6, 9):
+                self.assertEqual(Calibration('A', 256).block, 256)
+                stats = self.monitor.stats[1]
+                stats.callbacks += 100
+                stats.counts[2] = total
+                learner.poll(self.monitor)
+        self.assertEqual(self.monitor.block, 256)
+        self.assertEqual(Calibration('A', 256).block, 512)
+        self.assertEqual(Calibration('B', 256).block, 256)
+
+    def test_stream_changes_break_the_streak(self):
+        learner = Calibration('A', 256)
+        with patch('buffer_calibration.time.monotonic', side_effect=[0, 10, 20, 30]):
+            learner.poll(self.monitor)
+            for total in (3, 6, 9):
+                stats = self.monitor.stats[0]
+                stats.callbacks += 100
+                stats.over_budget = total
+                if total == 6:
+                    stats.last_stream = object()
+                learner.poll(self.monitor)
+        self.assertFalse(learner.done)
+
+    def test_calibration_identity_ignores_only_alsa_card_index(self):
+        sd = Mock(PortAudioError=RuntimeError)
+        args = SimpleNamespace(play_only=True, output=None, rate=48000, block=256,
+                               in_channels=1, out_channels=2, mixed_input=False,
+                               audio_latency='low', voices=4, virtual_input=False)
+        sd.query_devices.side_effect = [dict(name=f'DAC (hw:{card},0)') for card in (1,5,5)]
+        key = identify(sd, args, {})
+        self.assertEqual(key, identify(sd, args, {}))
+        args.rate = 44100
+        self.assertNotEqual(key, identify(sd, args, {}))
+
+    def test_incident_only_keeps_manual_reports_and_never_writes_clean_session(self):
+        auto = SessionReport(self.monitor, self.root, session=False, capture=True)
+        auto.close()
+        self.assertFalse(list(self.root.iterdir()))
+        manual = self.monitor.export(self.root)
+        unrelated = self.root/'dropout-notes.txt'
+        unrelated.touch()
+        for _ in range(9):
+            write_dropout(['old'], self.root)
+        auto = SessionReport(self.monitor, self.root, session=False, capture=True)
+        self.monitor.record(0, SimpleNamespace(input_overflow=True))
+        auto.poll()
+        auto.incident.result(3)
+        self.monitor.record(1, SimpleNamespace(output_underflow=True))
+        auto.close()
+        recent = sorted(self.root.glob('dropout-2*.txt'))
+        self.assertEqual(len(recent), 8)
+        self.assertIn('input overflow', recent[-1].read_text())
+        self.assertNotIn('output underflow', recent[-1].read_text())
+        self.assertTrue(manual.exists() and unrelated.exists())

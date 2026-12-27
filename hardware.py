@@ -95,26 +95,34 @@ def devices(sd):
 def probe(sd, args, block):
     """Time the real callback path with silent output and discarded input."""
     from bank import Bank
-    errors = []
+    warnings = [0, 0]
     calls = [0,0]
+    durations = [[], []]
     b = Bank(args.rate, block, args.rate)
     from performance import stress
     stress(b, getattr(args, 'voices', 8))
 
     def capture(data, frames, timing, status):
+        start = time.perf_counter()
         calls[0] += 1
         if status and calls[0] > 3:
-            errors.append(str(status))
+            warnings[0] += 1
         b.capture(data, args.in_channels)
         if not b.recording:
             # Keep the test output silent. Never play or save captured input.
             b.record(0)
 
+        if calls[0] > 3 and frames:
+            durations[0].append((time.perf_counter()-start)*args.rate/frames)
+
     def render(data, frames, timing, status):
+        start = time.perf_counter()
         calls[1] += 1
         if status and calls[1] > 3:
-            errors.append(str(status))
+            warnings[1] += 1
         b.render(data, args.out_channels)
+        if calls[1] > 3 and frames:
+            durations[1].append((time.perf_counter()-start)*args.rate/frames)
 
     opts = dict(samplerate=args.rate, dtype='int16', blocksize=block, latency='low')
     with sd.RawOutputStream(device=args.output,channels=args.out_channels,callback=render,**opts) as out, \
@@ -122,9 +130,17 @@ def probe(sd, args, block):
         time.sleep(2)
         latency = (mic.latency+out.latency)*1000
         load = mic.cpu_load + out.cpu_load
-        ok = mic.active and out.active and min(calls)>3 and not errors and load < .70
-        print(f'{block} frames: reported I/O {latency:.2f} ms, load {load:.0%}, warnings {len(errors)}')
-        return ok, latency
+        active = mic.active and out.active
+    # Compare each callback to its actual frame count. A low final cpu_load
+    # reading alone can conceal regular deadline misses.
+    if min(map(len, durations)) < 8:
+        print(f'{block} frames: too few callbacks')
+        return False, latency
+    p99 = max(sorted(row)[(99*len(row)-1)//100] for row in durations)
+    ok = active and not any(warnings) and load < .70 and p99 < .85
+    print(f'{block} frames: reported I/O {latency:.2f} ms, load {load:.0%}, '
+          f'p99 deadline use {p99:.0%}, warnings {sum(warnings)}')
+    return ok, latency
 
 
 def optimize(sd, args):
@@ -141,6 +157,8 @@ def optimize(sd, args):
     block = min(results)[1]
     settings.save('block', block)
     print('Saved block size', block)
+    if getattr(args, 'effective_profile', 'custom') != 'custom':
+        print('Choose Custom in Performance to use this result instead of the profile buffer.')
 
 
 def measure(sd, args):

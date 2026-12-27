@@ -514,6 +514,31 @@ timing pressure. Use the PortAudio warning counts to check for actual
 reported overruns or underruns. Virtual app capture has no PortAudio input
 callback. Reports contain no samples or MIDI data.
 
+### Automatic dropout reports and buffer calibration
+
+Open **sampi-config → Performance → Audio reliability**. Both settings start
+off. Save and restart the sampler to apply them.
+
+- **Capture dropouts** writes a text snapshot to `~/Sampi/dropout-*.txt` on
+  input overflow or output underflow. Sampi writes at most once per minute
+  and keeps eight automatic files. Reports include device names, timing,
+  levels of activity and recent events. They contain no recorded audio.
+  **W** shows the last filename or write error. **W → V** saves a separate
+  manual report. Session reports still include output dropout capture.
+- **Auto buffer calibration** watches actual callback deadlines. After two
+  consecutive 10-second windows with repeated gaps or late callbacks, it
+  learns one larger size for the next launch, up to 2048 frames. It never
+  switches mid-take. A bigger buffer can add latency. **W** shows a pending
+  change. Device, rate, channel, voice-limit and starting buffer combinations
+  have separate results. Disabling calibration uses your normal profile again.
+  An explicit `--block` bypasses learning. The cached recommendations are in
+  `~/.config/sampi/buffer-calibration.json`.
+
+For an initial comparison with physical input and output, close the sampler
+and run `sampi --optimize`. This silent stress test checks warnings, load
+and the 99th percentile of callback time against each callback's deadline.
+It saves the fastest stable result for the **Custom** profile.
+
 ### Monitor audio warnings
 
 For recurring USB audio gaps, compare the same session with and without

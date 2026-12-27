@@ -74,6 +74,7 @@ class OnePole:
 class Bus:
     def __init__(self, fx, rate, block=2048):
         self.fx = fx
+        self.has_tail = bool(fx.delay or fx.reverb or fx.compressor or fx.lowpass or fx.highpass)
         if fx.lowpass:
             self.lp = OnePole(fx.lowpass, rate)
         if fx.highpass:

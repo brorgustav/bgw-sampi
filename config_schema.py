@@ -99,7 +99,8 @@ MENU = {
                   Page('Forget device', action='Forget paired device')),
     'Performance': (
         Page('Profile and limits', ('performance','voices','block')),
-        tool('Audio diagnostics')),
+        tool('Audio diagnostics'),
+        Page('Audio reliability', ('auto_buffer','dropout_report'))),
     'System': (Page('Overview', action='System overview'), tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
                tool('Review changes')),
     'Advanced settings': (

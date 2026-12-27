@@ -90,6 +90,7 @@ class WarningMonitor:
         self.streams = [None, None]
         self.reconnecting = ''
         self.names = ['off', 'off']
+        self.calibration = self.last_report = ''
         self.reset()
 
     def reset(self):
@@ -124,9 +125,10 @@ class WarningMonitor:
         stats = self.stats[direction]
         stats.record(status, now)
         bank = getattr(self, 'bank', None)
-        if direction and getattr(status, 'output_underflow', False) and bank is not None:
-            self.dropouts.append((now-self.start, bank.control_slot+1, bank.trigger_count,
-                                  bank.rejected, len(bank.voices), bank.bus.fx.reverb,
+        if getattr(status, 'input_overflow', False) or getattr(status, 'output_underflow', False):
+            context = (bank.control_slot+1, bank.trigger_count, bank.rejected, len(bank.voices),
+                       bank.bus.fx.reverb) if bank is not None else (0, 0, 0, 0, 0)
+            self.dropouts.append((now-self.start, direction, *context,
                                   stats.durations[-1] if stats.durations else 0))
 
     def observe_output(self, frames, peak):
@@ -213,6 +215,7 @@ class WarningMonitor:
                 lines.append(f'{label} max gap {stat.max_gap*1000:.1f} ms | >1.5 blocks {stat.late_intervals}')
                 lines.append(f'{label} worst {stat.longest_frames} frames | CPU {stat.longest_cpu*1000:.2f} ms'
                              f' | late/wait {stat.waiting_over_budget}')
+        lines.extend(text for text in (self.calibration, self.last_report) if text)
         notes = self.advice()
         if notes:
             lines.append('Suggested checks')
@@ -245,8 +248,9 @@ class WarningMonitor:
     def report(self):
         from hardware import model
         lines = ['Sampi audio warnings', model(), *self.lines()]
-        for stamp, pad, hits, rejected, voices, reverb, elapsed in tuple(self.dropouts):
-            lines.append(f'Dropout {stamp:.3f}s pad {pad} triggers {hits} rejected {rejected} '
+        for stamp, side, pad, hits, rejected, voices, reverb, elapsed in tuple(self.dropouts):
+            direction = 'out' if side else 'in'
+            lines.append(f'Dropout {stamp:.3f}s {direction} pad {pad} triggers {hits} rejected {rejected} '
                          f'pitched voices {voices} reverb {reverb}% prior callback {elapsed*1000:.2f}ms')
         if self.recovery:
             lines.append('Stream recovery history (seconds since reset)')
@@ -259,46 +263,77 @@ class WarningMonitor:
         return write_report(self.report(), folder)
 
 
-def write_report(lines, folder=None):
+def write_report(lines, folder=None, prefix='warnings'):
     folder = Path.home() / 'Sampi' if folder is None else Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-    path = folder / f'warnings-{stamp}.txt'
+    path = folder / f'{prefix}-{stamp}.txt'
     with path.open('x', encoding='utf-8') as report:
         print(*lines, sep='\n', file=report)
     return path
 
 
+def write_dropout(lines, folder=None):
+    path = write_report(lines, folder, 'dropout')
+    # Prune only this writer's timestamped files. Never remove manual reports.
+    import re
+    reports = sorted(p for p in path.parent.glob('dropout-*.txt')
+                     if re.fullmatch(r'dropout-[0-9]{8}-[0-9]{6}-[0-9]{6}[.]txt', p.name))
+    for old in reports[:-8]:
+        old.unlink(missing_ok=True)
+    return path
+
+
 class SessionReport:
     """Snapshot on the control thread, write on a worker, never stop playback."""
-    def __init__(self, monitor, folder=None):
+    def __init__(self, monitor, folder=None, *, session=True, capture=False):
         from concurrent.futures import ThreadPoolExecutor
         self.monitor = monitor
         self.folder = folder
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi report')
-        self.last_capture = -60
-        self.pending = None
+        self.session = session
+        self.capture = capture
+        self.last_capture = float('-inf')
+        self.pending = self.incident = None
         self.error = None
+
+    def _finish(self):
+        if self.incident and self.incident.done():
+            try:
+                self.monitor.last_report = 'Saved ' + self.incident.result().name
+            except (OSError, RuntimeError, ValueError) as error:
+                self.monitor.last_report = f'Dropout report failed: {error}'
+            self.incident = None
 
     def poll(self):
         now = time.monotonic()
-        self.monitor.sample_load(now)
-        events = self.monitor.dropouts
-        event = events[-1][0] if events else None
-        capture = event is not None and event >= self.last_capture+60
-        if capture and self.pending and self.pending.done():
-            self.pending = None
-        if self.pending is None and not self.error and (capture or now-self.monitor.start >= 1800):
-            if capture:
-                self.last_capture = event
+        m = self.monitor
+        self._finish()
+        events = m.dropouts
+        # The older session option also captures output dropouts.
+        if events and not self.incident and now >= self.last_capture+60:
+            event = next((e for e in reversed(tuple(events)) if self.capture or e[1]), None)
+            if event and m.start+event[0] > self.last_capture:
+                self.last_capture = now
+                try:
+                    self.incident = self.worker.submit(write_dropout, m.report(), self.folder)
+                except (OSError, RuntimeError, ValueError) as error:
+                    m.last_report = f'Dropout report failed: {error}'
+        if self.session and self.pending is None and not self.error and now-m.start >= 1800:
             try:
-                self.pending = self.worker.submit(write_report, self.monitor.report(), self.folder)
+                self.pending = self.worker.submit(write_report, m.report(), self.folder)
             except (OSError, RuntimeError, ValueError) as error:
                 self.error = error
 
     def close(self):
         import sys
+        self.poll()
         self.worker.shutdown(wait=True)
+        self._finish()
+        if self.monitor.last_report:
+            print(self.monitor.last_report, file=sys.stderr)
+        if not self.session:
+            return
         try:
             if self.pending and not self.pending.exception():
                 path = self.pending.result()

@@ -58,6 +58,12 @@ class Renderer:
         with self.lock:
             self.max_wait = max(self.max_wait, time.monotonic()-waiting)
             active = 0
+            if (not self.voices and not self.seq.running and self.library_preview is None
+                    and self.positions == self.lengths and not any(self.looping)
+                    and not self.cycle and self.owner != 'resample' and not self.bus.has_tail):
+                self.active_voices = 0
+                out.fill(0)
+                return
             for i, pos in enumerate(self.positions):
                 size = self.lengths[i]
                 if pos == size and not self.looping[i]:

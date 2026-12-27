@@ -43,16 +43,31 @@ class Interpolator:
         n = len(frames)
         if not n:
             return self.wave[:0]
-        if step == 1 and crossfade <= pos and pos + n <= len(source)-crossfade:
+        # Most blocks lie entirely inside a loop. Only wrap or blend blocks
+        # that touch the seam, including the right interpolation neighbour.
+        last = pos + (n-1)*step
+        if period is None and loop and last < len(source)-1:
+            loop = False
+            if crossfade <= pos and last < len(source)-crossfade-1:
+                crossfade = 0
+        if (step == 1 and pos == int(pos) and crossfade <= pos
+                and pos + n <= len(source)-crossfade and (period is None or pos+n <= period)):
             self.wave[:n] = source[int(pos):int(pos)+n]
             return self.wave[:n]
         points = self.points[:n]
-        np.multiply(frames, step, out=points)
-        points += pos
         if period is not None:
             np.add(frames, pos, out=points)
-            np.remainder(points, period, out=points)
+            if pos + n > period:
+                np.remainder(points, period, out=points)
             points *= step
+            edge = max(crossfade, fade)
+            if points[-1] < len(source)-edge-1 and points[0] >= edge and pos+n <= period:
+                period = None
+                crossfade = 0
+        else:
+            np.multiply(frames, step, out=points)
+            points += pos
+        if period is not None:
             silent = points >= len(source)
             if fade >= 2:
                 gain = np.clip(np.minimum(points, len(source)-1-points)/(fade-1), 0, 1)
