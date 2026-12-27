@@ -180,7 +180,7 @@ class MidiRouting:
                 self.midi_editor.receive(msg, source, profile)
                 return
             if msg.type == 'program_change':
-                if self.bank_program != 'Off':
+                if self.bank_program != 'Off' and not self.dialog_open:
                     self.program_request = (msg.program, self.version, self.project)
                 return
             if msg.type == 'pitchwheel':

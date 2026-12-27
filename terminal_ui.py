@@ -1049,35 +1049,38 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         if key is None:
                             continue
                         if idle and key == chr(2):
-                            import controller_discovery
-                            import sampi_config
-                            choice = dict(keypad_device='', extra_pads=[])
-                            if not pads:
-                                controls.say('No dedicated numpad found')
-                            elif controller_discovery.offer(win, choice, sampi_config.choose, pads):
-                                path = choice['keypad_device']
-                                if calculator.dedicated(path):
-                                    exclusive = choice['exclusive_numpad']
-                                    local = Hub(controls, path, exclusive, ())
-                                    router = Router(local, opts)
-                                    controls.calculator = True
-                                    controls.say('Numpad enabled for this session')
-                                else:
-                                    controls.say('Keypad disconnected')
-                            next_draw = 0
-                            continue
-                        was_calculator = controls.calculator
-                        action = controls.press(key, physical=not exclusive, keyboard=True)
-                        if local and was_calculator and not controls.calculator:
-                            router.reset()
-                            local.close()
+                            action = 'detect_keypad'
+                        else:
+                            was_calculator = controls.calculator
+                            action = controls.press(key, physical=not exclusive, keyboard=True)
+                            if local and was_calculator and not controls.calculator:
+                                router.reset()
+                                local.close()
                 next_draw = 0
-                menu = action in ('audio','midi','sample','empty_pad','effects','banks','routes','settings')
+                menu = action in ('audio','midi','sample','empty_pad','effects','banks','routes',
+                                  'settings','detect_keypad')
                 if menu:
                     dialog = (Window(win, router, active) if router and controls.calculator
                               else PollingWindow(win, active))
                     bank.dialog_open = True
                 try:
+                    if action == 'detect_keypad':
+                        import controller_discovery
+                        import sampi_config
+                        choice = dict(keypad_device='', extra_pads=[])
+                        if not pads:
+                            controls.say('No dedicated numpad found')
+                        elif controller_discovery.offer(dialog, choice, sampi_config.choose, pads):
+                            path = choice['keypad_device']
+                            if calculator.dedicated(path):
+                                exclusive = choice['exclusive_numpad']
+                                local = Hub(controls, path, exclusive, ())
+                                router = Router(local, opts)
+                                controls.calculator = True
+                                controls.say('Numpad enabled for this session')
+                            else:
+                                controls.say('Keypad disconnected')
+                        continue
                     if action in ('previous_bank', 'next_bank'):
                         import sampler_menu
                         if pending or not bank.project:
