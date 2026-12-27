@@ -66,6 +66,9 @@ def launch(main):
     import boot_guard
     import audio_settings
     flags = set(sys.argv[1:])
+    if '--safemode' in flags:
+        # A manual, screen-free diagnostic must not enter boot recovery or curses.
+        return main()
     inspect = flags.intersection(('--list','--devices','--help','-h','--version','--simulate',
                                   '--latency','--optimize','--midi-config'))
     requested = '--recovery' in flags and not inspect

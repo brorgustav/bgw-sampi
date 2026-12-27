@@ -21,6 +21,19 @@ For a feature-by-feature history with relevant commits, see
 [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Branch positions change, so
 inspect `git status -sb` and `git log` for the current state.
 
+## Screen-free diagnostic
+
+- `--safemode` is a one-run comparison, separate from the `--safe-mode`
+  recovery bank. Keep it out of saved settings and startup choices.
+  `startup_recovery.launch` skips curses and boot markers for this flag.
+- Use the normal audio engine, monitor, device selection, per-device mappings
+  and HID discovery. Dispatch physical key releases through the same Hub.
+  Skip navigation so there is no invisible menu. Print callback statistics
+  only after the streams stop.
+- `test_audio_diagnostic.py` exercises the launcher arguments, microphone and
+  output callbacks, MIDI, HID release, normal bank loading, config isolation
+  and an interrupted exit. Keep auto-calibration read-only in this mode.
+
 ## Pirate Audio display timing
 
 - The ST7789 driver used to send 29 full-duplex chunks per 240×240 frame

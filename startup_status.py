@@ -5,7 +5,8 @@ import time
 
 
 class Status:
-    def __init__(self, bank):
+    def __init__(self, bank, *, quiet=False):
+        self.quiet = quiet
         self.bank = bank
         self.checks = []
         self.audio = None
@@ -18,6 +19,8 @@ class Status:
         bank.hardware_status = self
 
     def progress(self, step, name):
+        if self.quiet:
+            return
         self.stage = (step, name)
         print(f'Sampi {step}/4  {name}', flush=True)
         for key in ('lcd_wake', 'rgb_wake'):

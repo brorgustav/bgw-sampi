@@ -48,7 +48,7 @@ def apply_launch(args):
         args.numpad = ''
         args.exclusive_numpad = False
     args.extra_pads = [p for p in args.extra_pads if not calculator.bluetooth_id(p['path'])]
-    if args.list or args.devices or args.midi_config:
+    if args.list or args.devices or args.midi_config or getattr(args, 'diagnostic', False):
         return
     # Reapply after boot if the OS did not restore its saved soft block.
     try:

@@ -61,7 +61,7 @@ def apply(bank, key, button, raw):
     return f'{label} {value}' if value is not None else ''
 
 
-def flush(bank, gain):
+def flush(bank, gain, *, persist_volume=True):
     """Run storage, monitor locking and effect allocation on the control thread."""
     with bank.lock:
         if not bank.pending_cc:
@@ -72,6 +72,9 @@ def flush(bank, gain):
         bank.set_effects(replace(bank.bus.fx, **fx))
     for key, value in changes.items():
         if key == 'master':
+            if not persist_volume:
+                gain.level = value
+                continue
             from audio_settings import adjust
             try:
                 gain.level = adjust(f'v {value}')

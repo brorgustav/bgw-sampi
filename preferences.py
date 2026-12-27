@@ -448,6 +448,12 @@ def apply(args):
     if resume:
         saved = load()
         v.update({k: saved[k] for k in resume})
+    if getattr(args, 'diagnostic', False):
+        # Bad pin assignments or an obsolete display page must not prevent
+        # an audio-only comparison. Keep the saved audio and HID/MIDI maps.
+        for group in ('Pi hardware', 'External controls', 'Battery and power',
+                      'Screen pages', 'Display power', 'Pirate mappings', 'Quick Settings'):
+            v.update({k: field.default for k, field in SECTIONS[group].items()})
     validate(v)
     args.alsa_settings = {key: value for key, value in v.items() if key.startswith("alsa_")}
     import performance, hardware

@@ -64,7 +64,7 @@ class MidiRouting:
         if not self.strip_moves and not self.arrow_holds:
             return
         with self.lock:
-            if self.dialog_open or self.midi_editor is not None:
+            if menu is None or self.dialog_open or self.midi_editor is not None:
                 self.arrow_holds.clear()
                 self.strip_moves.clear()
                 return

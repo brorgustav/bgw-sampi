@@ -155,7 +155,10 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
     parser.add_argument('--startup', action='store_true', help='open device checks and recovery on the panel')
     parser.add_argument('--recovery', action='store_true', help='show the terminal recovery menu before starting audio')
-    parser.add_argument('--safe-mode', action='store_true', help='temporary bank, automatic audio and no saved hardware')
+    recovery = parser.add_mutually_exclusive_group()
+    recovery.add_argument('--safe-mode', action='store_true', help='recovery with a temporary bank and automatic audio')
+    recovery.add_argument('--safemode', dest='diagnostic', action='store_true',
+                          help='diagnose audio with MIDI/HID only, no screens or saves. Ctrl+C prints timing')
     parser.add_argument('--line', action='store_true', help='use the original line prompt')
     parser.add_argument('--gui', action='store_true', help='16-pad desktop interface')
     parser.add_argument('--bank', action='store_true', help='16-pad MIDI mode')
@@ -176,6 +179,13 @@ def main(boot_marker=None, startup_ui=None):
         def startup_error(message):
             raise ValueError(message)
         parser.error = startup_error
+    if args.diagnostic:
+        if (args.line or args.gui or args.recovery or args.startup or args.devices or
+                args.midi_config or args.simulate or args.optimize or args.latency):
+            parser.error('Run --safemode separately from setup, other interfaces and audio probes')
+        # sampi-launch supplies --tui. Do not initialize a terminal or panel.
+        args.tui = False
+        args.headless = args.bank = True
     if args.safe_mode and not (args.simulate or args.list or args.devices or args.midi_config or args.latency or args.optimize):
         settings.safe_mode = True
         mode = '--headless' if args.headless else '--gui' if args.gui else '--tui'
@@ -190,6 +200,9 @@ def main(boot_marker=None, startup_ui=None):
     import preferences
     try:
         preferences.apply(args)
+        if args.diagnostic:
+            import audio_diagnostic
+            audio_diagnostic.configure(args)
         import bluetooth_power
         bluetooth_power.apply_launch(args)
         import graphic_display
@@ -351,7 +364,7 @@ def main(boot_marker=None, startup_ui=None):
             return hardware.measure(sd,args)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.headless and not (physical_keys or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
+    if args.headless and not args.diagnostic and not (physical_keys or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
         parser.error('Headless mode needs a GPIO controller, numpad, --joystick, --button-matrix, --midi or --ble')
 
     calibration = None
@@ -362,6 +375,8 @@ def main(boot_marker=None, startup_ui=None):
             calibration = Calibration(key, args.block)
             args.block = calibration.block
             print(f'Auto buffer: {args.block} frames')
+            if args.diagnostic:
+                calibration = None  # Compare the same block without learning a new default.
     if using_speaker:
         speaker = settings.speaker_mix(args.block)
     if args.demo:
@@ -445,7 +460,7 @@ def main(boot_marker=None, startup_ui=None):
 
     from startup_status import Status
     sampler.safe_mode = settings.safe_mode
-    startup = Status(sampler)
+    startup = Status(sampler, quiet=args.diagnostic)
     startup.progress(1, 'Displays')
     inputs = None
     lcd_menu = None
@@ -455,7 +470,8 @@ def main(boot_marker=None, startup_ui=None):
         stick = sampler.joystick = startup.attempt('Joystick', lambda: Stick(args.joystick_threshold))
     sampler.lcd_hold_ms = args.lcd_hold_ms
     panel = None
-    if external or args.lcd or graphics or stick or (args.bank and (args.tui or args.headless or args.gui)):
+    if not args.diagnostic and (external or args.lcd or graphics or stick
+                                or (args.bank and (args.tui or args.headless or args.gui))):
         from standalone import Panel
         panel = sampler.panel = Panel(sampler,gain,args.project,args.panel_options,glitches)
         panel.interface = args.interface
@@ -465,7 +481,7 @@ def main(boot_marker=None, startup_ui=None):
     if args.bank and args.project and not args.no_defaults:
         session_restore.restore(sampler, args.project, panel)
     strip_menu = panel
-    if args.bank and strip_menu is None:
+    if args.bank and strip_menu is None and not args.diagnostic:
         from lcd_menu import Menu
         strip_menu = Menu(sampler, gain, args.project)
 
@@ -521,7 +537,7 @@ def main(boot_marker=None, startup_ui=None):
     options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency=args.audio_latency)
     with contextlib.ExitStack() as stack:
         stopping = False
-        dynamic_inputs = (args.tui or lcd_menu is not None or monitor_start) and not (args.demo or args.play_only)
+        dynamic_inputs = (args.diagnostic or args.tui or lcd_menu is not None or monitor_start) and not (args.demo or args.play_only)
         if args.headless or args.virtual_input or dynamic_inputs:
             import signal
 
@@ -537,7 +553,7 @@ def main(boot_marker=None, startup_ui=None):
             for sig in signals:
                 previous_handler = signal.signal(sig, request_stop)
                 stack.callback(signal.signal, sig, previous_handler)
-        if args.bank and args.project and not (args.play_only or args.demo):
+        if args.bank and args.project and not (args.play_only or args.demo or args.diagnostic):
             # Runs after audio, take processing and normal autosave have closed.
             def recover_on_exit(kind, exc, traceback):
                 if stopping or kind is KeyboardInterrupt:
@@ -605,8 +621,9 @@ def main(boot_marker=None, startup_ui=None):
             sampler.rgb_status = 'starting'
             startup.attempt('RGB driver', lambda: stack.enter_context(Matrix(sampler, args.rgb_rotation, args.rgb_zigzag)))
         startup.progress(2, 'Audio output')
-        gain.start()
-        stack.callback(gain.done.set)
+        if not args.diagnostic:
+            gain.start()
+            stack.callback(gain.done.set)
         from audio_recovery import AudioStreams
         audio = AudioStreams(sd, glitches)
 
@@ -627,7 +644,9 @@ def main(boot_marker=None, startup_ui=None):
         if pending_output:
             audio.first_open['output'] = first_output
         stack.callback(mix_writer.close)
-        if profile == 'auto' and not args.no_defaults:
+        if args.diagnostic:
+            stack.callback(audio_diagnostic.summary, glitches, sampler)
+        elif profile == 'auto' and not args.no_defaults:
             automatic = [side for side in resolvers if not settings.read(side, '')]
             stack.callback(session_restore.remember_audio, audio, automatic)
         stack.callback(audio.close)
@@ -636,10 +655,11 @@ def main(boot_marker=None, startup_ui=None):
         output = audio.start('output', sd.RawOutputStream, device=args.output,
             resolve=resolvers.get('output'),
             channels=args.out_channels, callback=render, **options)
-        import hardware_volume
-        glitches.mixer = hardware_volume.MixerProbe(args.alsa_settings.get('alsa_mixer', '').strip())
-        if output is not None:
-            hardware_volume.start(stack, sd, output, args.alsa_settings)
+        if not args.diagnostic:
+            import hardware_volume
+            glitches.mixer = hardware_volume.MixerProbe(args.alsa_settings.get('alsa_mixer', '').strip())
+            if output is not None:
+                hardware_volume.start(stack, sd, output, args.alsa_settings)
         mic = virtual = None
 
         def open_mic():
@@ -698,7 +718,7 @@ def main(boot_marker=None, startup_ui=None):
                 inputs.set_monitor(args.monitor_level, args.monitor_default == 'Record only')
 
         report = None
-        if panel or args.tui or args.audio_report or args.dropout_report or calibration:
+        if panel or args.tui or args.audio_report or args.dropout_report or calibration or args.diagnostic:
             glitches.attach(sd, mic, output)
             if virtual:
                 glitches.names[0] = virtual.virtual_name
@@ -727,20 +747,22 @@ def main(boot_marker=None, startup_ui=None):
             nonlocal last_menu, output
             playing = 'output' in audio.streams and getattr(sampler, 'active_voices', 0)
             audio.poll(allow_refresh=not (sampler.recording or mix_writer.active or playing))
-            startup.poll(audio)
+            if not args.diagnostic:
+                startup.poll(audio)
             if output is None and 'output' in audio.streams:
                 output = audio.streams['output'][1]
-                hardware_volume.start(stack, sd, output, args.alsa_settings)
+                if not args.diagnostic:
+                    hardware_volume.start(stack, sd, output, args.alsa_settings)
             if inputs and 'input' in audio.streams:
                 inputs.mic = audio.streams['input'][1]
             if programs:
                 programs.poll()
             if accessories:
                 accessories.poll()
-            if strip_menu:
+            if strip_menu or args.diagnostic:
                 import performance_cc
                 sampler.poll_navigation(strip_menu)
-                performance_cc.flush(sampler, gain)
+                performance_cc.flush(sampler, gain, persist_volume=not args.diagnostic)
             if lcd_menu:
                 if hat_poll and not sampler.dialog_open:
                     hat_poll(lcd_menu.move)
@@ -821,7 +843,7 @@ def main(boot_marker=None, startup_ui=None):
         if panel:
             panel.midi_host = name
             panel.virtual_source = virtual
-        if args.project and args.bank and not args.demo:
+        if args.project and args.bank and not (args.demo or args.diagnostic):
             stack.callback(remember_bank, sampler, args.project)
         startup.ready(audio)
         if startup_ui is not None:
@@ -845,6 +867,9 @@ def main(boot_marker=None, startup_ui=None):
             return run(sampler, args.rate, active, glitches, args.project, gain,
                        name, virtual=virtual, calculator_mode=args.calculator, keymap=args.keymap, device=args.numpad, exclusive=args.exclusive_numpad,
                        extras=args.extra_pads, interface_settings=args.interface)
+        if args.diagnostic:
+            return audio_diagnostic.run(stack, active, lambda: stopping, sampler, gain, glitches,
+                                        args, headless_pads)
         pad_router = None
         if headless_pads or (args.gui and (args.all_keyboards or args.calculator)):
             from controllers import Hub

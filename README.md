@@ -635,6 +635,26 @@ next block. It does not prove a sound reached the speakers. Compare with output
 underflows and callback errors. Check `vcgencmd get_throttled` and
 `vcgencmd measure_temp` during playback on a Pi.
 
+### Diagnose audio without displays
+
+Run `sampi --safemode` from the Pi console or SSH. Like `sampi`, this
+replaces a running session. Play the same pads with MIDI or a connected
+keyboard or numpad. Press **Ctrl+C** for callback timing, input overflows,
+output underflows and pad counts. No terminal grid or hardware menu opens.
+
+- The diagnostic uses your usual bank, sound devices, monitoring, FX and
+  MIDI/HID assignments. Try `sampi --safemode --demo` for generated pads
+  with microphone capture disabled.
+- Displays, GPIO accessories, hardware mixer setup, menu buttons, bank
+  switching and background saves are off. **Recordings and edits are
+  temporary.** The next normal launch uses your saved setup.
+- Compare with **W** in a normal session at the same sample rate and block
+  size. To fix the block size for one test, append `--block 512` to both
+  commands. If the diagnostic runs cleanly, test a normal session with
+  `sampi --no-pirate-audio` to isolate the LCD.
+- `--safemode` is a one-run diagnostic. `--safe-mode` opens the existing
+  recovery session with a temporary bank and automatic audio.
+
 ### Run a reliability session
 
 Launch `sampi --audio-report` for the TUI or add `--audio-report` to your
@@ -2608,6 +2628,7 @@ tunnel with Ctrl+C when finished.
 - Run **`sampi --startup`** once or choose **Interface → Display → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **Settings → System → Live controls → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
 - On the terminal or desktop a missing audio device or failed driver opens recovery automatically. Headless MIDI sessions keep playing without waiting for input. A configured display and controller can use **`sampi --headless --startup`**.
 - If startup fails before the grid, open **`sampi --recovery`** from a terminal. You can choose another ZIP from `~/Sampi`, repair preferences with sampi-config, retry, or start a temporary safe session. Opening the recovery menu leaves a running sampler alone until you choose to launch.
+- **`sampi --safemode`** runs the [screen-free audio diagnostic](#diagnose-audio-without-displays) with your normal bank and MIDI/HID controls.
 - **`sampi --safe-mode`** starts an empty temporary bank with automatic audio, default MIDI assignments and no optional hardware. It skips the normal bank, monitoring and controller settings. Quit and run `sampi` normally to return to the saved setup.
 
 **Settings → System → Live controls → Connections** on the standalone display shows audio, MIDI,

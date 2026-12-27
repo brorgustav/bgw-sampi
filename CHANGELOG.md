@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- `sampi --safemode` runs a temporary audio and MIDI/HID diagnostic with
+  all displays off. Ctrl+C prints callback times and dropout counts.
+
 - Pirate Audio draws its LCD in a separate process and sends frames in bulk.
   This reduces audio interruptions during pad and menu changes on the Pi Zero 2 W.
 
