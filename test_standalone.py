@@ -68,6 +68,16 @@ class Standalone(unittest.TestCase):
         self.p.poll()
         self.assertTrue(self.p.display[0].startswith('2/'))
 
+    def test_oled_wrap_keeps_words_and_limits_width(self):
+        from panel_draw import wrap_oled_text
+        draw = Mock()
+        draw.textlength.side_effect = lambda text, font: len(text)
+        self.assertEqual(wrap_oled_text('Slot level 100%', draw, None, 10), ['Slot level', '100%'])
+        lines = wrap_oled_text('Very long control setting value', draw, None, 10)
+        self.assertTrue(all(len(line) <= 10 for line in lines))
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[-1].endswith('value'))
+
     def test_pads_and_pages(self):
         p,b = self.p,self.b
         self.assertIn(snapshot(p,0).progress[0],range(50,60))

@@ -12,6 +12,29 @@ def grid_image(matrix, colour):
     return im
 
 
+def wrap_oled_text(text, draw, font, width, max_lines=2):
+    """Fit words into a small OLED region without splitting labels."""
+    words = text.split()
+    result = []
+    for word in words:
+        candidate = (result[-1] + ' ' + word) if result else word
+        if result and draw.textlength(candidate, font=font) <= width:
+            result[-1] = candidate
+        elif len(result) < max_lines:
+            result.append(word)
+        else:
+            # Preserve the final value when the label needs more than two rows.
+            result[-1] = '...' + words[-1]
+            break
+    for i, line in enumerate(result):
+        if draw.textlength(line, font=font) > width:
+            suffix = '...'
+            while line and draw.textlength(line + suffix, font=font) > width:
+                line = line[:-1]
+            result[i] = line + suffix
+    return result
+
+
 def render(lines, view, colour, theme='Mint'):
     from PIL import Image, ImageDraw
     from graphic_display import frame, font_at
@@ -78,11 +101,10 @@ def render(lines, view, colour, theme='Mint'):
         else:
             im.paste(source,(0,0))
             draw.rectangle((64,0,127,63),fill=0)
-            for j,text in enumerate((lines[0],lines[1])):
-                cut = text.rfind(' ',max(0,len(text)-8),9)
-                cut = cut if cut>0 else 8
-                for k,part in enumerate((text[:cut],text[cut:].lstrip())):
-                    draw.text((67,5+j*29+k*13),part,font=font_at(11),fill=1)
+            font = font_at(8)
+            for j, text in enumerate((lines[0], lines[1])):
+                for k, part in enumerate(wrap_oled_text(text, draw, font, 59)):
+                    draw.text((67, 5+j*29+k*12), part, font=font, fill=1)
         v = view.matrix
         for slot,state in v.pads:
             pct = view.progress[slot]
