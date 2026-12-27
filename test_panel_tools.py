@@ -80,6 +80,32 @@ class TestPanelTools(unittest.TestCase):
         self.keys('YBYB')
         self.assertEqual(self.b.project,path)
 
+    def test_dirty_bank_choices_and_guard(self):
+        storage.save(self.b, self.b.sample_rate, self.b.project)
+        target = self.b.project.with_name('second.zip')
+        target.write_bytes(self.b.project.read_bytes())
+        self.b.levels[0] = 77
+        self.b.version += 1
+        tool = tools.Tools(self.b, 'browse')
+        self.addCleanup(tool.close)
+        tool.is_bank = True
+        tool.path = target
+        tool.kind = 'file'
+        tool.index = 1
+        tool.key('B')
+        self.assertEqual(tool.kind, 'bank_changes')
+        self.assertEqual(tool.rows()[1], ['Cancel', 'Save and open', 'Discard and open'])
+        version = self.b.version
+        self.b.version += 1
+        tool.index = 2
+        with self.assertRaisesRegex(ValueError, 'changed since'):
+            tool.key('B')
+        self.assertEqual(self.b.levels[0], 77)
+        tool.discard_version = self.b.version
+        self.assertEqual(tool.key('B'), 'Bank loaded')
+        self.assertEqual(self.b.project, target)
+        self.assertNotEqual(version, self.b.version)
+
     def test_slice(self):
         self.open('slices')
         self.keys('BXBYYB')

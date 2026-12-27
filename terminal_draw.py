@@ -159,9 +159,13 @@ def draw(win, controls, rate, glitches, midi, saving):
         return
     if controls.monitor:
         line(0, 0, 'Audio warnings   Enter Back   Z reset   V report', curses.A_BOLD)
-        for row, text in enumerate(glitches.lines(now)[:height-2], 1):
+        details = glitches.lines(now)
+        visible = max(1, height-2)
+        controls.monitor_offset = min(controls.monitor_offset, max(0, len(details)-visible))
+        start = controls.monitor_offset
+        for row, text in enumerate(details[start:start+visible], 1):
             line(row, 0, text)
-        footer = controls.monitor_notice or 'Input overflow = lost input | Output underflow = gap'
+        footer = controls.monitor_notice or f'Up/Down scroll {start+1}-{min(len(details), start+visible)}/{len(details)}'
         target = controls.bank.target
         if target is not None:
             footer = f'REC slot {target+1} | Finish with original control'

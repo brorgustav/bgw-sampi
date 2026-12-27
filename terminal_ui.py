@@ -84,6 +84,7 @@ class Controls:
         self.monitor_button = None
         self.monitor = False
         self.monitor_notice = ''
+        self.monitor_offset = 0
         self.calculator = bank.calculator_mode = calculator_mode
         self.keymap = calculator.DEFAULTS.copy() if keymap is None else keymap.copy()
         self.pad_status = ''
@@ -509,6 +510,18 @@ class Controls:
             self.mode = ''
             return
         if self.monitor:
+            if key in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE,
+                       curses.KEY_NPAGE, curses.KEY_HOME, curses.KEY_END):
+                step = max(1, self.win.getmaxyx()[0] - 3) if self.win else 10
+                if key == curses.KEY_HOME:
+                    self.monitor_offset = 0
+                elif key == curses.KEY_END:
+                    self.monitor_offset = 1000000  # Drawing clamps to the last page.
+                else:
+                    self.monitor_offset = max(0, self.monitor_offset + {
+                        curses.KEY_UP: -1, curses.KEY_DOWN: 1,
+                        curses.KEY_PPAGE: -step, curses.KEY_NPAGE: step}[key])
+                return
             if key in ('z', 'Z'):
                 return 'reset_warnings'
             if key in ('v', 'V'):

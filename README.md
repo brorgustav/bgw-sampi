@@ -2421,3 +2421,8 @@ hardware wiring with the installer before enabling a physical display.
 When opening or creating a bank with unsaved edits, Sampi offers **Save and
 open**, **Discard and open**, or **Cancel**. Finish recording first. If the
 current bank changes after the confirmation, Sampi asks you to review it again.
+
+In the warning monitor, use **Up/Down**, **Page Up/Page Down**, or **Home/End**
+to reach the full report on a shorter terminal. Playing and recording continue.
+When opening another bank on the standalone display, unsaved edits offer Cancel,
+Save and open, and Discard and open, just as in the terminal.

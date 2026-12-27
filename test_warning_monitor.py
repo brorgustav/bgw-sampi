@@ -82,6 +82,24 @@ class MonitorTests(unittest.TestCase):
         self.monitor.reset()
         self.assertEqual(self.monitor.stats[0].late_intervals, 0)
 
+    def test_warning_screen_scroll_keeps_monitor_open(self):
+        import curses
+        bank = Bank(64, 8)
+        controls = terminal_ui.Controls(bank, SimpleNamespace(level=50))
+        controls.win = MagicMock()
+        controls.win.getmaxyx.return_value = (16, 80)
+        controls.press('w')
+        controls.press(curses.KEY_END)
+        self.assertTrue(controls.monitor)
+        terminal_ui.draw(controls.win, controls, 48000, self.monitor, None, False)
+        self.assertLess(controls.monitor_offset, 1000000)
+        self.assertGreater(controls.monitor_offset, 0)
+        controls.press(curses.KEY_HOME)
+        self.assertEqual(controls.monitor_offset, 0)
+        controls.press(curses.KEY_DOWN)
+        self.assertEqual(controls.monitor_offset, 1)
+        self.assertEqual(controls.press('z'), 'reset_warnings')
+
     def test_callbacks_and_grid(self):
         sd, ui = MagicMock(), MagicMock()
         sd.RawInputStream.return_value.__enter__.return_value = self.mic

@@ -138,6 +138,8 @@ class Tools:
             return self.address[-8:], ['Reconnect audio','Disconnect','Forget']
         if k == 'confirm':
             return self.question, ['Cancel', 'Confirm']
+        if k == 'bank_changes':
+            return 'Unsaved bank', ['Cancel', 'Save and open', 'Discard and open']
         if k == 'usb_files':
             return f'USB > pad {i+1:02}', [f'{p.stem} / {p.parent.name}' for p in self.files]
         if k in ('library','browse'):
@@ -298,6 +300,14 @@ class Tools:
             if not j:
                 return self.key('A')
             return self.execute()
+        if k == 'bank_changes':
+            if not j:
+                return self.key('A')
+            if j == 1:
+                self.save_bank()
+                return self.load()
+            return self.load(discard_version=self.discard_version)
+
         if k=='devices' and self.devices:
             self.address = tuple(self.devices)[j]
             self.push('device')
@@ -363,7 +373,14 @@ class Tools:
         elif k=='file':
             if j:
                 self.silence()
-                self.ask('Load bank?' if self.is_bank else f'Replace pad {i+1:02}?',self.load)
+                if self.is_bank and b.version != b.saved_version:
+                    with b.lock:
+                        if b.recording or any(b.pending_take):
+                            raise ValueError('Finish recording first')
+                        self.discard_version = b.version
+                    self.push('bank_changes')
+                else:
+                    self.ask('Load bank?' if self.is_bank else f'Replace pad {i+1:02}?',self.load)
             else:
                 audio = bank_preview(self.path,b.sample_rate) if self.is_bank else samples.read_wav(
                     self.path,b.sample_rate,b.audio.shape[1])
@@ -377,11 +394,11 @@ class Tools:
         storage.save(self.b,self.b.sample_rate,self.project)
         return 'Bank saved'
 
-    def load(self):
+    def load(self, discard_version=None):
         if self.b.project != self.project:
             raise ValueError('Bank changed')
         if self.is_bank:
-            storage.switch(self.b,self.b.sample_rate,self.path)
+            storage.switch(self.b,self.b.sample_rate,self.path, discard_version=discard_version)
             return 'Bank loaded'
         samples.edit(self.b,self.slot,'import',self.path,expected_version=self.version)
         return 'Sample loaded'
