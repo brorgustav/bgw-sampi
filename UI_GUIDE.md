@@ -36,7 +36,9 @@ The strip switches from pad settings to recording controls when you arm a take.
 | Reconnecting | Check the cable while Sampi retries. |
 | BANK UNSAVED | Press **K** on the grid to save the current bank. |
 
-The compact grid fits 25×8. When there is room for a status line, recording
+The compact grid fits 25×8. With extra rows it shows the selected sample's
+name, length, level and pitch. During a take that space shows elapsed time
+and a progress bar. When there is room for a status line, recording
 prompts and temporary notices take priority over device messages. Enlarge the
 terminal to at least 60×16 for the full warning report.
 

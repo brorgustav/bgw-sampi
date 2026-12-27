@@ -212,12 +212,13 @@ def draw(win, controls, rate, glitches, midi, saving):
         brand = f'// SAMPI {VERSION}' if len(status) + 15 < width else 'SAMPI'
         status = f'{brand}  {status}'
     power = getattr(b, 'power', None)
-    if power and power.reading.badge:
-        status = power.reading.badge + '  ' + status
+    badge = power.reading.badge if power else ''
+    if badge:
+        status = badge + '  ' + status
     if studio:
         tag = f' {rate/1000:g} kHz  {b.pad_layout} '
         if len(status)+2 > width:
-            status = f'SAMPI {project[:12]}  {dirty}  Vol {controls.gain.level}%'
+            status = f'{badge or "SAMPI"} {project[:12]}  {dirty}  Vol {controls.gain.level}%'
         if len(status)+len(tag)+2 > width:
             tag = ''
         status = (' '+status).ljust(width-1-len(tag))+tag
@@ -319,10 +320,11 @@ def draw(win, controls, rate, glitches, midi, saving):
             attr |= curses.A_BOLD
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
         tail = f'{first+i:2}' if controls.show_notes else ''
-        if state in ('PLAY', 'LOOP') and not tail:
-            bars = max(1, cell-12)
-            filled = round(bars*interface.progress(b, i))
-            tail = '#'*filled + '.'*(bars-filled)
+        recording = target == i and take and take.state != 'WAIT'
+        if recording:
+            tail = interface.bar(take.frames/max(1,take.limit),max(1,cell-12))
+        elif state in ('PLAY', 'LOOP') and not tail:
+            tail = interface.bar(interface.progress(b,i),max(1,cell-12))
         status = 'KEY>' if i == b.key_slot and state == 'PLAY' else 'KEY' if i == b.key_slot else state
         if performing:
             name = b.pads[i].name or (b.names[i] if b.names else f'{size/rate:.2f}s')
@@ -330,9 +332,10 @@ def draw(win, controls, rate, glitches, midi, saving):
                        f'{b.pads[i].mode} {b.levels[i]}%' if size else '']
             if i in b.mute or i in b.solo:
                 details[1] = ('MUTE ' if i in b.mute else 'SOLO ') + details[1]
-            if stride >= 4 and state in ('PLAY', 'LOOP'):
-                count = max(0, min(cell-1, round(interface.progress(b, i)*(cell-1))))
-                details.append('#'*count + '.'*(cell-1-count))
+            if recording:
+                details[1:3] = [take.short(),interface.bar(take.frames/max(1,take.limit),cell-1)]
+            elif stride >= 4 and state in ('PLAY', 'LOOP'):
+                details.append(interface.bar(interface.progress(b,i),cell-1))
             for offset in range(stride):
                 text = details[offset] if offset < len(details) else ''
                 line(y+offset, x, text[:cell-1].center(cell-1), attr)

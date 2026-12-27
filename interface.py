@@ -419,6 +419,48 @@ def pad_attr(c, i, state, selected):
     return attr | curses.A_UNDERLINE | curses.A_BOLD if selected else attr
 
 
+def bar(fraction, width):
+    filled = max(0, min(width, round(width*fraction)))
+    return '#'*filled + '.'*(width-filled)
+
+
+def compact_detail(line, c, start, space, width, selected, pad, take):
+    """Use spare rows only. Never cover navigation, warnings or a pad."""
+    if space <= 0:
+        return
+    b = c.bank
+    state, n = pad
+    cols = width-1
+    strong = curses.A_BOLD | c.colors.get('section',0)
+    detail = c.colors.get('muted',0)
+    if take:
+        armed = take.state == 'WAIT'
+        attr = c.colors.get('armed' if armed else 'record', curses.A_REVERSE)
+        if space >= 2 or armed:
+            label = (f'Listening at {b.trigger_db} dBFS' if armed else
+                     f'{take.elapsed:.1f}s / {take.limit/take.rate:.1f}s')
+            if take.clipped:
+                label = 'CLIP  ' + label
+            line(start,0,label, strong)
+            start += 1
+        if not armed:
+            line(start,0,bar(take.frames/max(1,take.limit),cols),attr|curses.A_BOLD)
+        return
+    name = b.pads[selected].name or (b.names[selected] if b.names else '')
+    if not n:
+        name = 'Empty'
+    speed = max(b.sample_rate,1)
+    right = f' {n/speed:.2f}s' if n else ''
+    title = f'{selected+1:02}  ' + (name or 'Sample')
+    line(start,0,title[:cols-len(right)].ljust(cols-len(right)) + right, strong)
+    if space >= 2 and n:
+        settings = b.pads[selected]
+        mode = 'KEY' if selected == b.key_slot else settings.mode.upper()
+        line(start+1,0,f'{mode}  {b.levels[selected]}%  {settings.pitch:+}st',detail)
+    if space >= 3 and state in ('PLAY','LOOP'):
+        line(start+2,0,bar(progress(b,selected),cols),c.colors.get('meter',0))
+
+
 def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     b = c.bank
     writer = getattr(b, 'mix_writer', None)
@@ -427,6 +469,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         title += ' LOCK'
     if width < 36 and dirty == 'BANK UNSAVED':
         dirty = 'UNSAVED'
+    power = getattr(b, 'power', None)
+    if power and power.reading.badge:
+        title = power.reading.badge+'  '+title
     suffix = f' {selected+1:02} {dirty}  {c.gain.level}%'
     title = title[:max(1, width-len(suffix)-1)]
     line(0, 0, (title + suffix).ljust(width-1), curses.A_BOLD | c.colors.get('header',0))
@@ -436,8 +481,10 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     take = record_feedback.snapshot(b)
     if take:
         detail = f' {take.remaining:.1f}s left' if take.state != 'WAIT' else f' {b.trigger_db}dB'
-        status = take.short() + detail
-        if take.clipped and width-x <= len(take.short()):
+        status = take.short()
+        if len(status) + len(detail) < width-x:
+            status += detail
+        if take.clipped and width-x <= len(status):
             status = f'CLIP {take.percent}%'
         line(1, x, status, curses.A_BOLD | c.colors.get('REC',0))
     elif warning:
@@ -452,15 +499,18 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     for i in grid.slots(selected):
         row, col = grid.cell(i)
         state = pads[i][0]
-        label = f'{i+1:02}' + ('KEY' if i == b.key_slot else '-' if state == 'EMPTY' else state[:3])
         cell = (width-1)//grid.cols
+        role = 'KEY' if i == b.key_slot else {'READY':'RDY','EMPTY':'-'}.get(state,state)
+        if cell < 7:
+            role = {'PLAY':'PLY','LOOP':'LP','WAIT':'Q'}.get(role,role)
+        label = f'{i+1:02}{role}'
         if 'focus' in c.colors:
             tag = '>' if i==selected else ' '
             if cell >= 9:
-                role = 'KEY' if i == b.key_slot else {'READY':'RDY','EMPTY':'·'}.get(state,state)
                 label = f'{i+1:02} {role}'
             label = (tag+label)[:cell].ljust(max(0,cell-1))
         line(2+row, col*cell, label, pad_attr(c,i,state,i==selected))
+    compact_detail(line,c,grid.rows+2,height-grid.rows-5,width,selected,pads[selected],take)
     from plug_detect import connections
     audio = connections(b, glitches)[0]
     router = getattr(b, 'inputs', None)

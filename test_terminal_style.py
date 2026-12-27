@@ -48,6 +48,49 @@ class Style(TestCase):
                 self.assertFalse(any(text.rstrip().endswith(' |') for y,x,text,n,_ in drawn if y==1))
         self.assertEqual(curses.init_pair.call_count,count)
 
+    def test_compact_spare_space_changes_from_pad_details_to_progress(self):
+        import numpy as np
+        from dataclasses import replace
+        from types import SimpleNamespace
+        self.b.pads[0] = replace(self.b.pads[0],name='Low tom')
+        self.b.power = SimpleNamespace(reading=SimpleNamespace(badge='LOW 5%'))
+        self.b.pad_layout = '3x3'
+        win = Mock()
+        def screen(height,width):
+            win.reset_mock()
+            win.getmaxyx.return_value = (height,width)
+            draw(win,self.c,12000,(0,0),'',False)
+            return {y:text for y,x,text,*_ in (row.args for row in win.addnstr.call_args_list)}
+        home = screen(12,40)
+        self.assertIn('Low tom',home[5])
+        self.assertIn('LOW 5%',home[0])
+        self.b.record(1, ('bar-take',16))
+        self.b.capture(np.full(8,32767, np.int16),1)
+        rec = screen(12,40)
+        self.assertIn('CLIP',rec[5])
+        self.assertEqual(rec[6],interface.bar(.5,39))
+        self.assertIn('Browse', rec[11])
+        self.b.pad_layout = '4x4'
+        tiny = screen(8,25)
+        self.assertIn('CLIP',tiny[1])
+        self.assertIn('Help',tiny[7])
+        self.assertNotIn(interface.bar(.5,24), tiny.values())
+
+    def test_narrow_labels_and_countdown_stay_whole(self):
+        import numpy as np
+        win = Mock()
+        win.getmaxyx.return_value = (8,25)
+        self.b.pad_layout = '3x3'
+        self.b.record(3, ('bar-take',16))
+        self.b.capture(np.ones(8,np.int16),1)
+        self.b.inputs = Mock(monitor_label='LIVE 25%',level=25,error='')
+        draw(win,self.c,12000,(0,0),'',False)
+        labels = [r.args[2].strip() for r in win.addnstr.call_args_list]
+        self.assertIn('REC 04 50%', labels)
+        self.assertIn('01PLAY',labels)
+        self.assertIn('02LOOP',labels)
+        self.assertIn('05RDY',labels)
+
     def test_basic_and_colorless_fallback(self):
         curses.COLORS = 8
         self.assertNotIn('focus',interface.palette('studio'))
