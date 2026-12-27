@@ -122,11 +122,16 @@ class TerminalPads(unittest.TestCase):
 
 
 class LogoLayout(unittest.TestCase):
+    def test_large_logo_uses_current_version(self):
+        from terminal_ui import LOGO
+        from version import VERSION
+        self.assertTrue(any(VERSION in line for line in LOGO))
+
     def test_resize_keeps_pads_and_footer_visible(self):
         from terminal_ui import draw, LOGO
         ui = Controls(Bank(16, 8), SimpleNamespace(level=50))
         win = MagicMock()
-        for height, width in ((24, 80), (16, 80), (22, 60), (21, 60)):
+        for height, width in ((24, 80), (16, 80), (22, 60), (21, 60), (32, 80), (36, 80)):
             win.reset_mock()
             win.getmaxyx.return_value = (height, width)
             draw(win, ui, 48000, (0, 0), '', False)
@@ -134,7 +139,7 @@ class LogoLayout(unittest.TestCase):
             self.assertIn('Q quit', rows[-1][2])
             self.assertLess(rows[-1][0], height)
             self.assertTrue(any('[01]' in text for _, _, text, *_ in rows))
-            if height < 22:
+            if height < 36:
                 from version import VERSION
                 self.assertIn('SAMPI ' + VERSION, rows[0][2])
             else:
@@ -143,6 +148,108 @@ class LogoLayout(unittest.TestCase):
                     self.assertGreaterEqual(x, 0)
                     self.assertLessEqual(len(text), limit)
                 self.assertGreater(rows[len(LOGO)][0], len(LOGO)-1)
+
+
+class PadSpace(unittest.TestCase):
+    def test_all_layouts_keep_pads_and_controls_visible(self):
+        import re
+        import pad_layout
+        from terminal_ui import draw
+        for layout in ('3x3', '4x2', '4x4'):
+            for height, width in ((16, 60), (22, 60), (24, 80), (32, 80), (36, 80)):
+                with self.subTest(layout=layout, height=height, width=width):
+                    b = Bank(64, 8, 48000)
+                    b.pad_layout = layout
+                    b.lengths[:] = b.positions[:] = [32]*16
+                    ui = Controls(b, SimpleNamespace(level=50))
+                    win = MagicMock()
+                    win.getmaxyx.return_value = (height, width)
+                    draw(win, ui, 48000, (0, 0), '', False)
+                    rows = [call.args for call in win.addnstr.call_args_list]
+                    headings = [row for row in rows if re.match(r'^\s*(?:\[\d{2}\]|\d{2})\s+READY', row[2])]
+                    self.assertEqual(len(headings), len(pad_layout.grid(b).slots(0)))
+                    self.assertTrue(any('Sample #1' in row[2] for row in rows))
+                    self.assertTrue(any('Q quit' in row[2][:row[3]] for row in rows))
+                    self.assertTrue(all(0 <= row[0] < height for row in rows))
+
+    def test_pad_positions_stay_fixed_when_sample_is_loaded(self):
+        from terminal_ui import draw
+        for layout in ('3x3', '4x2', '4x4'):
+            b = Bank(64, 8, 48000)
+            b.pad_layout = layout
+            ui = Controls(b, SimpleNamespace(level=50))
+            win = MagicMock()
+            win.getmaxyx.return_value = (24, 80)
+            positions = []
+            for loaded in (False, True):
+                b.lengths[0] = b.positions[0] = 32 if loaded else 0
+                win.reset_mock()
+                draw(win, ui, 48000, (0, 0), '', False)
+                positions.append(next(call.args[0:2] for call in win.addnstr.call_args_list
+                                      if '[01]' in call.args[2]))
+            self.assertEqual(*positions, msg=layout)
+
+    def test_offline_devices_are_visible_on_main_screen(self):
+        from input_router import Inputs
+        from terminal_ui import draw
+        from warning_monitor import WarningMonitor
+        b = Bank(64, 8, 48000)
+        b.inputs = Inputs(b, 8, 'Mic', MagicMock(), MagicMock())
+        b.input_changed(False)
+        ui = Controls(b, SimpleNamespace(level=50))
+        win = MagicMock()
+        win.getmaxyx.return_value = (24, 80)
+        draw(win, ui, 48000, WarningMonitor(48000, 256), '', False)
+        text = '\n'.join(call.args[2] for call in win.addnstr.call_args_list)
+        self.assertIn('INPUT OFF', text)
+        self.assertIn('OUTPUT OFF', text)
+
+    def test_numpad_page_hint_does_not_cover_pad_name(self):
+        from dataclasses import replace
+        from terminal_ui import draw
+        for height in (22, 24):
+            b = Bank(64, 8, 48000)
+            b.lengths[0] = b.positions[0] = 32
+            b.pads[0] = replace(b.pads[0], name='Visible Kick')
+            ui = Controls(b, SimpleNamespace(level=50))
+            ui.calculator = True
+            win = MagicMock()
+            win.getmaxyx.return_value = (height, 80)
+            draw(win, ui, 48000, (0, 0), '', False)
+            rows = [call.args for call in win.addnstr.call_args_list]
+            name = next(row for row in rows if 'Visible Kick' in row[2])
+            overlapping = [row for row in rows if row[0] == name[0] and row[1] == name[1]]
+            self.assertEqual(overlapping, [name])
+            self.assertTrue(any('Q quit' in row[2] for row in rows))
+
+    def test_record_strip_uses_record_heading(self):
+        from terminal_ui import draw
+        b = Bank(64, 8, 48000)
+        ui = Controls(b, SimpleNamespace(level=50))
+        ui.press('r')
+        win = MagicMock()
+        win.getmaxyx.return_value = (24, 80)
+        draw(win, ui, 48000, (0, 0), '', False)
+        text = '\n'.join(call.args[2] for call in win.addnstr.call_args_list)
+        self.assertIn('RECORD READY', text)
+        self.assertIn('RECORD SETTINGS', text)
+        self.assertIn('Q quit', text)
+
+    def test_common_terminal_prioritizes_pads_and_shows_mode(self):
+        from dataclasses import replace
+        from terminal_ui import draw, LOGO
+        b = Bank(64, 8, 48000)
+        b.lengths[0] = b.positions[0] = 32
+        b.pads[0] = replace(b.pads[0], name='Kick', mode='gate', pitch=-2)
+        ui = Controls(b, SimpleNamespace(level=50))
+        win = MagicMock()
+        win.getmaxyx.return_value = (24, 80)
+        draw(win, ui, 48000, (0, 0), '', False)
+        rows = [call.args for call in win.addnstr.call_args_list]
+        self.assertNotEqual(tuple(row[2] for row in rows[:len(LOGO)]), LOGO)
+        self.assertTrue(any('GATE' in text and '-2st' in text for _, _, text, *_ in rows))
+        self.assertTrue(any('Sample #1' in text for _, _, text, *_ in rows))
+        self.assertTrue(all(0 <= y < 24 for y, *_ in rows))
 
 
 class GridLayout(unittest.TestCase):

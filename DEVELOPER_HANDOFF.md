@@ -24,7 +24,9 @@ inspect `git status -sb` and `git log` for the current state.
 ## Recent implementation
 
 - `terminal_draw.py`, `interface.py` and `grid_keys.py` draw the pad grid,
-  selected control strip item and neighboring settings. Compact screens show
+  selected control strip item and neighboring settings. At common terminal
+  sizes the main view prioritizes pads and the strip over the large logo, and
+  displays pad mode, level, pitch and missing-audio status. Compact screens show
   the bank and unsaved state. The terminal footer shows common controls and,
   when mapped, numpad navigation keys.
 - `config_schema.py` defines categories and visibility. `sampi_config.py`

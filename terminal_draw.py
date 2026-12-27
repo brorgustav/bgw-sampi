@@ -17,7 +17,7 @@ LOGO = (
     r"  (  (  )     \__ \/ /| | / /|_/ / /_/ // /       (  )  )",
     r" ( )  ) )(   ___/ / ___ |/ /  / / ____// /       )( (  ( )",
     r"  \(_/\_)/  /____/_/  |_/_/  /_/_/   /___/       \(_/\_)/",
-    r"   '----'              ///  v100  ///             '----'",
+    f"   '----'          ///  v{VERSION}  ///          '----'",
 )
 
 
@@ -195,13 +195,14 @@ def draw(win, controls, rate, glitches, midi, saving):
             title = ('BT + APPS' if status == 'Bluetooth routed' else
                      'BT RETRY' if 'retrying' in status else 'BT WAIT') + ' [O]'
         if getattr(b, 'inputs', None):
-            title = 'OFFLINE [O]' if b.inputs.error else b.inputs.mode.upper() + ' [O]'
+            offline = b.inputs.error or b.input_offline
+            title = 'INPUT OFF [O]' if offline else b.inputs.mode.upper() + ' [O]'
         if not dirty:
             dirty = 'SAVED' if b.project and b.saved_version == version and version else 'READY'
     status = f'{project[:16]}  {dirty}  Vol {controls.gain.level}%  Sync {"ON" if sync else "OFF"}'
     overview = bool(pads[selected][1] and selected != b.target and
                     controls.view != 'performance' and height >= 18)
-    if controls.view != 'performance' and height >= 16 + len(LOGO) + 2*overview:
+    if controls.view != 'performance' and height >= 36 and width >= max(map(len, LOGO)):
         left = (width - max(map(len, LOGO))) // 2
         for row, text in enumerate(LOGO):
             line(row, left, text, curses.A_BOLD)
@@ -231,6 +232,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         meter += f' Cycle {clock % cycle / rate:.2f}/{cycle/rate:.2f}s'
     if getattr(glitches, 'reconnecting', ''):
         meter = 'Reconnecting ' + glitches.reconnecting + ' | Check cable | W details'
+    elif audio == 'Output unavailable':
+        meter = 'OUTPUT OFF | Check audio device | W details'
     line(2, 0, meter)
     mapping = b.last_device_map or b.mapping
     channel = b.last_note_channel
@@ -265,6 +268,10 @@ def draw(win, controls, rate, glitches, midi, saving):
         rows = layout.rows
         stride = (height-8)//rows
         footer_y = height-4
+    elif top == 0 and height >= 22:
+        # Reserve two rows for the waveform and four for selected controls.
+        stride = min(4, max(2, (height-10)//layout.rows))
+        footer_y = 4 + stride*layout.rows
     for i in visible:
         state, size = pads[i]
         row, col = layout.cell(i)
@@ -306,6 +313,11 @@ def draw(win, controls, rate, glitches, midi, saving):
         detail = (f' {flag} ' + desc[:cell-4]).ljust(cell-1)
         style = curses.A_BOLD if flag.strip() else curses.A_DIM if not size else 0
         line(y+1, x, detail, attr if i == selected else style)
+        if stride >= 3 and size:
+            pad = b.pads[i]
+            extra = f'{pad.mode.upper()}  {b.levels[i]}%  {pad.pitch:+}st'
+            line(y+2, x, ('   ' + extra)[:cell-1].ljust(cell-1),
+                 attr if i == selected else curses.A_DIM)
     info = f'Slot {selected+1:02}  |  MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop'
     info = f'{b.pads[selected].mode.upper()}  ' + info
     if controls.view == 'performance':
@@ -350,9 +362,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.calculator:
         page = f'{b.pad_layout} ({visible.start+1}-{visible.stop})'
         switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
-        if switch and layout.size < 16 and not performing:
-            line(11, 0, f'{switch} switch page | Esc stop all')
-    interface.draw_strip(line, controls, footer_y+1, width)
+    strip_y = footer_y + 1
+    if height - (top + footer_y) >= 5:
+        section = ' RECORD SETTINGS ' if b.record_button.strip else ' PAD SETTINGS '
+        line(strip_y, 0, section.center(width-1, '-'), curses.A_DIM)
+        strip_y += 1
+    interface.draw_strip(line, controls, strip_y, width)
     guide = '← →  Browse setting     ↑ ↓  Adjust'
     if controls.calculator:
         import calculator
@@ -361,12 +376,13 @@ def draw(win, controls, rate, glitches, midi, saving):
         if all(action in assigned for action in calculator.QUICK_STRIP):
             left, right, up, down = (assigned[a] for a in calculator.QUICK_STRIP)
             guide = f'{left}/{right} browse  {up}/{down} adjust'
-        guide += f'   NUMPAD {page}  {controls.pad_status}'
+        turn = f'  {switch} page' if switch and layout.size < 16 else ''
+        guide += f'   NUMPAD {page}{turn}  {controls.pad_status}'
     if getattr(b, 'strip_hint', ''):
         guide = 'STRIP  ' + b.strip_hint + '   x = return to pads'
-    line(footer_y+2, 0, guide, curses.A_BOLD)
+    line(strip_y+1, 0, guide, curses.A_BOLD)
     footer = 'R rec  Tab menu  H help  G banks  +/- vol  Esc stop  Q quit'
     if width >= 76:
         footer = footer.replace('G banks', 'G banks  ; steps  E edit')
-    line(footer_y+3, 0, footer, curses.A_BOLD)
+    line(strip_y+2, 0, footer, curses.A_BOLD)
     win.refresh()
