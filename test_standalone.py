@@ -36,6 +36,16 @@ class Standalone(unittest.TestCase):
         self.b = self.p.b
         self.addCleanup(self.p.close)
 
+    def test_audio_status_cycles_details(self):
+        panel = fixture()
+        self.addCleanup(panel.close)
+        panel.enter()
+        self.assertIn('Hz', panel.value('audio_status'))
+        panel.adjust('audio_status', 1)
+        self.assertIn('Input', panel.value('audio_status'))
+        panel.adjust('audio_status', 1)
+        self.assertIn('Monitor', panel.value('audio_status'))
+
     def test_pads_and_pages(self):
         p,b = self.p,self.b
         self.assertIn(snapshot(p,0).progress[0],range(50,60))

@@ -449,6 +449,9 @@ class Panel(lcd_menu.Menu):
         if k == 'startup_checks':
             self.check_index = (getattr(self, 'check_index', 0)+d) % len(self.checks())
             return
+        if k == 'audio_status':
+            self.audio_status_index = (getattr(self, 'audio_status_index', 0)+d) % len(self.audio_details())
+            return
         if k == 'connections':
             self.connection_index = (getattr(self,'connection_index',0)+d)%4
             return
@@ -473,6 +476,18 @@ class Panel(lcd_menu.Menu):
                 b.seq.overdub = d>0
         else:
             super().adjust(k,d)
+
+    def audio_details(self):
+        """Short descriptions suitable for the character LCD."""
+        b, monitor = self.b, self.monitor
+        inputs = getattr(b, 'inputs', None)
+        mode = getattr(inputs, 'mode', 'Off')
+        level = getattr(inputs, 'monitor_label', 'Off')
+        stats = getattr(monitor, 'stats', ())
+        in_loss = stats[0].counts[0] if len(stats) > 0 else 0
+        out_gaps = stats[1].counts[2] if len(stats) > 1 else 0
+        return (f'{b.sample_rate} Hz', f'Input {mode}', f'Monitor {level}',
+                f'In lost {in_loss}', f'Out gaps {out_gaps}')
 
     def value(self,k):
         if self.inside and self.category == 'General Settings':
@@ -505,7 +520,8 @@ class Panel(lcd_menu.Menu):
             from plug_detect import connections
             return connections(b,self.monitor)[getattr(self,'connection_index',0)]
         if k == 'audio_status':
-            return 'Warnings '+str(sum(self.monitor))
+            details = self.audio_details()
+            return details[getattr(self, 'audio_status_index', 0) % len(details)]
         if k in ('save_bank','save_defaults'):
             return 'Confirm?' if self.edit else 'Select'
         if k in ('preview','copy','paste','wave_editor','arm_record','record_pad','previous_bank',

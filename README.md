@@ -2385,3 +2385,20 @@ See [sound sources and CC0 credits](starter/README.md).
 In **sampi-config → MIDI & Controllers → Calculator → Strip keys**, press **G**
 to learn Left, Right, Up, Down, OK and Back in sequence. Cancel at any step
 to keep the existing mappings. Press **S** to save the completed setup.
+
+### Finding your way around
+
+The main grid shows the current bank and whether it has unsaved edits. Use the
+control strip to change the selected pad. The strip shows adjacent settings when
+there is room. Open the menu for general settings, banks and configuration.
+
+In **sampi-config**, select **System → Overview** to review the configured bank,
+input, output, MIDI, numpad and displays. When opened from Sampi, it also shows
+live connection information and the active engine sample rate. On the small
+screen, **System → Audio status** cycles through the rate, input, monitoring and
+input/output loss counts using the adjustment buttons.
+
+A bank contains its pad assignments and settings. The sample library contains
+individual WAV files. Choose their locations under **Storage**. Save bank edits
+before switching or quitting. An empty pad's edit screen offers library loading,
+WAV import and available paste actions.

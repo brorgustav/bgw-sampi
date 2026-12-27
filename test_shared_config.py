@@ -93,6 +93,13 @@ class SharedMenu(unittest.TestCase):
             self.menu('/',curses.KEY_DOWN,10,27,27,'q')
         self.assertEqual(screen.call_args_list[-2].args[1:4:2],('Search results',1))
 
+    def test_system_overview_and_descriptions(self):
+        self.runtime.glitches.reconnecting = ''
+        rows = sampi_config.system_overview(preferences.defaults(), self.runtime)
+        self.assertTrue(any(row.startswith('Bank:') for row in rows))
+        self.assertTrue(any(row.startswith('Engine:') for row in rows))
+        self.assertEqual(set(schema.CATEGORY_HELP), set(schema.MENU))
+
     def test_input_mode_round_trip(self):
         values = preferences.defaults()
         for mode in schema.MODES:

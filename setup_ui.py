@@ -146,7 +146,7 @@ def guided(win, values, choose):
         action = choose(win, 'Audio setup / close other samplers first',
                         ['Select and test microphone and output', 'Restore last tested devices',
                          'Detect hardware and recommend a performance profile'],
-                        message='Tests use the mic. Playback is optional. Esc goes back.')
+                        message='Choose a task. Audio tests use the mic. Esc returns without changing settings.')
         if action is None:
             return ''
         try:

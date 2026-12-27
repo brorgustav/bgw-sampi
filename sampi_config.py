@@ -223,6 +223,26 @@ def find_setting(win, values, original, running):
                 return result
 
 
+def system_overview(values, runtime=None):
+    """Describe configured devices, adding live connection state when available."""
+    project = values.get('project') or 'Last used / default'
+    rows = [f"Bank: {Path(project).name if project != 'Last used / default' else project}",
+            f"Input: {schema.input_mode(values)} / {values.get('input') or 'Auto'}",
+            f"Output: {values.get('output') or 'Auto'} / {values.get('audio', 'auto')}",
+            f"MIDI: {values.get('route', 'default')}",
+            f"Numpad: {values.get('keypad_device') or 'Terminal / auto'}",
+            'Display: ' + (', '.join(name for key, name in
+                (('lcd', 'LCD'), ('pirate_audio', 'Pirate'), ('oled', 'OLED'), ('rgb', 'RGB'))
+                if values.get(key)) or 'Terminal')]
+    if runtime:
+        from plug_detect import connections
+        rows.extend(connections(runtime.bank, runtime.glitches))
+        rows.append(f"Engine: {runtime.bank.sample_rate} Hz")
+    else:
+        rows.append('Connections: open Sampi for live status')
+    return rows
+
+
 def choose(win, title, labels, index=0, message=''):
     while True:
         key = menu_key(win, title, labels, index, message or labels[index], read=next_key)
@@ -846,10 +866,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
         hint = ('Enter runs ' if pages and pages[row].action else 'Enter opens ') + names[row]
         if not pages:
-            hint = ', '.join(p.title for p in schema.MENU[names[row]])
+            hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in schema.MENU[names[row]]))
         if running and pages and pages[row].action and pages[row].action not in (
                 'Review changes', 'Audio diagnostics', 'Controllers', 'Configuration profiles',
-                'Reset settings to defaults', 'Open sampler for pad settings, FX and MIDI Learn'):
+                'Reset settings to defaults', 'System overview', 'Open sampler for pad settings, FX and MIDI Learn'):
             hint = 'Close Sampi and use sampi-config for this tool.'
         if pending:
             hint = 'Unsaved changes. ' + hint
@@ -912,6 +932,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         if not action:
             continue
         pending = schema.pending(original, values)
+        if action == 'System overview':
+            choose(win, 'System > Overview', system_overview(values, runtime), message='Configured settings and current connection status.')
+            continue
         if action == 'Review changes':
             message = review(win, original, values, pending)
             continue

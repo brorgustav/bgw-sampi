@@ -219,7 +219,7 @@ def pick_sample(win, bank):
 def browse_sample(win, bank):
     files = samples.library_files(bank)
     if not files:
-        raise ValueError(f'No WAV files in {samples.library_path(bank)}')
+        raise ValueError(f'No WAV files in {samples.library_path(bank)}. Save a pad or change the library folder in Sampi Config > Storage.')
     labels = [p.name for p in files]
     index = 0
     previous = None

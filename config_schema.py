@@ -99,7 +99,7 @@ MENU = {
     'Performance': (
         Page('Profile and limits', ('performance','voices','block')),
         tool('Audio diagnostics')),
-    'System': (tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
+    'System': (Page('Overview', action='System overview'), tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
                tool('Review changes')),
     'Advanced settings': (
         Page('Audio engine', ('auto_rate','rate','in_channels','audio_report')),
@@ -108,6 +108,21 @@ MENU = {
         Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
         tool('Hardware tests'), tool('Calibration'), tool('Audio tools'),
         tool('System diagnostics'), tool('Reset settings to defaults')),
+}
+
+
+
+CATEGORY_HELP = {
+    'Audio': 'Choose input, speakers, volume and monitoring.',
+    'Sampler': 'Set recording and playback defaults.',
+    'MIDI & Controllers': 'Connect MIDI devices and configure the numpad.',
+    'Hardware': 'Configure displays, buttons, joystick and LEDs.',
+    'Interface': 'Change pad layout, colors and screen behavior.',
+    'Storage': 'Choose bank and sample library locations.',
+    'Bluetooth': 'Connect phones, controllers and numpads.',
+    'Performance': 'Choose performance profile and inspect audio.',
+    'System': 'View your setup and manage startup and updates.',
+    'Advanced settings': 'Audio engine, wiring, timing and diagnostics.',
 }
 
 
