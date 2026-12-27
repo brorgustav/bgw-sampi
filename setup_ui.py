@@ -141,11 +141,49 @@ def probe(win, values, choose, sd):
     return 'Mic and output tested. S saves the new settings.'
 
 
+def first_run(win, values, choose):
+    """Stage a small set of common choices. Each step may be skipped."""
+    draft = dict(values)
+    audio = choose(win, '1 / 4  Audio', ['Test microphone and speakers', 'Keep current audio'],
+                   message='Connect your devices. You can skip any step.')
+    if audio is None:
+        return 'Setup cancelled. Settings unchanged.'
+    if audio == 0:
+        result = wizard(win, draft, choose)
+        if not result or 'cancel' in result.casefold():
+            return 'Setup cancelled. Settings unchanged.'
+    pad = choose(win, '2 / 4  Controller', ['Keep current setup', 'Enable numpad', 'Disable numpad'],
+                 message='Connect MIDI automatically or configure individual devices later.')
+    if pad is None:
+        return 'Setup cancelled. Settings unchanged.'
+    if pad:
+        draft['calculator'] = pad == 1
+    display = choose(win, '3 / 4  Display', ['Keep current display', 'Terminal', 'CrowPi LCD',
+                                              'Pirate Audio screen', 'I2C OLED'],
+                     message='Display drivers and wiring must already be installed.')
+    if display is None:
+        return 'Setup cancelled. Settings unchanged.'
+    if display:
+        draft.update(lcd=display == 2, pirate_audio=display == 3, oled=display == 4)
+    summary = ['Input: ' + ('Apps' if draft['virtual_input'] else 'Microphone'),
+               'Output: ' + (draft['output'] or 'Auto'),
+               'Numpad: ' + ('On' if draft['calculator'] else 'Off'),
+               'Display: ' + ('CrowPi LCD' if draft['lcd'] else 'Pirate' if draft['pirate_audio']
+                              else 'OLED' if draft['oled'] else 'Terminal'),
+               'Use R to record, number keys to play and H for help.']
+    if choose(win, '4 / 4  Review', ['Stage these settings', 'Cancel'],
+              message=' | '.join(summary)) != 0:
+        return 'Setup cancelled. Settings unchanged.'
+    preferences.validate(draft)
+    values.update(draft)
+    return 'Setup staged. Press S to save. Run sampi-kit for starter banks.'
+
+
 def guided(win, values, choose):
     while True:
         action = choose(win, 'Audio setup / close other samplers first',
                         ['Select and test microphone and output', 'Restore last tested devices',
-                         'Detect hardware and recommend a performance profile', 'Getting started'],
+                         'Detect hardware and recommend a performance profile', 'Getting started', 'Guided first setup'],
                         message='Choose a task. Audio tests use the mic. Esc returns without changing settings.')
         if action is None:
             return ''
@@ -163,6 +201,8 @@ def guided(win, values, choose):
                 preferences.validate({**values, **data})
                 values.update(data)
                 return 'Last tested settings staged. Press S to save.'
+            if action == 4:
+                return first_run(win, values, choose)
             if action == 3:
                 choose(win, 'Getting started', [
                     '1. Test audio input and output',

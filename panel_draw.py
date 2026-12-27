@@ -33,6 +33,12 @@ def render(lines, view, colour, theme='Mint'):
             font = font_at(px)
             if draw.textlength(text,font=font) < w-6:
                 break
+        available = max(1, w-6 if x is None else 2 * min(x, w-x)-4)
+        if draw.textlength(text, font=font) > available:
+            suffix = '...'
+            while text and draw.textlength(text + suffix, font=font) > available:
+                text = text[:-1]
+            text += suffix
         draw.text((w//2 if x is None else x,y),text,font=font,fill=ink,anchor='mm')
 
     def bar(x,y,width,height,amount,ink):

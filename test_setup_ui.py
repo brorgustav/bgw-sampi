@@ -34,6 +34,18 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.v, before)
         self.assertEqual(choose.call_args_list[1].args[1], 'Getting started')
 
+    def test_first_run_stages_or_cancels(self):
+        before = self.v.copy()
+        message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, None]))
+        self.assertIn('cancelled', message)
+        self.assertEqual(self.v, before)
+        message = setup_ui.first_run(self.win, self.v, MagicMock(side_effect=[1, 1, 1, 0]))
+        self.assertIn('Press S', message)
+        self.assertTrue(self.v['calculator'])
+        self.assertFalse(self.v['lcd'])
+        self.assertFalse(self.v['pirate_audio'])
+        self.assertFalse(self.v['oled'])
+
     def test_formats(self):
         def check(**kw):
             if kw['samplerate'] != 44100 or kw['channels'] != 1:

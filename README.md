@@ -2411,3 +2411,9 @@ switching until they are saved.
 
 In the bank picker, **A** saves the current bank under a new name and makes it
 the active bank. Existing files are never overwritten by Save As.
+
+For a guided setup, open **sampi-config → Audio → Audio setup → Guided first
+setup**. The steps cover audio testing, numpad use and the display. They can be
+skipped, and cancelling leaves settings unchanged. Review the choices and press
+**S** in configuration to save. Install display drivers and configure the
+hardware wiring with the installer before enabling a physical display.
