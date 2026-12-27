@@ -837,7 +837,7 @@ def main(boot_marker=None, startup_ui=None):
                 action = pad_router.handle(event, time.monotonic())
                 if event or action:
                     if action == 'save' and not pending and sampler.project:
-                        pending = writer.submit(storage.save, sampler, args.rate, sampler.project)
+                        pending = writer.submit(storage.save_current, sampler, args.rate, sampler.project)
                 else:
                     time.sleep(0.01)
             elif args.headless:

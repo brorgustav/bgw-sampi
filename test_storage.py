@@ -21,6 +21,19 @@ class Persistence(unittest.TestCase):
             self.bank.release()
         storage.save(self.bank, 48000, self.path)
 
+    def test_save_queued_before_switch_cannot_overwrite_previous_bank(self):
+        original = self.path.read_bytes()
+        self.bank.project = self.path
+        current = self.path.with_name('other.zip')
+        storage.switch(self.bank, 48000, current, create=True)
+        self.bank.change_level(1, -30)
+        with self.assertRaisesRegex(ValueError, 'Bank changed'):
+            storage.save_current(self.bank, 48000, self.path)
+        self.assertNotEqual(self.bank.saved_version, self.bank.version)
+        self.assertEqual(self.path.read_bytes(), original)
+        storage.save_current(self.bank, 48000, current)
+        self.assertEqual(self.bank.saved_version, self.bank.version)
+
     def test_save_as_preserves_existing_and_changes_project_on_success(self):
         target = self.path.parent / 'copy.zip'
         self.bank.project = self.path

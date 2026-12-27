@@ -66,6 +66,8 @@ def run(bank, rate, active, glitches, project=None):
     worker = ThreadPoolExecutor(max_workers=1)
     pending = None
     panel = getattr(bank, 'panel', None)
+    if bank.project is None:
+        bank.project = project
     saved = bank.version
     notice = ''
     until = 0
@@ -122,12 +124,12 @@ def run(bank, rate, active, glitches, project=None):
                             notice = 'Raw take restored' if raw else 'Recording undone'
                         until = pg.time.get_ticks() + 2000
                     elif e.key == pg.K_s and command:
-                        if project and not pending and not bank.readonly:
+                        if bank.project and not pending and not bank.readonly:
                             if bank.recording:
                                 notice = 'Finish recording first'
                                 until = pg.time.get_ticks() + 2500
                             else:
-                                pending = worker.submit(storage.save, bank, rate, project)
+                                pending = worker.submit(storage.save_current, bank, rate, bank.project)
                     elif e.key == pg.K_k and not command:
                         notice = bank.key_mode(bank.chromatic is None)
                         until = pg.time.get_ticks() + 1800

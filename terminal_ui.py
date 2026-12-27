@@ -1064,7 +1064,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             return
                     elif action == 'save' and not pending:
                         if bank.project:
-                            pending = worker.submit(storage.save, bank, rate, bank.project)
+                            pending = worker.submit(storage.save_current, bank, rate, bank.project)
                         else:
                             controls.say('Temporary bank. Choose a bank file first.')
                 except NavigationLost:

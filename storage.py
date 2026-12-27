@@ -85,6 +85,14 @@ def save(bank, rate, path):
         return _save(bank, rate, Path(path))
 
 
+def save_current(bank, rate, expected):
+    """Reject queued saves if a program or the bank menu switched files first."""
+    with bank.storage_lock:
+        if bank.readonly or not expected or bank.project != expected:
+            raise ValueError('Bank changed before saving. Check the current bank and retry.')
+        return _save(bank, rate, Path(expected))
+
+
 def _save(bank, rate, path):
     with bank.lock:
         if bank.recording:

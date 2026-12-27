@@ -49,6 +49,39 @@ class DesktopTest(unittest.TestCase):
             storage.load(restored, 48000, path)
             self.assertEqual(restored.lengths[15], 1024)
 
+    def test_save_after_program_change_targets_the_displayed_bank(self):
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), tempfile.TemporaryDirectory() as d:
+            import desktop
+            from midi_transport import Programs
+            from types import SimpleNamespace
+            pg = desktop.pg
+            bank = Bank(512, 16, 48000)
+            bank.project = first = Path(d)/'001 First.zip'
+            second = Path(d)/'002 Second.zip'
+            bank.bank_program = 'Numbered'
+            storage.save(bank, 48000, first)
+            storage.save(bank, 48000, second)
+            original = first.read_bytes()
+            player = Programs(bank)
+            self.addCleanup(player.close)
+
+            def active():
+                bank.midi(SimpleNamespace(type='program_change', channel=0, program=1), 'Keyboard')
+                player.poll()
+                player.job.result(2)
+                player.poll()
+                self.assertEqual(bank.project, second)
+                bank.change_level(0, -30)
+                pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_s, mod=pg.KMOD_CTRL))
+                pg.event.post(pg.event.Event(pg.QUIT))
+                return True
+
+            desktop.run(bank, 48000, active, [0,0], first)
+            self.assertEqual(first.read_bytes(), original)
+            restored = Bank(512, 16, 48000)
+            storage.load(restored, 48000, second)
+            self.assertEqual(restored.levels[0], 70)
+
     def test_demo_loop_controls(self):
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
             import desktop

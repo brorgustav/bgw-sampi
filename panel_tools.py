@@ -405,7 +405,7 @@ class Tools:
     def save_bank(self):
         if self.b.readonly or self.b.recording or self.b.project != self.project:
             raise ValueError('Bank busy or changed')
-        storage.save(self.b,self.b.sample_rate,self.project)
+        storage.save_current(self.b,self.b.sample_rate,self.project)
         return 'Bank saved'
 
     def load(self, discard_version=None):
