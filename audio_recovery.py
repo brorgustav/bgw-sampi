@@ -48,6 +48,7 @@ class AudioStreams:
                     return
                 stats = self.monitor.stats[idx]
                 start = self.heartbeat[side] = time.monotonic()
+                cpu = time.thread_time()
                 try:
                     return callback(data, frames, timing, status)
                 except Exception as exc:
@@ -55,7 +56,9 @@ class AudioStreams:
                     stats.last_error = type(exc).__name__
                     raise
                 finally:
-                    stats.timed(time.monotonic()-start, frames, self.monitor.rate)
+                    used = time.thread_time() - cpu
+                    stats.timed(time.monotonic()-start, frames, self.monitor.rate,
+                                start=start, cpu=used, stream=token)
 
             options = dict(options, callback=monitored)
         raw = factory(**options)

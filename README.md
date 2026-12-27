@@ -492,6 +492,19 @@ callback. Reports contain no samples or MIDI data.
 
 ### Monitor audio warnings
 
+For recurring USB audio gaps, compare the same session with and without
+`--audio-latency high`. This asks PortAudio for more buffering on both
+physical streams for one launch. It can add noticeable delay. Check the
+reported latency to see what the driver supplied. The default remains low.
+
+**Max gap** measures time between callback starts. **>1.5 blocks** counts
+intervals longer than 1.5 times the previous block duration. These intervals
+can include driver buffering or scheduling delays and do not count lost
+samples. **CPU at worst** shows the callback thread's CPU time during the
+longest callback. A much shorter CPU time than elapsed time suggests that
+the thread spent much of that callback waiting or descheduled.
+
+
 Press **W** on the grid to open the live audio monitor. Press **W** again
 to return. Audio and MIDI keep running. The grid also shows separate In
 and Out counts during playback and synchronized loops.

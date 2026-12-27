@@ -19,18 +19,31 @@ class StreamStats:
         self.elapsed = 0.
         self.longest = 0.
         self.over_budget = 0
+        self.last_stream = self.last_start = None
+        self.last_period = self.max_gap = self.longest_cpu = 0.
+        self.late_intervals = 0
         self.counts = [0] * len(FLAGS)
         self.priming = 0
         self.unknown = 0
         self.events = deque(maxlen=32)
         self.seconds = deque(maxlen=11)
 
-    def timed(self, elapsed, frames, rate):
+    def timed(self, elapsed, frames, rate, *, start=None, cpu=0., stream=None):
+        if start is not None and frames:
+            if self.last_stream is stream and self.last_start is not None:
+                gap = start - self.last_start
+                self.max_gap = max(self.max_gap, gap)
+                if gap > 1.5 * self.last_period:
+                    self.late_intervals += 1
+            self.last_stream = stream
+            self.last_start = start
+            self.last_period = frames / rate
         self.callbacks += 1
         self.elapsed += elapsed
         self.durations.append(elapsed)
         if elapsed > self.longest:
             self.longest = elapsed
+            self.longest_cpu = cpu
         if frames and elapsed * rate > frames:
             self.over_budget += 1
 
@@ -183,6 +196,10 @@ class WarningMonitor:
             ])
         if self.vitals:
             lines.append(self.vitals)
+        for label, stat in (('In', a), ('Out', b)):
+            if stat.last_start is not None:
+                lines.append(f'{label} max gap {stat.max_gap*1000:.1f} ms | >1.5 blocks {stat.late_intervals}'
+                             f' | CPU at worst {stat.longest_cpu*1000:.2f} ms')
         events = [(t, side, flags) for side, stat in zip(('IN', 'OUT'), (a,b))
                   for t, flags in tuple(stat.events)]
         if events:

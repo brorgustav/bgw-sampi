@@ -68,6 +68,20 @@ class MonitorTests(unittest.TestCase):
         controls.press('w')
         self.assertFalse(controls.monitor)
 
+    def test_callback_spacing_and_cpu(self):
+        stat = self.monitor.stats[0]
+        for start, n, wall, cpu, stream in [(0,480,.001,.001,self.mic),
+                                             (.012,240,.030,.002,self.mic),
+                                             (.052,480,.001,.001,self.mic),
+                                             (1,480,.001,.001,self.out)]:
+            stat.timed(wall,n,48000,start=start,cpu=cpu,stream=stream)
+        self.assertEqual(stat.late_intervals, 1)
+        self.assertAlmostEqual(stat.max_gap, .040)
+        self.assertEqual(stat.longest_cpu, .002)
+        self.assertIn('In max gap 40.0 ms', '\n'.join(self.monitor.report()))
+        self.monitor.reset()
+        self.assertEqual(self.monitor.stats[0].late_intervals, 0)
+
     def test_callbacks_and_grid(self):
         sd, ui = MagicMock(), MagicMock()
         sd.RawInputStream.return_value.__enter__.return_value = self.mic
@@ -78,8 +92,10 @@ class MonitorTests(unittest.TestCase):
         ui.run.side_effect = during_stream
         with tempfile.TemporaryDirectory() as d, patch('pathlib.Path.home', return_value=Path(d)), \
              patch.dict('sys.modules', sounddevice=sd, terminal_ui=ui), \
-             patch('sys.argv', ['sampler.py', '--tui', '--no-midi', '--no-defaults']):
+             patch('sys.argv', ['sampler.py', '--tui', '--no-midi', '--no-defaults', '--audio-latency', 'high']):
             sampler.main()
+        for factory in (sd.RawInputStream, sd.RawOutputStream):
+            self.assertEqual(factory.call_args.kwargs['latency'], 'high')
         bank, rate, _, monitor = ui.run.call_args.args[:4]
         self.assertEqual(list(monitor), [1, 1])
         win = MagicMock()

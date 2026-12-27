@@ -101,6 +101,8 @@ def main(boot_marker=None):
     import hardware
     import midi_settings
     parser.add_argument('--block', type=int)
+    parser.add_argument('--audio-latency', choices=('low', 'high'), default='low',
+                        help='PortAudio buffering preference for this session')
     parser.add_argument('--performance', choices=('custom','auto','economy','balanced','performance'))
     parser.add_argument('--voices', type=int, choices=range(1,17))
     parser.add_argument('--devices', action='store_true', help='choose and remember audio devices')
@@ -450,7 +452,7 @@ def main(boot_marker=None):
             else:
                 sampler.release()
 
-    options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency='low')
+    options = dict(samplerate=args.rate, blocksize=args.block, dtype='int16', latency=args.audio_latency)
     with contextlib.ExitStack() as stack:
         stopping = False
         dynamic_inputs = (args.tui or lcd_menu is not None or monitor_start) and not (args.demo or args.play_only)
