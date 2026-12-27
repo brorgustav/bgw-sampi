@@ -107,6 +107,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.arrow_holds = {}
         self.held_cc = set()
         self.peak = self.out_peak = 0
+        self.input_clip_until = self.output_clip_until = 0.
+        self.take_clipped = False
         self.last_adjustment = None
         self.meter_enabled = False
         self.lock = threading.RLock()
@@ -518,6 +520,8 @@ class Bank(MidiRouting, Capture, Renderer):
                 self._begin_take()
 
     def _begin_take(self):
+        self.take_clipped = False
+        self.input_clip_until = 0.
         self.take_id += 1
         self.armed = False
         pad = self.target
@@ -552,6 +556,8 @@ class Bank(MidiRouting, Capture, Renderer):
                     return
                 i = self.target
                 n = self.lengths[i]
+                if n and self.take_clipped:
+                    self.input_clip_until = time.monotonic()+3
                 self.target = self.owner = None
                 if not n:
                     self.restore()
@@ -613,6 +619,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if not online:
                 self.record_button.reset()
             self.available = self.peak = 0
+            self.input_clip_until = 0.
             if not online and self.recording and self.owner != 'resample':
                 armed = self.armed
                 self.armed = False

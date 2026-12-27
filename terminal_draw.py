@@ -223,12 +223,14 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(1, x, f'{title}  |  {loaded}/16 pads  |  {"[REC] " if pedal else ""}{midi_status} | {bt} | {pad}')
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
-    if max(peak,b.out_peak) >= 32767:
-        meter += ' CLIP'
-    target = b.target
-    if target is not None and not b.armed:
-        elapsed = b.lengths[target]/rate
-        meter += f'  REC {elapsed:.1f}s  {b.audio.shape[1]/rate-elapsed:.1f}s left'
+    import record_feedback
+    take = record_feedback.snapshot(b)
+    warning = record_feedback.warning(b)
+    if warning:
+        meter = warning + '  ' + meter
+    target = take.slot if take else None
+    if take:
+        meter += '  ' + take.detail()
     elif warnings_in or warnings_out:
         meter += f'  W warnings {warnings_in}/{warnings_out}'
     elif cycle:
@@ -237,24 +239,27 @@ def draw(win, controls, rate, glitches, midi, saving):
         meter = 'Reconnecting ' + glitches.reconnecting + ' | Check cable | W details'
     elif audio == 'Output unavailable':
         meter = 'OUTPUT OFF | Check audio device | W details'
-    line(2, 0, meter)
+    line(2, 0, meter, (curses.A_BOLD | controls.colors.get('REC',0)) if warning else 0)
     mapping = b.last_device_map or b.mapping
     channel = b.last_note_channel
     first = b.first_play_note(channel, mapping)
     key_status = b.key_status()
     pitch = 'C Keys' if key_status else 'C Key Mode'
     tempo = f'{b.tempo:g} BPM' if b.tempo else 'Free'
-    if target is not None and not b.armed:
+    if take and take.state != 'WAIT':
         import numpy as np
-        n = b.lengths[target]
-        cols = max(1, min(72, width-13))
+        n = take.frames
+        progress = take.short() + f'  {take.remaining:.1f}s left  '
+        cols = max(1, min(72, width-len(progress)-1))
         recent = b.audio[target, max(0, n-cols*64):n]
         bars = ''
         if len(recent) >= cols:
             bins = recent[-(len(recent)//cols)*cols:].reshape(cols, -1)
             peaks = np.abs(bins.astype(np.int32)).max(axis=1)
             bars = ''.join(' .:-=+*#%@'[min(9, int(v)//3277)] for v in peaks)
-        line(3, 0, f'REC {100*n/b.audio.shape[1]:3.0f}%  {bars}')
+        line(3, 0, progress+bars, curses.A_BOLD | controls.colors.get('REC',0))
+    elif take:
+        line(3, 0, f'WAIT {target+1:02}  Threshold {b.trigger_db} dBFS  |  Listening', curses.A_BOLD)
     elif b.seq.bar_take:
         line(3, 0, f'Count-in  {4 - b.seq.step//4} beats to recording')
     elif b.record_button.source is not None:
@@ -332,8 +337,6 @@ def draw(win, controls, rate, glitches, midi, saving):
         name = pad.name or (b.names[selected] if b.names else 'Sample')
         loop = ' LOOP' if b.looping[selected] else ''
         info = f'{selected+1:02} {name} {b.lengths[selected]/rate:.2f}s {pad.mode.upper()}{loop} {pad.pitch:+}st'
-    if b.recording and not b.armed:
-        info = f'Recording pad {b.target+1:02} | Finish with the original record control'
     if key_status:
         info = key_status
     if b.seq.running:

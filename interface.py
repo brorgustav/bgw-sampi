@@ -418,7 +418,15 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     title = title[:max(1, width-len(suffix)-1)]
     line(0, 0, title + suffix, curses.A_BOLD)
     x = monitor_button(line, c, compact=True)
-    if width-x < 24:
+    import record_feedback
+    warning = record_feedback.warning(b)
+    take = record_feedback.snapshot(b)
+    if take:
+        detail = f' {take.remaining:.1f}s left' if take.state != 'WAIT' else f' {b.trigger_db}dB'
+        line(1, x, take.short() + detail, curses.A_BOLD | c.colors.get('REC',0))
+    elif warning:
+        line(1, x, warning + '  '+meter(b.peak, 4), curses.A_BOLD | c.colors.get('REC',0))
+    elif width-x < 24:
         size = min(5, (width-x-8)//2)
         line(1, x, 'I'+meter(b.peak, size)+' O'+meter(b.out_peak, size))
     else:

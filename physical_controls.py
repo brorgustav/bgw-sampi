@@ -60,12 +60,13 @@ def validate(options, *, gpio=(), pirate=False, dac=False, spi=False, i2c=False,
 
 
 def indicators(bank, now):
+    from record_feedback import warning
     seq = bank.seq
     return {'Record': bank.recording and not bank.armed,
             'Arm': bank.armed or bool(bank.record_button.source and not bank.record_button.used),
             'Play': bool(bank.active_voices), 'Loop': any(bank.looping),
             'Beat': seq.running and seq.step >= 0 and seq.step % 4 == 0,
-            'Clip': now < getattr(bank, 'input_clip_until', 0) or bank.out_peak >= 32767,
+            'Clip': bool(warning(bank, now)),
             'Monitor': bool(getattr(getattr(bank, 'inputs', None), 'level', 0)),
             'Low battery': bool(getattr(getattr(bank, 'power', None), 'low', False)),
             'Ready': True}

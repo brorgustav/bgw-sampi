@@ -440,7 +440,9 @@ def main(boot_marker=None):
         else:
             sampler.capture(data, args.in_channels)
 
-    if args.tui or args.audio_report:
+    output_meter = args.tui or args.audio_report or any(
+        args.physical[k] and args.physical[k+'_role'] == 'Clip' for k in physical_controls.OUTPUTS)
+    if output_meter:
         import numpy as np
 
     if panel:
@@ -462,9 +464,11 @@ def main(boot_marker=None):
             mix_writer.capture(data)
         if speaker:
             speaker(data)
-        if (args.tui or args.audio_report) and frames:
+        if output_meter and frames:
             pcm = np.frombuffer(data, dtype=np.int16)
             sampler.out_peak = max(int(pcm.max()), -int(pcm.min()))
+            if sampler.out_peak >= 32767:
+                sampler.output_clip_until = time.monotonic()+1.5
             glitches.observe_output(frames, sampler.out_peak)
 
     def midi(message):

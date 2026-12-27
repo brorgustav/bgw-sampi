@@ -18,6 +18,7 @@ class Screen:
     menu: tuple = ()
     steps: tuple = ()
     editing: bool = False
+    clipped: bool = False
 
 
 def peaks(panel, source, first, end, live):
@@ -129,8 +130,13 @@ def snapshot(panel, now):
             span = min(n,max(110,n//panel.zoom)) if editor is not None else n
             first = max(0,min(n-span,int(focus)-span//2))
             if page == 'Recording':
+                import record_feedback
+                feedback = record_feedback.snapshot(b,now)
+                clipping = record_feedback.clipped(b,now)
                 router = getattr(b,'inputs',None)
-                state = 'REC' if raw else 'LATCH' if b.record_button.latched else 'ARM' if b.armed or b.record_button.source else 'READY'
+                if feedback:
+                    capacity = feedback.limit
+                state = feedback.state if feedback else 'LATCH' if b.record_button.latched else 'ARM' if b.armed or b.record_button.source else 'READY'
                 n = n if raw else 0
                 title = f'{state} {i+1:02}  {n/rate:.1f}s  -{(capacity-n)/rate:.1f}s'
                 source_info = (router.mode+'  '+router.monitor_label) if router else 'No input'
@@ -140,6 +146,10 @@ def snapshot(panel, now):
                     info = ('Record to stop' if b.record_button.latched else 'Release pad to stop') + ' | ' + source_info
                 else:
                     info = source_info
+                if b.armed:
+                    info = f'Wait {b.trigger_db} dBFS | ' + source_info
+                if clipping:
+                    info = 'CLIP | ' + info
             else:
                 title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
@@ -147,7 +157,7 @@ def snapshot(panel, now):
         return Screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),progress=tuple(progress))
     if page == 'Recording':
         return Screen(page,light,title,levels=(peak,),info=info,progress=(100*n//capacity,),
-                      wave=peaks(panel,source,0,n,True))
+                      wave=peaks(panel,source,0,n,True),clipped=clipping)
     marks = tuple(int((x-first)*100/span) if span and first <= x <= first+span else -1
                   for x in (a,z,*loop,cursor))
     return Screen(page,light,title,wave=peaks(panel,source,first,first+span,raw),
@@ -177,7 +187,7 @@ def compact(view,lines):
     elif view.page == 'Mixer':
         top = ' '.join(f'{name}{min(100,100*v//32767)}' for name,v in zip('LRI',view.levels))
     elif view.page == 'Recording':
-        top = view.title
+        top = view.title.split('  ')[0] + f' {view.progress[0]}%' + (' CLIP' if view.clipped else '')
     else:
         top = ''.join(chr(max(1,7*x//100)) if x else ' ' for x in view.wave[::max(1,len(view.wave)//16)][:16])
     return top[:16], ((' '.join(lines)) if view.editing else view.info)[:16]

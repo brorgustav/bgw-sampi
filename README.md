@@ -560,6 +560,15 @@ timing pressure. Use the PortAudio warning counts to check for actual
 reported overruns or underruns. Virtual app capture has no PortAudio input
 callback. Reports contain no samples or MIDI data.
 
+### Recording feedback
+
+During capture the grid, Record page and small screens show the target pad and
+progress. A timed recording uses its own length. **WAIT** means the input has
+not reached the trigger threshold. **IN CLIP** stays on through a clipped
+take and for three seconds after it finishes. Reduce input gain before the
+next take. **OUT CLIP** flags full-scale output separately. On a two-line
+display the Recording page keeps the clip warning beside the pad number.
+
 ### Automatic dropout reports and buffer calibration
 
 Open **sampi-config → Performance → Audio reliability**. Both settings start

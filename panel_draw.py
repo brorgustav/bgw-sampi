@@ -158,8 +158,10 @@ def render(lines, view, colour, theme='Mint'):
             level = view.levels[0]
             bar(6,119 if colour else 33,w-12,9 if colour else 3,view.progress[0]/100,red)
             bar(6,137 if colour else 39,w-12,9 if colour else 3,level/32767,red if level>=32767 else mint)
-            if level>=32767:
-                label(96 if colour else 22,'CLIP',15,white)
+            if view.clipped or level>=32767:
+                y = 96 if colour else 22
+                draw.rectangle((w//2-24,y-8,w//2+24,y+8),fill=red)
+                label(y,'CLIP',15,bg)
         if colour:
             label(168,view.info if view.wave or rec else 'Empty pad',14)
     if colour:

@@ -194,6 +194,8 @@ class Renderer:
             take[:] = mono
             with self.lock:
                 if self.owner == 'resample' and resample == self.take_id:
+                    if not self.take_clipped and (take.max() >= 32767 or take.min() <= -32768):
+                        self.take_clipped = True
                     self._append(take)
         if click is not None:
             total[:, 0] += click

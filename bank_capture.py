@@ -1,4 +1,5 @@
 """Input callback, threshold detection and pre-roll for Bank."""
+import time
 import numpy as np
 
 
@@ -28,19 +29,29 @@ class Capture:
                     first = int(self._threshold_hits(chunk, self.trigger_level).argmax())
                     self._remember(chunk[:first])
                     self._begin_take()
-                    self._append(chunk[first:])
+                    self._capture_take(chunk[first:],level)
                     if not self.recording:
                         break
                 elif self.recording and not self.armed:
-                    remaining = self.audio.shape[1] - self.lengths[self.target]
-                    self._append(chunk)
-                    if remaining <= len(chunk):
+                    self._capture_take(chunk,level)
+                    if not self.recording:
                         break
                 else:
+                    if level >= 32767:
+                        self.input_clip_until = time.monotonic()+1.5
                     self._remember(chunk)
                 captured_take = self.take_id
         self.peak = peak
         return captured_take if self.recording else None
+
+    def _capture_take(self, data, level):
+        if level >= 32767 and not self.take_clipped:
+            # The input block can extend beyond a timed take. Only mark recorded frames.
+            left = self.take_limit() - self.lengths[self.target]
+            if left >= len(data) or (left > 0 and
+                    (data[:left].max() >= 32767 or data[:left].min() <= -32768)):
+                self.take_clipped = True
+        self._append(data)
 
     def _threshold_hits(self, chunk, threshold):
         # Widen before abs so the full-scale negative sample stays detectable.
@@ -69,10 +80,15 @@ class Capture:
             return self.history[-n:]
         return np.concatenate((self.history[pos-n:], self.history[:pos]))
 
+    def take_limit(self):
+        if isinstance(self.owner, tuple) and self.owner[0] == 'bar-take':
+            return self.owner[1]
+        return self.audio.shape[1]
+
     def _append(self, data):
         i = self.target
         start = self.lengths[i]
-        limit = self.owner[1] if isinstance(self.owner, tuple) and self.owner[0] == 'bar-take' else self.audio.shape[1]
+        limit = self.take_limit()
         end = min(start + len(data), limit)
         chunk = data[:end-start]
         self.audio[i, start:end] = chunk

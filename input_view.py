@@ -101,7 +101,10 @@ def draw(c, line, height, width):
         text = ('* ' if i < 4 and r.mode == r.modes[i] else '  ') + label
         line(i+1, 0, text.ljust(32), curses.A_REVERSE if c.input_row == i else 0)
     line(8, 0, 'Mic '+meter(r.peaks[0], 6)+' Apps '+meter(r.peaks[1], 6))
-    line(9, 0, 'Input '+meter(b.peak, 12) + (' CLIP' if b.peak >= 32767 else ''))
+    import record_feedback
+    take = record_feedback.snapshot(b)
+    line(9, 0, 'Input '+meter(b.peak, 12) + (' CLIP' if record_feedback.clipped(b) else '') +
+         ('  ' + take.detail() if take else ''))
     if height >= 15:
         line(10, 0, "' live monitor   T record only   M mute")
         line(11, 0, 'R then pad / R finish   P play   S stop | Use headphones')

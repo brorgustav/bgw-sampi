@@ -47,7 +47,10 @@ class Menu:
         if button.source is not None and not button.used:
             status = 'LATCH' if button.latched else 'ARM'
         elif target is not None:
-            status = 'WAIT' if self.bank.armed else f'{100*self.bank.lengths[target]/self.bank.audio.shape[1]:.0f}%'
+            import record_feedback
+            take = record_feedback.snapshot(self.bank)
+            if take:
+                status = 'CLIP' if take.clipped else 'WAIT' if self.bank.armed else f'{take.percent}%'
         heading = f'Sample #{slot} {status}'.rstrip()
         # Reserve room for the value even on the two-line character LCD.
         self.display = (heading, f'{label} {value}')
