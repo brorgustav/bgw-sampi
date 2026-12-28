@@ -266,7 +266,7 @@ engine rate, buffer, monitoring, latency and warning counts. Press W in Sampi
 for the full warning report. Use Up/Down, Page Up/Page Down or Home/End to
 scroll, Z to reset counters and V to save a report. Output underflows indicate
 playback gaps. Input overflows indicate missing recorded audio. On the standalone
-display, **Settings → System → Live controls → Audio status** cycles through rate, buffer, input, monitoring,
+display, **Settings → Audio → Audio status** lists rate, buffer, input, monitoring,
 loss counts, device names and reported latency. Menu position indicators show
 where you are in longer lists. Actual latency and hardware behavior depend on the Pi,
 audio devices and their drivers.
@@ -329,7 +329,7 @@ The desktop also has four clickable controls. In the terminal, **Right** opens a
 
 ### Change settings without SSH
 
-1. Open the panel menu and choose **Settings**. For live appearance changes use **Interface → Live controls → Pad appearance**.
+1. Open the menu and choose **Settings**. On the terminal you can also press **V**. Use **/** inside the terminal editor to find a setting or jump to a command without running it.
 2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back keeps a changed value. On the 16×2 display the field name is above its value.
 3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Press Back again or choose **Apply text** to save your entry. For device fields you can also select a detected name.
 4. Keep a changed number or choice with **OK** (**B**) or **Back** (**A**). At the restart prompt, Back selects **Later** and keeps playback running. Choose **Restart now** to use the new settings. Unsaved bank edits need separate confirmation.
@@ -338,13 +338,31 @@ The desktop also has four clickable controls. In the terminal, **Right** opens a
 For automatic audio, choose **Auto** in **Audio → Input → Input channels**
 and **Audio → Output → Output channels**. Turn on **Advanced settings →
 Audio engine → Auto sample rate**. The settings stay on Auto after a restart.
-Check **Audio → Live controls → Audio status** on the panel or **Audio →
-Audio status** in the terminal for the active rate and channel counts.
+Check **Audio → Audio status** for the active rate and channel counts.
 
 MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision offers a swap. The Bluetooth power switch affects the whole Pi and can disconnect your controller. Use a wired control for this change. A permission error leaves the setting unchanged.
 
-Save or revert pending edits before opening **Live controls**. **System →
-Live controls** includes connections, diagnostics, recovery and shutdown.
-Shutdown asks for confirmation and requires a saved bank and an idle recorder.
+### Where to find controls while playing
+
+| What you need | In Settings |
+|---|---|
+| Input, gain and monitoring | Audio → Input |
+| Master volume | Audio → Output |
+| Trigger, gate, normalization and trim | Sampler → Recording, also under Record → Recording settings |
+| Last MIDI note, source and first pad note | MIDI & Controllers → MIDI activity |
+| CC button behavior | MIDI & Controllers → MIDI input |
+| Page order, default page, lock and follow | Hardware → Screen pages |
+| Brightness, dimming and sleep | Hardware → Display power |
+| Matrix mode and brightness | Hardware → RGB matrix |
+| Layout and colors | Interface → Pad layout, Pad state colors or Loaded pad colors |
+| Save or switch banks | Storage |
+| Pair a phone or check its route | Bluetooth → Pair phone or Bluetooth status |
+| Connections, recovery, stop and shutdown | System |
+
+For a temporary change, **Quick** still offers source and monitoring.
+**Bluetooth → Use Bluetooth input** only changes this session. On the
+terminal grid **:** opens session adjustments. Press **Enter** on a row
+to edit its default in Settings and **Back** to return. Tempo saves with
+the bank. Shutdown requires confirmation, a saved bank and an idle recorder.
 
 **System → Startup mode** applies separately after confirmation. It leaves this session running. Choose local tty1 login, a headless user service with lingering, or the normal console. Local automatic login is an OS setting. Driver installation, calibration that needs exclusive access to a device, and privileged repairs remain in the installer or local terminal. No SSH login is required.

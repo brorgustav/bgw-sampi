@@ -17,7 +17,7 @@ def size(options):
 def blocked_editor(controls):
     """Use the same visible area for input and paint, even after an SSH resize."""
     name = 'Audio warnings' if controls.monitor else {
-        'live': 'Slot mixer' if controls.slot_page else 'Live settings',
+        'live': 'Slot mixer' if controls.slot_page else 'Session',
         'trim': 'Trim',
     }.get(controls.mode)
     win = getattr(controls, 'win', None)

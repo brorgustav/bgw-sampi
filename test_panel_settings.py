@@ -1,5 +1,6 @@
 """Drive hardware settings through the same four inputs used by the HAT."""
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch, Mock
 import json
 import tempfile
@@ -56,6 +57,103 @@ class Editor(unittest.TestCase):
             self.assertIsNotNone(match,(title,items,name))
             self.send(*('Y' * ((match-current) % len(items))),'B')
 
+    def test_display_preferences_take_effect_without_a_restart(self):
+        p = self.p
+        self.open('Hardware', 'Display power', 'Brightness')
+        self.send('Y', 'A')
+        self.assertEqual(p.light, 99)
+        self.send('A')
+        self.open('Screen pages', 'Default page', 'Waveform')
+        self.assertEqual((p.base, p.page), ('Waveform', 'Waveform'))
+        self.open('Page lock', 'On')
+        self.open('Follow activity', 'Off')
+        self.assertTrue(p.locked)
+        self.assertFalse(p.options['auto_screen'])
+        self.assertFalse(self.s.restart_pending)
+        p.turn(1)
+        self.s.assign('screen_dim', 20)
+        self.assertEqual(p.base, 'Mixer')
+        self.s.assign('page_mixer', 0)
+        self.assertNotIn('Mixer', p.pages)
+        self.assertEqual(p.base, 'Waveform')
+        saved = preferences.read_all()
+        self.assertEqual((saved['screen_light'], saved['first_screen'], saved['lock_screen']),
+                         (99, 'Waveform', True))
+
+    def test_activity_updates_while_browsing_and_midi_returns_to_same_row(self):
+        p, b = self.p, self.p.b
+        self.open('MIDI & Controllers', 'MIDI activity')
+        self.assertIn('No notes yet', p.detail[1])
+        b.midi(SimpleNamespace(type='note_on', channel=2, note=51, velocity=100), 'USB keys')
+        p.tool.next_check = 0
+        p.poll()
+        self.assertEqual(p.detail[1], ('Last note 51', f"Pad 1 note {b.mapping['play']}",
+                                      'Channel 3', 'USB keys', 'Back'))
+        for direction in ('down', 'left'):
+            for value in (127, 0):
+                b.midi(SimpleNamespace(type='control_change', channel=0,
+                                       control=b.mapping[direction], value=value))
+            b.poll_navigation(p)
+            p.poll()
+            if direction == 'down':
+                self.assertEqual(p.detail[2], 1)
+        self.assertIs(p.tool, self.s)
+        self.assertEqual(p.detail[1][p.detail[2]], 'MIDI activity')
+
+    def test_recovery_and_confirm_back_return_to_system(self):
+        self.open('System', 'Startup & recovery')
+        self.assertIn('Device checks', self.p.detail[1])
+        self.assertNotIn('All settings', self.p.detail[1])
+        self.send('A')
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Startup & recovery')
+        with patch('subprocess.run') as run:
+            self.open('Shut down Pi')
+            self.assertEqual(self.p.detail[0], 'Confirm')
+            self.send('A')
+            run.assert_not_called()
+        self.assertIs(self.p.tool, self.s)
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Shut down Pi')
+
+    def test_bank_save_requires_confirmation_and_preserves_settings_cursor(self):
+        b = self.p.b
+        b.version += 1
+        self.open('Storage', 'Save bank')
+        self.assertIn('Save bank?', self.p.detail[1])
+        self.send('A')
+        self.assertFalse(b.project.exists())
+        self.send('B', 'B')
+        self.assertTrue(b.project.is_file())
+        self.assertEqual(b.saved_version, b.version)
+        self.assertIs(self.p.tool, self.s)
+        self.assertEqual(self.s.page.title, 'Storage')
+
+    @patch('bluetooth_audio.PairSession')
+    def test_pairing_keeps_the_bluetooth_menu_as_parent(self, pair):
+        pair.return_value.screen = ('Waiting', 'A Back')
+        pair.return_value.is_alive.return_value = False
+        self.open('Bluetooth', 'Pair phone')
+        pair.return_value.start.assert_called_once()
+        self.assertEqual(self.p.detail[1][0], 'Waiting')
+        self.send('A')
+        pair.return_value.stop.assert_called_once()
+        self.assertIs(self.p.tool, self.s)
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Pair phone')
+
+    @patch('bluetooth_power.enabled', return_value=True)
+    def test_bluetooth_input_shortcut_only_changes_session(self, enabled):
+        from input_router import Inputs
+        b = self.p.b
+        b.inputs = Inputs(b, 128, 'Mic', Mock(), lambda bt: Mock(active=True))
+        b.inputs.mic = object()
+        self.open('Bluetooth', 'Use Bluetooth input')
+        self.assertEqual(b.inputs.mode, 'Bluetooth')
+        self.assertTrue(self.s.values['bluetooth_audio'])
+        self.assertIs(self.p.controls.virtual, b.inputs.virtual)
+        self.s.assign('gain', 110)
+        self.assertFalse(self.s.changes)
+        self.assertFalse(preferences.read_all()['bluetooth_audio'])
+        self.assertEqual(b.inputs.mode, 'Bluetooth')
+
     def test_schema_reaches_each_saved_setting(self):
         seen = set(schema.INPUT_KEYS)
         for group, pages in schema.MENU.items():
@@ -79,6 +177,21 @@ class Editor(unittest.TestCase):
                 self.send('A')
             self.send('A')
         self.assertLessEqual(set(preferences.FIELDS),seen)
+
+    def test_record_menu_shortcut_shares_recording_defaults_and_returns_once(self):
+        p = self.p
+        self.send('A')
+        p.group = tuple(p.groups).index('Record')
+        self.send('B')
+        self.open('Recording settings')
+        self.assertIsInstance(p.tool, Settings)
+        self.assertEqual(p.tool.page.title, 'Recording')
+        self.open('Normalize', 'On')
+        self.assertTrue(p.b.normalize)
+        self.assertTrue(preferences.read_all()['normalize'])
+        self.send('A')
+        self.assertIsNone(p.tool)
+        self.assertEqual((p.category, p.key), ('Record', 'record_settings'))
 
     def test_recording_exports_use_shared_library_toggle(self):
         b = self.p.b

@@ -96,6 +96,69 @@ class SharedMenu(unittest.TestCase):
         with patch('curses.curs_set'):
             return sampi_config.menu(self.win, running=running, runtime=self.runtime if running else None)
 
+    def attach_panel(self):
+        from standalone import Panel
+        from warning_monitor import WarningMonitor
+        monitor = self.runtime.glitches = WarningMonitor(48000, 256)
+        panel = self.b.panel = Panel(self.b, self.c.gain, self.b.project,
+                                     preferences.defaults(), monitor)
+        panel.controls = self.c
+        self.addCleanup(panel.close)
+        return panel
+
+    def test_in_session_tools_share_categories_without_changing_offline_defaults(self):
+        panel = self.attach_panel()
+        offline = schema.menu_for(None)
+        tree = schema.menu_for(panel)
+        self.assertEqual(list(tree), list(offline))
+        actions = [p.action for pages in tree.values() for p in pages]
+        for action in schema.SESSION_ACTIONS:
+            self.assertEqual(actions.count(action), 1)
+        self.assertFalse(any(page.action in schema.SESSION_ACTIONS
+                             for pages in offline.values() for page in pages))
+        self.assertEqual(offline, schema.MENU)
+        self.assertEqual(tree, schema.menu_for(panel))
+
+    def test_terminal_opens_activity_and_returns_to_matching_row(self):
+        panel = self.attach_panel()
+        with patch('sampler_menu.screen') as screen:
+            self.menu('3', '7', -1, curses.KEY_DOWN, 27, 27, 'q')
+        frames = [c.args for c in screen.call_args_list]
+        readings = [row for row in frames if row[1] == 'MIDI activity']
+        self.assertEqual([row[3] for row in readings], [0, 1])
+        self.assertIn('No notes yet', readings[0][2])
+        category = [row for row in frames if row[1].endswith('> MIDI & Controllers')][-1]
+        self.assertIn('MIDI activity', category[2][category[3]])
+        self.assertFalse(panel.modal)
+
+    def test_action_search_locates_the_command_without_running_it(self):
+        self.attach_panel()
+        with patch('sampi_config.prompt', return_value='shut down'), \
+                patch('sampler_menu.screen') as screen, patch('sampi_config.panel_action') as run:
+            self.menu('/', 10, 27, 'q')
+        run.assert_not_called()
+        target = next(call.args for call in screen.call_args_list if call.args[1] == 'SAMPI CONFIG > System')
+        self.assertIn('Shut down Pi', target[2][target[3]])
+
+    def test_terminal_back_and_right_cannot_confirm_shutdown(self):
+        panel = self.attach_panel()
+        with patch('subprocess.run') as cmd, patch('sampler_menu.screen') as screen:
+            self.win.getch.side_effect = [curses.KEY_RIGHT, 27]
+            sampi_config.panel_action(self.win, panel, 'shutdown')
+        self.assertFalse(panel.modal)
+        self.assertIn('Power off Pi?', screen.call_args.args[2])
+        cmd.assert_not_called()
+
+    def test_direct_page_uses_normal_autosave_and_one_back(self):
+        self.attach_panel()
+        self.win.getch.side_effect = [curses.KEY_RIGHT, 27]
+        with patch('curses.curs_set'):
+            result = sampi_config.menu(self.win, running=True, runtime=self.runtime, entry_key='gain')
+        self.assertIsNone(result)
+        self.assertEqual(self.b.input_gain, 101)
+        self.assertEqual(preferences.read_all()['gain'], 101)
+        self.assertEqual(self.win.getch.call_count, 2)
+
     def test_same_root_and_reachable_fields(self):
         self.assertEqual(self.c.press('v'), 'settings')
         self.assertEqual(list(schema.MENU)[-1],'Advanced settings')

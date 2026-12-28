@@ -110,10 +110,11 @@ def launch(main):
 
 class Startup(Form):
     """Live connection summary and recovery actions, shared by every display."""
-    def __init__(self, panel, opening=False):
+    def __init__(self, panel, opening=False, *, from_settings=False):
         super().__init__()
         self.panel = panel
         self.opening = opening
+        self.from_settings = from_settings
         self.status = getattr(panel.b, 'hardware_status', None)
         self.next_check = 0
         self.push('Startup', self.rows, kind='startup')
@@ -153,11 +154,13 @@ class Startup(Form):
         bank = Path(b.project).stem if b.project else 'Temporary bank'
         route = 'Waiting for '+', '.join(waiting) if waiting else (
             'Check '+faults[0] if faults else f'{b.sample_rate} Hz / {p.monitor.block} frames')
-        yield Item('Continue to pads', self.pads,route)
+        if not self.from_settings:
+            yield Item('Continue to pads', self.pads,route)
         yield Item(bank, partial(self.message, 'Current bank', str(b.project or 'Temporary bank')),route)
         yield Item('Device checks',partial(self.push,'Device checks',self.devices,kind='checks'),route)
         yield Item('Retry audio',self.retry,route)
-        yield Item('All settings', self.settings)
+        if not self.from_settings:
+            yield Item('All settings', self.settings)
         yield Item('Restart Sampi', self.restart,'Stops playback')
 
     def screen(self):
@@ -191,9 +194,7 @@ class Startup(Form):
 
     def settings(self):
         from panel_settings import Settings
-        settings = Settings(self.panel)
-        settings.parent = self
-        self.panel.tool = settings
+        self.panel.open_tool(Settings(self.panel))
 
     def restart(self):
         from runtime_config import ready_to_restart

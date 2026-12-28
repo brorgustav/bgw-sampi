@@ -4,6 +4,19 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Integrated settings during playback
+
+- `config_schema.menu_for(panel)` adds session commands to the usual
+  categories when a sampler panel exists. Standalone `sampi-config` still
+  uses the offline tree. Shortcut names in stored mappings stay compatible.
+- `panel_settings.Settings` and `sampi_config.menu` use the same live keys,
+  auto-save guards and display updates. The Record shortcut opens the
+  Recording page. The terminal session editor links each non-tempo row to
+  its normal page. Temporary input changes refresh the session snapshot.
+- `Panel.open_action` keeps child tools attached to the original form.
+  Exercise Back, status updates, disabled Bluetooth and confirmations with
+  `test_panel_settings`, `test_shared_config` and `test_ui_simplicity`.
+
 ## Project and workflow
 
 Sampi is a Python/NumPy sampler for Raspberry Pi. It supports a terminal UI,
@@ -330,7 +343,7 @@ The [interface guide](UI_GUIDE.md#banks-and-samples) covers the shortcuts.
   Quick uses the same controls on every display. `interface.Menu.choose`
   opens the other full terminal editors. `Menu.resume` returns to the row
   that launched an editor. The panel has four-button equivalents, with
-  infrequent live actions under Settings → category → Live controls.
+  live actions directly under their Settings categories.
 - `grid_keys.py` and `quick_settings.py` define the shorter default lists.
   `preferences.load` fills in omitted ranks in older customized lists using
   the former defaults. A subsequent settings save writes the entire custom
@@ -547,8 +560,8 @@ limits and end-to-end Pi playback remain unverified.
    names and compare the same loops with A2DP off and on. Enable **Capture
    dropouts** and inspect **W**. Confirm that calibration stays out of an
    explicitly sized session and that any learned size applies on relaunch.
-2. On the panel, open **Settings → System → Live controls → Startup &
-   recovery**. Exercise **Device checks**, **All settings**, Back, review,
+2. On the panel, open **Settings → System → Startup & recovery**.
+   Exercise **Device checks**, Back to System, settings review,
    live apply and a confirmed restart. Verify the next boot
    mode after a deliberate reboot. With a wired fallback available, check
    the Bluetooth dashboard, selected radio and reconnect after unplugging it.

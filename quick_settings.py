@@ -10,7 +10,7 @@ LABELS = {
     'save_bank':'Save bank', 'library':'Sample files', 'usb_files':'USB samples',
     'wave_editor':'Wave editor', 'copy':'Copy pad', 'paste':'Paste pad', 'tempo':'Tempo',
     'sequence':'Sequencer', 'click':'Metronome', 'stop_all':'Stop all', 'screen_light':'Brightness',
-    'sleep':'Sleep display', 'page_lock':'Page lock', 'style':'Pad appearance',
+    'sleep':'Sleep display', 'page':'Screen page', 'page_lock':'Page lock', 'style':'Pad appearance',
 }
 
 

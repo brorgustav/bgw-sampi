@@ -36,17 +36,20 @@ class Standalone(unittest.TestCase):
         self.b = self.p.b
         self.addCleanup(self.p.close)
 
-    def test_audio_status_cycles_details(self):
-        panel = fixture()
-        self.addCleanup(panel.close)
-        panel.enter()
-        self.assertIn('Hz', panel.value('audio_status'))
-        panel.adjust('audio_status', 1)
-        self.assertIn('Buffer', panel.value('audio_status'))
-        panel.adjust('audio_status', 1)
-        self.assertIn('Input', panel.value('audio_status'))
-        panel.adjust('audio_status', 1)
-        self.assertIn('Monitor', panel.value('audio_status'))
+    def test_quick_audio_status_cycles_details(self):
+        p = self.p
+        p.set_quick({'quick_audio_status': 1})
+        p.enter()
+        p.navigate('B')
+        p.row = p.groups['Quick'].index('audio_status')
+        p.navigate('B')
+        for label in ('Hz', 'Buffer', 'Input', 'Monitor'):
+            p.poll()
+            self.assertIn(label, p.display[1])
+            p.navigate('Y')
+        p.navigate('A')
+        self.assertIsNone(p.tool)
+        self.assertEqual(p.key, 'audio_status')
 
     def test_recording_page_shows_latch_action(self):
         self.b.record_button.press(self.b, 'test', False)

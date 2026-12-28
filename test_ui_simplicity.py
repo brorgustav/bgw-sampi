@@ -275,6 +275,33 @@ class MenuFlow(unittest.TestCase):
                 self.assertIn('Master volume', p.detail[1][0])
             p.navigate('Y')
 
+    def test_record_and_session_shortcuts_return_to_their_caller(self):
+        import terminal_ui
+        win = Screen()
+        win.keypad = win.timeout = lambda value: None
+        down = curses.KEY_DOWN
+        keys = iter([9, down, down, 10, down, down, down, 10, 27, 27, 27,
+                     ord(':'), 10, curses.KEY_RIGHT, 27, 27, ord('q')])
+        frames = []
+
+        def read():
+            frames.append(' '.join(win.rows))
+            return next(keys)
+
+        win.getch = read
+        with patch('curses.wrapper', side_effect=lambda f: f(win)), patch('curses.curs_set'), \
+                patch('curses.set_escdelay', create=True):
+            terminal_ui.run(self.b, 12000, lambda: True, self.p.monitor, self.b.project,
+                            self.p.gain, None, interface_settings={'theme': 'mono'})
+        self.assertIn('Recording settings', frames[7])
+        self.assertIn('Seconds per pad', frames[8])
+        self.assertIn('Recording settings', frames[9])
+        self.assertIn('Settings / Audio / Input', frames[12])
+        self.assertIn('Input gain', frames[13])
+        self.assertIn('Session adjustments', frames[15])
+        self.assertEqual(self.b.input_gain, 101)
+        self.assertEqual(preferences.read_all()['gain'], 101)
+
     def test_terminal_session_returns_to_banks_then_grid(self):
         import terminal_ui
         win = Screen()
@@ -360,7 +387,7 @@ class MenuFlow(unittest.TestCase):
         self.assertEqual(self.p.key, 'slot')
         self.assertIn('wave_editor', self.p.groups['Pad'])
 
-    def test_panel_direct_browsers_and_live_settings_return_one_level(self):
+    def test_panel_browsers_and_integrated_settings_return_one_level(self):
         import live_menu
         p = self.p
         p.enter()
@@ -374,20 +401,17 @@ class MenuFlow(unittest.TestCase):
         p.group = live_menu.ROOT.index('Settings')
         p.navigate('B')
         settings = p.tool
-        for label in ('Interface','Live controls'):
+        for label in ('Audio','Audio status'):
             page = settings.page
+            self.assertNotIn('Live controls', [item.label for item in page.items])
             page.index = next(i for i, item in enumerate(page.items) if item.label==label)
             p.navigate('B')
-        self.assertEqual(p.key, 'style')
-        p.navigate('B')
-        self.assertEqual(p.tool.kind,'style')
-        p.navigate('A')
-        self.assertTrue(p.inside)
-        self.assertEqual(p.key,'style')
+        p.poll()
+        self.assertIn('Hz', p.display[1])
         p.navigate('A')
         self.assertIs(p.tool, settings)
-        self.assertEqual(settings.page.title,'Interface')
-        self.assertEqual(settings.page.items[settings.page.index].label,'Live controls')
+        self.assertEqual(settings.page.title,'Audio')
+        self.assertEqual(settings.page.items[settings.page.index].label,'Audio status')
         p.navigate('A')
         self.assertEqual(settings.page.title,'Settings')
         p.navigate('A')

@@ -9,7 +9,11 @@ MODE = prefs.Field('Input mode', MODES[0], MODES)
 MONITOR = prefs.Field('Monitoring (session)', 'Off', ('Off', 'Live', 'Record only'))
 FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
-LIVE = frozenset(('sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
+# These are read by the panel's control loop. Wiring, drivers and rotation
+# still require a restart. Keep one editor for each live and saved value.
+DISPLAY_KEYS = frozenset((*prefs.SECTIONS['Screen pages'], 'screen_light', 'screen_dim',
+                          'screen_sleep', 'sleep_play', 'wake_midi'))
+LIVE = frozenset((*DISPLAY_KEYS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
@@ -124,16 +128,69 @@ MENU = {
 
 
 
+# Only an open sampler has a bank, controller activity and a display to
+# operate. Keep those actions next to their settings, out of offline config.
+SESSION_ACTIONS = {
+    'midi_status': ('MIDI activity', 'Last note received and the first pad note'),
+    'power': ('Power readings', 'Battery and power status'),
+    'sleep': ('Sleep display', 'Wake with a button'),
+    'save_bank': ('Save bank', 'Save the current bank, including pad edits'),
+    'previous_bank': ('Previous bank', 'Open the previous saved bank'),
+    'next_bank': ('Next bank', 'Open the next saved bank'),
+    'devices': ('Devices', 'Reconnect, disconnect or forget a paired device'),
+    'pair_phone': ('Pair phone', 'Pair a phone or tablet for audio'),
+    'bt_input': ('Use Bluetooth input', 'Switch input for this session only'),
+    'bt_live': ('Bluetooth status', 'Connected devices and audio routing'),
+    'recovery': ('Startup & recovery', 'Check devices, retry audio or restart Sampi'),
+    'stop_all': ('Stop all', 'Stop all sounds and loops'),
+    'shutdown': ('Shut down Pi', 'Requires confirmation and a saved bank'),
+}
+
+
+READ_ONLY = frozenset(('audio_status', 'connections', 'midi_status', 'power', 'bt_live'))
+
+
+def menu_for(panel):
+    """Add the live tools to their usual categories without changing offline config."""
+    if panel is None:
+        return MENU
+
+    def action(key):
+        return Page(SESSION_ACTIONS[key][0], action=key)
+
+    replacements = {'Bluetooth devices': 'devices', 'Pair device': 'pair_phone',
+                    'Power readings': 'power'}
+    additions = {
+        'MIDI & Controllers': ('midi_status',),
+        'Hardware': ('sleep',),
+        'Storage': ('save_bank', 'previous_bank', 'next_bank'),
+        'Bluetooth': ('bt_input', 'bt_live'),
+        'System': ('recovery', 'stop_all', 'shutdown'),
+    }
+    menu = {}
+    for title, pages in MENU.items():
+        items = []
+        for page in pages:
+            if page.action in replacements:
+                page = action(replacements[page.action])
+            elif page.action == 'System overview':
+                page = Page('Connections', action=page.action)
+            items.append(page)
+        items.extend(action(key) for key in additions.get(title, ()))
+        menu[title] = tuple(items)
+    return menu
+
+
 CATEGORY_HELP = {
     'Audio': 'Choose input, speakers, volume and monitoring.',
     'Sampler': 'Set recording and playback defaults.',
     'MIDI & Controllers': 'Connect MIDI devices and configure the numpad.',
     'Hardware': 'Configure displays, buttons, joystick and LEDs.',
     'Interface': 'Change pad layout, colors and screen behavior.',
-    'Storage': 'Choose bank and sample library locations.',
+    'Storage': 'Manage banks and the sample library.',
     'Bluetooth': 'Connect phones, controllers and numpads.',
     'Performance': 'Choose performance profile and inspect audio.',
-    'System': 'View your setup and manage startup and updates.',
+    'System': 'Check connections, startup and system tools.',
     'Advanced settings': 'Audio engine, wiring, timing and diagnostics.',
 }
 

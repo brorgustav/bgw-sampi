@@ -42,7 +42,6 @@ TOOLS = {
     'Startup mode': ('bash', 'enable-startup.sh'),
 }
 HINTS = {
-    'input_mode': 'Mixed uses mic + apps. Bluetooth is optional.',
     'monitor_default': 'Use headphones to avoid feedback. Live also monitors when idle.',
     'monitor_level': 'Startup listening level only. Does not change recording gain.',
     'monitoring': 'Session only. Use headphones. Live also monitors when idle.',
@@ -114,7 +113,8 @@ HINTS = {
     'terminal_columns': 'Width in character cells.',
     'terminal_rows': 'Height in terminal lines.',
     'startup_view': 'Startup opens recovery and device checks on the terminal, desktop or standalone display.',
-    'first_screen': 'Choose an enabled screen. Set page order to 0 to hide a page.',
+    'first_screen': 'Choose the active and startup page. Order 0 hides a page.',
+    'auto_screen': 'Follow recording, playback and edits unless the page is locked.',
     'lock_screen': 'Keep the chosen screen during recording, trim and playback.',
     'screen_theme': 'Shared accent for Studio, desktop and the Pirate color display. Pad colors and warnings stay independent.',
     'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',
@@ -212,35 +212,48 @@ def review(win, original, values, pending):
     return ''
 
 
-def find_setting(win, values, original, running, on_change=None):
+def find_setting(win, values, original, running, on_change=None, *, tree=None):
     query = ''
     while True:
         query = prompt(win, 'Find a setting', query, hint='Try volume, trim, Bluetooth, MIDI or LCD')
         if not query:
             return None
         matches = []
-        for category, pages in schema.MENU.items():
+        words = query.casefold().split()
+        for category, pages in (tree or schema.MENU).items():
             for page in pages:
+                name = category + ' > ' + page.title
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview'):
+                    hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
+                    if page.action == 'System overview':
+                        hint = 'Connections and version'
+                    if all(word in (name + ' ' + hint).casefold() for word in words):
+                        matches.append((category, page, None, 'Go to ' + name))
                 for key in page.keys:
                     if key == 'monitoring' and not running:
                         continue
                     field = schema.FIELDS[key]
-                    name = category + ' > ' + page.title
                     label = field.title
                     if key.startswith('nav_keypad_'):
                         label = f'Menu key {values[key]} ({key[11:]})'
                     text = f'{label} {key} {name} {HINTS.get(key, "")}'.casefold()
-                    if all(word in text for word in query.casefold().split()):
+                    if all(word in text for word in words):
                         matches.append((category, page, key, label + ' / ' + name))
         if not matches:
             choose(win, 'Search results', ['No matching settings'])
             continue
+        # Find the action before its optional shortcut ordering field.
+        matches.sort(key=lambda hit: (not all(word in hit[3].casefold() for word in words),
+                                      hit[1].title == 'Quick Settings'))
         pick, message = 0, ''
         while True:
             pick = choose(win, 'Search results', [m[3] for m in matches], pick, message)
             if pick is None:
                 break
             category, page, key, _ = matches[pick]
+            if key is None:
+                # A search result can locate a command, never run it.
+                return category, page
             if not schema.visible(key, values):
                 message = inactive(key, values) or 'Unavailable with current settings.'
                 continue
@@ -323,7 +336,8 @@ def system_overview(values, runtime=None):
         clock = getattr(runtime.bank, 'clock_out', None)
         if clock:
             rows.append(f'MIDI clock: {clock.target} / {clock.status}')
-        rows.append(f"Engine: {runtime.bank.sample_rate} Hz")
+        from version import VERSION
+        rows.extend((f"Engine: {runtime.bank.sample_rate} Hz", f"Sampi {VERSION}"))
     else:
         rows.append('Connections: open Sampi for live status')
     return rows
@@ -960,7 +974,42 @@ def save_with_hardware(win, values, original, *, auto=False):
     return True
 
 
-def menu(win, running=False, setup=False, runtime=None, category=None):
+def panel_action(win, panel, action):
+    """Use the same small-screen tool and confirmation rules from the TUI."""
+    from panel_controls import keyboard_menu
+    from sampler_menu import screen
+    if panel.modal:
+        raise ValueError('Close the open display menu first.')
+    panel.enter()
+    try:
+        panel.open_action(action)
+        previous = None
+        while panel.tool or panel.confirm or panel.pairing:
+            panel.poll()
+            if not (panel.tool or panel.confirm or panel.pairing):
+                break  # Controller closed the tool during the poll.
+            current = panel.detail, win.getmaxyx()
+            if current != previous:
+                title, items, row, hint = keyboard_menu(panel.detail)
+                screen(win, title, list(items), row, hint, footer='Enter select  Esc back  Up/Down move')
+                previous = current
+            key = win.getch()  # PollingWindow keeps the audio and controllers running.
+            if key in CANCEL or key == curses.KEY_LEFT:
+                panel.navigate('A')
+            elif key in ENTER:
+                panel.navigate('B')
+            elif key in (curses.KEY_UP, curses.KEY_DOWN):
+                panel.navigate('X' if key == curses.KEY_UP else 'Y')
+            elif key == curses.KEY_RIGHT and not (
+                    panel.confirm or panel.pairing or getattr(panel.tool, 'kind', '') == 'confirm'):
+                panel.navigate('B')
+        return ''.join(panel.display).strip() if panel.until else ''
+    finally:
+        if panel.modal:
+            panel.midi_menu(False)
+
+
+def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_key=None):
     """The standalone editor and the sampler use the same tree and draft."""
     win.keypad(True)
     try:
@@ -1010,15 +1059,22 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         interface.palette(values['theme'], values['screen_theme'])
     import setup_ui
     message = setup_ui.guided(win, values, choose) if setup else ''
-    positions = {None: list(schema.MENU).index(category) if category else 0}
+    panel = getattr(runtime.bank, 'panel', None) if session else None
+    tree = schema.menu_for(panel)
+    positions = {None: list(tree).index(category) if category else 0}
+    if entry_key:
+        # A shortcut owns just this page. Back should return to its caller,
+        # while failed writes and deferred restarts use the normal exit flow.
+        category, target = schema.path_for(entry_key)
+        positions[category] = tree[category].index(target)
     while True:
         pending = schema.pending(original, values)
-        pages = schema.MENU.get(category)
-        names = [page.title for page in pages] if pages else list(schema.MENU)
+        pages = tree.get(category)
+        names = [page.title for page in pages] if pages else list(tree)
         row = positions.get(category, 0)
         rows = []
         for n, label in enumerate(names):
-            items = [pages[n]] if pages else schema.MENU[label]
+            items = [pages[n]] if pages else tree[label]
             keys = {k for page in items for k in page.keys}
             if any(page.action == 'Controllers' for page in items):
                 keys.add('midi_devices')
@@ -1034,8 +1090,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
         hint = ('Enter runs ' if pages and pages[row].action else 'Enter opens ') + names[row]
         if not pages:
-            hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in schema.MENU[names[row]]))
-        if pages and pages[row].action == 'Bluetooth devices':
+            hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in tree[names[row]]))
+        if pages and pages[row].action in schema.SESSION_ACTIONS:
+            hint = schema.SESSION_ACTIONS[pages[row].action][1]
+        elif pages and pages[row].action == 'Bluetooth devices':
             hint = ('Live connections. Use sampi-config outside Sampi to manage devices.' if running
                     else 'View status, reconnect, disconnect or forget a device.')
         elif pages and pages[row].action == 'Pair device':
@@ -1054,9 +1112,16 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
                 hint = 'Saved. Restart on exit or later. ' + hint
         if pending:
             hint = 'Unsaved changes. ' + hint
-        code = menu_key(win, title, rows, row, message or hint,
-               browse=not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS,
-               footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=next_key)
+        if entry_key:
+            if message:
+                help_page(win, 'Settings', message)
+            code = 10
+        else:
+            code = menu_key(win, title, rows, row, message or hint,
+                   browse=(not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS
+                           or pages[row].action in schema.READ_ONLY
+                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview')),
+                   footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=next_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))
@@ -1065,8 +1130,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             category = None
             continue
         if code in (ord('h'), ord('H')):
-            items = [pages[row]] if pages else schema.MENU[names[row]]
+            items = [pages[row]] if pages else tree[names[row]]
             text = ', '.join(schema.FIELDS[k].title for k in items[0].keys) if pages else ', '.join(p.title for p in items)
+            if pages and pages[row].action in schema.SESSION_ACTIONS:
+                text = schema.SESSION_ACTIONS[pages[row].action][1]
             help_page(win, names[row], text or 'Enter opens the tool. System actions are separate from settings.')
             continue
         if code in (ord('r'), ord('R')):
@@ -1075,9 +1142,15 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             resetting = False
             message = 'Unsaved edits reverted.' if pending else 'No unsaved edits.'
             continue
-        focus = page = None
+        page = None
+        focus = entry_key if entry_key and schema.visible(entry_key, values) else None
         if code == ord('/'):
-            action = find_setting(win, values, original, running, on_change)
+            action = find_setting(win, values, original, running, on_change, tree=tree)
+            if isinstance(action, tuple):
+                category, target = action
+                positions[None] = list(tree).index(category)
+                positions[category] = tree[category].index(target)
+                continue
         elif code in ENTER or ord('1') <= code <= ord('9') or (not pages and code == ord('0')):
             if code not in ENTER:
                 row = (code - ord('1')) % 10
@@ -1098,10 +1171,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
             continue
         if page:
             if page.keys:
-                if focus and not schema.visible(focus, values):
-                    message = inactive(focus, values) or 'Unavailable for the current input or MIDI mode.'
-                    continue
                 action = edit(win, 'SAMPI CONFIG > '+group, values, focus, original, running, page, on_change)
+                if entry_key and not action:
+                    action = 'exit'
             else:
                 action = page.action
         if action == 'Controllers':
@@ -1114,19 +1186,33 @@ def menu(win, running=False, setup=False, runtime=None, category=None):
         if not action:
             continue
         pending = schema.pending(original, values)
+        if action in schema.SESSION_ACTIONS:
+            try:
+                session.check_action(action, pending)
+                message = panel_action(win, panel, action)
+                if action == 'bt_input':
+                    session.refresh_input(values)
+                if panel.restart_request:
+                    request = panel.take_restart()
+                    if request:
+                        return session.request_restart(False) if session.restart else request
+            except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
+                message = explain(error)
+            continue
         if action == 'Audio status':
             choose(win, 'Audio > Status', audio_overview(values, runtime),
                    message='Read-only status. Esc returns to Audio.')
             continue
         if action == 'System overview':
-            pick = choose(win, 'System > Overview', system_overview(values, runtime),
+            title = 'Connections' if panel else 'Overview'
+            pick = choose(win, 'System > ' + title, system_overview(values, runtime),
                           message='Select a setting to open its category. Live status is read only.')
             targets = (('Storage', 'Bank and autosave'), ('Audio', 'Input'),
                        ('Audio', 'Output'), ('MIDI & Controllers', 'MIDI input'),
                        ('MIDI & Controllers', 'Numpad'), ('Hardware', 'LCD display'))
             if pick is not None and pick < len(targets):
                 category, title = targets[pick]
-                positions[category] = next(i for i, item in enumerate(schema.MENU[category])
+                positions[category] = next(i for i, item in enumerate(tree[category])
                                            if item.title == title)
             continue
         if action == 'Review changes':

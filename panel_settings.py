@@ -5,6 +5,7 @@ from functools import partial
 import os
 from pathlib import Path
 import subprocess
+import time
 
 import audio_settings
 import calculator
@@ -64,10 +65,52 @@ def write(draft, saved):
     return True
 
 
-class Settings(Form):
-    def __init__(self, panel):
+class Status(Form):
+    """Browse live readings without changing their values or polling hardware."""
+    def __init__(self, panel, key):
         super().__init__()
         self.panel = panel
+        self.next_check = 0.
+        title, rows = {
+            'audio_status': ('Audio status', panel.audio_details),
+            'connections': ('Connections', self.connections),
+            'midi_status': ('MIDI activity', self.notes),
+        }[key]
+        self.push(title, lambda: [Item(text, self.back, 'Read only') for text in rows()])
+
+    def connections(self):
+        from plug_detect import connections
+        from version import VERSION
+        return (*connections(self.panel.b, self.panel.monitor), f'Sampi {VERSION}')
+
+    def notes(self):
+        b = self.panel.b
+        with b.lock:
+            note = b.last_midi_note
+            first = b.first_play_note(b.last_note_channel, b.last_device_map)
+        rows = [f'Last note {note[2]}' if note else 'No notes yet', f'Pad 1 note {first}']
+        if note:
+            rows.extend((f'Channel {note[1]}', note[0]))
+        return rows
+
+    def screen(self):
+        now = time.monotonic()
+        if now >= self.next_check:
+            self.next_check = now + .25
+            selected_back = self.page.index == len(self.page.items)-1
+            previous = self.changed_at
+            self.refresh()
+            if selected_back:
+                self.page.index = len(self.page.items)-1
+            self.changed_at = previous
+        return super().screen()
+
+
+class Settings(Form):
+    def __init__(self, panel, *, entry_key=None):
+        super().__init__()
+        self.panel = panel
+        self.menu = schema.menu_for(panel)
         self.runtime = panel_runtime(panel)
         self.saved = prefs.read_all()
         prefs.validate(self.saved)
@@ -76,7 +119,11 @@ class Settings(Form):
         self.values = deepcopy(self.original)
         self.notice = ""
         self.pool = self.job = self.operation = None
-        self.push('Settings', self.root)
+        if entry_key:
+            _, page = schema.path_for(entry_key)
+            self.push(page.title, partial(self.fields, page), kind='fields')
+        else:
+            self.push('Settings', self.root)
 
     @property
     def changes(self):
@@ -84,10 +131,7 @@ class Settings(Form):
 
     def root(self):
         changes = self.changes
-        for title, pages in schema.MENU.items():
-            if title == 'System':
-                yield Item(title,partial(self.push,title,self.system),'Startup and live controls')
-                continue
+        for title, pages in self.menu.items():
             keys = {k for page in pages for k in page.keys}
             if 'calculator' in keys:
                 keys.update(('extra_pads','midi_devices'))
@@ -100,16 +144,11 @@ class Settings(Form):
         elif self.restart_pending:
             yield Item('Restart Sampi', self.ask_exit, 'Settings already saved')
 
-    def live(self, category):
-        if self.changes:
-            raise ValueError('Save or revert your edits before using live controls.')
-        self.panel.open_live(category)
-
-    def system(self):
-        yield Item('Live controls', partial(self.live, 'System'), 'Status, recovery and power')
-        yield Item('Startup mode',partial(self.startup,'status'),'Applies separately')
-        if self.restart_pending and not self.changes:
-            yield Item('Restart Sampi',self.ask_exit,'Settings already saved')
+    def action(self, key):
+        self.autosave.check_action(key, self.changes)
+        self.panel.open_action(key)
+        if key == 'bt_input':
+            self.autosave.refresh_input(self.values)
 
     def startup(self,mode):
         if self.changes:
@@ -141,7 +180,16 @@ class Settings(Form):
 
     def category(self, pages, title=None):
         for page in pages:
-            if page.title == 'Numpad':
+            if page.action in schema.SESSION_ACTIONS:
+                hint = schema.SESSION_ACTIONS[page.action][1]
+                yield Item(page.title, partial(self.action, page.action), hint)
+            elif page.action == 'Audio status':
+                yield Item(page.title, partial(self.action, 'audio_status'), 'Rate, channels and gaps')
+            elif page.action == 'System overview':
+                yield Item('Connections', partial(self.action, 'connections'), 'Devices and version')
+            elif page.action == 'Startup mode':
+                yield Item(page.title, partial(self.startup, 'status'), 'Applies separately')
+            elif page.title == 'Numpad':
                 yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)))
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
@@ -151,8 +199,8 @@ class Settings(Form):
                 mark = '* ' if schema.dirty(page.keys,self.changes) else ''
                 yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'))
 
-        if title in self.panel.live_groups:
-            yield Item('Live controls', partial(self.live, title), 'Applies immediately')
+        if title == 'System' and self.restart_pending and not self.changes:
+            yield Item('Restart Sampi', self.ask_exit, 'Settings already saved')
 
     def fields(self, page):
         changes = self.changes

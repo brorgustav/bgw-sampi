@@ -1,6 +1,6 @@
 """Main performance menu shared by the terminal and standalone displays."""
 HINTS = {
-    'Quick': 'Live controls and Bluetooth devices',
+    'Quick': 'Volume, tempo, input and shortcuts',
     'Pad': 'Bank edits for the last pad played',
     'Record': 'Record a pad or capture the mix',
     'Banks': 'Open or save a bank',

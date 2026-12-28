@@ -185,6 +185,19 @@ class AutoSave:
             return 'Session only. Monitoring applied.'
         return 'Saved. Restart needed.' if self.restart else 'Saved.'
 
+    def check_action(self, action, changes):
+        if changes and action not in schema.READ_ONLY and action != 'stop_all':
+            raise ValueError('Retry or revert unsaved settings first.')
+        if action in ('devices', 'pair_phone', 'bt_input') and not self.saved['bluetooth_enabled']:
+            raise ValueError('Enable Bluetooth power first.')
+
+    def refresh_input(self, values):
+        """Show the session source after a shortcut without writing it to defaults."""
+        current = self.runtime.snapshot(self.saved)
+        for key in schema.INPUT_KEYS:
+            if key not in self.restart and values[key] == self.original[key]:
+                values[key] = self.original[key] = current[key]
+
     def request_restart(self, allow_bank_save):
         if not self.restart:
             return
@@ -208,6 +221,10 @@ class Runtime:
         values = defaults.copy()
         values.update(getattr(b, 'launch_settings', {}))
         values.update(getattr(c, 'terminal_options', {}))
+        panel = getattr(b, 'panel', None)
+        if panel:
+            values.update({k: panel.options[k] for k in schema.DISPLAY_KEYS if k in panel.options})
+            values['lock_screen'] = panel.locked
         with b.lock:
             for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke'):
                 values[key] = getattr(b, key)
@@ -314,6 +331,9 @@ class Runtime:
         c.saved_launch_keys = getattr(c, 'saved_launch_keys', set()).union(changes)
         if 'sample_autosave' in changes:
             b.set_sample_autosave(values['sample_autosave'])
+        display = schema.DISPLAY_KEYS.intersection(changes)
+        if display and getattr(b, 'panel', None):
+            b.panel.apply_display({k: values[k] for k in display})
         with b.lock:
             if set(changes).intersection(preferences.SECTIONS['MIDI assignments']):
                 b.mapping = {k[5:]:values[k] for k in preferences.SECTIONS['MIDI assignments']}
@@ -348,7 +368,7 @@ class Runtime:
                     c.letters[key[7:]] = value
                 elif key in preferences.SECTIONS['Sequencer keys']:
                     c.sequence.keys[key] = value
-                elif key == 'sample_autosave' or key.startswith('quick_'):
+                elif key in display or key == 'sample_autosave' or key.startswith('quick_'):
                     continue
                 elif key == 'sync':
                     b.set_sync(value)

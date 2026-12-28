@@ -162,10 +162,10 @@ SECTIONS['Battery and power'] = {
     'battery_low': number('Low battery % (0 off)', 15, 0, 100),
 }
 SECTIONS['Screen pages'] = {
-    'first_screen': Field('Startup page', 'Pads', panel.PAGES),
+    'first_screen': Field('Default page', 'Pads', panel.PAGES),
     'auto_screen': Field('Follow activity', True),
     'page_delay': number('Return after (sec)', 3, 1, 30),
-    'lock_screen': Field('Lock page on start', False),
+    'lock_screen': Field('Page lock', False),
     **{'page_'+name.lower(): number(name+' order (0 off)', i, 0, 20)
        for i,name in enumerate(panel.PAGES,1)},
 }
@@ -190,7 +190,7 @@ SECTIONS['Pirate mappings'] = {
 }
 SECTIONS['Quick Settings'] = quick_settings.fields(number)
 SECTIONS['Letter shortcuts'] = {
-    'letter_'+key: Field('Key '+key.upper(), action, grid_keys.ACTIONS)
+    'letter_'+key: Field('Key '+key.upper(), action, grid_keys.ACTIONS, labels=grid_keys.ACTION_LABELS)
     for key, action in grid_keys.LETTERS.items()
 }
 PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings','Quick Settings')
@@ -199,7 +199,7 @@ SECTIONS['Sequencer keys'] = {
     key: Field(action, default, sq.KEYS) for key, (action, default) in sq.EDITOR.items()
 }
 SECTIONS['Grid shortcuts'] = {
-    'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS)
+    'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS, labels=grid_keys.ACTION_LABELS)
     for key, action in grid_keys.DEFAULTS.items()
 }
 SECTIONS['Pad state colors'] = {

@@ -62,6 +62,14 @@ SESSION = {
 }
 
 
+def session_field(row):
+    """The tempo belongs to the bank. Every other row has a settings page."""
+    if row >= len(SESSION):
+        return None
+    key = tuple(SESSION)[row]
+    return {'input_gain': 'gain', 'tempo': None}.get(key, key)
+
+
 SLOTS = {
     'slot': Control('Slot', 77, 1, 16),
     'level': Control('Slot level', 78, 0, 150, '%'),

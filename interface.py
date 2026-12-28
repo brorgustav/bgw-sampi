@@ -14,7 +14,7 @@ GROUPS = {
     ),
     'Record': (
         ('Arm a pad', 'r'), ('Record to empty pad', chr(14)),
-        ('Input and monitoring', 'o'), ('Recording options', ':'),
+        ('Input and monitoring', 'o'), ('Recording settings', 'record_settings'),
         ('Resample mix to pad', chr(18)), ('Record mix to WAV', 'mix_wave'),
     ),
 }
@@ -104,7 +104,7 @@ class Menu:
             for key in grid_keys.GENERAL_SETTINGS:
                 _, _, label, value = grid_keys.strip_parts(controls, key)
                 rows.append(f'{label:<15} {value}')
-            self.back.draw(win, 'Quick / Live', rows, self.general_row,
+            self.back.draw(win, 'Quick', rows, self.general_row,
                    'Changes apply immediately.', footer=('Up/Down adjust  Left done' if self.edit_general else 'Up/Down move  Right edit  Left back'))
             return
         if self.open == 'history':
@@ -165,7 +165,7 @@ class Menu:
                 'r': 'R arms. Press a pad to start.',
                 chr(14): 'Start a take on the next empty pad.',
                 'o': 'Choose the source and listen to the input.',
-                ':': 'Set gain, trigger and trim for new takes.',
+                'record_settings': 'Settings / Sampler / Recording. Changes save automatically.',
                 chr(18): 'Capture sampler output on an empty pad.',
                 'mix_wave': 'Save the full output as a separate WAV file.',
             }[action]
@@ -349,9 +349,9 @@ class Menu:
             c.slot_page, c.mode = True, 'live'
             c.live_row = 0
             self.parent = True
+        elif action == 'record_settings':
+            return action
         else:
-            if action == ':':
-                c.slot_page, c.live_row = False, 0
             result = c.press(action, physical=False)
             self.parent = c.mode in ('live', 'trim', 'help', 'seq', 'inputs') or c.monitor
             return result

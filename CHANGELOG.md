@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- In Sampi, live controls now sit directly in their Settings categories.
+  Record opens the shared recording preferences. Session adjustments link
+  to saved defaults. Panel and terminal menus share status and device tools.
+
 - Loop crossfades reuse audio buffers and process both sides of each pitch
   interpolation together. This reduces processing spikes when several pads
   reach a loop boundary at once.

@@ -108,6 +108,19 @@ class Shortcuts(unittest.TestCase):
         self.keys('\r')
         self.assertFalse(self.b.lengths[1])
 
+    def test_session_and_settings_labels_keep_existing_shortcuts(self):
+        import preferences
+        import grid_keys
+        self.c.query = 'session adjustments'
+        self.assertEqual(grid_keys.matches(self.c), ['Quick recording'])
+        self.c.query = 'live settings'
+        self.assertIn('Live settings', grid_keys.matches(self.c))
+        field = preferences.FIELDS['letter_v']
+        self.assertEqual(field.label('Live settings'), 'Settings')
+        self.assertEqual(field.label('Quick recording'), 'Session adjustments')
+        for action in ('Live settings', 'Quick recording'):
+            self.assertEqual(field.choices[field.labels.index(field.label(action))], action)
+
     def test_search_and_mixer_help(self):
         self.keys('?muTe\r')
         self.assertEqual(self.b.mute, {0})

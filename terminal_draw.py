@@ -123,9 +123,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         if controls.monitor:
             hints = ['Audio warnings', 'Z reset counts   V save report', 'W return to grid']
         else:
-            hints = ['Slot mixer' if controls.slot_page else 'Recording settings',
+            hints = ['Slot mixer' if controls.slot_page else 'Session adjustments',
                      'Up/down field   Left/right adjust', 'Tab switches pages   V returns',
-                     'Enter trim   Z clear mute/solo' if controls.slot_page else 'R record   P play   S stop']
+                     'Enter trim   Z clear mute/solo' if controls.slot_page else 'Enter opens Settings   R record   P play   S stop']
         if not controls.monitor and controls.slot_page:
             hints.extend(['G then 1-4 stores mutes and solos in a group',
                           '1-4 recalls a group. M muted, S solo, Live matches.'])
@@ -147,7 +147,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.mode == 'live':
         b = controls.bank
         fields = live.MIXER if controls.slot_page else live.SESSION
-        title = 'Slot mixer | Tab recording' if controls.slot_page else 'Live settings | Tab slot mixer'
+        title = 'Slot mixer | Tab session' if controls.slot_page else 'Session adjustments | Tab slot mixer'
         line(0, 0, title + ' | V or Esc returns', curses.A_BOLD)
         with b.lock:
             if controls.slot_page:
@@ -179,7 +179,17 @@ def draw(win, controls, rate, glitches, midi, saving):
             line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
                  'Trim and pre-roll apply when the next take starts.')
             line(13, 0, 'Trigger Off starts an armed recording immediately.')
-            line(1, 0, 'RGB: ' + b.rgb_status + (' | Enable in sampi-config' if b.rgb_status == 'off' else ''))
+            field = live.session_field(controls.live_row)
+            if field:
+                import config_schema
+                category, page = config_schema.path_for(field)
+                line(1, 0, f'Enter opens Settings / {category} / {page.title}')
+            elif controls.live_row < len(live.SESSION):
+                line(1, 0, grid_keys.hints(controls, 'Tempo belongs to the bank. K on the grid saves it.'))
+            if field in ('rgb_mode', 'rgb_brightness'):
+                line(12, 0, ('RGB: ' + b.rgb_status).ljust(width-1))
+                line(13, 0, 'Enable the matrix in Hardware / RGB matrix.'.ljust(width-1)
+                     if b.rgb_status == 'off' else ' '*(width-1))
         line(14, 0, controls.notice if controls.until > now else warning, curses.A_BOLD)
         win.refresh()
         return

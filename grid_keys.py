@@ -23,6 +23,11 @@ ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
            'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
 
 
+# Preserve existing shortcut values in saved controller profiles.
+ACTION_NAMES = {'Live settings': 'Settings', 'Quick recording': 'Session adjustments'}
+ACTION_LABELS = tuple(ACTION_NAMES.get(action, action) for action in ACTIONS)
+
+
 def letter_tag(c, original):
     action = LETTERS.get(original.lower())
     if not action:
@@ -165,7 +170,9 @@ def confirm_copy(c, key):
 
 
 def matches(c):
-    return [a for a in ACTIONS if a != 'Off' and c.query.lower() in a.lower()]
+    query = c.query.casefold()
+    return [a for a in ACTIONS if a != 'Off' and
+            (query in a.casefold() or query in ACTION_NAMES.get(a, '').casefold())]
 
 
 def search(c, key):
@@ -200,7 +207,7 @@ def draw_search(win, c):
             keys.append('Tab' if code == chr(9) else 'Ctrl+'+chr(64+ord(code)) if ord(code)<27 else code)
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
-        rows.append(f'{action:22} {" / ".join(keys)}')
+        rows.append(f'{ACTION_NAMES.get(action, action):22} {" / ".join(keys)}')
     screen(win, 'Find action > '+c.query+'_', rows + ['Back'], c.result,
            footer='Type to search  Up/Down  Enter run  Esc back')
 
@@ -208,7 +215,7 @@ def draw_search(win, c):
 HELP = {
     'Settings': (
         'V       All settings (sampi-config)',
-        ':       Quick recording settings',
+        ':       Session adjustments. Enter opens defaults',
         ': Tab   Slot mixer and MIDI CCs',
         'Mixer   G then 1-4 stores mutes and solos. 1-4 recalls.',
         'Ctrl+F  Toggle performance view',

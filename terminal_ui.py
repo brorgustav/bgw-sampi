@@ -530,9 +530,12 @@ class Controls:
                 self.slot_page = not self.slot_page
                 self.live_row = 0
                 return
-            if self.slot_page and key in (chr(10), chr(13)):
-                self.selected = self.bank.control_slot
-                self.trim_return, self.mode = 'live', 'trim'
+            if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+                if self.slot_page:
+                    self.selected = self.bank.control_slot
+                    self.trim_return, self.mode = 'live', 'trim'
+                elif live.session_field(self.live_row):
+                    return 'session_setting'
                 return
             if self.slot_page and key in ('z', 'Z'):
                 with self.bank.lock:
@@ -646,6 +649,7 @@ class Controls:
         elif key == 'v':
             return 'settings'
         elif key == ':':
+            self.slot_page, self.live_row = False, 0
             self.mode = 'live'
             bank.live_notice = ''
         elif key == 'o':
@@ -1042,8 +1046,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                 router.reset()
                                 local.close()
                 next_draw = 0
-                menu = action in ('audio','midi','sample','empty_pad','effects','banks','routes',
-                                  'settings','detect_keypad')
+                settings = action in ('settings','audio','record_settings','session_setting')
+                menu = settings or action in ('midi','sample','empty_pad','effects','banks','routes',
+                                              'detect_keypad')
                 if menu:
                     dialog = (Window(win, router, active) if reading_pads
                               else PollingWindow(win, active))
@@ -1078,14 +1083,17 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         except sampler_menu.ERRORS as exc:
                             controls.say(str(exc))
                         continue
-                    if action in ('settings','audio'):
+                    if settings:
                         import sampi_config
                         from runtime_config import Runtime
                         if pending:
                             controls.say('Waiting for bank save')
                             continue
+                        entry = ('seconds' if action == 'record_settings' else
+                                 live.session_field(controls.live_row) if action == 'session_setting' else None)
                         request = sampi_config.menu(dialog, running=True, runtime=Runtime(controls, glitches),
-                                                   category='Audio' if action == 'audio' else None)
+                                                   category='Audio' if action == 'audio' else None,
+                                                   entry_key=entry)
                         if request:
                             from runtime_config import ready_to_restart
                             if not ready_to_restart(bank):
