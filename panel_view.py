@@ -1,6 +1,6 @@
 """Small immutable screen frames. Do all waveform work outside the bank lock."""
 from dataclasses import dataclass
-import numpy as np
+import waveform
 import grid_keys
 import panel_strip
 import rgb_matrix
@@ -26,25 +26,11 @@ class Screen:
     guide: panel_strip.Scale | panel_strip.Fades | panel_strip.Choices | None = None
 
 
-def peaks(panel, source, first, end, live):
-    if source is None or end <= first:
-        return ()
-    cache = getattr(panel,'wave_cache',None)
-    if not live and cache and cache[0] is source and cache[1:3] == (first,end):
-        return cache[3]
-    samples = source[first:end]
-    if not len(samples):
-        return ()
-    # Bound recording work even for a long take.
-    if live:
-        samples = samples[::max(1,len(samples)//10000)]
-    bins = np.arange(min(110,len(samples)))*len(samples)//min(110,len(samples))
-    values = np.maximum(np.maximum.reduceat(samples,bins).astype(np.int32),
-                        -np.minimum.reduceat(samples,bins).astype(np.int32))
-    result = tuple(int(x) for x in values*100//max(1,int(values.max())))
-    if not live:
-        panel.wave_cache = source,first,end,result
-    return result
+def peaks(panel, source, first, end, live, bounds=None):
+    frame = waveform.preview(source, first, end, min(110, end-first), 100,
+                             bounds=bounds, live=live, cache=getattr(panel, 'wave_cache', None))
+    panel.wave_cache = frame
+    return frame.bars if frame else ()
 
 
 def playhead(b,i):
@@ -195,18 +181,17 @@ def snapshot(panel, now):
     marks = tuple(int((x-first)*100/span) if span and first <= x <= first+span else -1
                   for x in (a,z,*loop,cursor))
     return Screen('Strip' if strip else page, light, strip_title if strip else title,
-                  wave=peaks(panel,source,first,first+span,raw), markers=marks, info=info,
+                  wave=peaks(panel, source, first, first+span, raw, (a, z)),
+                  markers=marks, info=info,
                   editing=editor is not None, strip=strip, status=status_text, guide=guide)
 
 
-def strip_wave(view, width):
-    bars = []
-    for j in range(width):
-        a = j * len(view.wave) // width
-        z = (j+1) * len(view.wave) // width
-        level = max(view.wave[a:max(a+1,z)])
-        bars.append(chr((level*7+99)//100) if level else ' ')
-    if view.markers:
+def strip_wave(view, width, *, markers=True):
+    levels = waveform.fit_columns(view.wave, width)
+    if levels and len(levels) < width:
+        levels = [levels[j*len(levels)//width] for j in range(width)]
+    bars = [chr((level*7+99)//100) if level else ' ' for level in levels]
+    if markers and view.markers and bars:
         start, end, _, _, cursor = view.markers
         for mark, glyph in ((cursor, '|'), (start, '['), (end, ']')):
             if mark >= 0:
@@ -266,5 +251,5 @@ def compact(view,lines):
         top = state + (' CLIP' if view.clipped else f' {view.progress[0]}%' if state.startswith(('REC ', 'MIX ')) else '')
         return top[:16], view.info.split(' | ')[0][:16]
     else:
-        top = ''.join(chr(max(1,7*x//100)) if x else ' ' for x in view.wave[::max(1,len(view.wave)//16)][:16])
+        top = strip_wave(view, 16, markers=False)
     return top[:16], ((' '.join(lines)) if view.editing else view.info)[:16]

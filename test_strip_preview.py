@@ -316,6 +316,21 @@ class StripPreview(unittest.TestCase):
             self.skipTest('Display font unavailable')
         return panel_draw.render
 
+    def test_quiet_peak_reaches_top_on_both_displays_after_a_loud_cut(self):
+        render = self.display_fonts()
+        b = self.b
+        b.audio[0, :12000] = 0
+        b.audio[0, 299] = -32768
+        b.audio[0, 7201] = 2
+        b.strip_index = grid_keys.STRIP.index('trim_start')
+        self.p.show_strip()
+        view = snapshot(self.p, time.monotonic())
+        self.assertEqual(view.wave[66], 100)
+        for colour, top, width in ((True, 34, 240), (False, 12, 128)):
+            pic = render(self.p.display, view, colour)
+            x = 6 + round(66*(width-13)/109)
+            self.assertNotEqual(pic.getpixel((x, top)), pic.getpixel((0, top)))
+
     def test_graphics_show_guide_changes_below_waveform(self):
         render = self.display_fonts()
         b = self.b

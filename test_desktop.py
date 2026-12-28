@@ -22,6 +22,18 @@ class DesktopTest(unittest.TestCase):
         last = dict(desktop.pad_rects(bank))
         self.assertEqual(last, {i+12:pads[i] for i in range(4)})
 
+    def test_quiet_final_frame_reaches_full_height(self):
+        import desktop
+        pg = desktop.pg
+        b = Bank(48000, 128, 48000)
+        b.lengths[0] = b.positions[0] = 47999
+        b.audio[0, 47998] = -2
+        with (patch.dict(os.environ, SDL_VIDEODRIVER='dummy'),
+              patch.object(pg.event, 'get', side_effect=([], [pg.event.Event(pg.QUIT)])),
+              patch.object(pg.draw, 'line', wraps=pg.draw.line) as line):
+            desktop.run(b, 48000, lambda: True, (0, 0))
+        self.assertTrue(any(c.args[2:4] == ((656, 111), (656, 187)) for c in line.call_args_list))
+
     def test_key_cycle(self):
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
             import desktop

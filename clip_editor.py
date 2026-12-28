@@ -1,7 +1,8 @@
-"""Waveform view with bounded sampling. Audio markers use source frames."""
+"""Waveform editor. Audio markers use source frames."""
 import curses
 import time
 import numpy as np
+import waveform
 from live_controls import trim_step
 
 
@@ -63,6 +64,7 @@ class JoinPreview:
 class Editor:
     def __init__(self):
         self.join = JoinPreview()
+        self.preview = None
         self.zoom = 1
         self.snap = False
         self.speed = 1
@@ -170,8 +172,7 @@ class Editor:
                 span = min(n, max(width, n//self.zoom))
                 center = pos if self.scroll and pos < n else (start,end-1)[c.trim_edge]
                 first = min(n-span, max(0, center-span//2))
-                count = min(span, width*128)
-                data = b.audio[i, np.linspace(first, first+span-1, count, dtype=np.intp)]
+                clip = b.audio.clips[i]
         line(0, 0, f'Clip {i+1:02}  {pad.name[:12]}  {pad.mode}  {self.zoom}x  ' +
              ('LOCK' if self.locked is not None else 'FOLLOW') + '  H help', curses.A_BOLD)
         if not n:
@@ -180,9 +181,9 @@ class Editor:
         timing = b.loop_label(i)
         line(1, 0, (timing + '   ' if timing else '') + f'Step {self.speed}% / zoom   Snap {"on" if self.snap else "off"}   ' +
              ('Scroll  ' if self.scroll else '') + source[:16])
-        peaks = np.zeros(width, dtype=np.int32)
-        np.maximum.at(peaks, np.arange(count)*width//count, np.abs(data.astype(np.int32)))
-        heights = np.ceil(peaks * 3 / max(1, int(peaks.max())))
+        self.preview = waveform.preview(clip, first, first+span, width, 3,
+                                        bounds=(start, end), cache=self.preview)
+        heights = self.preview.bars
         left = max(0, (start-first)*width//span)
         right = min(width, ((end-first)*width+span-1)//span)
         for row in range(-2, 3):

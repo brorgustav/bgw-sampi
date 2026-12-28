@@ -1,7 +1,7 @@
 """Nonblocking input controls and a cached full-clip overview."""
 import curses
 import time
-import numpy as np
+from waveform import GLYPHS, preview
 from interface import meter, progress
 import input_modes
 
@@ -221,16 +221,13 @@ def waveform(c, line, y, width, rate, *, caption=True):
         pos = start + progress(b, slot)*(end-start) if playing else None
         if pos is None and slot in b.seq.voices:
             pos = b.seq.voices[slot][0]
-    cols = min(180, width-2)
+    cols = max(1, min(180, width-2))
     cache = getattr(c, 'overview', None)
-    if not cache or cache[0] is not data or cache[1:3] != (n, cols):
-        bins = np.arange(cols)*n//cols
-        samples = data[:n]
-        peaks = np.maximum(np.maximum.reduceat(samples, bins).astype(np.int32),
-                           -np.minimum.reduceat(samples, bins).astype(np.int32))
-        chars = ' .:-=+*#%@'
-        wave = ''.join(chars[i] for i in peaks*9//max(1, int(peaks.max())))
-        c.overview = data, n, cols, wave
+    frame = preview(data, 0, n, cols, len(GLYPHS)-1, bounds=(start, end),
+                    cache=cache[4] if cache else None)
+    if not cache or frame is not cache[4]:
+        wave = ''.join(GLYPHS[i] for i in frame.bars)
+        c.overview = data, n, cols, wave, frame
     wave = c.overview[3]
     left, right = start*cols//n, (end-1)*cols//n
     import grid_keys

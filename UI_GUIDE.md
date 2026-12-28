@@ -78,6 +78,11 @@ and the moving line shows playback. Adjust **Start** to play through to
 The header shows how long the cut plays at the pad's current pitch.
 The Start and End times still refer to the original recording.
 
+**Waveform height is automatic.** The tallest peak in the visible part
+between Start and End fills the preview. Trim off a loud hit and the
+quieter part expands. Dimmed audio outside the cut keeps its original
+scale. For recording level, use the input meter and **CLIP** warning.
+
 Play a pad to return to the grid immediately. If the LCD only shows
 **S A M P I** and two lines, press **A+B** on the Pirate Audio HAT.
 For a permanent change, set **Hardware → LCD display → LCD view** to

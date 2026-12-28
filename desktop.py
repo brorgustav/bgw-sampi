@@ -4,7 +4,7 @@ import storage
 import record_feedback
 import panel_controls
 import pygame as pg
-import numpy as np
+import waveform
 
 from bank import KEYS
 import pad_layout
@@ -75,6 +75,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
     pg.display.set_caption('Sampi   /   Live sampler')
     fonts = {n:pg.font.Font(None, n) for n in (20, 25, 34)}
     clock = pg.time.Clock()
+    preview = None
     held = set()
     transpose_notice = None
     worker = ThreadPoolExecutor(max_workers=1)
@@ -249,6 +250,9 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 warning = record_feedback.warning(bank)
                 selected = bank.selected if target is None else target
                 lengths, positions = bank.lengths[:], list(map(int, bank.positions))
+                source = bank.audio.clips[selected]
+                bounds = bank.bounds(selected)
+                recording = target is not None and not bank.armed
                 loops = bank.looping[:]
                 sync, cycle, frame = bank.sync, bank.cycle, bank.clock
                 queued = [False]*16
@@ -273,15 +277,14 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             label(f'{n/rate:.2f} s', 590,84)
             pg.draw.line(screen, '#43505a', (44,149),(658,149))
             if n:
-                # Bound display work even for a full 30-second recording.
-                samples = bank.audio[selected,:n:max(1,n//12000)]
-                width = min(307, len(samples))
-                bars = samples[:len(samples)//width*width].reshape(width,-1)
-                peaks = np.abs(bars.astype(np.int32)).max(axis=1)
-                for j, peak in enumerate(peaks):
+                preview = waveform.preview(source, 0, n, min(307, n), 38,
+                                            bounds=bounds, live=recording, cache=preview)
+                width = len(preview.bars)
+                left, right = bounds[0]*width//n, (bounds[1]-1)*width//n
+                for j, h in enumerate(preview.bars):
                     x = 44 + j*614//width
-                    h = min(38, int(peak)*76//32768)
-                    pg.draw.line(screen,color,(x,149-h),(x,149+h))
+                    tone = color if left <= j <= right else '#45596f'
+                    pg.draw.line(screen, tone, (x,149-h), (x,149+h))
                 if positions[selected]<n:
                     x = 44+614*positions[selected]//n
                     pg.draw.line(screen,'#1c242c',(x,110),(x,188),4)

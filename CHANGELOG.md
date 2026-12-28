@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Waveform previews automatically fit the loudest peak in the visible cut.
+  Trim away a loud hit to see quiet details. The input meter and clip
+  warning still show the actual recording level.
+
 - Use the same four Navigate assignments on the strip and in menus.
   Up/Down move or adjust, Right selects and Left goes back. Press **G**
   under Numpad → Performance keys to learn all four. Old saved maps

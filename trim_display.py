@@ -1,5 +1,6 @@
 """Waveform shared by the two CrowPi2 display threads."""
 from dataclasses import dataclass
+import waveform
 
 
 @dataclass(frozen=True)
@@ -39,19 +40,10 @@ def snapshot(bank, now, *, matrix=False):
         source = bank.audio.clips[i]
         cache = bank.wave_cache.get(matrix)
     # Scan only on a new view. Never hold the audio lock while finding peaks.
-    if cache and cache[0] is source and cache[1:3] == (first, span):
-        peaks = cache[3]
-    else:
-        peaks = []
-        for x in range(16):
-            a = first + x*span//16
-            b = first + (x+1)*span//16
-            part = source[a:max(a+1, b)]
-            peaks.append(max(int(part.max()), -int(part.min())))
-        scale = max(1, max(peaks))
-        peaks = tuple((v*7 + scale-1)//scale for v in peaks)
-        bank.wave_cache[matrix] = (source, first, span, peaks)
-    return Wave(i, edge, frame, (start-first)*16//span, (end-1-first)*16//span, peaks)
+    preview = waveform.preview(source, first, first+span, 16, 7,
+                               bounds=(start, end), cache=cache)
+    bank.wave_cache[matrix] = preview
+    return Wave(i, edge, frame, (start-first)*16//span, (end-1-first)*16//span, preview.bars)
 
 
 def lcd_lines(wave):

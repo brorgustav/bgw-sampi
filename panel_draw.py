@@ -78,12 +78,12 @@ def render(lines, view, colour, theme='Mint'):
         draw.line((6,middle,w-7,middle),fill=dark)
         for j,p in enumerate(view.wave):
             x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
-            dy = (bottom-top)*p//200
+            dy = (middle-top)*p//100
             tone = red if rec else accent
             if view.strip and view.markers:
                 start, end = view.markers[:2]
                 if not start <= j*100/max(1,len(view.wave)-1) <= end:
-                    if not colour and j % 3:
+                    if not colour and j % 3 and p < 100:
                         continue
                     tone = '#45596f' if colour else white
                 elif isinstance(view.guide, panel_strip.Fades) and end > start:

@@ -5,6 +5,7 @@ import grid_keys
 import interface
 import live_controls as live
 import pad_layout
+import waveform
 import terminal_size
 from version import VERSION
 
@@ -77,7 +78,8 @@ def draw(win, controls, rate, glitches, midi, saving):
             from panel_view import snapshot
             view = snapshot(panel,time.monotonic())
             line(0,0,view.title,curses.A_BOLD)
-            line(2,0,''.join(' .:-=+*#%@'[v*9//100] for v in view.wave))
+            bars = waveform.fit_columns(view.wave, max(1, width-1))
+            line(2,0,''.join(waveform.GLYPHS[v*9//100] for v in bars))
             line(4,0,view.info)
             line(5,0,' '.join(panel.display),curses.A_REVERSE)
             line(height-1,0,'Enter next   Up/down adjust   Esc back')
@@ -316,18 +318,13 @@ def draw(win, controls, rate, glitches, midi, saving):
     first = b.first_play_note(channel, mapping)
     key_status = b.key_status()
     if take and take.state != 'WAIT':
-        import numpy as np
         n = take.frames
         progress = take.short() + f'  {take.remaining:.1f}s left  '
         if take.silence_ms:
             progress += f'Auto {take.silence_ms}ms  '
         cols = max(1, min(72, width-len(progress)-1))
         recent = b.audio[target, max(0, n-cols*64):n]
-        bars = ''
-        if len(recent) >= cols:
-            bins = recent[-(len(recent)//cols)*cols:].reshape(cols, -1)
-            peaks = np.abs(bins.astype(np.int32)).max(axis=1)
-            bars = ''.join(' .:-=+*#%@'[min(9, int(v)//3277)] for v in peaks)
+        bars = waveform.text(recent, cols)
         line(3, 0, progress+bars, curses.A_BOLD | colors.get('REC',0))
     elif take:
         line(3, 0, f'WAIT {target+1:02}  Threshold {b.trigger_db} dBFS  |  Listening', curses.A_BOLD)

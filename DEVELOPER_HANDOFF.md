@@ -90,6 +90,23 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 - Run `test_record_play`, `test_record_button` and `test_sequence_controls`.
   On hardware check SQ REC, the first hit and undo without changing a WAV.
 
+## Waveform auto-fit
+
+- `waveform.preview` draws on the display side of the bank lock. Pass the
+  published mono row, visible frame range, column count, height and trim
+  bounds. The end frame is exclusive. A new published row invalidates the
+  cache even if the replacement has the same length.
+- Each display retains one preview. Moving a marker reuses column peaks and
+  checks the two partial edge columns. Only the visible cut determines its
+  vertical scale. Out-of-cut context keeps the full window scale.
+- Live captures append to one row. The panel and desktop cache peaks for
+  complete 128-frame blocks, include the last partial block and return
+  to exact columns after release. The terminal record line scales its
+  recent window. Input meters and clip warnings use the original levels.
+- Run `test_waveform`, `test_strip_preview`, `test_trim_display` and
+  `test_desktop`. On a Pi, trim a loud attack off a quiet tail and check
+  the recording meter separately from the height of the waveform.
+
 ## Keypad waveform previews
 
 - `grid_keys.strip_view` supplies the same selected control, neighbors and

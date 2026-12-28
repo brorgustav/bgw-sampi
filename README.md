@@ -337,6 +337,12 @@ at the pad’s pitch and level with its crossfade. It skips any Sync rest. It us
 It leaves playing voices and the loop switch alone. **S** stops an active
 join preview first, or stops the slot when there is no preview.
 
+Waveforms automatically scale vertically to the loudest visible peak
+inside the cut. **+** and **−** still zoom in time. Quiet recordings
+can fill the preview too, so use the input meter and **CLIP** warning
+to check recording level. The display leaves the sample and playback
+volume unchanged.
+
 Above the waveform **S** and **E** mark the trim. Below it **[** and **]**
 mark a pinned loop. The vertical line tracks playback. **XF** gives the
 crossfade in milliseconds.
