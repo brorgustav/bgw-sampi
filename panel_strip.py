@@ -1,0 +1,88 @@
+"""Small, immutable control guides for the graphic and character displays."""
+from typing import NamedTuple
+
+import live_controls as live
+import performance_cc
+
+
+class Scale(NamedTuple):
+    position: float
+    left: str
+    right: str
+    center: str = ''
+    unity: float | None = None
+
+    def offset(self, span):
+        # Reserve the exact center for zero, even on a ten-cell LCD track.
+        pixel = round(span * self.position)
+        if self.center and self.position != .5 and pixel == round(span / 2):
+            pixel += 1 if self.position > .5 else -1
+        return pixel
+
+
+class Fades(NamedTuple):
+    # Durations as fractions of the trimmed clip, not of the stored recording.
+    attack: float
+    release: float
+
+    def gain(self, t):
+        """The two linear fades multiply when the ramps overlap."""
+        up = t / self.attack if self.attack and t < self.attack else 1.
+        down = (1-t) / self.release if self.release and 1-t < self.release else 1.
+        return up * down
+
+
+class Choices(NamedTuple):
+    labels: tuple
+    selected: int
+
+
+def guide(bank, slot, key, frames):
+    """Snapshot only scalar values under the bank lock. No text parsing or DSP."""
+    pad = bank.pads[slot]
+    if key in ('attack', 'release') and frames:
+        step = bank.sample_rate * pad.speed / (1000 * frames)
+        return Fades(pad.attack * step, pad.release * step)
+    if key in ('pitch', 'fine', 'pan'):
+        limit = live.SLOTS[key].high if key == 'pan' else performance_cc.PAD[key][3]
+        position = (getattr(pad, key) + limit) / (2 * limit)
+        if key == 'pan':
+            return Scale(position, 'L', 'R', 'C')
+        return Scale(position, f'-{limit}', f'+{limit}', '0')
+    if key == 'level':
+        highest = live.SLOTS[key].high
+        return Scale(bank.levels[slot]/highest, '0', f'{highest}%', unity=100/highest)
+    if key in ('crossfade', 'choke'):
+        highest = performance_cc.PAD[key][3]
+        return Scale(getattr(pad, key)/highest, 'Off', str(highest))
+    if key == 'mode':
+        return Choices(('Once', 'Gate', 'Loop'), ('one-shot', 'gate', 'loop').index(pad.mode))
+    if key in ('velocity', 'free_loop', 'mute', 'solo', 'loop'):
+        if key in ('mute', 'solo'):
+            on = slot in getattr(bank, key)
+        elif key == 'loop':
+            on = bank.looping[slot]
+        else:
+            on = getattr(pad, key)
+        return Choices(('Off', 'On'), int(on))
+
+
+def character_guide(visual, width):
+    """Fit the guide beside the pad number using the LCD's existing bar glyphs."""
+    if isinstance(visual, Fades):
+        return ''.join(chr(max(1, round(7 * visual.gain(i/(width-1)))))
+                       for i in range(width))
+    if isinstance(visual, Scale):
+        if visual.center:
+            cells = list(visual.left[0] + '.' * (width-2) + visual.right[0])
+            cells[1 + round((width-3)/2)] = '|'
+            cells[1 + visual.offset(width-3)] = chr(7)
+            return ''.join(cells)
+        filled = round((width-2) * visual.position)
+        return '[' + (chr(7)*filled).ljust(width-2, '.') + ']'
+    if isinstance(visual, Choices):
+        labels = visual.labels
+        if len(labels) == 3:
+            labels = ('1x', 'Gate', 'Lp')
+        return ' '.join(f'[{s}]' if j == visual.selected else s
+                        for j,s in enumerate(labels)).center(width)

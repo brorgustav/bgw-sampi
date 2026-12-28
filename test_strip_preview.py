@@ -1,5 +1,7 @@
 """Exercise physical keypad events all the way to the standalone screen frames."""
 import curses
+from dataclasses import replace
+from types import SimpleNamespace
 from pathlib import Path
 import time
 import unittest
@@ -165,7 +167,65 @@ class StripPreview(unittest.TestCase):
         self.assertFalse(empty.wave)
         self.assertEqual(empty.markers, (-1,)*5)
 
-    def test_graphics_show_wave_cursor_and_changes_at_both_resolutions(self):
+    def test_scales_and_switches_fit_the_last_pad(self):
+        b = self.b
+        b.select_slot(15)
+        b.lengths[15] = b.positions[15] = 32
+        b.audio[15,:32] = 100
+        b.strip = grid_keys.STRIP_SETTINGS + ('menu',)
+        b.pads[15] = replace(b.pads[15], attack=5000, release=5000, mode='loop', fine=-100)
+        for key in b.strip:
+            with self.subTest(key=key):
+                b.strip_index = b.strip.index(key)
+                self.p.show_strip()
+                self.p.poll()
+                view = snapshot(self.p, time.monotonic())
+                top, bottom = compact(view, self.p.display)
+                self.assertEqual(len(top), 16)
+                self.assertTrue(top.startswith('#16 '))
+                self.assertLessEqual(len(bottom), 16)
+                self.assertTrue(bottom.endswith(view.strip.value))
+                if key == 'mode':
+                    self.assertIn('[Lp]', top)
+                elif key == 'level':
+                    self.assertAlmostEqual(view.guide.unity, 2/3)
+                elif key == 'fine':
+                    self.assertEqual(view.guide.position, 0)
+                elif key == 'pan':
+                    self.assertEqual(view.guide.position, .5)
+                    self.assertTrue(top.endswith('R'))
+
+    def test_fades_use_trimmed_duration_at_pad_pitch_and_multiply(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], trim_start=1200, trim_end=10800, pitch=12,
+                            attack=300, release=400)
+        b.strip_index = grid_keys.STRIP.index('attack')
+        self.p.show_strip()
+        view = snapshot(self.p, time.monotonic())
+        self.assertIn('0.40s', view.status)
+        self.assertEqual(view.guide.gain(0), 0)
+        self.assertAlmostEqual(view.guide.gain(.5), 1/3)
+        self.assertEqual(view.guide.gain(1), 0)
+        self.assertEqual(view.markers[:2], (10, 90))
+        self.assertEqual(self.key('*').guide, view.guide)
+
+    def test_fine_adjustment_and_strip_knob_wake_the_guide(self):
+        self.c.press('>')
+        level = snapshot(self.p, time.monotonic())
+        self.assertEqual(level.strip.value, '101%')
+        self.p.strip_until = 0
+        self.b.strip_index = grid_keys.STRIP.index('pitch')
+        self.b.midi(SimpleNamespace(type='control_change', channel=0,
+                                  control=self.b.mapping['strip_knob'], value=127))
+        self.b.poll_navigation(self.p)
+        self.p.poll()
+        tuned = snapshot(self.p, time.monotonic())
+        self.assertEqual(tuned.strip.value, '24 st')
+        self.assertEqual(tuned.guide.position, 1)
+        self.assertIs(tuned.wave, level.wave)
+        self.assertEqual(tuned.markers[-1], tuned.markers[0])
+
+    def display_fonts(self):
         try:
             from PIL import ImageFont
         except ImportError:
@@ -179,6 +239,24 @@ class StripPreview(unittest.TestCase):
             self.addCleanup(fonts.stop)
         elif not Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf').exists():
             self.skipTest('Display font unavailable')
+        return panel_draw.render
+
+    def test_graphics_show_guide_changes_below_waveform(self):
+        render = self.display_fonts()
+        b = self.b
+        for key in ('level', 'pitch', 'pan', 'attack', 'release', 'mode', 'trim_start'):
+            b.strip_index = grid_keys.STRIP.index(key)
+            self.p.show_strip()
+            before = snapshot(self.p, time.monotonic())
+            after = self.key('+')
+            for colour, region in ((True, (0,99,240,143)), (False, (0,32,128,48))):
+                with self.subTest(key=key, colour=colour):
+                    pixels = [render(self.p.display, frame, colour).crop(region).tobytes()
+                              for frame in (before,after)]
+                    self.assertNotEqual(*pixels)
+
+    def test_graphics_show_wave_cursor_and_changes_at_both_resolutions(self):
+        render = self.display_fonts()
         self.key('*')
         frame = self.key('*')
         self.b.positions[0] = 9000
@@ -186,8 +264,8 @@ class StripPreview(unittest.TestCase):
         self.assertNotEqual(frame.markers, current.markers)
         for colour, size, region in ((True, (240,240), (5,34,235,114)),
                                      (False, (128,64), (5,12,123,37))):
-            a = panel_draw.render(self.p.display, frame, colour)
-            b = panel_draw.render(self.p.display, current, colour)
+            a = render(self.p.display, frame, colour)
+            b = render(self.p.display, current, colour)
             self.assertEqual(a.size, size)
             self.assertNotEqual(a.crop(region).tobytes(), b.crop(region).tobytes())
             self.assertEqual(a.crop((0,region[3]+1,*size)).tobytes(),

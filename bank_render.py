@@ -8,7 +8,7 @@ from effects import pan
 class CutPreview:
     """One replaceable, pitch-aware play-through or quarter-second edge cue."""
 
-    def __init__(self, bank, slot, start, end, short_edge, previous):
+    def __init__(self, bank, slot, start, end, short_edge, previous, envelope=None):
         self.slot = slot
         self.speed = bank.pads[slot].speed
         width = end - start
@@ -23,6 +23,7 @@ class CutPreview:
         self.source = bank.audio[slot, self.start:self.start + width]
         self.age = 0
         self.previous = self.last = previous
+        self.envelope = envelope
 
     @property
     def position(self):
@@ -34,6 +35,11 @@ class CutPreview:
         if bank.audible(i):
             wave = bank.interpolator.render(self.source, bank.frames[:n],
                                              self.age * self.speed, self.speed, False)
+            if self.envelope is not None:
+                # The playhead keeps advancing even while muted or solo-excluded.
+                self.envelope.age = self.age
+                self.envelope.apply(wave, bank.frames[:n], bank.pads[i], bank.sample_rate,
+                                    self.length - self.age)
             # Only this pad was routed to cut_mix. Crossfade its running
             # voices back in at the exact end, even in the middle of a block.
             bed = bank.cut_mix[:len(total)]

@@ -1,6 +1,8 @@
 """Render one snapshot, independent of the GPIO and audio drivers."""
 from functools import lru_cache
 
+import panel_strip
+
 
 @lru_cache(maxsize=6)
 def grid_image(matrix, colour):
@@ -84,6 +86,12 @@ def render(lines, view, colour, theme='Mint'):
                     if not colour and j % 3:
                         continue
                     tone = '#45596f' if colour else white
+                elif isinstance(view.guide, panel_strip.Fades) and end > start:
+                    # Keep the original peaks faintly visible as the envelope changes.
+                    if colour:
+                        draw.line((x,middle-dy,x,middle+dy), fill='#35495f', width=2)
+                    t = (j*100/max(1,len(view.wave)-1) - start) / (end-start)
+                    dy = round(dy * view.guide.gain(t))
             draw.line((x,middle-dy,x,middle+dy),fill=tone,width=2 if colour else 1)
         for index, (mark, ink) in enumerate(zip(view.markers, (gold, gold, red, red, white))):
             if mark < 0:
@@ -108,6 +116,93 @@ def render(lines, view, colour, theme='Mint'):
                     draw.polygon(((x-3,top-2), (x+3,top-2), (x,top+3)), fill=ink)
                 draw.rectangle((min(x, x+flag), y, max(x, x+flag), y+2), fill=ink)
 
+    def scale(guide):
+        # A bipolar scale fills outwards from zero. Level has a unity tick.
+        margin = 12 if colour else 6 + 6*max(len(guide.left), len(guide.right))
+        x0, x1 = margin, w-1-margin
+
+        def point(fraction):
+            return x0 + round(fraction * (x1-x0))
+
+        thumb = x0 + guide.offset(x1-x0)
+        zero = point(.5) if guide.center else x0
+        y = 112 if colour else 40
+        muted = '#a1b5c9' if colour else white
+        if colour:
+            draw.rounded_rectangle((x0,y-3,x1,y+3),radius=3,fill='#3b5064')
+            label(133, guide.left, 13, muted, 22, 42)
+            label(133, guide.right, 13, muted, w-22, 42)
+            if guide.center:
+                label(133, guide.center, 13, white)
+        else:
+            draw.line((x0,y,x1,y),fill=white)
+            label(y, guide.left, x=margin//2, limit=margin)
+            label(y, guide.right, x=w-margin//2, limit=margin)
+        for j in range(13):
+            x = point(j/12)
+            length = (6 if j%3 == 0 else 3) if colour else (3 if j%3 == 0 else 1)
+            draw.line((x,y-length,x,y+length),fill=muted)
+        if thumb != zero:
+            draw.line((zero,y,thumb,y),fill=accent,width=5 if colour else 3)
+        if guide.unity is not None:
+            x = point(guide.unity)
+            length = 8 if colour else 4
+            draw.line((x,y-length,x,y+length),fill=gold,width=2 if colour else 1)
+            if colour:
+                label(133,'100',13,gold,x,36)
+        if colour:
+            draw.rounded_rectangle((thumb-5,y-10,thumb+5,y+10),radius=3,fill=white,outline=bg,width=2)
+        else:
+            draw.rectangle((thumb-2,y-5,thumb+2,y+5), fill=white, outline=bg)
+            draw.polygon(((thumb-2,y-7),(thumb+2,y-7),(thumb,y-5)),fill=white)
+
+    def trim_range():
+        y = 111 if colour else 34
+        left,right = (8 + round((w-17)*pct/100) for pct in view.markers[:2])
+        draw.line((8,y,w-9,y), fill=dark if colour else white, width=5 if colour else 1)
+        draw.line((left,y,right,y), fill=accent, width=5 if colour else 3)
+        active = left if view.strip.key == 'trim_start' else right
+        height = 8 if colour else 3
+        for x in (left, right):
+            draw.line((x,y-height,x,y+height), fill=white, width=2 if colour else 1)
+        r = 5 if colour else 3
+        draw.ellipse((active-r,y-r,active+r,y+r),fill=gold,outline=bg)
+        label(133 if colour else 44, view.info, 14)
+
+    def envelope(guide):
+        # Show the entire trimmed duration, even when the ramps overlap.
+        x0 = 30 if colour else 12
+        x1 = w-1-x0
+        y0,y1 = (104,138) if colour else (34,46)
+        attack = view.strip.key == 'attack'
+        dim = '#a1b5c9' if colour else white
+        label((y0+y1)//2, 'A', 16, accent if attack else dim, x0//2)
+        label((y0+y1)//2, 'R', 16, dim if attack else accent, w-x0//2)
+        if colour:
+            draw.line((x0,y1,x1,y1),fill='#3b5064')
+        curve = [(x, y1-round((y1-y0)*guide.gain((x-x0)/(x1-x0)))) for x in range(x0,x1+1)]
+        curve = [(x0,y1), *curve, (x1,y1)]
+        if colour:
+            draw.polygon(curve,fill=dark)
+        draw.line(curve, fill=dim, width=2 if colour else 1)
+        knee = round((x1-x0)*min(1,guide.attack if attack else guide.release))
+        index = 1+knee if attack else len(curve)-2-knee
+        draw.line(curve[:index+1] if attack else curve[index:],fill=accent,width=3 if colour else 1)
+        x,y = curve[index]
+        r = 5 if colour else 2
+        draw.ellipse((x-r,y-r,x+r,y+r),fill=accent,outline=bg)
+
+    def choices(guide):
+        x0,gap = (7,4) if colour else (2,2)
+        y0,y1 = (105,139) if colour else (34,46)
+        for i, name in enumerate(guide.labels):
+            size = (w-2*x0+gap)/len(guide.labels)
+            left,right = x0+round(i*size), x0+round((i+1)*size)-gap-1
+            active = i == guide.selected
+            draw.rounded_rectangle((left,y0,right,y1), radius=5 if colour else 2,
+                                   fill=accent if active else dark)
+            label((y0+y1)//2, name, 15, bg if active else white, (left+right)//2)
+
     if view.strip:
         item = view.strip
         rec = bool(view.levels)
@@ -117,8 +212,11 @@ def render(lines, view, colour, theme='Mint'):
             label(17, view.status, 14, ink, 180, 112)
         else:
             label(5, (item.target + '  ' + view.status).strip())
-        top = 36 if colour else 12
-        bottom = (94 if rec else 115) if colour else (28 if rec else 37)
+        top = 34 if colour else 12
+        trim = item.key in ('trim_start', 'trim_end') and bool(view.wave)
+        bottom = (92 if colour else 29) if view.guide or trim else (115 if colour else 37)
+        if rec:
+            bottom = 94 if colour else 28
         if view.wave:
             waveform(top, bottom, rec)
         elif not rec:
@@ -129,18 +227,28 @@ def render(lines, view, colour, theme='Mint'):
             bar(6,112 if colour else 35,w-12,6 if colour else 3,level/32767,
                 red if view.clipped else accent)
         hint = view.info.split(' | ')[0] if rec else view.info if view.wave else ''
+        if trim:
+            trim_range()
+        elif isinstance(view.guide, panel_strip.Scale):
+            scale(view.guide)
+        elif isinstance(view.guide, panel_strip.Fades):
+            envelope(view.guide)
+        elif isinstance(view.guide, panel_strip.Choices):
+            choices(view.guide)
+        else:
+            label(132 if colour else 44, hint, 14)
         if colour:
-            label(132, hint, 14)
             draw.line((6,147,233,147),fill=dark)
             compact = {'Input gain':'Gain', 'Monitor level':'Monitor', 'Playback':'Mode',
                        'Threshold':'Trigger', 'Crossfade':'Fade'}
             label(165, compact.get(item.previous, item.previous), 12, '#a1b5c9', 34, 60)
-            label(165, '< '+item.label+' >', 17, white, limit=108)
+            label(165, item.label, 17, white, limit=88)
+            for x, direction in ((68, 1), (171, -1)):
+                draw.line(((x+4*direction,161), (x,165), (x+4*direction,169)), fill=ink, width=2)
             label(165, compact.get(item.following, item.following), 12, '#a1b5c9', 206, 60)
             draw.rounded_rectangle((5,183,234,234), radius=7, fill=ink)
             label(208, item.value, 32, bg, limit=220)
         else:
-            label(44, hint)
             draw.rectangle((0,50,w-1,h-1), fill=white)
             label(56, item.label+'  '+item.value, ink=bg)
         return im

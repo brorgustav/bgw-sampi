@@ -415,17 +415,21 @@ def strip_key(bank):
     return control_items(bank)[bank.strip_index]
 
 
-def move_strip(c, dx, dy, *, fine=False):
-    panel = getattr(c.bank, 'panel', None)
+def _show_strip(bank):
+    panel = getattr(bank, 'panel', None)
     if panel:
         panel.show_strip()
-    if dx and c.bank.record_button.strip:
+
+
+def move_strip(c, dx, dy, *, fine=False):
+    if not dx:
+        return adjust_strip(c, -dy, fine=fine)
+    _show_strip(c.bank)
+    if c.bank.record_button.strip:
         button = c.bank.record_button
         button.index = (button.index + dx) % len(RECORD_STRIP)
-    elif dx:
-        c.bank.strip_index = (c.bank.strip_index + dx) % len(control_items(c.bank))
     else:
-        adjust_strip(c, -dy, fine=fine)
+        c.bank.strip_index = (c.bank.strip_index + dx) % len(control_items(c.bank))
 
 
 def strip_parts(c, key=None):
@@ -557,7 +561,9 @@ def set_strip_value(c, raw, key=None):
     import performance_cc
     from midi_settings import CC_PRESS_MIN
     b = c.bank
-    key = key or strip_key(b)
+    if key is None:
+        _show_strip(b)
+        key = strip_key(b)
     if key == 'menu':
         return  # Absolute knobs must never open a menu.
     if key == 'input_source':
@@ -601,7 +607,9 @@ def adjust_strip(c, direction, fine=False, key=None):
     import live_controls as live
     import samples
     b, i = c.bank, c.selected
-    key = key or strip_key(b)
+    if key is None:
+        _show_strip(b)
+        key = strip_key(b)
     if key == 'menu':
         if direction > 0 and not fine:
             c.open_strip_menu()

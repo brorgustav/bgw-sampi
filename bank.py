@@ -243,8 +243,8 @@ class Bank(MidiRouting, Capture, Renderer):
         if self.cut_preview is not None and self.cut_preview.slot == i:
             self.cut_preview = None
 
-    def cue_cut(self, i, start, end, short_edge=None):
-        """Play the retained range once, or just its start (0) or end (1)."""
+    def cue_cut(self, i, start, end, short_edge=None, *, envelope=None):
+        """Play the cut once for tuning, or audition a trim with its raw edges."""
         if start >= end or self.target == i or self.pending_take[i] is not None:
             return
         previous = None
@@ -257,7 +257,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.positions[i] = self.lengths[i]
             self.auditions[i] = self.gates[i] = None
         self.library_preview = None
-        self.cut_preview = CutPreview(self, i, start, end, short_edge, previous)
+        self.cut_preview = CutPreview(self, i, start, end, short_edge, previous, envelope)
 
     def undo_trim(self, i):
         with self.lock:
@@ -856,9 +856,12 @@ class Bank(MidiRouting, Capture, Renderer):
     def apply_pad_settings(self, i, pad):
         # Caller holds the bank lock. Keep other pads on their existing clock.
         self._anchor_repeat(i)
-        changed = pad.free_loop != self.pads[i].free_loop
+        previous = self.pads[i]
         self.pads[i] = pad
-        if not changed or not self.looping[i] or not self.sync:
+        if pad.speed != previous.speed:
+            # One replaceable pass, without a pad hit, choke or loop toggle.
+            self.cue_cut(i, *self.bounds(i), envelope=Envelope())
+        if pad.free_loop == previous.free_loop or not self.looping[i] or not self.sync:
             return
         start, end = self.loop_bounds(i)
         if not pad.free_loop:

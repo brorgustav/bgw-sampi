@@ -65,7 +65,20 @@ the current control together. Dim sections fall outside the cut. The top
 flags mark **Start** and **End**, the bottom flags mark pinned loop points
 and the moving line shows playback. Adjust **Start** to play through to
 **End**. Adjust **End** to hear just the tail.
-On the 16×2 LCD, brackets mark the cut and a vertical bar tracks playback.
+The header shows how long the cut plays at the pad's current pitch.
+The Start and End times still refer to the original recording.
+
+| Selected control | What to look for |
+|---|---|
+| Level | The mark at 100% is the original level. |
+| Pitch, Fine tune, Pan | The slider moves left or right from center. A pitch change replays the cut once. |
+| Start, End | The dot marks the edge being edited. The bar shows the retained range. |
+| Playback | The highlighted choice shows whether the pad plays once, gates or loops. |
+| Attack, Release | The A and R slopes show both fades over a single pass. The dot marks the active side. |
+
+On the 16×2 LCD the top row shows a small scale, fade shape or highlighted
+choice beside the pad number. When trimming, brackets mark the cut and a
+vertical bar tracks playback. The bottom row keeps the exact value.
 
 While recording, watch the live waveform and progress. The graphic displays
 also show input level. When you finish, the new sample appears on the Record

@@ -948,11 +948,14 @@ You can also use **L** to map a single key.
 - The keypad and TUI arrows use the same control strip. Left and Right
   browse settings. Up and Down adjust the value. The other pads stay
   playable. Arming a recording changes the controls to the Record strip.
-- Use **Navigate** to see the selected sample's waveform, trim markers and
-  playhead on a Pirate Audio display or OLED. The 16×2 LCD shows a compact
-  waveform above the control and value. Moving **Start** plays through to
-  **End**. Moving **End** previews the tail. The overlay clears 1.5 seconds
-  after your last adjustment. Playback continues until the clip ends.
+- Use **Navigate** or the MIDI strip knob to see the waveform and the
+  selected control on the display. Level has a 100% mark. Pitch and Pan
+  have a center mark. Attack and Release show the fade shape. The 16×2
+  LCD shows a compact version above the exact value.
+- Changing **Pitch** or **Fine tune** replays the cut at its new pitch.
+  Moving **Start** plays through to **End**. Moving **End** previews the
+  tail. The overlay clears 1.5 seconds after your last adjustment.
+  Playback continues until the clip ends.
 - Choose **Menu** at the end of either strip and press **Up** to open the
   main menu. **Quick** contains global settings such as volume and tempo.
 - On a Pi-connected keypad, Navigate acts immediately. Hold for 360 ms
@@ -2474,8 +2477,13 @@ Open **E** on the grid, or **Tab** from the waveform. Use Tab or Left/Right
 to move between Playback, Envelope, Pitch, Tools and Library. **Z** returns to the
 waveform. On the **Pitch** tab, choose **Slot pitch** (±24 semitones) or **Slot cents**
 (±100 cents). Press **Enter**, clear with **Ctrl+U**, type a value and press **Enter** again.
-Press **P** to preview. +12 plays an octave higher at twice the speed.
-Both values default to zero and leave the recorded WAV untouched.
+Changing either setting replays the sample from **Start** to **End** at the
+new pitch. This works from the strip, the pad editor and MIDI CC86/87.
+Turn the knob again to restart the audition or press **S** to stop.
+**+12** plays an octave higher at twice the speed. The pad keeps its level,
+pan, attack and release. A running loop keeps its clock, and tuning a pad
+during a sequencer overdub adds no hits. Both settings default to zero
+and leave the recorded WAV untouched.
 Key Mode offsets and individual sequencer hit pitches add to the slot tuning.
 Save with **K** from the grid.
 

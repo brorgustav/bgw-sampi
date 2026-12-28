@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import numpy as np
 import grid_keys
+import panel_strip
 import rgb_matrix
 
 
@@ -22,6 +23,7 @@ class Screen:
     clipped: bool = False
     strip: grid_keys.StripView | None = None
     status: str = ''
+    guide: panel_strip.Scale | panel_strip.Fades | panel_strip.Choices | None = None
 
 
 def peaks(panel, source, first, end, live):
@@ -100,6 +102,7 @@ def snapshot(panel, now):
         i = editor if editor is not None else b.target if b.target is not None else b.control_slot
         n = b.lengths[i]
         a,z = b.bounds(i)
+        guide = panel_strip.guide(b, i, strip.key, z-a) if strip and n else None
         rate = b.sample_rate
         peak = int(b.peak)
         seq = b.seq
@@ -169,7 +172,9 @@ def snapshot(panel, now):
                 status_text = ''
                 if strip and n:
                     mode = 'KEY' if b.key_slot == i else 'LOOP' if b.looping[i] else b.pads[i].mode.upper()
-                    status_text = f'{mode} {n/rate:.2f}s'
+                    # Header shows the playable duration. Markers stay in source time.
+                    seconds = (z-a)/(rate*b.pads[i].speed)
+                    status_text = f'{mode} {seconds:.2f}s'
                 title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
     if page == 'Pads':
@@ -183,16 +188,10 @@ def snapshot(panel, now):
                   for x in (a,z,*loop,cursor))
     return Screen('Strip' if strip else page, light, strip_title if strip else title,
                   wave=peaks(panel,source,first,first+span,raw), markers=marks, info=info,
-                  editing=editor is not None, strip=strip, status=status_text)
+                  editing=editor is not None, strip=strip, status=status_text, guide=guide)
 
 
-def strip_lines(view):
-    """Keep the sample number and editable value alongside the 16x2 preview."""
-    item = view.strip
-    sample = item.target.removeprefix('Sample ')
-    if view.levels:
-        sample += ' CLIP' if view.clipped else f' {view.progress[0]}%'
-    width = 15 - len(sample)
+def strip_wave(view, width):
     bars = []
     for j in range(width):
         a = j * len(view.wave) // width
@@ -207,12 +206,23 @@ def strip_lines(view):
         left, right = (round(x*(width-1)/100) for x in (start, end))
         if left == right and start >= 0:
             bars[left] = '|'
+    return ''.join(bars)
+
+
+def strip_lines(view):
+    """Keep the sample number and editable value alongside the 16x2 preview."""
+    item = view.strip
+    sample = item.target.removeprefix('Sample ')
+    if view.levels:
+        sample += ' CLIP' if view.clipped else f' {view.progress[0]}%'
+    width = 15 - len(sample)
     name = item.label
     if len(name)+len(item.value) > 15:
         name = {'Playback':'Mode', 'Crossfade':'Fade', 'Free loop':'Free',
                 'Monitor level':'Monitor', 'Input gain':'Gain'}.get(name, name)
     name = name[:max(0, 15-len(item.value))]
-    return sample+' '+''.join(bars), (name+' '+item.value)[-16:]
+    graph = panel_strip.character_guide(view.guide, width) or strip_wave(view, width)
+    return sample+' '+graph, (name+' '+item.value)[-16:]
 
 
 def compact(view,lines):

@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Pitch and fine tuning replay the cut at the new speed, with its pad
+  envelope. The audition adds no sequencer hits.
+- The LCD strip shows levels, centered scales, trim handles, playback
+  choices and fade curves. Fine edits and the strip knob wake the display.
+
 - Adjust Attack and Release per pad on the default control strip, after
   Pan. Custom strip layouts keep their saved order and visibility.
 

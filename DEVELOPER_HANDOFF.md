@@ -4,6 +4,20 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## LCD control guides and pitch auditions
+
+- `panel_strip.guide` snapshots the selected pad's scalar settings.
+  `panel_draw` draws the guides over and below cached waveform peaks.
+  The 16×2 version reuses the loaded bar characters. Keep the display
+  worker payload immutable and all drawing outside the bank lock.
+- `Bank.apply_pad_settings` compares old and new pad speeds, including
+  undo and redo. It uses a single `CutPreview` with a fresh `Envelope`.
+  Trim previews keep the unfaded source edges. Do not send a simulated
+  pad hit, which would toggle loops, choke voices and record a step.
+- Check `test_strip_preview`, `test_cut_preview`, `test_display_worker`
+  and `test_loop_timing`. Physical screens and speakers still need a
+  Raspberry Pi check.
+
 ## Pad envelopes on the control strip
 
 - `grid_keys.STRIP` puts Attack and Release between Pan and Menu.

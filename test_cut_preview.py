@@ -36,6 +36,88 @@ class CutPreviewTests(unittest.TestCase):
     def cc(self, key, value):
         self.b.midi(SimpleNamespace(type='control_change', control=self.b.mapping[key], value=value))
 
+    def test_tuning_replays_the_whole_cut_and_replaces_a_playing_cue(self):
+        b = self.b
+        b.trim(0, 'trim_start', 6)
+        b.trim(0, 'trim_end', 26)
+        b.pads[0] = replace(b.pads[0], pitch=11)
+        b.play(0)
+        self.render(3)
+        self.strip('pitch', curses.KEY_UP)
+        self.assertEqual(self.render(12), list(range(7, 27, 2)) + [0, 0])
+        self.assertIsNone(b.cut_preview)
+        self.cc('pitch', 32)  # -12 st
+        slow = b.cut_preview
+        self.assertTrue(np.shares_memory(slow.source, b.audio[0]))
+        self.assertEqual(slow.length, 40)
+        self.assertEqual(self.render(7), [7, 7, 8, 8, 9, 9, 10])
+        self.cc('pitch', 32)
+        self.assertIs(b.cut_preview, slow)
+        self.assertEqual(playhead(b, 0), 9.5)
+        self.cc('fine', 127)
+        self.assertEqual(playhead(b, 0), 6)
+        self.assertAlmostEqual(b.cut_preview.speed, 2**(-11/12))
+        self.render(4)
+        lcd_menu.Menu(b, None, None).adjust('fine', -1)
+        self.assertEqual(playhead(b, 0), 6)
+        self.assertAlmostEqual(b.cut_preview.speed, 2**(-11.01/12))
+        self.ui.press('s')
+        self.assertFalse(any(self.render(12)))
+        np.testing.assert_array_equal(b.audio[0, :80], self.original)
+
+    def test_tuning_respects_envelope_mix_and_mute(self):
+        b = self.b
+        samples.put(b, 0, np.full(80, 10000, 'i2'),
+                    samples.Pad(attack=100, release=200, pan=-100), 60)
+        self.cc('pitch', 96)  # +12 st
+        out = self.render(42, 2)
+        self.assertEqual(out[:5, 0].tolist(), [0, 1500, 3000, 4500, 6000])
+        self.assertEqual(out[32:, 0].tolist(), list(range(6000, 0, -750)) + [0, 0])
+        self.assertFalse(out[:, 1].any())
+        b.mute.add(0)
+        self.strip('pitch', curses.KEY_DOWN)
+        self.assertFalse(any(self.render(80)))
+
+    def test_tuning_does_not_choke_other_pads_or_capture_sequence_hits(self):
+        b = self.b
+        samples.put(b, 1, np.full(80, 100, 'i2'), samples.Pad(choke=1), 100)
+        b.pads[0] = replace(b.pads[0], choke=1)
+        b.play(1)
+        b.select_slot(0)
+        b.seq.record(True)
+        grid_keys.set_strip_value(self.ui, 96, key='pitch')
+        self.assertEqual(self.render(42), list(range(101,181,2)) + [100, 100])
+        self.assertTrue(b.seq.running and b.seq.overdub)
+        self.assertFalse(any(b.seq.bars[0]))
+        self.assertEqual(b.trigger_count, 0)
+
+    def test_repitched_loop_rejoins_the_grid_and_unrelated_edits_stay_quiet(self):
+        b = self.b
+        b.set_sync(True)
+        b.toggle_loop(0)
+        self.render(7)
+        self.cc('pitch', 96)
+        self.assertEqual(self.render(40), list(range(1,81,2)))
+        self.assertEqual(b.clock, 47)
+        self.assertTrue(b.looping[0])
+        self.assertIsNone(b.cut_preview)
+        samples.edit(b, 0, 'settings', dict(pitch=12, pan=20))
+        self.assertIsNone(b.cut_preview)
+        self.assertEqual(self.render(35), [0]*33 + [1,3])
+
+    def test_pitch_limits_empty_and_unfinished_takes_do_not_retrigger(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], pitch=24)
+        self.strip('pitch', curses.KEY_UP)
+        self.assertIsNone(b.cut_preview)
+        b.select_slot(1)
+        self.strip('pitch', curses.KEY_UP)
+        self.assertIsNone(b.cut_preview)
+        b.select_slot(0)
+        b.pending_take[0] = object()
+        self.strip('pitch', curses.KEY_DOWN)
+        self.assertIsNone(b.cut_preview)
+
     def test_strip_after_playback_ends_and_after_every_cue(self):
         self.b.preview(0)
         self.assertEqual(self.render(81), self.original.tolist()+[0])
