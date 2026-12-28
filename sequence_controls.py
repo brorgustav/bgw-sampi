@@ -11,13 +11,19 @@ EDITOR = {'seq_key_play': (PLAY, 'Space'), 'seq_key_record': (RECORD, 'R'),
 KEYS = ('Space', *'DEFGIJLORUWXZ', *'0123456789')
 
 
-def perform(bank, action, enabled=None):
+def perform(bank, action, enabled=None, *, button=None):
     """No simulated grid keystrokes. In particular, Record never arms audio."""
     with bank.lock:
         q = bank.seq
         if action == UNDO:
             return q.undo(bank)
         if action == PLAY:
+            # Test the combination before a toggle can stop a running pattern.
+            if enabled is None or button is not None:
+                # A latching MIDI switch can stay high for an entire song.
+                timed = enabled is not None and bank.cc_mode == 'value'
+                if bank.record_button.sequence_chord(bank, play=True, button=button, timed=timed):
+                    return 'SQ recording'
             if enabled is None or enabled != q.running:
                 q.stop() if q.running else q.start()
             return 'SQ playing' if q.running else 'SQ stopped'

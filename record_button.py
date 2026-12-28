@@ -1,9 +1,17 @@
 """One armed recorder shared by performance controllers, under the bank lock."""
 import time
+from typing import NamedTuple
+
+
+class _TransportPress(NamedTuple):
+    play: bool
+    button: tuple | str | None
+    deadline: float | None
 
 
 class RecordButton:
     DOUBLE_TAP_SECONDS = 0.4
+    CHORD_SECONDS = 0.18  # Terminals and latching MIDI switches.
 
     def __init__(self):
         self.strip = False
@@ -14,6 +22,40 @@ class RecordButton:
     def reset(self):
         self.pad_key = self.source = self.down = self.last = None
         self.latched = self.used = False
+        self.cancel_chord()
+
+    def cancel_chord(self, source=None):
+        if source is None:
+            self.pending = self.consumed_record = None
+            return
+
+        def matches(key):
+            return key == source or isinstance(key, tuple) and key[0] == source
+
+        if self.pending and matches(self.pending.button):
+            self.pending = None
+        if matches(self.consumed_record):
+            self.consumed_record = None
+
+    def sequence_chord(self, bank, *, play, button, timed=False):
+        """Match Record and Sequencer Play in either order under the bank lock."""
+        if bank.recording or bank.readonly or self.used:
+            return False
+        now = time.monotonic()
+        first = self.pending
+        if first and first.play != play and (first.deadline is None or now <= first.deadline):
+            self.reset()
+            self.strip = False
+            # A repeating pedal must not re-arm sampling before key-up.
+            self.consumed_record = first.button if play else button
+            bank.seq.record(True)
+            return True
+        # A previously released Record may still be armed for a pad.
+        # It must not turn a later transport press into a chord.
+        if self.source is None:
+            deadline = now + self.CHORD_SECONDS if button is None or timed else None
+            self.pending = _TransportPress(play, button, deadline)
+        return False
 
     def disarm(self):
         self.reset()
@@ -23,7 +65,17 @@ class RecordButton:
 
     def press(self, bank, source, release_events=True):
         with bank.lock:
-            if bank.readonly or bank.input_offline:
+            if bank.readonly:
+                return 'Recording input unavailable'
+            if self.consumed_record == source:
+                return ''
+            # Note overdub works even if no microphone is connected. Menu
+            # commands that arm audio explicitly are not physical gestures.
+            gesture = release_events or source == ('terminal', None)
+            if self.source is None and gesture:
+                if self.sequence_chord(bank, play=False, button=source if release_events else None):
+                    return 'SQ recording'
+            if bank.input_offline:
                 return 'Recording input unavailable'
             if self.source is not None and self.source != source:
                 return 'Another record button is armed'
@@ -39,6 +91,8 @@ class RecordButton:
             double = self.source == source and self.last is not None and now <= self.last + self.DOUBLE_TAP_SECONDS
             if self.source is not None and not double:
                 return self.disarm()
+            if double or not gesture:
+                self.cancel_chord()  # A latch or menu arm is for sample capture.
             self.source = source
             self.strip = True
             self.used = False
@@ -72,12 +126,18 @@ class RecordButton:
 
     def release(self, bank, source):
         with bank.lock:
+            if self.pending and self.pending.button == source:
+                self.pending = None
+            if self.consumed_record == source:
+                self.consumed_record = None
             if self.source != source or self.down is None:
                 return
             # Release permits a new press without extending the double-tap window.
             self.down = None
 
     def slot(self, bank, slot, key=None):
+        if self.pending and self.pending.deadline is not None:
+            self.pending = None  # A pad hit separates two terminal gestures.
         if self.source is None:
             return False
         if self.used:
@@ -88,6 +148,7 @@ class RecordButton:
         if bank.recording:
             self.reset()
             return True
+        self.cancel_chord()
         self.used = True
         # A terminal sends key-down only. Its takes still finish with R.
         if not self.latched and key is not None and key[0] != 'terminal':

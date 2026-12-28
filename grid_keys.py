@@ -264,6 +264,7 @@ HELP = {
         'Record twice within 400 ms to latch',
         'Tap a pad, then press the same Record to finish',
         'Before a pad, press Record after 400 ms to cancel',
+        'Hold Record + Sequencer play/stop to record pad hits',
         'P Space  Play selected pad',
         'S        Stop selected pad',
         'L        Toggle loop',
@@ -309,6 +310,7 @@ HELP = {
         'Enter    Toggle hit',
         '{seq_key_play:8} Play / stop  (CC{seq_play})',
         '{seq_key_record:8} Record notes / end overdub  (CC{seq_record})',
+        'Record + Sequencer play/stop   Start overdub{pair}',
         '{seq_key_undo:8} Undo step or overdub  (CC{seq_undo})',
         '{seq_key_click:8} Metronome  (CC{metronome})',
         'F1–F16   Play pads while editing',
@@ -349,7 +351,9 @@ def draw_help(c, line, height, width):
     title = tuple(HELP)[c.help_page]
     rows = HELP[title]
     if title == 'Sequencer (;)':
-        rows = [row.format(**c.sequence.keys, **c.bank.mapping) for row in rows]
+        pair = ('  (CC{pedal} + CC{seq_play})'.format(**c.bank.mapping)
+                if c.bank.pedal_action == 'Record' else '')
+        rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair) for row in rows]
     elif title == 'Grid letters':
         rows = [f'{k.upper():6}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
     elif title in ('Grid digits', 'Calculator'):

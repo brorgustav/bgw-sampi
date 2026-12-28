@@ -4,6 +4,19 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Record and Sequencer Play
+
+- `RecordButton.sequence_chord` pairs the sample Record action with
+  Sequencer play/stop under the bank lock. A match clears sample arming
+  and calls `Sequencer.record(True)`. Playback starts immediately on a
+  Play-first press. Use Record first to join a running pattern in place.
+- Physical buttons pair while held. Terminal keys and latching MIDI Play
+  use a 180 ms window. Keep key-up, disconnect, Stop and mapping changes
+  connected to the gesture cleanup. Active audio takes, sample Play and
+  the dedicated sequencer record command remain separate.
+- Run `test_record_play`, `test_record_button` and `test_sequence_controls`.
+  On hardware check SQ REC, the first hit and undo without changing a WAV.
+
 ## Keypad waveform previews
 
 - `grid_keys.strip_view` supplies the same selected control, neighbors and

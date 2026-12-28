@@ -1224,8 +1224,24 @@ Overdub rounds incoming pad hits to the nearest swung step. Press Esc to
 play from the regular grid while recording, then reopen with **;** and press
 R to finish. Each pad holds one hit per step, including one Key Mode pitch.
 Hits play the trimmed sample once. Delete and recreate a hit to reset its locks.
-**Sequencer record** captures notes. The grid's **R** and the record pedal
-still arm sample recording. Stop all sounds also stops SQ.
+**Record + Sequencer play/stop** starts recording pad hits from the grid.
+Hold **Record**, press **Sequencer play/stop**, then release both. Look for
+**SQ REC** and play your pads. Their audio stays intact. If a pattern is
+already playing, press Record first to join it without restarting.
+
+- **MIDI** uses **CC64 + CC96** by default. Use momentary buttons with the
+  pedal assigned to Record. Custom assignments work too. Press **CC97** to
+  finish the overdub and keep playing, or **CC96** alone to stop.
+- **Numpad** uses **Enter** for Record by default. Assign another key to
+  **Sequencer play/stop** under **MIDI & Controllers → Numpad → Performance
+  keys**. Hold either key and tap the other. The same gesture works with
+  mapped Pirate Audio buttons and a footswitch.
+- **Terminal** users can assign Sequencer play/stop to a grid letter and
+  press it and **R** within 180 ms. Inside the **;** editor, **R** alone
+  already records notes and **R + Space** also works.
+
+**Record** alone still arms audio sampling. **Space** on the main grid
+plays the selected sample. Stop all sounds also stops SQ.
 
 **Sequencer undo** remembers 32 changes in the open bank. One overdub
 counts as one change, even if you played through several patterns. Undo
@@ -1862,6 +1878,9 @@ For hands-free recording, **double-tap Record within 400 ms**, then tap
 the pad. Press the same Record button once more to finish. Arming alone
 leaves existing audio intact. Press Record again after the double-tap
 window before choosing a pad to disarm and return to the pad view.
+
+To record pad hits instead, hold **Record** and press **Sequencer play/stop**
+before choosing a pad. See [Step sequencer](#step-sequencer).
 
 An SSH terminal cannot report key releases. Use **R → number → R** there.
 A dedicated Pi keypad or MIDI keyboard still reports releases during SSH.

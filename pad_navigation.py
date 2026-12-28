@@ -3,6 +3,7 @@ import curses
 import time
 import calculator
 import grid_keys
+import sequence_controls as sq
 
 DEFAULTS = {'8':'Up', '2':'Down', '4':'Left', '6':'Right', '0':'Back', '5':'OK',
             'Enter':'OK', 'Return':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
@@ -283,7 +284,7 @@ class Router:
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
-                and config['keys'].get(key, self.c.keymap.get(key)) in ('Record / finish', 'Key Mode')):
+                and config['keys'].get(key, self.c.keymap.get(key)) in ('Record / finish', 'Key Mode', sq.PLAY)):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)

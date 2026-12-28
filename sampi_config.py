@@ -517,7 +517,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if 'midi_play' in fields:
             extra = '  L learn'
             hint = {
-                'midi_seq_play': 'Start or stop the sequencer. Stop also ends overdub. L learns.',
+                'midi_seq_play': 'Play or stop. Hold Record and press Play to record pad hits. L learns.',
                 'midi_seq_record': 'Record pad hits. Press again to keep playing without recording. L learns.',
                 'midi_seq_undo': 'Undo one sequencer edit or overdub per press. L learns.',
             }.get(key, 'L learns from a connected MIDI device. Enter edits the number.')

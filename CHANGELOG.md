@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold Record and tap Sequencer play/stop to start a note overdub directly
+  from the pads. The default MIDI combination is CC64 + CC96.
+
 - Keypad navigation shows the waveform and active strip together on the
   Pirate Audio screen, OLED and 16×2 LCD. Follow the playhead, preview a
   cut and see a new take as it records.

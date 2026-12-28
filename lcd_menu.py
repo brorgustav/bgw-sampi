@@ -53,7 +53,7 @@ class Menu:
             if take:
                 status = 'CLIP' if take.clipped else 'WAIT' if self.bank.armed else f'{take.percent}%'
         if not status:
-            status = self.bank.loop_label(slot-1, compact=True).replace('Rest ', '+')
+            status = 'SQ REC' if self.bank.seq.overdub else self.bank.loop_label(slot-1, compact=True).replace('Rest ', '+')
         heading = f'Sample #{slot} {status}'.rstrip()
         if len(heading) > 16:
             heading = f'#{slot} {status}'

@@ -119,8 +119,10 @@ def snapshot(panel, now):
             pattern = seq.pattern if seq.running else seq.edit
             steps = tuple((bool(row),i in row,seq.running and seq.step==j)
                           for j,row in enumerate(seq.bars[pattern]))
-            return Screen(page,light,f'P{pattern+1}   {tempo or "--"} BPM   '+('RUN' if seq.running else 'STOP'),
-                          steps=steps, info=f'Pad {i+1:02}')
+            transport = 'SQ REC' if seq.overdub else 'RUN' if seq.running else 'STOP'
+            title = f'P{pattern+1}   {tempo or "--"} BPM   {transport}'
+            info = ('SQ REC  ' if seq.overdub else '') + f'Pad {i+1:02}'
+            return Screen(page, light, title, steps=steps, info=info)
         if page == 'Mixer':
             return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {i+1:02}   {b.levels[i]}%')
         if page == 'Pads':

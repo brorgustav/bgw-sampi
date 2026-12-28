@@ -140,6 +140,11 @@ class Controls:
                 b.live_notice = b.record_button.press(b, 'footswitch')
             else:
                 b.record_button.release(b, 'footswitch')
+        elif action == sq.PLAY:
+            if pressed:
+                self.panel.notice(sq.perform(b, action, button='footswitch'))
+            else:
+                b.record_button.release(b, 'footswitch')
         elif action == 'Hold to record pad':
             if pressed:
                 with b.lock:

@@ -60,8 +60,18 @@ class Gestures:
 
     def fire(self, action, keys):
         self.panel.action(action)
-        if action in ('Record', 'Play'):
+        if action in ('Record', 'Play', sq.PLAY):
             self.releases[keys] = action
+
+    def tap(self, key):
+        action = self.binding(key)
+        if action == sq.PLAY:
+            # The key is already up. Record may have been pressed later,
+            # while we were still waiting for a possible double tap.
+            self.panel.action(action, released=True)
+        else:
+            self.fire(action, key)
+            self.release(key)
 
     def update(self, pressed, now=None):
         now = time.monotonic() if now is None else now
@@ -75,8 +85,7 @@ class Gestures:
                 break
             if now >= self.pending[key]:
                 del self.pending[key]
-                self.fire(self.binding(key), key)
-                self.release(key)
+                self.tap(key)
         for key in list(self.down):
             if key in pressed:
                 self.up.pop(key, None)
@@ -92,8 +101,7 @@ class Gestures:
                 if self.binding('double_'+key) != 'Off':
                     self.pending[key] = now + window
                 else:
-                    self.fire(self.binding(key), key)
-                    self.release(key)
+                    self.tap(key)
             self.used.discard(key)
         for key in TAPS:
             if key not in pressed or key not in self.ready or key in self.down:
@@ -110,6 +118,19 @@ class Gestures:
                 if self.directions[key] in 'XY' and panel.modal:
                     if panel.editor is None or panel.wave_index < 5:
                         self.repeat[key] = now+hold
+                continue
+            # Two dedicated transport buttons take precedence over a generic
+            # A/B/X/Y shortcut. Start with Record to preserve a running pattern.
+            keys = {self.binding(k): k for k in TAPS if k in pressed and k in self.ready
+                    and (k not in self.used or self.releases.get(k) == 'Record')}
+            if 'Record' in keys and sq.PLAY in keys and key in (keys['Record'], keys[sq.PLAY]):
+                for action in ('Record', sq.PLAY):
+                    k = keys[action]
+                    if k not in self.used:
+                        self.down[k] = now
+                        self.pending.pop(k, None)
+                        self.used.add(k)
+                        self.fire(action, k)
                 continue
             chord = next((c for c in CHORDS if key in c and set(c) <= pressed
                           and set(c) <= self.ready and not (set(c) & self.used)
@@ -130,6 +151,12 @@ class Gestures:
         for key, start in list(self.down.items()):
             if key not in pressed:
                 continue
+            # A footswitch or another controller can supply Record. Otherwise
+            # preserve the Play key's usual tap, double-tap and hold bindings.
+            if (key not in self.used and not panel.modal and self.binding(key) == sq.PLAY
+                    and panel.b.record_button.down is not None and not panel.b.record_button.used):
+                self.used.add(key)
+                self.fire(sq.PLAY, key)
             if key in self.repeat:
                 if now >= self.repeat[key]:
                     self.repeat[key] = now+.12

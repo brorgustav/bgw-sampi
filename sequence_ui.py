@@ -12,17 +12,27 @@ class Editor:
         self.lane = self.step = 0
         self.back = False
         self.bars = 1
+        self.record_press = None
         self.keys = {name: default for name, (_, default) in sq.EDITOR.items()}
 
     def key(self, c, key):
         b = c.bank
         with b.lock:
             q = b.seq
+            recorded, self.record_press = self.record_press, None
             if isinstance(key, str):
                 symbol = 'Space' if key == ' ' else key.upper()
                 for name, binding in self.keys.items():
                     if symbol == binding:
-                        return c.say(sq.perform(b, sq.EDITOR[name][0]))
+                        action = sq.EDITOR[name][0]
+                        # In this editor R starts overdub itself. A simultaneous
+                        # Space must not immediately stop the new pass.
+                        if (action == sq.PLAY and recorded is not None and q.overdub
+                                and time.monotonic() - recorded <= b.record_button.CHORD_SECONDS):
+                            return c.say('SQ recording')
+                        if action == sq.RECORD:
+                            self.record_press = time.monotonic()
+                        return c.say(sq.perform(b, action))
             if self.back:
                 if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER, ';', 'q', 'Q', chr(27)):
                     self.back = False

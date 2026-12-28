@@ -124,14 +124,17 @@ class Panel(lcd_menu.Menu):
         key = grid_keys.strip_key(b)
         state = (b.trigger_count, b.target, b.seq.running, key, self.gain.level,
                  b.control_slot, b.bounds(b.control_slot), getattr(b,'midi_activity',0),
-                 b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id)
+                 b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub)
         old, self.last = self.last, state
         if old is not None and state != old:
             if not self.sleeping:
                 self.refresh_pending = True
             if state[:7] != old[:7] or state[8:] != old[8:] or self.options['wake_midi']:
                 self.touch()
-            if old[1] is not None and b.target is None and old[11] == b.take_id and b.lengths[old[1]]:
+            if b.seq.overdub and not old[12]:
+                self.strip_until = 0
+                self.follow('Sequence', now)
+            elif old[1] is not None and b.target is None and old[11] == b.take_id and b.lengths[old[1]]:
                 self.follow('Waveform', now)
             elif old[0] != state[0] or old[5] != state[5]:
                 self.follow('Pads', now)
@@ -282,8 +285,10 @@ class Panel(lcd_menu.Menu):
             self.b.release_gate(('hat', 'play'))
         elif action == 'Record':
             self.b.record_button.release(self.b,'hat')
+        elif action == sq.PLAY:
+            self.b.record_button.release(self.b,'hat-sequence')
 
-    def action(self, action):
+    def action(self, action, *, released=False):
         self.touch()
         b = self.b
         i = b.control_slot
@@ -325,8 +330,11 @@ class Panel(lcd_menu.Menu):
                 if not getattr(b,'inputs',None):
                     raise ValueError('Input disabled')
                 b.inputs.toggle_monitor()
+            elif action == sq.PLAY and released:
+                with b.lock:
+                    self.notice(sq.perform(b, action, not b.seq.running))
             elif action in sq.ACTIONS:
-                self.notice(sq.perform(b, action))
+                self.notice(sq.perform(b, action, button='hat-sequence'))
             elif action == 'Copy':
                 import samples
                 samples.copy_slot(b,i)

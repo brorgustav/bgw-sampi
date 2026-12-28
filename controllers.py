@@ -227,6 +227,7 @@ class Hub:
             self.controls.bank.cancel_key_mode_button(source)
             # A menu may have consumed the release of a held pad.
             with self.controls.bank.lock:
+                self.controls.bank.record_button.cancel_chord(source)
                 for gate in self.controls.bank.gates.copy() + list(self.controls.bank.voices):
                     if gate and gate[0] == source:
                         self.controls.bank.release_gate(gate)

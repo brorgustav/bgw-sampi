@@ -37,6 +37,7 @@ class MidiRouting:
             self.held_cc = {key for key in self.held_cc if key[0] != source}
             self.cancel_key_mode_button(source)
             recorder = self.record_button
+            recorder.cancel_chord(source)
             if (recorder.source == source
                     or (isinstance(recorder.source, tuple) and recorder.source[0] == source)
                     or (recorder.pad_key is not None and recorder.pad_key[0] == source)):
@@ -171,6 +172,8 @@ class MidiRouting:
                 if msg.value <= release_max:
                     self.held_cc.discard(button)
                     self._arrow_release(button)
+                    if msg.value < CC_PRESS_MIN:
+                        self.record_button.release(self, button)
                 if (msg.control == mapping['pedal'] and self.pedal_action == 'Sustain'
                         and msg.value < CC_PRESS_MIN):
                     self.sustain.discard(channel_key)
@@ -212,7 +215,6 @@ class MidiRouting:
                     self.live_notice = self.record_button.press(self, button)
                 else:
                     self.pedals.discard(source)
-                    self.record_button.release(self, button)
             elif msg.type == 'control_change' and msg.control in (
                     mapping['seq_play'], mapping['seq_record'], mapping['seq_undo']):
                 if msg.control == mapping['seq_undo']:
@@ -226,9 +228,16 @@ class MidiRouting:
                     action = sq.PLAY if play else sq.RECORD
                     current = self.seq.running if play else self.seq.overdub
                     enabled = self._cc_switch(button, msg.value, current)
-                    if enabled is None or enabled == current:
+                    if play and self.cc_mode == 'value' and enabled:
+                        # A fresh high can join an already playing pattern.
+                        # Repeated high values must not renew the chord window.
+                        if current and button in self.held_cc:
+                            return
+                        self.held_cc.add(button)
+                    elif enabled is None or enabled == current:
                         return
-                self.live_notice = sq.perform(self, action, enabled)
+                press = button if action == sq.PLAY and msg.value >= CC_PRESS_MIN else None
+                self.live_notice = sq.perform(self, action, enabled, button=press)
                 if self.meter_enabled:
                     self.last_adjustment = (time.monotonic(), self.live_notice)
             elif msg.type == 'control_change' and msg.control == mapping['key_mode']:

@@ -337,6 +337,8 @@ class Runtime:
         with b.lock:
             if 'cc_mode' in changes or 'midi_key_mode' in changes:
                 b.key_mode_holds.clear()
+            if {'cc_mode', 'midi_seq_play', 'midi_pedal', 'pedal_action'}.intersection(changes):
+                b.record_button.cancel_chord()
             if set(changes).intersection(preferences.SECTIONS['MIDI assignments']):
                 b.mapping = {k[5:]:values[k] for k in preferences.SECTIONS['MIDI assignments']}
                 b.pickup_state.clear()

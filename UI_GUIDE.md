@@ -331,6 +331,11 @@ The hardware controls open their four-button equivalents.
 | Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
 | Back | The parent menu at its previous row, or the pads at the top level. |
 
+From the grid, hold **Record** and tap **Sequencer play/stop** to start an
+overdub. Release both, check for **SQ REC** and play your pads. This records
+the notes and leaves the samples intact. The default MIDI pair is **CC64 +
+CC96**. On a numpad, use **Enter** and a key mapped to **Sequencer play/stop**.
+
 Inside the step editor press **R**, play **F1–F16**, then press **R** again
 to listen to the loop. Press **U** to remove that pass. For the same controls
 on a MIDI device, start with **CC97** for recording, **CC96** for playback and

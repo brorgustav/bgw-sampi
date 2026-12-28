@@ -240,7 +240,8 @@ class Controls:
             self.bank.key_mode_button((self.source, self.physical_key), True)
             return
         if action in sq.ACTIONS:
-            return self.say(sq.perform(self.bank, action))
+            button = (self.source, self.physical_key) if self.physical_key is not None else None
+            return self.say(sq.perform(self.bank, action, button=button))
         if action in calculator.NAVIGATE:
             import pad_navigation as nav
             return self.strip_arrow(nav.CODES[calculator.NAVIGATE[action]], fine=fine)
