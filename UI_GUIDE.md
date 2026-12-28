@@ -371,8 +371,16 @@ Use Audio → Audio setup → Guided first setup for audio, MIDI, numpad and dis
 choices, plus an optional starter-sound preview. Review the choices,
 select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
-cancelled. Connect the display before testing it. Saving offers driver setup. In **MIDI & Controllers →
-Numpad → Performance keys**, press **G** to learn the four Navigate keys.
+cancelled. Connect the display before testing it. Saving offers driver setup.
+
+To map a single function, open **MIDI & Controllers → Numpad → Learn by action**.
+Select **Navigate Left**, for example, then press the numpad key within 15
+seconds. **Replace** changes an occupied key. **Cancel** keeps its current
+action. The other keys for the same action still work. Press **S** to save
+in `sampi-config`. In-app Settings saves automatically. The new bindings
+apply when Sampi restarts.
+
+In **Numpad → Performance keys**, press **G** to learn the four Navigate keys.
 The same keys control the strip and menus. In a menu use Up/Down to
 browse, Right to open or confirm and Left to go back. Press **L** in
 **Performance keys** to change one key or button from a controller on the Pi.

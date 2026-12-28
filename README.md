@@ -1177,22 +1177,32 @@ Page 1        Page 2
 
 #### Map your own keypad
 
-1. Run `sampi-config` and open **MIDI & Controllers → Numpad → Setup**.
-2. Leave **Auto-connect local HIDs** on for devices attached to the Pi.
-   **Numpad mode** enables the calculator layout for terminal input.
-   Go back, open **Performance keys** and select a key.
-3. Pick an action. **Page pad** follows the current page. For 4×3 or 3×4 you can
-   map three extra keys to **Page pad 10**, **Page pad 11** and **Page pad 12**.
-   Those keys stay silent on page two.
-   **Play slot** always triggers a specific slot. Old select-only mappings now play their original slots. All 16 slots are available. Choose **Disabled**
-   to ignore a key or press **D** on the key row to restore its default.
-4. Press **S** to save, exit settings and launch `sampi`. Press **H** to
-   check the layout. MIDI assignments are independent.
+1. Run `sampi-config` or open **Settings** in the running sampler.
+   Go to **MIDI & Controllers → Numpad → Learn by action**.
+2. Choose **Navigate Left** or another function and press **Enter** or
+   the display's **Open** button. Brackets show the current keys, such as `[Left]`.
+3. Press the desired numpad key within 15 seconds. For example, press **4**.
+   If it already plays **Page pad 4**, choose **Replace** to reassign it.
+   **Cancel** keeps the old assignment. You can learn more keys from the list.
+4. In `sampi-config`, press **S** to save. In the running sampler, Settings
+   saves automatically. Restart Sampi to use the new bindings.
 
-**Learn a performance key** by pressing **L** in **Performance keys** or
-choosing **Enter → Learn a key press**. Press a key, choose its action and
-press **S** to save. This edits the shared layout. For a device-specific
-override use **Devices and pairing**.
+The learned key joins any other keys for that action. **Disabled** unmaps a
+key. The shared map leaves MIDI assignments and device overrides intact.
+If Sampi has isolated your numpad, use its built-in Settings to learn from
+it. For USB or Bluetooth keys on the Pi, leave **Setup → Auto-connect local
+HIDs** on. **Numpad mode** enables the calculator layout for terminal input.
+
+**Performance keys** still lets you select a key and choose its action.
+Press **L** or choose **Enter → Learn a key press** to find the key by
+pressing it. **D** on a key row restores the default. Use **Devices and
+pairing** for a device-specific override.
+
+**Page pad** follows the current page. For 4×3 or 3×4 you can map three
+extra keys to **Page pad 10**, **Page pad 11** and **Page pad 12**. Those
+keys stay silent on page two. **Play slot** always triggers a specific slot.
+Old select-only mappings now play their original slots. All 16 slots are
+available. Press **H** in `sampi` to check the layout.
 
 **Save a keymap** under **MIDI & Controllers → Numpad**. This works in
 `sampi-config` and in the sampler's Settings menu.

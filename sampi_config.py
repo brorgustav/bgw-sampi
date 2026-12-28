@@ -417,6 +417,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
                    message or {'Save keymap':'Save a copy of the current keymap.',
                                'Performance keys':'G learns four Navigate keys for the strip and menus.',
+                               'Learn by action':'Choose a function, then press a numpad key.',
                                'Saved keymaps':'Load, replace or delete a named copy.'}.get(
                                    pages[row].action or pages[row].title, 'Numpad setup, key mappings and connected devices.'),
                    footer=('Auto-save  Esc back  Q done' if on_change else
@@ -434,6 +435,16 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             if code not in ENTER:
                 continue
         page = pages[row]
+        if page.action == 'Learn by action':
+            try:
+                if (values['all_keyboards'] or values['keypad_device']) and not ensure_features(win, 'hid'):
+                    continue
+                result = keypad_config.learn_by_action(win, values, choose, on_change)
+                if result:
+                    return result
+            except (ValueError, OSError, ImportError) as exc:
+                message = explain(exc)
+            continue
         if page.action in ('Save keymap', 'Saved keymaps'):
             try:
                 message = keypad_config.keymaps(win, page.action, values, choose, on_change)

@@ -201,8 +201,12 @@ class Panel(lcd_menu.Menu):
             light = max(5, light//4)
         self.light = 0 if self.sleeping else light
 
+    @property
+    def learning_key(self):
+        return bool(self.open and self.tool and self.tool.kind == 'learn_key')
+
     def repeat_allowed(self):
-        if self.pairing or self.confirm or (self.tool and self.tool.kind=='confirm'):
+        if self.pairing or self.confirm or (self.tool and self.tool.kind in ('confirm', 'learn_key')):
             return False
         if self.editor is not None:
             return self.wave_index < 5

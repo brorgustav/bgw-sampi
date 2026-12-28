@@ -174,6 +174,42 @@ class Editor(unittest.TestCase):
             self.assertIsNotNone(match,(title,items,name))
             self.send(*('Y' * ((match-current) % len(items))),'B')
 
+    def test_learn_by_action_panel_cancel_timeout_and_replace(self):
+        import calculator
+        import controllers
+        from pad_navigation import Router
+        hub = controllers.Hub(self.p.controls, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {}, headless=True)
+        device = controllers.profile('usb', True)
+        self.open('MIDI & Controllers', 'Numpad', 'Learn by action', 'Navigate Left')
+        self.assertTrue(self.p.learning_key)
+        self.assertEqual(self.p.display[1], 'Navigate Left')
+        self.send('A')
+        self.assertFalse(self.p.learning_key)
+        self.send('B')
+        self.s.learn_deadline = 0
+        self.p.poll()
+        self.assertEqual(self.s.page.title, 'No key received')
+        self.assertFalse(self.p.learning_key)
+        self.send('A', 'B')
+        count = self.p.b.trigger_count
+        router.handle(('4', device, 'pad:usb'), 1)
+        router.handle((calculator.KeyUp('4'), device, 'pad:usb'), 1.1)
+        self.assertEqual(self.s.kind, 'confirm')
+        self.assertEqual(self.p.b.trigger_count, count)
+        self.send('B')  # Cancel by default.
+        self.assertEqual(preferences.load()['keypad_4'], 'Page pad 4')
+        self.assertFalse(self.s.restart_pending)
+        self.send('B')
+        router.handle(('4', device, 'pad:usb'), 2)
+        self.open('Replace')
+        self.assertEqual(preferences.load()['keypad_4'], 'Navigate Left')
+        self.assertEqual(self.s.page.title, 'Learn by action')
+        self.assertEqual(self.p.display, ('Navigate Left', '[4] [Left]'))
+        self.assertTrue(self.s.restart_pending)
+        self.assertFalse(self.s.changes)
+
     def test_save_and_restore_numpad_maps_on_four_buttons(self):
         import calculator
         import numpad_maps

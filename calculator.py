@@ -390,6 +390,9 @@ class LocalPad:
                     import os
                     if not os.path.samestat(os.stat(self.path), os.fstat(self.device.fd)):
                         raise OSError('Input device replaced')
+            # The release of the key that opened Learn can arrive in the
+            # same read as the new press. Only a press fills the Learn slot.
+            learned = False
             for event in self.device.read():
                 if event.type == 0 and event.code == 3:  # EV_SYN / SYN_DROPPED
                     # A queued release may have been lost. Disconnect this input
@@ -399,8 +402,9 @@ class LocalPad:
                     for key, down in self.decoder.decode(event):
                         if self.allowed is not None and key not in self.allowed and not learn:
                             continue
-                        if down and not (learn and self.pending):
+                        if down and not learned:
                             self.pending.append(key)
+                            learned = learn
                         elif not down and self.releases:
                             self.pending.append(KeyUp(key))
                     continue
@@ -411,15 +415,16 @@ class LocalPad:
                     if self.passthrough is not None:
                         self.passthrough.write_event(event)
                         self.passthrough.syn()
-                    if not learn or self.pending or event.value != 1:
+                    if not learn or learned or event.value != 1:
                         continue
                 if key is None:
                     continue
                 if self.track_echo and not self.grabbed and not learn and event.value in (1, 2):
                     # Only mapped controls need local terminal/SDL deduplication.
                     self.echoes.append((key, time.monotonic()))
-                if event.value == 1 and not (learn and self.pending):
+                if event.value == 1 and not learned:
                     self.pending.append(key)
+                    learned = learn
                 elif self.releases and event.value == 0:
                     self.pending.append(KeyUp(key))
         except BlockingIOError:

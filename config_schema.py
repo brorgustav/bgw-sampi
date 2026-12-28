@@ -67,6 +67,7 @@ CALCULATOR = (
     Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
     Page('Performance keys', tuple(k for k in prefs.SECTIONS['Calculator controls']
                                    if k.startswith('keypad_') and k != 'keypad_device')),
+    tool('Learn by action'),
     Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
     tool('Save keymap'), tool('Saved keymaps'),
     tool('Devices and pairing'),

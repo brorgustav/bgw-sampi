@@ -288,6 +288,18 @@ establish USB timing, Bluetooth stability or Pi callback headroom.
 
 ## Saved numpad keymaps
 
+- **Learn by action** uses `keypad_config.LEARN_ACTIONS` and `learn_rows`
+  in both editors. Each press edits one shared `calculator.field(key)`.
+  Several keys can share an action. Replacement requires confirmation.
+  The terminal uses `capture` and the existing draft or autosave callback.
+- On the panel, `Settings.start_learn` opens a timed `learn_key` page.
+  `Hub.poll` includes unassigned keys while the page is open. `Router.handle`
+  sends the first non-gamepad press directly to `Settings.capture_key`.
+  Releases still reach the gate and recording handlers. Keep the wait out
+  of the audio callback and the panel poll loop. Keymap changes follow
+  the usual restart path so the HID filters and isolation are rebuilt.
+  `test_local_hid` covers a release and new press in one read, unmapped
+  devices, the gamepad boundary and local terminal or SDL duplicates.
 - `numpad_maps.py` writes one versioned JSON file per layout under
   `~/.config/sampi/keymaps/`. New copies use `publish_new` to protect
   an existing name. Only an explicit Replace action overwrites one.

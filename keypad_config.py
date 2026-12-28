@@ -3,7 +3,67 @@ import time
 
 import calculator
 import pad_navigation as nav
-from sampler_menu import screen, prompt
+from sampler_menu import CANCEL, ENTER, NAV, menu_key, navigate, screen, prompt
+
+
+LEARN_TIMEOUT = 15
+# Keep the four strip/menu directions together and reuse the exact saved names.
+LEARN_ACTIONS = tuple(dict.fromkeys((*calculator.NAVIGATE, *calculator.ACTIONS)))
+
+
+def learn_rows(values):
+    """Show every function, including ones no physical key currently reaches."""
+    bindings = {a: [] for a in LEARN_ACTIONS}
+    for key in calculator.DEFAULTS:
+        action = values[calculator.field(key)]
+        if action != 'Disabled':
+            bindings[action].append(f'[{key}]')
+    return [f'{action}  ' + (' '.join(keys) or 'Unassigned')
+            if action != 'Disabled' else 'Disabled  Unmap a key'
+            for action, keys in bindings.items()]
+
+
+def learn_by_action(win, values, choose, on_change=None):
+    """Stay on the selected action so several keys can be learned in one visit."""
+    from config_schema import set_value
+    row, message = 0, ''
+    footer = 'Enter learn  Esc back  ' + ('Auto-save' if on_change else 'S save')
+    while True:
+        code = menu_key(win, 'Numpad / Learn by action', learn_rows(values), row,
+                        message or 'Choose a function. [Keys] show the shared bindings.',
+                        footer=footer, browse=True)
+        if code in CANCEL:
+            return
+        if code in (ord('s'), ord('S')):
+            return 'save'
+        if code in NAV:
+            row = navigate(win, code, row, len(LEARN_ACTIONS))
+            message = ''
+        if code not in ENTER:
+            continue
+        action = LEARN_ACTIONS[row]
+        try:
+            key = capture(win, values, 'Press a key', rows=[action],
+                          info=f'Press a numpad or keyboard key within {LEARN_TIMEOUT} seconds.')
+        except (ValueError, ImportError, OSError) as exc:
+            message = str(exc)
+            continue
+        if key is None:
+            message = 'Cancelled. No keys changed.'
+            continue
+        field = calculator.field(key)
+        previous = values[field]
+        if previous == action:
+            message = f'{key} is already set to {action}.'
+            continue
+        if previous != 'Disabled' and choose(
+                win, f'Replace mapping for {key}?', ['Cancel', 'Replace'],
+                message=f'{previous} -> {action}') != 1:
+            message = f'Kept {key} on {previous}.'
+            continue
+        set_value(values, field, action)
+        status = on_change() if on_change else 'Press S to save.'
+        message = status if status.startswith('Not saved') else f'{key} -> {action}. {status}'
 
 
 def keymaps(win, action, values, choose, on_change=None):
@@ -58,7 +118,7 @@ def keymaps(win, action, values, choose, on_change=None):
 def capture(win, values, title, *, device_only=False, rows=None, info=None,
             gamepad_only=False, bluetooth_id=None):
     """Read the raw key before menu translation, including from a running Hub."""
-    from terminal_ui import terminal_key
+    from terminal_ui import hid_keys, terminal_key
     running = isinstance(win, nav.Window)
     polling = isinstance(win, nav.PollingWindow)
     raw = win.win if polling else win
@@ -78,11 +138,12 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
         scan = Discovery([path], values.get('bluetooth_enabled', True),
                          keyboards=not gamepad_only, gamepads=gamepad_only)
     delay = raw.getdelay() if hasattr(raw, 'getdelay') else (-1 if not running else 10)
-    screen(win, title, rows or ['Press a local keyboard, numpad or controller key'], message=info or 'Waiting up to 15 seconds.',
-           footer='Esc or Q cancel')
+    screen(win, title, rows or ['Press a local keyboard, numpad or controller key'],
+           message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.', footer='Esc or Q cancel')
     raw.timeout(40)
     try:
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + LEARN_TIMEOUT
+        typed = None
         while time.monotonic() < deadline:
             key = None
             if polling and not win.active():
@@ -94,6 +155,7 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
                 if event:
                     if isinstance(event[0], calculator.KeyUp):
                         router.handle(event, time.monotonic(), nested=True)
+                        continue  # Drain the following press before reading its terminal copy.
                     elif bool(event[1].get('gamepad')) == gamepad_only:
                         key = event[0]
             else:
@@ -124,20 +186,28 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
                         break
                     key = other.poll(learn=True)
             if key in calculator.DEFAULTS:
+                if running and typed is not None and key in hid_keys(typed):
+                    router.hub.terminal_echo((key,))
                 return key
+            # A local key can wake getch before the next HID poll. Prefer its
+            # exact physical name (e.g. Row 4 versus keypad 4) when available.
+            if typed is not None and not gamepad_only and not device_only:
+                button = calculator.terminal_button(typed)
+                if button in calculator.DEFAULTS:
+                    return button
+                names = hid_keys(typed)
+                if len(names) == 1 and names[0] in calculator.DEFAULTS:
+                    return names[0]
             typed = terminal_key(raw, True)
             if typed in ('q', 'Q', chr(27)):
                 return None
-            typed = calculator.terminal_button(typed)
-            if not gamepad_only and not device_only and typed in calculator.DEFAULTS:
-                return typed
         if gamepad_only:
             if scan and scan.error:
                 raise ValueError(scan.error)
             if not values.get('bluetooth_enabled', True):
                 raise ValueError('No USB gamepad input. Enable Bluetooth power and save for wireless play.')
             raise ValueError('No gamepad input. Check Bluetooth, controller mode and input access.')
-        raise ValueError('No key received. Check the keypad or use Enter to choose manually.')
+        raise ValueError('No key received. Check Numpad > Setup or learn in the running sampler.')
     finally:
         raw.timeout(delay)
         if pad:

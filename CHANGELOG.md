@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **MIDI & Controllers → Numpad → Learn by action** lets you choose a
+  function, then press the key to assign it. The terminal and standalone
+  menus show existing bindings and ask before replacing an occupied key.
+
 - Choose **Interface → Pad layout → 3×4 (3 across)** for four rows of pads
   starting at bottom left. Press **0** to reach pads 13–16. The four-across
   layout remains available as **4×3**.

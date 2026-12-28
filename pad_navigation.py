@@ -185,6 +185,14 @@ class Router:
                     (src == previous[2] and key.key == previous[0])):
                 self.strip_repeat = None
         panel = getattr(self.c.bank, 'panel', None)
+        if (not nested and getattr(panel, 'learning_key', False)
+                and not config.get('gamepad') and not isinstance(key, calculator.KeyUp)):
+            # An already mapped key must not browse, play, or arm Record here.
+            self.repeat = self.held = self.menu_hold = self.last_tap = None
+            self.last = now
+            panel.touch()
+            panel.tool.capture_key(key)
+            return
         in_menu = self.menu_active(nested)
         if self.owner and not in_menu:
             # Another controller can leave the menu between two HID events.

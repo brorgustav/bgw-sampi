@@ -547,6 +547,87 @@ class PhysicalInputs(TestCase):
         self.assertIsNone(self.bank.chromatic)
         self.assertFalse(self.bank.key_mode_holds)
 
+    def learning_panel(self, *, desktop=False):
+        from panel_settings import Settings
+        panel = fixture()
+        self.addCleanup(panel.close)
+        panel.b.project = self.root / 'bank.zip'
+        panel.b.saved_version = panel.b.version
+        panel.b.hid_discovery = self.scan
+        c = panel.controls = terminal_ui.Controls(panel.b, panel.gain)
+        hub = Hub(c, '', False, [], desktop=desktop)
+        self.addCleanup(hub.close)
+        panel.enter()
+        panel.tool = Settings(panel)
+        return panel, Router(hub, {}, headless=True)
+
+    def test_panel_learn_takes_first_new_press_after_release_without_playing(self):
+        keyboard = self.attach(1, ['Right', 'Key Z', 'Key A', 'Row 1'])
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        hub = router.hub
+        panel.tool.start_learn('Navigate Left')
+        self.send(keyboard, ('Right', 0), ('Key Z', 1), ('Key Z', 2), ('Row 1', 1), ('Row 1', 0))
+        for _ in range(5):
+            router.handle(hub.poll(), time.monotonic())
+        self.assertEqual(preferences.load()[calculator.field('Key Z')], 'Navigate Left')
+        self.assertEqual(preferences.load()[calculator.field('Row 1')], 'Page pad 1')
+        self.assertFalse(panel.learning_key)
+        self.assertEqual(panel.b.trigger_count, 0)
+        self.assertFalse(router.repeat)
+        keyboard.grab.assert_not_called()
+
+    def test_learn_consumes_the_local_copy_of_enter_only_once(self):
+        keyboard = self.attach(1, ['Return', 'Enter', 'Row 1'])
+        self.scan.scan()
+        panel, router = self.learning_panel(desktop=True)
+        panel.tool.start_learn('Navigate Up')
+        self.send(keyboard, ('Enter', 1), ('Enter', 0))
+        router.handle(router.hub.poll(), time.monotonic())
+        self.assertEqual(panel.tool.kind, 'confirm')
+        self.assertTrue(router.hub.terminal_echo(('Enter',)))
+        self.assertFalse(router.hub.terminal_echo(('Enter',)))
+        self.assertEqual(preferences.load()[calculator.field('Enter')], 'Record / finish')
+
+    def test_learn_prefers_the_physical_key_when_getch_wakes_first(self):
+        import keypad_config
+        from pad_navigation import Window
+        keyboard = self.attach(1, ['Row 4', '4'])
+        self.scan.scan()
+        c = terminal_ui.Controls(self.bank, NS(level=80))
+        hub = Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        win = MagicMock()
+        win.getmaxyx.return_value = (12, 42)
+        def input_event():
+            self.send(keyboard, ('Row 4', 1), ('Row 4', 0))
+            return ord('4')
+        win.getch.side_effect = input_event
+        target = Window(win, Router(hub, {}), lambda: True)
+        self.assertEqual(keypad_config.capture(target, preferences.defaults(), 'Learn'), 'Row 4')
+        self.assertFalse(hub.terminal_echo(('Row 4',)))
+        self.assertEqual(hub.poll()[0], calculator.KeyUp('Row 4'))
+        self.assertEqual(self.bank.trigger_count, 0)
+
+    def test_panel_learn_opens_unassigned_hid_and_ignores_gamepad(self):
+        button = self.attach(1, ['Button SIDE'])
+        gamepad = self.gamepad(2, bus=5)
+        panel, router = self.learning_panel()
+        hub = router.hub
+        self.assertIsNone(hub.poll())
+        button.read.assert_not_called()
+        panel.tool.start_learn('Record / finish')
+        self.press(router, gamepad, 'DPAD_DOWN')
+        self.assertTrue(panel.learning_key)
+        self.send(button, ('Button SIDE', 1))
+        router.handle(hub.poll(), time.monotonic())
+        self.assertFalse(panel.learning_key)
+        self.assertEqual(preferences.load()[calculator.field('Button SIDE')], 'Record / finish')
+        self.assertFalse(panel.b.record_button.source)
+        self.assertIsNone(hub.poll())
+        reader = next(p for p, config, _ in hub.queue if not config.get('gamepad'))
+        self.assertIsNone(reader.device)
+
     def test_learning_and_performance_filter(self):
         keyboard = self.attach(1,['Key A','Row 1','Key Z','F12'])
         self.scan.scan()

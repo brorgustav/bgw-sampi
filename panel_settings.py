@@ -12,6 +12,7 @@ import calculator
 import config_schema as schema
 import controller_setup
 import controllers
+import keypad_config
 import hardware_setup as support
 import midi_settings as midi
 import numpad_maps
@@ -271,6 +272,9 @@ class Settings(Form):
                 yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)))
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
+            elif page.action == 'Learn by action':
+                yield Item(page.title, partial(self.push, page.title, self.learn_rows, kind='fields'),
+                           'Choose function, press key')
             elif page.action == 'Save keymap':
                 yield Item(page.title, self.save_keymap, 'Copy the current keymap')
             elif page.action == 'Saved keymaps':
@@ -408,7 +412,41 @@ class Settings(Form):
         self.job = self.pool.submit(device_names,key),found
         self.push(title, rows, kind='devices')
 
+    def learn_rows(self):
+        for action, label in zip(keypad_config.LEARN_ACTIONS, keypad_config.learn_rows(self.values)):
+            yield Item(label, partial(self.start_learn, action), 'B Learn a shared key')
+
+    def start_learn(self, action):
+        self.learn_action = action
+        self.learn_deadline = time.monotonic() + keypad_config.LEARN_TIMEOUT
+        self.push('Press a key', lambda: [Item(action, self.back, 'Numpad or keyboard / A Cancel')],
+                  kind='learn_key')
+
+    def capture_key(self, key):
+        """The normal HID poll supplies one press. Never wait here for input."""
+        if self.kind != 'learn_key':
+            return
+        self.pop()
+        if key is None or time.monotonic() >= self.learn_deadline:
+            self.message('No key received', 'Check Numpad > Setup and try again.')
+            return
+        action = self.learn_action
+        field = calculator.field(key)
+        previous = self.values[field]
+        if previous == action:
+            self.notice = f'{key} already set to {action}'
+        elif previous != 'Disabled':
+            self.confirm(f'{key} / {previous}', 'Replace with ' + action,
+                         partial(self.assign, field, action), f'{previous} -> {action}')
+        else:
+            try:
+                self.assign(field, action)
+            except (ValueError, RuntimeError, OSError, ImportError, subprocess.SubprocessError) as exc:
+                self.message('Check settings', explain(exc))
+
     def screen(self):
+        if self.kind == 'learn_key' and time.monotonic() >= self.learn_deadline:
+            self.capture_key(None)
         if self.operation and self.operation[1].done():
             self.finish_operation()
         if self.kind == 'devices' and self.job and self.job[0].done():

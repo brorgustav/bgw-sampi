@@ -1,6 +1,7 @@
 """Saved local controllers and fair polling for both sampler front ends."""
 from collections import deque
 import os
+import time
 
 import calculator
 import gamepad
@@ -67,6 +68,7 @@ class Hub:
         self.discovery = getattr(controls.bank, 'hid_discovery', None)
         self.connected = ()
         self.last_gamepad = None
+        self.learn_echo = None
         from local_hid import via_ssh
         self.desktop = desktop
         self.remote = not desktop and via_ssh()
@@ -136,27 +138,35 @@ class Hub:
             self.controls.calculator or action != calculator.DEFAULTS.get(key))
 
     def poll(self, *, learn=False, typing=False):
+        panel = getattr(self.controls.bank, 'panel', None)
+        learning_key = getattr(panel, 'learning_key', False)
         if self.discovery:
             self.sync_devices()
         for _ in range(len(self.queue)):
             pad, config, source = self.queue[0]
             self.queue.rotate(-1)
+            raw = learn or (learning_key and not config.get('gamepad'))
             # A composite HID can advertise a second interface containing
             # only unmapped buttons. Open it only while learning an assignment.
-            if self.discovery and pad.hid and not learn and pad.hid.keys.isdisjoint(pad.allowed):
+            if self.discovery and pad.hid and not raw and pad.hid.keys.isdisjoint(pad.allowed):
                 if pad.device is not None:
                     pad.close()
                 continue
             opened = pad.device is not None
             pad.track_echo = bool(not config.get('gamepad') and not typing and self.discovery and not self.remote and
                                   (self.desktop or not getattr(self.controls, 'headless', False)))
-            key = pad.poll(learn=True) if learn else pad.poll()
+            key = pad.poll(learn=True) if raw else pad.poll()
             if opened and pad.device is None:
                 self.disconnect(source)
             if key is not None:
+                # Learn also sees unmapped keys. Consume their local terminal
+                # or SDL copy once so e.g. Enter cannot answer Replace.
+                if (raw and pad.track_echo and not isinstance(key, calculator.KeyUp)
+                        and (not pad.grabbed or (pad.passthrough and key not in pad.allowed))):
+                    self.learn_echo = key, time.monotonic() + .2
                 # Only mapped directions use the HID route in local menus.
                 # Other shared keys are already delivered by curses or SDL.
-                if (not learn and self.discovery and not config.get('gamepad')
+                if (not raw and self.discovery and not config.get('gamepad')
                         and not pad.grabbed and self.local_editor()
                         and not isinstance(key, calculator.KeyUp)
                         and (typing or not self.menu_direction(config, key))):
@@ -174,6 +184,13 @@ class Hub:
         # Capabilities alone cannot distinguish e.g. KP Enter from Return.
         if self.remote or not self.discovery:
             return False
+        if self.learn_echo:
+            key, until = self.learn_echo
+            if time.monotonic() >= until:
+                self.learn_echo = None
+            elif key in keys:
+                self.learn_echo = None
+                return True
         editor = self.local_editor()
         for pad, config, source in self.queue:
             if pad.device is None or pad.grabbed or config.get('gamepad'):

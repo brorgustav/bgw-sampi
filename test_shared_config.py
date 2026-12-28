@@ -98,6 +98,18 @@ class SharedMenu(unittest.TestCase):
         with patch('curses.curs_set'):
             return sampi_config.menu(self.win, running=running, runtime=self.runtime if running else None)
 
+    def test_learn_numpad_action_saves_from_config_and_live_settings(self):
+        import calculator
+        down = curses.KEY_DOWN
+        for live, key, finish in ((False, '4', ('s', 'q')), (True, '5', (27, 27, 27, 'q', 10))):
+            with self.subTest(live=live), patch('keypad_config.capture', return_value=key):
+                self.menu('3', '4', down, down, 10, 10, down, 10, *finish, running=live)
+                saved = preferences.load()
+                self.assertEqual(saved[calculator.field(key)], 'Navigate Left')
+                self.assertEqual(saved[calculator.field('Left')], 'Navigate Left')
+                self.assertEqual(saved['keypad_4'], 'Navigate Left')
+                self.assertEqual(saved['midi_strip_left'], 90)
+
     def simulated_setup(self, plan):
         self.enterContext(patch('hardware_setup.on_pi', return_value=True))
         self.enterContext(patch('hardware_setup.inspect', return_value=plan))
