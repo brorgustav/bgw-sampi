@@ -8,6 +8,7 @@ import tempfile
 import threading
 
 ROOT = Path.home() / '.config' / 'sampi'
+PRIORITY_LABEL = 'Audio device priority'
 BONNET = 'adafruit-bonnet'
 SPEAKER_PROFILES = ('pirate-dac', BONNET)
 PROFILE_NAMES = {
@@ -67,12 +68,12 @@ def route_hint(key, values):
     profile = values['audio']
     if profile == BONNET:
         if key == 'output':
-            return 'Adafruit Speaker Bonnet overrides this choice. Use Auto for USB.'
+            return f'Adafruit Speaker Bonnet overrides this choice. Set {PRIORITY_LABEL} to Auto for USB.'
         return 'Save in sampi-config to check the Bonnet driver. Reboot if requested.'
     if key == 'output':
         if profile == 'pirate-dac':
-            return 'Pirate DAC overrides this choice. Set Audio profile to Auto for USB.'
-        return 'Choose specific speakers here. Default lets the audio profile decide.'
+            return f'Pirate DAC overrides this choice. Set {PRIORITY_LABEL} to Auto for USB.'
+        return f'Choose speakers here. Default follows {PRIORITY_LABEL}.'
     if profile == 'pirate-dac':
         return 'Save in sampi-config to check the Pirate DAC driver. Use Auto for USB.'
     if values.get('output'):
@@ -201,14 +202,14 @@ if __name__ == '__main__':
     audio = cmd == 'sampi-audio'
     parser = argparse.ArgumentParser(prog=cmd)
     if audio:
-        parser.add_argument('profile', choices=PROFILES, nargs='?')
+        parser.add_argument('priority', choices=PROFILES, nargs='?', help=PRIORITY_LABEL + ' for the next launch')
         args = parser.parse_args(sys.argv[2:])
-        if args.profile:
-            save('audio', args.profile)
+        if args.priority:
+            save('audio', args.priority)
         profile = read('audio', 'auto')
-        print('Audio profile:', profile, '(applies on launch)')
+        print(PRIORITY_LABEL + ':', profile, '(applies on launch)')
         print('Speakers / DAC:', output_label(dict(audio=profile, output=read('output', ''))))
-        print('Microphone (when used):', read('input', '') or 'Use profile default')
+        print('Microphone (when used):', read('input', '') or 'Default')
         if profile in SPEAKER_PROFILES:
             print('To check the speaker driver, run sampi-config --check-hardware.')
     else:

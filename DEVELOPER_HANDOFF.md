@@ -10,6 +10,12 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Audio device priority
+
+- The shared label lives in `audio_settings.PRIORITY_LABEL`. Keep the saved
+  `audio` key, choice IDs and `sampi-audio` arguments stable. Compact status
+  uses “Priority”. Older status snapshots are relabelled when displayed.
+
 ### Optional device master volume
 
 - `alsa_link` defaults to false. It shares the mixer override and startup

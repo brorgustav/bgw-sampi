@@ -40,11 +40,22 @@ class Route(unittest.TestCase):
                      'Engine: 44100 Hz (Auto) / 512 frames', 'Performance: economy (Auto)'):
             self.assertIn(line, live)
             self.assertIn(line, offline[:offline.index('Next launch')])
+        self.assertIn('Audio device priority: auto', live)
+        self.assertIn('Audio device priority: auto', offline[offline.index('Next launch'):])
         self.assertIn('Rate: Auto at startup', offline)
         compact = audio_status.route(b, m, compact=True)
+        self.assertIn('Priority auto', compact)
         self.assertIn('44100 Hz Auto', compact)
         self.assertIn('Out USB DAC Auto', compact)
         self.assertEqual(list(self.root.iterdir()), [self.root/'last-audio'])
+
+    def test_compact_priority_fits_character_lcd(self):
+        for choice in audio_settings.PROFILES:
+            self.monitor.audio_profile = choice
+            rows = audio_status.route(self.bank, self.monitor, compact=True)
+            line, = [row for row in rows if row.startswith('Priority ')]
+            self.assertLessEqual(len(line), 16)
+            self.assertIn('Audio device priority: ' + choice, audio_status.route(self.bank, self.monitor))
 
     def test_manual_overrides_and_live_routing(self):
         audio_settings.save('input', 'USB mic')
@@ -91,6 +102,13 @@ class Route(unittest.TestCase):
         self.assertIn('Output: Realtek (hw:1,0) via default (Auto)',
                       audio_status.route(self.bank, self.monitor))
         self.assertFalse((self.root/'last-audio').exists())
+
+    def test_previous_priority_label_is_updated_only_for_display(self):
+        snapshot = '["Output: USB DAC", "Audio profile: usb"]'
+        audio_settings.save('last-audio', snapshot)
+        self.assertEqual(audio_status.previous(), [
+            'Last opened by Sampi', 'Output: USB DAC', 'Audio device priority: usb'])
+        self.assertEqual(audio_settings.read('last-audio', ''), snapshot)
 
     def test_old_or_corrupt_snapshot(self):
         audio_settings.save('working-output', 'Older DAC')

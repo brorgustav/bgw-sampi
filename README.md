@@ -77,7 +77,7 @@ row, **←/→** to change a choice and **Space** to toggle a checkbox.
 Press **Tab**, then **Enter** for Next. **Esc** goes back. **Q** cancels.
 Saved settings are preselected.
 
-1. **Audio** — choose the output profile and microphone or app recording.
+1. **Audio** — choose audio device priority and a recording source.
 2. **MIDI and Bluetooth** — choose inputs and Bluetooth support. For a BLE
    keyboard, choose native and pair it after installation with `sampi-ble`.
 3. **CrowPi2 and GPIO** — select the 4×4 buttons, RGB matrix, LCD and
@@ -111,7 +111,7 @@ do not trigger a backup.
 ### Add hardware after installation
 
 1. On the Pi, run `sampi-config` as your normal user. Enable the device under
-   **Hardware** or choose the speaker board in **Audio → Output → Audio profile**.
+   **Hardware** or choose the speaker board in **Audio → Output → Audio device priority**.
 2. Press **S**. If anything is missing, choose **Review details** to see
    the packages, services and boot changes, then **Install and save**.
    Enter your sudo password if asked. A working setup saves immediately.
@@ -144,11 +144,14 @@ copy before changes. Review any conflicting custom overlays yourself. The
 repair command leaves saved preferences, sample banks and startup choices
 alone. On a Mac the settings editor skips Pi-specific installation.
 
-### Optional audio profiles
+<a id="optional-audio-profiles"></a>
 
-**Speakers / DAC** selects the actual output. **Audio profile** controls
-how Sampi looks for a device at launch when you leave a selection at
-**Default**. It does not set the volume, sample rate or buffer.
+### Audio device priority
+
+In **sampi-config → Audio → Output**, use **Audio device priority** to choose
+how Sampi finds devices set to **Default** at launch. Leave it on **Auto**
+for most setups. Use **Speakers / DAC** to pick a specific output. The Pirate
+and Adafruit speaker options override that choice while selected.
 
 For a USB adapter, keep **Auto** and pick its name in **Audio → Output →
 Speakers / DAC**. If it only has headphones, choose a separate microphone in
@@ -156,7 +159,7 @@ Speakers / DAC**. If it only has headphones, choose a separate microphone in
 Sampi to see which streams opened. A replacement can have the same ALSA
 number and a different name. Re-select the new name if you swap adapters.
 
-| Profile | What happens when no device is selected |
+| Priority | How Sampi chooses a device |
 |---|---|
 | `auto` | Tries the last working device, then the system default or available hardware. Handles Pi HDMI conversion when available. |
 | `system` | Uses the system default for each unassigned device without Sampi’s Pi HDMI conversion. |
@@ -169,7 +172,7 @@ number and a different name. Re-select the new name if you swap adapters.
 `sampi-audio` shows the next launch choices. Use `sampi-audio auto` to
 return to the saved devices. To resume automatic selection, clear the device
 override with **D** in the editor. An explicit `--input` or `--output` wins
-for that launch. Relaunch Sampi after changing devices or profiles.
+for that launch. Relaunch Sampi after changing devices or their priority.
 
 A fresh installation uses `auto`. Reinstalling without an option preserves
 your choice. For example, `bash setup-pi.sh --audio hdmi` chooses HDMI during
@@ -595,7 +598,7 @@ wireless keyboard from SSH, run `sudo rfkill unblock bluetooth` and save
 ### Sample Bluetooth audio from a phone or computer
 
 On Trixie, close Sampi and disconnect Bluetooth senders. Use your normal Pi
-login and keep the existing physical output profile. In `sampi-config`, set
+login and keep your current output settings. In `sampi-config`, set
 **Audio → Input → Input mode** to **Bluetooth + apps**, press **S** and accept
 setup. You can also use the project installer from the checkout.
 
@@ -1800,10 +1803,10 @@ the configured displays, SPI, RGB matrix, DAC and existing GPIO controls.
 Run `sampi --devices` to choose or clear saved input and output devices even
 if the grid cannot start. `sampi-audio usb` looks for USB audio devices.
 `sampi-audio i2s` selects an already enabled DAC. Enable the DAC driver per
-its board instructions first. These profiles leave boot configuration alone.
+its board instructions first. These commands leave boot configuration alone.
 Choose `sampi-audio auto` to restore automatic routing. Saved device choices
-override profile detection except for the dedicated Pirate and Adafruit speaker outputs.
-USB MIDI needs no change to the audio profile.
+take precedence except for the dedicated Pirate and Adafruit speaker outputs.
+USB MIDI works with any **Audio device priority** setting.
 
 * `sampi --optimize` tests five buffer sizes with silent output and saves the
   stable result with the lowest reported latency. Override with `--block 256`.
@@ -2394,7 +2397,7 @@ original directory as a backup. Follow steps 2 and 3 to clone into
   check any absolute project paths. Use `bash enable-startup.sh` to install
   the new user service.
 - Copy your saved bank to `~/Sampi/bank.zip` or open it directly with
-  `sampi --project /path/to/bank.zip`. Copy your old audio profile and volume
+  `sampi --project /path/to/bank.zip`. Copy your saved `audio` and `volume`
   files into `~/.config/sampi/` before playing audio.
 - If you already use the new folder name, point the existing checkout at
   the renamed repository with
@@ -3079,7 +3082,7 @@ Follow [Adafruit’s wiring guide](https://learn.adafruit.com/adafruit-speaker-b
 with the Pi powered off. Connect one speaker per channel. Fit one I²S speaker
 board at a time. Sampi keeps the left and right channels separate.
 
-1. Close Sampi. In `sampi-config` choose **Audio → Output → Audio profile →
+1. Close Sampi. In `sampi-config` choose **Audio → Output → Audio device priority →
    Adafruit Speaker Bonnet**, press **S** and accept installation. Reboot if
    requested. Alternatively, preview and install from the checkout.
    If you removed a Pirate Audio HAT, add `--no-pirate-audio` to disable its LCD
@@ -3118,7 +3121,7 @@ pin when validating buttons, LEDs and encoders. Setup leaves the system ALSA
 configuration, HDMI, Bluetooth routing and SPI display overlay alone.
 
 **Already enabled the driver?** You can also run `sampi-audio adafruit-bonnet`
-and relaunch. The `sampi-audio` command only selects the profile. Sampi expects
+and relaunch. The `sampi-audio` command only sets the device priority. Sampi expects
 one matching stereo hardware output and keeps your saved USB selection for
 later. `sampi-audio auto` restores the normal selection rules.
 
@@ -3133,7 +3136,7 @@ and reboot. Use the printed backup to check the original lines.
 
 The [Pimoroni Speaker HAT](https://shop.pimoroni.com/products/pirate-audio-mini-speaker)
 has a mono MAX98357A amplifier. Enable the speaker independently of the display,
-buttons and OLED. Choose **Audio → Output → Audio profile → Pirate Speaker HAT**
+buttons and OLED. Choose **Audio → Output → Audio device priority → Pirate Speaker HAT**
 in `sampi-config` and save. Alternatively close Sampi and run the following
 commands from the checkout on the Pi.
 
@@ -3142,15 +3145,15 @@ bash setup-pi.sh --pirate-dac
 sudo reboot
 ```
 
-The installer selects the `pirate-dac` profile and backs up the firmware config
+The installer sets **Audio device priority** to `pirate-dac` and backs up the firmware config
 before adding missing `dtoverlay=hifiberry-dac` and `gpio=25=op,dh` lines.
 Reserve GPIO 18–21 and 25. Check for other I²S boards before installing.
 After reboot, check `aplay -l` for HiFiBerry DAC, start at low volume with
 `sampi-volume 15`, then run `sampi-demo`. For playback without a mic use
 `sampi --play-only`.
 
-Switch outputs under **sampi-config → Audio → Output → Audio profile** or
-run `sampi-audio pirate-dac` and restart Sampi. The profile mixes both channels
+Switch outputs under **sampi-config → Audio → Output → Audio device priority** or
+run `sampi-audio pirate-dac` and restart Sampi. This setting mixes both channels
 to mono on the two-channel I²S bus. It ignores the saved speaker selection
 without erasing it. An explicit `--output` still takes priority. Input selection,
 Bluetooth capture and saved recordings are unchanged.

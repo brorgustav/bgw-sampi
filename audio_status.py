@@ -99,7 +99,12 @@ def route(bank, monitor, compact=False):
         rows.append('Output channels: ' + out_count)
     profile = getattr(monitor, 'audio_profile', '')
     if profile:
-        rows.append(('Profile ' if compact else 'Audio profile: ') + profile)
+        if compact:
+            # Leave room for the priority on a 16-character display.
+            short = {'pirate-dac': 'Pirate', settings.BONNET: 'Bonnet'}
+            rows.append('Priority ' + short.get(profile, profile))
+        else:
+            rows.append(f'{settings.PRIORITY_LABEL}: {profile}')
     perf = getattr(monitor, 'performance', '')
     if perf:
         rows.append(('CPU ' if compact else 'Performance: ') + perf)
@@ -138,6 +143,10 @@ def previous():
     try:
         rows = json.loads(settings.read('last-audio', '[]'))
         if isinstance(rows, list) and rows and all(isinstance(s, str) for s in rows):
+            # Earlier snapshots store the rendered label. Leave the file untouched.
+            old = 'Audio profile: '
+            rows = [settings.PRIORITY_LABEL + ': ' + row[len(old):] if row.startswith(old) else row
+                    for row in rows]
             return ['Last opened by Sampi', *rows]
         older = []
         for side in ('input', 'output'):

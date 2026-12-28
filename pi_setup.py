@@ -21,7 +21,7 @@ CHECKS = ('quick', 'full')
 ROUTES = ('default', 'all', 'auto', 'usb', 'off')
 # Menu keys with the same names as sampler preferences share their validation.
 FIELDS = {
-    'audio': ('Audio profile', audio_settings.PROFILES),
+    'audio': (audio_settings.PRIORITY_LABEL, audio_settings.PROFILES),
     'virtual_input': ('Record app audio instead of mic', None),
     'route': ('MIDI input (all includes USB + BLE)', ROUTES),
     'bluetooth': ('Bluetooth MIDI support', BLE),

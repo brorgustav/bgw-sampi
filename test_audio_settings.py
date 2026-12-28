@@ -18,7 +18,10 @@ class Settings(unittest.TestCase):
 
     def test_profile_labels_preserve_saved_choices_and_explain_overrides(self):
         import preferences
+        import pi_setup
         field = preferences.FIELDS['audio']
+        self.assertEqual(field.title, 'Audio device priority')
+        self.assertEqual(pi_setup.FIELDS['audio'][0], field.title)
         self.assertEqual(field.choices, ('auto','system','hdmi','usb','i2s','pirate-dac','adafruit-bonnet'))
         for profile in field.choices:
             values = dict(audio=profile, input='', output='')

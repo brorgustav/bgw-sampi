@@ -58,7 +58,7 @@ def channel_field(side):
 
 SECTIONS = {
     'Sound and devices': {
-        'audio': Field('Audio profile', 'auto', settings.PROFILES, labels=tuple(settings.PROFILE_NAMES.values())),
+        'audio': Field(settings.PRIORITY_LABEL, 'auto', settings.PROFILES, labels=tuple(settings.PROFILE_NAMES.values())),
         'input': Field('Microphone', ''),
         'bluetooth_audio': Field('Bluetooth audio input', False),
         'mixed_input': Field('Mix microphone and apps', False),

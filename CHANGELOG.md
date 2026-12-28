@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Renamed **Audio profile** to **Audio device priority** under **Audio → Output**.
+  Existing selections and `sampi-audio` commands still work.
+
 - **Audio → Output → Link master to device** optionally follows Sampi's
   master control with the active ALSA playback mixer. Audio status shows
   the chosen mixer or software fallback. The link starts off.
@@ -30,7 +33,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - Choose a USB sound card by port in **Audio → Reset USB audio** or run
   `sampi-audio-reset`. Use `--list` to check which adapters are present and busy.
-- Audio profiles now explain when saved speakers take priority. The device
+- Output settings explain when saved speakers take priority. The device
   picker recognizes a unique device after ALSA renumbers it.
 
 - The strip magnifies long clips around the cut. The terminal and panel

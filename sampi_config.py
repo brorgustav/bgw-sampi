@@ -292,7 +292,7 @@ def audio_overview(values, runtime=None):
         return [*audio_status.previous(), 'Next launch',
                 f"Input mode: {schema.input_label(values)}",
                 f"Input: {values.get('input') or 'Auto'}",
-                f"Audio profile: {values['audio']}",
+                f"{audio_settings.PRIORITY_LABEL}: {values['audio']}",
                 f"Output: {audio_settings.output_label(values)}",
                 'Master volume: ' + ('Device if available' if values.get('alsa_link') else 'Software'),
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
