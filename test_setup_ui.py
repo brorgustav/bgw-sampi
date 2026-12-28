@@ -12,6 +12,7 @@ import setup_ui
 
 class Setup(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=False))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)

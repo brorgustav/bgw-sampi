@@ -14,8 +14,12 @@ if grep -aq 'Raspberry Pi 5' /proc/device-tree/model; then
     echo 'This GPIO 12 PWM driver does not support Pi 5.' >&2
     exit 1
 fi
+elevate=(sudo)
+if [[ ${2:-} == --non-interactive ]]; then
+    elevate+=(-n)
+fi
 dir=/opt/sampi-rgb
-if [[ ${1:-} == --packages-ready ]] &&
+if [[ ${1:-} == --packages-ready || ${1:-} == --check ]] &&
    cmp -s rgb_driver.py "$dir/rgb_driver.py" &&
    cmp -s sampi-rgb@.service /etc/systemd/system/sampi-rgb@.service &&
    cmp -s sampi-rgb.socket /etc/systemd/system/sampi-rgb.socket &&
@@ -26,20 +30,23 @@ if [[ ${1:-} == --packages-ready ]] &&
     echo 'RGB helper already installed and active.'
     exit 0
 fi
-if [[ ${1:-} != --packages-ready ]]; then
-    sudo apt-get update
-    sudo apt-get install -y python3-venv python3-dev build-essential swig
+if [[ ${1:-} == --check ]]; then
+    exit 1
 fi
-sudo install -d -o root -g root -m 755 "$dir"
-sudo /usr/bin/python3 -I -m venv "$dir/venv"
-sudo "$dir/venv/bin/python" -I -m pip install --isolated 'rpi-ws281x==5.0.0'
-sudo "$dir/venv/bin/python" -I -c 'from rpi_ws281x import PixelStrip'
-sudo install -m 644 rgb_driver.py "$dir/rgb_driver.py"
-sudo install -m 644 sampi-rgb@.service /etc/systemd/system/
-sudo install -m 644 sampi-rgb.socket /etc/systemd/system/
-sudo install -d -m 755 /etc/systemd/system/sampi-rgb.socket.d
-printf '[Socket]\nSocketUser=%s\n' "$(id -u)" | sudo tee /etc/systemd/system/sampi-rgb.socket.d/user.conf >/dev/null
-sudo systemctl daemon-reload
-sudo systemctl enable sampi-rgb.socket
-sudo systemctl restart sampi-rgb.socket
+if [[ ${1:-} != --packages-ready ]]; then
+    "${elevate[@]}" apt-get update
+    "${elevate[@]}" apt-get install -y python3-venv python3-dev build-essential swig
+fi
+"${elevate[@]}" install -d -o root -g root -m 755 "$dir"
+"${elevate[@]}" /usr/bin/python3 -I -m venv "$dir/venv"
+"${elevate[@]}" "$dir/venv/bin/python" -I -m pip install --isolated 'rpi-ws281x==5.0.0'
+"${elevate[@]}" "$dir/venv/bin/python" -I -c 'from rpi_ws281x import PixelStrip'
+"${elevate[@]}" install -m 644 rgb_driver.py "$dir/rgb_driver.py"
+"${elevate[@]}" install -m 644 sampi-rgb@.service /etc/systemd/system/
+"${elevate[@]}" install -m 644 sampi-rgb.socket /etc/systemd/system/
+"${elevate[@]}" install -d -m 755 /etc/systemd/system/sampi-rgb.socket.d
+printf '[Socket]\nSocketUser=%s\n' "$(id -u)" | "${elevate[@]}" tee /etc/systemd/system/sampi-rgb.socket.d/user.conf >/dev/null
+"${elevate[@]}" systemctl daemon-reload
+"${elevate[@]}" systemctl enable sampi-rgb.socket
+"${elevate[@]}" systemctl restart sampi-rgb.socket
 echo 'RGB writer installed. Run sampi-rgb-test, then enable RGB in sampi-config.'

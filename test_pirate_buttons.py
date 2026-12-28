@@ -29,15 +29,17 @@ class Pirate(unittest.TestCase):
         self.assertEqual(len(result), 6)
 
     def test_overlay(self):
-        with tempfile.TemporaryDirectory() as d, patch('pi_setup.run') as run:
+        with tempfile.TemporaryDirectory() as d, patch('pi_setup.speaker_boot.replace') as replace:
             f = Path(d)/'config.txt'
-            f.write_text('dtparam=spi=on')
+            original = b'dtparam=spi=on'
+            f.write_bytes(original)
             (f.parent/'overlays').mkdir()
             (f.parent/'overlays/spi0-2cs.dtbo').touch()
             pirate_overlay(f)
-            self.assertEqual(run.call_args_list[0].args[:2], ('sudo', 'cp'))
-            text = run.call_args.kwargs['input']
-            self.assertIn('dtoverlay=spi0-2cs,no_miso', text)
-            f.write_text(f.read_text()+text)
+            path, before, after, run = replace.call_args.args
+            self.assertEqual((path, before), (f, original))
+            self.assertTrue(after.startswith(original))
+            self.assertIn(b'dtoverlay=spi0-2cs,no_miso', after)
+            f.write_bytes(after)
             pirate_overlay(f)
-            self.assertEqual(run.call_count, 2)
+            replace.assert_called_once()

@@ -165,6 +165,9 @@ def first_run(win, values, choose):
         if pad in (1, 2):
             draft['all_keyboards'] = draft['calculator'] = pad == 1
         elif pad == 3:
+            from sampi_config import ensure_features
+            if not ensure_features(win, 'hid'):
+                continue
             devices = calculator.devices()
             if not devices:
                 raise ValueError('No keypad found. Connect it first or keep the current setup.')
@@ -187,6 +190,9 @@ def first_run(win, values, choose):
             if route in (None, 3):
                 continue
             if route == 2:
+                from sampi_config import ensure_features
+                if not ensure_features(win, 'midi'):
+                    continue
                 import mido
                 ports = [name for name in mido.get_input_names() if not name.startswith('Midi Through')]
                 if not ports:
@@ -202,13 +208,13 @@ def first_run(win, values, choose):
         elif pad == 5:
             if choose(win, 'Pair Bluetooth MIDI?', ['Cancel', 'Scan and pair'],
                       message='Pairing persists even if setup is cancelled.') == 1:
-                from sampi_config import run_tool
-                run_tool(win, ('ble_midi.py', 'scan'))
+                from sampi_config import tools_menu
+                tools_menu(win, 'MIDI controller')
             continue
         break
     display = choose(win, '3 / 4  Display', ['Keep current display', 'Terminal', 'CrowPi LCD',
                                               'Pirate Audio screen', 'I2C OLED'],
-                     message='Display drivers and wiring must already be installed.')
+                     message='Connect the display. Save to check drivers and buses.')
     if display is None:
         return 'Setup cancelled. Settings unchanged.'
     if display:

@@ -96,7 +96,8 @@ MENU = {
         Page('External LEDs', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('led'))),
         Page('Footswitch', ('footswitch','foot_action')),
         section('Battery and power','Battery and power'),
-        tool('Power readings')),
+        tool('Power readings'),
+        tool('Check hardware support')),
     'Interface': (
         Page('Display', ('view','startup_view','theme','screen_theme','show_notes')),
         Page('Pad layout', ('pad_layout','pad_origin')),

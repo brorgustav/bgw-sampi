@@ -109,9 +109,12 @@ def draft_settings(saved, pending, values):
     return draft
 
 
-def persist(runtime, saved, original, values, pending, confirm, write):
+def persist(runtime, saved, original, values, pending, confirm, write, preflight=None):
     draft = draft_settings(saved, pending, values)
     request = runtime.prepare(pending, draft, confirm) if runtime else None
+    # A new source may need PipeWire or BlueZ before even the first live switch.
+    if preflight and pending != ['monitoring']:
+        preflight(draft, saved)
     # An imported profile or a previously invalid pair of fields may contain
     # both live and restart-only edits. Apply the live part after one write.
     applying = [k for k in pending if not request or k not in request.changed]
@@ -138,9 +141,10 @@ class AutoSave:
     the running bank so both interfaces can offer one restart on exit.
     """
 
-    def __init__(self, runtime, saved, original, write):
+    def __init__(self, runtime, saved, original, write, preflight=None):
         self.runtime, self.saved, self.original = runtime, saved, original
         self.write = write
+        self.preflight = preflight
         bank = runtime.bank
         if not hasattr(bank, 'restart_settings'):
             bank.restart_settings = {}
@@ -171,7 +175,7 @@ class AutoSave:
         current = self.current(keys, values) if keys else self.saved
         # Validate restart settings now, but leave playback and the current
         # bank alone until the user actually chooses to restart.
-        request = persist(self.runtime, current, self.original, values, changes, None, self.write)
+        request = persist(self.runtime, current, self.original, values, changes, None, self.write, self.preflight)
         if keys:
             # Keep the original baseline for unedited fields still visible in
             # this menu. An unrelated save must not mask a later collision.

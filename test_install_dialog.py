@@ -50,7 +50,12 @@ class Support(TestCase):
             obj = patch('curses.'+key)
             obj.start()
             self.addCleanup(obj.stop)
-        for name, result in [('importlib.util.find_spec',None), ('pathlib.Path.exists',False),
+        config = self.enterContext(patch('speaker_boot.CONFIG'))
+        config.is_file.return_value = True
+        config.read_bytes.return_value = b'dtparam=audio=on\n'
+        self.backup = self.enterContext(patch('speaker_boot.backup'))
+        for name, result in [('hardware_setup.on_pi', True), ('shutil.which', 'raspi-config'),
+                             ('importlib.util.find_spec',None), ('pathlib.Path.exists',False),
                              ('preferences.save',None), ('subprocess.run',None), ('sampi_config.choose',1)]:
             obj = patch(name,return_value=result)
             setattr(self, name.split('.')[-1] if name != 'subprocess.run' else 'execute',obj.start())
@@ -63,6 +68,7 @@ class Support(TestCase):
         self.assertTrue(self.apply())
         self.assertIn('python3-spidev', self.execute.call_args_list[1].args[0])
         self.assertIn('do_spi', self.execute.call_args.args[0])
+        self.backup.assert_called_once()
         self.save.assert_called_once()
 
     def test_available(self):

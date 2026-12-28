@@ -79,13 +79,24 @@ def configure(profile, run, path=None):
     if original == updated:
         print(PROFILE_NAMES[profile], 'I2S already configured. Boot settings unchanged.')
         return
-    stamp = str(time.time_ns())
-    backup = str(path) + '.sampi-dac-' + stamp
-    temp = Path(backup + '.tmp')
-    run('sudo', 'cp', str(path), backup)
-    if Path(backup).read_bytes() != original:
+    replace(path, original, updated, run)
+    print('Reboot to enable the', PROFILE_NAMES[profile] + '.')
+
+
+def backup(path, original, run):
+    """Keep a verified copy on the boot volume before changing the firmware."""
+    if path.read_bytes() != original:
+        raise ValueError('Boot configuration changed during setup. Review the changes and retry.')
+    target = str(path) + '.sampi-dac-' + str(time.time_ns())
+    run('sudo', 'cp', str(path), target)
+    if Path(target).read_bytes() != original:
         raise ValueError('Unable to verify the boot backup. Check config.txt and available space.')
-    print('Boot backup saved to', backup)
+    print('Boot backup saved to', target)
+    return target
+
+
+def replace(path, original, updated, run):
+    temp = Path(backup(path, original, run) + '.tmp')
     try:
         run('sudo', 'tee', str(temp), input=updated, stdout=subprocess.DEVNULL)
         if temp.read_bytes() != updated or path.read_bytes() != original:
@@ -94,4 +105,3 @@ def configure(profile, run, path=None):
     finally:
         if temp.exists():
             run('sudo', 'unlink', str(temp))
-    print('Reboot to enable the', PROFILE_NAMES[profile] + '.')

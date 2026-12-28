@@ -9,6 +9,7 @@ import sampi_config
 
 class Learn(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=False))
         self.win = MagicMock()
         self.win.getmaxyx.return_value = (24,80)
         self.m = MagicMock()

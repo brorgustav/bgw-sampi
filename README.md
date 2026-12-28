@@ -108,6 +108,42 @@ If the installer cannot use an existing Python environment, it moves it to
 `bash setup-pi.sh` without moving folders yourself. Package download errors
 do not trigger a backup.
 
+### Add hardware after installation
+
+1. On the Pi, run `sampi-config` as your normal user. Enable the device under
+   **Hardware** or choose the speaker board in **Audio → Output → Audio profile**.
+2. Press **S**. If anything is missing, choose **Review details** to see
+   the packages, services and boot changes, then **Install and save**.
+   Enter your sudo password if asked. A working setup saves immediately.
+3. Reboot the Pi if requested. Otherwise relaunch Sampi for changes marked
+   **Restart**. Sampi never reboots the Pi automatically.
+
+For a device you already enabled, use **Hardware → Check hardware support**.
+You can also run either command over SSH.
+
+```bash
+sampi-config --check-hardware     # Show what is missing
+sampi-config --install-hardware   # Review and confirm repairs for saved devices
+```
+
+This checks software and Pi interfaces. A connected device still needs the
+correct wiring, permissions and a hardware test. A generic **I2S DAC** or an
+external battery sensor needs its own board driver. Sampi only chooses boot
+overlays for the specific boards it supports.
+
+**V** in Sampi and **Settings** on the display offer the same check as you
+change a setting. On the display, choose **Install + save**. If a password
+is required, repeat the change in `sampi-config` from a terminal. Pairing,
+MIDI Learn and hardware tests can also offer setup before first use.
+A cancelled or failed install leaves the new preference unsaved. Packages
+and system changes already applied may remain. Fix the reported problem and
+retry. Disabling a device keeps its drivers installed.
+
+Setup backs up `/boot/firmware/config.txt` to a verified `config.txt.sampi-dac-*`
+copy before changes. Review any conflicting custom overlays yourself. The
+repair command leaves saved preferences, sample banks and startup choices
+alone. On a Mac the settings editor skips Pi-specific installation.
+
 ### Optional audio profiles
 
 **Speakers / DAC** selects the actual output. **Audio profile** controls
@@ -531,7 +567,9 @@ wireless keyboard from SSH, run `sudo rfkill unblock bluetooth` and save
 ### Sample Bluetooth audio from a phone or computer
 
 On Trixie, close Sampi and disconnect Bluetooth senders. Use your normal Pi
-login in the project directory. Keep the existing physical output profile.
+login and keep the existing physical output profile. In `sampi-config`, set
+**Audio → Input → Input mode** to **Bluetooth + apps**, press **S** and accept
+setup. You can also use the project installer from the checkout.
 
 ```bash
 bash setup-pi.sh --bluetooth-audio
@@ -947,9 +985,10 @@ threshold or disable **Left stick navigates**. Save and relaunch Sampi.
   combination, **SN30 Pro B + Start** or **SN30 Pro X + Start**. Try **T**
   again. Use the same mode each time you connect.
 - If input is missing, check **Bluetooth power**, the paired device's
-  connection and the Pi user's input permissions. If drivers are missing,
-  run `bash setup-pi.sh --gamepad` from the checkout. This installs evdev
-  and BlueZ. Gamepads use local Linux input, independently of BLE MIDI.
+  connection and the Pi user's input permissions. Use **Hardware → Check
+  hardware support** to repair drivers. The installer also supports
+  `bash setup-pi.sh --gamepad`. Gamepads use local Linux input independently
+  of BLE MIDI.
 - **Gamepad input → Auto** follows **Auto-connect local HIDs**. **On**
   works even with keyboard discovery disabled. `--gamepad` and
   `--no-gamepad` override this for one session. USB gamepads also work.
@@ -1700,9 +1739,8 @@ Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sample
 ### External controls and power
 
 Under **Hardware**, enter BCM numbers for the controls you have wired. A value
-of **0** disables a pin. Save and restart. Setup includes GPIO Zero when these
-options are selected. On an existing minimal install rerun
-`bash setup-pi.sh --drivers selected` after saving. Check your board pinout
+of **0** disables a pin. Press **S** to install GPIO Zero if needed and
+restart Sampi. Check your board pinout
 and other attached peripherals before wiring. Sampi checks for conflicts with
 the configured displays, SPI, RGB matrix, DAC and existing GPIO controls.
 
@@ -1743,8 +1781,8 @@ USB MIDI needs no change to the audio profile.
   stable result with the lowest reported latency. Override with `--block 256`.
 * `sampi --latency` plays a short noise pulse. Start with low speaker volume
   and place the microphone nearby. This estimates acoustic round-trip latency.
-* For the CrowPi2 display, enable I²C on the Pi. Open `sampi-config`, turn on
-  **Hardware → LCD display → CrowPi2 LCD** and press **S** to save. Launch `sampi`
+* For the CrowPi2 display, open `sampi-config`, turn on
+  **Hardware → LCD display → CrowPi2 LCD** and press **S**. Accept I²C setup if requested. Launch `sampi`
   normally. The setting also applies to `sampi --demo` and the startup service
   on their next launch. Save any recordings before restarting a running service
   with `systemctl --user restart sampi.service`. Remove any explicit `--no-lcd`
@@ -1770,7 +1808,7 @@ Setup installs the SPI driver and enables SPI0. Reboot if the device
 `/dev/spidev0.1` is missing. Keep GPIO 7–11 free of record/play buttons.
 The RGB matrix and LCD have separate settings. You can also turn on **CrowPi2 4x4 buttons** in
 **sampi-config → Hardware → Buttons and GPIO**. Press **S**.
-If the SPI driver or interface is missing, choose **Install support and save**.
+If the SPI driver or interface is missing, choose **Install and save**.
 This may ask for your sudo password. Reboot if the SPI device is still missing.
 Use `sampi --no-button-matrix` to bypass the hardware for one session.
 
@@ -1884,7 +1922,9 @@ Close the sampler and any standalone LED test first. The onboard 8×8 matrix
 uses BCM GPIO 12, PWM channel 0 and DMA 10. Use the same HDMI or USB audio
 setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 
-1. Enable the RGB matrix on the **CrowPi2 and GPIO** page in `bash setup-pi.sh` or open **Hardware → Install RGB matrix helper (sudo)** in `sampi-config`.
+1. In `sampi-config` turn on **Hardware → RGB matrix**, press **S** and
+   accept installation if prompted. You can also use **CrowPi2 and GPIO**
+   in `bash setup-pi.sh`.
    Alternatively run `bash install-rgb.sh` in the project directory as your
    regular Pi user. This one-time step installs the GPIO driver in a separate
    root-owned environment under `/opt/sampi-rgb` and enables a systemd socket.
@@ -3011,7 +3051,9 @@ Follow [Adafruit’s wiring guide](https://learn.adafruit.com/adafruit-speaker-b
 with the Pi powered off. Connect one speaker per channel. Fit one I²S speaker
 board at a time. Sampi keeps the left and right channels separate.
 
-1. Close Sampi. From your checkout on the Pi, preview the choices and install.
+1. Close Sampi. In `sampi-config` choose **Audio → Output → Audio profile →
+   Adafruit Speaker Bonnet**, press **S** and accept installation. Reboot if
+   requested. Alternatively, preview and install from the checkout.
    If you removed a Pirate Audio HAT, add `--no-pirate-audio` to disable its LCD
    and buttons. Leave that flag out to keep the current display settings.
 
@@ -3047,9 +3089,8 @@ VoiceHAT driver. Sampi also checks the active driver for a reserved shutdown
 pin when validating buttons, LEDs and encoders. Setup leaves the system ALSA
 configuration, HDMI, Bluetooth routing and SPI display overlay alone.
 
-**Already enabled the driver?** Choose **Audio → Output → Audio profile →
-Adafruit Speaker Bonnet** in `sampi-config`, or run `sampi-audio adafruit-bonnet`
-and relaunch. Profile selection alone leaves the boot file alone. Sampi expects
+**Already enabled the driver?** You can also run `sampi-audio adafruit-bonnet`
+and relaunch. The `sampi-audio` command only selects the profile. Sampi expects
 one matching stereo hardware output and keeps your saved USB selection for
 later. `sampi-audio auto` restores the normal selection rules.
 
@@ -3064,7 +3105,9 @@ and reboot. Use the printed backup to check the original lines.
 
 The [Pimoroni Speaker HAT](https://shop.pimoroni.com/products/pirate-audio-mini-speaker)
 has a mono MAX98357A amplifier. Enable the speaker independently of the display,
-buttons and OLED. Close Sampi and run these commands from the checkout on the Pi.
+buttons and OLED. Choose **Audio → Output → Audio profile → Pirate Speaker HAT**
+in `sampi-config` and save. Alternatively close Sampi and run the following
+commands from the checkout on the Pi.
 
 ```bash
 bash setup-pi.sh --pirate-dac
@@ -3084,7 +3127,7 @@ to mono on the two-channel I²S bus. It ignores the saved speaker selection
 without erasing it. An explicit `--output` still takes priority. Input selection,
 Bluetooth capture and saved recordings are unchanged.
 
-Use `sampi-audio auto` to return to the saved output. Switching profiles leaves
+Use `sampi-audio auto` to return to the saved output. Choosing Auto leaves
 the hardware enabled. To free the pins, remove only the DAC lines added under
 the Sampi Pirate Audio Speaker DAC comment in `/boot/firmware/config.txt`
 and reboot. Keep the separate SPI display overlay if using the LCD.
@@ -3121,10 +3164,12 @@ uses a 240×240 ST7789 on SPI0 CE1. A separate 128×64 SSD1306 uses I²C bus 1.
 Pirate Audio also enables its four buttons. Speaker DAC routing is unchanged.
 Explicit Pirate Audio setup backs up the Pi boot config before adding
 `dtoverlay=spi0-2cs,no_miso` to release GPIO 9. This disables SPI0 readback.
-To restore readback when removing the HAT, disable Pirate Audio, remove that
-Sampi overlay line from `/boot/firmware/config.txt` and reboot.
+When removing the display, disable it and enable the CrowPi2 joystick or
+button matrix in `sampi-config`. Saving offers to restore SPI readback if the
+overlay block belongs to Sampi. Reboot to apply it.
 
-1. Close Sampi. From the project folder run the command below. Omit either flag
+1. In `sampi-config` turn on your screen under **Hardware → LCD display** and
+   press **S**. Alternatively use the installer below. Omit either flag
    if you only have one display. Disable CrowPi2 joystick and button matrix
    before enabling Pirate Audio because they share SPI pins.
 
@@ -3132,7 +3177,7 @@ Sampi overlay line from `/boot/firmware/config.txt` and reboot.
    bash setup-pi.sh --pirate-audio --oled
    ```
 
-2. Reboot if SPI or I²C was newly enabled. In **sampi-config → Hardware → LCD display**
+2. Reboot when asked. In **sampi-config → Advanced settings → Display wiring**
    select the OLED address (default 0x3c, alternative 0x3d). Leave CrowPi2 LCD
    off unless that separate display is installed.
 3. With Sampi stopped, test the installed screens for five seconds. Use only

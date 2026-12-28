@@ -73,6 +73,7 @@ class GamepadEvents(TestCase):
 
 class GamepadSettings(TestCase):
     def setUp(self):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=False))
         root = TemporaryDirectory()
         self.addCleanup(root.cleanup)
         home = patch.object(audio_settings, 'ROOT', Path(root.name))

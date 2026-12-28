@@ -13,6 +13,7 @@ import sampler
 
 class Config(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=False))
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

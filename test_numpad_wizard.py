@@ -18,6 +18,7 @@ PAIRED = '  Paired: yes\n  Trusted: yes\n  Connected: yes'
 
 class WizardTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=False))
         for mock in (patch.dict('sys.modules', evdev=MagicMock()),
                      patch('numpad_wizard.shutil.which', return_value='bluetoothctl')):
             mock.start()

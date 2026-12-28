@@ -8,6 +8,7 @@ import sys
 
 import audio_settings
 import audio_status
+import hardware_setup as support
 from ui_errors import explain
 import config_schema as schema
 from copy import deepcopy
@@ -102,7 +103,7 @@ HINTS = {
     'foot_action': 'Record arms a pad. Hold to record pad writes directly to the current pad until release.',
     'encoder_press': 'Click to switch browse/adjust or accept a choice. Hold 0.6 s for menu or Back.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
-    'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
+    'rgb': 'Save to check the GPIO 12 RGB helper and its service.',
     'pad_layout': '4x3 shows 1-12, then 13-16. Press 0 to turn pages in 3x3, 4x2 or 4x3. 4x4 shows all pads.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
@@ -132,9 +133,9 @@ HINTS = {
     'joystick': 'Control strip only. Left/right browse, up/down adjust.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
     'pirate_buttons': 'A/B browse, X/Y increase/decrease. Legacy uses GPIO 20 for Y instead of 24.',
-    'pirate_audio': 'SPI0 CE1 colour screen. Run bash setup-pi.sh --pirate-audio first.',
-    'oled': 'I2C SSD1306 128x64. Run bash setup-pi.sh --oled first.',
-    'lcd': 'Enable I2C. Applies on next launch, including startup.',
+    'pirate_audio': 'Save to set up the LCD and SPI0. GPIO 9 replaces SPI readback.',
+    'oled': 'Save to set up the SSD1306 driver and I2C.',
+    'lcd': 'Save to set up the LCD driver and I2C.',
     'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
     'raw': 'Keep the recording without automatic trimming or fades.',
     'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
@@ -439,7 +440,11 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             if running:
                 message = 'Close Sampi and use sampi-config to pair or manage devices.'
                 continue
-            result = controllers_menu(win, values)
+            try:
+                result = controllers_menu(win, values) if ensure_features(win, 'hid') else None
+            except (ValueError, RuntimeError, OSError) as exc:
+                message = explain(exc)
+                result = None
         else:
             result = edit(win, 'Calculator', values, focus, original, running, page, on_change)
         focus = None
@@ -583,6 +588,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             import gamepad
             import keypad_config
             try:
+                if not ensure_features(win, 'hid'):
+                    continue
                 learned = keypad_config.capture(win, values, 'Gamepad input', gamepad_only=True)
                 if learned is None:
                     continue
@@ -597,7 +604,11 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 continue
         if 'keypad_1' in fields and code in (ord('g'), ord('G')):
             import keypad_config
-            warning = keypad_config.learn_navigation(win, values, choose, on_change=on_change)
+            try:
+                if ensure_features(win, 'hid'):
+                    warning = keypad_config.learn_navigation(win, values, choose, on_change=on_change)
+            except (ValueError, OSError) as exc:
+                warning = explain(exc)
             continue
         if page and page.title == 'Performance keys' and code in ENTER:
             pick = choose(win, field.title, ['Choose action', 'Learn a key press'])
@@ -608,6 +619,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if 'keypad_1' in fields and code in (ord('l'), ord('L')):
             import keypad_config
             try:
+                if (values['all_keyboards'] or values['keypad_device']) and not ensure_features(win, 'hid'):
+                    continue
                 learned = keypad_config.capture(win, values, 'Learn performance key')
                 if learned is None:
                     continue
@@ -622,6 +635,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             import midi_learn
             mapping = {k[5:]:values[k] for k in keys}
             try:
+                if not ensure_features(win, 'midi'):
+                    continue
                 result = midi_learn.learn(win, choose, key[5:], mapping, delay=10 if running else -1)
                 if result is not None:
                     values.update({'midi_'+k:v for k,v in result.items()})
@@ -643,7 +658,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             continue
         if not running and 'calculator' in fields and code in (ord('b'), ord('B')):
             from numpad_wizard import wizard
-            warning = wizard(win, values, choose)
+            try:
+                warning = wizard(win, values, choose)
+            except (ValueError, RuntimeError, OSError) as exc:
+                warning = explain(exc)
             continue
         if code in (ord('d'), ord('D')):
             warning = change(key, field.default)
@@ -673,6 +691,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             elif code not in ENTER:
                 continue
             elif key in ('input', 'output', 'port', 'keypad_device', 'clock_output', 'bluetooth_adapter'):
+                feature = support.DEVICE_FEATURES.get(key)
+                if feature and not ensure_features(win, feature):
+                    continue
                 options = [''] + list(dict.fromkeys(device_names(key)))
                 labels = list(map(display, options))
                 if key == 'clock_output':
@@ -718,6 +739,8 @@ def bluetooth_devices(win, running=False, bank=None, pending=False):
         from bluetooth_dashboard import show
         show(win, bank)
         return
+    if not ensure_features(win, 'bluez'):
+        return 'Setup cancelled.'
     import bluetooth_audio
     devices = bluetooth_audio.paired_devices()
     addresses = sorted(devices, key=lambda a: devices[a].casefold())
@@ -847,6 +870,17 @@ def tools_menu(win, label=None):
             if prompt(win, 'Unsaved recordings may be lost. Type yes to continue') == 'yes':
                 args = (*args, modes[index])
                 break
+    features = support.TOOL_FEATURES.get(TOOLS[label])
+    if features:
+        plan = ensure_features(win, *features)
+        if not plan:
+            return
+        if label == 'Install RGB matrix helper (sudo)' and plan.features:
+            choose(win, 'RGB matrix', ['OK'], message='RGB helper installed and active.')
+            return
+        if label == 'Set up receiver' and 'receiver' in plan.services:
+            choose(win, 'Phone audio', ['OK'], message='Receiver set up. Reconnect your phone.')
+            return
     run_tool(win, args)
 
 
@@ -866,6 +900,8 @@ def usb_reset(win, session):
         if pick < len(devices):
             break
     card = devices[pick]
+    if not ensure_features(win, 'usb'):
+        return
     usb.verify(card, running=bool(session))
     usb.reset_command()
     label = 'Reset device'
@@ -1015,49 +1051,82 @@ def controllers_menu(win, values):
             edit_pad(win, values, row - 2)
 
 
-def save_with_hardware(win, values, original, *, auto=False):
-    """Check settings before making any system changes or writing preferences."""
-    problem = conflicts(values)
-    if problem:
+class SetupError(ValueError):
+    """The user declined setup or it could not finish."""
+
+
+def install_support(win, plan, *, save=False):
+    """Review one plan, with Cancel as the safe default and no automatic reboot."""
+    if not plan.needed:
+        return True
+    labels = ['Keep editing' if save else 'Cancel',
+              'Install and save' if save else 'Install support', 'Review details']
+    while True:
+        pick = choose(win, 'Hardware setup', labels, message=plan.summary())
+        if pick != 2:
+            break
+        choose(win, 'Hardware setup / Changes', plan.details(), message='Enter or Back returns to setup.')
+    if pick != 1:
+        return False
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        support.execute(plan)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        raise SetupError('Hardware setup stopped. ' + (str(exc) or 'Cancelled.')) from exc
+    finally:
+        curses.reset_prog_mode()
+        win.clear()
+    return True
+
+
+def ensure_features(win, *features):
+    """Prepare a tool without enabling the device in saved settings."""
+    if not support.on_pi():
+        return support.Plan(frozenset())
+    if 'bluez' in support.expand(features):
+        import bluetooth_power
+        bluetooth_power.require_enabled()
+    if 'spi' in features and prefs.load()['pirate_audio']:
+        raise SetupError('Disable the Pirate LCD and save before testing CrowPi2 SPI controls.')
+    try:
+        plan = support.inspect(features)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        raise SetupError(explain(exc)) from exc
+    if not install_support(win, plan):
+        return None
+    if plan.reboot:
+        raise SetupError('Support installed. Reboot the Pi before running this tool.')
+    return plan
+
+
+def prepare_save(win, values, original):
+    if problem := conflicts(values):
         raise ValueError(problem)
     prefs.validate(values)
-    if any(values[k] and (not auto or not original.get(k)) for k in ('button_matrix', 'joystick')):
-        import importlib.util
-        missing_driver = importlib.util.find_spec('spidev') is None
-        missing_spi = not Path('/dev/spidev0.1').exists()
-        tasks = []
-        if missing_driver:
-            tasks.append('install python3-spidev')
-        if missing_spi:
-            tasks.append('enable SPI0')
-        if tasks:
-            if choose(win, 'CrowPi2 SPI support', ['Keep editing', 'Install support and save'],
-                      message='Use sudo to ' + ' and '.join(tasks) + '? A reboot may be needed.') != 1:
-                return False
-            curses.def_prog_mode()
-            curses.endwin()
-            try:
-                if missing_driver:
-                    subprocess.run(['sudo', 'apt-get', 'update'], check=True)
-                    subprocess.run(['sudo', 'apt-get', 'install', '-y', 'python3-spidev'], check=True)
-                    subprocess.run([sys.executable, '-c', 'import spidev'], check=True)
-                if missing_spi:
-                    subprocess.run(['sudo', 'raspi-config', 'nonint', 'do_spi', '0'], check=True)
-            except (subprocess.CalledProcessError, OSError, KeyboardInterrupt) as exc:
-                raise ValueError(f'Button setup stopped. Settings not saved. {exc}') from exc
-            finally:
-                curses.reset_prog_mode()
-                win.clear()
+    on = values['bluetooth_enabled']
+    if on != original.get('bluetooth_enabled', True):
+        warning = ('Unblocks Bluetooth for the whole Pi.' if on else
+                   'Disconnects ALL Bluetooth devices including keyboards. Use USB or SSH.')
+        if choose(win, 'Bluetooth power', ['Keep editing', 'Turn Bluetooth on' if on else 'Turn Bluetooth off'],
+                  message=warning) != 1:
+            return None
+    try:
+        plan = support.plan_changes(values, original)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        raise SetupError(explain(exc)) from exc
+    return plan if install_support(win, plan, save=True) else None
+
+
+def save_with_hardware(win, values, original, *, prepared=False):
+    """Only save after validation, setup and any live input change succeeded."""
+    if not prepared and prepare_save(win, values, original) is None:
+        return False
     on = values['bluetooth_enabled']
     if on == original.get('bluetooth_enabled', True):
         prefs.save(values, original)
         return True
     import bluetooth_power
-    warning = ('Unblocks Bluetooth for the whole Pi.' if on else
-               'Disconnects ALL Bluetooth devices including keyboards. Use USB or SSH.')
-    if choose(win, 'Bluetooth power', ['Keep editing', 'Turn Bluetooth on' if on else 'Turn Bluetooth off'],
-              message=warning) != 1:
-        return False
     curses.def_prog_mode()
     curses.endwin()
     try:
@@ -1127,27 +1196,43 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
     original = runtime.snapshot(saved) if runtime and saved else deepcopy(saved)
     resetting = False
 
+    reboot = bool(runtime and getattr(runtime.bank, 'hardware_reboot', False))
+
+    def preflight(draft, previous):
+        nonlocal reboot
+        plan = prepare_save(win, draft, previous)
+        if plan is None:
+            raise SetupError('Setup cancelled.' if session else 'Setup cancelled. Changes are still pending.')
+        if plan.reboot:
+            reboot = True
+            if runtime:
+                runtime.bank.hardware_reboot = True
+
     def write(draft, previous):
         if resetting and previous:
             prefs.backup()
-        return save_with_hardware(win, draft, previous, auto=bool(session))
+        return save_with_hardware(win, draft, previous, prepared=True)
 
     def commit():
         nonlocal resetting
         try:
             result = session.commit(values)
             resetting = False
-            return result
+            return 'Saved. Reboot Pi before use.' if reboot else result
+        except SetupError as error:
+            values.clear()
+            values.update(deepcopy(original))
+            resetting = False
+            return 'Not saved. ' + explain(error)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
             # Never repeat a cancelled hardware operation on an unrelated edit.
-            for key in ('bluetooth_enabled', 'button_matrix', 'joystick'):
-                values[key] = original[key]
+            values['bluetooth_enabled'] = original['bluetooth_enabled']
             return 'Not saved. ' + explain(error)
 
     session = None
     if running and runtime and saved:
         from runtime_config import AutoSave
-        session = AutoSave(runtime, saved, original, write)
+        session = AutoSave(runtime, saved, original, write, preflight)
     on_change = commit if session else None
     values = deepcopy(original or prefs.defaults())
     values.setdefault('monitoring', 'Off')
@@ -1192,6 +1277,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in tree[names[row]]))
         if pages and pages[row].action in schema.SESSION_ACTIONS:
             hint = schema.SESSION_ACTIONS[pages[row].action][1]
+        elif pages and pages[row].action == 'Check hardware support':
+            hint = 'Check saved hardware. Review missing support before installing.'
         elif pages and pages[row].action == 'Reset USB audio':
             hint = ('Choose a card. Reset stops playback and restarts Sampi.' if running
                     else 'Select one idle USB card. Saved devices stay unchanged.')
@@ -1210,8 +1297,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         footer = 'S save settings  Q exit  / find  H help  R revert  Tab review'
         if session:
             footer = ('S retry  R revert' if pending else 'Auto-save')+'  Q done  / find  H help'
-            if session.restart:
+            if session.restart and not reboot:
                 hint = 'Saved. Restart on exit or later. ' + hint
+        if reboot:
+            hint = 'Reboot Pi to use new hardware. ' + hint
         if pending:
             hint = 'Unsaved changes. ' + hint
         if entry_key:
@@ -1281,7 +1370,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         if action == 'Controllers':
             import controller_setup
             try:
-                message = controller_setup.midi_menu(win, values, choose, on_change)
+                if ensure_features(win, 'midi'):
+                    message = controller_setup.midi_menu(win, values, choose, on_change)
             except (OSError, ValueError, ImportError, RuntimeError) as error:
                 message = explain(error)
             continue
@@ -1291,6 +1381,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         if action in schema.SESSION_ACTIONS:
             try:
                 session.check_action(action, pending)
+                if action in ('pair_phone', 'bt_input') and not ensure_features(win, 'receiver'):
+                    continue
                 message = panel_action(win, panel, action)
                 if action == 'bt_input':
                     session.refresh_input(values)
@@ -1338,9 +1430,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 resetting = False
             elif pending:
                 message = commit()
-                if schema.pending(original, values):
+                if message.startswith('Not saved.') or schema.pending(original, values):
                     continue
-            if session.restart:
+            if reboot:
+                choose(win, 'Reboot required', ['OK'], message='Reboot the Pi before using the new hardware.')
+            elif session.restart:
                 bank = runtime.bank
                 dirty = not bank.readonly and bank.version != bank.saved_version
                 label = 'Save bank and restart' if dirty else 'Restart now'
@@ -1352,9 +1446,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                         message = explain(exc)
                         continue
             return
-        if action == 'exit':
-            return
-        if action == 'discard':
+        if action in ('exit', 'discard'):
+            if reboot:
+                choose(win, 'Reboot required', ['OK'], message='Reboot the Pi to use the new hardware.')
             return
         try:
             if action in ('save','save_exit'):
@@ -1368,17 +1462,37 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                     return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
                                   message='Stops playback. Uses startup monitoring.') == 1
 
-                request = persist(runtime, saved, original, values, pending, confirm, write)
+                request = persist(runtime, saved, original, values, pending, confirm, write, preflight)
                 resetting = False
                 if request:
                     return request
                 if action == 'save_exit' or running:
+                    if reboot:
+                        choose(win, 'Reboot required', ['OK'], message='Reboot the Pi to use the new hardware.')
                     return
                 saved = prefs.read_all()
                 interface.palette(saved['theme'], saved['screen_theme'])
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
-                message = 'Saved. Reboot for SPI.' if (values['button_matrix'] or values['joystick']) and not Path('/dev/spidev0.1').exists() else 'Settings saved.'
+                message = 'Saved. Reboot the Pi to use the new hardware.' if reboot else 'Settings saved.'
+            elif action == 'Check hardware support':
+                if pending:
+                    message = 'Save or revert changes first.'
+                elif not support.on_pi():
+                    message = 'Run this check on the Raspberry Pi.'
+                else:
+                    current = prefs.read_all()
+                    prefs.validate(current)
+                    plan = support.plan_changes(current)
+                    if not plan.needed:
+                        message = 'Support for saved hardware is ready.'
+                    elif not install_support(win, plan):
+                        message = 'Hardware setup cancelled.'
+                    else:
+                        reboot = reboot or plan.reboot
+                        if runtime and reboot:
+                            runtime.bank.hardware_reboot = True
+                        message = 'Reboot the Pi to use the new hardware.' if reboot else 'Hardware support installed.'
             elif action == 'Configuration profiles':
                 profile = {k:values[k] for k in prefs.FIELDS}
                 message = setup_ui.profiles(win, profile, choose, auto=bool(session))
@@ -1446,9 +1560,36 @@ def main():
     parser.add_argument('--web', action='store_true', help='serve local preferences on loopback port 8765')
     parser.add_argument('--setup', action='store_true', help='start with the audio setup wizard')
     parser.add_argument('--show', action='store_true', help='print current settings without opening devices')
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument('--check-hardware', action='store_true', help='show missing support for saved devices')
+    checks.add_argument('--install-hardware', action='store_true', help='review and install missing support for saved devices')
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error('Run sampi-config as the sampler user without sudo.')
+    if args.check_hardware or args.install_hardware:
+        if not support.on_pi():
+            parser.error('Run this check on the Raspberry Pi.')
+        try:
+            values = prefs.read_all()
+            prefs.validate(values)
+            plan = support.plan_changes(values)
+            if not plan.needed:
+                print('Support for saved hardware is ready.')
+                return
+            print(plan.summary())
+            for line in plan.details():
+                print(' -', line)
+            if args.install_hardware:
+                if input('Install this support? [y/N] ').strip().lower() not in ('y', 'yes'):
+                    print('Cancelled.')
+                    return
+                support.execute(plan)
+                print('Hardware support installed.' + (' Reboot the Pi before use.' if plan.reboot else ''))
+        except (KeyboardInterrupt, EOFError):
+            raise SystemExit('Hardware setup cancelled.')
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+            parser.error(explain(error))
+        return
     if args.web:
         import config_web
         return config_web.run()

@@ -312,6 +312,13 @@ or Esc keeps the change. To cancel, press **Q** in a choice list or **Ctrl+G**
 in a text field. The separate `sampi-config` command keeps edits for review
 until you save with **S**.
 
+On a Pi, enabling hardware checks its drivers first. **Review details**
+shows what would change. Choose **Install and save**, or **Install + save**
+on the display. Back cancels the installation. If the panel reports a
+permission problem, repeat the change in `sampi-config` over SSH. Reboot the
+Pi when requested. Use **Hardware → Check hardware support** to [check or
+repair saved devices](README.md#add-hardware-after-installation).
+
 | Label | Effect |
 |---|---|
 | Live | Saved and applied immediately inside Sampi |
@@ -336,8 +343,7 @@ Use Audio → Audio setup → Guided first setup for audio, MIDI, numpad and dis
 choices, plus an optional starter-sound preview. Review the choices,
 select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
-cancelled. Physical display
-drivers and wiring are handled by the installer. In **MIDI & Controllers →
+cancelled. Connect the display before testing it. Saving offers driver setup. In **MIDI & Controllers →
 Numpad → Performance keys**, press **G** to learn the four Navigate keys.
 The same keys control the strip and menus. In a menu use Up/Down to
 browse, Right to open or confirm and Left to go back. Press **L** in
@@ -530,4 +536,4 @@ terminal grid **:** opens session adjustments. Press **Enter** on a row
 to edit its default in Settings and **Back** to return. Tempo saves with
 the bank. Shutdown requires confirmation, a saved bank and an idle recorder.
 
-**System → Startup mode** applies separately after confirmation. It leaves this session running. Choose local tty1 login, a headless user service with lingering, or the normal console. Local automatic login is an OS setting. Driver installation, calibration that needs exclusive access to a device, and privileged repairs remain in the installer or local terminal. No SSH login is required.
+**System → Startup mode** applies separately after confirmation. It leaves this session running. Choose local tty1 login, a headless user service with lingering, or the normal console. Local automatic login is an OS setting. Use a terminal for calibration requiring exclusive access and any setup that needs a password.

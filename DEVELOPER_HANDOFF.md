@@ -10,6 +10,23 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Install hardware from Settings
+
+- `hardware_setup.py` maps enabled devices to packages shared with `pi_setup.py`.
+  `requested(values, previous)` limits normal saves to newly selected hardware.
+  Omit `previous` to check an existing installation. Keep checks read-only
+  and require confirmation before calling `execute`.
+- `sampi_config.py` uses a preflight in `runtime_config.persist` so a new input
+  can be set up before a live switch. `panel_settings.py` runs checks and
+  installs on a worker with noninteractive sudo. The display checks the
+  draft again before saving. Later system failures can leave installed
+  packages in place. Retry the setting after correcting the cause.
+- Only intact Sampi boot blocks can switch. `speaker_boot.py` verifies a
+  backup before overlay or bus changes. A Pi reboot remains manual.
+  `test_hardware_setup.py` simulates commands and boot files. Terminal and
+  physical button flows are in `test_shared_config.py` and `test_panel_settings.py`.
+  Test package installation, reboot and physical devices on a spare Pi image.
+
 ### Adafruit Speaker Bonnet
 
 - `audio_settings.SPEAKER_PROFILES` controls the dedicated output override.
@@ -19,7 +36,8 @@ review only.
 - `pi_setup.py` calls `speaker_boot.py` on explicit speaker setup. The helper
   validates before package installation, then rechecks before writing. Only
   exact Sampi DAC blocks can switch. Backup and staging use the boot volume.
-  Routine updates and profile selection leave firmware unchanged.
+  Routine updates and `sampi-audio` leave firmware unchanged. Selecting a board
+  in `sampi-config` can now offer firmware setup.
 - `test_speaker_boot.py` uses synthetic boot files. `test_audio_formats.py`
   covers the output callback, independent mic, virtual capture, setup and
   `sampi-demo --stereo-test`. The Pi boot config passed an in-memory round

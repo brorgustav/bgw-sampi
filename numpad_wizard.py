@@ -108,6 +108,9 @@ def test_key(win, identity):
 def wizard(win, values, choose, *, gamepad=False):
     from bluetooth_power import require_enabled
     require_enabled()
+    from sampi_config import ensure_features
+    if not ensure_features(win, 'hid', 'bluez'):
+        return 'Pairing cancelled.'
     if not shutil.which('bluetoothctl'):
         return 'Install bluez and enable the Bluetooth service first.'
     try:

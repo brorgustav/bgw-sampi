@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Saving a new device in `sampi-config`, **V** or the standalone Settings menu
+  offers to install missing hardware support. Check an existing setup with
+  `sampi-config --check-hardware` or review repairs with `sampi-config --install-hardware`.
+
 - Added the stereo Adafruit Speaker Bonnet profile and installer option
   `--adafruit-bonnet`. Explicit speaker setup can switch a Sampi-managed
   DAC block after a backup. Check left and right with `sampi-demo --stereo-test`.

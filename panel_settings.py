@@ -12,11 +12,12 @@ import calculator
 import config_schema as schema
 import controller_setup
 import controllers
+import hardware_setup as support
 import midi_settings as midi
 import numpad_maps
 import preferences as prefs
 from panel_forms import Form, Item, show
-from runtime_config import Runtime, AutoSave
+from runtime_config import Runtime, AutoSave, draft_settings, saved_keys
 from ui_errors import explain
 
 DEVICES = ('input','output','bluetooth_adapter','keypad_device','clock_output','port')
@@ -145,28 +146,93 @@ class Settings(Form):
         elif self.restart_pending:
             yield Item('Restart Sampi', self.ask_exit, 'Settings already saved')
 
-    def action(self, key):
+    def action(self, key, *, checked=False):
         self.autosave.check_action(key, self.changes)
+        if not checked and key in ('pair_phone', 'bt_input') and support.on_pi():
+            self.setup({'receiver'}, partial(self.action, key, checked=True))
+            return
         self.panel.open_action(key)
         if key == 'bt_input':
             self.autosave.refresh_input(self.values)
 
+    def worker(self, title, run, done, failed=None):
+        """Keep subprocesses and device checks out of the panel polling loop."""
+        if self.pool is None:
+            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi setup')
+        self.operation = done, self.pool.submit(run), failed
+        self.push(title, lambda: [Item('Working...', lambda: None, 'Please wait')], kind='working')
+
+    def finish_operation(self):
+        (done, task, failed), self.operation = self.operation, None
+        self.pop()
+        try:
+            result = task.result()
+        except Exception as exc:
+            if failed:
+                failed()
+            self.message('Setup failed' if failed else 'Startup failed', explain(exc))
+            return
+        try:
+            done(result)
+        except (ValueError, RuntimeError, OSError, ImportError, subprocess.SubprocessError) as exc:
+            self.message('Check settings', explain(exc))
+
+    def check_support(self):
+        if self.changes:
+            raise ValueError('Save or revert changes first.')
+        if not support.on_pi():
+            raise ValueError('Run this check on the Raspberry Pi.')
+        current = prefs.read_all()
+        prefs.validate(current)
+        self.setup(support.requested(current))
+
+    def setup(self, features, done=None, *, saving=False):
+        """Offer a non-interactive install with an explicit confirmation on the display."""
+        self.notice = ''
+
+        def cancel():
+            if saving:
+                self.revert()
+
+        def ready(plan):
+            if plan.reboot:
+                self.runtime.bank.hardware_reboot = True
+            if done:
+                done()
+            if plan.reboot:
+                self.notice = ''
+                self.message('Reboot required', 'Reboot the Pi to use this hardware.')
+            elif not done:
+                self.message('Hardware', 'Support installed.' if plan.needed else 'Support ready.')
+
+        def review(plan):
+            if not plan.needed:
+                ready(plan)
+                return
+
+            def install():
+                self.pop()  # Back cancels the draft. Accept must retain it.
+                run = partial(support.execute, plan, background=True)
+                self.worker('Installing', run, lambda result: ready(plan), cancel)
+
+            def rows():
+                yield Item('Cancel', self.back, plan.summary())
+                yield Item('Install + save' if saving else 'Install support', install, plan.summary())
+                for line in plan.details():
+                    yield Item(line, partial(self.message, 'Setup details', line))
+
+            self.push('Install support?', rows, kind='confirm')
+            self.page.on_back = cancel
+
+        self.worker('Check hardware', partial(support.inspect, features), review, cancel)
+
     def startup(self,mode):
         if self.changes:
             raise ValueError('Save or revert your edits before changing startup.')
-        if self.pool is None:
-            self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='Sampi setup')
-        self.operation = mode, self.pool.submit(startup,mode,self.saved['route'])
-        self.push('Startup mode',lambda: [Item('Working...',lambda:None,'Please wait')],kind='working')
+        self.worker('Startup mode', partial(startup, mode, self.saved['route']),
+                    partial(self.finish_startup, mode))
 
-    def finish_startup(self):
-        (mode, task), self.operation = self.operation, None
-        super().back()
-        try:
-            status = task.result()
-        except Exception as exc:
-            self.message('Startup failed',explain(exc))
-            return
+    def finish_startup(self, mode, status):
         if mode != 'status':
             self.back()
             self.message('Next startup',mode+' selected. Current session stays open.')
@@ -188,6 +254,8 @@ class Settings(Form):
                 yield Item(page.title, partial(self.action, 'audio_status'), 'Rate, channels and gaps')
             elif page.action == 'System overview':
                 yield Item('Connections', partial(self.action, 'connections'), 'Devices and version')
+            elif page.action == 'Check hardware support':
+                yield Item(page.title, self.check_support, 'Check saved hardware')
             elif page.action == 'Startup mode':
                 yield Item(page.title, partial(self.startup, 'status'), 'Applies separately')
             elif page.title == 'Numpad':
@@ -244,9 +312,24 @@ class Settings(Form):
         else:
             self.text(field.title,value,apply)
 
-    def commit(self):
+    def commit(self, after=None, *, checked=False):
         try:
+            if not checked and support.requested(self.values, self.original) and support.on_pi():
+                from sampi_config import conflicts
+                changes = self.changes
+                current = self.autosave.current(saved_keys(changes), self.values)
+                draft = draft_settings(current, changes, self.values)
+                if problem := conflicts(draft):
+                    raise ValueError(problem)
+                self.runtime.prepare(changes, draft, None)
+                features = support.requested(draft, current)
+                if features:
+                    # Revalidate and recheck for concurrent edits when setup finishes.
+                    self.setup(features, partial(self.commit, after, checked=True), saving=True)
+                    return
             self.notice = self.autosave.commit(self.values)
+            if after:
+                after()
         except Exception:
             # A failed radio change requires another explicit confirmation.
             self.values['bluetooth_enabled'] = self.original['bluetooth_enabled']
@@ -282,8 +365,14 @@ class Settings(Form):
         else:
             update(proposal)
 
-    def device(self, key, title, value, apply, adding=False):
+    def device(self, key, title, value, apply, adding=False, *, checked=False):
         from sampi_config import device_names
+        feature = support.DEVICE_FEATURES.get(key)
+        if not checked and feature and support.on_pi():
+            if feature == 'bluez' and not self.saved['bluetooth_enabled']:
+                raise ValueError('Enable Bluetooth power first.')
+            self.setup({feature}, partial(self.device, key, title, value, apply, adding, checked=True))
+            return
         found = []
         def select(name):
             self.pop()
@@ -308,7 +397,7 @@ class Settings(Form):
 
     def screen(self):
         if self.operation and self.operation[1].done():
-            self.finish_startup()
+            self.finish_operation()
         if self.kind == 'devices' and self.job and self.job[0].done():
             (task, found), self.job = self.job, None
             try:
@@ -437,8 +526,7 @@ class Settings(Form):
         pad = controllers.profile(path)
         controllers.validate(self.values['keypad_device'], [*pads,pad])
         pads.append(pad)
-        self.commit()
-        self.pad(pad)
+        self.commit(partial(self.pad, pad))
 
     def pad(self,pad):
         def set_key(key,value):
@@ -471,7 +559,7 @@ class Settings(Form):
 
     @property
     def restart_pending(self):
-        return bool(self.autosave.restart)
+        return bool(self.autosave.restart and not getattr(self.runtime.bank, 'hardware_reboot', False))
 
     def leave(self):
         if self.changes or self.restart_pending:
@@ -480,13 +568,16 @@ class Settings(Form):
 
     def can_close(self):
         """A direct return to the pads keeps an edit and never confirms a prompt."""
+        if self.operation:
+            return False
         if self.kind == 'confirm' and self.page.on_back:
-            return True  # Later
+            self.back()
+            return True  # Later or cancel hardware setup
         if self.kind == 'text' and self.stack[-2].kind == 'text':
             self.pop()  # character picker
         if self.page.on_back:
             self.key('A')
-            if self.kind == 'confirm' or self.page.title == 'Check settings':
+            if self.operation or self.kind == 'confirm' or self.page.title == 'Check settings':
                 return False
         return self.leave() is not None
 

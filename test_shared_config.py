@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, MagicMock, patch
 
 import audio_settings
+import hardware_setup as support
 from bank import Bank
 import config_schema as schema
 from input_router import Inputs
@@ -19,6 +20,7 @@ from terminal_ui import Controls
 
 class SharedMenu(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=False))
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -95,6 +97,71 @@ class SharedMenu(unittest.TestCase):
         self.win.getch.side_effect = [ord(k) if isinstance(k,str) else k for k in keys]
         with patch('curses.curs_set'):
             return sampi_config.menu(self.win, running=running, runtime=self.runtime if running else None)
+
+    def simulated_setup(self, plan):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=True))
+        self.enterContext(patch('hardware_setup.inspect', return_value=plan))
+        for name in ('def_prog_mode', 'endwin', 'reset_prog_mode'):
+            self.enterContext(patch('curses.' + name))
+        return self.enterContext(patch('hardware_setup.execute'))
+
+    def test_setup_review_and_save_once(self):
+        plan = support.Plan(frozenset({'lcd'}), pip=('RPLCD',))
+        install = self.simulated_setup(plan)
+        with patch('sampler_menu.screen') as screen:
+            self.menu('4', '1', 10, 's', curses.KEY_DOWN, curses.KEY_DOWN, 10, 27,
+                      curses.KEY_DOWN, 10, 'q', running=False)
+        self.assertIn('Hardware setup / Changes', [c.args[1] for c in screen.call_args_list])
+        install.assert_called_once_with(plan)
+        self.assertTrue(preferences.read_all()['lcd'])
+
+    def test_declined_setup_keeps_offline_draft_for_retry(self):
+        plan = support.Plan(frozenset({'lcd'}), pip=('RPLCD',))
+        install = self.simulated_setup(plan)
+        self.menu('4', '1', 10, 's', 27, 's', curses.KEY_DOWN, 10, 'q', running=False)
+        install.assert_called_once_with(plan)
+        self.assertTrue(preferences.read_all()['lcd'])
+
+    def test_live_setup_precedes_switch_and_cancellation_does_not_repeat(self):
+        plan = support.Plan(frozenset({'virtual'}), apt=('pulseaudio-utils',))
+        install = self.simulated_setup(plan)
+        observed = []
+        install.side_effect = lambda plan: observed.append(self.b.inputs.mode)
+        self.menu('1', '1', curses.KEY_RIGHT, 27, 27, '2', curses.KEY_DOWN,
+                  curses.KEY_DOWN, curses.KEY_LEFT, 'q')
+        install.assert_not_called()
+        self.assertEqual(self.b.inputs.mode, 'Mic')
+        self.assertFalse(preferences.read_all()['virtual_input'])
+        self.menu('1', '1', curses.KEY_RIGHT, curses.KEY_DOWN, 10, 'q')
+        self.assertEqual(observed, ['Mic'])
+        self.assertTrue(preferences.read_all()['virtual_input'])
+        self.assertEqual(self.b.inputs.mode, 'Apps')
+
+    def test_failed_setup_never_switches_or_saves(self):
+        plan = support.Plan(frozenset({'virtual'}), apt=('pulseaudio-utils',))
+        install = self.simulated_setup(plan)
+        install.side_effect = OSError('package download failed')
+        with patch.object(self.runtime, 'switch') as switch:
+            self.menu('1', '1', curses.KEY_RIGHT, curses.KEY_DOWN, 10, 'q')
+        install.assert_called_once()
+        switch.assert_not_called()
+        self.assertFalse(preferences.read_all()['virtual_input'])
+
+    def test_tool_prerequisites_before_first_use(self):
+        plan = support.Plan(frozenset({'receiver'}), services=('receiver',))
+        install = self.simulated_setup(plan)
+        with patch('sampi_config.prompt', return_value='yes'), patch('sampi_config.run_tool') as run:
+            with patch('sampi_config.choose', return_value=0):
+                sampi_config.tools_menu(self.win, 'Phone or tablet')
+                run.assert_not_called()
+                install.assert_not_called()
+            with patch('sampi_config.choose', return_value=1):
+                sampi_config.tools_menu(self.win, 'Set up receiver')
+                install.assert_called_once_with(plan)
+                run.assert_not_called()  # No second setup after installing the policy.
+                sampi_config.tools_menu(self.win, 'Receiver status')
+                install.assert_called_once()
+                run.assert_called_once_with(self.win, ('bluetooth_audio.py', 'status'))
 
     def attach_panel(self):
         from standalone import Panel

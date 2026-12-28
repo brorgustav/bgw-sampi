@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import audio_settings
+import hardware_setup as support
 import config_schema as schema
 import midi_settings
 from panel_settings import Settings
@@ -16,6 +17,7 @@ from test_standalone import fixture
 
 class Editor(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch('hardware_setup.on_pi', return_value=False))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -33,6 +35,73 @@ class Editor(unittest.TestCase):
         self.p.poll()
         self.s = self.p.tool
         self.assertIsInstance(self.s, Settings)
+
+    def simulated_lcd(self, **kw):
+        plan = support.Plan(frozenset({'lcd'}), pip=('RPLCD',), **kw)
+        self.enterContext(patch('hardware_setup.on_pi', return_value=True))
+        self.enterContext(patch('hardware_setup.inspect', return_value=plan))
+        return plan, self.enterContext(patch('hardware_setup.execute'))
+
+    def finish_work(self):
+        if self.s.operation:
+            self.s.operation[1].exception(timeout=2)
+        self.p.poll()
+
+    def test_display_install_cancel_and_accept(self):
+        plan, install = self.simulated_lcd()
+        self.s.assign('lcd', True)
+        self.assertFalse(self.s.can_close())
+        self.send('A')  # Busy screen does not exit the settings editor.
+        self.finish_work()
+        self.assertEqual(self.s.page.title, 'Install support?')
+        self.send('A')
+        self.assertFalse(self.s.changes)
+        install.assert_not_called()
+        self.assertFalse(preferences.read_all()['lcd'])
+        self.s.assign('lcd', True)
+        self.finish_work()
+        self.open('Install + save')
+        self.finish_work()
+        install.assert_called_once_with(plan, background=True)
+        self.assertTrue(preferences.read_all()['lcd'])
+        self.assertTrue(self.s.restart_pending)
+        self.assertFalse(self.s.changes)
+
+    def test_display_install_only_offers_os_reboot_after_firmware_change(self):
+        plan, install = self.simulated_lcd(boot=(b'old', b'new'))
+        self.s.assign('lcd', True)
+        self.finish_work()
+        self.open('Install + save')
+        self.finish_work()
+        self.assertEqual(self.s.page.title, 'Reboot required')
+        self.assertFalse(self.s.restart_pending)
+        self.assertTrue(preferences.read_all()['lcd'])
+        self.assertFalse(self.p.restart_request)
+
+    def test_display_setup_failure_does_not_retry_on_next_edit(self):
+        plan, install = self.simulated_lcd()
+        install.side_effect = ValueError('Run sampi-config over SSH.')
+        self.s.assign('lcd', True)
+        self.finish_work()
+        self.open('Install + save')
+        self.finish_work()
+        self.assertEqual(self.s.page.title, 'Setup failed')
+        self.send('A')
+        self.s.assign('gain', 110)
+        self.assertEqual(preferences.read_all()['gain'], 110)
+        self.assertFalse(preferences.read_all()['lcd'])
+        self.assertFalse(self.s.values['lcd'])
+        install.assert_called_once()
+
+    def test_display_repair_does_not_save_other_settings(self):
+        plan, install = self.simulated_lcd()
+        before = preferences.read_all()
+        self.open('Hardware', 'Check hardware support')
+        self.finish_work()
+        self.open('Install support')
+        self.finish_work()
+        install.assert_called_once_with(plan, background=True)
+        self.assertEqual(preferences.read_all(), before)
 
     def test_four_by_three_applies_and_saves_from_display(self):
         self.open('Interface', 'Pad layout', 'Pad layout', '4x3')

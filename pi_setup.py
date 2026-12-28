@@ -12,6 +12,7 @@ import calculator
 import hardware
 import preferences
 import speaker_boot
+import hardware_setup
 
 PYTHON = '.venv/bin/python'
 BLE = ('off', 'native', 'bridge', 'peripheral', 'all')
@@ -264,51 +265,19 @@ def bluetooth_required(p):
 
 
 def packages(p):
-    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils usbutils rfkill udisks2'.split()
-    for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
-                         ('virtual_input', 'pulseaudio-utils')]:
-        if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['gamepad'] == 'on' or p['all_keyboards'] or p['calculator'] or p['extra_pads'])):
-            apt.append(package)
-    import physical_controls
-    if physical_controls.enabled(p) and 'python3-gpiozero' not in apt:
-        apt.append('python3-gpiozero')
-    if p['bluetooth_audio']:
-        apt.append('libspa-0.2-bluetooth')
-        if 'pulseaudio-utils' not in apt:
-            apt.append('pulseaudio-utils')
-    if bluetooth_required(p) or p['drivers'] == 'all' or p['calculator']:
-        apt.append('bluez')
-    # Also used by the live Bluetooth dashboard when no BLE role is installed.
-    apt.append('python3-dbus')
-    if p['bluetooth'] in ('peripheral', 'all'):
-        apt.append('python3-gi')
-    if p['oled'] or p['pirate_audio']:
-        apt += ['python3-pil', 'fonts-dejavu-core']
-    if p['pirate_audio']:
-        apt += ['python3-libgpiod']
-        if 'python3-spidev' not in apt:
-            apt.append('python3-spidev')
-    if p['lcd'] or p['oled']:
-        apt.append('i2c-tools')
-    if p['rgb']:
-        apt += ['python3-dev', 'build-essential', 'swig']
-    return apt
+    core = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils usbutils rfkill udisks2 python3-dbus'.split()
+    optional = hardware_setup.packages(hardware_setup.installed_features(p))
+    # Only explicit receiver setup provisions the server on an existing Pi.
+    return list(dict.fromkeys(core + [pkg for pkg in optional if pkg not in hardware_setup.SERVER]))
 
 
 def pirate_overlay(path=Path('/boot/firmware/config.txt')):
     """Release the display D/C line only on explicit Pirate Audio setup."""
-    import time
-    rule = 'dtoverlay=spi0-2cs,no_miso'
-    if any(line.partition('#')[0].strip() == rule for line in path.read_text().splitlines()):
-        return
-    if not (path.parent / 'overlays/spi0-2cs.dtbo').exists():
-        raise ValueError('Missing spi0-2cs overlay. Check Raspberry Pi firmware.')
-    backup = str(path) + '.sampi-' + time.strftime('%Y%m%d-%H%M%S')
-    run('sudo', 'cp', str(path), backup)
-    print('Boot backup:', backup)
-    text = '\n[all]\n# Sampi Pirate Audio Speaker - release GPIO9\n' + rule + '\n'
-    run('sudo', 'tee', '-a', str(path), input=text, text=True)
-    print('Reboot before use. SPI0 readback disabled for Pirate Audio.')
+    original = path.read_bytes()
+    updated = hardware_setup.display_config(path, original, pirate=True)
+    if original != updated:
+        speaker_boot.replace(path, original, updated, run)
+        print('Reboot before use. SPI0 readback disabled for Pirate Audio.')
 
 
 def pirate_dac_overlay(path=None):
@@ -325,31 +294,17 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
     required = packages(p)
     if os.getenv('SAMPI_UPDATE') == 'development' and not receiver:
         print('Development update: skipping apt-get update.')
-        result = subprocess.run(
-            ['dpkg-query', '-W', '-f=${Package} ${db:Status-Status}\n', *required],
-            capture_output=True, text=True)
-        if result.returncode not in (0, 1):
-            raise ValueError(result.stderr.strip() or 'Cannot check installed packages')
-        installed = set(result.stdout.splitlines())
-        required = [name for name in required if name + ' installed' not in installed]
+        required = hardware_setup.missing_packages(required)
     else:
         run('sudo', 'apt-get', 'update')
     if receiver:
         run('sudo', 'apt-get', 'install', '--no-remove', '--no-install-recommends', '-y',
-            *required, 'pipewire', 'pipewire-pulse', 'wireplumber')
+            *required, *hardware_setup.SERVER)
     elif required:
         run('sudo', 'apt-get', 'install', '-y', *required)
     run('sh', 'prepare-venv.sh')
-    pip = ['sounddevice', 'mido']
-    if p['pirate_audio']:
-        pip.append('st7789==1.0.1')
-    if p['oled']:
-        pip.append('luma.oled')
-    if p['drivers'] == 'all' or p['lcd']:
-        pip += ['RPLCD', 'smbus2']
-    run(PYTHON, '-m', 'pip', 'install', *pip)
-    if p['bluetooth'] in ('peripheral','all'):
-        run(PYTHON, '-m', 'pip', 'install', '--no-deps', 'bluezero')
+    drivers = hardware_setup.packages(hardware_setup.installed_features(p), 'pip')
+    hardware_setup.install_python(run, PYTHON, ['sounddevice', 'mido', *drivers])
     with tempfile.TemporaryDirectory() as home:
         env = dict(os.environ, HOME=home)
         env.pop("SAMPI_UPDATE", None)

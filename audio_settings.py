@@ -68,13 +68,13 @@ def route_hint(key, values):
     if profile == BONNET:
         if key == 'output':
             return 'Adafruit Speaker Bonnet overrides this choice. Use Auto for USB.'
-        return 'Missing driver? Run bash setup-pi.sh --adafruit-bonnet and reboot.'
+        return 'Save in sampi-config to check the Bonnet driver. Reboot if requested.'
     if key == 'output':
         if profile == 'pirate-dac':
             return 'Pirate DAC overrides this choice. Set Audio profile to Auto for USB.'
         return 'Choose specific speakers here. Default lets the audio profile decide.'
     if profile == 'pirate-dac':
-        return 'Uses the Pirate Speaker HAT even with saved speakers. Use Auto for USB.'
+        return 'Save in sampi-config to check the Pirate DAC driver. Use Auto for USB.'
     if values.get('output'):
         if profile == 'usb' and not values.get('input'):
             return 'Saved output takes priority. USB still looks for one USB mic in Mic mode.'
@@ -206,8 +206,8 @@ if __name__ == '__main__':
         print('Audio profile:', profile, '(applies on launch)')
         print('Speakers / DAC:', output_label(dict(audio=profile, output=read('output', ''))))
         print('Microphone (when used):', read('input', '') or 'Use profile default')
-        if profile == BONNET:
-            print(route_hint('audio', {'audio': profile}))
+        if profile in SPEAKER_PROFILES:
+            print('To check the speaker driver, run sampi-config --check-hardware.')
     else:
         parser.add_argument('level', type=int, nargs='?', metavar='0-100')
         args = parser.parse_args(sys.argv[2:])
