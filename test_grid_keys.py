@@ -160,6 +160,15 @@ class Shortcuts(unittest.TestCase):
         self.assertIn('Hold Key Mode (CC34 or HID)', text)
         self.assertNotIn('{key_mode}', text)
 
+    def test_gamepad_help_shows_current_assignments(self):
+        import grid_keys
+        self.b.gamepad_settings = dict(gamepad_south='Play slot 16')
+        self.keys('h')
+        self.c.help_page = list(grid_keys.HELP).index('Gamepad')
+        text = self.help_text((40,80))
+        self.assertIn('SN30 Pro', text)
+        self.assertIn('Play slot 16', text)
+
     def test_help_in_calculator_mode(self):
         self.keys('jh')
         self.assertIn('All settings', self.help_text())

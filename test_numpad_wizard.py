@@ -26,6 +26,22 @@ class WizardTests(unittest.TestCase):
         self.win.getmaxyx.return_value = (20, 72)
         self.values = preferences.defaults()
 
+    def test_gamepad_pairing_checks_selected_device_without_replacing_numpad(self):
+        self.values.update(keypad_device='/dev/input/by-id/usb-Pad-event-kbd',exclusive_numpad=True)
+        old = self.values.copy()
+        devices = 'Device 11:22:33:44:55:66 An audio device\nDevice '+ADDRESS+' 8BitDo SN30 Pro'
+        for button in (None, 'Button SOUTH'):
+            with patch.object(wizard, 'ctl', side_effect=['Powered: yes', devices, 'Paired: no',
+                              'Paired: yes', '', '', PAIRED]) as ctl, patch.object(wizard, 'pair') as pair, \
+                    patch('keypad_config.capture', return_value=button) as test:
+                message = wizard.wizard(self.win, self.values, MagicMock(side_effect=[1,0,0]), gamepad=True)
+            pair.assert_called_once_with(self.win, ADDRESS, gamepad=True)
+            ctl.assert_any_call('trust', ADDRESS)
+            self.assertEqual(test.call_args.kwargs['bluetooth_id'], 'bt:'+ADDRESS)
+            self.assertTrue(test.call_args.kwargs['gamepad_only'])
+            self.assertEqual(self.values, old if button is None else dict(old, gamepad='on'))
+            self.assertIn('cancelled' if button is None else 'Bottom face', message)
+
     def test_scanner_keeps_named_and_known(self):
         other = '11:22:33:44:55:66'
         devices = wizard.candidates(DEVICE+'\nDevice '+other+' Headphones',

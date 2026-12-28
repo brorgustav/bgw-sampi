@@ -76,7 +76,8 @@ class Status:
         state['BT audio'] = getattr(virtual, 'bt_status', '') == 'Bluetooth routed'
         state.update({('MIDI', key): True for key in getattr(host, 'ports', {}).copy()})
         if pads:
-            state.update({('Keypad', src): pad.device is not None for pad, _, src in pads.queue})
+            state.update({('Gamepad' if config.get('gamepad') else 'Keypad', src): pad.device is not None
+                          for pad, config, src in pads.queue})
         if self.previous is not None:
             for key in self.previous.keys() | state.keys():
                 up = state.get(key, False)

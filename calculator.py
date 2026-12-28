@@ -225,8 +225,10 @@ def reconnect_pad(identity, cancelled):
 
 class LocalPad:
     """Read one selected controller or a verified, hot-plugged HID interface."""
-    def __init__(self, path, exclusive=False, *, hid=None):
+    def __init__(self, path, exclusive=False, *, hid=None, gamepad_settings=None):
         self.hid = hid
+        self.gamepad_settings = gamepad_settings or {}
+        self.decoder = None
         self.allowed = None  # The mapping editor explicitly reads one unassigned key.
         self.isolate_mapped = False
         self.passthrough = None
@@ -269,6 +271,7 @@ class LocalPad:
         self.close_device()
 
     def close_device(self):
+        self.decoder = None
         if self.device is not None:
             if self.grabbed:
                 try:
@@ -304,6 +307,8 @@ class LocalPad:
     def discard(self):
         """Ignore menu-time presses while retaining the exclusive descriptor."""
         self.pending.clear()
+        if self.decoder is not None:
+            self.decoder.held.clear()
         if self.device is not None:
             try:
                 while True:
@@ -333,7 +338,14 @@ class LocalPad:
                     self.hid.verify(self.device, evdev.ecodes, self.exclusive)
                 label = 'Bluetooth' if self.bluetooth or (self.hid and self.hid.bluetooth) else 'USB'
                 self.status = label + (' HID' if self.hid and not self.hid.dedicated else ' keypad')
-                if self.exclusive:
+                if self.hid and self.hid.gamepad:
+                    import gamepad
+                    self.decoder = gamepad.Decoder(evdev.ecodes, self.device.capabilities(),
+                        self.gamepad_settings.get('gamepad_threshold', 65),
+                        self.gamepad_settings.get('gamepad_stick', True),
+                        gamepad.resolve_layout(self.device, self.gamepad_settings.get('gamepad_layout', 'auto')))
+                    self.status = label + ' gamepad'
+                elif self.exclusive:
                     self.device.grab()
                     self.grabbed = True
                     self.status = label + ' isolated'
@@ -361,6 +373,15 @@ class LocalPad:
                     if not os.path.samestat(os.stat(self.path), os.fstat(self.device.fd)):
                         raise OSError('Input device replaced')
             for event in self.device.read():
+                if self.decoder is not None:
+                    for key, down in self.decoder.decode(event):
+                        if self.allowed is not None and key not in self.allowed and not learn:
+                            continue
+                        if down and not (learn and self.pending):
+                            self.pending.append(key)
+                        elif not down and self.releases:
+                            self.pending.append(KeyUp(key))
+                    continue
                 if event.type != 1:
                     continue
                 key = self.keys.get(event.code)
@@ -396,4 +417,6 @@ class LocalPad:
                 if self.auto_connect and self.bluetooth and isinstance(error, FileNotFoundError):
                     self.retry_bluetooth()
                 self.status = self.bt_status if self.bluetooth else 'Waiting for Pi keypad'
+            if self.hid and self.hid.gamepad:
+                self.status = self.status.replace('Keypad', 'Gamepad').replace('Pi keypad', 'gamepad')
         return self.pending.popleft() if self.pending else None

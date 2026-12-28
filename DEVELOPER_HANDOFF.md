@@ -10,6 +10,31 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Bluetooth gamepads and the 8BitDo SN30 Pro
+
+- `local_hid.Discovery` classifies event devices by capabilities.
+  `gamepad.Decoder` converts button, hat, stick and trigger reports to
+  ordinary down/up controls. It merges duplicate reports and releases
+  controls on lost-event recovery through the existing Hub disconnect path.
+  Keep gamepads outside the numpad grab, passthrough and terminal echo logic.
+- The [8BitDo mode instructions](https://support.8bitdo.com/Manual/sn30-pro/)
+  and Linux mappings for [B + Start](https://github.com/libretro/retroarch-joypad-autoconfig/blob/master/udev/8Bitdo_Pro_SN30_BT_B.cfg)
+  and [X + Start](https://github.com/libretro/retroarch-joypad-autoconfig/blob/master/udev/8Bitdo_Pro_SN30_BT_X.cfg)
+  inform the button normalization. Firmware, aliases and kernel drivers can
+  differ. Use `sampi-gamepad` with physical hardware to validate the layout.
+- `controllers.Hub` keeps one four-slot offset per connected gamepad.
+  `pad_navigation.Router` handles the strip and menus. The existing Controls
+  and Bank paths handle gate, Key Mode, recording and sequencer actions.
+  No gamepad I/O runs in an audio callback.
+- `numpad_wizard` uses the existing BlueZ pairing session. Only an event
+  from the chosen Bluetooth controller completes the test. The Gamepad
+  section loads legacy button overrides separately from saved numpad maps.
+  The two input families share evdev and the trusted reconnect worker.
+- Tests use simulated Linux events and BlueZ responses. Verify the actual
+  buttons, standby wake, reconnect, clip recording and sound on the Pi.
+  Check `test_gamepad.py`, `test_local_hid.py`, `test_grid_keys.py`,
+  `test_numpad_wizard.py` and `test_pi_setup.py`.
+
 ### USB sound card selection and reset
 
 - `audio_settings.PROFILE_NAMES` supplies menu labels. Profile keys and the

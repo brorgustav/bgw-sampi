@@ -148,7 +148,11 @@ def main(boot_marker=None, startup_ui=None):
                         help='save audio statistics at 30 minutes or earlier on exit')
     parser.add_argument('--headless', action='store_true', help='run without a screen in the foreground (Ctrl+C to exit)')
     parser.add_argument('--calculator', action=argparse.BooleanOptionalAction,
-                        help='use numpad shortcuts in the terminal grid. --no-calculator also disables local HID input')
+                        help='use numpad shortcuts in the terminal grid. --no-calculator also disables automatic keyboard input')
+    parser.add_argument('--gamepad', dest='gamepad', action='store_const', const='on',
+                        help='follow local Bluetooth and USB gamepads even with --no-auto-hid')
+    parser.add_argument('--no-gamepad', dest='gamepad', action='store_const', const='off',
+                        help='ignore gamepads for this session')
     parser.add_argument('--auto-hid', dest='all_keyboards', action=argparse.BooleanOptionalAction,
                         help='follow local USB and Bluetooth HID keys, including devices connected later')
     parser.add_argument('--exclusive-numpad', action=argparse.BooleanOptionalAction,
@@ -274,7 +278,7 @@ def main(boot_marker=None, startup_ui=None):
         args.gui = not (args.headless or args.tui)
     configured_pads = args.headless and args.calculator and bool(
         args.numpad or any(p['enabled'] for p in args.extra_pads))
-    headless_pads = args.headless and (configured_pads or args.all_keyboards)
+    headless_pads = args.headless and (configured_pads or args.all_keyboards or args.use_gamepad)
     if external or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio:
         args.bank = True
     if args.gui and args.headless:
@@ -369,7 +373,7 @@ def main(boot_marker=None, startup_ui=None):
         except ValueError as exc:
             parser.error(str(exc))
     if args.headless and not args.diagnostic and not (physical_keys or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gpio or args.midi or args.ble):
-        parser.error('Headless mode needs a GPIO controller, numpad, --joystick, --button-matrix, --midi or --ble')
+        parser.error('Headless mode needs a GPIO controller, numpad, --gamepad, --joystick, --button-matrix, --midi or --ble')
 
     calibration = None
     if args.auto_buffer and args.bank:
@@ -414,6 +418,7 @@ def main(boot_marker=None, startup_ui=None):
             'pirate_audio','pirate_buttons','oled','oled_address',
             'button_matrix','joystick','joystick_threshold','lcd_hold_ms','audio_report','rgb_rotation','rgb_zigzag','calculator',
             'all_keyboards','isolate_mapped_keys')}
+        sampler.launch_settings.update(args.gamepad_settings)
         sampler.launch_settings.update(channel_modes)
         sampler.launch_settings['performance'] = args.effective_profile
         if args.effective_profile == 'custom':
@@ -884,7 +889,7 @@ def main(boot_marker=None, startup_ui=None):
             return audio_diagnostic.run(stack, active, lambda: stopping, sampler, gain, glitches,
                                         args, headless_pads)
         pad_router = None
-        if headless_pads or (args.gui and (args.all_keyboards or args.calculator)):
+        if headless_pads or (args.gui and (args.all_keyboards or args.calculator or args.use_gamepad)):
             from controllers import Hub
             from terminal_ui import Controls
             from pad_navigation import Router
@@ -934,6 +939,8 @@ def main(boot_marker=None, startup_ui=None):
                 state += ' | ' + ' '.join(sampler.capture_notice[:2])
             if headless_pads:
                 state += ' | ' + pads.status()
+                if group := pads.gamepad_label():
+                    state += ' | ' + group
             status = (state, *glitches, str(name))
             if status != previous:
                 print(state, name or '', 'audio warnings (in/out)', *glitches, flush=True)

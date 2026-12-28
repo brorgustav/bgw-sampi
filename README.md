@@ -82,8 +82,9 @@ Saved settings are preselected.
    keyboard, choose native and pair it after installation with `sampi-ble`.
 3. **CrowPi2 and GPIO** — select the 4×4 buttons, RGB matrix, LCD and
    external record/play pins. For the LCD, enable I²C in `sudo raspi-config`.
-4. **Numpad** — leave **Auto-connect local HIDs** on to follow USB and
-   Bluetooth keyboards and pads. You can also choose a primary keypad.
+4. **Numpad and gamepad** — leave **Auto-connect local HIDs** on to
+   follow USB and Bluetooth controllers. You can choose a primary keypad
+   or enable a [gamepad](#8bitdo-sn30-pro-gamepad) independently.
 5. **Startup and installation** — choose the boot mode, driver set and checks.
    Choose **selected** to install only the drivers needed for your choices.
 6. **Review** — press Enter on a setting to revisit it. Press **Tab** to
@@ -209,11 +210,11 @@ exits. In text fields use **Ctrl+U** to clear the value.
 |---|---|---|
 | 1 | Audio | Input, gain, monitoring, output, startup volume and setup |
 | 2 | Sampler | Recording, trim, trigger, playback, sync and Key Mode |
-| 3 | MIDI & Controllers | MIDI input, Learn, profiles, calculator and numpad keys |
+| 3 | MIDI & Controllers | MIDI input, Learn, profiles, numpads and gamepads |
 | 4 | Hardware | LCD, screen pages, display power, Pirate buttons, GPIO and RGB |
 | 5 | Interface | Terminal view, pad layout, colours, strip and grid shortcuts |
 | 6 | Storage | Banks, autosave, sample library and configuration profiles |
-| 7 | Bluetooth | Paired devices, audio receiver, BLE MIDI and numpad pairing |
+| 7 | Bluetooth | Paired devices, audio receiver, BLE MIDI, numpads and gamepads |
 | 8 | Performance | Profile, voice limit, buffer size and live diagnostics |
 | 9 | System | Startup, restart, updates and pending changes |
 | 0 | Advanced settings | Audio engine, display timing and wiring, terminal size, hardware tests, calibration, benchmarks, diagnostics and reset |
@@ -514,7 +515,7 @@ Use SSH over Wi-Fi or Ethernet, or a wired keyboard. Switching off disconnects
 **all Bluetooth devices on this Pi**, including Bluetooth keyboards and USB
 Bluetooth adapters. You may be prompted for sudo to run `rfkill`.
 
-Sampi skips BLE MIDI reconnection, Bluetooth numpads and phone audio routing.
+Sampi skips BLE MIDI, Bluetooth numpads, Bluetooth gamepads and phone audio routing.
 Bluetooth + apps falls back to application capture. USB audio, USB MIDI and
 Wi-Fi remain available. Restart any separately running sampler to reload its
 settings. Paired devices and controller mappings are kept. Save **On** to
@@ -555,7 +556,7 @@ reconnection. For an already paired phone, choose **Connect**.
 Open **sampi-config → Bluetooth → Devices** to see paired devices and
 receiver status or choose **Set up receiver**. Select a device for Connect,
 Disconnect, Forget and audio reconnection options. Forget asks for confirmation.
-The **Pair device** menu also offers MIDI controller, Numpad and Advertise MIDI.
+The **Pair device** menu also offers MIDI controller, Numpad, Gamepad / 8BitDo and Advertise MIDI.
 
 **Verify silence before relying on it.** Start phone playback with Sampi closed.
 **Pair inside Sampi** — Press **O** for Inputs, then **B**. Select the displayed
@@ -900,6 +901,60 @@ Save current edits, press **G**, then **H** and select a version to open a
 separate restored copy. The current file stays intact. Allow disk space
 for up to five extra bank files. Keep separate backups for storage failure.
 
+### 8BitDo SN30 Pro gamepad
+
+1. Run `sampi-config` on the Pi. If Bluetooth power is off, set
+   **Bluetooth → Bluetooth power → Enable Bluetooth** to **On** and save.
+   Then choose **Bluetooth → Pair device → Gamepad / 8BitDo**.
+2. With the SN30 Pro off, hold **B + Start** to turn it on. Hold the small
+   **Pair** button for **3 seconds**. See the [8BitDo manual](https://support.8bitdo.com/Manual/sn30-pro/).
+3. Choose **Scan for gamepads** and select **8BitDo SN30 Pro**. Confirm
+   pairing and trust, then press **B** when prompted. If already paired,
+   use **Show known devices**. Press **S** to save and exit.
+4. Start `sampi`, or try `sampi --demo --headless --gamepad --no-midi` with
+   the built-in sounds. Press **B** to play slot 1. **Ctrl+C** ends the demo.
+
+| SN30 Pro | Default action |
+|---|---|
+| B, A, Y, X | Play the four slots in the current group, in that order |
+| L1 / L3 (left stick click) | Next / previous group of four. Cycle through slots 1–16 |
+| D-pad or left stick | Left/right browse the strip. Up/down adjust |
+| Start | Open menu. In menus B confirms, A or Start goes back |
+| Select | Stop sounds |
+| R1 | Arm recording. Hold a face button to record into that slot and release to finish. Double-tap R1 to latch |
+| L2 | Toggle Key Mode. Hold L2 and tap up/down to transpose |
+| R2 | Sequencer play/stop. Press with R1 to record the sequence |
+| R3 (right stick click) | Toggle Loop |
+
+The gamepad starts on slots 1–4. Changing groups keeps the selected sample
+until you play another pad. Each gamepad has its own group. All use the same
+saved button assignments. In the terminal, press **H** and find **Gamepad**
+to see those assignments.
+
+**Test or remap** in **MIDI & Controllers → Gamepad**. **T** identifies a
+press, **L** learns a control and offers actions, and **B** in the separate
+`sampi-config` command opens pairing. Choose **Group pad** to follow L1 or
+**Play slot** for a fixed slot. To reduce accidental scrolling, raise the
+threshold or disable **Left stick navigates**. Save and relaunch Sampi.
+
+**Troubleshooting over SSH**
+
+- `sampi-gamepad --list` shows recognized devices and the detected layout.
+  `sampi-gamepad` watches presses and releases until Ctrl+C. The monitor
+  opens no audio devices. Stop a running sampler first for a silent test.
+- If the letters are reversed, set **Button layout** to match the power-on
+  combination, **SN30 Pro B + Start** or **SN30 Pro X + Start**. Try **T**
+  again. Use the same mode each time you connect.
+- If input is missing, check **Bluetooth power**, the paired device's
+  connection and the Pi user's input permissions. If drivers are missing,
+  run `bash setup-pi.sh --gamepad` from the checkout. This installs evdev
+  and BlueZ. Gamepads use local Linux input, independently of BLE MIDI.
+- **Gamepad input → Auto** follows **Auto-connect local HIDs**. **On**
+  works even with keyboard discovery disabled. `--gamepad` and
+  `--no-gamepad` override this for one session. USB gamepads also work.
+  With **Reconnect trusted controllers** enabled, Sampi periodically
+  retries trusted Bluetooth gamepads. Wake a sleeping SN30 Pro with Start.
+
 ### Function keys and calculator mode
 
 Switching to 3×3 or 4×3 puts the first MIDI note (slot index 0) at bottom left. Notes run left to right, then upward. In **sampi-config → Interface → Pad layout → First pad corner**, choose Bottom left (default) or Top left. This applies to each page in the TUI, desktop and RGB pad views. Pad numbers and MIDI assignments stay the same.
@@ -1122,7 +1177,7 @@ sampi --demo --headless --no-midi
   keys** in `sampi-config`. Press **L**, press the physical key on the Pi,
   choose an action and save. **Row 1** and keypad **1** can do different
   things. Letters, media keys and supported controller buttons can be
-  assigned here too. Motion and analog axes are ignored.
+  assigned here too. For gamepad buttons and sticks use **Gamepad** instead.
 
 Under **MIDI & Controllers → Numpad → Setup** choose how keys are shared.
 
@@ -2775,7 +2830,7 @@ is audible or that an attached SPI display is showing pixels.
 
 With the default all-input MIDI route, Sampi retries paired, trusted
 Bluetooth MIDI devices every 45 seconds. Automatic HID input also retries
-trusted Bluetooth devices with numpad names. Disable these attempts in
+trusted Bluetooth numpads and recognized gamepads. Disable these attempts in
 **Bluetooth → MIDI options → Reconnect trusted controllers**. Explicit
 Bluetooth addresses and selected keypads retain their own retry logic.
 

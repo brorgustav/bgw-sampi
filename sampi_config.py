@@ -86,7 +86,11 @@ HINTS = {
     'port': 'Choose named mode to use this input.',
     'usb_filter': 'USB mode only. Blank includes all USB keyboards.',
     'ble': 'Blank disables the BLE filter. Can be combined with USB.',
-    'auto_controllers': 'Retry paired, trusted MIDI devices and named numpads every 45 seconds. Explicit routes take priority.',
+    'auto_controllers': 'Retry trusted MIDI devices, numpads and gamepads every 45 seconds. Explicit routes take priority.',
+    'gamepad': 'Auto follows local HIDs. On accepts gamepads even with keyboard discovery off.',
+    'gamepad_layout': 'Match the SN30 Pro power-on combination if Auto gets the letters wrong. T tests one press.',
+    'gamepad_stick': 'Use the left stick for the same actions as the D-pad. Disable if it drifts.',
+    'gamepad_threshold': 'Higher values need more travel. Applies to analog stick and trigger presses.',
     'all_keyboards': 'Follow local USB and Bluetooth HID keys, even after unplugging. SSH uses normal terminal controls.',
     'isolate_mapped_keys': 'Hide mapped keys on shared keyboards. Requires writable /dev/uinput. Other keys pass through.',
     'bluetooth_adapter': 'Auto uses the system default. Pick a radio by address to use it for pairing and reconnects.',
@@ -520,6 +524,12 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         if 'keypad_1' in fields:
             extra += '  G navigation  L learn'
             hint = 'G learns the strip and menu directions. Up/Down move, Right selects, Left goes back. ' + calculator.HOLD_HINT
+        if 'gamepad' in fields:
+            extra = '  T test  L learn' + ('' if running else '  B pair')
+            if key == 'gamepad' and not values['bluetooth_enabled']:
+                hint = 'USB only. Turn on Bluetooth > Bluetooth power and save before pairing.'
+            elif key not in HINTS:
+                hint = 'Letters match the SN30 Pro. Group pads follow L1. Play slot is fixed.'
         if 'seq_key_play' in fields:
             hint = 'Inside the step editor only. Choosing a key already in use swaps the two actions.'
         if 'grid_0' in fields:
@@ -561,6 +571,29 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             continue
         if code in (ord('s'), ord('S')):
             return 'save'
+        if 'gamepad' in fields and not running and code in (ord('b'), ord('B')):
+            from numpad_wizard import wizard
+            try:
+                warning = wizard(win, values, choose, gamepad=True)
+            except (OSError, RuntimeError, ValueError) as exc:
+                warning = explain(exc)
+            continue
+        if 'gamepad' in fields and code in (ord('t'), ord('T'), ord('l'), ord('L')):
+            import gamepad
+            import keypad_config
+            try:
+                learned = keypad_config.capture(win, values, 'Gamepad input', gamepad_only=True)
+                if learned is None:
+                    continue
+                key = gamepad.KEYS[learned]
+                row, field = keys.index(key), fields[key]
+                if code in (ord('t'), ord('T')):
+                    warning = f'{field.title}  /  {values[key]}'
+                    continue
+                code = 10
+            except (ValueError, OSError, RuntimeError) as exc:
+                warning = explain(exc)
+                continue
         if 'keypad_1' in fields and code in (ord('g'), ord('G')):
             import keypad_config
             warning = keypad_config.learn_navigation(win, values, choose, on_change=on_change)
@@ -692,8 +725,11 @@ def bluetooth_devices(win, running=False, bank=None, pending=False):
         try:
             state = bluetooth_audio.query('bluetoothctl', 'info', address)
             connected = 'Connected: yes' in state
-            roles = [label for uuid, label in (('0000110a-', 'Audio'), ('03b80e5a-', 'MIDI'),
-                     ('00001812-', 'Keyboard'), ('00001124-', 'HID')) if uuid in state.lower()]
+            import gamepad
+            roles = [label for uuid, label in (('0000110a-', 'Audio'), ('03b80e5a-', 'MIDI'))
+                     if uuid in state.lower()]
+            if any(uuid in state.lower() for uuid in ('00001812-', '00001124-')):
+                roles.append('Gamepad' if gamepad.name_matches(devices[address]) else 'HID')
             role = '/'.join(roles) or 'Device'
             labels.append(f"{role}  {devices[address]}  {'Connected' if connected else 'Offline'}")
         except (OSError, RuntimeError, subprocess.SubprocessError):
@@ -737,9 +773,9 @@ def pair_device(win, values, pending):
         if selected is None:
             return
         action = tools[selected]
-        if action == 'Numpad':
+        if action in ('Numpad', 'Gamepad / 8BitDo'):
             from numpad_wizard import wizard
-            return wizard(win, values, choose)
+            return wizard(win, values, choose, gamepad=action != 'Numpad')
         if pending:
             return 'Save or revert edits before pairing.'
         tools_menu(win, action)
@@ -1163,7 +1199,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                     else 'View status, reconnect, disconnect or forget a device.')
         elif pages and pages[row].action == 'Pair device':
             hint = ('For a phone, use O then B from the grid. Other devices use sampi-config.' if running
-                    else 'Pair a phone, MIDI controller or numpad.')
+                    else 'Pair a phone, MIDI controller, numpad or gamepad.')
         elif pages and pages[row].keys == ('bluetooth_enabled',):
             hint = 'Affects the whole Pi, including Bluetooth keyboards.'
         elif running and pages and pages[row].action and pages[row].action not in (

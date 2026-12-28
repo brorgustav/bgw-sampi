@@ -55,6 +55,18 @@ class Installer(unittest.TestCase):
         self.assertIn('python3-evdev',self.commands()[1])
         self.assertTrue(preferences.read_all()['all_keyboards'])
 
+    def test_headless_gamepad_only(self):
+        self.launch('--gamepad','--startup','headless','--midi','off',
+                    '--drivers','selected','--no-auto-hid','--no-calculator')
+        self.assertIn('python3-evdev', self.commands()[1])
+        self.assertIn('bluez', self.commands()[1])
+        self.assertIn(('sudo', 'systemctl', 'enable', '--now', 'bluetooth.service'), self.commands())
+        current = preferences.read_all()
+        self.assertEqual(current['gamepad'], 'on')
+        self.assertFalse(current['all_keyboards'])
+        self.assertFalse(current['calculator'])
+        self.assertEqual(current['route'], 'off')
+
     def test_headless_additional_bluetooth_pad(self):
         import controllers
         values = preferences.defaults()

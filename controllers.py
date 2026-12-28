@@ -3,6 +3,7 @@ from collections import deque
 import os
 
 import calculator
+import gamepad
 
 
 def identity(path):
@@ -65,10 +66,13 @@ class Hub:
         self.on_disconnect = None
         self.discovery = getattr(controls.bank, 'hid_discovery', None)
         self.connected = ()
+        self.last_gamepad = None
         from local_hid import via_ssh
         self.desktop = desktop
         self.remote = not desktop and via_ssh()
         profiles = ([profile(device, exclusive)] if device else []) + list(extras)
+        if self.discovery and not self.discovery.keyboards and not controls.calculator:
+            profiles = []  # Gamepad-only discovery must not enable configured keyboards.
         for p in profiles:
             if p['enabled']:
                 self.add(calculator.LocalPad(p['path'],p['isolated']),p)
@@ -77,15 +81,17 @@ class Hub:
             controls.bank.pad_hub = self
 
     def add(self, pad, config):
-        mapping = self.controls.keymap | config['keys']
+        is_gamepad = config.get('gamepad')
+        mapping = config['keys'] if is_gamepad else self.controls.keymap | config['keys']
         pad.allowed = {key for key,action in mapping.items() if action != 'Disabled'}
         options = self.controls.nav_options
         if config['isolated'] and options.get('nav_enabled'):
             pad.allowed.add(options.get('nav_hold', '0'))
-        pad.isolate_mapped = getattr(self.controls.bank,'isolate_mapped_keys',False)
+        pad.isolate_mapped = not is_gamepad and getattr(self.controls.bank,'isolate_mapped_keys',False)
         pad.auto_connect = True
         pad.releases = True
-        self.queue.append((pad,config,'pad:' + config['path']))
+        prefix = 'gamepad:' if is_gamepad else 'pad:'
+        self.queue.append((pad,config,prefix + config['path']))
 
     def disconnect(self, source):
         self.controls.bank.disconnect(source)
@@ -108,7 +114,11 @@ class Hub:
         for hid in devices:
             if hid not in self.connected:
                 config = profile(hid.path,hid.dedicated)
-                self.add(calculator.LocalPad(hid.path,hid.dedicated,hid=hid),config)
+                settings = getattr(self.controls.bank, 'gamepad_settings', {})
+                if hid.gamepad:
+                    config.update(gamepad=True, offset=0, keys=gamepad.bindings(settings), name=hid.name)
+                self.add(calculator.LocalPad(hid.path, hid.dedicated, hid=hid,
+                                             gamepad_settings=settings), config)
         self.connected = devices
 
     def menu_direction(self, config, key):
@@ -130,7 +140,7 @@ class Hub:
                     pad.close()
                 continue
             opened = pad.device is not None
-            pad.track_echo = bool(not typing and self.discovery and not self.remote and
+            pad.track_echo = bool(not config.get('gamepad') and not typing and self.discovery and not self.remote and
                                   (self.desktop or not getattr(self.controls, 'headless', False)))
             key = pad.poll(learn=True) if learn else pad.poll()
             if opened and pad.device is None:
@@ -138,7 +148,8 @@ class Hub:
             if key is not None:
                 # Only mapped directions use the HID route in local menus.
                 # Other shared keys are already delivered by curses or SDL.
-                if (not learn and self.discovery and not pad.grabbed and self.local_editor()
+                if (not learn and self.discovery and not config.get('gamepad')
+                        and not pad.grabbed and self.local_editor()
                         and not isinstance(key, calculator.KeyUp)
                         and (typing or not self.menu_direction(config, key))):
                     continue
@@ -157,7 +168,7 @@ class Hub:
             return False
         editor = self.local_editor()
         for pad, config, source in self.queue:
-            if pad.device is None or pad.grabbed:
+            if pad.device is None or pad.grabbed or config.get('gamepad'):
                 continue
             possible = [k for k in keys if k in pad.allowed and
                         (self.menu_direction(config, k) if editor else
@@ -178,6 +189,16 @@ class Hub:
                     return True
         return False
 
+    def gamepad_label(self):
+        # The poll queue rotates. Keep the last active controller's group visible.
+        fallback = ''
+        for pad, config, source in self.queue:
+            if config.get('gamepad') and pad.device is not None:
+                if source == self.last_gamepad:
+                    return gamepad.group_label(config)
+                fallback = gamepad.group_label(config)
+        return fallback
+
     def status(self):
         if self.discovery:
             connected = [pad for pad,_,_ in self.queue if pad.device is not None]
@@ -193,7 +214,7 @@ class Hub:
             if self.connected and all(p.hid and p.hid.keys.isdisjoint(p.allowed)
                                       for p, _, _ in self.queue):
                 return 'HID detected / map keys'
-            return 'Searching for HIDs'
+            return 'Searching for HIDs' if self.discovery.keyboards else 'Searching for gamepads'
         if len(self.queue) == 1:
             return self.queue[0][0].status
         count = sum(p.device is not None for p, _, _ in self.queue)
@@ -217,6 +238,13 @@ class Hub:
         try:
             if config['independent']:
                 c.private_slot = self.slots.get(source, 0)
+            if config.get('gamepad'):
+                self.last_gamepad = source
+                action = config['keys'][key]
+                if action in (gamepad.NEXT, gamepad.PREVIOUS):
+                    return gamepad.change_group(c, config, action)
+                if action in gamepad.GROUP:
+                    return c.hit_slot(config['offset'] + gamepad.GROUP.index(action))
             if isinstance(key, int):
                 c.hit_slot(key - 1)
             else:

@@ -55,20 +55,28 @@ def keymaps(win, action, values, choose, on_change=None):
                 return 'Deleted keymap ' + name
 
 
-def capture(win, values, title, *, device_only=False, rows=None, info=None):
+def capture(win, values, title, *, device_only=False, rows=None, info=None,
+            gamepad_only=False, bluetooth_id=None):
     """Read the raw key before menu translation, including from a running Hub."""
     from terminal_ui import terminal_key
     running = isinstance(win, nav.Window)
     polling = isinstance(win, nav.PollingWindow)
     raw = win.win if polling else win
-    path = values['keypad_device']
+    path = '' if gamepad_only else values['keypad_device']
+    if gamepad_only:
+        rows = rows or ['Press a gamepad button or move the D-pad.', 'Use Bluetooth or USB gamepad mode.']
+        if not values.get('bluetooth_enabled', True):
+            rows = ['USB only. Bluetooth is off.', 'Enable Bluetooth > Bluetooth power and save.', *rows[:1]]
+        if running and not getattr(win.router.hub.discovery, 'gamepads', False):
+            raise ValueError('Enable Gamepad input and restart Sampi or test in sampi-config.')
     pad = calculator.LocalPad(path, values['exclusive_numpad']) if path and not running else None
     discovered = {}
     scan = None
     next_scan = 0
-    if not running and values.get('all_keyboards') and (not device_only or not path):
-        from local_hid import Discovery
-        scan = Discovery([path], values.get('bluetooth_enabled', True))
+    if not running and (gamepad_only or (values.get('all_keyboards') and (not device_only or not path))):
+        from local_hid import Discovery, sync_readers
+        scan = Discovery([path], values.get('bluetooth_enabled', True),
+                         keyboards=not gamepad_only, gamepads=gamepad_only)
     delay = raw.getdelay() if hasattr(raw, 'getdelay') else (-1 if not running else 10)
     screen(win, title, rows or ['Press a local keyboard, numpad or controller key'], message=info or 'Waiting up to 15 seconds.',
            footer='Esc or Q cancel')
@@ -86,7 +94,7 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
                 if event:
                     if isinstance(event[0], calculator.KeyUp):
                         router.handle(event, time.monotonic(), nested=True)
-                    else:
+                    elif bool(event[1].get('gamepad')) == gamepad_only:
                         key = event[0]
             else:
                 if pad:
@@ -98,16 +106,19 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
                     try:
                         scan.scan()
                     except ImportError:
+                        if gamepad_only:
+                            raise ValueError('Install python3-evdev and retry.')
                         scan = None  # The terminal still works without evdev.
                     except (OSError, ValueError, RuntimeError):
                         pass  # Retry while a device is being attached.
                     else:
-                        for endpoint in tuple(discovered):
-                            if endpoint not in scan.devices:
-                                discovered.pop(endpoint).close()
-                        for endpoint in scan.devices:
-                            if endpoint not in discovered:
-                                discovered[endpoint] = calculator.LocalPad(endpoint.path, hid=endpoint)
+                        devices = scan.devices
+                        if bluetooth_id:
+                            # A press from a second controller must not verify this pairing.
+                            paths = {path for address, path in calculator.bluetooth_nodes()
+                                     if address.lower() == bluetooth_id.lower()}
+                            devices = tuple(d for d in devices if d.bluetooth and d.path in paths)
+                        sync_readers(discovered, devices, values)
                 for other in discovered.values():
                     if key is not None:
                         break
@@ -118,8 +129,14 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None):
             if typed in ('q', 'Q', chr(27)):
                 return None
             typed = calculator.terminal_button(typed)
-            if not device_only and typed in calculator.DEFAULTS:
+            if not gamepad_only and not device_only and typed in calculator.DEFAULTS:
                 return typed
+        if gamepad_only:
+            if scan and scan.error:
+                raise ValueError(scan.error)
+            if not values.get('bluetooth_enabled', True):
+                raise ValueError('No USB gamepad input. Enable Bluetooth power and save for wireless play.')
+            raise ValueError('No gamepad input. Check Bluetooth, controller mode and input access.')
         raise ValueError('No key received. Check the keypad or use Enter to choose manually.')
     finally:
         raw.timeout(delay)

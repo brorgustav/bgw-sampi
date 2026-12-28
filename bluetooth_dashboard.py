@@ -13,7 +13,8 @@ def role(device):
     if MIDI_UUID in ids:
         kinds.append('MIDI')
     if any(u.startswith(('00001812-', '00001124-')) for u in ids):
-        kinds.append('Keys')
+        import gamepad
+        kinds.append('Gamepad' if gamepad.name_matches(device.get('Name') or device.get('Alias') or '') else 'Keys')
     if any(u.startswith(('0000110a-', '0000110b-')) for u in ids):
         kinds.append('Audio')
     return '+'.join(kinds) or 'BT'

@@ -8,6 +8,7 @@ import audio_settings as settings
 import midi_settings
 from copy import deepcopy
 import calculator
+import gamepad
 import grid_keys
 import sequence_controls as sq
 import panel_controls as panel
@@ -125,6 +126,15 @@ SECTIONS = {
         'exclusive_numpad': Field('Isolate whole primary', False),
         'all_keyboards': Field('Auto-connect local HIDs', True),
         'isolate_mapped_keys': Field('Isolate mapped keys', False),
+    },
+    'Gamepad': {
+        'gamepad': Field('Gamepad input', 'auto', gamepad.MODES, labels=('Auto', 'On', 'Off')),
+        'gamepad_layout': Field('Button layout', 'auto', gamepad.LAYOUTS, labels=gamepad.LAYOUT_NAMES),
+        'gamepad_stick': Field('Left stick navigates', True),
+        'gamepad_threshold': number('Stick / trigger threshold %', 65, 30, 95),
+        **{gamepad.KEYS['Button ' + code]:
+           Field(title, default, (*gamepad.GROUP, gamepad.NEXT, gamepad.PREVIOUS, *calculator.ACTIONS))
+           for code, (title, default) in gamepad.BUTTONS.items()},
     },
     'Pi hardware': {
         'rgb': Field('CrowPi2 RGB matrix', False),
@@ -278,6 +288,15 @@ def check_version(saved):
         raise ValueError('Unsupported settings version. Update Sampi before editing.')
 
 
+def upgrade_gamepad(saved):
+    """Import old HID actions from full profiles, never from a saved numpad map."""
+    if 'gamepad' not in saved:
+        for key, field in gamepad.KEYS.items():
+            action = saved.get(calculator.field(key), 'Disabled')
+            if action != 'Disabled':
+                saved.setdefault(field, 'Key Mode' if action == 'Chromatic' else action)
+
+
 def load():
     values = defaults()
     saved = json.loads(settings.read('defaults.json', '{}'))
@@ -285,6 +304,7 @@ def load():
         raise ValueError('Invalid defaults file')
     check_version(saved)
     upgrade_pad_actions(saved)
+    upgrade_gamepad(saved)
     # Older users could hide every pad setting and keep just global controls.
     if all(saved.get('strip_'+k, 0 if k in ('free_loop', *grid_keys.KEY_CONTROLS) else None) == 0
            for k in grid_keys.STRIP_SETTINGS):
@@ -422,6 +442,9 @@ def save(values, original):
                 saved.update((key, values[key]) for key in keys)
         if 'rate' in saved:
             saved['auto_rate'] = values['auto_rate']
+        # Mark migrated button maps, even if a gamepad binding was reset to default.
+        if any(calculator.field(k) in saved for k in gamepad.KEYS):
+            saved['gamepad'] = values['gamepad']
         saved['schema_version'] = SCHEMA_VERSION
         if 'project' in saved:
             saved['project'] = str(Path(saved['project']).expanduser().absolute())
@@ -501,6 +524,11 @@ def apply(args):
         args.all_keyboards = v['all_keyboards'] and args.numpad is None
     if args.calculator is False or args.line or settings.safe_mode:
         args.all_keyboards = False
+    args.gamepad = getattr(args, 'gamepad', None) or v['gamepad']
+    args.use_gamepad = (not (args.line or settings.safe_mode)
+                        and gamepad.enabled(args.gamepad, args.all_keyboards))
+    args.gamepad_settings = {k: v[k] for k in SECTIONS['Gamepad']}
+    args.gamepad_settings['gamepad'] = args.gamepad
     args.isolate_mapped_keys = v['isolate_mapped_keys']
     args.hid_bluetooth = v['bluetooth_enabled']
     if args.calculator is None:

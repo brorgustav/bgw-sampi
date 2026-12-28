@@ -531,6 +531,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     if performing:
         footer = grid_keys.hints(controls, 'Ctrl+F return  R rec  Tab menu  H help  G banks  Esc stop  Q quit'
                                  if width >= 68 else 'Ctrl+F return  R rec  Tab menu  H help  Esc stop')
+    hub = getattr(b, 'pad_hub', None)
+    if hub and (group := hub.gamepad_label()):
+        prefix = f'Gamepad {group}  |  '
+        if len(prefix + guide) >= width and not controls.calculator:
+            guide = '← →  Browse     ↑ ↓  Adjust'
+        guide = prefix + guide
     line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
     line(strip_y+2, 0, footer.ljust(width-1), curses.A_BOLD | colors.get('footer',0))
     win.refresh()

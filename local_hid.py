@@ -5,6 +5,7 @@ from pathlib import Path
 import threading
 
 import calculator
+import gamepad
 
 
 def via_ssh():
@@ -31,6 +32,8 @@ class Endpoint:
     dedicated: bool
     bluetooth: bool
     keys: frozenset
+    gamepad: bool = False
+    name: str = ''
 
     def verify(self, dev, codes, exclusive):
         if token(os.fstat(dev.fd)) != self.identity:
@@ -52,6 +55,9 @@ def inspect_device(evdev, path, identity, reserved, bluetooth, mapping):
             return
         capabilities = dev.capabilities()
         keys = set(capabilities.get(evdev.ecodes.EV_KEY, ()))
+        if gamepad.detect(evdev.ecodes, capabilities):
+            name = ''.join(c for c in getattr(dev, 'name', '') if c.isprintable())[:48]
+            return Endpoint(path, identity, False, bus == 5, frozenset(gamepad.KEYS), True, name)
         usable = frozenset(mapping[k] for k in keys.intersection(mapping))
         if usable:
             dedicated = calculator.dedicated_device(dev, evdev.ecodes, capabilities)
@@ -76,10 +82,24 @@ def passthrough(evdev, dev, keys, allowed):
     return evdev.UInput({evdev.ecodes.EV_KEY:remaining}, name='Sampi shared keys', bustype=6)
 
 
+def sync_readers(readers, devices, settings, *, releases=False):
+    """Keep non-exclusive test readers open across scans and close stale event nodes."""
+    for endpoint in tuple(readers):
+        if endpoint not in devices:
+            readers.pop(endpoint).close()
+    for endpoint in devices:
+        if endpoint not in readers:
+            pad = calculator.LocalPad(endpoint.path, hid=endpoint, gamepad_settings=settings)
+            pad.releases = releases
+            readers[endpoint] = pad
+
+
 class Discovery:
     """Publish immutable snapshots. Only the controller loop opens event readers."""
 
-    def __init__(self, reserved=(), bluetooth=True):
+    def __init__(self, reserved=(), bluetooth=True, *, keyboards=True, gamepads=True):
+        self.keyboards = keyboards
+        self.gamepads = gamepads
         self.reserved = tuple(p for p in reserved if p)
         self.bluetooth = bluetooth
         self.devices = ()
@@ -98,7 +118,7 @@ class Discovery:
                 continue
             try:
                 identity = token(os.stat(path))
-                key = (path,identity)
+                key = (path,identity,self.bluetooth)
                 if key in self.cache:
                     current[key] = self.cache[key]
                 else:
@@ -109,7 +129,8 @@ class Discovery:
                 continue  # Disconnected while scanning. Try the other devices.
         self.cache = current
         self.error = error
-        self.devices = tuple(device for device in current.values() if device is not None)
+        self.devices = tuple(device for device in current.values() if device is not None
+                             and (self.gamepads if device.gamepad else self.keyboards))
 
     def watch(self, stop):
         while not stop.is_set():

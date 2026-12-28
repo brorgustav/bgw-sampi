@@ -343,6 +343,7 @@ HELP = {
     ),
     'Grid letters': (),
     'Grid digits': (),
+    'Gamepad': (),
     'Calculator': (),
 }
 
@@ -370,6 +371,14 @@ def draw_help(c, line, height, width):
         rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair) for row in rows]
     elif title == 'Grid letters':
         rows = [f'{k.upper():6}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
+    elif title == 'Gamepad':
+        import gamepad
+        settings = getattr(c.bank, 'gamepad_settings', {})
+        rows = ['MIDI & Controllers > Gamepad  |  T test  L learn',
+                'SN30 Pro    B + Start, then hold Pair 3 sec',
+                'Menu    Bottom (B) OK  Right face (A) Back',
+                'Group pads follow four slots. Play slot is fixed.']
+        rows.extend(f'{gamepad.label(k):17}  {v}' for k, v in gamepad.bindings(settings).items())
     elif title in ('Grid digits', 'Calculator'):
         calc = title == 'Calculator'
         mapping = c.keymap if calc else c.shortcuts

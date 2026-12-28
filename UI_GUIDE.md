@@ -300,7 +300,7 @@ pitched note. **Save bank** keeps it with the pad.
 ## Settings and controllers
 
 Run `sampi-config`, or open configuration from Sampi. The categories group audio,
-sampler, MIDI and numpad, hardware, interface, storage, Bluetooth, performance,
+sampler, MIDI and controllers, hardware, interface, storage, Bluetooth, performance,
 system and advanced options. An asterisk marks unsaved changes. Actions carry
 a dot. Back returns to the previous menu and its selection.
 
@@ -354,12 +354,20 @@ Ordinary keyboards stay shared unless you enable **Isolate mapped keys**
 and forwarding is available. See [local input setup](README.md#where-to-plug-in-the-keypad)
 for overrides and the standalone demo.
 
+**Gamepad** under **MIDI & Controllers** has **T** to test a button and
+**L** to remap it. Pair an [8BitDo SN30 Pro](README.md#8bitdo-sn30-pro-gamepad)
+in `sampi-config` under **Bluetooth → Pair device → Gamepad / 8BitDo**.
+**B A Y X** play the current four samples. **L1** advances four slots.
+**R1** arms recording. Use the D-pad on the strip, **Start** for the menu,
+**B** to confirm and **A** to go back. `sampi-gamepad` shows button events
+and assignments over SSH without starting another sampler.
+
 **Bluetooth → Bluetooth power** controls Bluetooth for the whole Pi.
 Use SSH or a wired keyboard before saving **Off**. See the
 [power and recovery instructions](README.md#bluetooth-power).
 In `sampi-config`, **Bluetooth → Devices** lists paired devices and status
 tools. Choose a device to reconnect, disconnect or forget it. **Pair device**
-offers Phone or tablet, MIDI controller, Numpad and Advertise MIDI. While
+offers Phone or tablet, MIDI controller, Numpad, Gamepad / 8BitDo and Advertise MIDI. While
 playing, **Settings → Bluetooth → Devices** opens the live connection list.
 Use **O** then **B** for phone pairing in the running terminal.
 

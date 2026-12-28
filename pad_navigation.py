@@ -2,6 +2,7 @@
 import curses
 import time
 import calculator
+import gamepad
 import grid_keys
 import sequence_controls as sq
 
@@ -71,6 +72,8 @@ class Router:
         arrows = {'Up':'^', 'Down':'v', 'Left':'<', 'Right':'>'}
         keys = {MENU_ACTIONS[a]: arrows.get(k, k) for a, k in assigned.items()}
         labels = [f'{keys[a]} {a}' for a in ('Up','Down','OK','Back') if a in keys]
+        if self.owner and self.owner.startswith('gamepad:'):
+            labels = ['D-pad move', 'Bottom OK', 'Right face Back']
         hint = ' '.join(labels)
         heading = self.last_key or title.split(' / ')[-1]
         if rows and 0 <= selected < len(rows):
@@ -172,8 +175,9 @@ class Router:
                 self.strip_repeat = None
         panel = getattr(self.c.bank, 'panel', None)
         in_menu = nested or self.c.menu.open or self.c.mode or self.c.monitor or (panel and panel.modal)
-        if not self.owner and in_menu and not typing and not isinstance(key, calculator.KeyUp):
-            if config['keys'].get(key, self.c.keymap.get(key)) in calculator.NAVIGATE:
+        face = gamepad.MENU.get(key) if config.get('gamepad') else None
+        if not self.owner and in_menu and not isinstance(key, calculator.KeyUp):
+            if face or (not typing and config['keys'].get(key, self.c.keymap.get(key)) in calculator.NAVIGATE):
                 self.owner, self.last = src, now
                 self.lost = False
         if self.owner == src:
@@ -254,11 +258,14 @@ class Router:
             if hasattr(self.c.bank, 'panel'):
                 self.c.bank.panel.touch()
             if typing:
+                if face:
+                    return CODES[face]
                 return {'Enter':10, 'Escape':27, 'Backspace':127, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
-            action = MENU_ACTIONS.get(config['keys'].get(key, self.c.keymap.get(key)))
+            action = face or MENU_ACTIONS.get(config['keys'].get(key, self.c.keymap.get(key)))
             if not action:
                 return
-            self.last_key = f'{key}  {action}'
+            name = gamepad.label(key) if config.get('gamepad') else key
+            self.last_key = f'{name}  {action}'
             if self.headless or (getattr(panel, 'modal', False) and not nested and not self.c.menu.open):
                 panel = self.c.bank.panel
                 from panel_controls import BUTTON

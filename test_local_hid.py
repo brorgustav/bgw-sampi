@@ -15,6 +15,7 @@ from bank import Bank
 import calculator
 from controllers import Hub
 import local_hid
+import pad_layout
 from pad_navigation import Router
 import preferences
 import sampler
@@ -140,6 +141,10 @@ class PhysicalInputs(TestCase):
             return parsed[0]
         self.assertTrue(parse('--headless', '--no-midi').all_keyboards)
         self.assertFalse(parse('--tui', '--no-auto-hid').all_keyboards)
+        self.assertFalse(parse('--tui', '--no-auto-hid').use_gamepad)
+        self.assertFalse(parse('--tui', '--no-gamepad').use_gamepad)
+        self.assertTrue(parse('--tui').use_gamepad)
+        self.assertTrue(parse('--headless', '--no-midi', '--no-auto-hid', '--gamepad').use_gamepad)
         self.assertFalse(parse('--tui', '--no-calculator').all_keyboards)
         self.assertFalse(parse('--line').all_keyboards)
         self.assertFalse(parse('--numpad', path).all_keyboards)
@@ -148,6 +153,295 @@ class PhysicalInputs(TestCase):
         self.assertFalse(parse('--headless').all_keyboards)
         self.assertTrue(parse('--headless', '--auto-hid').all_keyboards)
         self.assertFalse(preferences.load()['all_keyboards'])
+
+    def gamepad(self, number=1, **options):
+        for name, value in dict(ABS_X=0, ABS_Y=1, ABS_Z=2, ABS_RZ=5, ABS_HAT0X=16, ABS_HAT0Y=17).items():
+            setattr(self.codes, name, value)
+        keys = ['Button ' + key for key in ('SOUTH','EAST','NORTH','WEST','TL','TR',
+                                             'SELECT','START','DPAD_UP','DPAD_DOWN','DPAD_LEFT','DPAD_RIGHT')]
+        device = self.attach(number, keys, **options)
+        device.name = '8BitDo gamepad'
+        axes = [(code, NS(min=0, max=255)) for code in (0, 1, 2, 5)]
+        axes += [(code, NS(min=-1, max=1)) for code in (16, 17)]
+        capabilities = {**device.capabilities(), self.codes.EV_ABS: axes}
+        device.capabilities = lambda: capabilities
+        self.scan.scan()
+        return device
+
+    def axis(self, device, code, *values):
+        batch = [NS(type=3, code=code, value=value) for value in values]
+        device.read.side_effect = [batch] + [[]]*30
+
+    def press(self, router, pad, button):
+        key = 'Button ' + button
+        self.send(pad, (key,1), (key,0))
+        for _ in range(2):
+            event = router.hub.poll()
+            self.assertIsNotNone(event)
+            router.handle(event, time.monotonic())
+
+    def test_sn30_pro_bluetooth_layouts_match_face_letters_and_menu(self):
+        for model, codes in (((0x2dc8, 0x6101), ('EAST','SOUTH','WEST','NORTH')),
+                             ((0x045e, 0x02e0), ('SOUTH','EAST','NORTH','WEST'))):
+            with self.subTest(model=model):
+                pad = self.gamepad(bus=5, model=model)
+                pad.name = '8BitDo SN30 Pro'
+                r = self.router()
+                for slot, code in enumerate(codes):
+                    self.press(r, pad, code)
+                    self.assertEqual(self.bank.control_slot, slot)
+                self.send(pad, ('Button '+codes[0],1), ('Button '+codes[0],0),
+                          ('Button '+codes[1],1))
+                r.headless = False
+                self.assertEqual(r.handle(r.hub.poll(), 1, nested=True), 10)
+                self.assertIsNone(r.handle(r.hub.poll(), 2, nested=True))
+                self.assertEqual(r.handle(r.hub.poll(), 3, nested=True), 27)
+                r.hub.close()
+
+    def test_test_and_learn_only_read_the_selected_bluetooth_gamepad(self):
+        import keypad_config
+        keyboard = self.attach(3)
+        other = self.gamepad(1, bus=5)
+        target = self.gamepad(2, bus=5, model=(0x2dc8,0x6101))
+        self.send(usb := self.gamepad(4), ('Button WEST', 1))
+        self.send(keyboard, ('1', 1))
+        self.send(other, ('Button NORTH',1))
+        self.send(target, ('Button EAST',1))
+        bt = 'bt:AA:BB:CC:DD:EE:FF'
+        with patch.object(keypad_config, 'screen'), patch.object(
+                calculator, 'bluetooth_nodes', return_value=[(bt, '/dev/input/event2')]):
+            key = keypad_config.capture(MagicMock(), preferences.defaults(), 'Test',
+                                        gamepad_only=True, bluetooth_id=bt.lower())
+        self.assertEqual(key, 'Button SOUTH')  # D-input, physical B
+        for ignored in (usb, keyboard, other):
+            ignored.read.assert_not_called()
+        target.grab.assert_not_called()
+        self.assertEqual(self.bank.trigger_count, 0)
+
+    def test_gamepad_groups_on_two_devices_stay_independent(self):
+        one, two = self.gamepad(1, bus=5), self.gamepad(2)
+        r = self.router()
+        self.press(r, one, 'TL')
+        self.assertEqual(r.hub.gamepad_label(), 'Pads 5-8')
+        self.press(r, two, 'NORTH')
+        self.assertEqual(self.bank.control_slot, 3)
+        self.assertEqual(r.hub.gamepad_label(), 'Pads 1-4')
+        self.press(r, one, 'SOUTH')
+        self.assertEqual(self.bank.control_slot, 4)
+        self.assertEqual(r.hub.gamepad_label(), 'Pads 5-8')
+
+    def test_gamepad_event_loss_releases_gate_and_cancels_repeat(self):
+        pad = self.gamepad()
+        r = self.router()
+        self.bank.pads[0] = replace(self.bank.pads[0], mode='gate')
+        self.send(pad, ('Button SOUTH',1), ('Button DPAD_RIGHT',1))
+        r.handle(r.hub.poll(), 0)
+        r.handle(r.hub.poll(), .1)
+        self.assertTrue(self.bank.gates[0])
+        self.assertTrue(r.strip_repeat)
+        pad.read.side_effect = [[NS(type=0, code=3, value=0)]]
+        self.assertIsNone(r.hub.poll())
+        self.assertIsNone(self.bank.gates[0])
+        self.assertIsNone(r.strip_repeat)
+
+    def test_gamepad_monitor_lists_only_controllers_and_closes_every_reader(self):
+        import gamepad_monitor
+        keyboard = self.attach(2)
+        pad = self.gamepad(bus=5, model=(0x2dc8, 0x6101))
+        pad.name = '8BitDo SN30 Pro'
+        with patch('builtins.print') as output:
+            gamepad_monitor.monitor(preferences.defaults(), once=True)
+        self.assertIn('SN30 Pro B + Start', str(output.call_args_list))
+        self.assertNotIn('event2', str(output.call_args_list))
+        keyboard.read.assert_not_called()
+        self.send(pad, ('Button TL', 1), ('Button TL', 0), ('Button EAST', 1), ('Button EAST', 0))
+        with patch('builtins.print') as output, patch('gamepad_monitor.time.sleep',
+                side_effect=[None, None, None, KeyboardInterrupt]), self.assertRaises(KeyboardInterrupt):
+            gamepad_monitor.monitor(preferences.defaults())
+        self.assertIn('Play slot 5', str(output.call_args_list))
+        self.assertIn('Bottom face (B)', str(output.call_args_list))
+        self.assertEqual(self.bank.trigger_count, 0)
+        self.assertEqual(pad.close.call_count, 5)
+        pad.grab.assert_not_called()
+
+    def test_gamepad_groups_play_every_pad_and_do_not_steal_keyboard_keys(self):
+        self.bank.isolate_mapped_keys = True
+        pad = self.gamepad(bus=5, uniq='AA:BB:CC:DD:EE:FF')
+        r = self.router()
+        for group in range(4):
+            for i, button in enumerate(('SOUTH','EAST','WEST','NORTH')):
+                self.press(r, pad, button)
+                self.assertEqual(self.bank.control_slot, 4*group+i)
+            self.press(r, pad, 'TL')
+            self.assertEqual(self.bank.control_slot, 4*group+3)
+        self.assertEqual(self.bank.trigger_count, 16)
+        self.assertEqual(r.hub.gamepad_label(), 'Pads 1-4')
+        self.assertIn('Bluetooth gamepad', r.hub.status())
+        self.evdev.UInput.assert_not_called()
+        pad.grab.assert_not_called()
+        self.assertFalse(r.hub.terminal_echo(['Button SOUTH']))
+
+    def test_gamepad_gate_release_survives_group_change_and_reconnect(self):
+        pad = self.gamepad(bus=5)
+        r = self.router()
+        b = self.bank
+        b.pads[0] = replace(b.pads[0], mode='gate')
+        self.send(pad, ('Button SOUTH',1), ('Button SOUTH',2), ('Button TL',1),
+                  ('Button TL',0), ('Button SOUTH',0))
+        r.handle(r.hub.poll(), 0)
+        self.assertTrue(b.gates[0])
+        for i in range(3):
+            r.handle(r.hub.poll(), .1+i/10)
+        self.assertIsNone(b.gates[0])
+        self.assertEqual(b.trigger_count, 1)
+        self.assertEqual(r.hub.gamepad_label(), 'Pads 5-8')
+        b.pads[4] = replace(b.pads[4], mode='gate')
+        self.send(pad, ('Button SOUTH',1))
+        r.handle(r.hub.poll(), 1)
+        self.assertTrue(b.gates[4])
+        new_pad = self.gamepad(bus=5)
+        self.assertIsNone(r.hub.poll())
+        self.assertFalse(any(b.gates))
+        self.press(r, new_pad, 'SOUTH')
+        self.assertEqual(b.control_slot, 0)
+        self.assertEqual(b.trigger_count, 3)
+
+    def test_gamepad_record_gate_disconnect_and_transport_chord(self):
+        pad = self.gamepad(bus=5)
+        r = self.router()
+        b = self.bank
+        self.press(r, pad, 'TR')
+        self.assertIsNotNone(b.record_button.source)
+        self.assertFalse(b.recording)
+        self.send(pad, ('Button WEST', 1), ('Button WEST', 0))
+        r.handle(r.hub.poll(), 1)
+        self.assertEqual(b.target, 2)
+        r.handle(r.hub.poll(), 2)
+        self.assertFalse(b.recording)
+        self.send(pad, ('Button TR', 1))
+        r.handle(r.hub.poll(), 3)
+        self.axis(pad, self.codes.ABS_RZ, 245, 0)
+        r.handle(r.hub.poll(), 4)
+        self.assertTrue(b.seq.overdub)
+        self.assertIsNone(b.record_button.source)
+        r.handle(r.hub.poll(), 5)
+        self.nodes.clear()
+        self.scan.scan()
+        self.assertIsNone(r.hub.poll())
+        self.assertIsNone(b.record_button.pending)
+
+    def test_gamepad_axes_navigate_and_reset_released_holds(self):
+        pad = self.gamepad(bus=5)
+        r = self.router()
+        self.axis(pad, self.codes.ABS_X, 127, 150, 210, 218, 172, 129)
+        first = r.hub.poll()
+        self.assertEqual(first[0], 'Button DPAD_RIGHT')
+        r.handle(first, 0)
+        self.assertIsNotNone(r.strip_repeat)
+        r.handle(r.hub.poll(), .1)
+        self.assertIsNone(r.strip_repeat)
+        self.assertIsNone(r.hub.poll())
+        self.axis(pad, self.codes.ABS_HAT0Y, -1, 1, 0)
+        self.assertEqual([r.hub.poll()[0] for _ in range(4)],
+                         ['Button DPAD_UP', calculator.KeyUp('Button DPAD_UP'),
+                          'Button DPAD_DOWN', calculator.KeyUp('Button DPAD_DOWN')])
+        self.assertIsNone(r.hub.poll())
+
+    def test_gamepad_key_mode_transpose_and_multiple_button_holds(self):
+        pad = self.gamepad()
+        r = self.router()
+        b = self.bank
+        self.axis(pad, self.codes.ABS_Z, 255)
+        r.handle(r.hub.poll(), 0)
+        self.press(r, pad, 'DPAD_UP')
+        self.axis(pad, self.codes.ABS_Z, 0)
+        r.handle(r.hub.poll(), 1)
+        self.assertEqual(b.pads[0].transpose, 1)
+        self.assertIsNone(b.chromatic)
+        self.axis(pad, self.codes.ABS_Z, 255, 0)
+        r.handle(r.hub.poll(), 2)
+        r.handle(r.hub.poll(), 3)
+        self.assertEqual(b.chromatic, 0)
+        self.send(pad, ('Button SOUTH',1), ('Button WEST',1))
+        r.handle(r.hub.poll(), 4)
+        r.handle(r.hub.poll(), 5)
+        self.assertEqual(len(b.voices), 2)
+        self.assertTrue(all(voice[3].key_down for voice in b.voices.values()))
+        self.assertEqual({key[1] for key in b.voices}, {'Button SOUTH', 'Button WEST'})
+        self.nodes.clear()
+        self.scan.scan()
+        self.assertIsNone(r.hub.poll())
+        self.assertFalse(b.voices)
+
+    def test_gamepad_works_in_terminal_menus_and_nested_dialogs(self):
+        pad = self.gamepad(bus=5)
+        c = terminal_ui.Controls(self.bank, NS(level=80))
+        c.win = Screen()
+        hub = Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {})
+        self.press(router, pad, 'START')
+        self.assertTrue(c.menu.open)
+        self.press(router, pad, 'DPAD_DOWN')
+        self.assertEqual(c.menu.group_row, 1)
+        self.press(router, pad, 'EAST')
+        self.assertFalse(c.menu.open)
+        self.send(pad, ('Button SOUTH',1), ('Button SOUTH',0), ('Button EAST',1))
+        self.assertEqual(router.handle(hub.poll(), 1, nested=True), 10)
+        self.assertIsNone(router.handle(hub.poll(), 2, nested=True))
+        self.assertEqual(router.handle(hub.poll(), 3, nested=True), 27)
+        self.assertEqual(self.bank.trigger_count, 0)
+
+    def test_gamepad_headless_menu_and_disconnect(self):
+        pad = self.gamepad(bus=5)
+        panel = fixture()
+        self.addCleanup(panel.close)
+        self.bank = panel.b
+        self.bank.hid_discovery = self.scan
+        router = self.router()
+        panel.controls = router.c
+        self.press(router, pad, 'START')
+        self.assertTrue(panel.modal)
+        self.press(router, pad, 'SOUTH')
+        self.assertTrue(panel.inside)
+        self.press(router, pad, 'EAST')
+        self.assertFalse(panel.inside)
+        self.nodes.clear()
+        self.scan.scan()
+        self.assertIsNone(router.hub.poll())
+        self.assertFalse(panel.modal)
+        self.assertFalse(router.owner)
+        self.assertEqual(self.bank.trigger_count, 0)
+
+    def test_gamepad_does_not_consume_or_echo_unrelated_shared_controllers(self):
+        keyboard = self.attach(2, ['Key A', 'Row 1'])
+        self.attach(3, ['Button SIDE', 'Button EXTRA'])
+        pad = self.gamepad(bus=5)
+        self.bank.gamepad_settings = dict(gamepad_south='Play slot 15', gamepad_east='Disabled')
+        r = self.router()
+        self.press(r, pad, 'SOUTH')
+        self.assertEqual(self.bank.control_slot, 14)
+        self.send(pad, ('Button EAST',1))
+        self.assertIsNone(r.hub.poll())
+        self.assertEqual(self.bank.trigger_count, 1)
+        self.send(keyboard, ('Row 1',1))
+        r.handle(r.hub.poll(),1)
+        # Row 1 still follows the selected page, independently of the gamepad group.
+        self.assertEqual(self.bank.control_slot, pad_layout.grid(self.bank).slots(14)[0])
+        self.assertEqual(self.bank.trigger_count, 2)
+        self.assertEqual(r.hub.gamepad_label(), 'Pads 1-4')
+        self.assertFalse(keyboard.grab.called)
+        self.scan.keyboards = False
+        self.scan.scan()
+        self.assertEqual(len(self.scan.devices), 1)
+        self.assertTrue(self.scan.devices[0].gamepad)
+        self.scan.bluetooth = False
+        self.scan.scan()
+        self.assertFalse(self.scan.devices)
+        self.scan.bluetooth = True
+        self.scan.gamepads = False
+        self.scan.scan()
+        self.assertFalse(self.scan.devices)
 
     def test_hotplug_during_gate_with_missing_saved_primary(self):
         path = '/dev/input/by-id/usb-Old-event-kbd'
@@ -444,6 +738,43 @@ class PhysicalInputs(TestCase):
             desktop.run(b, 12000, active, [0,0], pad_router=router)
             keyboard.grab.assert_not_called()
             pad.grab.assert_called_once()
+
+    def test_headless_sn30_only_connects_after_boot_and_reappears_with_new_event_number(self):
+        sd = MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value.latency = .01
+        argv = ['sampler.py','--headless','--demo','--no-midi','--no-defaults',
+                '--gamepad','--no-calculator','--no-auto-hid']
+        keyboard = self.attach(2)
+        self.send(keyboard, ('1',1))
+        ticks = []
+        def start(scan, stack):
+            self.assertTrue(scan.gamepads)
+            self.assertFalse(scan.keyboards)
+            self.scan = scan
+            return scan
+        def advance(_):
+            ticks.append(len(ticks))
+            if len(ticks) in (2,4):
+                d = self.gamepad(len(ticks)+1, bus=5, model=(0x2dc8,0x6101))
+                if len(ticks) == 2:
+                    self.send(d,('Button TL',1),('Button TL',0),('Button EAST',1),('Button EAST',0))
+                else:
+                    self.send(d,('Button EAST',1),('Button EAST',0))
+            if len(ticks) == 3:
+                del self.nodes['/dev/input/event3']
+            if len(ticks) == 5:
+                raise KeyboardInterrupt
+            self.scan.scan()
+        with patch.dict('sys.modules',sounddevice=sd),patch('sys.argv',argv), \
+                patch('hardware.select'),patch('sampler.output_device'),patch('controller_discovery.start'), \
+                patch.object(local_hid.Discovery,'start',start), \
+                patch('sampler.time',wraps=time) as clock,patch.object(Bank,'trigger') as play:
+            clock.sleep.side_effect = advance
+            with self.assertRaises(KeyboardInterrupt):
+                sampler.main()
+        self.assertEqual([c.args[0] for c in play.call_args_list],[4,0])
+        keyboard.read.assert_not_called()
+        self.nodes['/dev/input/event5'].grab.assert_not_called()
 
     def test_headless_boot_with_no_controller_and_late_connect(self):
         sd = MagicMock()

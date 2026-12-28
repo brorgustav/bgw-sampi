@@ -41,13 +41,14 @@ def info(address):
     return state
 
 
-def pair(win, address):
+def pair(win, address, *, gamepad=False):
     # Hand the terminal to the BlueZ agent so passkeys appear immediately.
     curses.def_prog_mode()
     curses.endwin()
     try:
         print('Pairing', address, flush=True)
-        print('Type the displayed passkey on the numpad and press its Enter key.')
+        if not gamepad:
+            print('Type the displayed passkey on the numpad and press its Enter key.')
         print('Check any confirmation prompt. Ctrl+C cancels.', flush=True)
         import bluetooth_adapter as bt
         wanted = bt.selected()
@@ -61,10 +62,13 @@ def pair(win, address):
         win.clear()
 
 
-def connect(win, address):
+def connect(win, address, *, gamepad=False):
     state = info(address)
     if state['Paired'] == 'no':
-        pair(win, address)
+        if gamepad:
+            pair(win, address, gamepad=True)
+        else:
+            pair(win, address)
         state = info(address)
         if state['Paired'] != 'yes':
             raise RuntimeError('Pairing failed. Put the pad in pairing mode and rescan.')
@@ -101,7 +105,7 @@ def test_key(win, identity):
         win.timeout(-1)
 
 
-def wizard(win, values, choose):
+def wizard(win, values, choose, *, gamepad=False):
     from bluetooth_power import require_enabled
     require_enabled()
     if not shutil.which('bluetoothctl'):
@@ -110,13 +114,16 @@ def wizard(win, values, choose):
         import evdev  # noqa: F401
     except ImportError:
         return 'Install python3-evdev and restart sampi-config.'
-    message = 'Put your numpad in pairing mode first.'
+    kind = 'gamepad' if gamepad else 'numpad'
+    message = f'Put your {kind} in pairing mode first.'
+    if gamepad:
+        message = 'SN30 Pro: power on with B + Start, then hold Pair 3 seconds.'
     while True:
-        action = choose(win, 'Connect Bluetooth numpad',
-                        ['Scan for numpads (10 seconds)', 'Show known devices'],
+        action = choose(win, 'Connect Bluetooth ' + kind,
+                        [f'Scan for {kind}s (10 seconds)', 'Show known devices'],
                         message=message)
         if action in (None, 2):
-            return 'Keypad settings unchanged.'
+            return 'Gamepad settings unchanged.' if gamepad else 'Keypad settings unchanged.'
         try:
             if not re.search(r'^\s*Powered: yes$', ctl('show'), re.M):
                 if choose(win, 'Bluetooth is off', ['Turn Bluetooth on']) != 0:
@@ -124,17 +131,20 @@ def wizard(win, values, choose):
                 ctl('power', 'on')
             events = ''
             if action == 0:
-                screen(win, 'Bluetooth numpad', ['Scanning Bluetooth Classic and LE...'],
-                       message='Keep your numpad awake. Ctrl+C cancels.')
+                screen(win, 'Bluetooth ' + kind, ['Scanning Bluetooth Classic and LE...'],
+                       message=f'Keep your {kind} awake. Ctrl+C cancels.')
                 events = ctl('--timeout', '10', 'scan', 'on', seconds=15)
                 if 'Failed to start discovery' in events:
                     raise RuntimeError('Scan failed. Check Bluetooth power or try known devices.')
-            devices = candidates(ctl('devices'), events, values['keypad_device'])
+            devices = candidates(ctl('devices'), events, '' if gamepad else values['keypad_device'])
+            if gamepad:
+                from gamepad import name_matches
+                devices.sort(key=lambda pair: not name_matches(pair[1]))
             if not devices:
                 message = 'No devices. Wake the pad, enable pairing and retry.'
                 continue
             labels = [addr + '  ' + name for addr, name in devices]
-            index = choose(win, 'Select your numpad | All Bluetooth devices', labels,
+            index = choose(win, f'Select your {kind} | All Bluetooth devices', labels,
                            message='Check the name and address. Esc returns to scan.')
             if index is None:
                 continue
@@ -143,7 +153,21 @@ def wizard(win, values, choose):
                       ['Pair if needed, trust and connect'],
                       message='Bluetooth changes persist even if you cancel settings.') != 0:
                 continue
-            screen(win, 'Bluetooth numpad', ['Connecting to ' + address])
+            screen(win, 'Bluetooth ' + kind, ['Connecting to ' + address])
+            if gamepad:
+                from gamepad import label
+                from keypad_config import capture
+                identity = connect(win, address, gamepad=True)
+                try:
+                    key = capture(win, values, 'Test ' + name, gamepad_only=True, bluetooth_id=identity,
+                                  rows=['Press a face button on the selected gamepad.',
+                                        'On SN30 Pro, try the bottom button (B).'])
+                except ValueError as exc:
+                    return 'Connected. ' + str(exc)
+                if key is None:
+                    return 'Connected. Test cancelled. Gamepad settings unchanged.'
+                values['gamepad'] = 'on'
+                return f'{label(key)} received. S saves Gamepad On. Relaunch Sampi.'
             identity = connect(win, address)
             key = test_key(win, identity)
             if key is None:
@@ -167,8 +191,8 @@ def wizard(win, values, choose):
                 controllers.remember(values, identity, True, selected == 3)
             return 'Numpad tested. Press S to save, then relaunch Sampi.'
         except KeyboardInterrupt:
-            return 'Cancelled. Keypad settings unchanged.'
+            return 'Cancelled. Controller settings unchanged.'
         except subprocess.TimeoutExpired:
-            message = 'Bluetooth timed out. Wake the numpad and retry.'
+            message = f'Bluetooth timed out. Wake the {kind} and retry.'
         except (OSError, RuntimeError, ValueError) as error:
             message = ' '.join(str(error).splitlines()) or 'Bluetooth failed. Retry.'

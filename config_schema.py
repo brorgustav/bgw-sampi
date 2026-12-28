@@ -43,7 +43,7 @@ def tool(name):
 
 TOOL_GROUPS = {
     'Bluetooth devices': ('Live connections', 'Bluetooth status', 'Receiver status', 'Set up receiver'),
-    'Pair device': ('Phone or tablet', 'MIDI controller', 'Numpad', 'Advertise MIDI'),
+    'Pair device': ('Phone or tablet', 'MIDI controller', 'Numpad', 'Advertise MIDI', 'Gamepad / 8BitDo'),
     'Hardware tests': (
         'Test joystick (close sampler first)', 'Test 4x4 buttons (close sampler first)',
         'Test RGB matrix (close sampler first)', 'Test CrowPi2 LCD (close sampler first)'),
@@ -82,7 +82,8 @@ MENU = {
         Page('MIDI devices and profiles', action='Controllers'),
         Page('Numpad', tuple(k for page in CALCULATOR for k in page.keys)),
         Page('Playing and pedals', ('bend_range','pedal_action','knob_pickup')),
-        Page('Clock and banks', ('clock_output','bank_program'))),
+        Page('Clock and banks', ('clock_output','bank_program')),
+        section('Gamepad', 'Gamepad')),
     'Hardware': (
         Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
         section('Screen pages', 'Screen pages'),
@@ -163,7 +164,6 @@ def menu_for(panel):
     replacements = {'Bluetooth devices': 'devices', 'Pair device': 'pair_phone',
                     'Power readings': 'power'}
     additions = {
-        'MIDI & Controllers': ('midi_status',),
         'Hardware': ('sleep',),
         'Storage': ('save_bank', 'previous_bank', 'next_bank'),
         'Bluetooth': ('bt_input', 'bt_live'),
@@ -173,6 +173,8 @@ def menu_for(panel):
     for title, pages in MENU.items():
         items = []
         for page in pages:
+            if page.title == 'Gamepad':
+                items.append(action('midi_status'))  # Preserve the live MIDI activity shortcut.
             if page.action in replacements:
                 page = action(replacements[page.action])
             elif page.action == 'System overview':
@@ -186,11 +188,11 @@ def menu_for(panel):
 CATEGORY_HELP = {
     'Audio': 'Choose input, speakers, volume and monitoring.',
     'Sampler': 'Set recording and playback defaults.',
-    'MIDI & Controllers': 'Connect MIDI devices and configure the numpad.',
+    'MIDI & Controllers': 'Connect MIDI devices, numpads and gamepads.',
     'Hardware': 'Configure displays, buttons, joystick and LEDs.',
     'Interface': 'Change pad layout, colors and screen behavior.',
     'Storage': 'Manage banks and the sample library.',
-    'Bluetooth': 'Connect phones, controllers and numpads.',
+    'Bluetooth': 'Connect phones, MIDI controllers, numpads and gamepads.',
     'Performance': 'Choose performance profile and inspect audio.',
     'System': 'Check connections, startup and system tools.',
     'Advanced settings': 'Audio engine, wiring, timing and diagnostics.',

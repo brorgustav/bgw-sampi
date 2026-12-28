@@ -331,6 +331,7 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         data.setdefault('sample_dir', '')
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
         preferences.upgrade_pad_actions(data)
+        preferences.upgrade_gamepad(data)
         # Older profiles exported a second binding for each menu key.
         for button in calculator.DEFAULTS:
             data.pop('nav_' + calculator.field(button), None)
@@ -338,7 +339,7 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         for key in ('joystick_threshold', 'lcd_hold_ms', 'audio_report', 'monitor_default', 'monitor_level'):
             data.setdefault(key, preferences.FIELDS[key].default)
         data.setdefault('pad_layout', '3x3')
-        for section in ('Pad state colors', 'Loaded pad colors', 'Settings strip'):
+        for section in ('Pad state colors', 'Loaded pad colors', 'Settings strip', 'Gamepad'):
             for key, field in preferences.SECTIONS[section].items():
                 data.setdefault(key, field.default)
         data.setdefault('joystick', False)
