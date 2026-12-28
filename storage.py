@@ -114,6 +114,7 @@ def _save(bank, rate, path, *, mark_saved=True):
             archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
                 sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
+            key_settings = [[p.pop('key_voice'), p.pop('glide'), p.pop('key_loop')] for p in pad_data]
             free_loops = [p.pop('free_loop') for p in pad_data]
             loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
@@ -123,7 +124,7 @@ def _save(bank, rate, path, *, mark_saved=True):
                          for p in pad_data]
             master = asdict(fx)
             color = {key: master.pop(key) for key in ('crusher', 'saturation')}
-            metadata = dict(performance=performance, slot_pitch=slot_pitch, pads=pad_data, free_loops=free_loops,
+            metadata = dict(key_settings=key_settings, performance=performance, slot_pitch=slot_pitch, pads=pad_data, free_loops=free_loops,
                             fx=master, loop_ranges=loops, tuning=tuning, variation=variation, color=color)
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
@@ -225,6 +226,12 @@ def prepare_bank(path, rate, capacity, block):
                     raise ValueError('Expected 16 loop timing options')
                 pads = [replace(pad, locked=locked, random_pitch=pitch, random_velocity=velocity, free_loop=free)
                         for pad, (locked, pitch, velocity), free in zip(pads, variation, free_loops)]
+                keys = obj.get('key_settings', [['poly', 0, False]]*16)
+                if (not isinstance(keys, list) or len(keys) != 16
+                        or any(not isinstance(item, list) or len(item) != 3 for item in keys)):
+                    raise ValueError('Expected 16 Key Mode settings')
+                pads = [replace(pad, key_voice=voice, glide=glide, key_loop=loop)
+                        for pad, (voice, glide, loop) in zip(pads, keys)]
                 fx = FX(**obj['fx'], **obj.get('color', {}))
                 if len(pads) != 16:
                     raise ValueError('Expected 16 pad settings')

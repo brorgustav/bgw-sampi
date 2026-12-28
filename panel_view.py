@@ -42,7 +42,7 @@ def playhead(b,i):
         return b.seq.voices[i][0]
     if b.positions[i] < b.lengths[i]:
         return b.positions[i]
-    start,end = b.bounds(i)
+    start,end = b.key_bounds(i)
     for slot,pos,_,_ in b.voices.values():
         if slot == i:
             return start+pos
@@ -90,7 +90,7 @@ def snapshot(panel, now):
             # The Record strip stays selected after finishing a take. The
             # terminal shows the new sample there as soon as recording ends.
             page = 'Recording' if b.record_button.source is not None or b.recording else 'Waveform'
-            strip_title = 'RECORD STRIP' if b.record_button.strip else 'CONTROL STRIP'
+            strip_title = grid_keys.strip_heading(b)[0].upper() + ' STRIP'
         i = editor if editor is not None else b.target if b.target is not None else b.control_slot
         n = b.lengths[i]
         a,z = b.bounds(i)
@@ -128,6 +128,8 @@ def snapshot(panel, now):
             for slot in range(16):
                 pos = playhead(b,slot)
                 start,end = b.loop_bounds(slot) if b.looping[slot] else b.bounds(slot)
+                if slot == b.key_slot:
+                    start,end = b.key_bounds(slot)
                 progress.append(-1 if pos < 0 else min(100,max(0,int(100*(pos-start)/max(1,end-start)))))
         else:
             source = b.audio.clips[i] if n else None

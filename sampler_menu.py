@@ -371,7 +371,10 @@ def sample_action(win, bank, i, key):
         if key == 'mode':
             modes = ('one-shot', 'gate', 'loop')
             value = modes[(modes.index(value)+1) % len(modes)]
-        elif key in ('velocity', 'free_loop'):
+        elif key == 'key_voice':
+            modes = samples.KEY_VOICES
+            value = modes[(modes.index(value)+1) % len(modes)]
+        elif key in ('velocity', 'free_loop', 'key_loop'):
             value = not value
         else:
             value = prompt(win, SAMPLE[key], value)
@@ -386,6 +389,7 @@ SAMPLE = dict(stretch='Time stretch', random_pitch='Random pitch ± cents (0–1
               random_velocity='Random velocity reduction % (0–100)', slices='Play as slices', clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
               save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
+              key_voice='Key voice', glide='Glide ms (0–2000)', key_loop='Loop while held',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
               choke='Choke group (0 off, 1–16)', crossfade='Loop crossfade ms (0–100)',
               free_loop='Free loop (ignore Sync)', attack='Attack ms (0–5000)',
@@ -395,6 +399,7 @@ TABS = {
     'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade', 'free_loop'),
     'Envelope': ('attack', 'release'),
     'Pitch': ('pitch', 'fine', 'transpose', 'cents', 'random_pitch', 'random_velocity'),
+    'Key Mode': ('key_voice', 'glide', 'key_loop'),
     'Tools': ('trim','stretch','slices','copy','move','import','export'),
     'Library': ('clipboard','paste','paste_audio','save_sample','load_sample'),
 }
@@ -488,6 +493,9 @@ def edit_menu(win, controls, master=False):
             'free_loop': 'On repeats immediately at any pitch. Off follows bank Sync.',
             'pitch': 'Changes replay the cut. +12 doubles playback speed.',
             'fine': 'Changes replay the cut. 100 cents = one semitone.',
+            'key_voice': 'Poly plays chords. Mono restarts. Legato keeps the playhead on overlapping notes.',
+            'glide': 'Slide between overlapping Mono or Legato notes. 0 turns it off.',
+            'key_loop': 'Hold a key to repeat the pinned loop or the trimmed sample. Release to fade.',
             'transpose': 'Key Mode notes only. 12 semitones = one octave.',
             'cents': 'Fine tune Key Mode. 100 cents = one semitone.',
             'mode': 'Enter cycles One Shot (play through), Gate (hold) and Loop (toggle).',

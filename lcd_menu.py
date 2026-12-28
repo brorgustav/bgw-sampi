@@ -16,11 +16,12 @@ GROUPS = {
     'Effects': (*performance_cc.FX, 'crusher', 'saturation'),
     'Lights': ('rgb_mode', 'rgb_brightness'),
     'Save': ('save_bank', 'save_defaults'),
+    'Key Mode': grid_keys.KEY_CONTROLS,
 }
 LIMITS = {'pitch': (-24, 24, 1), 'fine': (-100, 100, 1), 'gate_ms': (0, 60000, 100),
           'delay_ms': (10, 2000, 10), 'feedback': (0, 90, 5),
           'lowpass': (0, 20000, 100), 'highpass': (0, 20000, 100)}
-LABELS = {'gate_ms': 'Gate from ms', 'pitch': 'Semitones', 'fine': 'Cents',
+LABELS = {**{k:grid_keys.strip_label(k) for k in grid_keys.KEY_CONTROLS}, 'gate_ms': 'Gate from ms', 'pitch': 'Semitones', 'fine': 'Cents',
           'keys': 'Key mode', 'sequence': 'Sequencer', 'click': 'Metronome',
           'save_defaults': 'Save rec prefs', 'delay_ms': 'Delay ms'}
 
@@ -137,6 +138,8 @@ class Menu:
             return f'{frame} fr'
         if k in live.CONTROLS:
             return live.CONTROLS[k].format(live.read(b, k))
+        if k in grid_keys.KEY_CONTROLS:
+            return grid_keys.strip_parts(self, k)[-1]
         if k in ('pitch', 'fine', 'mode'):
             return str(getattr(b.pads[i], k))
         if k in GROUPS['Effects']:
@@ -237,6 +240,8 @@ class Menu:
 
     def adjust(self, k, d):
         b = self.b
+        if k in grid_keys.KEY_CONTROLS:
+            return grid_keys.adjust_strip(self, d, key=k)
         if k == 'volume':
             from audio_settings import adjust
             self.gain.level = adjust('+' if d > 0 else '-')

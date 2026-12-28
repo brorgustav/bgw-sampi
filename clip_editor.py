@@ -166,7 +166,7 @@ class Editor:
                 if phase < z-a:
                     pos = a + phase
             if pos == n:
-                pos = next((start+int(v[1]) for v in b.voices.values() if v[0] == i), n)
+                pos = next((b.key_bounds(i)[0]+int(v[1]) for v in b.voices.values() if v[0] == i), n)
             source = b.last_source.removeprefix('port:').split('/')[-1]
             if n:
                 span = min(n, max(width, n//self.zoom))

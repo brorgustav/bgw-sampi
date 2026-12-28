@@ -286,13 +286,14 @@ def load():
     check_version(saved)
     upgrade_pad_actions(saved)
     # Older users could hide every pad setting and keep just global controls.
-    if all(saved.get('strip_'+k, 0 if k == 'free_loop' else None) == 0 for k in grid_keys.STRIP_SETTINGS):
+    if all(saved.get('strip_'+k, 0 if k in ('free_loop', *grid_keys.KEY_CONTROLS) else None) == 0
+           for k in grid_keys.STRIP_SETTINGS):
         for k in grid_keys.STRIP_SETTINGS:
             saved.pop('strip_'+k, None)
     # Older files only saved deviations from the longer factory lists.
     # A customized list inherits those old ranks for any omitted items.
     if any('strip_'+k in saved for k in grid_keys.STRIP_SETTINGS):
-        for index, key in enumerate(grid_keys.STRIP_SETTINGS, 1):
+        for index, key in enumerate(grid_keys.PAD_CONTROLS, 1):
             if key != 'free_loop':
                 values['strip_'+key] = index + (5 if key in ('choke', 'crossfade') else 0)
     if any('quick_'+k in saved for k in quick_settings.LABELS):

@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Each pad can use Poly, Mono or Legato, optional glide and a separate
+  Key loop that stops when you release the key. Existing banks default to
+  Poly with Glide and Key loop off.
+- The factory strip follows pads, loops, Key Mode and recording. Existing
+  custom layouts stay fixed. New Key Mode controls can be added to them.
 - Audio status shows the devices, rate, buffer and channels selected by
   Auto. A separate `sampi-config` shows the last opened route.
 - The master mixer now protects the combined pads, sequence, FX, click

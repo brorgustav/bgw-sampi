@@ -6,6 +6,10 @@ import wave
 import numpy as np
 
 
+KEY_VOICES = ('poly', 'mono', 'legato')
+MAX_GLIDE = 2000
+
+
 @dataclass(frozen=True)
 class Pad:
     name: str = ''
@@ -29,12 +33,26 @@ class Pad:
     choke: int = 0
     crossfade: int = 0
     free_loop: bool = False
+    key_voice: str = 'poly'
+    glide: int = 0
+    key_loop: bool = False
+
+    @property
+    def key_gate(self):
+        return self.mode == 'gate' or self.key_loop
+
+    def key_speed(self, offset):
+        return self.speed * 2**((offset + self.transpose + self.cents/100)/12)
 
     @property
     def speed(self):
         return 2**((self.pitch + self.fine/100)/12) if self.pitch or self.fine else 1
 
     def __post_init__(self):
+        if self.key_voice not in KEY_VOICES or type(self.key_loop) is not bool:
+            raise ValueError('Invalid Key Mode setting')
+        if type(self.glide) is not int or not 0 <= self.glide <= MAX_GLIDE:
+            raise ValueError(f'Glide must be 0 to {MAX_GLIDE} ms')
         if type(self.free_loop) is not bool:
             raise ValueError('Invalid loop timing')
         if type(self.locked) is not bool:

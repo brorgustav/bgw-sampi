@@ -15,7 +15,7 @@ SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c'
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
 STRIP_DELAY = .36
-SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'input_source', 'normalize'}
+SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'key_loop', 'key_voice', 'input_source', 'normalize'}
 REPEATABLE = (curses.KEY_UP, curses.KEY_DOWN)
 
 
@@ -152,7 +152,7 @@ class Router:
             # One step per poll. A delayed frame must never produce a burst.
             fast = now - started >= 1.2
             interval = (.14 if fast else .21) if browsing else (.065 if fast else .13)
-            fine = not browsing and target[2] in ('level', 'input_gain', 'monitor', 'crossfade')
+            fine = not browsing and target[2] in ('level', 'input_gain', 'monitor', 'crossfade', 'glide')
             self.hub.dispatch(event, fine=fine)
             self.strip_repeat = (event, self.strip_target(), browsing, started, now + interval)
 

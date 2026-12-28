@@ -9,6 +9,7 @@ import numpy as np
 from midi_settings import DEFAULTS, note_name
 import live_controls as live
 from effects import Bus, Envelope, FX, PeakGuard
+from key_voices import Group
 from samples import DEFAULT_LIBRARY, Pad, put, snapshot
 from sequencer import Sequencer
 
@@ -142,7 +143,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.key_octave = 0
         self.chromatic = None
         self.key_flash = None
-        self.voices = {}
+        self.key_group = Group()
+        self.voices = self.key_group.voices
         self.key_headroom = PeakGuard(block, 29204.)  # -1 dBFS, like take normalization.
         self.output_guard = PeakGuard(block, 32766., stereo=True)
         self.resample_guard = PeakGuard(block, 32766.)
@@ -202,13 +204,19 @@ class Bank(MidiRouting, Capture, Renderer):
         p = self.pads[i]
         return (p.loop_start, p.loop_end) if p.loop_end else self.bounds(i)
 
+    def key_bounds(self, i):
+        return self.loop_bounds(i) if self.pads[i].key_loop else self.bounds(i)
+
     def pin_loop(self, i, clear=False):
         with self.lock:
             if not self.lengths[i] or i == self.target:
                 return
             start, end = (0, 0) if clear else self.bounds(i)
             self._anchor_repeat(i)
+            old = self.key_bounds(i)[0]
             self.pads[i] = replace(self.pads[i], loop_start=start, loop_end=end)
+            if self.key_slot == i and self.pads[i].key_loop:
+                self.key_group.rebase(old, *self.key_bounds(i))
             if self.looping[i] and self.starts[i] is None:
                 self.positions[i] = self.loop_bounds(i)[0]
             if not self.readonly:
@@ -307,11 +315,8 @@ class Bank(MidiRouting, Capture, Renderer):
                 self.positions[i] = start
             if self.starts[i] is not None and pos != n and self.starts[i] > self.clock:
                 self.starts[i] = self.period(self.clock + self.duration(i, end - self.positions[i]))
-            for key, (slot, pos, step, env) in self.voices.items():
-                if slot == i:
-                    absolute = old + pos
-                    offset = absolute-start if start <= absolute < end else 0.
-                    self.voices[key] = (slot, offset, step, env)
+            if self.key_slot == i and not (self.pads[i].key_loop and self.pads[i].loop_end):
+                self.key_group.rebase(old, start, end)
             if preview:
                 at_end = end != old_end and (start == old or self.trim_edge == 1)
                 # Start plays through the retained clip. End cues only the tail.
@@ -362,30 +367,21 @@ class Bank(MidiRouting, Capture, Renderer):
             return
         self._count_trigger(i)
         if self.lengths[i] and self.target != i:
-            # Insertion order breaks age ties inside one callback. A
-            # retrigger becomes the newest note without stealing another.
             if not self.voices:
                 self.key_headroom.reset()
-            previous = self.voices.pop(key, None)
-            if len(self.voices) >= self.max_voices:
-                def priority(k):
-                    slot, _, _, env = self.voices[k]
-                    return self.audible(slot), env.release_at is None, -env.age
-                self.voices.pop(min(self.voices, key=priority))
-                self.key_voice_steals += 1
             pad = self.pads[i]
             self.seq.capture(self, i, velocity, offset)
             variation, velocity = self.vary(i, velocity)
-            pitch = offset + pad.transpose + pad.cents/100
-            env = Envelope(velocity, previous[3] if previous else None)
-            # Freeze the key name at note-on. Tuning and pitch bend affect sound only.
             note = self.mapping['root'] + offset if midi_note is None else midi_note
-            env.key_name = note_name(note + pad.transpose)
-            self.transpose_notice = None  # The new key replaces even a pending transpose banner.
-            self.voices[key] = (i, 0., pad.speed * variation * 2**(pitch/12), env)
+            name = note_name(note + pad.transpose)
+            self.transpose_notice = None
+            stolen = self.key_group.press(i, pad, key, pad.key_speed(offset)*variation,
+                                          velocity, name, self.sample_rate, self.max_voices)
+            if stolen is not None:
+                self.key_voice_steals += 1
             # Short one-shots can finish between two screen refreshes.
-            self.key_flash = (None if pad.mode == 'gate' else
-                              (time.monotonic() + 0.25, i, key[0], env.key_name))
+            self.key_flash = (None if pad.key_gate else
+                              (time.monotonic() + 0.25, i, key[0], name))
 
     def play_selected(self, key):
         with self.lock:
@@ -448,13 +444,8 @@ class Bank(MidiRouting, Capture, Renderer):
                     self.envelopes[i].release_at = self.envelopes[i].age
                 else:
                     self.positions[i] = self.lengths[i]
-        if key in self.voices:
-            i, _, _, env = self.voices[key]
-            if self.pads[i].mode == 'gate':
-                if self.pads[i].release:
-                    env.release_at = env.age
-                else:
-                    del self.voices[key]
+        if key in self.voices or key in self.key_group.held:
+            self.key_group.release(key, self.pads[self.control_slot], self.sample_rate)
 
     def tap(self, now=None):
         with self.lock:
@@ -479,9 +470,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.seq.voices.pop(i, None)
         self.auditions[i] = None
         self.gates[i] = None
-        for key in list(self.voices):
-            if self.voices[key][0] == i:
-                del self.voices[key]
+        if self.chromatic == i:
+            self.key_group.clear()
 
     def remember_edit(self, entries):
         self.redo_stack.clear()
@@ -900,6 +890,11 @@ class Bank(MidiRouting, Capture, Renderer):
         # Caller holds the bank lock. Keep other pads on their existing clock.
         self._anchor_repeat(i)
         previous = self.pads[i]
+        if (previous.key_voice, previous.key_loop) != (pad.key_voice, pad.key_loop):
+            # Do not let a held key outlive its old gate/voice policy.
+            if self.key_slot == i:
+                self.key_group.clear()
+                self.key_flash = None
         self.pads[i] = pad
         if pad.speed != previous.speed:
             # One replaceable pass, without a pad hit, choke or loop toggle.
@@ -991,7 +986,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.arrow_holds.clear()
             self.strip_moves.clear()
             self.seq.stop()
-            self.voices.clear()
+            self.key_group.clear()
             self.reset_output = True
             self.key_flash = None
             self.gates[:] = [None]*16
@@ -1052,7 +1047,7 @@ class Bank(MidiRouting, Capture, Renderer):
         with self.lock:
             self.slice_count = 0
             if not enabled:
-                self.voices.clear()
+                self.key_group.clear()
                 self.reset_output = True
                 self.key_flash = None
                 self.chromatic = None

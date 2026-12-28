@@ -219,6 +219,8 @@ def waveform(c, line, y, width, rate, *, caption=True):
         playing = (b.display_position(slot) < n or b.looping[slot] or
                    any(v[0] == slot for v in b.voices.values()))
         pos = start + progress(b, slot)*(end-start) if playing else None
+        if slot == b.key_slot and b.voices and b.cut_preview is None:
+            pos = b.key_bounds(slot)[0] + next(reversed(b.voices.values()))[1]
         if pos is None and slot in b.seq.voices:
             pos = b.seq.voices[slot][0]
     cols = max(1, min(180, width-2))

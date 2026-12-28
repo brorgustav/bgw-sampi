@@ -3,6 +3,7 @@ from math import ceil, log10
 import time
 import numpy as np
 from effects import pan
+from key_voices import glide
 
 
 class CutPreview:
@@ -116,49 +117,57 @@ class Renderer:
             return self.cut_mix[:len(total)]
         return total
 
-    def _mix_keys(self, i, total, stereo):
-        # Key Mode locks every live voice to the same pad. Accumulate mono
-        # after each envelope, then apply one gain and pan to the whole chord.
-        n = len(total)
-        start, end = self.bounds(i)
+    def _mix_keys(self, i, dest, stereo, group, guard, pad, *, live=False):
+        # One shared, mono sum per instrument before gain protection and pan.
+        n = len(dest)
+        start, end = self.loop_bounds(i) if pad.key_loop else self.bounds(i)
         source = self.audio[i, start:end]
         size = end-start
-        pad = self.pads[i]
+        width = min(size//2, pad.crossfade*self.sample_rate//1000) if pad.key_loop else 0
         audible = self.audible(i)
-        count = len(self.voices)
-        grouped = count > 1 or self.key_headroom.gain < 1.
+        voices = group.voices
+        count = len(voices)
+        grouped = count > 1 or guard.gain < 1.
         if audible and grouped:
-            mix = self.voice_mix[:n]  # Ordinary pads have finished using it.
+            mix = self.voice_mix[:n]
             mix.fill(0)
         fresh = True
-        for key, (_, pos, step, env) in list(self.voices.items()):
-            rate = step * self.bends.get(key[:2], 1.) if self.bends and isinstance(key, tuple) else step
-            # Pitched notes never latch, even on a saved Loop pad.
+        frames = self.frames[:n]
+        for key, (_, pos, step, env) in list(voices.items()):
+            bend = self.bends.get(key[:2], 1.) if live and self.bends and isinstance(key, tuple) else 1.
+            rate = step * bend
+            ramp = bool(env.glide_left)
+            if ramp:
+                following = glide(env, step, bend, pos, frames,
+                                  self.interpolator.points if audible else None)
+            else:
+                following = pos + rate*n
             if not audible:
-                # Muted notes keep time and release without resampling.
                 env.age += n
                 env.transition = env.last = None
                 done = (env.release_at is not None and
                         env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
             else:
                 fresh = fresh and not env.age and env.transition is None
-                wave = self.interpolator.render(source, self.frames[:n], pos, rate, False)
-                remaining = (size-pos)/rate
-                done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
+                wave = self.interpolator.render(source, frames, pos, rate, pad.key_loop,
+                                                crossfade=width, ramp=ramp)
+                remaining = None if pad.key_loop else (size-pos)/rate
+                done = env.apply(wave, frames[:len(wave)], pad, self.sample_rate, remaining)
                 if grouped:
                     mix[:len(wave)] += wave
                 else:
-                    pan(self.pad_output(i, total)[:len(wave)], wave, pad, self.levels[i], stereo)
-            pos += rate*n
-            if done or pos >= size:
-                del self.voices[key]
+                    pan(dest[:len(wave)], wave, pad, self.levels[i], stereo)
+            if done or (following >= size and not pad.key_loop):
+                del voices[key]
+                if not voices:
+                    group.held.clear()
             else:
-                self.voices[key] = (i, pos, step, env)
+                voices[key] = (i, following % size if pad.key_loop else following, step, env)
         if audible and grouped:
-            self.key_headroom.apply(mix, self.sample_rate, level=self.levels[i],
-                                    fresh=fresh, recover=count == 1)
-            pan(self.pad_output(i, total), mix, pad, self.levels[i], stereo)
-        if fresh and not self.bus.has_tail:
+            guard.apply(mix, self.sample_rate, level=self.levels[i],
+                        fresh=fresh, recover=count == 1)
+            pan(dest, mix, pad, self.levels[i], stereo)
+        if live and fresh and not self.bus.has_tail:
             self.output_guard.reset()
         return audible and self.levels[i] > 0
 
@@ -301,7 +310,8 @@ class Renderer:
                 i = self.chromatic
                 rendered |= 1 << i
                 rests &= ~(1 << i)
-                keys = self._mix_keys(i, total, channels == 2)
+                keys = self._mix_keys(i, self.pad_output(i, total), channels == 2,
+                                      self.key_group, self.key_headroom, self.pads[i], live=True)
             if self.library_preview is not None:
                 pos = self.library_position
                 chunk = self.library_preview[pos:pos+len(out)]

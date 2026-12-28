@@ -31,7 +31,8 @@ class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
-                'slices', *lcd_menu.GROUPS['Sample'], 'mute_groups', 'sample_lock', 'loop', 'keys'),
+                'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
+                'mute_groups', 'sample_lock', 'loop', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults'),
         'Banks': ('browse',),
@@ -534,7 +535,7 @@ class Panel(lcd_menu.Menu):
             from rgb_matrix import MODES
             with b.lock:
                 lcd_menu.live.apply(b, key, raw*len(MODES)//128)
-        elif key in lcd_menu.live.CONTROLS or key in ('pitch','fine','mode','loop','volume'):
+        elif key in lcd_menu.live.CONTROLS or key in grid_keys.KEY_CONTROLS or key in ('pitch','fine','mode','loop','volume'):
             grid_keys.set_strip_value(self, raw, 'master' if key == 'volume' else key)
 
     def wave_press(self,key,raw=None):

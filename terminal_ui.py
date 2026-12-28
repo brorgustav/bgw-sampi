@@ -182,8 +182,8 @@ class Controls:
             if b.record_button.source is not None and 0 <= offset < 16:
                 return b.trigger(offset, key=gate)
             voice = b.voices.get(gate)
-            if (self.physical_key is None and voice and b.pads[voice[0]].mode == 'gate'
-                    and voice[3].release_at is None):
+            if (self.physical_key is None and b.pads[b.control_slot].key_gate
+                    and (gate in b.key_group.held or (voice and voice[3].release_at is None))):
                 b.release_gate(gate)
             else:
                 b.trigger(offset, key=gate)

@@ -44,9 +44,7 @@ class MidiRouting:
                 self.seq.stop()
             if self.key_flash and self.key_flash[2] == source:
                 self.key_flash = None
-            for key in list(self.voices):
-                if key[0] == source:
-                    del self.voices[key]
+            self.key_group.disconnect(source, self.pads[self.control_slot], self.sample_rate)
             for key in self.gates.copy():
                 if key is not None and key[0] == source:
                     self.release_gate(key)
@@ -208,7 +206,7 @@ class MidiRouting:
                 key = (*channel_key, msg.note)
                 # The record pad must always end a held take immediately.
                 if (channel_key in self.sustain and key != self.record_button.pad_key
-                        and (key in self.voices or key in self.gates)):
+                        and (key in self.voices or key in self.key_group.held or key in self.gates)):
                     self.deferred_off.add(key)
                 else:
                     self.release_gate(key)

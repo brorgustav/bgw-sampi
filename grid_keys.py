@@ -406,15 +406,21 @@ def draw_help(c, line, height, width):
     line(height-1, 0, footer if width >= 30 else 'Enter Back  ←→ page', curses.A_BOLD)
 
 
-STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
+KEY_CONTROLS = ('key_voice', 'glide', 'key_loop', 'transpose', 'cents')
+PAD_CONTROLS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade', 'free_loop')
+STRIP_SETTINGS = PAD_CONTROLS + KEY_CONTROLS
 GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize', 'sample_lock')
 STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'menu')
-LABELS = {'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
+LOOP_STRIP = (*STRIP[:-1], 'loop', 'free_loop', 'crossfade', 'menu')
+KEY_STRIP = ('level', 'transpose', 'cents', 'key_voice', 'glide', 'key_loop', 'crossfade',
+             'mode', 'velocity', 'attack', 'release', 'pan', 'trim_start', 'trim_end', 'menu')
+LABELS = {'key_voice':'Key voice', 'glide':'Glide', 'key_loop':'Key loop',
+          'transpose':'Transpose', 'cents':'Key tune', 'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
 
 
 def strip_order(values):
-    keys = [k for k in STRIP_SETTINGS if values['strip_'+k]]
+    keys = [k for k in STRIP_SETTINGS if values.get('strip_'+k)]
     if not keys:
         raise ValueError('Keep at least one setting on the strip')
     return tuple(sorted(keys, key=lambda k: values['strip_'+k])) + ('menu',)
@@ -504,7 +510,9 @@ def move_strip(c, dx, dy, *, fine=False):
         button = c.bank.record_button
         button.index = (button.index + dx) % len(RECORD_STRIP)
     else:
-        c.bank.strip_index = (c.bank.strip_index + dx) % len(control_items(c.bank))
+        with c.bank.lock:
+            keys = control_items(c.bank)
+            c.bank.strip_index = (c.bank.strip_index + dx) % len(keys)
 
 
 def strip_parts(c, key=None):
@@ -526,8 +534,14 @@ def strip_parts(c, key=None):
             value = str(getattr(pad, key) or 'Off')
             if key == 'crossfade' and pad.crossfade:
                 value += ' ms'
-        elif key == 'free_loop':
-            value = 'On' if pad.free_loop else 'Off'
+        elif key in ('key_loop', 'free_loop'):
+            value = 'On' if getattr(pad, key) else 'Off'
+        elif key == 'key_voice':
+            value = pad.key_voice.title()
+        elif key == 'glide':
+            value = f'{pad.glide} ms' if pad.glide else 'Off'
+        elif key in ('transpose', 'cents'):
+            value = f'{getattr(pad, key):+d}' + (' st' if key == 'transpose' else ' ct')
         elif key == 'loop':
             value = b.loop_label(i, compact=True) or 'Off'
         elif key in ('mute', 'solo'):
@@ -550,6 +564,7 @@ def strip_parts(c, key=None):
 
 STRIP_GROUPS = {
     'Navigation': ('menu',),
+    'Key Mode': KEY_CONTROLS,
     'Mix': ('level', 'pan', 'velocity', 'mute', 'solo', 'master'),
     'Pitch': ('pitch', 'fine'),
     'Playback': ('mode', 'loop', 'choke', 'crossfade', 'free_loop', 'tempo'),
@@ -562,9 +577,41 @@ def strip_group(key):
     return next(group for group, keys in STRIP_GROUPS.items() if key in keys)
 
 
+def strip_context(bank):
+    if getattr(bank, 'strip', STRIP) == STRIP:
+        if bank.key_slot is not None:
+            return 'Key'
+        i = bank.control_slot
+        if bank.looping[i] or bank.pads[i].mode == 'loop':
+            return 'Loop'
+    return 'Control'
+
+
 def control_items(bank):
-    keys = getattr(bank, 'strip', STRIP)
-    return keys if keys and keys[-1] == 'menu' else (*keys, 'menu')
+    # Custom lists are authoritative. Only the factory strip follows the pad.
+    context = strip_context(bank)
+    if context == 'Key':
+        pad = bank.pads[bank.key_slot]
+        keys = tuple(k for k in KEY_STRIP if not (
+            (k == 'glide' and pad.key_voice == 'poly') or
+            (k == 'crossfade' and not pad.key_loop)))
+    elif context == 'Loop':
+        keys = LOOP_STRIP
+    else:
+        keys = getattr(bank, 'strip', STRIP)
+        if not keys or keys[-1] != 'menu':
+            keys = (*keys, 'menu')
+    previous = getattr(bank, '_strip_items', None)
+    if previous != keys:
+        index = bank.strip_index
+        if previous and index < len(previous) and getattr(bank, 'strip', STRIP) == STRIP:
+            current = previous[index]
+            # Keep the same item under the knob when the pad or mode changes.
+            bank.strip_index = keys.index(current) if current in keys else 0
+        elif index >= len(keys):
+            bank.strip_index = 0
+        bank._strip_items = keys
+    return keys
 
 
 def strip_items(bank):
@@ -579,7 +626,8 @@ def strip_label(key):
 def strip_heading(bank):
     if bank.record_button.strip:
         return 'Record', bank.record_button.index + 1, len(RECORD_STRIP)
-    return 'Control', bank.strip_index + 1, len(control_items(bank))
+    keys = control_items(bank)
+    return strip_context(bank), bank.strip_index + 1, len(keys)
 
 
 def strip_target(bank, slot):
@@ -653,8 +701,20 @@ def set_strip_value(c, raw, key=None):
             except (ValueError, RuntimeError, OSError) as exc:
                 c.say(str(exc))
         return
-    if key == 'free_loop':
+    if key in ('free_loop', 'key_loop'):
         return adjust_strip(c, 1 if raw >= CC_PRESS_MIN else -1, key=key)
+    if key in ('key_voice', 'glide'):
+        import samples
+        value = (samples.KEY_VOICES[raw*3//128] if key == 'key_voice' else
+                 round(samples.MAX_GLIDE * (raw/127)**2))
+        with b.lock:
+            i = b.control_slot
+            if value != getattr(b.pads[i], key):
+                try:
+                    samples.edit(b, i, 'settings', {key:value})
+                except ValueError as exc:
+                    c.say(str(exc))
+        return
     with b.lock:
         i = b.control_slot
         if key in performance_cc.PAD or key in performance_cc.OUTPUT:
@@ -738,13 +798,20 @@ def adjust_strip(c, direction, fine=False, key=None):
                 cap = 16 if key == 'choke' else 100
                 step = 1 if fine or key == 'choke' else 5
                 value = max(0, min(cap, getattr(pad,key)+direction*step))
-            elif key == 'free_loop':
+            elif key in ('free_loop', 'key_loop'):
                 value = direction > 0
+            elif key == 'key_voice':
+                modes = samples.KEY_VOICES
+                value = modes[(modes.index(pad.key_voice)+direction) % len(modes)]
+            elif key == 'glide':
+                short = pad.glide < 100 or (pad.glide == 100 and direction < 0)
+                step = 1 if fine else 5 if short else 25
+                value = min(samples.MAX_GLIDE, max(0, pad.glide + direction*step))
             elif key == 'mode':
                 modes = ('one-shot','gate','loop')
                 value = modes[(modes.index(pad.mode)+direction)%3]
-            elif key in ('pitch','fine'):
-                limit = 24 if key == 'pitch' else 100
+            elif key in ('pitch','fine','transpose','cents'):
+                limit = 24 if key in ('pitch','transpose') else 100
                 value = max(-limit,min(limit,getattr(pad,key)+direction))
             else:
                 value = live.SLOTS[key].step(getattr(pad,key), direction, fine=fine)

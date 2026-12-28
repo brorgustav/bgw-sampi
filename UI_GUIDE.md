@@ -54,7 +54,15 @@ The strip stays on the same row while you arm, record and finish.
 | Strip | Default order |
 |---|---|
 | Pad | Level, Pitch, Start, End, Playback, Pan, Attack, Release, Menu |
+| Loop | Pad controls followed by Loop, Free loop, Crossfade, Menu |
+| Key | Level, Transpose, Key tune, Key voice, Glide, Key loop, Crossfade, Playback, Velocity, Attack, Release, Pan, Start, End, Menu |
 | Record | Input, Input gain, Monitor level, Threshold, Menu |
+
+The factory strip follows the active pad. Key Mode shows Glide for Mono or
+Legato and Crossfade when Key loop is on. The record strip takes priority.
+Your custom pad order stays fixed across modes. You can include Key Mode
+controls in that order. The strip knob, arrows and Navigate keys all adjust
+the same control.
 
 Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
@@ -253,6 +261,13 @@ Play several keys together. Sampi adjusts the level when the notes
 would overload the mix. It restores the level smoothly as you let go.
 You can still adjust **Level** to balance the sample against other pads.
 Use **Attack** and **Release** to soften the start and end of each note.
+
+Open **E → Key Mode** or the panel's **Pad** menu. Keep **Poly** for chords,
+choose **Mono** to restart the sample on each key, or **Legato** to continue
+through a slide. Try **Glide 80 ms** while overlapping notes. With **Key loop**
+on, a held key repeats the pinned region or the current trim. The normal pad
+loop stays off in Key Mode. A terminal without key-up events uses a second
+tap to release. Press **K** on the grid to save these per-pad choices.
 
 ### Read the note in Key Mode
 

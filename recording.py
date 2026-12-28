@@ -45,18 +45,20 @@ class Interpolator:
         self.left = np.empty(block, np.float32)
         self.wave = np.empty(block, np.float64)
 
-    def render(self, source, frames, pos, step, loop, period=None, fade=0, crossfade=0):
+    def render(self, source, frames, pos, step, loop, period=None, fade=0, crossfade=0,
+               *, ramp=False):
         n = len(frames)
         if not n:
             return self.wave[:0]
         # Most blocks lie entirely inside a loop. Only wrap or blend blocks
         # that touch the seam, including the right interpolation neighbour.
-        last = pos + (n-1)*step
+        # A pitch glide has already populated the sample positions.
+        last = self.points[n-1] if ramp else pos + (n-1)*step
         if period is None and loop and last < len(source)-1:
             loop = False
             if crossfade <= pos and last < len(source)-crossfade-1:
                 crossfade = 0
-        if (step == 1 and pos == int(pos) and crossfade <= pos
+        if (not ramp and step == 1 and pos == int(pos) and crossfade <= pos
                 and pos + n <= len(source)-crossfade and (period is None or pos+n <= period)):
             self.wave[:n] = source[int(pos):int(pos)+n]
             return self.wave[:n]
@@ -70,7 +72,7 @@ class Interpolator:
             if points[-1] < len(source)-edge-1 and points[0] >= edge and pos+n <= period:
                 period = None
                 crossfade = 0
-        else:
+        elif not ramp:
             np.multiply(frames, step, out=points)
             points += pos
         if period is not None:
@@ -87,7 +89,7 @@ class Interpolator:
         index[:] = points
         points -= index
         if crossfade:
-            whole = step == 1 and pos == int(pos)
+            whole = not ramp and step == 1 and pos == int(pos)
             values = self._blend(source, n, loop, crossfade, whole)
             left[:] = values[:n]
             if whole:

@@ -56,7 +56,7 @@ def guide(bank, slot, key, frames):
             start = 0. if key == 'attack' else 1. - span
             return Fades(pad.attack * step, pad.release * step, start, span, window)
         return Fades(pad.attack * step, pad.release * step)
-    if key in ('pitch', 'fine', 'pan'):
+    if key in ('pitch', 'fine', 'transpose', 'cents', 'pan'):
         limit = live.SLOTS[key].high if key == 'pan' else performance_cc.PAD[key][3]
         position = (getattr(pad, key) + limit) / (2 * limit)
         if key == 'pan':
@@ -70,7 +70,13 @@ def guide(bank, slot, key, frames):
         return Scale(getattr(pad, key)/highest, 'Off', str(highest))
     if key == 'mode':
         return Choices(('Once', 'Gate', 'Loop'), ('one-shot', 'gate', 'loop').index(pad.mode))
-    if key in ('velocity', 'free_loop', 'mute', 'solo', 'loop'):
+    if key == 'key_voice':
+        from samples import KEY_VOICES
+        return Choices(('Poly', 'Mono', 'Legato'), KEY_VOICES.index(pad.key_voice))
+    if key == 'glide':
+        from samples import MAX_GLIDE
+        return Scale((pad.glide/MAX_GLIDE)**.5, 'Off', '2s')
+    if key in ('velocity', 'key_loop', 'free_loop', 'mute', 'solo', 'loop'):
         if key in ('mute', 'solo'):
             on = slot in getattr(bank, key)
         elif key == 'loop':
@@ -95,7 +101,9 @@ def character_guide(visual, width):
         return '[' + (chr(7)*filled).ljust(width-2, '.') + ']'
     if isinstance(visual, Choices):
         labels = visual.labels
-        if len(labels) == 3:
+        if labels == ('Once', 'Gate', 'Loop'):
             labels = ('1x', 'Gate', 'Lp')
+        elif labels == ('Poly', 'Mono', 'Legato'):
+            labels = ('Pl', 'Mo', 'Lg')
         return ' '.join(f'[{s}]' if j == visual.selected else s
                         for j,s in enumerate(labels)).center(width)

@@ -1352,6 +1352,13 @@ Clock mode and transport reset when loading a bank.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
    Arrows and **CC77** cannot change the instrument while locked.
 
+**Choose a voice.** Open **E → Key Mode** or **Pad → Key voice** on the
+standalone display. **Poly** plays chords. **Mono** restarts the sample on
+each note. **Legato** keeps the playhead and envelope when notes overlap.
+On gated sounds, releasing the newest key returns to the previous held key.
+**Glide** sets the slide between overlapping Mono or Legato notes from 0 to
+2000 ms. Save the bank with **K** to keep these choices for this sample.
+
 **Play chords.** Key Mode automatically reduces loud combinations of
 notes before the effects. Quiet chords keep their dynamics. A stereo
 safety check also catches overloads when the keys combine with a loop
@@ -1400,9 +1407,12 @@ For a controller that already alternates on and off values, choose
 `sampi-config`, save and relaunch. Or run `sampi --cc-mode value` once.
 In this mode 2–127 means on and 0–1 means off.
 
-Entering Key Mode stops the locked slot's loop. Loop pads play as one-shots
-while locked. Gate pads still follow note releases. Other slots keep looping.
-Exiting Key Mode restores the saved mode without restarting the stopped loop.
+Entering Key Mode stops the locked slot's ordinary loop. With **Key loop** off
+(the default), Loop pads play once and Gate pads follow note releases.
+Turn on **Loop while held** in **E → Key Mode** to repeat the pinned region
+or the trimmed sample for each held key. Release fades the note out, including
+with the sustain pedal. Other pads keep looping. Leaving Key Mode restores
+normal playback without restarting the stopped loop.
 
 Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
@@ -2547,7 +2557,7 @@ with **E → Playback → Mode**.
 ### Pad editor tabs
 
 Open **E** on the grid, or **Tab** from the waveform. Use Tab or Left/Right
-to move between Playback, Envelope, Pitch, Tools and Library. **Z** returns to the
+to move between Playback, Envelope, Pitch, Key Mode, Tools and Library. **Z** returns to the
 waveform. On the **Pitch** tab, choose **Slot pitch** (±24 semitones) or **Slot cents**
 (±100 cents). Press **Enter**, clear with **Ctrl+U**, type a value and press **Enter** again.
 Changing either setting replays the sample from **Start** to **End** at the

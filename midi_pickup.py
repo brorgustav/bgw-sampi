@@ -9,6 +9,10 @@ def target(bank, key, strip=False):
     slot = bank.control_slot
     if key in live.FINE or key in ('slot','mode','monitor_mode','input_source','loop','free_loop','menu'):
         return None
+    if key == 'glide':
+        from samples import MAX_GLIDE
+        value = bank.pads[slot].glide
+        return (key, slot), round(127*(value/MAX_GLIDE)**.5), value
     if key in live.TRIM:
         i = slot if strip else bank.trim_slot
         edge = int(key == 'trim_end')
@@ -58,6 +62,9 @@ def target(bank, key, strip=False):
 
 def mapped_value(bank, identity, raw):
     key, slot = identity
+    if key == 'glide':
+        from samples import MAX_GLIDE
+        return round(MAX_GLIDE*(raw/127)**2)
     if key in live.TRIM:
         return round(raw * (bank.lengths[slot]-1) / 127)
     if key in live.CONTROLS:
