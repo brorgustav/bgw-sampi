@@ -227,11 +227,13 @@ class AudioStreams:
                         self.specs[side][1]['latency'] = 'high'
                     continue
                 self.streams[side] = pair
-                if side not in self.identities:
-                    self._identify(side, pair)
+                # Matching ignores ALSA's card number, which can change on
+                # reconnect. Report the identity of the newly opened stream.
+                self._identify(side, pair)
                 self.monitor.streams[idx] = pair[1]
                 if side in self.identities:
-                    self.monitor.names[idx] = self.identities[side][0]
+                    name = self.identities[side][0]
+                    self.monitor.names[idx] = ''.join(c for c in name if c.isprintable())
                 if side == 'input' and self.input_changed:
                     self.input_changed(True)
                 self.failures[side] = 0

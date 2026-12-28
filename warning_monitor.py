@@ -144,14 +144,19 @@ class WarningMonitor:
         self.peaks = [0., 0.]
 
     def attach(self, sd, mic, output):
-        self.streams = [mic, output]
-        for i, stream in enumerate(self.streams):
-            if stream is not None:
-                try:
-                    name = sd.query_devices(stream.device)['name']
-                    self.names[i] = ''.join(c for c in str(name) if c.isprintable())
-                except (ValueError, KeyError, AttributeError, OSError, TypeError, IndexError, sd.PortAudioError):
-                    self.names[i] = 'unavailable'
+        self.attach_stream(sd, 0, mic)
+        self.attach_stream(sd, 1, output)
+
+    def attach_stream(self, sd, index, stream):
+        self.streams[index] = stream
+        if stream is None:
+            self.names[index] = 'off'
+            return
+        try:
+            name = sd.query_devices(stream.device)['name']
+            self.names[index] = ''.join(c for c in str(name) if c.isprintable())
+        except (ValueError, KeyError, AttributeError, OSError, TypeError, IndexError, sd.PortAudioError):
+            self.names[index] = 'unavailable'
 
     def __iter__(self):
         return iter((self.stats[0].total, self.stats[1].total))

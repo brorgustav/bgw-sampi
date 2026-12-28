@@ -160,6 +160,22 @@ class Formats(unittest.TestCase):
         self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 2)
         self.assertEqual(self.sd.RawInputStream.call_args.kwargs['samplerate'], 48000)
 
+    def test_switch_from_app_capture_preserves_recovered_or_waiting_output(self):
+        from types import SimpleNamespace
+        import audio_status
+        for output in (None, SimpleNamespace(channels=2, device=1)):
+            def play(bank, rate, active, monitor, *args, **kwargs):
+                monitor.streams[1] = output
+                monitor.names[1] = 'Recovered DAC'
+                bank.inputs.switch('Mic')
+                self.assertIs(monitor.streams[1], output)
+                rows = audio_status.route(bank, monitor)
+                self.assertIn('Input: USB Mic (Auto)', rows)
+                self.assertIn('Output: ' + ('Recovered DAC' if output else 'Waiting') + ' (Auto)', rows)
+            self.ui.run.side_effect = play
+            with self.subTest(waiting=output is None), patch('virtual_input.VirtualInput'):
+                self.launch('--virtual-input')
+
     def test_setup_tests_actual_counts_and_keeps_auto(self):
         self.mic, self.speakers = {(12000, 2)}, {(12000, 1)}
         values = preferences.defaults()

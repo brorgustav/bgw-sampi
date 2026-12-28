@@ -16,7 +16,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 - The factory strip follows pads, loops, Key Mode and recording. Existing
   custom layouts stay fixed. New Key Mode controls can be added to them.
 - Audio status shows the devices, rate, buffer and channels selected by
-  Auto. A separate `sampi-config` shows the last opened route.
+  Auto, including the current ALSA card number after a USB reconnect.
+  A separate `sampi-config` shows the last opened route.
 - The master mixer now protects the combined pads, sequence, FX, click
   and monitor return before conversion to PCM. A brief GR reading shows
   gain reduction. Resampling excludes the click and input return.

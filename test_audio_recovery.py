@@ -91,6 +91,30 @@ class Recovery(unittest.TestCase):
         mic.close.assert_not_called()
         first.close.assert_called_once()
 
+    def test_reindexed_usb_output_reports_the_reopened_card(self):
+        import audio_status
+        old, new = stream(), stream()
+        old.device, new.device = 0, 1
+        old.channels = new.channels = 2
+        old.active = False
+        sd, m = self.audio.sd, self.monitor
+        devices = [dict(name='USB DAC (hw:1,0)', hostapi=0, max_output_channels=2)]
+        sd.query_devices = lambda i=None: devices if i is None else devices[i]
+        self.audio.start('output', MagicMock(side_effect=[old,new]), channels=2)
+        m.attach(sd, None, old)
+        m.automatic = {'output'}
+        bank = SimpleNamespace(sample_rate=48000)
+        audio_status.refresh(bank, m, save=False)
+        devices[:] = [dict(name='HDMI', hostapi=0, max_output_channels=2),
+                      dict(name='USB DAC (hw:5,0)', hostapi=0, max_output_channels=2)]
+        self.audio.poll()
+        self.audio.pending['output'].result(2)
+        self.audio.poll()
+        audio_status.refresh(bank, m, save=False)
+        self.assertIs(m.streams[1], new)
+        self.assertIn('Output: USB DAC (hw:5,0) (Auto)', audio_status.route(bank, m))
+        self.assertEqual(self.audio.identities['output'], ('USB DAC (hw:5,0)',0))
+
     def test_start_fails_after_open(self):
         bad, good = stream(), stream()
         bad.__enter__.side_effect = self.error

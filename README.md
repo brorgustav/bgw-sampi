@@ -2439,7 +2439,12 @@ To save these choices in **sampi-config**, set the following and press **S**.
 | Audio → Input | Input channels | Auto, tries mono first |
 | Audio → Output | Output channels | Auto, tries stereo first |
 
-Open **Audio → Audio status** inside Sampi to see the running format.
+Open **Audio → Audio status** inside Sampi to see the actual input,
+output, channel counts, engine rate and buffer. **(Auto)** marks choices
+Sampi made. A system default or HDMI alias also shows its physical ALSA
+device when Sampi can identify it. The page follows USB reconnects.
+From a separate SSH session, `sampi-config` shows the last opened
+route above the settings for the next launch.
 The input channel selector appears when a physical mic is in use. A stereo
 mic still records the left channel to a mono pad. The Pirate Speaker uses
 a stereo I²S bus and mixes both sides for its single speaker.

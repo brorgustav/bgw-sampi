@@ -687,7 +687,8 @@ def main(boot_marker=None, startup_ui=None):
                     raise
                 raise RuntimeError(str(exc).splitlines()[0]) from exc
             if inputs:
-                glitches.attach(sd, stream, output)
+                # The output may have reconnected or disappeared since launch.
+                glitches.attach_stream(sd, 0, stream)
             return stream
 
         startup.progress(3, 'Audio input')
