@@ -6,17 +6,21 @@ from effects import pan
 
 
 class CutPreview:
-    """One replaceable, pitch-aware quarter second on the kept side of a cut."""
+    """One replaceable, pitch-aware play-through or quarter-second edge cue."""
 
-    def __init__(self, bank, slot, start, end, at_end, previous):
+    def __init__(self, bank, slot, start, end, short_edge, previous):
         self.slot = slot
         self.speed = bank.pads[slot].speed
-        budget = max(1, bank.sample_rate // 4)
-        width = min(end - start, max(1, int(budget * self.speed)))
-        self.start = end - width if at_end else start
+        width = end - start
+        if short_edge is None:
+            self.length = ceil(width / self.speed)
+        else:
+            budget = max(1, bank.sample_rate // 4)
+            width = min(width, max(1, int(budget * self.speed)))
+            self.length = min(budget, ceil(width / self.speed))
+        self.start = end - width if short_edge == 1 else start
         # A view of the existing row. Never copy or resample a clip on edit.
         self.source = bank.audio[slot, self.start:self.start + width]
-        self.length = min(budget, ceil(width / self.speed))
         self.age = 0
         self.previous = self.last = previous
 

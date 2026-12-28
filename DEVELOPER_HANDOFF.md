@@ -325,9 +325,11 @@ The [interface guide](UI_GUIDE.md#banks-and-samples) covers the shortcuts.
 
 - Interactive edits call `Bank.trim(..., preview=True)`. Only a changed
   boundary starts `bank_render.CutPreview`. The low-level trim operation
-  stays silent by default. Pinned loop changes in the standalone wave
-  editor also use `Bank.cue_cut`. The cue references the existing audio
-  row, lasts up to 250 ms at pad pitch and replaces an ordinary play-through.
+  stays silent by default. Moving Start plays through the current End once
+  at pad pitch. `Bank.cue_cut` limits playback to 250 ms only when passed
+  `short_edge` for End or either pinned loop marker in the standalone wave
+  editor. The cue references the existing audio row and replaces ordinary
+  playback. Manual bracket previews use `Bank.audition` separately.
   `Renderer.pad_output` routes just that pad’s loop, key and sequencer voices
   through a reusable mix buffer so they stay in phase without doubling.
   Keep new sample replacement paths on `Bank.forget_voices` to cancel a cue

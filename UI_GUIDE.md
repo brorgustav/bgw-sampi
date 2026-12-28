@@ -61,7 +61,8 @@ keys follow the same strip directly. Hold to repeat. The other pads keep playing
 On the Pirate Audio screen or OLED, navigating brings up the waveform and
 the current control together. Dim sections fall outside the cut. The top
 flags mark **Start** and **End**, the bottom flags mark pinned loop points
-and the moving line shows playback. Adjust a cut to hear a short preview.
+and the moving line shows playback. Adjust **Start** to play through to
+**End**. Adjust **End** to hear just the tail.
 On the 16×2 LCD, brackets mark the cut and a vertical bar tracks playback.
 
 While recording, watch the live waveform and progress. The graphic displays
@@ -184,10 +185,11 @@ file to preview it, load it or change its star.
 
 ### Check the loop and prepare a live mix
 
-- On the strip or in **Z**, move **Start** to hear the first 250 ms
-  you kept. Move **End** to hear the last 250 ms. A shorter cut plays
-  once. Every adjustment replaces the previous preview, even while idle.
-  The same gestures work on the panel and with MIDI.
+- On the strip or in **Z**, moving **Start** plays the entire remaining
+  clip once, up to the current **End**. Move **Start** again to restart
+  from the new position. Moving **End** plays up to the last 250 ms.
+  This also works on the numpad, panel and MIDI controllers. In **Z**,
+  press **[** for a short preview of the start without moving the marker.
 
 - A label such as **Sync · 941 ms rest** is the pause before the next
   grid repeat. Choose **E → Playback → Free loop** to repeat this pad

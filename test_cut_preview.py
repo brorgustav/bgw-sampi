@@ -1,4 +1,4 @@
-"""Sample-accurate edge previews using the real mixer, without audio hardware."""
+"""Trim playback and edge previews using the real mixer, without audio hardware."""
 import curses
 from dataclasses import replace
 from types import SimpleNamespace
@@ -40,7 +40,8 @@ class CutPreviewTests(unittest.TestCase):
         self.b.preview(0)
         self.assertEqual(self.render(81), self.original.tolist()+[0])
         self.strip('trim_start', curses.KEY_UP)
-        self.assertEqual(self.render(12), list(range(2, 12))+[0, 0])
+        self.assertEqual(self.render(81), list(range(2, 81))+[0, 0])
+        self.assertIsNone(self.b.cut_preview)
         self.strip('trim_end', curses.KEY_DOWN)
         self.assertEqual(self.render(12), list(range(70, 80))+[0, 0])
         self.strip('trim_end', curses.KEY_DOWN)
@@ -49,6 +50,40 @@ class CutPreviewTests(unittest.TestCase):
         self.assertEqual(self.b.trigger_count, 0)
         self.assertEqual(self.b.bounds(0), (1, 78))
         np.testing.assert_array_equal(self.b.audio[0, :80], self.original)
+
+    def test_start_restarts_at_new_cut_and_stops_at_existing_end(self):
+        b = self.b
+        b.trim(0, 'trim_end', 53)
+        b.trim(0, 'trim_start', 21)
+        b.pin_loop(0)
+        self.cc('trim_start', 12)
+        start, end = b.bounds(0)
+        self.assertLess(start, 21)
+        self.assertEqual(self.render(15), self.original[start:start+15].tolist())
+        # Repeated CC values leave playback running. A different Start replaces it.
+        self.cc('trim_start', 12)
+        self.assertEqual(self.render(1), [start+16])
+        self.cc('trim_start', 31)
+        start, end = b.bounds(0)
+        self.assertEqual(end, 53)
+        self.assertEqual(self.render(end-start+2), self.original[start:end].tolist()+[0, 0])
+        self.assertIsNone(b.cut_preview)
+        self.assertEqual(b.loop_bounds(0), (21, 53))
+        self.assertFalse(b.looping[0])
+
+    def test_slow_start_plays_past_preview_limit_with_other_pad(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], pitch=-12, mode='gate')
+        b.trim(0, 'trim_end', 32)
+        samples.put(b, 1, np.full(80, 100, 'i2'), samples.Pad(), 100)
+        b.play(1)
+        b.select_slot(0)
+        self.strip('trim_start', curses.KEY_UP)
+        self.assertTrue(np.shares_memory(b.cut_preview.source, b.audio[0]))
+        expected = np.repeat(self.original[1:32], 2) + 100
+        self.assertEqual(self.render(65), expected.tolist()+[100]*3)
+        self.assertIsNone(b.cut_preview)
+        self.assertEqual(b.positions[1], 65)
 
     def test_wave_edits_interrupt_playback_and_replace_each_other(self):
         self.ui.press('z')
@@ -63,7 +98,7 @@ class CutPreviewTests(unittest.TestCase):
         self.ui.press('u')
         self.assertEqual(self.render(10), list(range(71, 81)))
         self.ui.press(chr(127))
-        self.assertEqual(self.render(11), list(range(1, 11))+[0])
+        self.assertEqual(self.render(81), self.original.tolist()+[0])
         self.assertEqual(playhead(self.b, 0), -1)
 
     def test_clamped_values_do_not_retrigger_or_extend_a_cue(self):
@@ -86,8 +121,9 @@ class CutPreviewTests(unittest.TestCase):
         b.pads[0] = replace(b.pads[0], pitch=12, pan=-100)
         grid_keys.set_strip_value(self.ui, 63, 'trim_start')
         start = b.bounds(0)[0]
-        wave = self.render(12, 2)
-        self.assertEqual(wave[:, 0].tolist(), list(range(start+1, start+21, 2))+[0, 0])
+        expected = self.original[start::2].tolist()
+        wave = self.render(len(expected)+2, 2)
+        self.assertEqual(wave[:, 0].tolist(), expected+[0, 0])
         self.assertFalse(wave[:, 1].any())
         b.pads[0] = replace(b.pads[0], pitch=-12, pan=0)
         lcd_menu.Menu(b, None, None).adjust('trim_end', -1)
@@ -129,6 +165,26 @@ class CutPreviewTests(unittest.TestCase):
                 self.assertTrue(b.looping[0])
                 self.assertEqual(b.positions[1], 17)
                 self.assertIsNone(b.cut_preview)
+
+    def test_start_plays_over_a_pinned_loop_then_rejoins_its_clock(self):
+        for sync in (False, True):
+            with self.subTest(sync=sync):
+                b = self.b
+                b.stop()
+                b.set_sync(sync)
+                b.trim(0, 'trim_start', 4)
+                b.trim(0, 'trim_end', 12)
+                b.pin_loop(0)
+                b.trim(0, 'trim_end', 48)
+                b.toggle_loop(0)
+                self.assertEqual(self.render(3), [5, 6, 7])
+                self.strip('trim_start', curses.KEY_UP)
+                # The 43-frame trim plays once over the eight-frame loop. The
+                # loop is then at (3 + 43) % 8 = 6, partway through a callback.
+                self.assertEqual(self.render(47), list(range(6, 49)) + [11, 12, 5, 6])
+                self.assertTrue(b.looping[0])
+                self.assertIsNone(b.cut_preview)
+                self.assertEqual(b.trigger_count, 0)
 
     def test_sequence_and_pitched_notes_do_not_double_or_get_recorded(self):
         b = self.b
@@ -172,10 +228,11 @@ class CutPreviewTests(unittest.TestCase):
                 panel.wave_press(button)
                 a, z = b.loop_bounds(0) if item.startswith('Loop') else b.bounds(0)
                 offset = z - 3000 if item.lower().endswith('end') else a
-                wave = np.empty(3100, 'i2')
+                length = z-a if item == 'Start' else 3000
+                wave = np.empty(length+100, 'i2')
                 b.render(wave, 1)
-                np.testing.assert_array_equal(wave[12:2988], b.audio[0, offset+12:offset+2988])
-                self.assertFalse(wave[3000:].any())
+                np.testing.assert_array_equal(wave[12:length-12], b.audio[0, offset+12:offset+length-12])
+                self.assertFalse(wave[length:].any())
 
     def test_fades_and_rapid_changes_are_block_independent(self):
         # The second adjustment arrives during the first fade and changes

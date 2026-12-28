@@ -243,8 +243,8 @@ class Bank(MidiRouting, Capture, Renderer):
         if self.cut_preview is not None and self.cut_preview.slot == i:
             self.cut_preview = None
 
-    def cue_cut(self, i, start, end, at_end):
-        """Audition one retained edge under the bank lock, without firing a pad."""
+    def cue_cut(self, i, start, end, short_edge=None):
+        """Play the retained range once, or just its start (0) or end (1)."""
         if start >= end or self.target == i or self.pending_take[i] is not None:
             return
         previous = None
@@ -257,7 +257,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.positions[i] = self.lengths[i]
             self.auditions[i] = self.gates[i] = None
         self.library_preview = None
-        self.cut_preview = CutPreview(self, i, start, end, at_end, previous)
+        self.cut_preview = CutPreview(self, i, start, end, short_edge, previous)
 
     def undo_trim(self, i):
         with self.lock:
@@ -302,7 +302,8 @@ class Bank(MidiRouting, Capture, Renderer):
                     self.voices[key] = (slot, offset, step, env)
             if preview:
                 at_end = end != old_end and (start == old or self.trim_edge == 1)
-                self.cue_cut(i, start, end, at_end)
+                # Start plays through the retained clip. End cues only the tail.
+                self.cue_cut(i, start, end, short_edge=1 if at_end else None)
             else:
                 self._cancel_cut(i)
             if not self.readonly:

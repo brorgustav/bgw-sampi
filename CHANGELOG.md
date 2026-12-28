@@ -42,8 +42,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 - [Settings inside Sampi](README.md#configure-sampi) now save each accepted
   change in the TUI and headless panel. Keep playing or restart on exit for
   launch settings. The separate `sampi-config` command still uses **S**.
-- Moving [clip edges](README.md#trim-a-clip-while-listening) previews up to
-  250 ms inside the cut, including after playback ends. Live loops stay in time.
+- Moving [clip Start](README.md#trim-a-clip-while-listening) plays from the
+  new position to End. Moving End or a pinned loop marker still previews up to
+  250 ms at that edge. Live loops stay in time.
 - The [control strip](README.md#guided-numpad-navigation) uses the same
   four directions on the numpad and TUI. Press **G** in **Numpad →
   Performance keys** to learn them. Former strip mode keys open the main menu.

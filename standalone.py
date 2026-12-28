@@ -586,7 +586,7 @@ class Panel(lcd_menu.Menu):
                     # cursor off the end would mix a second copy into the loop.
                     if b.looping[i] and b.starts[i] is None and not a <= b.positions[i] < z:
                         b.positions[i] = a
-                    b.cue_cut(i, a, z, edge)
+                    b.cue_cut(i, a, z, short_edge=edge)
                     b.version += 1
                 else:
                     b.trim(i,('trim_start','trim_end')[edge],x, preview=True)

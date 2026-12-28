@@ -321,15 +321,15 @@ prompt use `sampi --line` with r, s, p and q followed by Enter.
 ### Trim a clip while listening
 
 Select a recorded slot and press **Z**, or press **Enter** in the slot mixer.
-Each time you move **Start** or **End**, Sampi plays up to **250 ms** of the
-audio you’re keeping. Start plays forward from the cut. End plays up to it.
-This works even after playback finishes. A new adjustment replaces the
-previous preview. Repeating the same value stays quiet.
+Move **Start** to play from the new start point through **End** once.
+Move **End** to hear up to the last **250 ms** of the retained audio.
+Each new position restarts playback, even after the sample has finished.
+Sending the same value again leaves playback alone.
 
-The control strip, waveform, MIDI knobs and standalone wave editor all work
-this way. The preview follows the pad’s pitch, level, pan and mute settings.
-A running loop or sequence keeps time underneath and returns after the
-preview. Press **P** to replay from the start marker or **L** to loop. **J** previews
+The control strip, numpad, MIDI knobs and standalone wave editor all work
+this way. Playback follows the pad’s pitch, level, pan and mute settings.
+A running loop or sequence keeps time underneath and becomes audible again
+when the clip finishes. Press **P** to replay or **L** to loop. **J** previews
 the **seam only**. This half-second mono preview plays across the loop join
 at the pad’s pitch and level with its crossfade. It skips any Sync rest. It uses the pinned loop if set, otherwise the trim.
 It leaves playing voices and the loop switch alone. **S** stops an active
@@ -374,7 +374,6 @@ arming take priority, then the usual display returns.
   Its second line shows 16 waveform bars. Brackets mark the boundaries
   and a vertical line means both edges share one column.
 
-Moving a marker past the playhead restarts playback at the new start.
 Replaying a synchronized loop with **P** in the trim view plays the clip once
 from its start and rejoins the shared beat after it finishes. Other slots keep time.
 The sample editor's trim command cuts the recording itself. The recording
@@ -944,9 +943,9 @@ You can also use **L** to map a single key.
   playable. Arming a recording changes the controls to the Record strip.
 - Use **Navigate** to see the selected sample's waveform, trim markers and
   playhead on a Pirate Audio display or OLED. The 16×2 LCD shows a compact
-  waveform above the control and value. Adjusting **Start** or **End** also
-  plays a short preview at the cut. The overlay clears 1.5 seconds after
-  your last adjustment. Your usual page and lock settings stay in effect.
+  waveform above the control and value. Moving **Start** plays through to
+  **End**. Moving **End** previews the tail. The overlay clears 1.5 seconds
+  after your last adjustment. Playback continues until the clip ends.
 - Choose **Menu** at the end of either strip and press **Up** to open the
   main menu. **Quick** contains global settings such as volume and tempo.
 - On a Pi-connected keypad, Navigate acts immediately. Hold for 360 ms

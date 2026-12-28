@@ -144,7 +144,7 @@ class Editor:
                     '[ start preview   ] end preview   I full clip   P play',
                     'J seam only at pitch, with crossfade. Skips Sync rests.',
                     'S/E trim   [ ] pinned loop   | playhead',
-                    'Move a marker to hear up to 250 ms inside the cut.',
+                    'Move Start to play through. End plays the last 250 ms.',
                     'Manual [ ] and I previews stop the slot loop.',
                     'L loop    B pin/unpin loop to current markers',
                     'U undo trim    Backspace reset    T lock this clip',
