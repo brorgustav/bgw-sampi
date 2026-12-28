@@ -7,7 +7,6 @@ import tempfile
 import audio_settings
 import calculator
 from durable import publish, publish_new
-import pad_navigation as nav
 import preferences
 
 
@@ -45,24 +44,21 @@ def suggestion():
     return next(f'Map {i}' for i in range(1, len(used)+2) if f'map {i}' not in used)
 
 
-def _bindings(data, values):
-    """Validate both layers before offering any changes to the editor."""
+def _bindings(data):
+    """Load the shared map. Version 1 also stored obsolete menu overrides."""
     if (not isinstance(data, dict) or type(data.get('version')) is not int
-            or data['version'] != 1):
+            or data['version'] not in (1, 2)):
         raise ValueError('Unknown keymap version')
-    keys, menu = data.get('performance'), data.get('menu')
-    if (not isinstance(keys, dict) or not isinstance(menu, dict) or not keys
-            or keys.keys() != menu.keys() or not keys.keys() <= calculator.DEFAULTS.keys()
+    keys = data.get('performance')
+    if (not isinstance(keys, dict) or not keys.keys() <= calculator.DEFAULTS.keys()
             or not set(calculator.PAD_KEYS) <= keys.keys()):
         raise ValueError('Invalid keymap keys')
     # A key added in a newer release keeps its current assignment.
     bindings = {calculator.field(k): v for k,v in keys.items()}
-    bindings.update({nav.field(k): v for k,v in menu.items()})
     bindings['nav_hold'] = data.get('menu_hold')
     preferences.upgrade_pad_actions(bindings)
     for field, value in bindings.items():
         preferences.FIELDS[field].check(value)
-    preferences.validate_navigation({**values, **bindings})
     return bindings
 
 
@@ -74,7 +70,7 @@ def load(name, values):
         data = json.loads(path.read_text(encoding='utf-8'))
     except (ValueError, RecursionError) as exc:
         raise ValueError('Unreadable keymap. Current keys kept.') from exc
-    return _bindings(data, values)
+    return _bindings(data)
 
 
 def differences(name, values):
@@ -83,10 +79,9 @@ def differences(name, values):
 
 def save(name, values, *, replace=False):
     path = _path(name)
-    data = dict(version=1, menu_hold=values['nav_hold'],
-                performance={k: values[calculator.field(k)] for k in calculator.DEFAULTS},
-                menu={k: values[nav.field(k)] for k in nav.DEFAULTS})
-    _bindings(data, values)
+    data = dict(version=2, menu_hold=values['nav_hold'],
+                performance={k: values[calculator.field(k)] for k in calculator.DEFAULTS})
+    _bindings(data)
     path.parent.mkdir(parents=True, exist_ok=True)
     if replace and not path.is_file():
         raise ValueError('Keymap no longer available')

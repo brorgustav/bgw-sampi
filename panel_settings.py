@@ -195,7 +195,7 @@ class Settings(Form):
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
             elif page.action == 'Save keymap':
-                yield Item(page.title, self.save_keymap, 'Copy performance and menu keys')
+                yield Item(page.title, self.save_keymap, 'Copy the current keymap')
             elif page.action == 'Saved keymaps':
                 yield Item(page.title, partial(self.push, page.title, self.saved_keymaps),
                            'Load, replace or delete')
@@ -203,7 +203,8 @@ class Settings(Form):
                 yield Item('More numpads', partial(self.push,'More numpads',self.pads))
             elif page.keys:
                 mark = '* ' if schema.dirty(page.keys,self.changes) else ''
-                yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'))
+                hint = 'Strip and menus' if page.title == 'Performance keys' else ''
+                yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'), hint)
 
         if title == 'System' and self.restart_pending and not self.changes:
             yield Item('Restart Sampi', self.ask_exit, 'Settings already saved')
@@ -417,7 +418,7 @@ class Settings(Form):
             self.message('Deleted keymap', name)
 
         def actions():
-            yield Item('Load', load, 'Use these performance and menu keys')
+            yield Item('Load', load, 'Use this keymap')
             yield Item('Replace', partial(self.confirm, 'Replace '+name+'?', 'Replace', replace,
                                           'Overwrite with current keys'))
             yield Item('Delete', partial(self.confirm, 'Delete '+name+'?', 'Delete', delete,

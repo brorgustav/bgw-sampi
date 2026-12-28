@@ -965,15 +965,16 @@ override use **Devices and pairing**.
 only the saved copy. Both ask first. Saving a copy captures the keys shown
 in the editor, including edits you haven't yet applied.
 
-Each map stores shared performance keys, menu keys and the Menu / Shift
-key. Pairing, keyboard isolation, extra controller overrides, MIDI and
-sample banks stay as they are. Copy a map from
+Each map stores the shared performance keys, including the four Navigate
+actions, and the optional Shift key. Older maps load their performance
+bindings and ignore the retired menu overrides. Pairing, keyboard isolation,
+extra controller overrides, MIDI and sample banks stay as they are. Copy a map from
 `~/.config/sampi/keymaps/` into the same folder on another Pi to share it.
 `sampi-backup` includes this folder.
 
 The **Backspace** key (often marked ⌫ or Back) defaults to Escape during
-performance and Back in navigation. It deletes a character in text entry.
-Map it separately from Escape or use **L** to learn it.
+performance. It deletes a character in text entry. To use it for Back in
+menus, assign it to **Navigate Left**. It will also browse the strip.
 
 In **MIDI & Controllers → Numpad → Performance keys**, press **G**. Press
 four keys for **Navigate Left**, **Navigate Right**, **Navigate Up** and
@@ -1005,17 +1006,11 @@ You can also use **L** to map a single key.
   and crossfade repeat in single steps. Toggles and mode changes fire once.
 - Hold **Switch page** (default 0) for 550 ms to open the main menu instead
   of turning the page.
-- In menus these keys act as arrows. Explicit navigation remaps take priority.
-  Use **5** to select and **0** to go back with the default navigation layout.
+- In menus, **Up/Down** move through items or adjust a value. **Right**
+  opens or confirms and **Left** goes back. Use a fresh press for each
+  level. The same four keys work on the main menu and in submenus.
 - In an SSH terminal use **Tab** to open the menu. Terminal key releases
   are unavailable.
-
-**Numpad → Menu keys** lists actions first. Highlight **Menu key Back**
-and press **L**, then press the desired key. This replaces the first listed
-binding. To choose which alias to replace, press **Enter**, then choose
-**Learn key** or pick a key manually. Occupied keys swap actions. Other
-bindings remain in place. **R** reverts this page and **D** offers to restore
-the default menu keys.
 
 Existing **Quick Control Strip** mappings carry over to the four Navigate
 actions. An old **Control strip** mode key becomes **Open menu**. Press it
@@ -1025,10 +1020,8 @@ Example: map **1** to **Play slot 1**, **Enter** to **Play selected**,
 **0** to **Record / finish** and **Decimal** to **Stop all**. Keep an
 accessible stop key. Terminal Esc stops playback on the grid.
 
-Map a keypad button to **Escape** to go back or cancel without stopping
-playback on the grid. A physical **Escape** key on a directly connected Pi
-keypad is also assignable. In **Numpad → Menu keys**, use **Back** for the
-same menu action. The navigation layout takes priority while it is active.
+A physical **Escape** key on a directly connected Pi keypad is also
+assignable. Inside the menu, **Navigate Left** is the keypad's Back action.
 
 #### Where to plug in the keypad
 
@@ -2496,13 +2489,13 @@ Identically named ports with the same port number share a profile. Choose
 Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
 
 Under **Numpad → Menu access**, enable **Hold for menu** to use an isolated
-Pi keypad’s **Menu / Shift key** (default **0**) for shortcuts. An optional
+Pi keypad’s **Shift key** (default **0**) for shortcuts. An optional
 double tap opens the main menu and adds 280 ms to single taps of that key.
 Holding **Switch page** opens the main menu even with these shortcuts off.
 
-- In the menu, **8/2** browse, **5** selects and **0** goes back by default.
-  Change them in **Numpad → Menu keys**. Other controllers can still play.
-  The idle timeout returns to the pads. Zero disables the timeout.
+- Use the four **Navigate** assignments from **Numpad → Performance keys**
+  to move through menus. Other controllers can still play. The idle timeout
+  returns to the pads. Zero disables the timeout.
 - In the TUI, hold Shift and press **Enter** for stop all,
   **1** trim, **2** live, **3** edit, **4** loop, **5** play, **6** stop,
   **7** undo, **8** save, **9** Key Mode or **+/-** volume.
@@ -3043,9 +3036,20 @@ See [sound sources and CC0 credits](starter/README.md).
 ### Guided numpad navigation
 
 Under **sampi-config → MIDI & Controllers → Numpad**, press **G** in
-**Performance keys** to learn the four control strip directions. In **Menu
-keys**, **G** learns Left, Right, Up, Down, OK and Back. Cancel at any step
-to keep the existing mappings. Press **S** to save the completed setup.
+**Performance keys** to learn four keys for both the strip and the menus.
+Cancel at any step to keep the current bindings. Review your four keys,
+choose **Apply** and press **S** to save.
+
+| Assign in this order | On the strip | Inside a menu |
+|---|---|---|
+| Navigate Left | Previous setting | Back |
+| Navigate Right | Next setting | Open or confirm |
+| Navigate Up | Increase | Move up or increase |
+| Navigate Down | Decrease | Move down or decrease |
+
+A keypad without arrow keys needs these four assignments. For example,
+assign `/`, `*`, `+` and `-` in that order to keep all nine pad
+digits. Hold **0** for the menu if it still has the Switch page action.
 
 ### Finding your way around
 

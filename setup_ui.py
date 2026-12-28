@@ -331,6 +331,9 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         data.setdefault('sample_dir', '')
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
         preferences.upgrade_pad_actions(data)
+        # Older profiles exported a second binding for each menu key.
+        for button in calculator.DEFAULTS:
+            data.pop('nav_' + calculator.field(button), None)
         data.pop('joystick_target', None)  # Legacy routing is now always the strip.
         for key in ('joystick_threshold', 'lcd_hold_ms', 'audio_report', 'monitor_default', 'monitor_level'):
             data.setdefault(key, preferences.FIELDS[key].default)
@@ -342,7 +345,7 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         data.setdefault('button_matrix', False)
         data.setdefault('mixed_input', False)
         for key, field in preferences.FIELDS.items():
-            if key.startswith(('keypad_hid_', 'nav_keypad_hid_')) or key in ('all_keyboards', 'isolate_mapped_keys'):
+            if key.startswith('keypad_hid_') or key in ('all_keyboards', 'isolate_mapped_keys'):
                 data.setdefault(key, field.default)
     if isinstance(data, dict) and set(data) == set(preferences.FIELDS) - set(shortcuts):
         data.update({key: field.default for key, field in shortcuts.items()})

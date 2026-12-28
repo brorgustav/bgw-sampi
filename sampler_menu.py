@@ -162,13 +162,13 @@ def prompt(win, label, initial='', hint='', *, keep_on_back=False):
         screen(win, label, ['> ' + shown[start:start+width], 'Back'], int(back),
                message=hint or 'Left/Right move cursor   Backspace delete',
                footer=footer, text_entry=True)
-        from pad_navigation import Window
-        if isinstance(win, Window):
+        from pad_navigation import PollingWindow
+        if isinstance(win, PollingWindow):
             win.typing = True
         try:
             code = win.getch()
         finally:
-            if isinstance(win, Window):
+            if isinstance(win, PollingWindow):
                 win.typing = False
         if code in (curses.KEY_UP, curses.KEY_DOWN):
             back = not back

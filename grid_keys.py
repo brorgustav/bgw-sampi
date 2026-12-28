@@ -369,8 +369,10 @@ def draw_help(c, line, height, width):
         mapping = c.keymap if calc else c.shortcuts
         automatic = bool(getattr(c.bank, 'hid_discovery', None))
         rows = [hints(c,'J toggles terminal numpad mode')]
-        if calc and automatic:
-            rows.append(c.pad_status or 'Searching for local HIDs')
+        if calc:
+            rows.append('Menus   Up/Down move  Right OK  Left back')
+            if automatic:
+                rows.append(c.pad_status or 'Searching for local HIDs')
         rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items() if not calc or v != 'Disabled')
         title += ' (active)' if calc == c.calculator or (calc and automatic) else ' (inactive)'
     elif title in ('Settings', 'Play and record', 'Sound and input', 'Sample editing'):

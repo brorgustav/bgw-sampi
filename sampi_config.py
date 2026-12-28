@@ -234,8 +234,6 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
                         continue
                     field = schema.FIELDS[key]
                     label = field.title
-                    if key.startswith('nav_keypad_'):
-                        label = f'Menu key {values[key]} ({key[11:]})'
                     text = f'{label} {key} {name} {HINTS.get(key, "")}'.casefold()
                     if all(word in text for word in words):
                         matches.append((category, page, key, label + ' / ' + name))
@@ -408,9 +406,10 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                 keys = ('extra_pads',) if page.action == 'Devices and pairing' else page.keys
                 labels.append(('* ' if schema.dirty(keys, changes) else '') + page.title)
             code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
-                   message or {'Save keymap':'Save a copy of the current performance and menu keys.',
+                   message or {'Save keymap':'Save a copy of the current keymap.',
+                               'Performance keys':'G learns four Navigate keys for the strip and menus.',
                                'Saved keymaps':'Load, replace or delete a named copy.'}.get(
-                                   pages[row].action, 'Numpad setup, key mappings and connected devices.'),
+                                   pages[row].action or pages[row].title, 'Numpad setup, key mappings and connected devices.'),
                    footer=('Auto-save  Esc back  Q done' if on_change else
                            'Enter open  Esc back  S save  Q exit'), read=next_key, browse=True)
             message = ''
@@ -438,8 +437,6 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                 message = 'Close Sampi and use sampi-config to pair or manage devices.'
                 continue
             result = controllers_menu(win, values)
-        elif page.title == 'Menu keys':
-            result = keypad_config.menu_keys(win, values, original, choose, focus, on_change)
         else:
             result = edit(win, 'Calculator', values, focus, original, running, page, on_change)
         focus = None
@@ -519,8 +516,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
         if 'keypad_1' in fields:
-            extra += '  G strip  L learn'
-            hint = 'G learns four Navigate keys. ' + calculator.HOLD_HINT
+            extra += '  G navigation  L learn'
+            hint = 'G learns the strip and menu directions. Up/Down move, Right selects, Left goes back. ' + calculator.HOLD_HINT
         if 'seq_key_play' in fields:
             hint = 'Inside the step editor only. Choosing a key already in use swaps the two actions.'
         if 'grid_0' in fields:
@@ -564,7 +561,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             return 'save'
         if 'keypad_1' in fields and code in (ord('g'), ord('G')):
             import keypad_config
-            warning = keypad_config.learn_navigation(win, values, choose, strip=True, on_change=on_change)
+            warning = keypad_config.learn_navigation(win, values, choose, on_change=on_change)
             continue
         if page and page.title == 'Performance keys' and code in ENTER:
             pick = choose(win, field.title, ['Choose action', 'Learn a key press'])

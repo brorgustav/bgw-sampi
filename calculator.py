@@ -76,6 +76,19 @@ DEFAULTS.update({f'F{n}': f'Play slot {n}' for n in range(1, 13)})
 DEFAULTS.update({direction: action for action,direction in NAVIGATE.items()})
 
 
+def navigation_keys(keymap, overrides=None):
+    """Prefer this device's assignments and learned keys over stock arrows in hints."""
+    mapping = keymap | overrides if overrides else keymap
+    chosen, ranks = {}, {}
+    for key, action in mapping.items():
+        if action not in NAVIGATE:
+            continue
+        rank = (bool(overrides and key in overrides), action != DEFAULTS.get(key), key in PAD_KEYS)
+        if action not in chosen or rank > ranks[action]:
+            chosen[action], ranks[action] = key, rank
+    return chosen
+
+
 def key_codes(ecodes):
     codes = {getattr(ecodes, code, None): key for key, code in KEYS.items()}
     codes[getattr(ecodes, 'KEY_BACK', None)] = 'Backspace'

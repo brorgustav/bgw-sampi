@@ -5,39 +5,22 @@ import calculator
 import grid_keys
 import sequence_controls as sq
 
-DEFAULTS = {'8':'Up', '2':'Down', '4':'Left', '6':'Right', '0':'Back', '5':'OK',
-            'Enter':'OK', 'Return':'OK', '7':'Home', '9':'End', '1':'Page up', '3':'Page down',
-            '+':'Fine', '-':'Back', '.':'Reset', '/':'Preview', '*':'Stop', 'Escape':'Back', 'Backspace':'Back'}
-DEFAULTS.update({k:'Disabled' for k in calculator.KEYS if k not in DEFAULTS})
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
-         'Right':curses.KEY_RIGHT, 'Home':curses.KEY_HOME, 'End':curses.KEY_END,
-         'Page up':curses.KEY_PPAGE, 'Page down':curses.KEY_NPAGE,
-         'OK':10, 'Back':27, 'Reset':ord('d'), 'Preview':ord('p'),
-         'Stop':ord('s'), 'Save':ord('s'), 'Tab':9, 'Disabled':None, 'Fine':None}
+         'Right':curses.KEY_RIGHT, 'OK':10, 'Back':27}
+# In menus the two horizontal directions are the panel's Back and OK buttons.
+# Keep the raw arrow codes for the performance and recording strips.
+MENU_ACTIONS = {action: {'Left':'Back', 'Right':'OK'}.get(direction, direction)
+                for action, direction in calculator.NAVIGATE.items()}
 SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
 STRIP_DELAY = .36
 SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'input_source', 'normalize'}
-ARROWS = (curses.KEY_UP,curses.KEY_DOWN,curses.KEY_LEFT,curses.KEY_RIGHT)
+REPEATABLE = (curses.KEY_UP, curses.KEY_DOWN)
 
 
-def field(key):
-    return 'nav_' + calculator.field(key)
-
-
-def menu_bindings(options, keymap):
-    # Explicit navigation remaps win. Keep normal arrows as secondary keys.
-    base = {key: options.get(field(key), default) for key, default in DEFAULTS.items()}
-    arrows = {key: calculator.NAVIGATE[action] for key, action in keymap.items()
-             if action in calculator.NAVIGATE and key in base and base[key] == DEFAULTS[key]}
-    effective = {**arrows, **{k:v for k,v in base.items() if k not in arrows}}
-    for action in ('Back', 'OK', 'Up', 'Down'):
-        if action not in effective.values():
-            for key, old in base.items():
-                if old == action:
-                    effective[key] = old
-    return effective
+def menu_code(keymap, key):
+    return CODES.get(MENU_ACTIONS.get(keymap.get(calculator.terminal_button(key))))
 
 
 class Router:
@@ -46,9 +29,8 @@ class Router:
         self.options = self.c.nav_options = options
         self.headless = self.c.headless = headless
         hub.on_disconnect = self.disconnect
-        self.menu_keys = {}
+        self.device_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
-        self.fine = False
         self.strip_repeat = self.strip_press = None
         self.menu_hold = None
         self.last = 0
@@ -85,14 +67,11 @@ class Router:
         if typing:
             self.mirror(('Text entry', ('Use terminal',), 0, 'Enter OK / Back'))
             return 'Enter apply  / cancel  * clear  - delete'
-        keys = {}
-        # Prefer compact keypad labels over duplicate keyboard arrows.
-        mapping = self.menu_map()
-        for key in sorted(mapping,key=lambda k:k not in calculator.PAD_KEYS):
-            keys.setdefault(mapping[key], key)
-        labels = [f'{keys[a]} {a}' for a in ('Up','Down','OK','Back','Left','Right','Fine')
-                  if a in keys]
-        hint = ' '.join(labels[:4])
+        assigned = calculator.navigation_keys(self.c.keymap, self.device_keys)
+        arrows = {'Up':'^', 'Down':'v', 'Left':'<', 'Right':'>'}
+        keys = {MENU_ACTIONS[a]: arrows.get(k, k) for a, k in assigned.items()}
+        labels = [f'{keys[a]} {a}' for a in ('Up','Down','OK','Back') if a in keys]
+        hint = ' '.join(labels)
         heading = self.last_key or title.split(' / ')[-1]
         if rows and 0 <= selected < len(rows):
             items = tuple(' '.join(row.split()) for row in rows)
@@ -109,9 +88,8 @@ class Router:
         self.strip_repeat = self.strip_press = None
         self.menu_hold = None
         self.mirror(None)
-        self.menu_keys = {}
+        self.device_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
-        self.fine = False
 
     def send(self, code, nested=False):
         if code is None:
@@ -123,10 +101,9 @@ class Router:
             return
         if self.c.mode == 'quit' and code == 10:
             return self.c.press('q')
-        if self.c.mode == 'trim' and self.fine and code in ARROWS[2:]:
-            code = ord(',' if code == curses.KEY_LEFT else '.')
         result = self.c.press(chr(code) if code < 256 else code, physical=False)
-        if not (result or self.c.menu.open or self.c.mode or self.c.monitor):
+        if not (result or self.c.menu.open or self.c.mode or self.c.monitor
+                or getattr(getattr(self.c.bank, 'panel', None), 'modal', False)):
             self.reset()
         return result
 
@@ -155,7 +132,7 @@ class Router:
     def open_from_hold(self, event, now):
         _, config, src = event
         self.open(src, now)
-        self.menu_keys = config['keys']
+        self.device_keys = config['keys']
 
     def check_menu_hold(self, now, released=False):
         event, target, deadline = self.menu_hold
@@ -200,7 +177,7 @@ class Router:
                 self.owner, self.last = src, now
                 self.lost = False
         if self.owner == src:
-            self.menu_keys = config['keys']
+            self.device_keys = config['keys']
         if self.menu_hold:
             previous = self.menu_hold[0]
             if nested or not isinstance(key, calculator.KeyUp):
@@ -232,7 +209,7 @@ class Router:
                 # Up on Menu hands navigation to this device. The initiating
                 # key must never repeat into the newly opened menu.
                 if self.c.menu.open or getattr(panel, 'modal', False):
-                    self.owner, self.last, self.menu_keys = src, now, config['keys']
+                    self.owner, self.last, self.device_keys = src, now, config['keys']
                     self.lost = False
                     return result
                 target = self.strip_target()
@@ -248,7 +225,7 @@ class Router:
                 return self.perform(event, nested)
             if not self.owner and not in_menu and mapped == 'Open menu':
                 self.open(src, now)
-                self.menu_keys = config['keys']
+                self.device_keys = config['keys']
                 return
         if self.owner != src and (not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
@@ -269,17 +246,19 @@ class Router:
                 elif not self.plays_sample(down):
                     self.hub.dispatch(down)
                     self.c.bank.release_gate((src,key.key))
-            if self.owner == src and self.binding(key.key) == 'Fine':
-                self.fine = False
             return
         if self.owner == src:
+            # A new press ends the previous hold before it can scroll a submenu.
+            self.repeat = None
             self.last = now
             if hasattr(self.c.bank, 'panel'):
                 self.c.bank.panel.touch()
             if typing:
                 return {'Enter':10, 'Escape':27, 'Backspace':127, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
-            action = self.binding(key)
-            self.last_key = f'{key}  {action}' if action else ''
+            action = MENU_ACTIONS.get(config['keys'].get(key, self.c.keymap.get(key)))
+            if not action:
+                return
+            self.last_key = f'{key}  {action}'
             if self.headless or (getattr(panel, 'modal', False) and not nested and not self.c.menu.open):
                 panel = self.c.bank.panel
                 from panel_controls import BUTTON
@@ -291,13 +270,8 @@ class Router:
                 if not panel.modal:
                     self.reset()
                 return
-            if action == 'Fine':
-                self.fine = True
-                return
-            code = CODES.get(action)
-            if action == 'Reset' and not nested:
-                code = 127 if self.c.mode == 'trim' else None
-            if code in ARROWS:
+            code = CODES[action]
+            if code in REPEATABLE:
                 self.repeat = (src, key, code, now+.43)
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
@@ -320,12 +294,6 @@ class Router:
             self.owner, self.last = src, now
             return self.send(ord(SHIFT[key]))
         return self.perform(event, nested)
-
-    def menu_map(self):
-        return menu_bindings(self.options, self.c.keymap | self.menu_keys)
-
-    def binding(self, key):
-        return self.menu_map().get(key)
 
     def perform(self, event, nested):
         # Keep the navigator's editor visible while a second keypad plays.
@@ -367,10 +335,10 @@ class Router:
                 return
             if self.repeat and now >= self.repeat[3]:
                 src, key, code, _ = self.repeat
-                self.repeat = (src,key,code,now+(.18 if self.fine else .08))
+                self.repeat = (src,key,code,now+.08)
                 panel = getattr(self.c.bank, 'panel', None)
                 if not nested and getattr(panel,'modal',False) and not self.c.menu.open:
-                    if code in ARROWS[:2] and panel.repeat_allowed():
+                    if code in REPEATABLE and panel.repeat_allowed():
                         panel.navigate('X' if code == curses.KEY_UP else 'Y')
                     else:
                         self.repeat = None
@@ -380,8 +348,10 @@ class Router:
 
 class PollingWindow:
     """One maintenance tick per timed key read, including nested dialogs."""
-    def __init__(self, win, active):
+    def __init__(self, win, active, keymap=None):
         self.win, self.active = win, active
+        self.keymap = keymap
+        self.typing = False
 
     def __getattr__(self, name):
         return getattr(self.win, name)
@@ -392,24 +362,45 @@ class PollingWindow:
         return self.read()
 
     def read(self):
-        return self.win.getch()
+        return self.translate(self.win.getch())
+
+    def translate(self, code):
+        if self.keymap and not self.typing and code >= 0:
+            mapped = menu_code(self.keymap, terminal_button(code))
+            if mapped is not None:
+                return mapped
+        return code
+
+
+def terminal_button(code):
+    from terminal_ui import PAD_CODES
+    if code == curses.KEY_BACKSPACE:
+        return chr(127)
+    return chr(code) if 0 <= code < 128 else PAD_CODES.get(code, code)
 
 
 class Window(PollingWindow):
     """The keypad-aware variant also translates nested navigation events."""
-    def __init__(self, win, router, active):
-        super().__init__(win, active)
+    def __init__(self, win, router, active, keymap=None):
+        super().__init__(win, active, keymap)
         self.router = router
-        self.typing = False
         router.lost = False
 
     def read(self):
-        code = self.router.handle(self.router.hub.poll(), time.monotonic(), True, self.typing)
+        hub = self.router.hub
+        event = hub.poll(typing=True) if self.typing else hub.poll()
+        code = self.router.handle(event, time.monotonic(), True, self.typing)
         if self.router.lost:
             # Leave nested dialogs without accepting prompts or changing settings.
             raise NavigationLost()
-        return self.win.getch() if code is None else code
-
+        if code is not None:
+            return code
+        raw = self.win.getch()
+        if raw >= 0 and hub.discovery:
+            from terminal_ui import hid_keys
+            if hub.terminal_echo(hid_keys(terminal_button(raw))):
+                return -1
+        return self.translate(raw)
 
 
 class NavigationLost(Exception):

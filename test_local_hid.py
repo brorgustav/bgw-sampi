@@ -294,6 +294,36 @@ class PhysicalInputs(TestCase):
         d.ungrab.assert_called_once()
         output.close.assert_called_once()
 
+    def test_remapped_shared_keys_navigate_once_and_prompts_still_accept_text(self):
+        from pad_navigation import Window
+        keyboard = self.attach(1, ['Row 2', 'Row 4', 'Key A'])
+        self.scan.scan()
+        c = terminal_ui.Controls(self.bank, NS(level=80))
+        c.keymap.update({'Row 2':'Navigate Right', 'Row 4':'Navigate Down'})
+        c.win = Screen()
+        hub = Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {})
+        c.open_strip_menu()
+        self.send(keyboard, ('Row 4',1), ('Row 4',0))
+        router.handle(hub.poll(), 0)
+        self.assertEqual(c.menu.group_row, 1)
+        self.assertTrue(hub.terminal_echo(terminal_ui.hid_keys('4')))
+        router.handle(hub.poll(), .1)
+        self.assertIsNone(router.repeat)
+        self.bank.dialog_open = True
+        c.win.getch = Mock(side_effect=[ord('2'),ord('2'),ord('4')])
+        win = Window(c.win, router, lambda:True)
+        self.send(keyboard, ('Row 2',1), ('Row 2',2), ('Row 2',0))
+        self.assertEqual(win.getch(), 10)
+        self.assertEqual(win.getch(), -1)  # Native terminal copy.
+        self.assertEqual(win.getch(), -1)  # OS key repeat.
+        win.typing = True
+        self.send(keyboard, ('Row 4',1))
+        self.assertEqual(win.getch(), ord('4'))
+        keyboard.grab.assert_not_called()
+        self.assertEqual(self.bank.trigger_count, 0)
+
     def test_terminal_echo_is_local_only(self):
         keyboard = self.attach(1,['Row 1','Key A'])
         self.scan.scan()

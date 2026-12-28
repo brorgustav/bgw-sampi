@@ -44,6 +44,7 @@ class Screens(unittest.TestCase):
         router = Router(Hub(self.controls,'',False,[]), {}, headless=True)
         router.owner = 'pad:a'
         pad = profile('test', True)
+        pad['keys'] = {'2':'Navigate Down', '6':'Navigate Right'}
         p.enter()
         router.handle(('2',pad,'pad:a'),0)
         self.assertEqual(p.group, 1)

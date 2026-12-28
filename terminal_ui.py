@@ -382,14 +382,10 @@ class Controls:
             return self.open_strip_menu()
         panel = getattr(self.bank, 'panel', None)
         if physical and self.calculator and (self.menu.open or (panel and panel.modal)):
-            import pad_navigation as nav
-            button = calculator.terminal_button(key)
-            if self.keymap.get(button) in calculator.NAVIGATE:
-                action = nav.menu_bindings(self.nav_options, self.keymap)[button]
-                code = nav.CODES.get(action)
-                if code is not None:
-                    return self.press(chr(code) if code < 256 else code, physical=False)
-                return
+            from pad_navigation import menu_code
+            code = menu_code(self.keymap, key)
+            if code is not None:
+                return self.press(chr(code) if code < 256 else code, physical=False)
         if physical and self.calculator and key in (chr(8), chr(127)) and self.keymap.get('Backspace') == 'Escape' and self.mode != 'trim':
             return self.pad('Backspace')
         if physical and self.calculator and self.keymap.get(key) == 'Escape':
@@ -1029,14 +1025,14 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 if reading_pads:
                     controls.pad_status = local.status()
                 from_menu = bool(controls.menu.open or (panel and panel.modal))
+                # SSH is a separate terminal, never a local HID echo.
+                physical = not exclusive and not (auto_hid and local.remote)
                 if controls.deferred_save and not pending and not event:
                     controls.deferred_save = False
                     action = controls.command('k')
                 else:
                     action = router.handle(event, time.monotonic()) if reading_pads else None
                     if not event and action is None:
-                        # SSH is a separate terminal, never a local HID echo.
-                        physical = not exclusive and not (auto_hid and local.remote)
                         key = terminal_key(win, controls.calculator and physical)
                         if key is None or (auto_hid and local.terminal_echo(hid_keys(key))):
                             continue
@@ -1053,8 +1049,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 menu = settings or action in ('midi','sample','empty_pad','effects','banks','routes',
                                               'detect_keypad')
                 if menu:
-                    dialog = (Window(win, router, active) if reading_pads
-                              else PollingWindow(win, active))
+                    bindings = controls.keymap if physical and controls.calculator else None
+                    dialog = (Window(win, router, active, bindings) if reading_pads
+                              else PollingWindow(win, active, bindings))
                     bank.dialog_open = True
                 try:
                     if action == 'detect_keypad':

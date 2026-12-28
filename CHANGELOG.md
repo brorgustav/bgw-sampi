@@ -4,6 +4,13 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Use the same four Navigate assignments on the strip and in menus.
+  Up/Down move or adjust, Right selects and Left goes back. Press **G**
+  under Numpad → Performance keys to learn all four. Old saved maps
+  keep their performance bindings.
+- Fixed a crash when opening an adjustment in Quick before choosing
+  an input. An unavailable source shows Offline during reconnection.
+
 - Choose 4×3 in Interface → Pad layout for three rows of four pads.
   Pads 1–4 start at bottom left. Tap **0** for pads 13–16. Map the
   extra positions under Numpad → Performance keys or use **F10–F12**.

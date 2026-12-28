@@ -499,8 +499,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     guide = '← →  Browse setting     ↑ ↓  Adjust'
     if controls.calculator:
         import calculator
-        assigned = {action: key for key, action in controls.keymap.items()
-                    if action in calculator.NAVIGATE}
+        assigned = calculator.navigation_keys(controls.keymap)
         if all(action in assigned for action in calculator.NAVIGATE):
             left, right, up, down = (assigned[a] for a in calculator.NAVIGATE)
             guide = f'{left}/{right} browse  {up}/{down} adjust'

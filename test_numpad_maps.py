@@ -8,7 +8,6 @@ from unittest.mock import patch
 import audio_settings
 import calculator
 import numpad_maps as maps
-import pad_navigation as nav
 import preferences
 
 
@@ -23,7 +22,6 @@ class Keymaps(unittest.TestCase):
         self.values = preferences.defaults()
         self.values[calculator.field('+')] = 'Navigate Up'
         self.values[calculator.field('F1')] = 'Undo'
-        self.values[nav.field('7')] = 'Save'
         self.values['nav_hold'] = '8'
 
     def test_round_trip_only_shared_keys_and_backup(self):
@@ -34,7 +32,7 @@ class Keymaps(unittest.TestCase):
         defaults = preferences.defaults()
         edits = maps.differences('Live set', defaults)
         self.assertEqual(edits, {calculator.field('+'):'Navigate Up', calculator.field('F1'):'Undo',
-                                 nav.field('7'):'Save', 'nav_hold':'8'})
+                                 'nav_hold':'8'})
         restored = defaults | edits
         preferences.validate(restored)
         self.assertEqual(maps.differences('Live set', restored), {})
@@ -57,12 +55,16 @@ class Keymaps(unittest.TestCase):
         maps.save('Kit', self.values)
         path = audio_settings.ROOT/'keymaps'/'Kit.json'
         data = json.loads(path.read_text())
+        self.assertEqual(data['version'], 2)
+        self.assertNotIn('menu', data)
         data['performance'].pop('F1')
-        data['menu'].pop('F1')
+        data['version'] = 1
+        data['menu'] = {key: 'Disabled' for key in data['performance']}
+        data['menu']['+'] = 'Back'
         path.write_text(json.dumps(data))
         edits = maps.differences('Kit', preferences.defaults())
         self.assertNotIn(calculator.field('F1'), edits)
-        self.assertNotIn(nav.field('F1'), edits)
+        self.assertFalse(any(key.startswith('nav_keypad_') for key in edits))
         self.assertEqual(edits[calculator.field('+')], 'Navigate Up')
 
     def test_explicit_replace_and_delete_only_the_named_copy(self):
@@ -80,15 +82,15 @@ class Keymaps(unittest.TestCase):
         self.assertFalse(maps.differences('Map 2', self.values))
         self.assertEqual(maps.suggestion(), 'Map 1')
 
-    def test_reject_invalid_bindings_and_missing_essential_navigation(self):
+    def test_reject_invalid_performance_bindings(self):
         maps.save('Original', self.values)
         path = audio_settings.ROOT/'keymaps'/'Original.json'
         data = json.loads(path.read_text())
         unchanged = self.values.copy()
-        for bad in (dict(data, version=9), dict(data, menu={}),
+        for bad in (dict(data, version=9), dict(data, performance={}),
                     dict(data, menu_hold='/dev/input/event1'),
                     dict(data, performance=data['performance'] | {'+':'unknown'}),
-                    dict(data, menu=data['menu'] | {'0':[]}), []):
+                    dict(data, performance=data['performance'] | {'0':[]}), []):
             path.write_text(json.dumps(bad))
             with self.assertRaises(ValueError):
                 maps.load('Original', self.values)
@@ -96,12 +98,6 @@ class Keymaps(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unreadable'):
             maps.load('Original', self.values)
         self.assertEqual(self.values, unchanged)
-        for key in nav.DEFAULTS:
-            if data['menu'][key] == 'Back':
-                data['menu'][key] = 'Disabled'
-        path.write_text(json.dumps(data))
-        with self.assertRaisesRegex(ValueError,'Back'):
-            maps.load('Original', dict(self.values, nav_enabled=True))
 
     def test_names_and_symlinks_stay_inside_keymaps(self):
         for name in ('', '../oops', 'x/y', 'bad\nname', '.'*12, 'x'*33):

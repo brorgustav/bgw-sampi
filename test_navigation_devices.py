@@ -207,12 +207,12 @@ class Devices(unittest.TestCase):
         self.pad['keys'].update(dict(zip('/*+-', calculator.NAVIGATE)))
         self.send('0',0)
         self.router.tick(.6)
-        for key,code in zip('/*+-',(curses.KEY_LEFT,curses.KEY_RIGHT,curses.KEY_UP,curses.KEY_DOWN)):
+        for key,code in zip('/*+-',(27,10,curses.KEY_UP,curses.KEY_DOWN)):
             self.assertEqual(self.router.handle((key,self.pad,'pad:a'),1,nested=True),code)
         self.assertEqual(self.b.strip_index,0)
         self.assertEqual(self.b.levels[0],100)
         self.router.options['nav_keypad_plus'] = 'Back'
-        self.assertEqual(self.router.binding('+'),'Back')
+        self.assertEqual(self.router.handle(('+', self.pad, 'pad:a'), 2, nested=True), curses.KEY_UP)
 
     def test_terminal_menu_uses_navigate_keys(self):
         self.b.lengths[0] = self.b.positions[0] = 16
@@ -245,13 +245,13 @@ class Devices(unittest.TestCase):
         self.router.tick(1.6)
         self.assertTrue(self.c.menu.open)
         self.assertEqual(self.c.selected, 9)
-        self.send('0', 1.65)
+        self.send('Left', 1.65)
         self.router.options['nav_hold'] = '.'
         self.send('.', 1.7)
         self.router.tick(2.3)
         self.assertEqual(self.router.owner, 'pad:a')
         self.assertTrue(self.c.menu.open)
-        self.send('2', 2.4)
+        self.send('Down', 2.4)
         self.assertEqual(self.c.menu.group_row, 1)
         self.b.positions[9] = self.b.lengths[9] = 8
         self.send('1', 2.5, 'pad:b')
@@ -266,10 +266,10 @@ class Devices(unittest.TestCase):
         self.assertIsNone(self.router.repeat)
 
     def test_key_guide_follows_remap_and_clears(self):
-        from pad_navigation import Window, field
+        from pad_navigation import Window
         from panel_view import snapshot, compact
         from sampler_menu import screen
-        self.router.options.update({field('2'): 'Home', field('7'): 'Down'})
+        self.pad['keys'].update(dict(zip('4687', calculator.NAVIGATE)))
         self.router.open('pad:a', 0)
         self.send('7', .1)
         self.assertEqual(self.c.menu.group_row, 1)
@@ -278,12 +278,12 @@ class Devices(unittest.TestCase):
         self.c.menu.draw(win, self.c, None)
         drawn = ' '.join(call.args[2] for call in self.c.win.addnstr.call_args_list)
         self.assertIn('7  Down', drawn)
-        self.assertIn('8 Up  7 Down  5 OK  0 Back', drawn)
+        self.assertIn('8 Up  7 Down  6 OK  4 Back', drawn)
         panel = SimpleNamespace(b=self.b, page='Pads', light=100, detail=(),
                                 modal=False, monitor=SimpleNamespace(reconnecting=False))
         view = snapshot(panel, .1)
         self.assertEqual(view.menu[2], 1)
-        self.assertEqual(compact(view, ()), (view.menu[1][1][:16], '8^ 7v 5OK 0Back'))
+        self.assertEqual(compact(view, ()), (view.menu[1][1][:16], '8^ 7v 6OK 4Back'))
         screen(win, 'Name', ['private input'], text_entry=True)
         self.assertNotIn('private input', str(self.b.keypad_menu))
         self.router.reset()
@@ -295,9 +295,14 @@ class Devices(unittest.TestCase):
         self.send('+', 1)
         self.assertEqual(self.router.owner, 'pad:a')
         self.assertTrue(self.c.menu.open)
-        self.send('2', 1.1)
+        for key in '8250':
+            self.send(key, 1.05)
+            self.assertTrue(self.c.menu.open)
+            self.assertIsNone(self.c.menu.group)
+            self.assertEqual(self.c.menu.group_row, 0)
+        self.send('Down', 1.1)
         self.assertEqual(self.c.menu.group_row, 1)
-        self.send('0', 1.2)
+        self.send('Left', 1.2)
         self.assertIsNone(self.router.owner)
         self.assertFalse(self.c.menu.open)
         self.pad['keys']['+'] = 'Disabled'
@@ -385,7 +390,7 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.c.menu.group_row, 0)
         self.send('-', 1.1)
         self.assertEqual(self.c.menu.group_row, 1)
-        self.send('0', 1.2)
+        self.send('/', 1.2)
         self.assertFalse(self.c.menu.open)
         self.assertIsNone(self.router.owner)
 
@@ -400,7 +405,7 @@ class Devices(unittest.TestCase):
             router.handle((key, self.pad, 'pad:a'), i)
         self.assertTrue(panel.open)
         self.assertEqual(panel.group, 1)
-        router.handle(('0', self.pad, 'pad:a'), 3)
+        router.handle(('/', self.pad, 'pad:a'), 3)
         self.assertFalse(panel.open)
         self.assertIsNone(router.owner)
 
@@ -474,11 +479,41 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.b.positions[0], 0)
         self.assertEqual(self.b.mapping['play'], 48)
 
-    def test_invalid_navigation(self):
+    def test_legacy_menu_overrides_cannot_block_a_performance_map(self):
         prefs = preferences.defaults()
+        self.assertFalse(any(k.startswith('nav_keypad_') for k in prefs))
         prefs.update(nav_enabled=True, nav_keypad_8='Disabled')
-        with self.assertRaises(ValueError):
-            preferences.validate(prefs)
+        preferences.validate(prefs)
+
+    def test_four_key_headless_quick_with_reconnecting_input(self):
+        from input_router import Inputs
+        from test_standalone import fixture
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        b.inputs = Inputs(b, 128, 'Mic', None, None)
+        b.inputs.changed(False)
+        c = Controls(b, p.gain, True)
+        c.keymap.update(dict(zip('1234', calculator.NAVIGATE)))
+        router = Router(controllers.Hub(c, '', False, []), {'nav_keypad_2':'Down'}, headless=True)
+        router.open('pad:a', 0)
+        for t in (1, 2):
+            router.handle(('2', self.pad, 'pad:a'), t)
+            p.poll()
+        self.assertTrue(p.edit)
+        self.assertIn('Input source  Offline', p.detail[1])
+        router.tick(3)
+        self.assertTrue(p.edit)  # Holding Right must never confirm again.
+        for t, key in enumerate('14311', 4):
+            router.handle((key, self.pad, 'pad:a'), t)
+            p.poll()
+            if t == 5:
+                self.assertEqual(p.key, 'tempo')
+            if t == 6:
+                self.assertEqual(p.key, 'volume')
+        self.assertFalse(p.modal)
+        self.assertIsNone(router.owner)
+        self.assertEqual(b.trigger_count, 0)
 
     def test_disconnect_leaves_nested_prompt_without_accepting(self):
         from pad_navigation import Window, NavigationLost

@@ -27,6 +27,20 @@ class Setup(unittest.TestCase):
         self.win.getmaxyx.return_value = (18, 60)
         self.v = preferences.defaults()
 
+    def test_import_old_numpad_profile_keeps_shared_keys_only(self):
+        import json
+        old = dict(self.v, keypad_plus='Navigate Down', nav_keypad_plus='Back',
+                   nav_keypad_5='OK', nav_keypad_hid_up='Home')
+        path = self.root / 'profile.json'
+        path.write_text(json.dumps(old))
+        report = setup_ui.profile_file(self.win, self.v, MagicMock(return_value=1), 1, str(path))
+        self.assertIn('Imported', report)
+        self.assertEqual(self.v['keypad_plus'], 'Navigate Down')
+        self.assertFalse(any(k.startswith('nav_keypad_') for k in self.v))
+        self.assertEqual(json.loads(path.read_text()), old)
+        path.write_text(json.dumps(dict(old, unknown=True)))
+        self.assertIn('do not match', setup_ui.profile_file(self.win, self.v, None, 1, str(path)))
+
     def test_getting_started_returns_to_setup(self):
         choose = MagicMock(side_effect=[3, None, None])
         before = self.v.copy()

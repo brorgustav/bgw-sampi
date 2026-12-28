@@ -20,11 +20,13 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 - `numpad_maps.py` writes one versioned JSON file per layout under
   `~/.config/sampi/keymaps/`. New copies use `publish_new` to protect
   an existing name. Only an explicit Replace action overwrites one.
-- Both editors use the same validated assignments for performance, menu
-  keys and the Menu / Shift key. A named copy is independent of launch
-  defaults. Loading changes the draft in `sampi-config` and goes through
+- Version 2 saves one performance map, including the four Navigate actions,
+  plus the optional Shift key. Version 1 loads the same fields and ignores
+  its separate menu layer. Old defaults retain their unused fields on disk.
+  The profile importer drops only the recognized legacy menu bindings.
+  Loading a named copy changes the draft in `sampi-config` and goes through
   the existing automatic save and deferred restart in the running sampler.
-- For a new key, extend the normal calculator and navigation defaults.
+- For a new key, extend `calculator.KEYS` and its performance default.
   Older layouts leave the new key alone. See `test_numpad_maps`,
   `test_keypad_config` and `test_panel_settings`.
 
@@ -523,8 +525,15 @@ exercise the same settings on a desktop or terminal.
   menu opens. Holds repeat after 360 ms and never open Menu by themselves.
   Hold Switch page for the main menu. `preferences.upgrade_pad_actions`
   converts the retired Control strip key to Open menu. Guided learning in
-  `keypad_config.py` stages four performance directions separately from
-  the six in-menu keys.
+  `keypad_config.py` stages the same four Navigate actions used by the
+  strip and menus. `pad_navigation.MENU_ACTIONS` translates Left to Back
+  and Right to OK. Only Up and Down repeat inside menus. The router uses
+  device overrides before shared assignments. Text entry and Learn bypass
+  the terminal menu translation. See `test_navigation_devices`,
+  `test_keypad_config` and `test_local_hid`.
+- Quick redraws every value while editing a single setting. Only read
+  `input_choice` while editing Input source. Other rows show the active
+  route or Offline. See `test_standalone` for the reconnect regression.
 - `panel_view.py`, `panel_draw.py`, `graphic_display.py`, `standalone.py` and
   `rgb_matrix.py` share screen state across the physical displays. The color
   pad grid shows sample names, OLED text wraps within its small panel, and

@@ -288,10 +288,11 @@ starter-sound installation take effect immediately and persist if setup is
 cancelled. Physical display
 drivers and wiring are handled by the installer. In **MIDI & Controllers →
 Numpad → Performance keys**, press **G** to learn the four Navigate keys.
-Use **Menu keys** to customize navigation inside menus. Press **L** in
-**Performance keys** to map a key or button from a controller on the Pi.
+The same keys control the strip and menus. In a menu use Up/Down to
+browse, Right to open or confirm and Left to go back. Press **L** in
+**Performance keys** to change one key or button from a controller on the Pi.
 
-Use **Numpad → Save keymap** to keep a named copy of both key layers.
+Use **Numpad → Save keymap** to keep a named copy of your assignments.
 On the HAT, **Save as Map 1** skips text entry. **Saved keymaps** lets
 you load, replace or delete a copy. After loading, press **S** in
 `sampi-config`. In-app Settings saves automatically and offers a restart

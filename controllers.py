@@ -77,11 +77,11 @@ class Hub:
             controls.bank.pad_hub = self
 
     def add(self, pad, config):
-        import pad_navigation as nav
         mapping = self.controls.keymap | config['keys']
+        pad.allowed = {key for key,action in mapping.items() if action != 'Disabled'}
         options = self.controls.nav_options
-        pad.allowed = {key for key,action in mapping.items()
-                       if action != 'Disabled' or options.get(nav.field(key),nav.DEFAULTS[key]) != 'Disabled'}
+        if config['isolated'] and options.get('nav_enabled'):
+            pad.allowed.add(options.get('nav_hold', '0'))
         pad.isolate_mapped = getattr(self.controls.bank,'isolate_mapped_keys',False)
         pad.auto_connect = True
         pad.releases = True
@@ -111,7 +111,13 @@ class Hub:
                 self.add(calculator.LocalPad(hid.path,hid.dedicated,hid=hid),config)
         self.connected = devices
 
-    def poll(self, *, learn=False):
+    def menu_direction(self, config, key):
+        action = config['keys'].get(key, self.controls.keymap.get(key))
+        # Leave ordinary terminal arrows to curses outside numpad mode.
+        return action in calculator.NAVIGATE and (
+            self.controls.calculator or action != calculator.DEFAULTS.get(key))
+
+    def poll(self, *, learn=False, typing=False):
         if self.discovery:
             self.sync_devices()
         for _ in range(len(self.queue)):
@@ -124,16 +130,17 @@ class Hub:
                     pad.close()
                 continue
             opened = pad.device is not None
-            pad.track_echo = bool(self.discovery and not self.remote and
+            pad.track_echo = bool(not typing and self.discovery and not self.remote and
                                   (self.desktop or not getattr(self.controls, 'headless', False)))
             key = pad.poll(learn=True) if learn else pad.poll()
             if opened and pad.device is None:
                 self.disconnect(source)
             if key is not None:
-                # A shared keyboard already operates the local config dialog
-                # via curses. Always deliver releases to end gates and holds.
+                # Only mapped directions use the HID route in local menus.
+                # Other shared keys are already delivered by curses or SDL.
                 if (not learn and self.discovery and not pad.grabbed and self.local_editor()
-                        and not isinstance(key,calculator.KeyUp)):
+                        and not isinstance(key, calculator.KeyUp)
+                        and (typing or not self.menu_direction(config, key))):
                     continue
                 return key, config, source
 
@@ -146,18 +153,20 @@ class Hub:
     def terminal_echo(self, keys):
         # The same action can reach us through evdev and the local window.
         # Capabilities alone cannot distinguish e.g. KP Enter from Return.
-        if self.remote or not self.discovery or self.local_editor():
+        if self.remote or not self.discovery:
             return False
+        editor = self.local_editor()
         for pad, config, source in self.queue:
-            if not pad.track_echo or pad.device is None or pad.grabbed:
+            if pad.device is None or pad.grabbed:
                 continue
             possible = [k for k in keys if k in pad.allowed and
-                        config['keys'].get(k, self.controls.keymap.get(k)) != 'Escape']
+                        (self.menu_direction(config, k) if editor else
+                         config['keys'].get(k, self.controls.keymap.get(k)) != 'Escape')]
             if not possible:
                 continue
             if pad.consume_echo(possible):
                 return True
-            if not pad.pending:
+            if pad.track_echo and not pad.pending:
                 # The key may have arrived while curses was waiting in getch.
                 # Preserve the evdev event for normal routing on the next poll.
                 event = pad.poll()

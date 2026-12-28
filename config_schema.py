@@ -60,8 +60,6 @@ CALCULATOR = (
     Page('Performance keys', tuple(k for k in prefs.SECTIONS['Calculator controls']
                                    if k.startswith('keypad_') and k != 'keypad_device')),
     Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
-    Page('Menu keys', tuple(k for k in prefs.SECTIONS['Numpad navigation']
-                            if k.startswith('nav_keypad_'))),
     tool('Save keymap'), tool('Saved keymaps'),
     tool('Devices and pairing'),
 )

@@ -163,6 +163,16 @@ class Simplicity(unittest.TestCase):
             self.assertIn('K Save bank', self.frame())
             c.press('1')
 
+    def test_strip_hint_prefers_learned_directions_over_arrow_aliases(self):
+        import calculator
+        self.c.calculator = True
+        self.c.keymap.update(dict(zip('1234', calculator.NAVIGATE)))
+        self.assertIn('1/2 browse  3/4 adjust', self.frame())
+        overrides = {'Key X':'Navigate Right', '4':'Loop'}
+        assigned = calculator.navigation_keys(self.c.keymap, overrides)
+        self.assertEqual(assigned['Navigate Right'], 'Key X')
+        self.assertEqual(assigned['Navigate Down'], 'Down')
+
     def test_four_by_three_key_labels_and_page_turn(self):
         self.b.pad_layout = '4x3'
         for calc in (False, True):
