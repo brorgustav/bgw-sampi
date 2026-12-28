@@ -221,8 +221,8 @@ def waveform(c, line, y, width, rate, *, caption=True):
         pos = start + progress(b, slot)*(end-start) if playing else None
         if slot == b.key_slot and b.voices and b.cut_preview is None:
             pos = b.key_bounds(slot)[0] + next(reversed(b.voices.values()))[1]
-        if pos is None and slot in b.seq.voices:
-            pos = b.seq.voices[slot][0]
+        if pos is None:
+            pos = b.seq.position(b, slot)
     cols = max(1, min(180, width-2))
     cache = getattr(c, 'overview', None)
     frame = preview(data, 0, n, cols, len(GLYPHS)-1, bounds=(start, end),

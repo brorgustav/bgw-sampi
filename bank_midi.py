@@ -44,6 +44,7 @@ class MidiRouting:
                 self.seq.stop()
             if self.key_flash and self.key_flash[2] == source:
                 self.key_flash = None
+            self.seq.finish(source=source)
             self.key_group.disconnect(source, self.pads[self.control_slot], self.sample_rate)
             for key in self.gates.copy():
                 if key is not None and key[0] == source:

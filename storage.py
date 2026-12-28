@@ -4,6 +4,7 @@ import json
 from dataclasses import asdict, replace
 from samples import Pad, read_pcm
 from sequencer import Sequencer
+import sequence_notes
 from effects import FX, Bus
 import threading
 import sys
@@ -111,6 +112,10 @@ def _save(bank, rate, path, *, mark_saved=True):
                     wav.writeframes(raw)
                 archive.writestr(name(i), buffer.getvalue())
             # Older builds still see their 16 WAV files and original level comment.
+            notes = sequence.pop('notes', ())
+            if notes:
+                sequence['recorded_steps'] = len(notes)
+                sequence_notes.write_comments(archive, name, notes)
             archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
                 sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
@@ -201,8 +206,17 @@ def prepare_bank(path, rate, capacity, block):
         if sorted(archive.namelist()) != [name(i) for i in range(16)]:
             raise ValueError('Expected 16 pad files')
         data = archive.getinfo(name(1)).comment
-        seq, tempo = Sequencer.load(json.loads(data.split(b':', 1)[1])
-                                    if data.startswith(b'Sampi-seq-1:') else None)
+        sequence = json.loads(data.split(b':', 1)[1]) if data.startswith(b'Sampi-seq-1:') else None
+        notes = sequence_notes.read_comments(archive, name)
+        if isinstance(sequence, dict) and 'recorded_steps' in sequence:
+            count = sequence['recorded_steps']
+            if type(count) is not int or count < 1 or count != len(notes):
+                raise ValueError('Missing recorded notes')
+        if notes:
+            if not isinstance(sequence, dict):
+                raise ValueError('Missing sequencer steps')
+            sequence['notes'] = notes
+        seq, tempo = Sequencer.load(sequence)
         metadata = archive.getinfo(name(0)).comment
         pads, fx = [Pad() for _ in range(16)], FX()
         if metadata.startswith(b'Sampi-v2:'):

@@ -319,7 +319,8 @@ HELP = {
     ),
     'Sequencer (;)': (
         'Arrows   Move cursor',
-        'Enter    Toggle hit',
+        'Enter    Toggle hit or remove a chord',
+        'Key Mode records chords and individual gates',
         '{seq_key_play:8} Play / stop  (CC{seq_play})',
         '{seq_key_record:8} Record notes / end overdub  (CC{seq_record})',
         'Record + Sequencer play/stop   Start overdub{pair}',

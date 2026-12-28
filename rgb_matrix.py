@@ -105,8 +105,8 @@ def snapshot(bank, now, *, leds=False):
         colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness
+        seq = bank.seq
         if mode == 4:
-            seq = bank.seq
             bar = seq.bars[seq.pattern if seq.running else seq.edit]
             steps = [(bool(row), selected in row) for row in bar]
             cursor = seq.step if seq.running else -1
@@ -114,6 +114,8 @@ def snapshot(bank, now, *, leds=False):
         lengths, pos = bank.lengths[:], bank.positions[:]
         loops, starts = bank.looping[:], bank.starts[:]
         voices = {v[0] for v in bank.voices.values()}
+        voices.update(seq.voices)
+        voices.update(seq.keys)
         if bank.cut_preview is not None:
             voices.add(bank.cut_preview.slot)
         peak, clock, cycle = bank.peak, bank.clock, bank.cycle

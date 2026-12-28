@@ -186,8 +186,13 @@ class Tools:
             q = b.seq
             with b.lock:
                 bar = q.bars[q.edit]
+                def hit_label(j, row):
+                    count = len(q.notes.get((q.edit, j, i), ()))
+                    if count > 1:
+                        return f'{count} notes'
+                    return 'HIT' if i in row else '---'
                 return f'P{q.edit+1} Pad {i+1:02}', [
-                    f'{j+1:02}  {"HIT" if i in row else "---"}'+
+                    f'{j+1:02}  {hit_label(j, row)}'+
                     ('  >' if q.running and q.pattern==q.edit and q.step==j else '')
                     for j,row in enumerate(bar)] + [
                     f'{b.panel.title(key)}  {b.panel.value(key)}' for key in STEP_CONTROLS

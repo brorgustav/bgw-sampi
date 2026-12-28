@@ -131,6 +131,7 @@ class Editor:
             head = f'SQ {q.edit+1}  {state}  {click_key} Click {"ON" if q.metronome else "off"}  {clock}  Swing {q.swing}%  Chain {chain}'
             play = q.step if q.running and q.edit == q.pattern else -1
             name = b.pads[self.lane].name
+            recorded = q.notes.get((q.edit, self.step, self.lane), ())
         compact = width < 64 or height < 12
         if compact:
             head = f'SQ {q.edit+1}  {state}  {clock}'
@@ -146,9 +147,17 @@ class Editor:
                 line(y+2, 3+x*3+(x//4)*2 if width >= 62 else x+3+x//4, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
         hit = bar[self.step].get(self.lane)
         detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {hit.balance}' if hit else 'Empty'
+        summary = ''
+        if len(recorded) > 1:
+            summary = f'{len(recorded)} notes'
+        elif recorded and recorded[0].length:
+            from sequence_notes import UNITS
+            summary = f'Gate {recorded[0].length/UNITS:.2f} steps'
+        if summary:
+            detail = summary + '  ' + detail
         if compact:
             position = f'{self.lane+1:02}/{self.step+1:02}'
-            label = f'Vel {hit.velocity}' if hit else 'Empty'
+            label = summary or (f'Vel {hit.velocity}' if hit else 'Empty')
             line(count+2, 0, f'{position} {label}  {name}')
             status = 'Count-in armed' if q.bar_take else message or f'{record_key} Rec  {undo_key} Undo  {click_key} Click'
             line(count+3, 0, status)

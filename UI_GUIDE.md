@@ -444,6 +444,12 @@ on a MIDI device, start with **CC97** for recording, **CC96** for playback and
 **CC24** for undo. **H** shows the current global assignments.
 See [Step sequencer](README.md#step-sequencer) for remapping.
 
+To record a chord, enable Key Mode on a pad and start a sequencer overdub.
+Play several keys together and release them at different times. **Gate**
+and **Key loop** keep individual note lengths, including sustain. The
+editor shows how many notes are stored in the step. Pitch and velocity
+edits apply to the chord. **U** restores the whole previous pass.
+
 **K** saves the bank on the terminal grid. Inside Banks, **S** saves the bank
 and **C** copies without switching. Sampi saves in-app settings automatically.
 On the desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the bank.

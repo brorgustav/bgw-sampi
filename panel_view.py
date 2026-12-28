@@ -38,8 +38,9 @@ def playhead(b,i):
         return -1
     if b.cut_preview is not None and b.cut_preview.slot == i:
         return b.cut_preview.position
-    if i in b.seq.voices:
-        return b.seq.voices[i][0]
+    position = b.seq.position(b, i)
+    if position is not None:
+        return position
     if b.positions[i] < b.lengths[i]:
         return b.positions[i]
     start,end = b.key_bounds(i)

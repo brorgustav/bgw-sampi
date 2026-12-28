@@ -1,5 +1,6 @@
 from dataclasses import replace
 from collections import deque
+from copy import copy
 from recording import Rows, Interpolator
 from math import ceil
 import random
@@ -146,6 +147,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.key_group = Group()
         self.voices = self.key_group.voices
         self.key_headroom = PeakGuard(block, 29204.)  # -1 dBFS, like take normalization.
+        # Per-lane gains, same scratch arrays. Groups render one at a time.
+        self.sequence_guards = [copy(self.key_headroom) for _ in range(16)]
         self.output_guard = PeakGuard(block, 32766., stereo=True)
         self.resample_guard = PeakGuard(block, 32766.)
         self.resample_guard_take = None
@@ -370,15 +373,23 @@ class Bank(MidiRouting, Capture, Renderer):
             if not self.voices:
                 self.key_headroom.reset()
             pad = self.pads[i]
-            self.seq.capture(self, i, velocity, offset)
+            incoming = velocity
             variation, velocity = self.vary(i, velocity)
+            speed = pad.key_speed(offset)*variation
+            if self.seq.overdub:
+                bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) else 1.
+                self.seq.capture(self, i, incoming, offset, key=key, factor=speed*bend/pad.speed,
+                                 amount=velocity if pad.velocity or pad.random_velocity else 127)
             note = self.mapping['root'] + offset if midi_note is None else midi_note
             name = note_name(note + pad.transpose)
             self.transpose_notice = None
-            stolen = self.key_group.press(i, pad, key, pad.key_speed(offset)*variation,
+            stolen = self.key_group.press(i, pad, key, speed,
                                           velocity, name, self.sample_rate, self.max_voices)
+            if self.seq.keys:
+                self.seq.limit_keys(self)
             if stolen is not None:
                 self.key_voice_steals += 1
+                self.seq.release(stolen)
             # Short one-shots can finish between two screen refreshes.
             self.key_flash = (None if pad.key_gate else
                               (time.monotonic() + 0.25, i, key[0], name))
@@ -413,11 +424,15 @@ class Bank(MidiRouting, Capture, Renderer):
             self._count_trigger(i, stopping=stopping)
             if key:
                 self.last_source = str(key[0])
-            self.seq.capture(self, i, velocity)
-            if self.pads[i].mode == 'loop' and not (replay_loop and self.looping[i]):
+            pad = self.pads[i]
+            if pad.mode == 'loop' and not (replay_loop and self.looping[i]):
                 self.toggle_loop(i, velocity)
-                return
-            self.preview(i, velocity, key)
+            else:
+                self.preview(i, velocity, key)
+            if self.seq.overdub and not stopping:
+                amount = self.envelopes[i].velocity if pad.velocity or pad.random_velocity else 127
+                bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) and len(key) == 3 else 1.
+                self.seq.capture(self, i, velocity, key=key, factor=self.variation[i]*bend, amount=amount)
 
     def preview(self, i, velocity=127, key=None):
         with self.lock:
@@ -437,6 +452,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self._release_gate(key)
 
     def _release_gate(self, key):
+        self.seq.release(key)
         for i, owner in enumerate(self.gates):
             if owner == key:
                 self.gates[i] = None
@@ -467,7 +483,7 @@ class Bank(MidiRouting, Capture, Renderer):
         if self.key_flash and self.key_flash[1] == i:
             self.key_flash = None
         self._cancel_cut(i)
-        self.seq.voices.pop(i, None)
+        self.seq.forget(i)
         self.auditions[i] = None
         self.gates[i] = None
         if self.chromatic == i:
@@ -895,6 +911,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if self.key_slot == i:
                 self.key_group.clear()
                 self.key_flash = None
+            self.seq.forget(i)
         self.pads[i] = pad
         if pad.speed != previous.speed:
             # One replaceable pass, without a pad hit, choke or loop toggle.
@@ -1047,6 +1064,8 @@ class Bank(MidiRouting, Capture, Renderer):
         with self.lock:
             self.slice_count = 0
             if not enabled:
+                if self.chromatic is not None:
+                    self.seq.finish(slot=self.chromatic)
                 self.key_group.clear()
                 self.reset_output = True
                 self.key_flash = None

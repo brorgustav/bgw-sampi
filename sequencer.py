@@ -6,6 +6,9 @@ from typing import NamedTuple, Optional
 from random import random
 
 from effects import Envelope, pan
+from key_voices import Group
+import sequence_notes as recorded
+from sequence_notes import Note, UNITS
 
 
 class Hit(NamedTuple):
@@ -35,7 +38,13 @@ class Sequencer:
         self.click_pos = None
         self.step = -1
         self.left = self.period = self.silent = 0
-        self.voices = {}
+        self.voices = {}  # One ordinary pad voice per lane.
+        self.keys = {}    # Pitched groups are independent of live Key Mode.
+        self.notes = {}   # (pattern, step, slot) -> immutable recorded chord
+        self.pending = {}  # Physical key -> a note still being measured
+        self.ends = {}    # Playback note -> release time in sixteenths
+        self.elapsed = 0.
+        self.key_gain = 1.
         self.monitored = set()
         # Session-only inverse edits. Never copy samples, voices or transport state.
         self._undo = deque(maxlen=32)
@@ -47,6 +56,8 @@ class Sequencer:
                   for s, row in enumerate(bar) for i, hit in row.items()]
         data = dict(events=events, swing=self.swing, chain=self.chain,
                     edit=self.edit, bpm=tempo)
+        if self.notes:
+            data['notes'] = [[*pos, chord] for pos, chord in self.notes.items()]
         if any(self.mute_groups):
             data['mute_groups'] = [[sorted(pads) for pads in group] if group else None
                                    for group in self.mute_groups]
@@ -89,37 +100,51 @@ class Sequencer:
             row[i] = Hit(number(v, 1, 127), number(chance, 0, 100),
                          number(pitch, -127, 127),
                          None if balance is None else number(balance, -100, 100))
+        seq.notes = recorded.validate(data.get('notes', []), seq.bars)
         return seq, bpm
 
     def _remember(self, kind, before):
         self._pass = self._swing_move = None
         self._undo.append((kind, before))
 
-    def set_hit(self, bank, pattern, step, slot, hit, *, recording=False):
+    def _write(self, position, hit, notes):
+        pattern, step, slot = position
         row = self.bars[pattern][step]
-        old = row.get(slot)
-        if old == hit or bank.readonly:
+        if hit is None:
+            row.pop(slot, None)
+        else:
+            row[slot] = hit
+        if notes:
+            self.notes[position] = notes
+        else:
+            self.notes.pop(position, None)
+
+    def set_hit(self, bank, pattern, step, slot, hit, *, recording=False, notes=None):
+        if bank.readonly:
             return
         position = (pattern, step, slot)
+        if not recording and self.pending:
+            self.finish(position=position)
+        old = self.bars[pattern][step].get(slot), self.notes.get(position, ())
+        if notes is None:
+            notes = old[1] if hit else ()
+        if old == (hit, notes):
+            return
         if recording:
-            # One inverse per touched cell for the entire overdub, even across
-            # multiple loops, chains, channels and controller sources.
+            # Preserve the whole previous chord exactly once per overdub.
             if self._pass is None:
                 changes = {}
                 self._remember('overdub', changes)
                 self._pass = changes
             self._pass.setdefault(position, old)
-            if self._pass[position] == hit:
+            if self._pass[position] == (hit, notes):
                 del self._pass[position]
                 if not self._pass:
                     self._undo.pop()
                     self._pass = None
         else:
             self._remember('step', {position: old})
-        if hit is None:
-            del row[slot]
-        else:
-            row[slot] = hit
+        self._write(position, hit, notes)
         bank.version += 1
 
     def toggle_hit(self, bank, step, slot):
@@ -156,12 +181,11 @@ class Sequencer:
         elif kind == 'swing':
             self.swing = before
         else:
-            for (pattern, step, slot), hit in before.items():
-                row = self.bars[pattern][step]
-                if hit is None:
-                    row.pop(slot, None)
-                else:
-                    row[slot] = hit
+            for pos, (hit, notes) in before.items():
+                for key, pending in tuple(self.pending.items()):
+                    if pending[1] == pos:
+                        del self.pending[key]
+                self._write(pos, hit, notes)
         bank.version += 1
         return 'SQ undid ' + kind
 
@@ -169,18 +193,25 @@ class Sequencer:
         if enabled and not self.running:
             self.start()
         if enabled != self.overdub:
+            if not enabled:
+                self.finish()
             self._pass = None
             self.overdub = enabled
 
     def stop(self):
+        self.finish()
         self._pass = None
         self.bar_take = None
         self.running = self.overdub = False
         self.voices.clear()
+        self.keys.clear()
+        self.ends.clear()
+        self.elapsed = 0.
         self.monitored.clear()
         self.source = None
 
     def start(self):
+        self.finish()
         self._pass = None
         self.generation += 1
         self.click_pos = None
@@ -188,6 +219,9 @@ class Sequencer:
         self.step = -1
         self.left = self.period = self.silent = self.link = 0
         self.voices.clear()
+        self.keys.clear()
+        self.ends.clear()
+        self.elapsed = 0.
         self.monitored.clear()
         self.pattern = self.chain[0] if self.chain else self.edit
 
@@ -196,18 +230,99 @@ class Sequencer:
             return self.edit
         return self.chain[(self.link+1) % len(self.chain)]
 
-    def capture(self, bank, slot, velocity, pitch=0):
+    def capture(self, bank, slot, velocity, pitch=None, *, key=None, factor=1., amount=None):
         if not (self.running and self.overdub) or bank.readonly or not bank.lengths[slot] or bank.target == slot:
             return
-        # Round to the closest swung sixteenth, including the next bar.
+        # A retrigger closes the previous gate. Different pitches remain independent.
+        if self.pending:
+            self.release(key)
+            if pitch is None:
+                self.finish(slot=slot)
+        pad = bank.pads[slot]
+        gated = pad.key_gate if pitch is not None else pad.mode == 'gate'
+        gated = gated and key is not None
+        if amount is None:
+            amount = velocity if pad.velocity else 127
+        note = Note(pitch, velocity, amount, factor, UNITS if gated else 0)
         s = self.step
         if s < 0 or self.left * 2 <= self.period:
             s += 1
-            self.monitored.add(slot)
+            self.monitored.add((slot, pitch))
         p = self.next_bar() if s == 16 else self.pattern
+        position = (p, s % 16, slot)
         row = self.bars[p][s % 16]
-        hit = row.get(slot, Hit())._replace(velocity=velocity, pitch=pitch)
-        self.set_hit(bank, p, s % 16, slot, hit, recording=True)
+        hit = row.get(slot, Hit())._replace(velocity=velocity, pitch=pitch or 0)
+        chord = ()
+        if pitch is not None:
+            existing = self.notes.get(position, ())
+            chord = tuple(n for n in existing if n.pitch is not None and n.pitch != pitch)
+            if len(chord) >= recorded.MAX_CHORD:
+                chord = chord[1:]
+        self.set_hit(bank, *position, hit, recording=True, notes=(*chord, note))
+        if gated:
+            self.pending[key] = (bank, position, self.notes[position][-1], self.elapsed)
+
+    def release(self, key):
+        captured = self.pending.pop(key, None)
+        if captured is None:
+            return
+        bank, pos, note, start = captured
+        notes = self.notes.get(pos, ())
+        if not any(n is note for n in notes):
+            return  # The cell was cleared, undone or replaced while the key was held.
+        length = max(1, min(recorded.MAX_LENGTH, round((self.elapsed-start)*UNITS)))
+        notes = tuple(n._replace(length=length) if n is note else n for n in notes)
+        p, s, slot = pos
+        self.set_hit(bank, *pos, self.bars[p][s][slot], recording=True, notes=notes)
+
+    def finish(self, *, position=None, slot=None, source=None):
+        for key, (_, pos, _, _) in tuple(self.pending.items()):
+            if (position is None or pos == position) and (slot is None or slot == pos[2]):
+                if source is None or key[0] == source:
+                    self.release(key)
+
+    def forget(self, slot):
+        self.finish(slot=slot)
+        self.voices.pop(slot, None)
+        self.keys.pop(slot, None)
+        for key in tuple(self.ends):
+            if key[0] == slot:
+                del self.ends[key]
+
+    @property
+    def voice_count(self):
+        if not self.keys:
+            return len(self.voices)
+        return len(self.voices) + sum(len(group.voices) for group, _ in self.keys.values())
+
+    def limit_keys(self, bank):
+        # The configured polyphony budget is shared across pitched lanes.
+        # A live controller has priority over recorded accompaniment.
+        room = max(0, bank.max_voices-len(bank.voices))
+        while self.voice_count-len(self.voices) > room:
+            def priority(item):
+                slot, pitch = item
+                env = self.keys[slot][0].voices[pitch][3]
+                return bank.audible(slot), env.release_at is None, -env.age
+            candidates = ((i, pitch) for i, (group, _) in self.keys.items() for pitch in group.voices)
+            slot, pitch = min(candidates, key=priority)
+            group, _ = self.keys[slot]
+            del group.voices[pitch]
+            group.held.pop(pitch, None)
+            self.ends.pop((slot, pitch), None)
+            if not group.voices:
+                del self.keys[slot]
+            bank.key_voice_steals += 1
+
+    def position(self, bank, slot):
+        if slot in self.keys:
+            group, pad = self.keys[slot]
+            if group.voices:
+                start = bank.loop_bounds(slot)[0] if pad.key_loop else bank.bounds(slot)[0]
+                return start + next(reversed(group.voices.values()))[1]
+        if slot in self.voices:
+            return self.voices[slot][0]
+        return None
 
     def advance(self, bank):
         if self.step == 15:
@@ -231,16 +346,24 @@ class Sequencer:
             self.click_pos = 0
             self.accent = self.step == 0
         for i, hit in self.bars[self.pattern][self.step].items():
-            if i in self.monitored or not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
+            if not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
                 continue
-            bank.choke(i)
-            pad = bank.pads[i]
-            if hit.balance is not None:
-                pad = replace(pad, pan=hit.balance)
-            start, end = bank.bounds(i)
-            prior = self.voices.get(i)
-            env = Envelope(127, prior[-1] if prior else None)
-            self.voices[i] = (start, end, pad.speed * 2**(hit.pitch/12), hit.velocity, pad, env)
+            notes = self.notes.get((self.pattern, self.step, i))
+            if notes:
+                for note in notes:
+                    if (i, note.pitch) in self.monitored:
+                        continue
+                    if self.pending and any(take[2] is note for take in self.pending.values()):
+                        continue  # Still held live as the pattern wraps.
+                    # The editor's pitch/velocity locks move the whole chord.
+                    primary = notes[-1]
+                    offset = hit.pitch - (primary.pitch or 0)
+                    amount = note.amount
+                    if hit.velocity != primary.velocity:
+                        amount = min(127, max(1, round(note.velocity*hit.velocity/primary.velocity)))
+                    self._sound(bank, i, hit, note, note.factor * 2**(offset/12), amount)
+            elif (i, None) not in self.monitored:
+                self._sound(bank, i, hit, None, 2**(hit.pitch/12), hit.velocity)
         self.monitored.clear()
         sign = -1 if self.step % 2 else 1
         if self.external:
@@ -248,6 +371,62 @@ class Sequencer:
         else:
             self.period = max(1, bank.sample_rate * 15 / (bank.tempo or 120) * (1 + sign*self.swing/100))
         self.left += self.period
+
+    def _sound(self, bank, i, hit, note, speed, amount):
+        bank.choke(i)
+        pad = bank.pads[i]
+        if hit.balance is not None:
+            pad = replace(pad, pan=hit.balance)
+        pitch = note.pitch if note else None
+        identity = i, pitch
+        self.ends.pop(identity, None)
+        if note and note.length:
+            self.ends[identity] = self.elapsed + note.length / UNITS
+        speed *= pad.speed
+        if pitch is None:
+            start, end = bank.bounds(i)
+            prior = self.voices.get(i)
+            env = Envelope(127, prior[-1] if prior else None)
+            self.voices[i] = (start, end, speed, amount, pad, env)
+            return
+        if note.length and not pad.key_gate:
+            pad = replace(pad, mode='gate')
+        if i not in self.keys:
+            group = Group()
+            bank.sequence_guards[i].reset()
+        else:
+            group = self.keys[i][0]
+        if not pad.velocity:
+            pad = replace(pad, velocity=True)  # amount already includes velocity-off.
+        self.keys[i] = group, pad
+        if pad.key_loop and identity not in self.ends:
+            # One-shots captured before Key loop was enabled still need an end.
+            self.ends[identity] = self.elapsed + 1
+        stolen = group.press(i, pad, pitch, speed, amount, '', bank.sample_rate, bank.max_voices)
+        if stolen is not None:
+            bank.key_voice_steals += 1
+            self.ends.pop((i, stolen), None)
+        if len(self.keys) > 1 or bank.voices:
+            self.limit_keys(bank)
+
+    def _release_due(self, bank, tolerance=0.):
+        for key, when in tuple(self.ends.items()):
+            if when > self.elapsed + tolerance + 1e-10:
+                continue
+            del self.ends[key]
+            i, pitch = key
+            if pitch is None:
+                if i in self.voices:
+                    *_, pad, env = self.voices[i]
+                    if pad.release:
+                        env.release_at = env.age
+                    else:
+                        del self.voices[i]
+            elif i in self.keys:
+                group, pad = self.keys[i]
+                group.release(pitch, pad, bank.sample_rate)
+                if not group.voices:
+                    del self.keys[i]
 
     def midi(self, bank, source, kind):
         if not self.external or self.source not in (None, source):
@@ -264,23 +443,32 @@ class Sequencer:
         elif kind == 'clock' and self.running:
             self.source = source
             self.silent = 0
+            if self.step >= 0:
+                self.elapsed += 1/6
+            if self.ends:
+                self._release_due(bank, .5/UNITS)
             if self.left <= 0:
                 self.advance(bank)
             self.left -= 1
 
     def render(self, bank, total, stereo, click=None):
+        self.key_gain = 1.
         if self.external and self.source is not None:
             self.silent += len(total)
             if self.silent > bank.sample_rate:
                 self.stop()
                 return
         offset = 0
+        step_rate = (bank.tempo or 120)/(15*bank.sample_rate)
         while offset < len(total):
             n = len(total)-offset
             if not self.external:
                 if self.left < .5:
                     self.advance(bank)
                 n = min(n, int(self.left+.5))
+                if self.ends:
+                    until = (min(self.ends.values())-self.elapsed) / step_rate
+                    n = min(n, max(1, round(until)))
                 self.left -= n
             if click is not None and self.click_pos is not None:
                 tone = bank.clicks[self.accent]
@@ -297,9 +485,28 @@ class Sequencer:
                     env.apply(wave, bank.frames[:len(wave)], pad, bank.sample_rate, (end-pos)/speed)
                     dest = bank.pad_output(i, total)
                     pan(dest[offset:offset+len(wave)], wave, pad, bank.levels[i]*velocity/127, stereo)
+                else:
+                    env.age += n
+                    env.transition = env.last = None
                 pos += speed*n
-                if pos >= end:
+                if pos >= end or (env.release_at is not None and
+                                  env.age >= env.release_at + round(pad.release*bank.sample_rate/1000)):
                     del self.voices[i]
+                    self.ends.pop((i, None), None)
                 else:
                     self.voices[i] = (pos, end, speed, velocity, pad, env)
+            if self.keys:
+                for i, (group, pad) in tuple(self.keys.items()):
+                    bank.rendered_pads |= 1 << i
+                    bank.grid_rests &= ~(1 << i)
+                    guard = bank.sequence_guards[i]
+                    dest = bank.pad_output(i, total)[offset:offset+n]
+                    if bank._mix_keys(i, dest, stereo, group, guard, pad):
+                        self.key_gain = min(self.key_gain, guard.gain)
+                    if not group.voices:
+                        del self.keys[i]
+            if not self.external:
+                self.elapsed += n*step_rate
+                if self.ends and min(self.ends.values()) <= self.elapsed + .5*step_rate:
+                    self._release_due(bank, .5*step_rate)
             offset += n

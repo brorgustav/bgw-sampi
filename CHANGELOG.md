@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Sequencer overdubs retain simultaneous Key Mode pitches, effective
+  velocity and separate Gate releases. Their lengths follow changes in
+  tempo and MIDI clock. Step locks and undo apply to the whole chord.
 - Each pad can use Poly, Mono or Legato, optional glide and a separate
   Key loop that stops when you release the key. Existing banks default to
   Poly with Glide and Key loop off.

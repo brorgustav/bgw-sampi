@@ -334,10 +334,12 @@ class Renderer:
                     self.cut_preview = None
             if self.cycle:
                 self.clock += len(out)
-            self.active_voices = active + len(self.voices) + len(self.seq.voices)
+            self.active_voices = active + len(self.voices) + self.seq.voice_count
             resample = self.take_id if self.owner == 'resample' else None
             bus = self.bus
             key_gain = self.key_headroom.gain if keys else 1.
+            if self.seq.running:
+                key_gain = min(key_gain, self.seq.key_gain)
         started = time.monotonic()
         bus.process(total)
         self.max_fx = max(self.max_fx, time.monotonic()-started)

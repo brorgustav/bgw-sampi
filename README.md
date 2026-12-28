@@ -1287,8 +1287,20 @@ Each column is a sixteenth note. Esc returns to the pads while playback continue
 
 Overdub rounds incoming pad hits to the nearest swung step. Press Esc to
 play from the regular grid while recording, then reopen with **;** and press
-R to finish. Each pad holds one hit per step, including one Key Mode pitch.
-Hits play the trimmed sample once. Delete and recreate a hit to reset its locks.
+R to finish. A recorded Key Mode step can hold up to 16 different pitches
+on the same pad. Each key remembers its own velocity, pitch at note-on
+and gate length. Release different keys at different times to keep that
+phrasing. Sustain counts as holding the key. Gate lengths follow tempo
+changes and external clock pulses. One-shots play through as usual.
+
+The step editor shows the stored chord size or a single gate length.
+Pitch and velocity edits move the whole chord. Chance and pan are shared
+by the step. Press **Enter** to remove a step and **U** to restore its notes.
+Overdubbing the same pitch replaces that pitch while keeping the others.
+Live keys have priority under the Key Mode voice limit. Only the wheel
+position at note-on is captured, so later pitch bends are not automated.
+Use **K** to save. Older Sampi versions see one representative hit per
+step. Editing and saving with an older build discards the extra notes.\n
 **Record + Sequencer play/stop** starts recording pad hits from the grid.
 Hold **Record**, press **Sequencer play/stop**, then release both. Look for
 **SQ REC** and play your pads. Their audio stays intact. If a pattern is
