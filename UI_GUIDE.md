@@ -350,7 +350,12 @@ to reach later rows and **/** to search by setting.
 ## Audio status
 
 Choose Audio → Audio status in configuration for the current route, devices,
-engine rate, buffer, monitoring, latency and warning counts. Press W in Sampi
+engine rate, buffer, monitoring, latency and warning counts. Auto appears beside
+the device, rate or channel count Sampi actually opened. For a system default
+or HDMI alias, Sampi also shows the underlying ALSA device when it can identify
+it unambiguously. A separate `sampi-config` shows the last opened route above
+the next launch settings. This snapshot never overrides your preferences.
+Press W in Sampi
 for the full warning report. Use Up/Down, Page Up/Page Down or Home/End to
 scroll, Z to reset counters and V to save a report. Output underflows indicate
 playback gaps. Input overflows indicate missing recorded audio. On the standalone

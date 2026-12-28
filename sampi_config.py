@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import audio_settings
+import audio_status
 from ui_errors import explain
 import config_schema as schema
 from copy import deepcopy
@@ -282,7 +283,8 @@ def install_starter_sounds(win, values, choose):
 def audio_overview(values, runtime=None):
     """Format the current audio route without opening or probing a stream."""
     if runtime is None:
-        return [f"Input mode: {schema.input_label(values)}",
+        return [*audio_status.previous(), 'Next launch',
+                f"Input mode: {schema.input_label(values)}",
                 f"Input: {values.get('input') or 'Auto'}",
                 f"Output: {values.get('output') or 'Auto'}",
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
@@ -292,21 +294,16 @@ def audio_overview(values, runtime=None):
                 'Open this page in Sampi for live status.']
     bank, monitor = runtime.bank, runtime.glitches
     inputs = getattr(bank, 'inputs', None)
-    names = getattr(monitor, 'names', ('off', 'off'))
     streams = getattr(monitor, 'streams', (None, None))
     stats = getattr(monitor, 'stats', ())
     def latency(index):
         stream = streams[index]
+        if index == 0 and getattr(inputs, 'mode', '') in ('Apps', 'Bluetooth'):
+            return 'App capture (unavailable)'
         if stream is None:
-            if index == 0 and getattr(inputs, 'mode', '') in ('Apps', 'Bluetooth'):
-                return 'App capture (unavailable)'
             return 'Off / unavailable'
         return f'{stream.latency * 1000:.1f} ms'
-    rows = [f"Input mode: {getattr(inputs, 'mode', 'Disabled')}",
-            f'Input: {names[0]}', f'Output: {names[1]}',
-            f'Engine: {bank.sample_rate} Hz / {monitor.block} frames',
-            'Mic channels: ' + audio_settings.stream_channels(streams[0]),
-            'Output channels: ' + audio_settings.stream_channels(streams[1]),
+    rows = [*audio_status.route(bank, monitor),
             f'Input latency: {latency(0)}', f'Output latency: {latency(1)}',
             f"Monitoring: {getattr(inputs, 'monitor_label', 'Off')}"]
     if len(stats) >= 2:

@@ -3,7 +3,7 @@ import time
 from pathlib import Path
 from ui_errors import ERRORS
 from dataclasses import replace
-import audio_settings
+import audio_status
 import grid_keys
 import lcd_menu
 import live_menu
@@ -642,7 +642,6 @@ class Panel(lcd_menu.Menu):
         """Short descriptions suitable for the character LCD."""
         b, monitor = self.b, self.monitor
         inputs = getattr(b, 'inputs', None)
-        mode = getattr(inputs, 'mode', 'Off')
         level = getattr(inputs, 'monitor_label', 'Off')
         stats = getattr(monitor, 'stats', ())
         in_loss = stats[0].counts[0] if len(stats) > 0 else 0
@@ -651,13 +650,11 @@ class Panel(lcd_menu.Menu):
         def latency(index):
             stream = streams[index]
             return f'{stream.latency*1000:.1f} ms' if stream is not None else 'Off'
-        return (f'{b.sample_rate} Hz', f'Buffer {monitor.block} fr',
-                f'Input {mode}', f'Monitor {level}',
-                f'In lost {in_loss}', f'Out gaps {out_gaps}',
-                'In ' + str(monitor.names[0]), 'Out ' + str(monitor.names[1]),
-                'In latency ' + latency(0), 'Out latency ' + latency(1),
-                'Mic ' + audio_settings.stream_channels(streams[0]),
-                'Out ' + audio_settings.stream_channels(streams[1]))
+        rows = audio_status.route(b, monitor, compact=True)
+        rows.insert(3, f'Monitor {level}')
+        app_only = getattr(inputs, 'mode', '') in ('Apps', 'Bluetooth')
+        return (*rows, 'In latency ' + ('App' if app_only else latency(0)),
+                'Out latency ' + latency(1), f'In lost {in_loss}', f'Out gaps {out_gaps}')
 
     def value(self,k):
         b = self.b

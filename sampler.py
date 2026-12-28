@@ -315,6 +315,8 @@ def main(boot_marker=None, startup_ui=None):
             print('MIDI unavailable:', error)
         return
     profile = settings.read('audio','auto')
+    import audio_status
+    automatic = audio_status.automatic(args, profile) if args.bank else ()
     resolvers = {}
     if args.bank and not (args.optimize or args.latency or args.demo):
         def resolve(side):
@@ -452,6 +454,12 @@ def main(boot_marker=None, startup_ui=None):
     glitches = WarningMonitor(args.rate, args.block)
     if args.bank:
         glitches.bank = sampler
+        glitches.automatic = automatic
+        glitches.audio_profile = profile
+        glitches.performance = args.effective_profile
+        if args.effective_profile == 'auto':
+            from performance import recommended
+            glitches.performance = recommended(hardware.model()) + ' (Auto)'
     from performance_wave import PerformanceWave
     mix_writer = PerformanceWave(args.rate, args.out_channels)
     if args.bank:
@@ -649,8 +657,7 @@ def main(boot_marker=None, startup_ui=None):
         if args.diagnostic:
             stack.callback(audio_diagnostic.summary, glitches, sampler)
         elif profile == 'auto' and not args.no_defaults:
-            automatic = [side for side in resolvers if not settings.read(side, '')]
-            stack.callback(session_restore.remember_audio, audio, automatic)
+            stack.callback(session_restore.remember_audio, audio, [side for side in resolvers if side in automatic])
         stack.callback(audio.close)
         if args.bank:
             audio.input_changed = sampler.input_changed
@@ -720,10 +727,13 @@ def main(boot_marker=None, startup_ui=None):
                 inputs.set_monitor(args.monitor_level, args.monitor_default == 'Record only')
 
         report = None
-        if panel or args.tui or args.audio_report or args.dropout_report or calibration or args.diagnostic:
+        if args.bank or panel or args.tui or args.audio_report or args.dropout_report or calibration or args.diagnostic:
             glitches.attach(sd, mic, output)
-            if virtual:
+            if virtual and mic is None:
                 glitches.names[0] = virtual.virtual_name
+        save_status = not (args.diagnostic or args.demo or args.no_defaults or settings.safe_mode)
+        if args.bank:
+            audio_status.refresh(sampler, glitches, save_status)
         if args.audio_report or args.dropout_report:
             from warning_monitor import SessionReport
             report = SessionReport(glitches, session=args.audio_report, capture=args.dropout_report)
@@ -757,6 +767,8 @@ def main(boot_marker=None, startup_ui=None):
                     hardware_volume.start(stack, sd, output, args.alsa_settings)
             if inputs and 'input' in audio.streams:
                 inputs.mic = audio.streams['input'][1]
+            if args.bank:
+                audio_status.refresh(sampler, glitches, save_status)
             if programs:
                 programs.poll()
             if accessories:
