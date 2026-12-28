@@ -338,7 +338,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(3, 0, f'Count-in  {4 - b.seq.step//4} beats to recording')
     elif b.record_button.source is not None:
         line(3, 0, interface.take_hint(controls, width), curses.A_BOLD | colors.get('armed',0))
-    elif key_status:
+    elif key_status and (b.chromatic is not None or not (b.seq.running or performing)):
         line(3, 0, key_status, colors.get('section',0))
     elif b.seq.running or performing:
         status = (f'SQ {"REC" if b.seq.overdub else "PLAY"} {b.seq.pattern+1}:{b.seq.step+1:02}'

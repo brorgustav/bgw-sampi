@@ -35,6 +35,25 @@ review only.
   automatic prompt finishes leaving Settings. Tests cover both paths and
   moving between terminal and standalone settings during the same session.
 
+### Keyboard/Pad Channel split
+
+- The opt-in `channel_split`, `pad_channel` (10) and `keyboard_channel`
+  (0 = all others) are global preferences. Both front ends filter out the
+  reserved channel. The CLI and preference loader validate the same ranges.
+  Use `Runtime.apply` for live edits. Existing device profiles filter first.
+- `MidiRouting.note_route` receives zero-based channels. It routes Note On
+  after Learn, with Note Off and velocity zero always going to the original
+  owner. Keyboard notes bypass the armed-pad handler. Mapped pad notes stay
+  on the original play/record and loop paths. Other MIDI messages are unchanged.
+- `Bank.last_played_slot` changes on a real pad or loop start. Bank loads
+  clear it. `key_slot` drives the indicator. `chromatic` still means a local
+  Key Mode lock, so the pad strip and keypad stay usable during a split.
+- `LiveKeys` owns one active voice group per sounding pad. Each has its
+  own envelope, mono fallback, pan and gain protection. Rendering uses a
+  cached tuple of active groups. The polyphony budget is shared with the
+  sequencer. `test_channel_split.py` covers audio, releases, sustain, Learn,
+  recording, disconnection, loop switching and sequencer capture.
+
 ### Empty bank creation
 
 - `storage.new_bank_path` reserves the active filename even before its first

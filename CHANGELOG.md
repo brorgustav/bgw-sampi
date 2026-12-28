@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **MIDI & Controllers → Keyboard/Pad Channel split** lets the pad channel
+  (10 by default) play samples and the keyboard play the last pad at different
+  pitches. Use one keyboard channel or all the others. The split starts off.
+
 - **Banks → New bank** on the display suggests the next unused number.
   **Storage → New bank** also works in live Settings and `sampi-config`.
   New banks have 16 empty pads. Sampi asks before leaving unsaved edits.

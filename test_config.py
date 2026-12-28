@@ -36,6 +36,23 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_channel_split_saved_defaults_cli_and_invalid_channels(self):
+        def routing(*argv):
+            bank = self.launch(*argv)[0]
+            return bank.channel_split, bank.pad_channel, bank.keyboard_channel
+        self.assertEqual(routing(), (False, 10, 0))
+        self.save(channel_split=True, pad_channel=4, keyboard_channel=2)
+        self.assertEqual(routing(), (True, 4, 2))
+        self.assertEqual(routing('--no-channel-split'), (False, 4, 2))
+        self.assertEqual(routing('--no-defaults', '--channel-split'), (True, 10, 0))
+        self.assertEqual(routing('--pad-channel', '16', '--keyboard-channel', '0'), (True, 16, 0))
+        for args in [('--pad-channel', '2'), ('--pad-channel', '0'), ('--keyboard-channel', '17')]:
+            with self.subTest(args=args), patch('sys.stderr'), self.assertRaises(SystemExit):
+                routing(*args)
+        with self.assertRaisesRegex(ValueError, 'different'):
+            self.save(keyboard_channel=4)
+        self.assertEqual(preferences.load()['keyboard_channel'], 2)
+
     def test_recording_library_opt_in_and_cli_overrides(self):
         import numpy as np
         import samples

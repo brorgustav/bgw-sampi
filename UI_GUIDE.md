@@ -267,6 +267,18 @@ file to preview it, load it or change its star.
 - Press **K** on the grid to save groups with the bank. Opening a bank
   starts with all its mutes and solos clear. Grid digits still play pads.
 
+### Play pads and keyboard at the same time
+
+In **MIDI & Controllers → Keyboard/Pad Channel split**, turn **Enable split**
+on. The pad channel starts at **10**. Choose a keyboard channel or keep **All
+others**. With the default note map, hit pad 1 using note 48 on channel 10,
+then play note 60 on channel 1. Hold that key, hit pad 2 and play another
+key. The new key plays pad 2 while the held key finishes on pad 1.
+
+Local pad hits also select the next sound. Look for the key marker on the
+grid and check **MIDI activity** if the controller channels seem reversed.
+The split is off by default. It leaves CC assignments and bank files alone.
+
 ### Play a chord in Key Mode
 
 Play several keys together. Sampi adjusts the level when the notes

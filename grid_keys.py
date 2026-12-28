@@ -594,7 +594,7 @@ def strip_group(key):
 
 def strip_context(bank):
     if getattr(bank, 'strip', STRIP) == STRIP:
-        if bank.key_slot is not None:
+        if bank.chromatic is not None and bank.key_slot is not None:
             return 'Key'
         i = bank.control_slot
         if bank.looping[i] or bank.pads[i].mode == 'loop':

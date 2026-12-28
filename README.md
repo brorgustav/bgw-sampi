@@ -306,8 +306,8 @@ exits. In text fields use **Ctrl+U** to clear the value.
 |---|---|---|
 | 1 | Audio | Input, gain, monitoring, output, startup volume and setup |
 | 2 | Sampler | Recording, trim, trigger, playback, sync and Key Mode |
-| 3 | MIDI & Controllers | MIDI input, Learn, profiles, numpads and gamepads |
-| 4 | Hardware | LCD, screen pages, display power, Pirate buttons, GPIO and RGB |
+| 3 | MIDI & Controllers | MIDI input, channel split, Learn, profiles, numpads and gamepads |
+| 4 | Hardware | External hardware, speaker setup, screens, Pirate buttons, GPIO and RGB |
 | 5 | Interface | Terminal view, pad layout, colours, strip and grid shortcuts |
 | 6 | Storage | Banks, autosave, sample library and configuration profiles |
 | 7 | Bluetooth | Paired devices, audio receiver, BLE MIDI, numpads and gamepads |
@@ -1411,12 +1411,41 @@ You can keep Sampi running during this step.
 | 9–12 | 56–59 | 72–75 |
 | 13–16 | 60–63 | 76–79 |
 
-All channels, including channel 10, use the same starting note for a given
-mapping. Key Mode keeps its own root.
+By default all channels, including channel 10, use the same starting note
+for a given mapping. Key Mode keeps its own root.
 
 **Note 64** toggles the first loop. **CC64** is the sustain pedal.
 Press **M** to review or change saved mappings. Use the arrows and Enter.
 Existing custom mappings override these defaults.
+
+#### Keyboard/Pad Channel split
+
+If your controller sends pads and piano keys on different MIDI channels,
+turn on **MIDI & Controllers → Keyboard/Pad Channel split → Enable split**.
+This works in `sampi-config` and in the running sampler's Settings. It starts
+off. In the running sampler, changes apply immediately to new notes.
+
+1. Set **Pad channel** to the controller's pad channel. The default is **10**.
+   Pads use the normal play, record and loop ranges, with no octave offset.
+2. Leave **Keyboard channel** at **All others**, or choose a single channel
+   such as **1**. Other channels then ignore notes. CCs, clock, and Program
+   Change keep their existing mappings. Device filters still apply.
+3. With the default note map, hit **48 on channel 10** to play pad 1.
+   Play **60 on channel 1** for its Key Mode root or **72** for an octave up.
+   Hit **49 on channel 10** to use pad 2 for the next key. Held notes keep
+   their original sound until released or stopped by the pad's playback rules.
+
+A numpad or physical pad hit can also choose the sound. An empty pad or
+a page change leaves the last played sample in place. Before your first hit,
+the keyboard uses the selected pad if loaded. The grid marks the keyboard
+target and **MIDI activity** shows the two channels. You can play pitches
+without turning on local Key Mode. A MIDI pad hit exits a local Key Mode lock.
+While Record is armed, choose the recording slot with a pad.
+
+For one session with pads on channel 10 and keys on channel 1, use
+`sampi --channel-split --pad-channel 10 --keyboard-channel 1`.
+Use `--keyboard-channel 0` for all non-pad channels or `--no-channel-split`
+to bypass the saved split.
 
 #### Teach Sampi a MIDI key or pedal
 

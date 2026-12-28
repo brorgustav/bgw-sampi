@@ -30,6 +30,20 @@ DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
 
 
+SPLIT_TITLE = 'Keyboard/Pad Channel split'
+PAD_CHANNEL = 10
+
+
+def validate_channels(pad_channel, keyboard_channel):
+    """Public channels are one-based. Zero means all non-pad channels."""
+    if type(pad_channel) is not int or not 1 <= pad_channel <= 16:
+        raise ValueError('Pad channel must be 1 to 16')
+    if type(keyboard_channel) is not int or not 0 <= keyboard_channel <= 16:
+        raise ValueError('Keyboard channel must be 1 to 16 or 0 for all others')
+    if keyboard_channel == pad_channel:
+        raise ValueError('Choose different pad and keyboard channels')
+
+
 def validate(mapping):
     if not isinstance(mapping, dict) or set(mapping) != set(DEFAULTS):
         raise ValueError('Missing or unknown MIDI assignment')
@@ -184,7 +198,10 @@ class Editor:
         else:
             message = f'Note {msg.note} v{msg.velocity}'
             first = self.bank.first_play_note(getattr(msg, 'channel', 0), mapping)
-            if self.bank.chromatic is not None:
+            route = self.bank.note_route(getattr(msg, 'channel', 0))
+            if route == 'ignore':
+                label = 'Outside split'
+            elif route == 'keys':
                 key, label = 'root', f"Key {msg.note - mapping['root']:+d}"
             elif mapping['loop'] <= msg.note < mapping['loop'] + 16:
                 key, label = 'loop', f"Loop {msg.note - mapping['loop'] + 1:02d}"

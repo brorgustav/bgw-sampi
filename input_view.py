@@ -218,11 +218,11 @@ def waveform(c, line, y, width, rate, *, caption=True):
             return
         start, end = b.bounds(slot)
         data = b.audio.clips[slot]
-        playing = (b.display_position(slot) < n or b.looping[slot] or
-                   any(v[0] == slot for v in b.voices.values()))
+        group = b.key_group.groups.get(slot)
+        playing = b.display_position(slot) < n or b.looping[slot] or group is not None
         pos = start + progress(b, slot)*(end-start) if playing else None
-        if slot == b.key_slot and b.voices and b.cut_preview is None:
-            pos = b.key_bounds(slot)[0] + next(reversed(b.voices.values()))[1]
+        if group and group.voices and b.cut_preview is None:
+            pos = b.key_bounds(slot)[0] + next(reversed(group.voices.values()))[1]
         if pos is None:
             pos = b.seq.position(b, slot)
         key = grid_keys.strip_key(b)

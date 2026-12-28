@@ -299,6 +299,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.sample_rate = rate
         bank.pads = pads
         bank.selected = 0
+        bank.last_played_slot = None
         bank.mute.clear()
         bank.solo.clear()
         bank.save_error = ''

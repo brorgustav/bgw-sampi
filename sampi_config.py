@@ -490,13 +490,13 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 return
             row = keys.index(current) if current in keys else 0
         key = keys[row]
-        field = fields[key]
+        field = schema.editor_field(key, values)
         changed = schema.pending(original, values)
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') +
                         ('Include Bluetooth' if k == 'bluetooth_audio' and page else fields[k].title),
                         schema.input_label(values) if k == 'input_mode' else display(fields[k].label(schema.read(values,k))))
                 for k in keys]
-        hint = HINTS.get(key, '')
+        hint = schema.SPLIT_HELP.get(key) or HINTS.get(key, '')
         if key in ('audio', 'output'):
             hint = audio_settings.route_hint(key, values)
         elif key.startswith('letter_'):
@@ -669,6 +669,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 warning = explain(exc)
             continue
         if code in (ord('d'), ord('D')):
+            if field.choices and field.default not in field.choices:
+                warning = 'Choose a different keyboard channel before resetting the pad channel.'
+                continue
             warning = change(key, field.default)
             continue
         if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):

@@ -10,7 +10,7 @@ import numpy as np
 from midi_settings import DEFAULTS, note_name
 import live_controls as live
 from effects import Bus, Envelope, FX, PeakGuard
-from key_voices import Group
+from key_voices import LiveKeys
 from samples import DEFAULT_LIBRARY, Pad, put, snapshot
 from sequencer import Sequencer
 
@@ -144,11 +144,13 @@ class Bank(MidiRouting, Capture, Renderer):
         self.normalize = False
         self.key_octave = 0
         self.chromatic = None
+        self.configure_split(False)
+        self.last_played_slot = None
         self.key_flash = None
-        self.key_group = Group()
-        self.voices = self.key_group.voices
+        self.key_group = LiveKeys()
         self.key_headroom = PeakGuard(block, 29204.)  # -1 dBFS, like take normalization.
         # Per-lane gains, same scratch arrays. Groups render one at a time.
+        self.key_guards = [self.key_headroom, *(copy(self.key_headroom) for _ in range(15))]
         self.sequence_guards = [copy(self.key_headroom) for _ in range(16)]
         self.output_guard = PeakGuard(block, 32766., stereo=True)
         self.resample_guard = PeakGuard(block, 32766.)
@@ -219,8 +221,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self._anchor_repeat(i)
             old = self.key_bounds(i)[0]
             self.pads[i] = replace(self.pads[i], loop_start=start, loop_end=end)
-            if self.key_slot == i and self.pads[i].key_loop:
-                self.key_group.rebase(old, *self.key_bounds(i))
+            if i in self.key_group.groups and self.pads[i].key_loop:
+                self.key_group.groups[i].rebase(old, *self.key_bounds(i))
             if self.looping[i] and self.starts[i] is None:
                 self.positions[i] = self.loop_bounds(i)[0]
             if not self.readonly:
@@ -319,8 +321,8 @@ class Bank(MidiRouting, Capture, Renderer):
                 self.positions[i] = start
             if self.starts[i] is not None and pos != n and self.starts[i] > self.clock:
                 self.starts[i] = self.period(self.clock + self.duration(i, end - self.positions[i]))
-            if self.key_slot == i and not (self.pads[i].key_loop and self.pads[i].loop_end):
-                self.key_group.rebase(old, start, end)
+            if i in self.key_group.groups and not (self.pads[i].key_loop and self.pads[i].loop_end):
+                self.key_group.groups[i].rebase(old, start, end)
             if preview:
                 at_end = end != old_end and (start == old or self.trim_edge == 1)
                 # Start plays through the retained clip. End cues only the tail.
@@ -353,12 +355,16 @@ class Bank(MidiRouting, Capture, Renderer):
             velocity = max(1, round(base * (1-random.random()*pad.random_velocity/100)))
         return speed, velocity
 
-    def _pitch(self, offset, velocity, key, midi_note):
-        """Start a voice in semitones relative to the locked sample, under lock."""
+    @property
+    def voices(self):
+        return self.key_group.voices
+
+    def _pitch(self, offset, velocity, key, midi_note, *, slot=None):
+        """Start a voice on the locked sample or the split keyboard's target."""
         self.last_source = str(key[0])
-        i = self.chromatic
+        i = self.chromatic if slot is None else slot
         self._cancel_cut(i)
-        if self.slice_count and self.lengths[i] and self.target != i:
+        if slot is None and self.slice_count and self.lengths[i] and self.target != i:
             start, end = self.bounds(i)
             valid = 0 <= offset < self.slice_count
             a = start + (end-start)*offset//self.slice_count if valid else 0
@@ -371,8 +377,8 @@ class Bank(MidiRouting, Capture, Renderer):
             return
         self._count_trigger(i)
         if self.lengths[i] and self.target != i:
-            if not self.voices:
-                self.key_headroom.reset()
+            if i not in self.key_group.groups:
+                self.key_guards[i].reset()
             pad = self.pads[i]
             incoming = velocity
             variation, velocity = self.vary(i, velocity)
@@ -384,7 +390,7 @@ class Bank(MidiRouting, Capture, Renderer):
             note = self.mapping['root'] + offset if midi_note is None else midi_note
             name = note_name(note + pad.transpose)
             self.transpose_notice = None
-            stolen = self.key_group.press(i, pad, key, speed,
+            stolen = self.key_group.press(i, self.pads, key, speed,
                                           velocity, name, self.sample_rate, self.max_voices)
             if self.seq.keys:
                 self.seq.limit_keys(self)
@@ -461,8 +467,7 @@ class Bank(MidiRouting, Capture, Renderer):
                     self.envelopes[i].release_at = self.envelopes[i].age
                 else:
                     self.positions[i] = self.lengths[i]
-        if key in self.voices or key in self.key_group.held:
-            self.key_group.release(key, self.pads[self.control_slot], self.sample_rate)
+        self.key_group.release(key, self.pads, self.sample_rate)
 
     def tap(self, now=None):
         with self.lock:
@@ -487,8 +492,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.seq.forget(i)
         self.auditions[i] = None
         self.gates[i] = None
-        if self.chromatic == i:
-            self.key_group.clear()
+        self.key_group.clear(i)
 
     def remember_edit(self, entries):
         self.redo_stack.clear()
@@ -858,6 +862,7 @@ class Bank(MidiRouting, Capture, Renderer):
                 self._cancel_cut(pad)
                 self.choke(pad)
                 if self.lengths[pad]:
+                    self.last_played_slot = pad
                     self.select_slot(pad)
                 self.auditions[pad] = None
                 if key:
@@ -909,8 +914,8 @@ class Bank(MidiRouting, Capture, Renderer):
         previous = self.pads[i]
         if (previous.key_voice, previous.key_loop) != (pad.key_voice, pad.key_loop):
             # Do not let a held key outlive its old gate/voice policy.
-            if self.key_slot == i:
-                self.key_group.clear()
+            self.key_group.clear(i)
+            if self.key_flash and self.key_flash[1] == i:
                 self.key_flash = None
             self.seq.forget(i)
         self.pads[i] = pad
@@ -966,6 +971,7 @@ class Bank(MidiRouting, Capture, Renderer):
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
                 return True
+            self.last_played_slot = i
             self.choke(i)
             self.gates[i] = None
             self.variation[i], velocity = self.vary(i, velocity)
@@ -1065,13 +1071,23 @@ class Bank(MidiRouting, Capture, Renderer):
         with self.lock:
             self.slice_count = 0
             if not enabled:
-                if self.chromatic is not None:
-                    self.seq.finish(slot=self.chromatic)
-                self.key_group.clear()
-                self.reset_output = True
+                if self.channel_split:
+                    # A second local press now plays a pad. Retire latched
+                    # local keys, leaving MIDI (source, channel, note) alone.
+                    group = self.key_group.groups.get(self.chromatic)
+                    if group:
+                        for key in group.voices.keys() | group.held.keys():
+                            if not isinstance(key, tuple) or len(key) != 3:
+                                self.seq.release(key)
+                                self.key_group.release(key, self.pads, self.sample_rate, immediate=True)
+                else:
+                    if self.chromatic is not None:
+                        self.seq.finish(slot=self.chromatic)
+                    self.key_group.clear()
+                    self.reset_output = True
                 self.key_flash = None
                 self.chromatic = None
-                return 'Pad mode'
+                return self.key_status(note='') or 'Pad mode'
             if not self.lengths[self.selected] or self.selected == self.target:
                 return 'Select a finished sample for Key Mode'
             if self.chromatic is None:
@@ -1090,9 +1106,8 @@ class Bank(MidiRouting, Capture, Renderer):
         with self.lock:
             slot = self.key_slot
             tail = ''
-            for i, _, _, env in reversed(self.voices.values()):
-                if i != slot:
-                    continue
+            group = self.key_group.groups.get(slot)
+            for _, _, _, env in reversed(group.voices.values() if group else ()):
                 if env.release_at is None:
                     return env.key_name
                 if not tail:
@@ -1108,18 +1123,37 @@ class Bank(MidiRouting, Capture, Renderer):
         """Pass an empty note for notifications that outlive the current voice."""
         with self.lock:
             if self.chromatic is None:
-                return ''
+                if not self.channel_split:
+                    return ''
+                channel = f'ch{self.keyboard_channel}' if self.keyboard_channel else 'all others'
+                name = self.key_note if note is None else note
+                target = f'Pad {self.split_slot+1:02} {name}'.rstrip() if self.key_slot is not None else 'Play a pad'
+                return f'Split | {target} | Pads ch{self.pad_channel} | Keys {channel}'
             if self.slice_count:
                 return f'{self.slice_count} slices | Slot {self.chromatic+1:02} | C exits'
             transpose = self.pads[self.chromatic].transpose
             offset = f' | {transpose:+d} st' if transpose else ''
             heading = ('Key Mode ' + (self.key_note if note is None else note)).rstrip()
-            return f'{heading} | Slot {self.chromatic+1:02}{offset} | All inputs | Numpad +{self.key_octave} oct'
+            inputs = f'Pads ch{self.pad_channel}' if self.channel_split else 'All inputs'
+            return f'{heading} | Slot {self.chromatic+1:02}{offset} | {inputs} | Numpad +{self.key_octave} oct'
+
+    @property
+    def split_slot(self):
+        """Empty pad hits and page changes must not steal the keyboard target."""
+        i = self.last_played_slot
+        if self.chromatic is not None or i is None or not self.lengths[i]:
+            return self.control_slot
+        return i
 
     @property
     def key_slot(self):
-        """Slices also use chromatic routing but are not Key Mode."""
-        return None if self.slice_count else self.chromatic
+        """Show the keyboard target without turning local pads into piano keys."""
+        if self.slice_count:
+            return None
+        if self.chromatic is None and self.channel_split:
+            slot = self.split_slot
+            return slot if self.lengths[slot] else None
+        return self.chromatic
 
     @property
     def control_slot(self):

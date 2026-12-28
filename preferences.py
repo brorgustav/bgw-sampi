@@ -97,6 +97,12 @@ SECTIONS = {
         'autosave': Field('Autosave', False),
         'play_only': Field('Playback only', False),
     },
+    midi_settings.SPLIT_TITLE: {
+        'channel_split': Field('Enable split', False),
+        'pad_channel': Field('Pad channel', midi_settings.PAD_CHANNEL, tuple(range(1, 17))),
+        'keyboard_channel': Field('Keyboard channel', 0, tuple(range(17)),
+                                  labels=('All others', *map(str, range(1, 17)))),
+    },
     'Controllers and Bluetooth': {
         'route': Field('MIDI input', 'default', ('default', 'all', 'auto', 'usb', 'named', 'ble', 'off')),
         'clock_output': Field('MIDI clock output', ''),
@@ -352,6 +358,7 @@ def validate(values):
     import controller_setup
     controller_setup.validate(values['midi_devices'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
+    midi_settings.validate_channels(values['pad_channel'], values['keyboard_channel'])
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')
     if values['sample_dir']:
@@ -546,6 +553,10 @@ def apply(args):
     for key in ('clock_output','bank_program','bend_range','pedal_action','knob_pickup'):
         setattr(args, key, v[key])
     args.device_maps = v['device_maps']
+    for key in SECTIONS[midi_settings.SPLIT_TITLE]:
+        if getattr(args, key, None) is None:
+            setattr(args, key, v[key])
+    midi_settings.validate_channels(args.pad_channel, args.keyboard_channel)
     args.panel_options = {k:v[k] for k in PANEL_FIELDS}
     args.physical = {k:v[k] for k in SECTIONS['External controls']}
     args.power_mode, args.battery_low = v['power_mode'], v['battery_low']

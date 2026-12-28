@@ -185,6 +185,32 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(offline, schema.MENU)
         self.assertEqual(tree, schema.menu_for(panel))
 
+    def test_split_navigation_and_relaunch_use_distinct_channels(self):
+        self.attach_panel()
+        self.menu('3', '9', 10, curses.KEY_DOWN, curses.KEY_RIGHT,
+                  curses.KEY_DOWN, curses.KEY_RIGHT, 'q')
+        b = self.b
+        self.assertEqual((b.channel_split, b.pad_channel, b.keyboard_channel), (True, 11, 1))
+        self.assertEqual(b.note_route(1), 'ignore')
+        self.assertEqual(b.note_route(10), 'pads')
+        self.assertEqual(b.note_route(0), 'keys')
+        self.assertFalse(getattr(b, 'restart_settings', {}))
+        self.assertEqual(preferences.load()['pad_channel'], 11)
+        request = runtime_config.Restart(self.c.saved_launch_keys, None)
+        flags = ['--no-channel-split', '--keyboard-channel', '5', '--pad-channel=4', '--midi', 'all']
+        self.assertEqual(runtime_config.launch_args(flags, request), ['--midi', 'all'])
+
+    def test_offline_split_hides_channels_when_disabled_and_skips_conflicts(self):
+        self.menu('3', '8', 10, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_RIGHT,
+                  curses.KEY_UP, curses.KEY_END, 27, 's', 'q', running=False)
+        saved = preferences.read_all()
+        self.assertEqual(saved['keyboard_channel'], 1)
+        self.assertNotIn(1, schema.editor_field('pad_channel', saved).choices)
+        self.assertNotIn(10, schema.editor_field('keyboard_channel', saved).choices)
+        self.assertEqual(schema.editor_field('keyboard_channel', saved).label(0), 'All others')
+        page = schema.path_for('pad_channel')[1]
+        self.assertEqual(page.visible(dict(saved, channel_split=False)), ['channel_split'])
+
     def test_terminal_new_bank_returns_to_grid_and_leaves_existing_file_intact(self):
         self.attach_panel()
         current = self.b.project

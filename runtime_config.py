@@ -250,7 +250,7 @@ class Runtime:
             values.update({k: panel.options[k] for k in schema.DISPLAY_KEYS if k in panel.options})
             values['lock_screen'] = panel.locked
         with b.lock:
-            for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke'):
+            for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke',*schema.SPLIT_KEYS):
                 values[key] = getattr(b, key)
             values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
@@ -286,7 +286,9 @@ class Runtime:
     def prepare(self, changes, values, confirm, *, usb_card=None):
         b = self.bank
         restart = self.restart_keys(changes, values)
-        if set(changes).intersection(preferences.SECTIONS['MIDI assignments']) and (b.pedal or b.sustain or b.recording):
+        routing = set(changes).intersection(schema.SPLIT_KEYS)
+        if (routing or set(changes).intersection(preferences.SECTIONS['MIDI assignments'])) and (
+                b.pedal or b.sustain or b.recording):
             raise ValueError('Release pedals and finish recording before changing MIDI mappings.')
         switching = set(changes).intersection(schema.INPUT_KEYS) and self.can_switch(values)
         if 'monitoring' in changes and not self.can_switch(values):
@@ -360,6 +362,8 @@ class Runtime:
         if display and getattr(b, 'panel', None):
             b.panel.apply_display({k: values[k] for k in display})
         with b.lock:
+            if set(changes).intersection(schema.SPLIT_KEYS):
+                b.configure_split(values['channel_split'], values['pad_channel'], values['keyboard_channel'])
             if 'cc_mode' in changes or 'midi_key_mode' in changes:
                 b.key_mode_holds.clear()
             if {'cc_mode', 'midi_seq_play', 'midi_pedal', 'pedal_action'}.intersection(changes):
@@ -398,7 +402,7 @@ class Runtime:
                     c.letters[key[7:]] = value
                 elif key in preferences.SECTIONS['Sequencer keys']:
                     c.sequence.keys[key] = value
-                elif key in display or key == 'sample_autosave' or key.startswith('quick_'):
+                elif key in schema.SPLIT_KEYS or key in display or key == 'sample_autosave' or key.startswith('quick_'):
                     continue
                 elif key == 'sync':
                     b.set_sync(value)

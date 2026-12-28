@@ -80,6 +80,85 @@ class Group:
             self.voices[key] = (slot, offset, speed, env)
 
 
+class LiveKeys:
+    """Independent instruments, one voice budget. Keys retain their original pad."""
+    def __init__(self):
+        self.groups = {}
+        # Refresh the iteration snapshot only when a pad gains its first key
+        # or loses its last. The renderer can retire groups during traversal.
+        self.active = ()
+
+    def _combined(self, field):
+        # The control loop and displays use a flat view. Rendering always
+        # consumes the original per-pad dictionaries, including in split mode.
+        active = self.active
+        if len(active) == 1:
+            return getattr(active[0][1], field)
+        return {key: value for _, group in active
+                for key, value in getattr(group, field).items()}
+
+    @property
+    def voices(self):
+        return self._combined('voices')
+
+    @property
+    def held(self):
+        return self._combined('held')
+
+    @property
+    def count(self):
+        if len(self.active) == 1:
+            return len(self.active[0][1].voices)
+        return sum(len(group.voices) for _, group in self.active)
+
+    def owns(self, key):
+        return any(key in group.voices or key in group.held for _, group in self.active)
+
+    def clear(self, slot=None):
+        if slot is None:
+            self.groups.clear()
+            self.active = ()
+        elif self.groups.pop(slot, None) is not None:
+            self.active = tuple(self.groups.items())
+
+    def release(self, key, pads, rate, *, except_slot=None, immediate=False):
+        for slot, group in self.active:
+            if slot != except_slot and (key in group.voices or key in group.held):
+                group.release(key, pads[slot], rate, immediate=immediate or except_slot is not None)
+                if not group.voices:
+                    self.clear(slot)
+                return
+
+    def disconnect(self, source, pads, rate):
+        for slot, group in self.active:
+            group.disconnect(source, pads[slot], rate)
+            if not group.voices:
+                self.clear(slot)
+
+    def press(self, slot, pads, key, speed, velocity, name, rate, limit):
+        # A second Note On for the same source/channel/note takes ownership
+        # even if sustain kept the first sample alive across a pad change.
+        if len(self.groups) > 1 or slot not in self.groups:
+            self.release(key, pads, rate, except_slot=slot)
+        if slot not in self.groups:
+            self.groups[slot] = Group()
+            self.active = tuple(self.groups.items())
+        group = self.groups[slot]
+        stolen = group.press(slot, pads[slot], key, speed, velocity, name, rate, limit)
+        if len(self.groups) > 1 and self.count > limit:
+            def priority(candidate):
+                i, k = candidate
+                env = self.groups[i].voices[k][3]
+                return env.release_at is None, -env.age
+            candidates = ((i, k) for i, g in self.groups.items() for k in g.voices if k != key)
+            i, stolen = min(candidates, key=priority)
+            group = self.groups[i]
+            del group.voices[stolen]
+            if not group.voices:
+                self.clear(i)
+        return stolen
+
+
 def glide(env, step, bend, pos, frames, points):
     """Integrate a linear speed ramp, independent of the callback block size."""
     n = len(frames)

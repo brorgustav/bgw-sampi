@@ -1,5 +1,6 @@
 """Renderer-independent menu structure backed by the existing preferences."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from midi_settings import SPLIT_TITLE
 import preferences as prefs
 import input_modes
 import pad_layout
@@ -15,7 +16,13 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
 # still require a restart. Keep one editor for each live and saved value.
 DISPLAY_KEYS = frozenset((*prefs.SECTIONS['Screen pages'], 'screen_light', 'screen_dim',
                           'screen_sleep', 'sleep_play', 'wake_midi'))
-LIVE = frozenset((*DISPLAY_KEYS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
+SPLIT_KEYS = tuple(prefs.SECTIONS[SPLIT_TITLE])
+SPLIT_HELP = {
+    'channel_split': 'Pads pick the sound. Keys play its pitches.',
+    'pad_channel': 'Plays pads and loops using your note map.',
+    'keyboard_channel': 'Play the last pad on one channel or all other channels.',
+}
+LIVE = frozenset((*SPLIT_KEYS, *DISPLAY_KEYS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
@@ -83,7 +90,8 @@ MENU = {
         Page('Numpad', tuple(k for page in CALCULATOR for k in page.keys)),
         Page('Playing and pedals', ('bend_range','pedal_action','knob_pickup')),
         Page('Clock and banks', ('clock_output','bank_program')),
-        section('Gamepad', 'Gamepad')),
+        section('Gamepad', 'Gamepad'),
+        section(SPLIT_TITLE, SPLIT_TITLE)),
     'Hardware': (
         Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
         section('Screen pages', 'Screen pages'),
@@ -257,7 +265,20 @@ def set_value(values, key, value):
         values[key] = value
 
 
+def editor_field(key, values):
+    """Offer only channels that do not collide with the other half of the split."""
+    field = FIELDS[key]
+    if key not in ('pad_channel', 'keyboard_channel'):
+        return field
+    reserved = values['pad_channel' if key == 'keyboard_channel' else 'keyboard_channel']
+    choices = tuple(c for c in field.choices if c != reserved)
+    labels = tuple(field.label(c) for c in choices) if field.labels else ()
+    return replace(field, choices=choices, labels=labels)
+
+
 def visible(key, v):
+    if key in ('pad_channel', 'keyboard_channel'):
+        return v['channel_split']
     if key == 'bluetooth_audio':
         return input_mode(v) == 'Mixed'
     if key == 'foot_action':

@@ -78,9 +78,10 @@ def progress(bank, slot):
             elapsed = bank.clock - bank.starts[slot]
             size = bank.duration(slot, size)
             return min(1, max(0, elapsed) % bank.period(size)/size)
-        if bank.key_slot == slot:
+        group = bank.key_group.groups.get(slot)
+        if group and group.voices:
             a, z = bank.key_bounds(slot)
-            return next((v[1]/max(1, z-a) for v in bank.voices.values() if v[0] == slot), 0)
+            return next(reversed(group.voices.values()))[1] / max(1, z-a)
         return 0
 
 

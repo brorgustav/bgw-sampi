@@ -123,6 +123,12 @@ def main(boot_marker=None, startup_ui=None):
                         help='override the saved LCD view for this session')
     parser.add_argument('--cc-mode', choices=('toggle', 'value'),
                         help='toggle switches on press or follow controller values')
+    parser.add_argument('--channel-split', action=argparse.BooleanOptionalAction,
+                        help='route pad and pitched keyboard notes by MIDI channel')
+    parser.add_argument('--pad-channel', type=int, metavar='1-16',
+                        help='MIDI pad channel in split mode (default 10)')
+    parser.add_argument('--keyboard-channel', type=int, metavar='0-16',
+                        help='MIDI keyboard channel in split mode (0 = all others)')
     parser.add_argument('--normalize', action=argparse.BooleanOptionalAction)
     parser.add_argument('--autosave', action=argparse.BooleanOptionalAction)
     parser.add_argument('--sample-autosave', action=argparse.BooleanOptionalAction,
@@ -300,7 +306,7 @@ def main(boot_marker=None, startup_ui=None):
     elif (service_bank or physical_keys or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave or args.play_only) and not args.demo:
         args.project = startup_bank()
     monitor_start = args.monitor_default != 'Off' and not (args.demo or args.play_only)
-    args.bank = args.bank or args.sample_autosave or monitor_start or args.gate_ms != 1000 or bool(args.silence_ms) or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
+    args.bank = args.bank or args.channel_split or args.sample_autosave or monitor_start or args.gate_ms != 1000 or bool(args.silence_ms) or args.mixed_input or args.rgb or bool(args.trigger_db) or args.preroll_ms != 50 or args.trim_db != -42 or args.midi == 'all' or args.autosave or args.normalize or args.chromatic or args.gain != 100 or graphics or args.lcd or args.gui or args.tui or args.demo or args.sync
     prepare_audio()
     import sounddevice as sd
     if args.devices:
@@ -427,6 +433,7 @@ def main(boot_marker=None, startup_ui=None):
         sampler.bank_program = args.bank_program
         sampler.project = args.project
         sampler.device_maps = args.device_maps
+        sampler.configure_split(args.channel_split, args.pad_channel, args.keyboard_channel)
         sampler.max_voices = args.voices
         sampler.pad_layout = args.interface['pad_layout']
         sampler.pad_origin = args.interface.get('pad_origin', 'Bottom left')

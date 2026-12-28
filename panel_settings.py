@@ -93,6 +93,10 @@ class Status(Form):
         rows = [f'Last note {note[2]}' if note else 'No notes yet', f'Pad 1 note {first}']
         if note:
             rows.extend((f'Channel {note[1]}', note[0]))
+        if b.channel_split:
+            keys = f'ch{b.keyboard_channel}' if b.keyboard_channel else 'all others'
+            rows.extend((f'Pads ch{b.pad_channel}', f'Keys {keys}',
+                         f'Key pad {b.split_slot+1:02}' if b.key_slot is not None else 'Play a pad'))
         return rows
 
     def screen(self):
@@ -291,6 +295,8 @@ class Settings(Form):
             hint = 'Auto-save / ' + schema.scope(key, self.original, self.values, True)
             if key == 'monitoring':
                 hint = 'Session only'
+            elif key in schema.SPLIT_HELP:
+                hint = schema.SPLIT_HELP[key]
             elif key in ('audio', 'output'):
                 hint = audio_settings.route_hint(key, self.values)
             elif key == 'alsa_link':
@@ -305,7 +311,7 @@ class Settings(Form):
             yield Item('No active fields', self.back, 'Enable the device first')
 
     def edit(self, key):
-        field = schema.FIELDS[key]
+        field = schema.editor_field(key, self.values)
         value = schema.read(self.values,key)
         apply = partial(self.assign, key)
         if key in DEVICES:

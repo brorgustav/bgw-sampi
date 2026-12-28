@@ -298,7 +298,7 @@ class Sequencer:
     def limit_keys(self, bank):
         # The configured polyphony budget is shared across pitched lanes.
         # A live controller has priority over recorded accompaniment.
-        room = max(0, bank.max_voices-len(bank.voices))
+        room = max(0, bank.max_voices-bank.key_group.count)
         while self.voice_count-len(self.voices) > room:
             def priority(item):
                 slot, pitch = item
@@ -406,7 +406,7 @@ class Sequencer:
         if stolen is not None:
             bank.key_voice_steals += 1
             self.ends.pop((i, stolen), None)
-        if len(self.keys) > 1 or bank.voices:
+        if len(self.keys) > 1 or bank.key_group.groups:
             self.limit_keys(bank)
 
     def _release_due(self, bank, tolerance=0.):

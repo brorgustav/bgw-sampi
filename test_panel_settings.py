@@ -267,6 +267,22 @@ class Editor(unittest.TestCase):
         self.assertIs(self.p.tool, self.s)
         self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Shut down Pi')
 
+    def test_split_settings_on_display_apply_live_and_exclude_the_other_channel(self):
+        b = self.p.b
+        self.open('MIDI & Controllers', 'Keyboard/Pad Channel split')
+        self.assertFalse(any('Pad channel' in item for item in self.p.detail[1]))
+        self.open('Enable split', 'On', 'Pad channel', '3', 'Keyboard channel')
+        self.assertNotIn('3', self.p.detail[1])
+        self.open('1')
+        self.assertTrue(b.channel_split)
+        self.assertEqual((b.pad_channel, b.keyboard_channel), (3, 1))
+        self.assertEqual(preferences.load()['keyboard_channel'], 1)
+        self.assertFalse(self.s.restart_pending)
+        self.send('A')
+        self.open('MIDI activity')
+        self.assertIn('Pads ch3', self.p.detail[1])
+        self.assertIn('Keys ch1', self.p.detail[1])
+
     def test_new_bank_from_settings_cancel_then_create(self):
         b, p = self.p.b, self.p
         source = b.project

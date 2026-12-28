@@ -167,7 +167,7 @@ class Renderer:
             guard.apply(mix, self.sample_rate, level=self.levels[i],
                         fresh=fresh, recover=count == 1)
             pan(dest, mix, pad, self.levels[i], stereo)
-        if live and fresh and not self.bus.has_tail:
+        if live and fresh and len(self.key_group.active) == 1 and not self.bus.has_tail:
             self.output_guard.reset()
         return audible and self.levels[i] > 0
 
@@ -215,7 +215,7 @@ class Renderer:
             monitor = inputs is not None and getattr(inputs, 'level', 0)
             active = rendered = rests = 0
             cut = self.cut_preview
-            if (cut is None and not self.voices and not self.seq.running and self.library_preview is None
+            if (cut is None and not self.key_group.groups and not self.seq.running and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
                     and not self.cycle and self.owner != 'resample' and not self.bus.has_tail
                     and not (monitor and inputs.monitoring)):
@@ -305,13 +305,17 @@ class Renderer:
                     self.gates[i] = None
                 if self.audible(i):
                     pan(self.pad_output(i, total), mix, pad, self.levels[i], channels == 2)
-            keys = False
-            if self.voices:
-                i = self.chromatic
+            key_gain = 1.
+            for i, group in self.key_group.active:
                 rendered |= 1 << i
                 rests &= ~(1 << i)
-                keys = self._mix_keys(i, self.pad_output(i, total), channels == 2,
-                                      self.key_group, self.key_headroom, self.pads[i], live=True)
+                guard = self.key_guards[i]
+                if self._mix_keys(i, self.pad_output(i, total), channels == 2,
+                                  group, guard, self.pads[i], live=True):
+                    key_gain = min(key_gain, guard.gain)
+                active += len(group.voices)
+                if not group.voices:
+                    self.key_group.clear(i)
             if self.library_preview is not None:
                 pos = self.library_position
                 chunk = self.library_preview[pos:pos+len(out)]
@@ -334,10 +338,9 @@ class Renderer:
                     self.cut_preview = None
             if self.cycle:
                 self.clock += len(out)
-            self.active_voices = active + len(self.voices) + self.seq.voice_count
+            self.active_voices = active + self.seq.voice_count
             resample = self.take_id if self.owner == 'resample' else None
             bus = self.bus
-            key_gain = self.key_headroom.gain if keys else 1.
             if self.seq.running:
                 key_gain = min(key_gain, self.seq.key_gain)
         started = time.monotonic()

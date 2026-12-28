@@ -7,7 +7,7 @@ import performance_cc
 import sequence_controls as sq
 import midi_pickup
 from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX
-from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN
+from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN, PAD_CHANNEL, validate_channels
 
 HOLD_SECONDS = 0.6
 KEYS = '1234qwerasdfzxcv'
@@ -38,6 +38,24 @@ class StripReset:
 
 
 class MidiRouting:
+    def configure_split(self, enabled, pad_channel=PAD_CHANNEL, keyboard_channel=0):
+        """Change future Note Ons without rerouting releases of already held keys."""
+        validate_channels(pad_channel, keyboard_channel)
+        with self.lock:
+            self.channel_split = enabled
+            self.pad_channel = pad_channel
+            self.keyboard_channel = keyboard_channel
+
+    def note_route(self, channel):
+        """Incoming MIDI channels are zero-based, user preferences are 1–16."""
+        if not self.channel_split:
+            return 'keys' if self.chromatic is not None else 'pads'
+        if channel + 1 == self.pad_channel:
+            return 'pads'
+        if self.keyboard_channel in (0, channel + 1):
+            return 'keys'
+        return 'ignore'
+
     def disconnect(self, source):
         with self.lock:
             if self.seq.source == source:
@@ -45,7 +63,7 @@ class MidiRouting:
             if self.key_flash and self.key_flash[2] == source:
                 self.key_flash = None
             self.seq.finish(source=source)
-            self.key_group.disconnect(source, self.pads[self.control_slot], self.sample_rate)
+            self.key_group.disconnect(source, self.pads, self.sample_rate)
             for key in self.gates.copy():
                 if key is not None and key[0] == source:
                     self.release_gate(key)
@@ -207,7 +225,7 @@ class MidiRouting:
                 key = (*channel_key, msg.note)
                 # The record pad must always end a held take immediately.
                 if (channel_key in self.sustain and key != self.record_button.pad_key
-                        and (key in self.voices or key in self.key_group.held or key in self.gates)):
+                        and (self.key_group.owns(key) or key in self.gates)):
                     self.deferred_off.add(key)
                 else:
                     self.release_gate(key)
@@ -252,11 +270,30 @@ class MidiRouting:
                     self.bends.pop(channel_key, None)
                 return
             if msg.type == 'note_on':
-                self.deferred_off.discard((*channel_key, msg.note))
-                self.last_midi_note = (str(source), getattr(msg, 'channel', 0) + 1, msg.note)
+                self.last_midi_note = (str(source), channel_key[1] + 1, msg.note)
                 self.last_device_map = profile['mapping'] if profile else None
-                self.last_note_channel = getattr(msg, 'channel', 0)
+                self.last_note_channel = channel_key[1]
+                route = self.note_route(self.last_note_channel)
+                if route == 'ignore':
+                    return
+                key = (*channel_key, msg.note)
+                self.deferred_off.discard(key)
+                if route == 'keys':
+                    offset = msg.note - mapping['root']
+                    if not self.channel_split:
+                        return self.trigger(offset, msg.velocity, key, midi_note=msg.note)
+                    # Keyboard notes never stand in for pad presses while armed.
+                    slot = self.split_slot
+                    if self.lengths[slot] and self.record_button.source is None:
+                        self.record_button.strip = False
+                    return self._pitch(offset, msg.velocity, key, msg.note, slot=slot)
                 first = self.first_play_note(self.last_note_channel, mapping)
+                if self.chromatic is not None and (first <= msg.note < first + len(KEYS)
+                        or mapping['loop'] <= msg.note < mapping['loop'] + len(KEYS)):
+                    # A split pad hit exits a local Key/Slice lock. Held notes
+                    # still belong to their original pad until their Note Off.
+                    self.key_mode(False)
+                    self.key_octave = 0
             if msg.type == 'control_change' and msg.control == mapping['sync']:
                 enabled = self._cc_switch(button, msg.value, self.sync)
                 if enabled is not None:
@@ -347,9 +384,6 @@ class MidiRouting:
                             self.last_adjustment = (time.monotonic(), self.live_notice or
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
                         break
-            elif msg.type == 'note_on' and self.chromatic is not None:
-                key = (source, getattr(msg, 'channel', 0), msg.note)
-                self.trigger(msg.note - mapping['root'], msg.velocity, key, midi_note=msg.note)
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
                 self._count_trigger(i, stopping=self.looping[i])
@@ -360,7 +394,6 @@ class MidiRouting:
                 if self.looping[i]:
                     self.envelopes[i].midi_channel = channel_key
             elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
-                key = (source, getattr(msg, 'channel', 0), msg.note)
                 slot = msg.note - first
                 previous = self.envelopes[slot]
                 self.trigger(slot, msg.velocity, key)
