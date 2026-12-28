@@ -10,6 +10,20 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Optional device master volume
+
+- `alsa_link` defaults to false. It shares the mixer override and startup
+  preferences. `hardware_volume.DeviceVolume` replaces the ordinary volume
+  watcher when linked. It coalesces changes and writes only playback levels.
+  `audio_recovery.AudioStreams` reports loss and the actual reopened device.
+  `audio_status.route` and the warning screen expose the current link state.
+- The output callback bypasses software gain after the device takes over,
+  except at zero. `PerformanceWave` applies any missing gain on its writer
+  thread. The standalone demos and audio-only diagnostic mode skip the link.
+- Tests use simulated mixers and PortAudio streams. Check a physical card
+  with `sampi-volume 15`, then try the master CC, zero, a USB reconnect and
+  an output without a playback mixer. Check capture gain and mute separately.
+
 ### Install hardware from Settings
 
 - `hardware_setup.py` maps enabled devices to packages shared with `pi_setup.py`.

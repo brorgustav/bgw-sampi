@@ -149,6 +149,40 @@ class Formats(unittest.TestCase):
         self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 2)
         self.assertTrue(all(c.kwargs['channels'] == 2 for c in self.sd.check_output_settings.call_args_list))
 
+    def test_linked_playback_unscaled_once_and_digital_mute(self):
+        from hardware_volume import DeviceVolume
+        import audio_status
+        audio.save('defaults.json', '{"alsa_link": true}')
+        audio.save('volume', 25)
+        self.output_name = 'Sound card (hw:USB,0)'
+        def play(bank, rate, active, monitor, *args, **kwargs):
+            gain = bank.output_gain
+            self.assertIsInstance(gain, DeviceVolume)
+            self.assertEqual(gain.output.name, self.output_name)
+            gain.sync()
+            self.assertTrue(any('Device / USB PCM' in x for x in audio_status.route(bank, monitor)))
+            render = self.sd.RawOutputStream.call_args.kwargs['callback']
+            pcm = np.full((32,2), 1600, np.int16).tobytes()
+            def signal(data, channels, silence):
+                data[:] = pcm
+            def check(expected):
+                buf = bytearray(len(pcm))
+                render(buf, 32, None, False)
+                self.assertEqual(np.frombuffer(buf,np.int16).tolist(), [expected]*64)
+            with patch.object(bank, 'render', side_effect=signal):
+                check(1600)  # Hardware is applying 25 percent.
+                gain.level = 0
+                check(0)
+                gain.bind(None)
+                gain.level = 25
+                check(400)   # Software fallback during reconnect.
+        self.ui.run.side_effect = play
+        with patch.object(DeviceVolume, 'start'), patch.object(DeviceVolume, 'close'), \
+                patch('hardware_volume.inspect_mixer', return_value=('USB','PCM','Playback 25 [25%]')), \
+                patch('hardware_volume.mixer') as mixer:
+            self.launch()
+            mixer.assert_not_called()
+
     def test_bonnet_stereo_survives_the_actual_output_callback(self):
         audio.save('audio', audio.BONNET)
         audio.save('output', 'USB DAC (hw:0,0)')

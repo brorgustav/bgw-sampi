@@ -393,6 +393,12 @@ profile. The Bonnet plays stereo. Install its [I²S driver](README.md#adafruit-s
 once and use `sampi-demo --stereo-test` with Sampi closed to verify both sides.
 See the [profile table](README.md#optional-audio-profiles).
 
+**Audio → Output → Link master to device** lets the master knob, MIDI and
+`sampi-volume` control the active output's playback mixer. Save and restart
+Sampi. Check **Audio status** for **Device** or **Software**. The switch
+defaults to Off. A device change can affect other apps on the same card.
+See [master volume setup](README.md#link-master-volume-to-the-sound-card).
+
 To reinitialize one adapter, choose **Reset USB audio**, check the USB port
 and choose **Reset and restart Sampi**. Cancel is selected initially. Finish any
 recording first. If you have edits, Sampi offers to save the bank. This
@@ -418,7 +424,8 @@ audio devices and their drivers.
 **GR 6dB** (or **GR6** on a small screen) means the sampler temporarily
 reduced the loudest mix by about 6 dB. It appears for short peaks too.
 The monitor joins the mix after FX and resampling, before the final
-output level. Changing master volume does not change a recording. If you see
+output level. Changing master volume leaves pad recordings unchanged. The
+performance WAV includes master adjustments. If you see
 **IN CLIP**, turn down the input gain. Output protection cannot undo clipped
 input audio.
 

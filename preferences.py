@@ -65,6 +65,7 @@ SECTIONS = {
         'virtual_input': Field('Record app audio', False),
         'output': Field('Speakers / DAC', ''),
         'volume': number('Sampi master volume %', 100, 0, 100),
+        'alsa_link': Field('Link master to device', False),
         'alsa_start': Field('Apply ALSA volume at startup', False),
         'alsa_volume': number('Hardware volume %', 80, 0, 100),
         'alsa_remember': Field('Remember last hardware volume', False),
@@ -455,7 +456,7 @@ def apply(args):
     v = defaults() if skip else load()
     if args.line and not (args.no_defaults or args.list or args.devices or args.midi_config):
         saved = load()
-        for key in (*PANEL_FIELDS, 'alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd_view', 'rgb_mode', 'lcd', 'button_matrix', 'lcd_hold_ms'):
+        for key in (*PANEL_FIELDS, 'alsa_link', 'alsa_start', 'alsa_volume', 'alsa_remember', 'alsa_mixer', 'joystick', 'joystick_threshold', 'pirate_audio', 'pirate_buttons', 'oled', 'oled_address', 'lcd_view', 'rgb_mode', 'lcd', 'button_matrix', 'lcd_hold_ms'):
             v[key] = saved[key]
     resume = set(getattr(args, 'resume_settings', '').split(',')) & OPTIONS if args.no_defaults else set()
     if resume:

@@ -103,6 +103,9 @@ def route(bank, monitor, compact=False):
     perf = getattr(monitor, 'performance', '')
     if perf:
         rows.append(('CPU ' if compact else 'Performance: ') + perf)
+    link = getattr(getattr(bank, 'output_gain', None), 'link_status', '')
+    if link:
+        rows.append(('Vol ' if compact else 'Master volume: ') + link)
     return rows
 
 
@@ -110,7 +113,7 @@ def refresh(bank, monitor, save=True):
     """Control loop only. Update on open, recovery or a live input switch."""
     inputs = getattr(bank, 'inputs', None)
     state = (*monitor.streams, *monitor.names, getattr(inputs, 'mode', None),
-             bool(getattr(inputs, 'error', '')))
+             bool(getattr(inputs, 'error', '')), getattr(getattr(bank, 'output_gain', None), 'link_status', ''))
     if state == getattr(monitor, '_audio_state', None):
         return
     monitor._audio_state = state

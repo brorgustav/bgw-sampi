@@ -59,7 +59,7 @@ class AudioDiagnostic(unittest.TestCase):
     def test_no_ui_no_writes_with_active_audio_and_midi(self):
         old = preferences.read_all()
         saved = dict(old, pirate_audio=True, lcd=True, oled=True, rgb=True,
-                     alsa_start=True, auto_buffer=True, autosave=True, sample_autosave=True,
+                     alsa_start=True, alsa_link=True, auto_buffer=True, autosave=True, sample_autosave=True,
                      dropout_report=True, audio_report=True, volume=54, block=512,
                      bank_program='Numbered', first_screen='Pads')
         preferences.save(saved,old)
@@ -69,7 +69,7 @@ class AudioDiagnostic(unittest.TestCase):
             'display_worker.pirate_screen','graphic_display.outputs','rgb_matrix.Matrix',
             'pirate_buttons.buttons','button_matrix.Buttons','joystick.Stick',
             'physical_controls.Controls','hardware_volume.start','power_monitor.Monitor',
-            'boot_guard.launch','storage.Autosave','storage.save','sampi_quit.recover_interrupted',
+            'hardware_volume.DeviceVolume','boot_guard.launch','storage.Autosave','storage.save','sampi_quit.recover_interrupted',
             'audio_settings.save','warning_monitor.SessionReport','buffer_calibration.Calibration.poll',
             'midi_transport.Programs','sampler.remember_bank','session_restore.remember_audio',
             'audio_settings.OutputLevel.start')]

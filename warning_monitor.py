@@ -233,6 +233,8 @@ class WarningMonitor:
             result.append(f'Intentional silence {self.expected_frames/self.rate:.2f}s (grid, mute or zero level)')
         result.append('Out  ' + self.names[1])
         result.append(f'Output buffer peak {bank.out_peak} | master {gain}%')
+        if link := getattr(getattr(bank, 'output_gain', None), 'link_status', ''):
+            result.append('Master volume: ' + link)
         if reduction := bank.gain_label(now=now):
             result.append(f'Automatic gain reduction | {reduction}')
         if self.reconnecting:

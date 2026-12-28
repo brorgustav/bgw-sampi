@@ -176,6 +176,9 @@ def playback_bytes(data):
 
 
 class OutputLevel:
+    hardware_active = False
+    link_status = ''
+
     def __init__(self):
         import numpy  # Load before starting the audio callback.
         self.level = volume()

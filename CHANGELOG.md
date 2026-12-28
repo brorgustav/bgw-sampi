@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Audio → Output → Link master to device** optionally follows Sampi's
+  master control with the active ALSA playback mixer. Audio status shows
+  the chosen mixer or software fallback. The link starts off.
+
 - Saving a new device in `sampi-config`, **V** or the standalone Settings menu
   offers to install missing hardware support. Check an existing setup with
   `sampi-config --check-hardware` or review repairs with `sampi-config --install-hardware`.

@@ -95,7 +95,7 @@ def requested(values, previous=None):
             want.add(profile)
         else:
             want.add('alsa')
-    if enabled('alsa_start', 'input', 'output'):
+    if enabled('alsa_start', 'alsa_link', 'input', 'output'):
         want.add('alsa')
     if ((changed('route') and values['route'] != 'off') or
             enabled('port', 'usb_filter', 'clock_output', 'ble', 'reconnect')):

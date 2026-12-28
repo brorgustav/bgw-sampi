@@ -109,6 +109,15 @@ class Editor(unittest.TestCase):
         self.assertEqual(preferences.load()['pad_layout'], '4x3')
         self.assertEqual(preferences.load()['pad_origin'], 'Bottom left')
 
+    def test_master_link_is_optional_and_saved_for_the_next_launch(self):
+        self.assertFalse(preferences.read_all()['alsa_link'])
+        self.open('Audio', 'Output', 'Link master to device', 'On')
+        self.assertTrue(preferences.read_all()['alsa_link'])
+        self.assertTrue(self.s.restart_pending)
+        self.open('Link master to device', 'Off')
+        self.assertFalse(preferences.read_all()['alsa_link'])
+        self.assertFalse(self.s.restart_pending)
+
     def test_channel_choices_save_auto_and_fixed_independently(self):
         self.open('Audio', 'Output', 'Output channels')
         self.assertEqual(list(self.p.detail[1]), ['Auto', 'Stereo', 'Mono', 'Back'])

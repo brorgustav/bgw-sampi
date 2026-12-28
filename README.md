@@ -214,7 +214,35 @@ to check it. In the terminal grid use **+** and **−** for one-point master vol
 Use `v 30` to set 30%, `v` to check, or `+` and `-` for five-point steps.
 Zero mutes playback. The initial 100% passes audio through unchanged.
 Volume applies to the demos and sampler, including running instances, without
-changing recorded audio. Both settings live under `~/.config/sampi/`.
+changing the audio on your pads. Settings live under `~/.config/sampi/`.
+
+#### Link master volume to the sound card
+
+1. Open `sampi-config` and choose **Audio → Output → Link master to device**.
+2. Set it to **On**, press **S** and restart Sampi. This option starts off.
+3. Check **Audio → Audio status**. **Device** shows the ALSA card and mixer
+   in use. **Software** means Sampi is applying the volume itself.
+4. Start low with `sampi-volume 15`. The master control, MIDI master CC,
+   mapped buttons and encoders all control the same level.
+
+The link runs while Sampi is open. It changes the selected sound card's
+playback volume, which can affect other apps on that card. It leaves capture
+gain and mute switches alone. Zero always silences Sampi. The level meter
+shows the digital signal before the hardware mixer. **Record mix to WAV**
+includes the master setting. The separate demo commands and diagnostic
+mode use software volume.
+
+When connecting, Sampi starts at the lower of the saved master and the
+device level. If **Audio → Startup volume → Apply ALSA volume at startup**
+is on, its configured or remembered level replaces the device level for this
+first check. The resulting master is saved. After that, use Sampi to adjust
+the device. External mixer changes do not move the Sampi control.
+
+If Auto picks the wrong mixer, enter its exact name in **Audio → Startup
+volume → Mixer name** and restart. Sampi falls back to software if it cannot
+identify a unique output, find a playback mixer or write the level. It checks
+again when the device reconnects. Switching the link off leaves the device
+at its last hardware level.
 
 ### Configure Sampi
 

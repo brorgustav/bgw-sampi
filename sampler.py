@@ -466,7 +466,12 @@ def main(boot_marker=None, startup_ui=None):
     mix_writer = PerformanceWave(args.rate, args.out_channels)
     if args.bank:
         sampler.mix_writer = mix_writer
-    gain = OutputLevel()
+    linked = args.alsa_settings.get('alsa_link', False) and not (args.diagnostic or settings.safe_mode)
+    if linked:
+        from hardware_volume import DeviceVolume
+        gain = DeviceVolume(args.alsa_settings)
+    else:
+        gain = OutputLevel()
     if args.bank:
         sampler.output_gain = gain
 
@@ -517,14 +522,19 @@ def main(boot_marker=None, startup_ui=None):
         if status:
             glitches.record(1, status)
         sampler.render(data, args.out_channels, silence)
-        scale(data, gain.level)
+        level = gain.level
+        # A linked mixer already attenuates these samples. Digital silence
+        # still guarantees an immediate mute, including during a mixer write.
+        hardware_gain = gain.hardware_active and level > 0
+        if not hardware_gain:
+            scale(data, level)
         if panel and panel.page == 'Mixer' and not panel.sleeping and frames:
             count = min(frames,args.block)
             panel.meter_block[:count] = np.frombuffer(data,dtype=np.int16,
                 count=count*args.out_channels).reshape(count,args.out_channels)
             panel.meter_count = count
         if mix_writer.active:
-            mix_writer.capture(data)
+            mix_writer.capture(data, level if hardware_gain else 100)
         if speaker:
             speaker(data)
         if output_meter and frames:
@@ -633,9 +643,11 @@ def main(boot_marker=None, startup_ui=None):
         startup.progress(2, 'Audio output')
         if not args.diagnostic:
             gain.start()
-            stack.callback(gain.done.set)
+            stack.callback(gain.close if linked else gain.done.set)
         from audio_recovery import AudioStreams
         audio = AudioStreams(sd, glitches)
+        if linked:
+            audio.output_changed = gain.bind
 
         # The bank now owns the engine rate. Late devices may negotiate a
         # channel count at that rate before their first stream starts.
@@ -667,7 +679,7 @@ def main(boot_marker=None, startup_ui=None):
         if not args.diagnostic:
             import hardware_volume
             glitches.mixer = hardware_volume.MixerProbe(args.alsa_settings.get('alsa_mixer', '').strip())
-            if output is not None:
+            if output is not None and not linked:
                 hardware_volume.start(stack, sd, output, args.alsa_settings)
         mic = virtual = None
 
@@ -764,7 +776,7 @@ def main(boot_marker=None, startup_ui=None):
                 startup.poll(audio)
             if output is None and 'output' in audio.streams:
                 output = audio.streams['output'][1]
-                if not args.diagnostic:
+                if not args.diagnostic and not linked:
                     hardware_volume.start(stack, sd, output, args.alsa_settings)
             if inputs and 'input' in audio.streams:
                 inputs.mic = audio.streams['input'][1]

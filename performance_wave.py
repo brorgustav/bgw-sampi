@@ -60,13 +60,13 @@ class PerformanceWave:
         self.worker = Thread(target=self.write, name='Sampi mix writer')
         self.worker.start()
 
-    def capture(self, data):
+    def capture(self, data, level=100):
         if self.active:
             if len(self.blocks) >= 512:
                 self.error = 'Disk too slow. Recording stopped.'
                 self.active = False
             else:
-                self.blocks.append(bytes(data))
+                self.blocks.append((bytes(data), level))
 
     def write(self):
         try:
@@ -80,7 +80,13 @@ class PerformanceWave:
                     if not self.blocks:
                         time.sleep(.005)
                         continue
-                    data = self.blocks.popleft()
+                    data, level = self.blocks.popleft()
+                    if level != 100:
+                        # The physical mixer's attenuation isn't in the PCM.
+                        # Apply it to the WAV on the writer thread only.
+                        from audio_settings import scale
+                        data = bytearray(data)
+                        scale(data, level)
                     if self.channels == 1:
                         data = np.frombuffer(data, dtype=np.int16).repeat(2).tobytes()
                     output.writeframesraw(data)

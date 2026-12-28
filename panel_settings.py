@@ -288,6 +288,8 @@ class Settings(Form):
                 hint = 'Session only'
             elif key in ('audio', 'output'):
                 hint = audio_settings.route_hint(key, self.values)
+            elif key == 'alsa_link':
+                hint = 'Restart / ALSA or software'
             elif key == 'input_mode':
                 hint = 'Restart for playback only'
             elif key == 'bluetooth_enabled':

@@ -64,6 +64,19 @@ class PerformanceTools(unittest.TestCase):
                 self.assertEqual(output.getnchannels(), 2)
                 self.assertEqual(output.readframes(64), b'1234'*64)
 
+    def test_record_mix_preserves_linked_levels_without_changing_playback(self):
+        with TemporaryDirectory() as folder:
+            writer = PerformanceWave(48000, 1, Path(folder))
+            writer.start()
+            block = bytearray(np.array([1200, -1600], np.int16).tobytes())
+            writer.capture(block, 25)
+            writer.capture(block, 50)
+            writer.close()
+            self.assertEqual(np.frombuffer(block, np.int16).tolist(), [1200, -1600])
+            with wave.open(str(writer.path)) as output:
+                self.assertEqual(np.frombuffer(output.readframes(4), np.int16).tolist(),
+                                 [300,300,-400,-400,600,600,-800,-800])
+
     def test_variation_and_fx(self):
         bank = Bank(128, 16)
         samples.put(bank, 0, [1000]*64, samples.Pad(random_pitch=100, random_velocity=50), 100)

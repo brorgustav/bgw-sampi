@@ -33,6 +33,12 @@ class AudioStreams:
         self.first_open = {}
         self.identities = {}
         self.input_changed = None
+        self.output_changed = None
+
+    def _notify_output(self, side, connected):
+        if side == 'output' and self.output_changed:
+            identity = self.identities.get(side)
+            self.output_changed(identity[0] if connected and identity else None)
 
     def _open(self, side):
         factory, options = self.specs[side]
@@ -113,6 +119,7 @@ class AudioStreams:
             else:
                 self.streams[side] = pair
                 self._identify(side, pair)
+                self._notify_output(side, True)
                 return pair[1]
 
     def _identify(self, side, pair):
@@ -170,6 +177,7 @@ class AudioStreams:
         for side, (manager, _) in list(self.streams.items()):
             idx = int(side == 'output')
             self.monitor.streams[idx] = None
+            self._notify_output(side, False)
             if side == 'input' and self.input_changed:
                 self.input_changed(False)
             with contextlib.suppress(self.sd.PortAudioError, OSError):
@@ -240,6 +248,7 @@ class AudioStreams:
                     self.monitor.names[idx] = ''.join(c for c in name if c.isprintable())
                 if side == 'input' and self.input_changed:
                     self.input_changed(True)
+                self._notify_output(side, True)
                 self.failures[side] = 0
                 self.monitor.transition(idx, 'restored')
             old = self.streams.get(side)
@@ -256,6 +265,7 @@ class AudioStreams:
                 self.generation.pop(side, None)
                 self.monitor.transition(idx, 'lost', reason)
                 del self.streams[side]
+                self._notify_output(side, False)
                 if side == 'input' and self.input_changed:
                     self.input_changed(False)
                 self.monitor.streams[idx] = None

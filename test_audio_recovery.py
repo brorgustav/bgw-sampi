@@ -100,6 +100,8 @@ class Recovery(unittest.TestCase):
         sd, m = self.audio.sd, self.monitor
         devices = [dict(name='USB DAC (hw:1,0)', hostapi=0, max_output_channels=2)]
         sd.query_devices = lambda i=None: devices if i is None else devices[i]
+        changed = []
+        self.audio.output_changed = changed.append
         self.audio.start('output', MagicMock(side_effect=[old,new]), channels=2)
         m.attach(sd, None, old)
         m.automatic = {'output'}
@@ -114,6 +116,7 @@ class Recovery(unittest.TestCase):
         self.assertIs(m.streams[1], new)
         self.assertIn('Output: USB DAC (hw:5,0) (Auto)', audio_status.route(bank, m))
         self.assertEqual(self.audio.identities['output'], ('USB DAC (hw:5,0)',0))
+        self.assertEqual(changed, ['USB DAC (hw:1,0)', None, 'USB DAC (hw:5,0)'])
 
     def test_start_fails_after_open(self):
         bad, good = stream(), stream()

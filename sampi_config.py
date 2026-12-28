@@ -52,6 +52,7 @@ HINTS = {
     'nav_hold': 'Use a non-playing key. Hold and press Enter for panic.',
     'nav_double': 'Double tap opens the menu. Single tap waits 280 ms.',
     'nav_timeout': 'Return to pads after inactivity outside dialogs. Zero disables.',
+    'alsa_link': 'Use the active playback mixer after restart. Software fallback if unavailable.',
     'alsa_start': 'Apply one shared percentage to the selected output when Sampi starts.',
     'alsa_volume': 'Fixed startup level. With Remember on, used until a last level is saved.',
     'alsa_remember': 'Reuse the hardware level from normal exit across all outputs. Requires Apply.',
@@ -293,6 +294,7 @@ def audio_overview(values, runtime=None):
                 f"Input: {values.get('input') or 'Auto'}",
                 f"Audio profile: {values['audio']}",
                 f"Output: {audio_settings.output_label(values)}",
+                'Master volume: ' + ('Device if available' if values.get('alsa_link') else 'Software'),
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
                 f"Mic channels: {audio_settings.CHANNEL_NAMES[values['in_channels']]}",
                 "Output channels: " + ("Stereo (I2S)" if values['audio'] in audio_settings.SPEAKER_PROFILES

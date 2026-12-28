@@ -32,7 +32,7 @@ class Requirements(unittest.TestCase):
                 ('gpio', '17,27', 'gpio'), ('led3', 26, 'gpio'), ('encoder2_a', 19, 'gpio'),
                 ('footswitch', 21, 'gpio'), ('calculator', True, 'hid'), ('gamepad', 'on', 'hid'),
                 ('route', 'usb', 'midi'), ('clock_output', 'Clock', 'midi'), ('ble', 'Keys', 'bluez'),
-                ('alsa_start', True, 'alsa'), ('audio', 'usb', 'usb'), ('audio', 'pirate-dac', 'pirate-dac'),
+                ('alsa_start', True, 'alsa'), ('alsa_link', True, 'alsa'), ('audio', 'usb', 'usb'), ('audio', 'pirate-dac', 'pirate-dac'),
                 ('audio', audio_settings.BONNET, audio_settings.BONNET), ('virtual_input', True, 'virtual')):
             with self.subTest(key=key, value=value):
                 self.assertIn(feature, self.want(**{key: value}))
