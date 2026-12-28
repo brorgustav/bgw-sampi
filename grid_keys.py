@@ -1,5 +1,6 @@
 """Extra grid bindings leave the original keyboard and numpad maps intact."""
 import curses
+import time
 from typing import NamedTuple
 import pad_layout
 import quick_settings
@@ -478,6 +479,7 @@ def reset_strip(c, *, slot=None):
                         b.change_level(i, 100 - b.levels[i])
                 elif key in live.TRIM:
                     edge = 0 if key == 'trim_start' else b.lengths[i]
+                    b.trim_flash = None
                     error = b.trim(i, key, edge, preview=True)
                     if error:
                         return c.say(error)
@@ -548,8 +550,11 @@ def strip_parts(c, key=None):
         elif key in ('mute', 'solo'):
             value = 'On' if i in getattr(b, key) else 'Off'
         elif key in ('trim_start', 'trim_end'):
-            frame = b.bounds(i)[int(key == 'trim_end')]
-            value = f'{frame}fr' if b.lengths[i] < b.sample_rate // 10 else f'{frame/b.sample_rate:.3f}s'
+            from waveform import fine_active
+            edge = int(key == 'trim_end')
+            frame = b.bounds(i)[edge]
+            frames = b.lengths[i] < b.sample_rate // 10 or fine_active(b, i, edge, time.monotonic())
+            value = f'{frame}fr' if frames else f'{frame/b.sample_rate:.3f}s'
         elif key in ('fine', 'pitch', 'mode'):
             value = str(getattr(pad, key)) + {'fine':' ct', 'pitch':' st', 'mode':''}[key]
         else:
@@ -730,6 +735,7 @@ def set_strip_value(c, raw, key=None):
         if key in live.TRIM:
             # Follow the strip pad even when the separate trim editor is locked.
             frame = round(raw * (b.lengths[i]-1) / 127) + int(key == 'trim_end')
+            b.trim_flash = None
             error = b.trim(i, key, frame, preview=True)
         else:
             spec = live.CONTROLS[key]

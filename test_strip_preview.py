@@ -381,6 +381,24 @@ class StripPreview(unittest.TestCase):
             x = 6 + round(66*(width-13)/109)
             self.assertNotEqual(pic.getpixel((x, top)), pic.getpixel((0, top)))
 
+    def test_zoomed_cut_has_a_locator_and_a_visible_active_flag(self):
+        render = self.display_fonts()
+        b, p = self.b, self.p
+        b.strip_index = grid_keys.control_items(b).index('trim_start')
+        grid_keys.adjust_strip(self.c, 1, fine=True)
+        p.poll()
+        view = snapshot(p, time.monotonic())
+        self.assertEqual(view.window.label, '1:1')
+        self.assertEqual(view.markers[0], view.markers[4])
+        self.assertEqual(view.markers[1], -1)
+        for colour, width, mid, locator in ((True,240,64,98), (False,128,19,30)):
+            im = render(p.display, view, colour)
+            active = 6 + round((width-13)*view.markers[0]/100)
+            ink = im.getpixel((active, mid))
+            self.assertEqual(ink, (255,187,66) if colour else 1)
+            position = 8 + (width-17)*view.window.first//view.window.length
+            self.assertEqual(im.getpixel((position,locator-1)), ink)
+
     def test_graphics_show_guide_changes_below_waveform(self):
         render = self.display_fonts()
         b = self.b

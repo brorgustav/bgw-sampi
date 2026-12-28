@@ -237,6 +237,11 @@ file to preview it, load it or change its star.
   This also works on the numpad, panel and MIDI controllers. In **Z**,
   press **[** for a short preview of the start without moving the marker.
 
+- **Start / End** on the control strip magnifies long clips around the
+  cut. Use **< / >** on the strip or **, / .** in **Z** for a three-second
+  close-up. **1:1** means one frame per column. On the panel, **Fine**
+  keeps this detail visible as you adjust a cut. **Zoom** stays on the last
+  marker you moved. The short bar locates the view in the full recording.
 - A label such as **Sync · 941 ms rest** is the pause before the next
   grid repeat. Choose **E → Playback → Free loop** to repeat this pad
   continuously at the selected pitch. Save the choice with **K**.

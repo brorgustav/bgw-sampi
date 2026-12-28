@@ -24,10 +24,13 @@ class Screen:
     strip: grid_keys.StripView | None = None
     status: str = ''
     guide: panel_strip.Scale | panel_strip.Fades | panel_strip.Choices | None = None
+    window: waveform.Window | None = None
+    bounds: tuple = ()
+    focus: int = -1
 
 
 def peaks(panel, source, first, end, live, bounds=None):
-    frame = waveform.preview(source, first, end, min(110, end-first), 100,
+    frame = waveform.preview(source, first, end, min(waveform.PANEL_COLUMNS, end-first), 100,
                              bounds=bounds, live=live, cache=getattr(panel, 'wave_cache', None))
     panel.wave_cache = frame
     return frame.bars if frame else ()
@@ -138,11 +141,22 @@ def snapshot(panel, now):
             cursor = playhead(b,i)
             capacity = b.audio.shape[1]
             loop = b.loop_bounds(i) if b.pads[i].loop_end else (-1,-1)
-            key = panel.editor_items[panel.wave_index] if editor is not None else ''
-            focus = {'Start':a,'End':z,'Loop start':b.loop_bounds(i)[0],
-                     'Loop end':b.loop_bounds(i)[1]}.get(key, max(0,cursor))
-            span = min(n,max(110,n//panel.zoom)) if editor is not None else n
-            first = max(0,min(n-span,int(focus)-span//2))
+            focus = -1
+            if editor is not None:
+                # The Zoom, Fine and Snap controls keep the last adjusted cut in view.
+                field = panel.wave_index
+                focus = field if field < 4 else panel.wave_focus
+                if focus >= 2:
+                    loop = b.loop_bounds(i)
+                marker = (a, z, *loop)[focus] - focus % 2
+                window = waveform.marker_window(n, waveform.PANEL_COLUMNS, marker, panel.zoom,
+                                                fine=panel.fine and field < 4)
+            elif strip:
+                if strip.key in ('trim_start', 'trim_end'):
+                    focus = int(strip.key == 'trim_end')
+                window = waveform.strip_window(b, i, strip.key, waveform.PANEL_COLUMNS, now)
+            else:
+                window = waveform.Window(n, 0, n, '1x')
             if page == 'Recording':
                 import record_feedback
                 feedback = record_feedback.snapshot(b,now)
@@ -177,8 +191,14 @@ def snapshot(panel, now):
                     status_text = f'{mode} {seconds:.2f}s'
                 if strip and getattr(panel, 'strip_reset', None) == (i, b.record_button.strip, strip.key):
                     status_text = 'RESET'
-                title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')
+                title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
+                if window.zoomed:
+                    if editor is not None:
+                        name = panel.editor_items[focus]
+                        info = f'{name}   {window.first}-{window.stop-1} fr'
+                    else:
+                        info = f'{window.label}  {a/rate:.3f}-{z/rate:.3f}s'
     if page == 'Pads':
         return Screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),progress=tuple(progress))
     if page == 'Recording':
@@ -186,11 +206,11 @@ def snapshot(panel, now):
                       levels=(peak,), info=info, progress=(100*n//capacity,),
                       wave=peaks(panel,source,0,n,True), clipped=clipping, strip=strip,
                       status=status_text if strip else '')
-    marks = tuple(int((x-first)*100/span) if span and first <= x <= first+span else -1
-                  for x in (a,z,*loop,cursor))
+    marks = tuple(window.marker(x, end=index in (1, 3))
+                  for index, x in enumerate((a,z,*loop,cursor)))
     return Screen('Strip' if strip else page, light, strip_title if strip else title,
-                  wave=peaks(panel, source, first, first+span, raw, (a, z)),
-                  markers=marks, info=info,
+                  wave=peaks(panel, source, window.first, window.stop, raw, (a, z)),
+                  markers=marks, info=info, window=window, bounds=(a, z), focus=focus,
                   editing=editor is not None, strip=strip, status=status_text, guide=guide)
 
 
@@ -200,12 +220,14 @@ def strip_wave(view, width, *, markers=True):
         levels = [levels[j*len(levels)//width] for j in range(width)]
     bars = [chr((level*7+99)//100) if level else ' ' for level in levels]
     if markers and view.markers and bars:
-        start, end, _, _, cursor = view.markers
+        start, end, lo, hi, cursor = view.markers
+        if view.focus >= 2:
+            start, end = lo, hi
         for mark, glyph in ((cursor, '|'), (start, '['), (end, ']')):
             if mark >= 0:
                 bars[round(mark*(width-1)/100)] = glyph
         left, right = (round(x*(width-1)/100) for x in (start, end))
-        if left == right and start >= 0:
+        if left == right and start >= 0 and end >= 0:
             bars[left] = '|'
     return ''.join(bars)
 
@@ -216,6 +238,8 @@ def strip_lines(view):
     sample = item.target.removeprefix('Sample ')
     if view.levels:
         sample += ' CLIP' if view.clipped else f' {view.progress[0]}%'
+    if view.window and view.window.zoomed:
+        sample += ' '+view.window.label
     width = 15 - len(sample)
     name = item.label
     if len(name)+len(item.value) > 15:
@@ -259,5 +283,11 @@ def compact(view,lines):
         top = state + (' CLIP' if view.clipped else f' {view.progress[0]}%' if state.startswith(('REC ', 'MIX ')) else '')
         return top[:16], view.info.split(' | ')[0][:16]
     else:
-        top = strip_wave(view, 16, markers=False)
-    return top[:16], ((' '.join(lines)) if view.editing else view.info)[:16]
+        top = strip_wave(view, 16, markers=view.editing)
+        if view.editing:
+            label, value = lines
+            label = label.replace('Loop start', 'L start').replace('Loop end', 'L end')
+            if len(label)+len(value) > 15:
+                label = label[3:]
+            return top[:16], (label[:max(0, 15-len(value))]+' '+value)[-16:]
+    return top[:16], view.info[:16]

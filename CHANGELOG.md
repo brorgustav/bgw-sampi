@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The strip magnifies long clips around the cut. The terminal and panel
+  editors show single frames for fine adjustments and a full-clip locator.
+  Panel Zoom remembers the last trim or pinned loop marker you adjusted.
 - Sequencer overdubs retain simultaneous Key Mode pitches, effective
   velocity and separate Gate releases. Their lengths follow changes in
   tempo and MIDI clock. Step locks and undo apply to the whole chord.

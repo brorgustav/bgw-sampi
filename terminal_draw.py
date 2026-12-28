@@ -9,8 +9,8 @@ import waveform
 import terminal_size
 from version import VERSION
 
-def draw_trim(line, controls):
-    controls.clip.draw(line, controls)
+def draw_trim(line, controls, *size):
+    controls.clip.draw(line, controls, *size)
 
 
 LOGO = (
@@ -143,7 +143,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     if hasattr(glitches, 'sample_load'):
         glitches.sample_load(now)
     if controls.mode == 'trim':
-        draw_trim(line, controls)
+        draw_trim(line, controls, width, height)
         win.refresh()
         return
     if controls.mode == 'live':

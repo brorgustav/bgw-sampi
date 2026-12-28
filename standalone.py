@@ -10,6 +10,7 @@ import live_menu
 import panel_controls
 import quick_settings
 import sequence_controls as sq
+import waveform
 from panel_tools import Tools, TOOLS
 
 
@@ -90,7 +91,7 @@ class Panel(lcd_menu.Menu):
         self.zoom = 1
         from clip_editor import JoinPreview
         self.join = JoinPreview()
-        self.wave_index = 0
+        self.wave_index = self.wave_focus = 0
         super().__init__(bank, gain, project)
 
     @property
@@ -380,7 +381,7 @@ class Panel(lcd_menu.Menu):
                     return
                 self.editor = i
                 self.editor_source = b.audio.clips[i]
-                self.wave_index, self.zoom = 0,1
+                self.wave_index, self.wave_focus, self.zoom = 0, 0, 1
         except (ValueError,RuntimeError,OSError) as exc:
             self.notice(exc)
 
@@ -565,9 +566,10 @@ class Panel(lcd_menu.Menu):
                 return
             d = 1 if key == 'X' else -1
             n = b.lengths[i]
+            maximum = waveform.zoom_limit(n, waveform.PANEL_COLUMNS)
             if raw is not None and op in ('Zoom','Fine','Snap'):
                 if op == 'Zoom':
-                    self.zoom = 1 << (raw*11//128)
+                    self.zoom = 1 << (raw*maximum.bit_length()//128)
                 else:
                     from midi_settings import CC_PRESS_MIN
                     if op == 'Fine':
@@ -578,7 +580,7 @@ class Panel(lcd_menu.Menu):
             if op == 'Done':
                 self.editor = None
             elif op == 'Zoom':
-                self.zoom = min(1024, max(1, self.zoom*2 if d>0 else self.zoom//2))
+                self.zoom = min(maximum, max(1, self.zoom*2 if d>0 else self.zoom//2))
             elif op == 'Fine':
                 self.fine = d>0
             elif op == 'Snap':
@@ -592,6 +594,7 @@ class Panel(lcd_menu.Menu):
             elif op == 'Clear loop':
                 b.pin_loop(i,clear=True)
             else:
+                self.wave_focus = self.wave_index
                 loop = op.startswith('Loop')
                 edge = int(op.lower().endswith('end'))
                 a,z = b.loop_bounds(i) if loop else b.bounds(i)

@@ -119,7 +119,15 @@ def trim_step(length, *, zoom=1, speed=1, fine=False):
 def move_trim(bank, slot, key, direction, *, fine=False):
     edge = int(key == 'trim_end')
     step = trim_step(bank.lengths[slot], fine=fine)
-    return bank.trim(slot, key, bank.bounds(slot)[edge] + direction * step, preview=True)
+    error = bank.trim(slot, key, bank.bounds(slot)[edge] + direction * step, preview=True)
+    if not error and not bank.follow_trim and bank.trim_lock is None:
+        if fine:
+            import time
+            bank.trim_edge = edge
+            bank.trim_flash = (slot, time.monotonic()+3, True)
+        else:
+            bank.trim_flash = None
+    return error
 
 
 def read(bank, key):

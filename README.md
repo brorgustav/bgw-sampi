@@ -343,6 +343,15 @@ can fill the preview too, so use the input meter and **CLIP** warning
 to check recording level. The display leaves the sample and playback
 volume unchanged.
 
+On the strip, **Start** and **End** zoom around the cut on clips longer
+than two seconds, up to 16×. A fine nudge (**<** or **>**) shows the exact
+frame. In **Z**, use **,** or **.** for the same close-up. The **1:1** view
+shows one frame per column for three seconds, then restores your previous
+zoom. The locator shows which part of the full recording is visible.
+On the standalone **Wave editor**, adjust **Start**, **End** or a loop
+marker, then change **Zoom**. It stays on the last marker you moved.
+Enable **Fine** to see individual frames while moving a marker.
+
 Above the waveform **S** and **E** mark the trim. Below it **[** and **]**
 mark a pinned loop. The vertical line tracks playback. **XF** gives the
 crossfade in milliseconds.

@@ -1,10 +1,81 @@
-"""Vertical auto-fit for mono previews. Use only on the display side of the bank lock."""
+"""Shared time windows and peak fitting. Scan PCM outside the audio lock."""
 from dataclasses import dataclass
 
 import numpy as np
 
 
 GLYPHS = ' .:-=+*#%@'
+
+
+PANEL_COLUMNS = 110
+
+
+def zoom_limit(length, columns):
+    """Last reversible power-of-two step, at one source frame per column."""
+    return 1 << ((max(int(length), 1)-1)//max(1, int(columns))).bit_length()
+
+
+@dataclass(frozen=True)
+class Window:
+    length: int
+    first: int
+    stop: int           # Exclusive, like the audio and trim ranges.
+    label: str
+
+    @property
+    def span(self):
+        return self.stop - self.first
+
+    @property
+    def zoomed(self):
+        return self.span < self.length
+
+    def column(self, frame, columns):
+        if frame is None or not self.first <= frame < self.stop:
+            return -1
+        return int((frame-self.first)*columns//self.span)
+
+    def marker(self, frame, *, end=False):
+        # A right boundary belongs to its preceding frame, even at clip end.
+        if not self.first <= frame-int(end) < self.stop:
+            return -1
+        if self.zoomed and self.span > 1:
+            return int(frame-self.first-int(end))*100/(self.span-1)
+        return int((frame-self.first)*100/self.span)
+
+    def locator(self, columns):
+        """Show the visible interval in the context of the whole sample."""
+        left = self.first*columns//self.length
+        right = (self.stop-1)*columns//self.length + 1
+        return '-'*left + '='*(right-left) + '-'*(columns-right)
+
+
+def marker_window(length, columns, frame, zoom=1, *, fine=False):
+    """Center a source frame when possible. Never add padding beyond the clip."""
+    limit = zoom_limit(length, columns)
+    zoom = limit if fine else min(limit, max(1, zoom))
+    span = min(length, max(columns, (length+zoom-1)//zoom))
+    first = max(0, min(length-span, int(frame)-span//2))
+    label = '1:1' if zoom > 1 and span == columns else f'{zoom}x'
+    return Window(length, first, first+span, label)
+
+
+def fine_active(bank, slot, edge, now):
+    flash = bank.trim_flash
+    return bool(flash and flash[0] == slot and now < flash[1] and flash[2]
+                and bank.trim_edge == edge)
+
+
+def strip_window(bank, slot, key, columns, now):
+    """Show nearby audio on long clips. Keep several 1% nudges in view."""
+    length = bank.lengths[slot]
+    if key not in ('trim_start', 'trim_end'):
+        return Window(length, 0, length, '1x')
+    edge = int(key == 'trim_end')
+    frame = bank.bounds(slot)[edge] - edge
+    zoom = min(16, zoom_limit(length, bank.sample_rate*2))
+    return marker_window(length, columns, frame, zoom,
+                         fine=fine_active(bank, slot, edge, now))
 
 
 def _bins(length, width):

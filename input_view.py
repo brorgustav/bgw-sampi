@@ -1,7 +1,7 @@
-"""Nonblocking input controls and a cached full-clip overview."""
+"""Nonblocking input controls and a cached waveform overview."""
 import curses
 import time
-from waveform import GLYPHS, preview
+from waveform import GLYPHS, preview, strip_window
 from interface import meter, progress
 import input_modes
 
@@ -209,7 +209,9 @@ def draw(c, line, height, width):
 
 
 def waveform(c, line, y, width, rate, *, caption=True):
+    import grid_keys
     b, slot = c.bank, c.selected
+    cols = max(1, min(180, width-2))
     with b.lock:
         n = b.lengths[slot]
         if not n or slot == b.target:
@@ -223,23 +225,32 @@ def waveform(c, line, y, width, rate, *, caption=True):
             pos = b.key_bounds(slot)[0] + next(reversed(b.voices.values()))[1]
         if pos is None:
             pos = b.seq.position(b, slot)
-    cols = max(1, min(180, width-2))
+        key = grid_keys.strip_key(b)
+        now = time.monotonic()
+        window = strip_window(b, slot, key, cols, now)
+        if window.zoomed:
+            cols = max(1, cols-len(window.label)-1)
+            window = strip_window(b, slot, key, cols, now)
     cache = getattr(c, 'overview', None)
-    frame = preview(data, 0, n, cols, len(GLYPHS)-1, bounds=(start, end),
+    frame = preview(data, window.first, window.stop, cols, len(GLYPHS)-1, bounds=(start, end),
                     cache=cache[4] if cache else None)
     if not cache or frame is not cache[4]:
         wave = ''.join(GLYPHS[i] for i in frame.bars)
         c.overview = data, n, cols, wave, frame
     wave = c.overview[3]
-    left, right = start*cols//n, (end-1)*cols//n
-    import grid_keys
+    left, right = window.column(start, cols), window.column(end-1, cols)
     label = f'Pad {slot+1:02}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim'
     if caption:
         line(y, 0, grid_keys.hints(c,label), c.colors.get('muted',0))
     line(y+1, 0, wave, curses.A_DIM)
-    line(y+1, left, wave[left:right+1], c.colors.get('accent',curses.A_REVERSE))
-    line(y+1, left, '[' if left != right else '|', curses.A_BOLD)
-    if left != right:
+    lo, hi = max(0, left), right+1 if right >= 0 else cols
+    line(y+1, lo, wave[lo:hi], c.colors.get('accent',curses.A_REVERSE))
+    if window.zoomed:
+        line(y+1, cols+1, window.label, curses.A_BOLD)
+    cursor = window.column(pos, cols)
+    if cursor >= 0:
+        line(y+1, cursor, '|', curses.A_BOLD | c.colors.get('focus',0))
+    if left >= 0:
+        line(y+1, left, '[' if left != right else '|', curses.A_BOLD)
+    if right >= 0 and left != right:
         line(y+1, right, ']', curses.A_BOLD)
-    if pos is not None:
-        line(y+1, min(right, max(left, int(pos*cols/n))), '|', curses.A_BOLD | c.colors.get('focus',0))

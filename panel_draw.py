@@ -76,12 +76,18 @@ def render(lines, view, colour, theme='Mint'):
     def waveform(top, bottom, rec):
         middle = (top+bottom)//2
         draw.line((6,middle,w-7,middle),fill=dark)
+        if view.markers:
+            start, end = view.markers[:2]
+            if view.window and view.window.zoomed:
+                # The other cut can be off screen. Still shade the visible part.
+                a, z = view.bounds
+                scale = 100 / max(1, view.window.span-1)
+                start, end = (a-view.window.first)*scale, (z-1-view.window.first)*scale
         for j,p in enumerate(view.wave):
             x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
             dy = (middle-top)*p//100
             tone = red if rec else accent
-            if view.strip and view.markers:
-                start, end = view.markers[:2]
+            if (view.strip or view.editing) and view.markers:
                 if not start <= j*100/max(1,len(view.wave)-1) <= end:
                     if not colour and j % 3 and p < 100:
                         continue
@@ -93,10 +99,16 @@ def render(lines, view, colour, theme='Mint'):
                     t = (j*100/max(1,len(view.wave)-1) - start) / (end-start)
                     dy = round(dy * view.guide.gain(t))
             draw.line((x,middle-dy,x,middle+dy),fill=tone,width=2 if colour else 1)
-        for index, (mark, ink) in enumerate(zip(view.markers, (gold, gold, red, red, white))):
+        inks = (gold, gold, red, red, white)
+        for index, mark in enumerate(view.markers):
             if mark < 0:
                 continue
-            x = 6 + (w-13)*mark//100
+            if (index == 4 and view.focus >= 0
+                    and mark == view.markers[view.focus]):
+                # Keep the cut visible while an audition starts on it.
+                continue
+            ink = inks[index]
+            x = 6 + round((w-13)*mark/100)
             # Trim flags point inward from the top, loop flags from the bottom.
             # The playhead stays distinct on a one-bit OLED and at coincident edges.
             if index == 4:
@@ -107,13 +119,14 @@ def render(lines, view, colour, theme='Mint'):
             else:
                 y = top if index < 2 else bottom-2
                 flag = (7 if colour else 4) * (-1 if index % 2 else 1)
-                active = view.strip and index < 2 and view.strip.key == ('trim_start','trim_end')[index]
-                if view.strip and not colour:
-                    draw.line((x, top+3, x, bottom-3), fill=bg, width=3)
+                active = view.focus == index
+                if (view.strip or view.editing) and (active or not colour):
+                    draw.line((x, top+3, x, bottom-3), fill=bg, width=5 if colour else 3)
                 thickness = (3 if active else 2) if colour else 1
                 draw.line((x, top+3, x, bottom-3), fill=ink, width=thickness)
                 if active:
-                    draw.polygon(((x-3,top-2), (x+3,top-2), (x,top+3)), fill=ink)
+                    tip = y+4 if index < 2 else y-4
+                    draw.polygon(((x-3,y), (x+3,y), (x,tip)), fill=ink)
                 draw.rectangle((min(x, x+flag), y, max(x, x+flag), y+2), fill=ink)
 
     def scale(guide):
@@ -156,9 +169,22 @@ def render(lines, view, colour, theme='Mint'):
             draw.rectangle((thumb-2,y-5,thumb+2,y+5), fill=white, outline=bg)
             draw.polygon(((thumb-2,y-7),(thumb+2,y-7),(thumb,y-5)),fill=white)
 
+    def locator(y):
+        window = view.window
+        if not window or not window.zoomed:
+            return
+        left = 8 + (w-17)*window.first//window.length
+        right = 8 + (w-17)*(window.stop-1)//window.length
+        draw.line((8,y,w-9,y), fill=dark if colour else white)
+        draw.line((max(8,left-1),y,min(w-9,right+1),y), fill=gold, width=4 if colour else 3)
+
     def trim_range():
         y = 111 if colour else 34
-        left,right = (8 + round((w-17)*pct/100) for pct in view.markers[:2])
+        if view.window and view.window.zoomed:
+            left, right = (8+round((w-17)*x/view.window.length) for x in view.bounds)
+            locator(98 if colour else 30)
+        else:
+            left,right = (8 + round((w-17)*pct/100) for pct in view.markers[:2])
         draw.line((8,y,w-9,y), fill=dark if colour else white, width=5 if colour else 1)
         draw.line((left,y,right,y), fill=accent, width=5 if colour else 3)
         active = left if view.strip.key == 'trim_start' else right
@@ -218,10 +244,15 @@ def render(lines, view, colour, theme='Mint'):
             label(17, item.target, 19, white, 62, 116)
             label(17, view.status, 14, ink, 180, 112)
         else:
-            label(5, (item.target + '  ' + view.status).strip())
+            heading = (item.target + '  ' + view.status).strip()
+            if len(heading) > 21:
+                heading = heading.removeprefix('Sample ')
+            label(5, heading)
         top = 34 if colour else 12
         trim = item.key in ('trim_start', 'trim_end') and bool(view.wave)
         bottom = (92 if colour else 29) if view.guide or trim else (115 if colour else 37)
+        if trim and view.window and view.window.zoomed and not colour:
+            bottom = 26
         if rec:
             bottom = 94 if colour else 28
         if view.wave:
@@ -346,6 +377,9 @@ def render(lines, view, colour, theme='Mint'):
         rec = view.page == 'Recording'
         top = 33 if colour else 11
         bottom = (105 if rec else 155) if colour else (30 if rec else 44)
+        if view.editing and view.window and view.window.zoomed:
+            bottom = 140 if colour else 37
+            locator(151 if colour else 41)
         waveform(top, bottom, rec)
         if rec:
             level = view.levels[0]

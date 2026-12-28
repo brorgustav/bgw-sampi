@@ -31,9 +31,12 @@ def snapshot(bank, now, *, matrix=False):
         start, end = bank.bounds(i)
         edge = bank.trim_edge
         frame = end if edge else start
-        span = min(n, max(16, n // bank.trim_zoom)) if editing else n
-        if not editing and flash[2]:
-            span = min(span, 1024)
+        if editing:
+            window = waveform.marker_window(n, 16, frame-edge, bank.trim_zoom,
+                                            fine=waveform.fine_active(bank, i, edge, now))
+            span = window.span
+        else:
+            span = min(n, 1024) if flash[2] else n
         if matrix:
             span = min(n, span * 4)
         first = min(n-span, max(0, frame-edge-span//2))
