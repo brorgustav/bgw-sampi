@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Play a pad to dismiss the LCD strip immediately. With the two-line
+  home screen selected, Next page opens the grid for the session.
+  Use `sampi --lcd-view matrix` for a temporary override.
+
 - Press Navigate Up and Down together to reset the current strip value.
   Use Home in a terminal, or CC92 and CC93 together on a MIDI controller.
 

@@ -67,6 +67,9 @@ class Panel(lcd_menu.Menu):
         self.activity = time.monotonic()
         self.temporary = None
         self.expires = 0
+        self.strip_until = 0
+        self.strip_focus = None
+        self.strip_reset = None
         self.editor = None
         self.confirm = None
         self.closing_pair = None
@@ -107,13 +110,23 @@ class Panel(lcd_menu.Menu):
             self.touch()
             self.until = 0
             self.strip_reset = None
+            self.strip_focus = (self.b.trigger_count, self.b.control_slot)
             self.strip_until = self.activity + 1.5
 
-    def turn(self, direction):
-        self.strip_until = 0
-        self.base = self.pages[(self.pages.index(self.base)+direction) % len(self.pages)]
+    def select_page(self, page):
+        # A manual screen selection must be able to leave the two-line view.
+        # This is a session override. Only Settings writes the preference.
+        self.b.lcd_view = 'matrix'
+        self.strip_until = self.until = 0
         self.temporary = None
-        self.page = self.base
+        self.base = self.page = page
+        self.touch()
+
+    def turn(self, direction):
+        if getattr(self.b, 'lcd_view', 'matrix') == 'text':
+            self.select_page('Pads' if 'Pads' in self.pages else self.options['first_screen'])
+        else:
+            self.select_page(self.pages[(self.pages.index(self.base)+direction) % len(self.pages)])
 
     def follow(self, page, now):
         if self.options['auto_screen'] and not self.locked and page in self.pages:
@@ -127,6 +140,11 @@ class Panel(lcd_menu.Menu):
                  b.control_slot, b.bounds(b.control_slot), getattr(b,'midi_activity',0),
                  b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub)
         old, self.last = self.last, state
+        # A pad hit after an edit wins immediately, including a retrigger.
+        # A newer edit in the same control tick still gets its own preview.
+        if self.strip_until and self.strip_focus != (state[0], state[5]) and not b.recording:
+            self.strip_until = 0
+            self.refresh_pending = True
         if old is not None and state != old:
             if not self.sleeping:
                 self.refresh_pending = True
@@ -139,13 +157,16 @@ class Panel(lcd_menu.Menu):
                 self.follow('Waveform', now)
             elif old[0] != state[0] or old[5] != state[5]:
                 self.follow('Pads', now)
-            elif old[6] != state[6] or (old[3] != key and key.startswith('trim_')):
-                self.follow('Waveform', now)
             elif old[2] != state[2] and state[2]:
                 self.follow('Sequence', now)
-            elif old[4] != state[4] or old[9:11] != state[9:11] or (
-                    old[3] != key and key in ('master','level','input_gain','monitor','pan')):
-                self.follow('Mixer', now)
+            elif now >= self.strip_until:
+                # The strip already shows the waveform and value. Do not
+                # queue a second full-screen detour through Mixer or Waveform.
+                if old[6] != state[6] or (old[3] != key and key.startswith('trim_')):
+                    self.follow('Waveform', now)
+                elif old[4] != state[4] or old[9:11] != state[9:11] or (
+                        old[3] != key and key in ('master','level','input_gain','monitor','pan')):
+                    self.follow('Mixer', now)
         armed = b.record_button.source is not None and not b.record_button.used
         if b.recording or armed:
             self.follow('Recording', now)
@@ -495,8 +516,7 @@ class Panel(lcd_menu.Menu):
             with b.lock:
                 performance_cc.apply(b, 'monitor_mode', None, raw)
         elif key == 'page':
-            self.base = self.page = self.pages[raw*len(self.pages)//128]
-            self.temporary = None
+            self.select_page(self.pages[raw*len(self.pages)//128])
         elif key == 'screen_light':
             self.options[key] = 5 + round(raw*95/127)
         elif key in ('keys','sync','sequence','click','overdub','page_lock'):

@@ -285,6 +285,13 @@ class Config(unittest.TestCase):
             bank = self.launch('--no-midi')[0]
             self.assertIn('Pirate LCD',bank.hardware_status.faults)
 
+    def test_lcd_view_override_only_changes_this_launch(self):
+        self.save(lcd_view='text', pirate_audio=True, pirate_buttons='off')
+        with patch('hardware.LCD'), patch('display_worker.pirate_screen'):
+            self.assertEqual(self.launch('--no-midi', '--lcd-view', 'matrix')[0].lcd_view, 'matrix')
+            self.assertEqual(self.launch('--no-midi')[0].lcd_view, 'text')
+        self.assertEqual(preferences.load()['lcd_view'], 'text')
+
     def test_saved_lcd_and_override(self):
         self.save(lcd=True)
         with patch('hardware.LCD') as lcd:

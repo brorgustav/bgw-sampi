@@ -100,6 +100,44 @@ class Standalone(unittest.TestCase):
         with self.assertRaises(ValueError):
             preferences.validate(dict(preferences.defaults(),page_pads=0))
 
+    def test_pirate_buttons_exit_text_view_to_pads_then_cycle_pages(self):
+        b, p = self.b, self.p
+        b.lcd_view = 'text'
+        b.launch_settings = {'pirate_audio':True}
+        now = time.monotonic()
+        self.assertEqual(snapshot(p, now).page, 'Text')
+        buttons = Gestures(p)
+        buttons.update(set(), now)
+        buttons.update({'A','B'}, now+.01)
+        p.poll()
+        self.assertEqual(b.lcd_view, 'matrix')
+        self.assertTrue(snapshot(p, now+5).matrix.pads)
+        p.turn(1)
+        self.assertEqual(snapshot(p, now+5).page, 'Waveform')
+
+    def test_graphic_pad_follow_respects_text_preference_and_page_lock(self):
+        p, b = self.p, self.b
+        b.lcd_view = 'text'
+        for device in ('oled', 'pirate_audio', 'lcd'):
+            with self.subTest(device=device):
+                b.launch_settings = {device:True}
+                b.trigger(3)
+                p.poll()
+                view = snapshot(p, time.monotonic())
+                if device == 'lcd':
+                    self.assertEqual(view.page, 'Text')
+                else:
+                    self.assertEqual(view.matrix.selected, 3)
+                self.assertEqual(snapshot(p, p.expires+1).page, 'Text')
+                self.assertEqual(b.lcd_view, 'text')
+        b.launch_settings = {'oled':True}
+        p.locked = True
+        b.trigger(1)
+        p.poll()
+        self.assertEqual(snapshot(p, time.monotonic()).page, 'Text')
+        p.edit_knob('page', 0)
+        self.assertEqual(snapshot(p, time.monotonic()).page, 'Pads')
+
     def test_record_destination_and_strip_menu(self):
         import grid_keys
         b, p = self.b, self.p

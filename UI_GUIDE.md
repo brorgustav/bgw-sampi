@@ -73,6 +73,11 @@ and the moving line shows playback. Adjust **Start** to play through to
 The header shows how long the cut plays at the pad's current pitch.
 The Start and End times still refer to the original recording.
 
+Play a pad to return to the grid immediately. If the LCD only shows
+**S A M P I** and two lines, press **A+B** on the Pirate Audio HAT.
+For a permanent change, set **Hardware → LCD display → LCD view** to
+**matrix** and **Hardware → Screen pages → Default page** to **Pads**.
+
 | Selected control | What to look for |
 |---|---|
 | Level | The mark at 100% is the original level. |

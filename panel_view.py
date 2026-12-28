@@ -84,7 +84,13 @@ def snapshot(panel, now):
         return Screen('Menu',light,menu=menu)
     show_strip = not panel.modal and now < getattr(panel, 'strip_until', 0)
     if not show_strip and b.lcd_view == 'text' and panel.editor is None:
-        return Screen('Text',light)
+        # Keep the text home screen. A pad hit with Follow activity enabled
+        # can still reveal the grid on a graphic display until its timeout.
+        devices = getattr(b, 'launch_settings', {})
+        following = (page == panel.temporary == 'Pads' and now < panel.expires
+                     and panel.options['auto_screen'] and not panel.locked)
+        if not (following and (devices.get('pirate_audio') or devices.get('oled'))):
+            return Screen('Text',light)
     editor = panel.editor
     if not show_strip and page == 'Mixer' and getattr(panel,'meter_count',0):
         samples = panel.meter_block[:panel.meter_count]

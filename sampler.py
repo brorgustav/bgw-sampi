@@ -119,6 +119,8 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--oled', action=argparse.BooleanOptionalAction)
     parser.add_argument('--oled-address', choices=('0x3c', '0x3d'))
     parser.add_argument('--lcd', action=argparse.BooleanOptionalAction, help='CrowPi2 16x2 LCD')
+    parser.add_argument('--lcd-view', choices=('matrix', 'text'),
+                        help='override the saved LCD view for this session')
     parser.add_argument('--cc-mode', choices=('toggle', 'value'),
                         help='toggle switches on press or follow controller values')
     parser.add_argument('--normalize', action=argparse.BooleanOptionalAction)

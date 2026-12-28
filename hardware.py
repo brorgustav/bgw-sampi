@@ -316,7 +316,10 @@ class LCD:
             if panel:
                 if light_on != bool(view.light):
                     light_on = self.screen.backlight_enabled = bool(view.light)
-                lines = panel_view.compact(view,lines) if light_on else ('','')
+                if not light_on:
+                    lines = ('','')
+                elif not (view.matrix and self.bank.lcd_view == 'text'):
+                    lines = panel_view.compact(view,lines)
             elif view:
                 lines = character_lines(lines, view)
             for row, line in enumerate(lines):

@@ -148,7 +148,33 @@ class StripPreview(unittest.TestCase):
         self.assertEqual(finished.info, '0.000 - 0.200s')
         self.b.trigger(6)
         self.p.poll()
-        self.assertEqual(snapshot(self.p, time.monotonic()).title, 'CONTROL STRIP')
+        played = snapshot(self.p, time.monotonic())
+        self.assertEqual((played.page, played.matrix.selected), ('Pads', 6))
+        self.assertFalse(self.b.record_button.strip)
+        self.assertEqual(self.key('*').title, 'CONTROL STRIP')
+
+    def test_play_returns_to_grid_even_before_preview_times_out(self):
+        for key in ('level', 'pitch', 'trim_start', 'trim_end'):
+            with self.subTest(key=key):
+                self.b.strip_index = grid_keys.STRIP.index(key)
+                self.assertEqual(self.key('+').page, 'Strip')
+                restored = self.key('1')
+                self.assertEqual((restored.page, restored.matrix.selected), ('Pads', 0))
+                self.assertTrue(restored.matrix.pads)
+        self.assertEqual(self.key('*').page, 'Strip')
+        self.assertEqual(self.key('4').matrix.selected, 3)
+
+    def test_strip_expires_directly_to_grid_and_keeps_later_edits(self):
+        self.b.strip_index = grid_keys.STRIP.index('trim_start')
+        self.assertEqual(self.key('+').page, 'Strip')
+        self.p.update_page(self.p.strip_until + .1)
+        self.assertIsNotNone(snapshot(self.p, self.p.strip_until + .1).matrix)
+        self.b.trigger(3)
+        self.assertEqual(self.key('+').page, 'Strip')
+        self.p.locked = True
+        self.p.base = 'Mixer'
+        self.assertEqual(self.key('*').page, 'Strip')
+        self.assertEqual(self.key('1').page, 'Mixer')
 
     def test_short_clip_and_empty_pad_do_not_reuse_previous_wave(self):
         original = self.key('*')

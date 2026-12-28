@@ -120,7 +120,7 @@ HINTS = {
     'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',
     'double_ms': 'Single taps wait this long for a second tap. Set a double action to Off for faster response.',
     'hold_ms': 'B opens the handheld menu. Inside it, A backs out, B confirms and X/Y move.',
-    'lcd_view': 'Matrix shares the RGB pad grid and modes. Text shows only the control strip.',
+    'lcd_view': 'Matrix shows the pad grid. Text is a two-line home screen. Use Next page to return to the grid.',
     'rgb_mode': 'Shared by RGB LEDs and LCD matrix view, even without the LED board.',
     'lcd_hold_ms': 'Hold button 16 for this long to open the LCD menu.',
     'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',

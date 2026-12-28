@@ -482,7 +482,7 @@ def apply(args):
         if getattr(args, k) is None:
             setattr(args, k, v[k])
     args.joystick_threshold = v['joystick_threshold']
-    args.lcd_view = v['lcd_view']
+    args.lcd_view = getattr(args, 'lcd_view', None) or v['lcd_view']
     args.lcd_hold_ms = v['lcd_hold_ms']
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']

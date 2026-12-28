@@ -2829,8 +2829,19 @@ and reboot. Keep the separate SPI display overlay if using the LCD.
 ### Pirate Audio Speaker LCD and SSD1306 OLED
 
 **Hardware → LCD display → LCD view** defaults to **matrix**. Choose **text**
-for the original two-line menu. The Pirate Audio LCD and OLED show the active
+for a two-line home screen. The Pirate Audio LCD and OLED show the active
 control or recording strip alongside the grid, including in headless mode.
+
+**Only seeing S A M P I and a value?** Press **A+B** (Next page) on the
+Pirate Audio HAT to return to Pads. For a single launch, run
+`sampi --lcd-view matrix`. To keep the grid after a restart, save **matrix**
+in **sampi-config → Hardware → LCD display → LCD view**. In **Hardware →
+Screen pages**, keep **Pads** enabled and choose it as the default page.
+
+Play a pad to dismiss the control strip preview immediately. Otherwise it
+closes after 1.5 seconds. With **Follow activity** on and **Page lock** off,
+a pad hit shows the grid temporarily even from the text home screen.
+
 The pad layout, page, first corner and pad states follow the RGB matrix.
 Set **Hardware → RGB matrix → RGB mode** even without the physical LED board.
 Recording temporarily shows the level meter. Trim, beat and sequencer views

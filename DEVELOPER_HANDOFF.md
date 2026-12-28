@@ -4,6 +4,18 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Graphic pad grid
+
+- `Panel.show_strip` remembers the trigger count and pad. A newer hit
+  or pad selection clears the preview. Editing again within the same
+  tick keeps the newer preview. A pitch audition is not a trigger.
+- `lcd_view=text` used to mask even manual page changes. `Panel.turn`
+  now returns to Pads from text, or the user's first enabled page when
+  Pads is disabled. Cycling or choosing a page overrides text for this
+  session. The saved setting is untouched.
+- Check `test_standalone`, `test_config` and `test_strip_preview`.
+  Try A+B, a strip edit and a same-pad retrigger on a Pirate Audio HAT.
+
 ## Reset one strip control
 
 - `grid_keys.reset_strip` uses the pad or recording edit paths. Terminal
