@@ -578,6 +578,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     power = getattr(b, 'power', None)
     if power and power.reading.badge:
         title = power.reading.badge+'  '+title
+    note = b.key_note
+    if note and not b.recording:
+        title = note + '  ' + title
     suffix = f' {selected+1:02} {dirty}  {c.gain.level}%'
     title = title[:max(1, width-len(suffix)-1)]
     line(0, 0, (title + suffix).ljust(width-1), curses.A_BOLD | c.colors.get('header',0))

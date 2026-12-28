@@ -316,7 +316,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     mapping = b.last_device_map or b.mapping
     channel = b.last_note_channel
     first = b.first_play_note(channel, mapping)
-    key_status = b.key_status()
+    key_note = b.key_note
+    key_status = b.key_status(note=key_note)
     if take and take.state != 'WAIT':
         n = take.frames
         progress = take.short() + f'  {take.remaining:.1f}s left  '
@@ -372,7 +373,9 @@ def draw(win, controls, rate, glitches, midi, saving):
             tail = interface.bar(take.frames/max(1,take.limit),max(1,cell-12))
         elif state in ('PLAY', 'LOOP') and not tail:
             tail = interface.bar(interface.progress(b,i),max(1,cell-12))
-        status = 'KEY>' if i == b.key_slot and state == 'PLAY' else 'KEY' if i == b.key_slot else state
+        status = state
+        if i == b.key_slot:
+            status = 'KEY ' + key_note if key_note else 'KEY>' if state == 'PLAY' else 'KEY'
         key = keys.get(i)
         if key and key != str(i+1):
             mark = f'{mark} {key}→' if cell < 18 else f'{mark} Key {key}'

@@ -163,7 +163,9 @@ def snapshot(panel, now):
             else:
                 status_text = ''
                 if strip and n:
-                    mode = 'KEY' if b.key_slot == i else 'LOOP' if b.looping[i] else b.pads[i].mode.upper()
+                    mode = 'LOOP' if b.looping[i] else b.pads[i].mode.upper()
+                    if b.key_slot == i:
+                        mode = ('KEY ' + b.key_note).rstrip()
                     # Header shows the playable duration. Markers stay in source time.
                     seconds = (z-a)/(rate*b.pads[i].speed)
                     status_text = f'{mode} {seconds:.2f}s'

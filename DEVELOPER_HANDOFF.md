@@ -134,6 +134,21 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   `test_cut_preview`. Verify a held trim adjustment, short take and
   return to a locked page on physical displays when available.
 
+## Key Mode note display
+
+- `Bank._pitch` attaches the played note name to the new voice envelope.
+  MIDI passes the incoming note even for profiles with custom roots.
+  Other inputs use the global root plus their semitone offset. Key Mode
+  transpose is captured once. Sample tuning and pitch wheel data are
+  independent of key names.
+- `Bank.key_note` reads the existing voice order, preferring a held gate
+  over a release tail. Short one-shots get 250 ms of visibility from the
+  hit. Keep saved notices free of live notes to avoid stale text when
+  changing octave. Slice mode uses the original slice labels.
+- Exercise `test_key_mode`, `test_strip_preview` and `test_ui_simplicity`.
+  On hardware check a fast one-shot, a sustained chord and a Key Mode
+  transpose followed immediately by a note.
+
 ## Key Mode transpose gesture
 
 - `Bank.key_mode_button` tracks momentary MIDI and HID presses by source.

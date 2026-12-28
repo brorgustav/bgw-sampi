@@ -56,6 +56,7 @@ def draw_matrix(draw, view, colour):
                 draw.rounded_rectangle((x+2,y+2,right-2,bottom-2), radius=4, outline=ink)
             text = f'{slot+1:02}'
             if slot == view.key_slot:
+                text = view.key_note or text
                 draw.text((x+9,y+9), 'K', font=font_at(12), anchor='mm', fill=ink)
             if state not in ('+', '-'):
                 draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
@@ -72,9 +73,15 @@ def draw_matrix(draw, view, colour):
             if selected:
                 draw.line((x,bottom+1,right,bottom+1),fill=1)
         named = colour and bool(view.names) and bool(view.names[slot]) and bottom-y >= 35
+        note = colour and slot == view.key_slot and view.key_note
+        if note and bottom-y < 45:
+            # Leave room for K, playback state and the progress line on four rows.
+            named = False
         center_y = (y+bottom)//2 - (4 if named else 0)
-        draw.text(((x+right)//2,center_y), text,
-                  font=font_at(16 if named else 20 if colour else 9), anchor='mm', fill=ink)
+        size = 16 if named else 20 if colour else 9
+        if note:
+            size = min(size, 14 if len(text) > 3 else 16 if bottom-y < 45 else 20)
+        draw.text(((x+right)//2,center_y), text, font=font_at(size), anchor='mm', fill=ink)
         if named:
             name = view.names[slot]
             font = font_at(8)

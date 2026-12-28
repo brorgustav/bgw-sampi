@@ -1341,6 +1341,13 @@ Clock mode and transport reset when loading a bank.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
    Arrows and **CC77** cannot change the instrument while locked.
 
+**Read the note.** Key Mode shows the newest active note, such as **C4**
+or **F#4**. In Gate mode, release the newest key to see the previous one. A short
+one-shot stays readable for 250 ms from the hit. MIDI note 60 is **C4**.
+Pads and keys start at your configured root. The name includes Key Mode
+transpose as it was when you pressed the key. You can tune, bend or
+replace the sample without changing the note labels.
+
 **Transpose one semitone.** Hold **Key Mode** and tap **Navigate Up** for
 +1 or **Navigate Down** for −1. Release Key Mode when done. A tap by itself
 toggles on release. The combination keeps the current mode, any loop and

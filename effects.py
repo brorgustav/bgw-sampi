@@ -236,6 +236,8 @@ class Bus:
 
 
 class Envelope:
+    key_name = ''  # Set by Key Mode at note-on.
+
     def __init__(self, velocity=127, previous=None):
         self.last = previous.last if previous else None
         self.transition = self.last

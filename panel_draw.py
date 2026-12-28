@@ -290,9 +290,17 @@ def render(lines, view, colour, theme='Mint'):
             im.paste(source,(0,0))
             draw.rectangle((64,0,127,63),fill=0)
             font = font_at(8)
-            for j, text in enumerate((lines[0], lines[1])):
-                for k, part in enumerate(wrap_oled_text(text, draw, font, 59)):
-                    draw.text((67, 5+j*29+k*12), part, font=font, fill=1)
+            note = view.matrix.key_note
+            if note and note in lines[0].split():
+                heading = lines[0].replace(note, '').strip()
+                draw.text((95, 6), heading[:11], font=font, fill=1, anchor='mm')
+                draw.text((95, 26), note, font=font_at(21), fill=1, anchor='mm')
+                for k, part in enumerate(wrap_oled_text(lines[1], draw, font, 59)):
+                    draw.text((67, 42+k*10), part, font=font, fill=1)
+            else:
+                for j, text in enumerate(lines):
+                    for k, part in enumerate(wrap_oled_text(text, draw, font, 59)):
+                        draw.text((67, 5+j*29+k*12), part, font=font, fill=1)
         v = view.matrix
         for slot,state in v.pads:
             pct = view.progress[slot]

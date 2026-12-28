@@ -139,7 +139,8 @@ class Panel(lcd_menu.Menu):
         key = grid_keys.strip_key(b)
         state = (b.trigger_count, b.target, b.seq.running, key, self.gain.level,
                  b.control_slot, b.bounds(b.control_slot), getattr(b,'midi_activity',0),
-                 b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub)
+                 b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub,
+                 b.key_note)
         old, self.last = self.last, state
         # A pad hit after an edit wins immediately, including a retrigger.
         # A newer edit in the same control tick still gets its own preview.
@@ -868,9 +869,12 @@ class Panel(lcd_menu.Menu):
         event = self.b.transpose_notice
         if event is not getattr(self, 'transpose_notice', None):
             self.transpose_notice = event
+            if not event and self.until == getattr(self, 'transpose_until', None):
+                self.until = 0
             if event and not self.modal and now - event[0] < 2:
                 self.touch()
                 self.notice(f'Sample #{event[1]+1}'.ljust(16) + event[2])
+                self.transpose_until = self.until
         event = self.b.library_notice
         if (event and event is not getattr(self, 'library_notice', None)
                 and not self.b.recording and not self.modal):

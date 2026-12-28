@@ -191,7 +191,7 @@ class Controls:
     def turn_page(self):
         if self.bank.chromatic is not None:
             self.bank.key_octave ^= 1
-            self.say(self.bank.key_status())
+            self.say(self.bank.key_status(note=''))
         else:
             self.select(pad_layout.grid(self.bank).turn(self.selected))
 
@@ -262,7 +262,7 @@ class Controls:
             if action == 'Switch page':
                 with self.bank.lock:
                     self.bank.key_octave ^= 1
-                    self.say(self.bank.key_status())
+                    self.say(self.bank.key_status(note=''))
                 return
             if action.startswith(('Page pad ', 'Play slot ')):
                 offset = int(action.split()[-1]) - 1 + (pad_layout.grid(self.bank).size if self.bank.slice_count else 12)*self.bank.key_octave

@@ -6,7 +6,7 @@ import random
 import threading
 import time
 import numpy as np
-from midi_settings import DEFAULTS
+from midi_settings import DEFAULTS, note_name
 import live_controls as live
 from effects import Bus, Envelope, FX
 from samples import DEFAULT_LIBRARY, Pad, put, snapshot
@@ -141,6 +141,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.normalize = False
         self.key_octave = 0
         self.chromatic = None
+        self.key_flash = None
         self.voices = {}
         self.max_voices = 16
         self.tui_fps = self.rgb_fps = 20
@@ -333,7 +334,7 @@ class Bank(MidiRouting, Capture, Renderer):
             velocity = max(1, round(base * (1-random.random()*pad.random_velocity/100)))
         return speed, velocity
 
-    def _pitch(self, offset, velocity, key):
+    def _pitch(self, offset, velocity, key, midi_note):
         """Start a voice in semitones relative to the locked sample, under lock."""
         self.last_source = str(key[0])
         i = self.chromatic
@@ -364,7 +365,15 @@ class Bank(MidiRouting, Capture, Renderer):
             self.seq.capture(self, i, velocity, offset)
             variation, velocity = self.vary(i, velocity)
             pitch = offset + pad.transpose + pad.cents/100
-            self.voices[key] = (i, 0., pad.speed * variation * 2**(pitch/12), Envelope(velocity, previous[3] if previous else None))
+            env = Envelope(velocity, previous[3] if previous else None)
+            # Freeze the key name at note-on. Tuning and pitch bend affect sound only.
+            note = self.mapping['root'] + offset if midi_note is None else midi_note
+            env.key_name = note_name(note + pad.transpose)
+            self.transpose_notice = None  # The new key replaces even a pending transpose banner.
+            self.voices[key] = (i, 0., pad.speed * variation * 2**(pitch/12), env)
+            # Short one-shots can finish between two screen refreshes.
+            self.key_flash = (None if pad.mode == 'gate' else
+                              (time.monotonic() + 0.25, i, key[0], env.key_name))
 
     def play_selected(self, key):
         with self.lock:
@@ -382,14 +391,14 @@ class Bank(MidiRouting, Capture, Renderer):
                 self._remove_loop(other)
                 self.positions[other] = self.lengths[other]
 
-    def trigger(self, i, velocity=127, key=None, *, replay_loop=False):
+    def trigger(self, i, velocity=127, key=None, *, replay_loop=False, midi_note=None):
         with self.lock:
             if 0 <= i < 16 and self.record_button.slot(self, i, key):
                 return
             if self.lengths[self.control_slot if self.chromatic is not None else i]:
                 self.record_button.strip = False
             if self.chromatic is not None:
-                return self._pitch(i, velocity, key or ('internal', i))
+                return self._pitch(i, velocity, key or ('internal', i), midi_note)
             if self.lengths[i] or not self.follow_trim:
                 self.select_slot(i)
             stopping = self.pads[i].mode == 'loop' and self.looping[i] and not replay_loop
@@ -452,6 +461,8 @@ class Bank(MidiRouting, Capture, Renderer):
             return True
 
     def forget_voices(self, i):
+        if self.key_flash and self.key_flash[1] == i:
+            self.key_flash = None
         self._cancel_cut(i)
         self.seq.voices.pop(i, None)
         self.auditions[i] = None
@@ -969,6 +980,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.strip_moves.clear()
             self.seq.stop()
             self.voices.clear()
+            self.key_flash = None
             self.gates[:] = [None]*16
             self.bus = (replacement_bus if replacement_bus is not None
                         else Bus(self.bus.fx, self.sample_rate, len(self.mix)))
@@ -1028,6 +1040,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.slice_count = 0
             if not enabled:
                 self.voices.clear()
+                self.key_flash = None
                 self.chromatic = None
                 return 'Pad mode'
             if not self.lengths[self.selected] or self.selected == self.target:
@@ -1038,9 +1051,32 @@ class Bank(MidiRouting, Capture, Renderer):
                 self._remove_loop(self.selected)
                 self.positions[self.selected] = self.lengths[self.selected]
             self.chromatic = self.selected
-            return self.key_status()
+            return self.key_status(note='')
 
-    def key_status(self):
+    @property
+    def key_note(self):
+        """Newest active key wins. Prefer a held note over a fading release."""
+        if self.key_slot is None:
+            return ''
+        with self.lock:
+            slot = self.key_slot
+            tail = ''
+            for i, _, _, env in reversed(self.voices.values()):
+                if i != slot:
+                    continue
+                if env.release_at is None:
+                    return env.key_name
+                if not tail:
+                    tail = env.key_name
+            if tail:
+                return tail
+            flash = self.key_flash
+            if flash and flash[1] == slot and time.monotonic() < flash[0]:
+                return flash[3]
+            return ''
+
+    def key_status(self, *, note=None):
+        """Pass an empty note for notifications that outlive the current voice."""
         with self.lock:
             if self.chromatic is None:
                 return ''
@@ -1048,7 +1084,8 @@ class Bank(MidiRouting, Capture, Renderer):
                 return f'{self.slice_count} slices | Slot {self.chromatic+1:02} | C exits'
             transpose = self.pads[self.chromatic].transpose
             offset = f' | {transpose:+d} st' if transpose else ''
-            return f'Key Mode | Slot {self.chromatic+1:02}{offset} | All inputs | Numpad +{self.key_octave} oct'
+            heading = ('Key Mode ' + (self.key_note if note is None else note)).rstrip()
+            return f'{heading} | Slot {self.chromatic+1:02}{offset} | All inputs | Numpad +{self.key_octave} oct'
 
     @property
     def key_slot(self):

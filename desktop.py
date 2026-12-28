@@ -226,6 +226,9 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             accent = ACCENTS[options.get('screen_theme', 'Mint')].rgb
             screen.fill('#11161c')
             label('Sampi', 28, 24, WHITE, 34)
+            key_note = bank.key_note
+            if key_note:
+                label(key_note, 112, 24, accent, 34)
             state = 'Save failed' if bank.save_error else 'Unsaved' if saved != bank.version else 'Ready'
             if pg.time.get_ticks() < until:
                 state = notice
@@ -323,7 +326,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 label(f'{i+1:02}',x+120,y+13,ink)
                 label(bank.pads[i].name[:13] or (bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty'),x+13,y+49,ink)
             if bank.chromatic is not None:
-                label(bank.key_status(), 28, 583)
+                label(bank.key_status(note=''), 28, 583)
                 label('Pads play semitones   /   Space plays root   /   K returns to pads', 28, 611, MUTED)
             elif bank.readonly:
                 label('K   Keys    /    PAD   Play    /    L or right-click   Loop    /    SPACE   Replay    /    ESC   Stop all', 28, 583)

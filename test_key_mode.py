@@ -23,6 +23,91 @@ class KeyMode(unittest.TestCase):
     def cc(self, source, cc, value):
         self.b.midi(SimpleNamespace(type='control_change', control=cc, value=value), source)
 
+    def test_played_note_follows_roots_and_transpose_at_note_on(self):
+        from dataclasses import replace
+        b = self.b
+        self.assertEqual([midi_settings.note_name(n) for n in (0, 60, 61, 69, 127)],
+                         ['C-1', 'C4', 'C#4', 'A4', 'G9'])
+        self.assertEqual(b.key_note, '')
+        b.mapping = dict(b.mapping, root=48)
+        b.pads[0] = replace(b.pads[0], mode='gate', transpose=1, pitch=7, fine=-20)
+        b.key_mode(True)
+        self.ui.press('1')
+        self.assertEqual(b.key_note, 'C#3')
+        self.assertIn('C#3', b.key_status())
+        self.ui.press('0')
+        self.ui.press('2')
+        self.assertEqual(b.key_note, 'D4')
+        b.pads[0] = replace(b.pads[0], transpose=-2)
+        self.assertEqual(b.key_note, 'D4')
+        self.ui.press(curses.KEY_F1)
+        self.assertEqual(b.key_note, 'A#2')
+        b.device_maps = True
+        profile = dict(mapping=dict(b.mapping, root=72), role='Notes only', channel=0)
+        b.midi(SimpleNamespace(type='note_on', channel=0, note=73, velocity=100), 'BLE', profile)
+        self.assertEqual(b.key_note, 'B4')
+        b.disconnect('BLE')
+        self.assertEqual(b.key_note, 'A#2')
+        b.key_mode(False)
+        self.assertFalse(b.key_note)
+
+    def test_display_prefers_last_held_note_over_release_tails(self):
+        from dataclasses import replace
+        b = self.b
+        b.pads[0] = replace(b.pads[0], mode='gate', release=100)
+        b.key_mode(True)
+        self.note('USB', 60)
+        self.note('BLE', 66)
+        self.assertEqual(b.key_note, 'F#4')
+        self.note('BLE', 66, 0)
+        self.assertEqual(len(b.voices), 2)
+        self.assertEqual(b.key_note, 'C4')
+        b.disconnect('USB')
+        self.assertEqual(b.key_note, 'F#4')
+        b.render(bytearray(32), 1)
+        self.assertEqual(b.key_note, '')
+
+    def test_sustain_retrigger_and_voice_stealing(self):
+        from dataclasses import replace
+        b = self.b
+        b.max_voices = 2
+        b.pedal_action = 'Sustain'
+        b.pads[0] = replace(b.pads[0], mode='gate')
+        b.key_mode(True)
+        self.note('USB', 60)
+        self.note('USB', 64)
+        self.note('USB', 60)
+        self.assertEqual(b.key_note, 'C4')
+        self.note('USB', 67)
+        self.assertEqual(b.key_note, 'G4')
+        self.cc('USB', b.mapping['pedal'], 127)
+        self.note('USB', 67, 0)
+        self.assertEqual(b.key_note, 'G4')
+        self.cc('USB', b.mapping['pedal'], 0)
+        self.assertEqual(b.key_note, 'C4')
+        self.note('USB', 60, 0)
+        self.assertEqual(b.key_note, '')
+
+    @patch('bank.time.monotonic', return_value=3)
+    def test_short_one_shot_flashes_then_clears(self, clock):
+        b = self.b
+        b.key_mode(True)
+        self.note('BLE', 66)
+        b.render(bytearray(32), 1)
+        self.assertFalse(b.voices)
+        self.assertEqual(b.key_note, 'F#4')
+        clock.return_value += .26
+        self.assertFalse(b.key_note)
+        for stop in (lambda: b.disconnect('BLE'), lambda: b.forget_voices(0), b.stop):
+            self.note('BLE', 61)
+            self.assertEqual(b.key_note, 'C#4')
+            stop()
+            self.assertFalse(b.key_note)
+        b.slice_count = 4
+        self.note('USB', 60)
+        self.assertFalse(b.key_note)
+        self.assertIn('slices', b.key_status())
+
     def test_loop_is_suspended_only_on_locked_pad(self):
         from dataclasses import replace
         b = self.b

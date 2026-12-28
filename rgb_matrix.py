@@ -78,6 +78,7 @@ class Display:
     accent: int | None = None
     key_slot: int | None = None
     names: tuple = ()
+    key_note: str = ''
 
 
 def draw(bank, now):
@@ -98,6 +99,7 @@ def snapshot(bank, now, *, leds=False):
     with bank.lock:
         selected = bank.control_slot
         key_slot = bank.key_slot
+        note = '' if leds else bank.key_note
         names = tuple(p.name if bank.lengths[i] else '' for i, p in enumerate(bank.pads)) if not leds else ()
         grid = pad_layout.grid(bank)
         colors = bank.pad_colors
@@ -183,7 +185,7 @@ def snapshot(bank, now, *, leds=False):
                 # Leave selection and mute/solo corners intact.
                 pixels[start+8] = 0xffffff if color != 0xffffff else 0x00ffff
             pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
-    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot, names)
+    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot, names, note)
 
 
 def connect():

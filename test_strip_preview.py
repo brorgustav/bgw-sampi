@@ -316,6 +316,56 @@ class StripPreview(unittest.TestCase):
             self.skipTest('Display font unavailable')
         return panel_draw.render
 
+    def test_live_note_on_pad_lcd_oled_and_strip(self):
+        render = self.display_fonts()
+        b, p = self.b, self.p
+        b.pads[0] = replace(b.pads[0], mode='gate', name='Recorded')
+        b.key_mode(True)
+        images = {True: [], False: []}
+        for offset, note in ((0, 'C4'), (6, 'F#4')):
+            b.trigger(offset, key=('keys', offset))
+            p.poll()
+            v = snapshot(p, time.monotonic())
+            self.assertEqual(v.matrix.key_note, note)
+            self.assertIn(note, p.display[0])
+            self.assertLessEqual(len(p.display[0]), 16)
+            for colour in images:
+                images[colour].append(render(p.display, v, colour).tobytes())
+        for first, second in images.values():
+            self.assertNotEqual(first, second)
+        revision = p.revision
+        b.release_gate(('keys', 6))
+        p.poll()
+        self.assertGreater(p.revision, revision)
+        self.assertEqual(snapshot(p, time.monotonic()).matrix.key_note, 'C4')
+        p.show_strip()
+        p.poll()
+        self.assertIn('KEY C4', snapshot(p, time.monotonic()).status)
+        b.release_gate(('keys', 0))
+        p.poll()
+        self.assertNotIn('C4', p.display[0])
+
+    def test_next_note_clears_transpose_notice(self):
+        b, p = self.b, self.p
+        b.key_mode(True)
+        b.key_mode_button('shift', True)
+        b.transpose_step(1)
+        b.key_mode_button('shift', False)
+        p.poll()
+        self.assertIn('Transpose', p.display[1])
+        b.trigger(0)
+        p.poll()
+        self.assertFalse(p.detail)
+        self.assertIn('C#4', p.display[0])
+        # A second transposition and the next note may arrive within one poll.
+        b.key_mode_button('shift', True)
+        b.transpose_step(1)
+        b.key_mode_button('shift', False)
+        b.trigger(0)
+        p.poll()
+        self.assertFalse(p.detail)
+        self.assertIn('D4', p.display[0])
+
     def test_quiet_peak_reaches_top_on_both_displays_after_a_loud_cut(self):
         render = self.display_fonts()
         b = self.b

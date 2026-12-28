@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Key Mode shows the current note and octave on the terminal, LCD, OLED
+  and desktop. Hold two keys and release the newer one to see the earlier
+  note again. MIDI 60 appears as **C4**.
+
 - **Quick** is now **Sample settings**. Select **Sample lock** to protect
   the last pad you played. A blocked take disarms recording, so the next
   pad is safe to play. The lock saves with the bank. **E** still opens

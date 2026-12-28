@@ -4,6 +4,15 @@ import audio_settings as settings
 
 from live_controls import CONTROLS
 
+NOTE_NAMES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
+
+
+def note_name(number):
+    """Use scientific pitch names (MIDI 60 is middle C, C4) on all screens."""
+    octave, step = divmod(number, 12)
+    return NOTE_NAMES[step] + str(octave-1)
+
+
 CC_PRESS_MIN = 2
 ARROW_PRESS_MIN = 120
 ARROW_RELEASE_MAX = 110

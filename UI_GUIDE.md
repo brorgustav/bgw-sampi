@@ -244,6 +244,20 @@ file to preview it, load it or change its star.
 - Press **K** on the grid to save groups with the bank. Opening a bank
   starts with all its mutes and solos clear. Grid digits still play pads.
 
+### Read the note in Key Mode
+
+Play a key. The active pad on the color LCD shows its note, and the OLED
+shows it beside the grid. Check the first line on a character LCD, the
+Key Mode row in the terminal or the desktop header. On a small terminal,
+look in the top left.
+
+MIDI **60** is **C4**. With the default root, **1** plays **C4**, **2**
+plays **C#4** and **0** switches up an octave. The name follows Key Mode
+transpose. It identifies the played key even if the recording is a drum
+hit or the sample has its own tuning. When you hold a chord, the most
+recent key takes priority. Release it in Gate mode to see the previous
+held note.
+
 ### Transpose a pad in Key Mode
 
 Hold **Key Mode** on the controller and tap **Navigate Up** or **Navigate

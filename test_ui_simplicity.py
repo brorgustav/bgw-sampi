@@ -53,6 +53,24 @@ class Simplicity(unittest.TestCase):
         draw(win, self.c, 48000, (0, 0), 'Keys', False)
         return '\n'.join(row.rstrip() for row in win.rows)
 
+    def test_live_key_notes_do_not_linger_in_the_octave_message(self):
+        from dataclasses import replace
+        self.b.pads[0] = replace(self.b.pads[0], mode='gate')
+        for press in 'c7':
+            self.c.press(press)
+        self.assertIn('F#4', self.frame())
+        self.c.press('0')
+        self.c.press('3')
+        for size in ((25, 8), (40, 16), (80, 24), (120, 40)):
+            frame = self.frame(*size)
+            self.assertIn('D5', frame)
+            self.assertNotIn('F#4', frame)
+        self.c.press('3')
+        self.assertIn('F#4', self.frame())
+        self.c.press('0')
+        self.c.press('7')
+        self.assertNotIn('F#4', self.frame())
+
     def test_hidden_edits_and_warning_reset_are_blocked_after_resize(self):
         c, b = self.c, self.b
         for key in ('z', ':', 'w'):

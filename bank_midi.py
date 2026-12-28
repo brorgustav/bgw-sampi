@@ -42,6 +42,8 @@ class MidiRouting:
         with self.lock:
             if self.seq.source == source:
                 self.seq.stop()
+            if self.key_flash and self.key_flash[2] == source:
+                self.key_flash = None
             for key in list(self.voices):
                 if key[0] == source:
                     del self.voices[key]
@@ -348,7 +350,7 @@ class MidiRouting:
                         break
             elif msg.type == 'note_on' and self.chromatic is not None:
                 key = (source, getattr(msg, 'channel', 0), msg.note)
-                self.trigger(msg.note - mapping['root'], msg.velocity, key)
+                self.trigger(msg.note - mapping['root'], msg.velocity, key, midi_note=msg.note)
             elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
                 i = msg.note - mapping['loop']
                 self._count_trigger(i, stopping=self.looping[i])
