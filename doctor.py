@@ -23,6 +23,11 @@ def main():
     import audio_settings
     print(hardware.model(), vitals())
     print(throttle())
+    import speaker_boot
+    profile = audio_settings.read('audio', 'auto')
+    print(audio_settings.PRIORITY_LABEL, profile)
+    if issue := speaker_boot.diagnose(profile):
+        print(issue.message)
     audio_settings.prepare_audio()
     try:
         import sounddevice as sd

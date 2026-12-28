@@ -1,4 +1,5 @@
 """Firmware changes for explicitly installed Sampi speaker boards only."""
+from dataclasses import dataclass
 from pathlib import Path
 import re
 import subprocess
@@ -7,6 +8,7 @@ import time
 from audio_settings import BONNET, PROFILE_NAMES
 
 CONFIG = Path('/boot/firmware/config.txt')
+CARDS = Path('/proc/asound/cards')
 PIRATE = 'pirate-dac'
 AMP = 'gpio=25=op,dh'
 DRIVERS = {PIRATE: 'hifiberry-dac', BONNET: 'max98357a'}
@@ -18,6 +20,56 @@ RULES = {
 AUDIO = re.compile(r'(hifiberry|iqaudio|justboom|googlevoicehat|adau|audioinjector|'
                    r'max98357|i2s-dac|allo-|audremap-i2s|dacberry|pifi-|pisound|'
                    r'rpi-dac|rpi-proto|wm8960|wm8731|pimoroni-audio|superaudioboard)')
+
+
+# Keep the boot diagnosis and PortAudio matching in agreement. These names
+# identify loaded drivers, never the physical board attached to the header.
+LABEL = {PIRATE: 'Pirate DAC', BONNET: 'Bonnet'}
+PATTERNS = {
+    PIRATE: re.compile(r'hifiberry[ _-]*dac(?![a-z0-9+])', re.I),
+    BONNET: re.compile(r'(?:max98357a(?![a-z0-9])|google[ _-]*voice[ _-]*hat|sndrpigooglevoi\b)', re.I),
+}
+
+
+@dataclass(frozen=True)
+class SpeakerIssue:
+    title: str      # Both LCD lines also fit the character display.
+    hint: str
+    message: str
+    reboot: bool = False
+
+
+def diagnose(profile):
+    """Distinguish a missing setup from an already staged board switch.
+
+    Never open a stream or infer the speaker from the LCD. An explicit
+    --output bypasses the board priority, so callers pass None in that case.
+    """
+    if profile not in DRIVERS or not CONFIG.is_file():
+        return None
+    label = LABEL[profile]
+    try:
+        cards = CARDS.read_text(errors='replace')
+    except OSError:
+        cards = ''
+    # An already registered card can be busy. Retrying it is appropriate.
+    if PATTERNS[profile].search(cards):
+        return None
+    other = next((LABEL[p] for p in PATTERNS if PATTERNS[p].search(cards)), '')
+    active = f' {other} driver active.' if other else ''
+    try:
+        original = CONFIG.read_text()
+        changed = plan(profile, original) != original
+    except (OSError, ValueError) as exc:
+        return SpeakerIssue(label, 'Check boot file', f'{label} offline.{active} {exc}')
+    if changed:
+        return SpeakerIssue(label + ' setup', 'Audio > Speaker',
+                            f'{label} needs setup.{active} Run sampi-audio {profile}.')
+    if other:
+        return SpeakerIssue(label, 'Reboot the Pi',
+                            f'{label} configured.{active} Reboot the Pi to switch drivers.', reboot=True)
+    return SpeakerIssue(label, 'Check I2S driver',
+                        f'{label} configured but absent from ALSA. Reboot if just installed, then check aplay -l.')
 
 
 def plan(profile, original):

@@ -3,8 +3,10 @@ import json
 from pathlib import Path
 import re
 import sys
+import time
 
 import audio_settings as settings
+import speaker_boot
 from input_modes import MIXED
 
 
@@ -111,11 +113,24 @@ def route(bank, monitor, compact=False):
     link = getattr(getattr(bank, 'output_gain', None), 'link_status', '')
     if link:
         rows.append(('Vol ' if compact else 'Master volume: ') + link)
+    if issue := getattr(monitor, 'speaker_issue', None):
+        rows.extend((issue.title, issue.hint) if compact else (issue.message,))
     return rows
 
 
 def refresh(bank, monitor, save=True):
     """Control loop only. Update on open, recovery or a live input switch."""
+    # A running stream never needs a firmware probe. While offline, refresh
+    # infrequently so a repair made from a separate SSH session is reflected.
+    profile = getattr(monitor, 'speaker_profile', None)
+    if profile and monitor.streams[1] is None:
+        now = time.monotonic()
+        if now >= getattr(monitor, '_speaker_check', 0):
+            monitor._speaker_check = now + 8
+            monitor.speaker_issue = speaker_boot.diagnose(profile)
+    elif getattr(monitor, '_speaker_check', 0):
+        monitor._speaker_check = 0
+        monitor.speaker_issue = None
     inputs = getattr(bank, 'inputs', None)
     state = (*monitor.streams, *monitor.names, getattr(inputs, 'mode', None),
              bool(getattr(inputs, 'error', '')), getattr(getattr(bank, 'output_gain', None), 'link_status', ''))

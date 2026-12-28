@@ -119,6 +119,7 @@ class WarningMonitor:
         self.block = block
         self.streams = [None, None]
         self.reconnecting = ''
+        self.speaker_issue = None
         self.names = ['off', 'off']
         self.mixer = None
         self.calibration = self.last_report = ''
@@ -237,7 +238,9 @@ class WarningMonitor:
             result.append('Master volume: ' + link)
         if reduction := bank.gain_label(now=now):
             result.append(f'Automatic gain reduction | {reduction}')
-        if self.reconnecting:
+        if self.speaker_issue:
+            result.append(self.speaker_issue.message)
+        elif self.reconnecting:
             result.append('Reconnecting ' + self.reconnecting)
         if self.mixer and self.streams[1] is not None:
             result.append(self.mixer.line(self.names[1], now))
@@ -305,7 +308,9 @@ class WarningMonitor:
             summary.append('Input offline')
         elif router and router.stale:
             summary.append('Waiting for virtual PCM')
-        if self.reconnecting:
+        if self.speaker_issue:
+            summary.append(self.speaker_issue.title + ' / ' + self.speaker_issue.hint)
+        elif self.reconnecting:
             summary.append('Reconnecting ' + self.reconnecting)
         lines = [
             ' | '.join(summary) if summary else 'Audio: no reported gaps',

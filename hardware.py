@@ -4,6 +4,7 @@ import re
 import threading
 import time
 import audio_settings as settings
+import speaker_boot
 
 
 def model():
@@ -21,18 +22,13 @@ def bluetooth_profile(board):
 
 def speaker_output(devices, profile):
     """Match one native stereo PCM, even if a USB card changed its index."""
-    if profile == settings.BONNET:
-        # MAX98357A is the direct driver. Adafruit's i2samp also uses VoiceHAT.
-        pattern = r'(?:max98357a(?![a-z0-9])|google[ _-]*voice[ _-]*hat|sndrpigooglevoi\b)'
-        name = settings.PROFILE_NAMES[profile]
-    else:
-        pattern = r'hifiberry[ _-]*dac(?![a-z0-9+])'
-        name = 'Pirate DAC'
+    pattern = speaker_boot.PATTERNS[profile]
+    name = speaker_boot.LABEL[profile]
     matches = [i for i, d in enumerate(devices) if d['max_output_channels'] >= 2
-               and re.search(r'\(hw:\d+,\d+\)', d['name']) and re.search(pattern, d['name'], re.I)]
+               and re.search(r'\(hw:\d+,\d+\)', d['name']) and pattern.search(d['name'])]
     if len(matches) != 1:
-        raise ValueError(f'{name} unavailable or ambiguous. Run bash setup-pi.sh --{profile} '
-                         'and reboot, or use sampi-audio auto.')
+        raise ValueError(f'{name} unavailable or ambiguous. Check aplay -l and run sampi-audio {profile} '
+                         f'or bash setup-pi.sh --{profile}.')
     return matches[0]
 
 

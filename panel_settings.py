@@ -177,14 +177,14 @@ class Settings(Form):
         except (ValueError, RuntimeError, OSError, ImportError, subprocess.SubprocessError) as exc:
             self.message('Check settings', explain(exc))
 
-    def check_support(self):
+    def check_support(self, *, speaker=False):
         if self.changes:
             raise ValueError('Save or revert changes first.')
         if not support.on_pi():
             raise ValueError('Run this check on the Raspberry Pi.')
         current = prefs.read_all()
         prefs.validate(current)
-        self.setup(support.requested(current))
+        self.setup(support.speaker_features(current) if speaker else support.requested(current))
 
     def setup(self, features, done=None, *, saving=False):
         """Offer a non-interactive install with an explicit confirmation on the display."""
@@ -203,7 +203,7 @@ class Settings(Form):
                 self.notice = ''
                 self.message('Reboot required', 'Reboot the Pi to use this hardware.')
             elif not done:
-                self.message('Hardware', 'Support installed.' if plan.needed else 'Support ready.')
+                self.message('Hardware', 'Support installed.' if plan.needed else plan.ready_message)
 
         def review(plan):
             if not plan.needed:
@@ -254,6 +254,11 @@ class Settings(Form):
                 yield Item(page.title, partial(self.action, 'audio_status'), 'Rate, channels and gaps')
             elif page.action == 'System overview':
                 yield Item('Connections', partial(self.action, 'connections'), 'Devices and version')
+            elif page.action == 'Speaker setup':
+                if self.values['audio'] in audio_settings.SPEAKER_PROFILES:
+                    yield Item(page.title, partial(self.check_support, speaker=True), 'Check speaker driver')
+                else:
+                    yield Item(page.title, partial(self.edit, 'audio'), 'Choose speaker priority')
             elif page.action == 'Check hardware support':
                 yield Item(page.title, self.check_support, 'Check saved hardware')
             elif page.action == 'Startup mode':

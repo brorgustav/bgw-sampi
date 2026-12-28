@@ -981,8 +981,11 @@ class Panel(lcd_menu.Menu):
         else:
             self.detail = ()
         if self.monitor.reconnecting and not self.modal and 'output' in self.monitor.reconnecting:
-            self.detail = ('Audio offline',(str(self.monitor.reconnecting),),0,'Retrying')
-            self.display = ('Audio offline','Retrying')
+            issue = getattr(self.monitor, 'speaker_issue', None)
+            label = issue.title if issue else str(self.monitor.reconnecting)
+            hint = issue.hint if issue else 'Retrying'
+            self.detail = ('Audio offline', (label,), 0, hint)
+            self.display = (issue.title if issue else 'Audio offline', hint)
 
     def close(self):
         if self.closing_pair:

@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Switching speaker boards with `sampi-audio` now checks the Pi driver before
+  saving. **Audio → Speaker setup** can repair the existing priority. The LCD,
+  TUI and diagnostics distinguish missing setup from a pending Pi reboot.
+
 - Renamed **Audio profile** to **Audio device priority** under **Audio → Output**.
   Existing selections and `sampi-audio` commands still work.
 

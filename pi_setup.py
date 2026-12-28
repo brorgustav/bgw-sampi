@@ -363,7 +363,8 @@ def main(argv):
         receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
         configure_hat = p['pirate_audio'] and (args.preset == "pirate-audio" or args.pirate_audio or not original['pirate_audio'])
         configure_dac = p['audio'] in audio_settings.SPEAKER_PROFILES and (
-            args.preset in ('pirate-audio', audio_settings.BONNET) or args.audio == p['audio']
+            guided or args.menu or args.preset in ('pirate-audio', audio_settings.BONNET)
+            or args.audio == p['audio']
             or original['audio'] != p['audio'])
         install(p, original, receiver=receiver, configure_hat=configure_hat, configure_dac=configure_dac)
 

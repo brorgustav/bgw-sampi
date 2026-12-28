@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import audio_settings
 import audio_status
+import speaker_boot
 import preferences
 import sampi_config
 from warning_monitor import WarningMonitor
@@ -29,6 +30,42 @@ class Route(unittest.TestCase):
         m.automatic = audio_status.automatic(self.args, 'auto')
         m.audio_profile = 'auto'
         m.performance = 'economy (Auto)'
+
+    def test_speaker_mismatch_reboot_recovery_and_busy_card(self):
+        b, m = self.bank, self.monitor
+        config, cards = self.root/'config.txt', self.root/'cards'
+        self.enterContext(patch.object(speaker_boot, 'CONFIG', config))
+        self.enterContext(patch.object(speaker_boot, 'CARDS', cards))
+        config.write_text(speaker_boot.plan(audio_settings.BONNET, 'dtparam=spi=on\n'))
+        cards.write_text('0 [MAX98357A]: simple-card - MAX98357A')
+        stream, m.streams[1] = m.streams[1], None
+        m.audio_profile = 'pirate-dac'
+        # --output overrides the HAT. Do not prescribe a boot repair.
+        audio_status.refresh(b, m)
+        self.assertIsNone(m.speaker_issue)
+        m.speaker_profile = 'pirate-dac'
+        with patch.object(speaker_boot, 'diagnose', wraps=speaker_boot.diagnose) as probe:
+            for _ in range(10):
+                audio_status.refresh(b, m)
+            probe.assert_called_once_with('pirate-dac')
+            issue = m.speaker_issue
+            self.assertIn('Bonnet driver active', issue.message)
+            self.assertIn('sampi-audio pirate-dac', issue.message)
+            self.assertIn(issue.message, audio_status.route(b, m))
+            self.assertIn(issue.hint, audio_status.route(b, m, compact=True))
+            self.assertFalse((self.root/'last-audio').exists())
+            config.write_text(speaker_boot.plan('pirate-dac', config.read_text()))
+            with patch('audio_status.time.monotonic', return_value=m._speaker_check + 1):
+                audio_status.refresh(b, m)
+            self.assertTrue(m.speaker_issue.reboot)
+            m.streams[1] = stream
+            audio_status.refresh(b, m)
+            self.assertIsNone(m.speaker_issue)
+            self.assertEqual(probe.call_count, 2)
+        cards.write_text('0 [sndrpihifiberry]: RPi-simple - snd_rpi_hifiberry_dac')
+        m.streams[1] = None
+        audio_status.refresh(b, m)
+        self.assertIsNone(m.speaker_issue)  # Audio may be in use by another application.
 
     def test_auto_actual_format_and_default_devices(self):
         b, m = self.bank, self.monitor

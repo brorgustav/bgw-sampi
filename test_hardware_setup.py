@@ -119,6 +119,72 @@ class SimulatedPi(unittest.TestCase):
     def cmds(self):
         return [call.args for call in self.run.call_args_list]
 
+    def test_switch_speaker_and_repair_same_priority(self):
+        # The LCD is independent. A saved MAX98357A override must survive
+        # switching the boot driver to the Pirate board and back.
+        cards = self.root/'cards'
+        cards.write_text('0 [MAX98357A]: simple-card - MAX98357A\n1 [vc4hdmi]: vc4-hdmi')
+        self.enterContext(patch.object(speaker_boot, 'CARDS', cards))
+        self.enterContext(patch('os.geteuid', return_value=1000))
+        old = dict(self.old, audio=audio_settings.BONNET, output='MAX98357A (hw:0,0)', pirate_audio=True)
+        preferences.save(old, self.old)
+        before = speaker_boot.plan(old['audio'], self.original.decode()).encode()
+        self.config.write_bytes(before)
+        with patch('builtins.input', return_value='n'), self.assertRaisesRegex(SystemExit, 'unchanged'):
+            audio_settings.main('sampi-audio', ['pirate-dac'])
+        self.assertEqual(preferences.read_all(), old)
+        self.assertEqual(self.config.read_bytes(), before)
+        self.run.assert_not_called()
+        with patch('builtins.input', return_value='y') as ask:
+            audio_settings.main('sampi-audio', ['pirate-dac'])
+            ask.assert_called_once()
+        expected = dict(old, audio='pirate-dac')
+        self.assertEqual(preferences.read_all(), expected)
+        self.assertIn(b'gpio=25=op,dh', self.config.read_bytes())
+        self.assertNotIn(b'max98357a', self.config.read_bytes())
+        self.assertEqual([cmd[1] for cmd in self.cmds()], ['cp', 'tee', 'mv'])
+        self.run.reset_mock()
+        staged = hw.inspect({'pirate-dac'})
+        self.assertFalse(staged.needed)
+        self.assertTrue(staged.reboot)
+        self.assertIn('Reboot', staged.ready_message)
+        cards.write_text('0 [sndrpihifiberry]: RPi-simple - snd_rpi_hifiberry_dac')
+        with patch('builtins.input', side_effect=AssertionError('unexpected prompt')):
+            audio_settings.main('sampi-audio', ['pirate-dac'])
+            audio_settings.main('sampi-audio', [])
+        self.run.assert_not_called()
+        self.assertFalse(hw.inspect({'pirate-dac'}).reboot)
+        # Reproduce a priority saved independently by an older command.
+        self.config.write_bytes(before)
+        with patch('builtins.input', return_value='yes'):
+            audio_settings.main('sampi-audio', ['pirate-dac'])
+        self.assertIn(b'hifiberry-dac', self.config.read_bytes())
+        self.assertEqual(preferences.read_all(), expected)
+
+    def test_speaker_conflicts_and_failed_install_keep_previous_priority(self):
+        self.enterContext(patch('os.geteuid', return_value=1000))
+        self.config.write_text('dtoverlay=iqaudio-dac\n')
+        with self.assertRaisesRegex(ValueError, 'conflicting I2S'):
+            audio_settings.select_priority('pirate-dac')
+        self.config.write_bytes(self.original)
+        audio_settings.save('defaults.json', '{"footswitch":25}')
+        with self.assertRaisesRegex(ValueError, '25'):
+            audio_settings.select_priority('pirate-dac')
+        self.run.assert_not_called()
+        audio_settings.save('defaults.json', '{}')
+        self.run.side_effect = OSError('boot volume unavailable')
+        with patch('builtins.input', return_value='yes'), self.assertRaises(OSError):
+            audio_settings.select_priority('pirate-dac')
+        self.assertEqual(preferences.read_all()['audio'], 'auto')
+        self.assertEqual(self.config.read_bytes(), self.original)
+
+    def test_changing_saved_output_rechecks_selected_speaker_only(self):
+        saved = dict(self.old, audio='pirate-dac', pirate_audio=True)
+        self.assertEqual(hw.requested(dict(saved, output='USB'), saved), {'alsa', 'pirate-dac'})
+        self.assertFalse(hw.requested(dict(saved, volume=42), saved))
+        with self.assertRaisesRegex(ValueError, 'Audio device priority'):
+            hw.speaker_features(self.old)
+
     def test_terminal_check_and_repair_never_change_preferences(self):
         self.mod.return_value = False
         with patch('os.geteuid', return_value=1000), patch('builtins.input', return_value='n') as ask, \

@@ -89,8 +89,10 @@ def requested(values, previous=None):
     if enabled('gpio', 'footswitch', *physical_controls.OUTPUTS,
                *(k+'_a' for k in physical_controls.ENCODERS)):
         want.add('gpio')
-    if changed('audio'):
-        profile = values['audio']
+    profile = values['audio']
+    if changed('audio') or (profile in audio_settings.SPEAKER_PROFILES and changed('output')):
+        # A previous CLI selection can predate the driver installation.
+        # Recheck the active board if the user tries changing speakers.
         if profile in audio_settings.SPEAKER_PROFILES or profile == 'usb':
             want.add(profile)
         else:
@@ -291,6 +293,11 @@ class Plan:
     buses: tuple = ()
     boot: tuple = field(default=None, repr=False)
     services: tuple = ()
+    speaker_issue: speaker_boot.SpeakerIssue = None
+
+    @property
+    def ready_message(self):
+        return self.speaker_issue.message if self.speaker_issue else 'Support for saved hardware is ready.'
 
     @property
     def needed(self):
@@ -298,7 +305,8 @@ class Plan:
 
     @property
     def reboot(self):
-        return bool(self.boot or any(not BUS_DEVICE[bus].exists() for bus in self.buses))
+        return bool(self.boot or (self.speaker_issue and self.speaker_issue.reboot)
+                    or any(not BUS_DEVICE[bus].exists() for bus in self.buses))
 
     @property
     def sudo(self):
@@ -382,7 +390,18 @@ def inspect(features):
         buses.append('spi')
     if buses and not shutil.which('raspi-config'):
         missing.append('raspi-config')
-    return Plan(frozenset(features), tuple(missing), pip, tuple(buses), firmware(features), tuple(services))
+    boot = firmware(features)
+    profile = next((p for p in audio_settings.SPEAKER_PROFILES if p in features), None)
+    issue = speaker_boot.diagnose(profile) if profile and not boot else None
+    return Plan(frozenset(features), tuple(missing), pip, tuple(buses), boot, tuple(services), issue)
+
+
+def speaker_features(values):
+    """Repair the selected DAC only, including an unchanged saved priority."""
+    profile = values['audio']
+    if profile not in audio_settings.SPEAKER_PROFILES:
+        raise ValueError('Select Pirate or Adafruit in Audio > Output > Audio device priority first.')
+    return {profile}
 
 
 def plan_changes(values, previous=None):

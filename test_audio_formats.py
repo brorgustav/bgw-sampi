@@ -10,6 +10,7 @@ import audio_settings as audio
 import preferences
 import sampler
 import setup_ui
+import speaker_boot
 import terminal_demo
 
 
@@ -140,6 +141,22 @@ class Formats(unittest.TestCase):
         self.assertTrue(all(c.kwargs['device'] == 0 for c in self.sd.check_input_settings.call_args_list))
         self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 2)
         self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 1)
+
+    def test_pirate_priority_with_bonnet_driver_explains_repair_and_keeps_cli_override(self):
+        audio.save('audio', 'pirate-dac')
+        self.output_name = 'MAX98357A: bcm2835-i2s-HiFi HiFi-0 (hw:0,0)'
+        audio.save('output', self.output_name)
+        issue = speaker_boot.SpeakerIssue('Pirate DAC setup', 'Audio > Speaker', 'Run sampi-audio pirate-dac.')
+        with patch.object(speaker_boot, 'diagnose', return_value=issue) as probe:
+            b = self.launch()
+            self.sd.RawOutputStream.assert_not_called()
+            self.assertEqual(self.ui.run.call_args.args[3].speaker_issue, issue)
+            self.assertIn(issue.title, b.panel.detail[1])
+            self.launch('--output', '1')
+            self.assertIsNone(self.ui.run.call_args.args[3].speaker_issue)
+            probe.assert_called_once_with('pirate-dac')
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['device'], 1)
+        self.assertEqual(audio.read('output', ''), self.output_name)
 
     def test_pirate_speaker_keeps_stereo_bus_even_when_mono_is_available(self):
         audio.save('audio', 'pirate-dac')

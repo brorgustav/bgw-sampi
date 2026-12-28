@@ -458,6 +458,7 @@ def main(boot_marker=None, startup_ui=None):
         glitches.bank = sampler
         glitches.automatic = automatic
         glitches.audio_profile = profile
+        glitches.speaker_profile = profile if board_output else None
         glitches.performance = args.effective_profile
         if args.effective_profile == 'auto':
             from performance import recommended
@@ -935,7 +936,9 @@ def main(boot_marker=None, startup_ui=None):
                 state = ('Recording' if sampler.recording else
                      'Playing' if sampler.position < sampler.length else
                      'Ready' if sampler.length else 'Empty')
-            if glitches.reconnecting:
+            if glitches.speaker_issue:
+                state += ' | ' + glitches.speaker_issue.message
+            elif glitches.reconnecting:
                 state += ' | Reconnecting audio ' + glitches.reconnecting
             if inputs and inputs.error:
                 state += ' | Input offline · ' + inputs.error

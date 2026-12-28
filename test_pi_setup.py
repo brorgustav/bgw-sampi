@@ -43,6 +43,14 @@ class Installer(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.launch(*flags)
 
+    def test_confirmed_installer_rechecks_existing_speaker_but_updates_leave_it_alone(self):
+        audio_settings.save('audio', 'pirate-dac')
+        with patch.object(pi_setup, 'install') as install, patch.object(pi_setup, 'wizard', return_value=True):
+            self.launch('--wizard')
+            self.assertTrue(install.call_args.kwargs['configure_dac'])
+            self.launch('--non-interactive')
+            self.assertFalse(install.call_args.kwargs['configure_dac'])
+
     def test_button_matrix(self):
         self.launch('--button-matrix', '--drivers', 'selected', '--startup', 'headless', '--midi', 'off')
         self.assertIn('python3-spidev', self.commands()[1])

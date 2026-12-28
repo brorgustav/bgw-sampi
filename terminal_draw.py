@@ -308,13 +308,15 @@ def draw(win, controls, rate, glitches, midi, saving):
         meter += f'  W warnings {warnings_in}/{warnings_out}'
     elif cycle:
         meter += f' Cycle {clock % cycle / rate:.2f}/{cycle/rate:.2f}s'
-    if getattr(glitches, 'reconnecting', ''):
+    if issue := getattr(glitches, 'speaker_issue', None):
+        meter = f'{issue.title} | {issue.hint} | W details'
+    elif getattr(glitches, 'reconnecting', ''):
         meter = 'Reconnecting ' + glitches.reconnecting + ' | Check cable | W details'
     elif audio == 'Output unavailable':
         meter = 'OUTPUT OFF | Check audio device | W details'
     if warnings_in or warnings_out or audio=='Output unavailable' or getattr(glitches,'reconnecting',''):
         meter = grid_keys.hints(controls,meter)
-    meter_style = 'warn' if warnings_in or warnings_out or 'OFF' in meter or 'Reconnecting' in meter else 'meter'
+    meter_style = 'warn' if issue or warnings_in or warnings_out or 'OFF' in meter or 'Reconnecting' in meter else 'meter'
     line(2, 0, meter, (curses.A_BOLD | colors.get('record',colors.get('REC',0))) if warning else colors.get(meter_style,0))
     mapping = b.last_device_map or b.mapping
     channel = b.last_note_channel

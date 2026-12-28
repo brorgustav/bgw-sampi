@@ -154,10 +154,15 @@ class Startup(Form):
         bank = Path(b.project).stem if b.project else 'Temporary bank'
         route = 'Waiting for '+', '.join(waiting) if waiting else (
             'Check '+faults[0] if faults else f'{b.sample_rate} Hz / {p.monitor.block} frames')
+        issue = getattr(p.monitor, 'speaker_issue', None)
+        if issue:
+            route = issue.title + ' / ' + issue.hint
         if not self.from_settings:
             yield Item('Continue to pads', self.pads,route)
         yield Item(bank, partial(self.message, 'Current bank', str(b.project or 'Temporary bank')),route)
         yield Item('Device checks',partial(self.push,'Device checks',self.devices,kind='checks'),route)
+        if issue:
+            yield Item(issue.title, partial(self.message, issue.title, issue.message), issue.hint)
         yield Item('Retry audio',self.retry,route)
         if not self.from_settings:
             yield Item('All settings', self.settings)

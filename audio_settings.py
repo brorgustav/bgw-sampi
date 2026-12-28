@@ -196,32 +196,6 @@ class OutputLevel:
         threading.Thread(target=self.watch, daemon=True).start()
 
 
-if __name__ == '__main__':
-    import sys
-    cmd = sys.argv[1]
-    audio = cmd == 'sampi-audio'
-    parser = argparse.ArgumentParser(prog=cmd)
-    if audio:
-        parser.add_argument('priority', choices=PROFILES, nargs='?', help=PRIORITY_LABEL + ' for the next launch')
-        args = parser.parse_args(sys.argv[2:])
-        if args.priority:
-            save('audio', args.priority)
-        profile = read('audio', 'auto')
-        print(PRIORITY_LABEL + ':', profile, '(applies on launch)')
-        print('Speakers / DAC:', output_label(dict(audio=profile, output=read('output', ''))))
-        print('Microphone (when used):', read('input', '') or 'Default')
-        if profile in SPEAKER_PROFILES:
-            print('To check the speaker driver, run sampi-config --check-hardware.')
-    else:
-        parser.add_argument('level', type=int, nargs='?', metavar='0-100')
-        args = parser.parse_args(sys.argv[2:])
-        if args.level is not None:
-            if not 0 <= args.level <= 100:
-                parser.error('Choose a volume from 0 to 100')
-            save('volume', args.level)
-        print(f'Sampi volume: {volume()}%')
-
-
 def stream_channels(stream):
     if stream is None:
         return 'Off'
@@ -316,3 +290,65 @@ def detect_format(sd, args, resolvers, *, auto_rate=True):
 def detect_rate(sd, args, resolvers):
     """Rate-only API for callers that already supply channel counts."""
     return detect_format(sd, args, resolvers)['rate']
+
+
+def select_priority(profile):
+    """Verify an explicitly selected Pi speaker before changing the priority."""
+    if profile in SPEAKER_PROFILES:
+        import hardware_setup as support
+        if support.on_pi():
+            import preferences
+            if os.geteuid() == 0:
+                raise ValueError('Run sampi-audio as the sampler user without sudo.')
+            saved = preferences.read_all()
+            draft = dict(saved, audio=profile)
+            preferences.validate(draft)
+            plan = support.inspect(support.speaker_features(draft))
+            if plan.needed:
+                print(plan.summary())
+                for line in plan.details():
+                    print(' -', line)
+                answer = input('Install speaker support and save this priority? [y/N] ')
+                if answer.strip().lower() not in ('y', 'yes'):
+                    raise SystemExit('Cancelled. Audio device priority unchanged.')
+                if preferences.read_all() != saved:
+                    raise ValueError('Settings changed during setup. Review and retry.')
+                support.execute(plan)
+            if plan.boot:
+                print('Speaker driver configured. Reboot the Pi before use.')
+    save('audio', profile)
+
+
+def main(cmd, argv):
+    parser = argparse.ArgumentParser(prog=cmd)
+    if cmd == 'sampi-audio':
+        import subprocess
+        import speaker_boot
+        parser.add_argument('priority', choices=PROFILES, nargs='?', help=PRIORITY_LABEL + ' for the next launch')
+        args = parser.parse_args(argv)
+        if args.priority:
+            try:
+                select_priority(args.priority)
+            except (KeyboardInterrupt, EOFError):
+                raise SystemExit('Speaker setup cancelled.')
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                parser.error(str(error))
+        profile = read('audio', 'auto')
+        print(PRIORITY_LABEL + ':', profile, '(applies on launch)')
+        print('Speakers / DAC:', output_label(dict(audio=profile, output=read('output', ''))))
+        print('Microphone (when used):', read('input', '') or 'Default')
+        if issue := speaker_boot.diagnose(profile):
+            print(issue.message)
+    else:
+        parser.add_argument('level', type=int, nargs='?', metavar='0-100')
+        args = parser.parse_args(argv)
+        if args.level is not None:
+            if not 0 <= args.level <= 100:
+                parser.error('Choose a volume from 0 to 100')
+            save('volume', args.level)
+        print(f'Sampi volume: {volume()}%')
+
+
+if __name__ == '__main__':
+    import sys
+    main(sys.argv[1], sys.argv[2:])

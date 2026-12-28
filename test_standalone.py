@@ -36,6 +36,25 @@ class Standalone(unittest.TestCase):
         self.b = self.p.b
         self.addCleanup(self.p.close)
 
+    def test_offline_speaker_hint_clears_and_does_not_cover_settings(self):
+        from speaker_boot import SpeakerIssue
+        p = self.p
+        p.monitor.reconnecting = 'input, output'
+        p.monitor.speaker_issue = SpeakerIssue('Pirate DAC setup', 'Audio > Speaker', 'Driver mismatch')
+        p.poll()
+        self.assertEqual(p.display, ('Pirate DAC setup', 'Audio > Speaker'))
+        self.assertEqual(p.detail[3], 'Audio > Speaker')
+        p.enter()
+        p.poll()
+        self.assertEqual(p.detail[0], 'Sampi menu')
+        p.navigate('A')
+        p.monitor.speaker_issue = None
+        p.poll()
+        self.assertEqual(p.display, ('Audio offline', 'Retrying'))
+        p.monitor.reconnecting = 'input'
+        p.poll()
+        self.assertFalse(p.detail)
+
     def test_quick_input_label_only_uses_the_draft_while_editing_input(self):
         from input_router import Inputs
         p, b = self.p, self.b

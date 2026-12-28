@@ -174,6 +174,28 @@ return to the saved devices. To resume automatic selection, clear the device
 override with **D** in the editor. An explicit `--input` or `--output` wins
 for that launch. Relaunch Sampi after changing devices or their priority.
 
+**Switching between a Pirate Speaker and an Adafruit Bonnet?** Save your bank
+and power off the Pi before swapping boards. After boot, run the command for
+the fitted speaker.
+
+| Speaker | Command |
+|---|---|
+| Pirate Audio Speaker | `sampi-audio pirate-dac` |
+| Adafruit Speaker Bonnet | `sampi-audio adafruit-bonnet` |
+
+Review the proposed driver change. Sampi backs up the boot file before
+switching its own driver block. If prompted to reboot, run `sudo reboot`
+after saving your work. Restarting only the sampler leaves the old driver
+loaded. A board without a readable HAT ID needs an explicit selection.
+The LCD and buttons have separate settings.
+
+If your priority already names the right speaker, **Settings → Audio →
+Speaker setup** checks its driver without changing your other hardware.
+You can also repeat the speaker command. With an older build, use
+`sampi-config --install-hardware` and review all proposed changes.
+`sampi-audio` without arguments and `sampi-doctor` show driver problems.
+A missing microphone can show **Input waiting** while the speaker plays.
+
 A fresh installation uses `auto`. Reinstalling without an option preserves
 your choice. For example, `bash setup-pi.sh --audio hdmi` chooses HDMI during
 installation. Sampi leaves an existing `ALSA_CONFIG_PATH` override intact.
@@ -3120,15 +3142,16 @@ VoiceHAT driver. Sampi also checks the active driver for a reserved shutdown
 pin when validating buttons, LEDs and encoders. Setup leaves the system ALSA
 configuration, HDMI, Bluetooth routing and SPI display overlay alone.
 
-**Already enabled the driver?** You can also run `sampi-audio adafruit-bonnet`
-and relaunch. The `sampi-audio` command only sets the device priority. Sampi expects
+You can also run `sampi-audio adafruit-bonnet`. Accept any required setup
+and reboot when requested. With the driver already loaded, relaunch Sampi.
+Sampi expects
 one matching stereo hardware output and keeps your saved USB selection for
 later. `sampi-audio auto` restores the normal selection rules.
 
 **Changing boards?** Explicit setup switches only an intact DAC block that
 Sampi added. For a custom or conflicting driver, inspect the active
 `dtoverlay` entries before retrying. To switch back to Pirate Audio,
-run `bash setup-pi.sh --pirate-dac` and reboot with that board fitted.
+run `sampi-audio pirate-dac`, accept setup and reboot when requested.
 To remove Sampi’s Bonnet overlay, remove only the marked Bonnet entry
 and reboot. Use the printed backup to check the original lines.
 
@@ -3153,7 +3176,8 @@ After reboot, check `aplay -l` for HiFiBerry DAC, start at low volume with
 `sampi --play-only`.
 
 Switch outputs under **sampi-config → Audio → Output → Audio device priority** or
-run `sampi-audio pirate-dac` and restart Sampi. This setting mixes both channels
+run `sampi-audio pirate-dac`. Reboot if requested, otherwise relaunch Sampi.
+This setting mixes both channels
 to mono on the two-channel I²S bus. It ignores the saved speaker selection
 without erasing it. An explicit `--output` still takes priority. Input selection,
 Bluetooth capture and saved recordings are unchanged.

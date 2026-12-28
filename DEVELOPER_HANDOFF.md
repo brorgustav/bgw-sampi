@@ -10,6 +10,22 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Speaker switches and offline recovery
+
+- A saved `pirate-dac` priority with the Bonnet overlay still active left the
+  output in reconnect mode. An ALSA name identifies a loaded driver. It does
+  not reliably identify a newly fitted physical board.
+- `audio_settings.select_priority` checks only the chosen speaker and its
+  dependencies on the Pi. `hardware_setup.inspect` and `speaker_boot.replace`
+  handle confirmation, verified backups and protection of custom overlays.
+  No boot edits run in the sampler's startup or recovery path.
+- `speaker_boot.diagnose` shares the ALSA matchers with `hardware.speaker_output`.
+  `audio_status.refresh` checks the driver only while a dedicated board is
+  offline, outside the audio callbacks. An explicit output bypasses that check.
+- On a Zero 2 W, switching the managed Bonnet block to the Pirate driver and
+  rebooting restored the service-owned 48 kHz PCM. Verify actual sound at the
+  speaker separately. Tests use synthetic firmware and never change the Pi.
+
 ### Audio device priority
 
 - The shared label lives in `audio_settings.PRIORITY_LABEL`. Keep the saved

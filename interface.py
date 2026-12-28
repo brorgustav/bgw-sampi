@@ -646,7 +646,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     input_offline = bool(router and not b.readonly and
                          (router.error or b.input_offline))
     output_offline = audio == 'Output unavailable'
+    issue = getattr(glitches, 'speaker_issue', None)
     connection_notice = (
+        f'{issue.title} | {issue.hint}' if issue else
         'Reconnecting | W details' if getattr(glitches, 'reconnecting', '') else
         'INPUT/OUTPUT OFF | O W' if input_offline and output_offline else
         'INPUT OFF | O input' if input_offline else

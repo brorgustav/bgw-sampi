@@ -315,6 +315,18 @@ class SharedMenu(unittest.TestCase):
         self.assertTrue(any(row.startswith('Engine:') for row in rows))
         self.assertEqual(set(schema.CATEGORY_HELP), set(schema.MENU))
 
+    def test_repair_existing_speaker_from_audio_without_saving_or_installing_other_devices(self):
+        audio_settings.save('audio', 'pirate-dac')
+        plan = support.Plan(frozenset({'pirate-dac'}), boot=(b'old', b'new'))
+        with patch.object(support, 'on_pi', return_value=True), patch.object(
+                support, 'inspect', return_value=plan) as inspect, patch(
+                'sampi_config.install_support', return_value=False) as review, patch(
+                'preferences.save') as save:
+            self.menu('1', '7', 27, 'q', running=False)
+        inspect.assert_called_once_with({'pirate-dac'})
+        review.assert_called_once_with(self.win, plan)
+        save.assert_not_called()
+
     def test_speakers_picker_highlights_renumbered_card_or_warns_on_replacement(self):
         audio_settings.save('output', 'USB PnP (hw:1,0)')
         for found, row, warning in [('USB PnP (hw:2,0)', 2, False), ('Realtek (hw:1,0)', 0, True)]:

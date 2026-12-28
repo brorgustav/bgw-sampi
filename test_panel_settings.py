@@ -93,6 +93,23 @@ class Editor(unittest.TestCase):
         self.assertFalse(self.s.values['lcd'])
         install.assert_called_once()
 
+    def test_speaker_repair_only_checks_saved_board(self):
+        audio_settings.save('audio', 'pirate-dac')
+        self.enterContext(patch('hardware_setup.on_pi', return_value=True))
+        plan = support.Plan(frozenset({'pirate-dac'}), boot=(b'old', b'new'))
+        with patch('hardware_setup.inspect', return_value=plan) as inspect, patch(
+                'hardware_setup.execute') as install:
+            self.s.values['audio'] = self.s.original['audio'] = self.s.saved['audio'] = 'pirate-dac'
+            self.open('Audio', 'Speaker setup')
+            self.finish_work()
+            inspect.assert_called_once_with({'pirate-dac'})
+            install.assert_not_called()
+            self.open('Install support')
+            self.finish_work()
+            install.assert_called_once_with(plan, background=True)
+            self.assertEqual(self.s.page.title, 'Reboot required')
+            self.assertFalse(self.p.restart_request)
+
     def test_display_repair_does_not_save_other_settings(self):
         plan, install = self.simulated_lcd()
         before = preferences.read_all()

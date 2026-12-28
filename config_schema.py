@@ -71,7 +71,7 @@ MENU = {
         Page('Output', ('output','audio','volume','alsa_link','out_channels')),
         Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
         tool('Audio setup'), Page('Audio status', action='Audio status'),
-        tool('Reset USB audio')),
+        tool('Reset USB audio'), tool('Speaker setup')),
     'Sampler': (
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
         Page('Playback', ('sync','chromatic','muted_choke')),

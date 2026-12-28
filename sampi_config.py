@@ -230,7 +230,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
         for category, pages in (tree or schema.MENU).items():
             for page in pages:
                 name = category + ' > ' + page.title
-                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio'):
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup'):
                     hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
                     if page.action == 'System overview':
                         hint = 'Connections and version'
@@ -289,7 +289,9 @@ def install_starter_sounds(win, values, choose):
 def audio_overview(values, runtime=None):
     """Format the current audio route without opening or probing a stream."""
     if runtime is None:
-        return [*audio_status.previous(), 'Next launch',
+        import speaker_boot
+        issue = speaker_boot.diagnose(values['audio'])
+        return [*([issue.message] if issue else []), *audio_status.previous(), 'Next launch',
                 f"Input mode: {schema.input_label(values)}",
                 f"Input: {values.get('input') or 'Auto'}",
                 f"{audio_settings.PRIORITY_LABEL}: {values['audio']}",
@@ -1281,6 +1283,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             hint = schema.SESSION_ACTIONS[pages[row].action][1]
         elif pages and pages[row].action == 'Check hardware support':
             hint = 'Check saved hardware. Review missing support before installing.'
+        elif pages and pages[row].action == 'Speaker setup':
+            hint = 'Check the Pirate or Adafruit driver. Review changes before installing.'
         elif pages and pages[row].action == 'Reset USB audio':
             hint = ('Choose a card. Reset stops playback and restarts Sampi.' if running
                     else 'Select one idle USB card. Saved devices stay unchanged.')
@@ -1313,7 +1317,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             code = menu_key(win, title, rows, row, message or hint,
                    browse=(not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS
                            or pages[row].action in schema.READ_ONLY
-                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio')),
+                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio', 'Speaker setup')),
                    footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=next_key)
         message = ''
         if code in NAV:
@@ -1363,6 +1367,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         else:
             continue
         if page:
+            if page.action == 'Speaker setup' and values['audio'] not in audio_settings.SPEAKER_PROFILES:
+                _, page = schema.path_for('audio')
+                focus = 'audio'
             if page.keys:
                 action = edit(win, 'SAMPI CONFIG > '+group, values, focus, original, running, page, on_change)
                 if entry_key and not action:
@@ -1477,7 +1484,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 original = dict(deepcopy(saved), monitoring='Off')
                 values = deepcopy(original)
                 message = 'Saved. Reboot the Pi to use the new hardware.' if reboot else 'Settings saved.'
-            elif action == 'Check hardware support':
+            elif action in ('Check hardware support', 'Speaker setup'):
                 if pending:
                     message = 'Save or revert changes first.'
                 elif not support.on_pi():
@@ -1485,16 +1492,16 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 else:
                     current = prefs.read_all()
                     prefs.validate(current)
-                    plan = support.plan_changes(current)
-                    if not plan.needed:
-                        message = 'Support for saved hardware is ready.'
-                    elif not install_support(win, plan):
+                    plan = (support.inspect(support.speaker_features(current)) if action == 'Speaker setup'
+                            else support.plan_changes(current))
+                    if not install_support(win, plan):
                         message = 'Hardware setup cancelled.'
                     else:
                         reboot = reboot or plan.reboot
                         if runtime and reboot:
                             runtime.bank.hardware_reboot = True
-                        message = 'Reboot the Pi to use the new hardware.' if reboot else 'Hardware support installed.'
+                        message = plan.ready_message if not plan.needed else (
+                            'Reboot the Pi to use the new hardware.' if reboot else 'Hardware support installed.')
             elif action == 'Configuration profiles':
                 profile = {k:values[k] for k in prefs.FIELDS}
                 message = setup_ui.profiles(win, profile, choose, auto=bool(session))
@@ -1576,7 +1583,7 @@ def main():
             prefs.validate(values)
             plan = support.plan_changes(values)
             if not plan.needed:
-                print('Support for saved hardware is ready.')
+                print(plan.ready_message)
                 return
             print(plan.summary())
             for line in plan.details():
