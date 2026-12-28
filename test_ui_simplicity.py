@@ -348,12 +348,16 @@ class MenuFlow(unittest.TestCase):
         self.assertEqual(self.b.input_gain, 101)
         self.assertEqual(preferences.read_all()['gain'], 101)
 
-    def test_terminal_session_returns_to_banks_then_grid(self):
+    def bank_session(self, keys):
         import terminal_ui
         win = Screen()
         win.keypad = win.timeout = lambda value: None
-        keys = iter([9, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_DOWN, 10, 27, 27, ord('q')])
+        keys = iter([*keys, ord('q')])
         frames = []
+
+        def active():
+            self.p.poll()
+            return True
 
         def read():
             frames.append((win.rows[0], self.p.category if self.p.at_root else None))
@@ -362,11 +366,37 @@ class MenuFlow(unittest.TestCase):
         win.getch = read
         with patch('curses.wrapper', side_effect=lambda f: f(win)), patch('curses.curs_set'), \
                 patch('curses.set_escdelay', create=True):
-            terminal_ui.run(self.b, 12000, lambda: True, self.p.monitor, self.b.project,
+            terminal_ui.run(self.b, 12000, active, self.p.monitor, self.b.project,
                             self.p.gain, None, interface_settings={'theme': 'mono'})
+        return frames
+
+    def test_terminal_session_returns_to_banks_then_grid(self):
+        frames = self.bank_session([9, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_DOWN, 10, 27, 27])
         self.assertIn('Current bank: working.zip', frames[5][0])
         self.assertEqual(frames[6][1], 'Banks')
         self.assertEqual(frames[-1], frames[0])
+
+    def test_open_bank_returns_to_terminal_grid_without_back(self):
+        import storage
+        b = self.b
+        other = b.project.with_name('other.zip')
+        storage.save(b, b.sample_rate, other)
+        down = curses.KEY_DOWN
+        frames = self.bank_session([9, down, down, down, 10, down, 10])
+        self.assertEqual(b.project, other)
+        self.assertIsNone(frames[-1][1])
+        self.assertIn('other', frames[-1][0])
+        self.assertFalse(self.p.controls.menu.open or self.p.modal or b.dialog_open)
+
+    def test_next_bank_from_live_settings_returns_to_terminal_grid(self):
+        import storage
+        b = self.b
+        other = b.project.with_name('other.zip')
+        storage.save(b, b.sample_rate, other)
+        frames = self.bank_session([9, *([curses.KEY_DOWN]*6), 10, ord('6'), ord('7')])
+        self.assertEqual(b.project, other)
+        self.assertIn('other', frames[-1][0])
+        self.assertFalse(self.p.controls.menu.open or self.p.modal or b.dialog_open)
 
     def test_direct_actions_and_return_cursor(self):
         for title, action in [('Banks','banks'), ('Effects','effects'), ('Settings','settings')]:

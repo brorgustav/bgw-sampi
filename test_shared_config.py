@@ -186,6 +186,18 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(offline, schema.MENU)
         self.assertEqual(tree, schema.menu_for(panel))
 
+    def test_bad_adjacent_bank_keeps_storage_open(self):
+        panel = self.attach_panel()
+        current = self.b.project
+        current.with_name('invalid.zip').write_bytes(b'broken')
+        with patch('sampler_menu.screen') as screen:
+            self.menu('6', '7', 27, 'q')
+        frame = [c.args for c in screen.call_args_list if c.args[1].endswith('> Storage')][-1]
+        self.assertIn('Invalid bank', frame[4])
+        self.assertIn('Next bank', frame[2][frame[3]])
+        self.assertEqual(self.b.project, current)
+        self.assertFalse(panel.modal)
+
     def test_terminal_opens_activity_and_returns_to_matching_row(self):
         panel = self.attach_panel()
         with patch('sampler_menu.screen') as screen:

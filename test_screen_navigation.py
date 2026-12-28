@@ -39,6 +39,31 @@ class Screens(unittest.TestCase):
         c.press(chr(27))
         self.assertFalse(p.confirm)
 
+    def test_confirm_load_releases_headless_keypad_before_next_hit(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import storage
+        p = self.panel
+        b = p.b
+        with TemporaryDirectory() as folder:
+            b.project = Path(folder)/'working.zip'
+            other = Path(folder)/'other.zip'
+            storage.save(b, b.sample_rate, other)
+            b.select_slot(14)
+            router = Router(Hub(self.controls,'',False,[]), {}, headless=True)
+            pad = profile('test', True)
+            pad['keys'] = {'2':'Navigate Down', '6':'Navigate Right', '1':'Page pad 1'}
+            router.open('pad:a', 0)
+            # Banks > other > Load bank > Confirm. No display tick before pad 1.
+            for n, key in enumerate('2226' '26' '26' '26', 1):
+                router.handle((key, pad, 'pad:a'), n)
+            self.assertEqual(b.project, other)
+            self.assertIsNone(router.owner)
+            self.assertFalse(p.modal)
+            router.handle(('1', pad, 'pad:a'), 11)
+            self.assertEqual(b.control_slot, 0)
+            self.assertEqual(b.trigger_count, 1)
+
     def test_pad_repeat_only_moves(self):
         p = self.panel
         router = Router(Hub(self.controls,'',False,[]), {}, headless=True)

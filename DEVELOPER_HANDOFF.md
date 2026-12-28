@@ -10,6 +10,20 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Returning to the grid after a bank load
+
+- `storage.install_bank` increments `Bank.load_generation` only after a
+  successful live switch. This includes reloading the same ZIP, importing a
+  USB bank, restoring history and MIDI Program Change. Startup restore,
+  previews, edits and Save As leave this session counter alone.
+- `terminal_ui.run` skips the parent menu when the counter changes.
+  `Panel.sync_bank` closes the display tools and clears temporary views
+  before the next pad press. Keep the check after the tool key as well as
+  in the display poll so the keypad immediately releases the menu.
+- Storage checks for unsaved settings before switching banks. Opening the
+  previous or next bank defers any saved launch edits until a manual restart
+  or the next launch. A failed switch leaves the user in Storage.
+
 ### Deferring a restart
 
 - `bank.restart_settings` keeps the saved launch changes. The session-only

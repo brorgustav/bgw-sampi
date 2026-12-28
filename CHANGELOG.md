@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Loading a bank returns to the pad grid and releases keypad navigation
+  immediately. A failed load keeps the current bank open, including when
+  **Storage → Next bank** encounters a damaged ZIP.
+
 - Back and Later now dismiss the restart prompt across the LCD and terminal
   until another restart-only edit. Use **System → Restart Sampi** to apply
   deferred settings at any time.

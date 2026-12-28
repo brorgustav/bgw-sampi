@@ -1,5 +1,6 @@
 import curses
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import interface
 import panel_tools as tools
+from panel_view import snapshot
 import rgb_matrix
 import storage
 from test_standalone import fixture
@@ -79,8 +81,60 @@ class TestPanelTools(unittest.TestCase):
         self.keys('YYBB')
         self.assertEqual(len(self.b.library_preview),12000)
         self.assertNotEqual(self.b.project,path)
+        self.assertTrue(self.p.modal)
+        self.p.select_page('Mixer')
         self.keys('YBYB')
         self.assertEqual(self.b.project,path)
+        self.assertFalse(self.p.modal)
+        self.assertIsNone(self.b.library_preview)
+        view = snapshot(self.p, time.monotonic())
+        self.assertEqual(view.page, 'Pads')
+        self.assertEqual(view.matrix.selected, 0)
+        self.p.update_page(time.monotonic()+10)
+        self.assertEqual(self.p.page, 'Pads')
+
+    def test_reload_returns_to_grid_after_discard_but_cancel_and_failure_stay_in_picker(self):
+        b, p = self.b, self.p
+        storage.save(b, b.sample_rate, b.project)
+        broken = b.project.with_name('second.zip')
+        broken.write_bytes(b'broken')
+        tool = self.open('browse')
+        self.keys('YYBYBYB')
+        self.assertIs(p.tool, tool)
+        self.assertEqual(tool.kind, 'confirm')
+        self.assertEqual(b.project.name, 'first.zip')
+        self.keys('AAXBYB')
+        self.assertEqual(tool.kind, 'confirm')
+        self.keys('A')
+        self.assertEqual(tool.kind, 'file')
+        b.version += 1
+        self.keys('B')
+        self.assertEqual(tool.kind, 'bank_changes')
+        self.keys('YYB')
+        self.assertFalse(p.modal)
+        self.assertEqual(b.saved_version, b.version)
+        self.assertEqual(snapshot(p, time.monotonic()).page, 'Pads')
+
+    def test_program_change_returns_to_pads_and_preserves_a_locked_page(self):
+        from midi_transport import Programs
+        b, p = self.b, self.p
+        storage.save(b, b.sample_rate, b.project)
+        other = b.project.with_name('second.zip')
+        storage.save(b, b.sample_rate, other)
+        b.bank_program = 'Alphabetical'
+        player = Programs(b)
+        self.addCleanup(player.close)
+        for program, path, locked in [(1, other, False), (0, b.project, True)]:
+            p.select_page('Mixer')
+            p.locked = locked
+            p.show_strip()
+            b.midi(SimpleNamespace(type='program_change', channel=0, program=program), 'Keys')
+            player.poll()
+            player.job.result(2)
+            player.poll()
+            p.poll()
+            self.assertEqual(b.project, path)
+            self.assertEqual(snapshot(p, time.monotonic()).page, 'Mixer' if locked else 'Pads')
 
     def test_dirty_bank_choices_and_guard(self):
         storage.save(self.b, self.b.sample_rate, self.b.project)

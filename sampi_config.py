@@ -9,7 +9,7 @@ import sys
 import audio_settings
 import audio_status
 import hardware_setup as support
-from ui_errors import explain
+from ui_errors import ERRORS, explain
 import config_schema as schema
 from copy import deepcopy
 import calculator
@@ -1402,13 +1402,15 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 if action in ('pair_phone', 'bt_input') and not ensure_features(win, 'receiver'):
                     continue
                 message = panel_action(win, panel, action)
+                if action in ('previous_bank', 'next_bank'):
+                    return
                 if action == 'bt_input':
                     session.refresh_input(values)
                 if panel.restart_request:
                     request = panel.take_restart()
                     if request:
                         return session.request_restart(False) if session.restart else request
-            except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ImportError) as error:
+            except ERRORS + (subprocess.SubprocessError, ImportError) as error:
                 message = explain(error)
             continue
         if action == 'Audio status':

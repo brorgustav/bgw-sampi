@@ -87,6 +87,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.previous = self.raw = None
         self.fade = np.linspace(0, 1, rate // 1000, dtype=np.float32)
         self.version = self.saved_version = 0
+        self.load_generation = 0
         self.save_error = ""
         self.selected = 0
         from record_button import RecordButton

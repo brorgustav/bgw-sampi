@@ -86,6 +86,7 @@ class Panel(lcd_menu.Menu):
         self.disarms = bank.record_button.disarms
         self.refresh_pending = True
         self.revision = 0
+        self.load_generation = bank.load_generation
         self.editor_source = None
         self.trim_snap = self.fine = False
         self.zoom = 1
@@ -704,6 +705,8 @@ class Panel(lcd_menu.Menu):
             if pad in range(4):
                 tool = self.tool
                 result = tool.key('AXYB'[pad])
+                if self.sync_bank():
+                    return  # Release the keypad's menu ownership on this press.
                 if result is not None and self.tool is tool:
                     self.close_tool()
                     if result:
@@ -799,9 +802,13 @@ class Panel(lcd_menu.Menu):
             if not b.project:
                 raise ValueError('Save a bank first')
             storage.adjacent(b,b.sample_rate,1 if key=='next_bank' else -1)
+            # Storage only allows a switch once settings have been saved.
+            # Keep any pending launch edits available via System > Restart.
+            from runtime_config import defer_restart
+            defer_restart(b)
             if self.controls:
                 self.controls.saved = b.saved_version
-            self.notice(Path(b.project).stem)
+                self.controls.say('Opened ' + Path(b.project).name)
         elif key == 'shutdown':
             self.action('Shutdown')
         elif key == 'pair_phone':
@@ -845,10 +852,23 @@ class Panel(lcd_menu.Menu):
             return f'{label}  {self.value(key)}'
         return label
 
+    def sync_bank(self):
+        if self.load_generation == self.b.load_generation:
+            return False
+        self.load_generation = self.b.load_generation
+        self.last = self.temporary = None  # New trim bounds are not a wave edit.
+        self.strip_until = 0
+        if not self.locked and 'Pads' in self.pages:
+            self.base = 'Pads'
+        self.page = self.base
+        self.midi_menu(False)
+        return True
+
     def poll(self):
         # Publish only after the control loop has applied the input and rebuilt
         # the menu. A single event covers a burst of MIDI or button changes.
         before = self.page, self.light, self.detail
+        self.sync_bank()  # Also catch terminal and MIDI Program Change loads.
         self._update()
         if self.refresh_pending or before != (self.page, self.light, self.detail):
             self.refresh_pending = False

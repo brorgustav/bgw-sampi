@@ -261,6 +261,22 @@ class Editor(unittest.TestCase):
         self.assertIs(self.p.tool, self.s)
         self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Shut down Pi')
 
+    def test_next_bank_closes_storage_and_settings(self):
+        import storage
+        b, p = self.p.b, self.p
+        other = b.project.with_name('test.zip')
+        storage.save(b, b.sample_rate, other)
+        p.select_page('Waveform')
+        self.s.assign('block', 512)
+        self.assertTrue(self.s.autosave.offer_restart)
+        self.open('Storage', 'Next bank')
+        self.assertFalse(self.s.autosave.offer_restart)
+        self.assertIn('block', b.restart_settings)
+        self.assertEqual(b.project, other)
+        self.assertFalse(p.modal or p.parents or p.detail)
+        self.assertIsNone(p.tool)
+        self.assertEqual(p.page, 'Pads')
+
     def test_bank_save_requires_confirmation_and_preserves_settings_cursor(self):
         b = self.p.b
         b.version += 1

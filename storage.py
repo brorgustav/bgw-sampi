@@ -310,6 +310,9 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.positions = lengths.copy()
         bank.version += 1
         bank.saved_version = bank.version
+        if switching:
+            # Reloading the same file counts. Save As and startup restore do not.
+            bank.load_generation += 1
 
 
 class Autosave:

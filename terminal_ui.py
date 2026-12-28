@@ -963,8 +963,14 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         pending = None
         next_draw = 0
         offered = ()
+        load_generation = bank.load_generation
         with ThreadPoolExecutor(max_workers=1) as worker:
             while active():
+                if load_generation != bank.load_generation:
+                    load_generation = bank.load_generation
+                    controls.mode = controls.trim_return = controls.help_return = ''
+                    controls.monitor = controls.menu.open = controls.menu.parent = False
+                    next_draw = 0
                 if panel and panel.restart_request and not pending:
                     request = panel.take_restart()
                     if request:
@@ -1160,7 +1166,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         router.mirror(None)
                     if menu and getattr(bank, 'joystick', None):
                         bank.joystick.events.clear()
-                if from_menu and menu and not bank.record_button.source:
+                if (from_menu and menu and not bank.record_button.source
+                        and bank.load_generation == load_generation):
                     controls.menu.resume(controls)
                 if router and router.owner and not (controls.menu.open or controls.mode or controls.monitor or (panel and panel.modal)):
                     router.reset()

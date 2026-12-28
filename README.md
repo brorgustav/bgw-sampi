@@ -1729,8 +1729,10 @@ bank from one. Press **Enter** to open the newly created file. These actions
 never overwrite another bank. Templates live in a separate `Templates`
 folder beside your bank files and stay out of MIDI Program Change lists.
 
-Opening a bank switches all 16 pads and effects together. Autosave follows
-the bank you opened. On the next launch Sampi recalls the bank open at quit.
+Opening a bank switches all 16 pads and effects together and returns you
+to the pad grid with pad 1 selected. The next pad press plays immediately.
+Cancelling or hitting a load error keeps the current bank active. Autosave
+follows the bank you opened. On the next launch Sampi recalls the bank open at quit.
 An explicit project or configured startup bank takes priority.
 If there is no remembered bank or its file is missing, Sampi falls back to
 `~/Sampi/bank.zip`.
@@ -3321,6 +3323,8 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
   plays up to two seconds from the first nonempty pad at the current sample
   rate. **Copy current** and **Templates** make independent copies without
   switching. Opening another bank prompts you about unsaved changes.
+  After a successful load the menu closes and the graphic display returns
+  to **Pads**. Page lock, hidden pages and text view still apply.
 - **Pad → Slice to pads** divides the trimmed region into 2–15 equal
   parts. Set the first destination and use Listen to audition each part.
   Write requires consecutive empty, unlocked pads. The original stays in
