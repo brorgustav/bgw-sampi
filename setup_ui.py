@@ -224,7 +224,7 @@ def first_run(win, values, choose):
         if row is None or row == len(summary) + 2:
             return 'Setup cancelled. Settings unchanged.'
         if row == len(summary):
-            sounds = ['Pocket Orchestra - hits', 'Tape Cuts - loops',
+            sounds = ['Pocket Orchestra - hits', 'Tape Cuts - gated breaks',
                       'Slow Glass - textures', 'Install now']
             selected = 3
             while True:

@@ -775,7 +775,10 @@ exercise the same settings on a desktop or terminal.
   differs. A later save writes at the active engine rate.
 - `starter_kit.py` installs Pocket Orchestra, Tape Cuts and Slow Glass banks
   and their CC0 WAV files. Installation is opt-in and does not overwrite
-  existing files. Tape Cuts and Slow Glass use one-shot playback by default.
+  existing files. Tape Cuts uses Gate on all 16 pads and Slow Glass uses
+  one-shots. Both keep looping off. `sampi-kit --copy "Tape Cuts"` installs
+  a fresh numbered kit if the original already exists. The starter tests
+  exercise hold and release, natural end, looping and preservation of edits.
   Source links and licensing are in `starter/README.md`.
 - `sampi_quit.py` and the `sampi` launcher close matching older playback
   sessions before opening a new one. Updated interrupted sessions attempt to
@@ -811,7 +814,7 @@ bank, audio hardware, long-term behavior or CPU load.
 Some generated Tape Cuts and Slow Glass WAVs begin or end with amplitudes
 above 1000 PCM units. A one-shot can click at such an edge. Their waveform
 edges were designed to loop. Newly created Tape Cuts and Slow Glass banks now
-use a 2 ms attack and 3 ms natural-end release to soften one-shot edges. The
+use a 2 ms attack and 3 ms release to soften sample edges. The
 loop release is bypassed during continuous looping, and the WAVs are unchanged.
 The renderer can use its contiguous fast path after attack and before release;
 `test_engine_blocks` compares that path against shaped rendering. Existing

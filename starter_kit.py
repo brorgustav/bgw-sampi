@@ -23,7 +23,7 @@ def copy_new(source, target):
 KITS = {'Pocket Orchestra': 0, 'Tape Cuts': 96, 'Slow Glass': 64}
 
 
-def install(folder, library, rate, kit='Pocket Orchestra'):
+def install(folder, library, rate, kit='Pocket Orchestra', *, fresh_copy=False):
     bpm = KITS[kit]
     source = SOURCE / kit if bpm else SOURCE
     prefix = kit if bpm else 'Pocket'
@@ -32,15 +32,16 @@ def install(folder, library, rate, kit='Pocket Orchestra'):
         raise ValueError(f'Expected 16 WAVs for {kit}. Check the Sampi installation.')
     bank = Bank(rate * 4, 256, rate)
     bank.tempo = bpm
+    tape = kit == 'Tape Cuts'
     for i, path in enumerate(files):
         data = samples.read_wav(path, rate, rate * 4)
         name = path.stem[len(prefix) + 4:]
         if bpm:
             # Switch between breaks or bass lines while keeping other layers.
-            group = (1 if i < 4 else 2 if 8 <= i < 12 else 0) if kit == 'Tape Cuts' else 0
-            # Short one-shot envelopes suppress the start/stop discontinuity.
-            # Looping bypasses the natural-end release, preserving the loop join.
-            pad = samples.Pad(name=name, mode='one-shot', choke=group, attack=2, release=3)
+            group = (1 if i < 4 else 2 if 8 <= i < 12 else 0) if tape else 0
+            # Keep short fades on both kits, with looping opt-in.
+            pad = samples.Pad(name=name, mode='gate' if tape else 'one-shot',
+                              choke=group, attack=2, release=3)
         else:
             pad = samples.Pad(name=name, choke=int(i in (2, 3)))
         samples.put(bank, i, data, pad, 100)
@@ -49,18 +50,32 @@ def install(folder, library, rate, kit='Pocket Orchestra'):
         path = Path(tmp) / target.name
         storage.save(bank, rate, path)
         created = copy_new(path, target)
+        number = 1
+        while fresh_copy and not created:
+            number += 1
+            target = folder / f'{kit} {number}.zip'
+            created = copy_new(path, target)
     count = sum(copy_new(p, library / p.name) for p in files)
     return target, created, count
 
 
-if __name__ == '__main__':
+def main(argv=None):
+    import argparse
     import preferences
     from sampler import startup_bank
+    parser = argparse.ArgumentParser(prog='sampi-kit', description=__doc__)
+    parser.add_argument('--copy', choices=KITS, help='Install one fresh starter bank. Keep existing copies.')
+    args = parser.parse_args(argv)
     settings = preferences.read_all()
     project = Path(settings['project']).expanduser() if settings['project'] else startup_bank()
     library = Path(settings['sample_dir'] or samples.DEFAULT_LIBRARY).expanduser()
-    for kit in KITS:
-        path, created, count = install(project.parent, library, settings['rate'], kit)
+    for kit in ([args.copy] if args.copy else KITS):
+        path, created, count = install(project.parent, library, settings['rate'], kit,
+                                       fresh_copy=bool(args.copy))
         print('Created' if created else 'Kept existing bank', path)
         print(f'Added {count} WAVs to {library}.')
     print('Open a starter bank from Banks.')
+
+
+if __name__ == '__main__':
+    main()

@@ -30,7 +30,8 @@ Tape Cuts layers, repitches and reverses the hits into 2.5-second loops at 96 BP
 Slow Glass overlaps short, windowed fragments of the acoustic hits into 3.75-second
 textures at 64 BPM. Both use circular mixing so tails wrap into the next pass.
 
-Newly created Tape Cuts and Slow Glass banks apply a 2 ms attack and 3 ms
-natural-end release to soften one-shot edges. Continuous loops bypass the
+All 16 Tape Cuts pads use Gate. Hold to play and release to stop. Slow Glass
+uses one-shots. Loop is off by default in both banks. Newly created banks use
+a 2 ms attack and 3 ms release to soften sample edges. Continuous loops bypass the
 natural-end release. Individual WAVs are unchanged. Existing installed banks
 are never replaced by the installer.

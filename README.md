@@ -3196,16 +3196,22 @@ three banks at your configured rate and 48 individual WAVs to your library.
 It skips existing files and leaves your startup bank alone.
 
 * **Pocket Orchestra** — 16 one-shots. Play pad 3 to cut the open hat on pad 4.
-* **Tape Cuts** — 96 BPM. Try pads 1, 5, 9 and 13 together. Switch breaks
+* **Tape Cuts** — 96 BPM. All 16 pads use Gate. Hold a pad to play and
+  release it to stop. Try pads 1, 5, 9 and 13 together. Switch breaks
   with 1–4 or bass lines with 9–12. Pads 5–8 and 13–16 layer freely.
-* **Slow Glass** — 64 BPM. Start with 1 and 6, then bring in 13 for a reverse swell.
+* **Slow Glass** — 64 BPM. These pads are one-shots. Start with 1 and 6,
+  then bring in 13 for a reverse swell.
 
-All pads play once by default. Enable Loop to repeat a four-beat sample at its original pitch.
+Loop starts off on every kit. Enable Loop to repeat a four-beat sample at its original pitch.
 Enable Sync for beat-aligned starts. Loading a WAV individually gives you the
 audio only. Open the bank for tempo and choke groups.
 New Tape Cuts and Slow Glass banks use a 2 ms attack and 3 ms release to
-soften one-shot edges. These settings live in the bank. Running `sampi-kit`
+soften sample edges. These settings live in the bank. Running `sampi-kit`
 again preserves existing banks and WAVs.
+
+Already have Tape Cuts? Run `sampi-kit --copy "Tape Cuts"` and open the
+printed bank name in **Banks**. With an existing `Tape Cuts.zip` it creates
+`Tape Cuts 2.zip` or the next available number. Your edited bank stays intact.
 See [sound sources and CC0 credits](starter/README.md).
 
 ### Guided numpad navigation

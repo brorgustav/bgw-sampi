@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- New Tape Cuts banks use Gate on every pad. Run `sampi-kit --copy "Tape Cuts"`
+  for a fresh version alongside an existing bank.
+
 - Numpad navigation checks the held key before repeating. Dropped input
   packets clear pending holds. Continuous navigation stops after 15 seconds
   even if a controller still reports a press. Release and press again to resume.

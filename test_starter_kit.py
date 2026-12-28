@@ -17,6 +17,7 @@ class StarterKit(unittest.TestCase):
             storage.load(bank, 44100, path)
             self.assertTrue(all(bank.lengths[:16]))
             self.assertEqual(bank.pads[15].name, 'Triangle')
+            self.assertEqual([p.mode for p in bank.pads], ['one-shot'] * 16)
             self.assertEqual([p.choke for p in bank.pads[:4]], [0, 0, 1, 1])
             hit = next(library.glob('*.wav'))
             for file in (hit, path):
@@ -45,6 +46,29 @@ class StarterKit(unittest.TestCase):
             self.assertEqual(install(folder, folder/'Samples', 44100, 'Slow Glass'), (path, False, 0))
             self.assertEqual(path.read_bytes(), before)
 
+    def test_copy_tape_cuts_keeps_an_existing_kit_and_library(self):
+        from unittest.mock import patch
+        import preferences
+        import starter_kit
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            settings = dict(preferences.defaults(), rate=44100,
+                            project=str(folder/'Custom.zip'), sample_dir=str(folder/'Library'))
+            original = folder / 'Tape Cuts.zip'
+            original.write_bytes(b'older edited bank')
+            wav = folder / 'Library' / 'Tape Cuts 01 Dust Break.wav'
+            wav.parent.mkdir()
+            wav.write_bytes(b'existing library sound')
+            with patch('preferences.read_all', return_value=settings):
+                starter_kit.main(['--copy', 'Tape Cuts'])
+            self.assertEqual(original.read_bytes(), b'older edited bank')
+            self.assertEqual(wav.read_bytes(), b'existing library sound')
+            self.assertEqual(len(list(folder.glob('*.zip'))), 2)
+            bank = Bank(44100*4, 512, 44100)
+            storage.load(bank, 44100, folder/'Tape Cuts 2.zip')
+            self.assertEqual([p.mode for p in bank.pads], ['gate'] * 16)
+            self.assertFalse(any(bank.looping))
+
     def test_loops_repeat_and_stop(self):
         import numpy as np
         for kit, bpm in [('Tape Cuts', 96), ('Slow Glass', 64)]:
@@ -58,7 +82,20 @@ class StarterKit(unittest.TestCase):
                 frames = 48000 * 240 // bpm
                 for i in range(16):
                     self.assertEqual(bank.lengths[i], frames)
-                    self.assertEqual(bank.pads[i].mode, 'one-shot')
+                    self.assertEqual(bank.pads[i].mode, 'gate' if kit == 'Tape Cuts' else 'one-shot')
+                    if kit == 'Tape Cuts':
+                        key = ('numpad', i)
+                        bank.trigger(i, key=key)
+                        self.assertEqual(bank.gates[i], key)
+                        # Pad 6 has an intentional rest before the first hit.
+                        held = np.empty(frames // 2, np.int16)
+                        bank.render(held, 1)
+                        self.assertTrue(held.any())
+                        bank.release_gate(key)
+                        bank.render(held, 1)
+                        self.assertIsNone(bank.gates[i])
+                        self.assertEqual(bank.positions[i], frames)
+                        self.assertFalse(held[144:].any())  # 3 ms release at 48 kHz.
                     self.assertEqual((bank.pads[i].attack, bank.pads[i].release), (2, 3))
                     bank.trigger(i)
                     self.assertFalse(bank.looping[i])
