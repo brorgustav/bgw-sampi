@@ -290,7 +290,8 @@ def audio_overview(values, runtime=None):
     """Format the current audio route without opening or probing a stream."""
     if runtime is None:
         import speaker_boot
-        issue = speaker_boot.diagnose(values['audio'])
+        board_output = audio_settings.uses_speaker(values['audio'], values['output'])
+        issue = speaker_boot.diagnose(values['audio']) if board_output else None
         return [*([issue.message] if issue else []), *audio_status.previous(), 'Next launch',
                 f"Input mode: {schema.input_label(values)}",
                 f"Input: {values.get('input') or 'Auto'}",
@@ -299,7 +300,7 @@ def audio_overview(values, runtime=None):
                 'Master volume: ' + ('Device if available' if values.get('alsa_link') else 'Software'),
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
                 f"Mic channels: {audio_settings.CHANNEL_NAMES[values['in_channels']]}",
-                "Output channels: " + ("Stereo (I2S)" if values['audio'] in audio_settings.SPEAKER_PROFILES
+                "Output channels: " + ("Stereo (I2S)" if board_output
                                        else audio_settings.CHANNEL_NAMES[values['out_channels']]),
                 f"Monitoring at startup: {values['monitor_default']}",
                 'Open this page in Sampi for live status.']
@@ -678,7 +679,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             if type(old) is bool:
                 new = not old
             elif field.choices and (code in ENTER or key.startswith('letter_')):
-                prompt_hint = ('Saved devices take priority except for Pirate and Adafruit speakers.'
+                prompt_hint = ('Save to install support. Audio output always takes priority.'
                                if key == 'audio' else hint)
                 index = choose(win, field.title, list(map(display, field.labels or field.choices)),
                                field.choices.index(old), prompt_hint, keep_on_back=keep_on_back)

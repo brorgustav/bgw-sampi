@@ -343,7 +343,7 @@ def main(boot_marker=None, startup_ui=None):
     # Keep Auto in both settings editors. Only streams and DSP use resolved counts.
     channel_modes = dict(in_channels=args.in_channels, out_channels=args.out_channels)
     speaker = None
-    board_output = profile in settings.SPEAKER_PROFILES and args.output is None
+    board_output = settings.uses_speaker(profile, args.output)
     if board_output:
         args.out_channels = 2  # I2S stereo bus, independent of the stored USB preference.
     if 'output' not in resolvers:

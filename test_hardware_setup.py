@@ -178,11 +178,14 @@ class SimulatedPi(unittest.TestCase):
         self.assertEqual(preferences.read_all()['audio'], 'auto')
         self.assertEqual(self.config.read_bytes(), self.original)
 
-    def test_changing_saved_output_rechecks_selected_speaker_only(self):
+    def test_external_hardware_can_be_installed_while_usb_stays_selected(self):
         saved = dict(self.old, audio='pirate-dac', pirate_audio=True)
-        self.assertEqual(hw.requested(dict(saved, output='USB'), saved), {'alsa', 'pirate-dac'})
+        usb = dict(saved, output='USB')
+        self.assertEqual(hw.requested(usb, saved), {'alsa'})
+        self.assertEqual(hw.requested(saved, usb), {'alsa', 'pirate-dac'})
+        self.assertEqual(hw.requested(usb, dict(usb, audio='auto')), {'alsa', 'pirate-dac'})
         self.assertFalse(hw.requested(dict(saved, volume=42), saved))
-        with self.assertRaisesRegex(ValueError, 'Audio device priority'):
+        with self.assertRaisesRegex(ValueError, 'External hardware'):
             hw.speaker_features(self.old)
 
     def test_terminal_check_and_repair_never_change_preferences(self):

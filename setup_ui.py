@@ -23,7 +23,7 @@ def formats(sd, mic, speaker, rate, *, auto_rate=False, in_channels=0, out_chann
                                         allow_alternatives=True)
 
 
-def device(win, choose, devices, direction, current):
+def device(win, choose, devices, direction, current, *, board=None):
     names = {i:d['name'] for i,d in enumerate(devices) if d['max_'+direction+'_channels']}
     if not names:
         raise ValueError(f'No {direction} detected. Check USB power and reconnect.')
@@ -32,9 +32,16 @@ def device(win, choose, devices, direction, current):
     index = audio_settings.saved_device_index(list(names.values()), current)
     hint = 'Saved device offline. Select a replacement or Esc to keep settings.' if (
         current and index is None) else 'Enter selects. Esc cancels setup.'
+    if board:
+        labels.insert(0, 'Default  ' + audio_settings.PROFILE_NAMES[board])
+        index = 0 if index is None else index + 1
     choice = choose(win, title, labels, index or 0, hint)
     if choice is None:
         return None
+    if board:
+        if choice == 0:
+            return ''  # Test the enabled board without pinning its ALSA name.
+        choice -= 1
     selected = list(names)[choice]
     if list(names.values()).count(names[selected]) > 1:
         raise ValueError('Two devices share this name. Disconnect one or select a unique port.')
@@ -111,13 +118,14 @@ def probe(win, values, choose, sd, *, remember=True):
     mic = device(win, choose, devices, 'input', values['input'])
     if mic is None:
         return ''
-    board_output = values['audio'] in audio_settings.SPEAKER_PROFILES
+    board = values['audio'] if values['audio'] in audio_settings.SPEAKER_PROFILES else None
+    speaker = device(win, choose, devices, 'output', values['output'], board=board)
+    if speaker is None:
+        return ''
+    board_output = speaker == ''
     if board_output:
-        speaker = hardware.speaker_output(devices, values['audio'])
+        speaker = hardware.speaker_output(devices, board)
     else:
-        speaker = device(win, choose, devices, 'output', values['output'])
-        if speaker is None:
-            return ''
         speaker = audio_settings.output_device(sd, speaker)
     fmt = formats(sd, mic, speaker, values['rate'], auto_rate=values['auto_rate'],
                   in_channels=values['in_channels'],
@@ -131,7 +139,7 @@ def probe(win, values, choose, sd, *, remember=True):
         return 'Cancelled. Settings unchanged.'
     # Store channel preferences, not this device's temporary negotiation result.
     candidate = dict(values, rate=fmt['rate'], input=devices[mic]['name'],
-                     output=values['output'] if board_output else devices[speaker]['name'],
+                     output='' if board_output else devices[speaker]['name'],
                      block=block, performance='custom', virtual_input=False, mixed_input=False, bluetooth_audio=False, play_only=False)
     preferences.validate(candidate)
     if remember:

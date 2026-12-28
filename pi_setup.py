@@ -186,7 +186,7 @@ STEPS = (
 )
 
 HELP = {
-    'audio': 'Use adafruit-bonnet for stereo or pirate-dac for mono with GPIO 25. Setup can switch a Sampi DAC block. Reboot after changes.',
+    'audio': 'Enable adafruit-bonnet for stereo or pirate-dac for mono with GPIO 25. Reboot if requested. A named Audio output still wins.',
     'bluetooth_audio': 'Receive phone audio via Sampi-Input? Requires a running PipeWire user session.',
     'virtual_input': 'Record audio from other apps instead of the microphone?',
     'route': 'Default follows launch mode. All listens to every keyboard. Auto uses the first.',

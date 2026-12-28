@@ -51,11 +51,17 @@ review only.
   rebooting restored the service-owned 48 kHz PCM. Verify actual sound at the
   speaker separately. Tests use synthetic firmware and never change the Pi.
 
-### Audio device priority
+### External hardware and playback
 
-- The shared label lives in `audio_settings.PRIORITY_LABEL`. Keep the saved
-  `audio` key, choice IDs and `sampi-audio` arguments stable. Compact status
-  uses “Priority”. Older status snapshots are relabelled when displayed.
+- **Hardware → External hardware** keeps the `audio` key, choice IDs and
+  `sampi-audio` arguments. Save checks the selected driver even when a USB
+  adapter is pinned. Choosing Auto leaves previously installed drivers alone.
+- Resolution order is CLI, named Audio output, then the rule for Default.
+  `audio_settings.uses_speaker` gates dedicated I²S selection, channel count,
+  Pirate mono processing and the board repair warning. Test both launch and
+  reconnect. A missing named card must stay offline until it returns.
+- The guided audio test offers the enabled board as Default alongside named
+  outputs. Status relabels old snapshots in memory without touching disk.
 
 ### Optional device master volume
 

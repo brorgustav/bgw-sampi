@@ -77,7 +77,7 @@ row, **←/→** to change a choice and **Space** to toggle a checkbox.
 Press **Tab**, then **Enter** for Next. **Esc** goes back. **Q** cancels.
 Saved settings are preselected.
 
-1. **Audio** — choose audio device priority and a recording source.
+1. **Audio** — choose an audio output and a recording source.
 2. **MIDI and Bluetooth** — choose inputs and Bluetooth support. For a BLE
    keyboard, choose native and pair it after installation with `sampi-ble`.
 3. **CrowPi2 and GPIO** — select the 4×4 buttons, RGB matrix, LCD and
@@ -111,7 +111,7 @@ do not trigger a backup.
 ### Add hardware after installation
 
 1. On the Pi, run `sampi-config` as your normal user. Enable the device under
-   **Hardware** or choose the speaker board in **Audio → Output → Audio device priority**.
+   **Hardware**. For a speaker board, use **Hardware → External hardware**.
 2. Press **S**. If anything is missing, choose **Review details** to see
    the packages, services and boot changes, then **Install and save**.
    Enter your sudo password if asked. A working setup saves immediately.
@@ -146,33 +146,39 @@ alone. On a Mac the settings editor skips Pi-specific installation.
 
 <a id="optional-audio-profiles"></a>
 
-### Audio device priority
+<a id="audio-device-priority"></a>
 
-In **sampi-config → Audio → Output**, use **Audio device priority** to choose
-how Sampi finds devices set to **Default** at launch. Leave it on **Auto**
-for most setups. Use **Speakers / DAC** to pick a specific output. The Pirate
-and Adafruit speaker options override that choice while selected.
+### External hardware and audio output
 
-For a USB adapter, keep **Auto** and pick its name in **Audio → Output →
-Speakers / DAC**. If it only has headphones, choose a separate microphone in
-**Audio → Input** or disable recording. Check **Audio → Audio status** inside
-Sampi to see which streams opened. A replacement can have the same ALSA
-number and a different name. Re-select the new name if you swap adapters.
+1. In **sampi-config → Hardware → External hardware**, choose a speaker board
+   to enable at boot or leave **Auto** for most setups. Save and review any
+   driver changes. Reboot if requested. **Hardware → Speaker setup** can
+   check a board you already selected.
+2. In **Audio → Output → Audio output**, choose where you want sound.
+   **Default** follows External hardware. Choosing a device by name always
+   takes precedence. You can leave the Pirate Speaker HAT enabled and
+   send stereo audio to a USB adapter.
+3. Restart Sampi and check **Audio → Audio status**. If the selected adapter
+   is unplugged, Sampi waits for it. It won't start playing on another speaker.
+   If a replacement has a different name, select it in Audio output.
 
-| Priority | How Sampi chooses a device |
+For a USB adapter without a microphone, choose a separate microphone in
+**Audio → Input** or disable recording. An explicit `--input` or `--output`
+overrides the saved selection for that launch.
+
+| External hardware | What happens with Default devices |
 |---|---|
 | `auto` | Tries the last working device, then the system default or available hardware. Handles Pi HDMI conversion when available. |
 | `system` | Uses the system default for each unassigned device without Sampi’s Pi HDMI conversion. |
 | `hdmi` | Uses the Pi HDMI conversion route. Requires the `vc4hdmi` card. |
 | `usb` | Looks for a single USB match for each unassigned physical input and output in use. Choose devices by name when several match. |
 | `i2s` | Looks for one supported, already enabled I²S output. |
-| `pirate-dac` | Uses the [Pirate Speaker HAT](#pirate-audio-speaker-dac) for playback, even with saved speakers. It keeps the saved selection for later. |
+| `pirate-dac` | Uses the [Pirate Speaker HAT](#pirate-audio-speaker-dac) for mono playback over a stereo I²S bus. |
 | `adafruit-bonnet` | Uses the [Adafruit Speaker Bonnet](#adafruit-speaker-bonnet) in stereo. Keeps your saved speaker and microphone choices. |
 
-`sampi-audio` shows the next launch choices. Use `sampi-audio auto` to
-return to the saved devices. To resume automatic selection, clear the device
-override with **D** in the editor. An explicit `--input` or `--output` wins
-for that launch. Relaunch Sampi after changing devices or their priority.
+`sampi-audio` shows the next launch choices. To resume automatic playback
+selection, set **Audio output** to **Default** and **External hardware** to
+**Auto**. Switching back to Auto leaves installed drivers in place.
 
 **Switching between a Pirate Speaker and an Adafruit Bonnet?** Save your bank
 and power off the Pi before swapping boards. After boot, run the command for
@@ -189,7 +195,7 @@ after saving your work. Restarting only the sampler leaves the old driver
 loaded. A board without a readable HAT ID needs an explicit selection.
 The LCD and buttons have separate settings.
 
-If your priority already names the right speaker, **Settings → Audio →
+If the correct speaker is already selected, **Settings → Hardware →
 Speaker setup** checks its driver without changing your other hardware.
 You can also repeat the speaker command. With an older build, use
 `sampi-config --install-hardware` and review all proposed changes.
@@ -1833,7 +1839,7 @@ if the grid cannot start. `sampi-audio usb` looks for USB audio devices.
 its board instructions first. These commands leave boot configuration alone.
 Choose `sampi-audio auto` to restore automatic routing. Saved device choices
 take precedence except for the dedicated Pirate and Adafruit speaker outputs.
-USB MIDI works with any **Audio device priority** setting.
+USB MIDI works with any **External hardware** setting.
 
 * `sampi --optimize` tests five buffer sizes with silent output and saves the
   stable result with the lowest reported latency. Override with `--block 256`.
@@ -3109,7 +3115,7 @@ Follow [Adafruit’s wiring guide](https://learn.adafruit.com/adafruit-speaker-b
 with the Pi powered off. Connect one speaker per channel. Fit one I²S speaker
 board at a time. Sampi keeps the left and right channels separate.
 
-1. Close Sampi. In `sampi-config` choose **Audio → Output → Audio device priority →
+1. Close Sampi. In `sampi-config` choose **Hardware → External hardware →
    Adafruit Speaker Bonnet**, press **S** and accept installation. Reboot if
    requested. Alternatively, preview and install from the checkout.
    If you removed a Pirate Audio HAT, add `--no-pirate-audio` to disable its LCD
@@ -3149,9 +3155,9 @@ configuration, HDMI, Bluetooth routing and SPI display overlay alone.
 
 You can also run `sampi-audio adafruit-bonnet`. Accept any required setup
 and reboot when requested. With the driver already loaded, relaunch Sampi.
-Sampi expects
-one matching stereo hardware output and keeps your saved USB selection for
-later. `sampi-audio auto` restores the normal selection rules.
+To use the Bonnet, set **Audio → Output → Audio output** to **Default**.
+Sampi looks for one matching stereo hardware output. A named USB output
+keeps playing through USB.
 
 **Changing boards?** Explicit setup switches only an intact DAC block that
 Sampi added. For a custom or conflicting driver, inspect the active
@@ -3164,7 +3170,7 @@ and reboot. Use the printed backup to check the original lines.
 
 The [Pimoroni Speaker HAT](https://shop.pimoroni.com/products/pirate-audio-mini-speaker)
 has a mono MAX98357A amplifier. Enable the speaker independently of the display,
-buttons and OLED. Choose **Audio → Output → Audio device priority → Pirate Speaker HAT**
+buttons and OLED. Choose **Hardware → External hardware → Pirate Speaker HAT**
 in `sampi-config` and save. Alternatively close Sampi and run the following
 commands from the checkout on the Pi.
 
@@ -3173,22 +3179,20 @@ bash setup-pi.sh --pirate-dac
 sudo reboot
 ```
 
-The installer sets **Audio device priority** to `pirate-dac` and backs up the firmware config
+The installer sets **External hardware** to `pirate-dac` and backs up the firmware config
 before adding missing `dtoverlay=hifiberry-dac` and `gpio=25=op,dh` lines.
 Reserve GPIO 18–21 and 25. Check for other I²S boards before installing.
 After reboot, check `aplay -l` for HiFiBerry DAC, start at low volume with
 `sampi-volume 15`, then run `sampi-demo`. For playback without a mic use
 `sampi --play-only`.
 
-Switch outputs under **sampi-config → Audio → Output → Audio device priority** or
-run `sampi-audio pirate-dac`. Reboot if requested, otherwise relaunch Sampi.
-This setting mixes both channels
-to mono on the two-channel I²S bus. It ignores the saved speaker selection
-without erasing it. An explicit `--output` still takes priority. Input selection,
-Bluetooth capture and saved recordings are unchanged.
+To use the Pirate speaker, set **Audio → Output → Audio output** to
+**Default**. With **Pirate Speaker HAT** enabled, Sampi mixes both channels
+to mono on its two-channel I²S bus. Choosing USB by name bypasses that mix.
+Input selection, Bluetooth capture and saved recordings are unchanged.
 
-Use `sampi-audio auto` to return to the saved output. Choosing Auto leaves
-the hardware enabled. To free the pins, remove only the DAC lines added under
+Use `sampi-audio auto` to resume automatic device selection for unassigned
+outputs. Choosing Auto leaves the hardware enabled. To free the pins, remove only the DAC lines added under
 the Sampi Pirate Audio Speaker DAC comment in `/boot/firmware/config.txt`
 and reboot. Keep the separate SPI display overlay if using the LCD.
 

@@ -43,7 +43,7 @@ def run(cmd, argv, sd):
     import hardware
     from audio_settings import read, speaker_mix
     profile = read('audio', 'auto')
-    board_output = profile in audio_settings.SPEAKER_PROFILES and args.output is None
+    board_output = audio_settings.uses_speaker(profile, args.output)
     speaker = speaker_mix(4096) if board_output and profile == 'pirate-dac' else None
     args.output = output_device(sd, hardware.select(sd, 'output', args.output, profile))
     if full:

@@ -63,7 +63,7 @@ SECTIONS = {
         'bluetooth_audio': Field('Bluetooth audio input', False),
         'mixed_input': Field('Mix microphone and apps', False),
         'virtual_input': Field('Record app audio', False),
-        'output': Field('Speakers / DAC', ''),
+        'output': Field(settings.OUTPUT_LABEL, ''),
         'volume': number('Sampi master volume %', 100, 0, 100),
         'alsa_link': Field('Link master to device', False),
         'alsa_start': Field('Apply ALSA volume at startup', False),

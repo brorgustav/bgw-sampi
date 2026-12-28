@@ -385,13 +385,14 @@ to reach later rows and **/** to search by setting.
 
 ## Choose or reset a sound card
 
-Press **A** on the grid to open Audio. Under **Output**, use **Speakers / DAC**
-for a particular device. Leave **Audio device priority** on **Auto** for most setups.
-**USB** searches for one USB match per unassigned device. **Pirate Speaker HAT**
-and **Adafruit Speaker Bonnet** override saved speakers until you change the
-priority. The Bonnet plays stereo. Install its [I²S driver](README.md#adafruit-speaker-bonnet)
-once and use `sampi-demo --stereo-test` with Sampi closed to verify both sides.
-See the [device priority table](README.md#audio-device-priority).
+Press **A** on the grid and choose **Output → Audio output**. Pick a device
+by name to keep playback on that device, even with a speaker HAT installed.
+If the device disappears, Sampi waits for it to reconnect.
+
+Choose **Default** to follow **Hardware → External hardware**. Select a speaker
+board there to enable its driver at boot. Save and reboot if requested.
+To check the Bonnet’s two channels, close Sampi and run `sampi-demo --stereo-test`.
+See the [External hardware table](README.md#external-hardware-and-audio-output).
 
 **Audio → Output → Link master to device** lets the master knob, MIDI and
 `sampi-volume` control the active output's playback mixer. Save and restart

@@ -93,6 +93,12 @@ class Editor(unittest.TestCase):
         self.assertFalse(self.s.values['lcd'])
         install.assert_called_once()
 
+    def test_external_hardware_does_not_replace_selected_usb_output(self):
+        self.s.assign('output', 'USB')
+        self.open('Hardware', 'External hardware', 'External hardware', 'Pirate Speaker HAT')
+        saved = preferences.read_all()
+        self.assertEqual((saved['audio'], saved['output']), ('pirate-dac', 'USB'))
+
     def test_speaker_repair_only_checks_saved_board(self):
         audio_settings.save('audio', 'pirate-dac')
         self.enterContext(patch('hardware_setup.on_pi', return_value=True))
@@ -100,7 +106,7 @@ class Editor(unittest.TestCase):
         with patch('hardware_setup.inspect', return_value=plan) as inspect, patch(
                 'hardware_setup.execute') as install:
             self.s.values['audio'] = self.s.original['audio'] = self.s.saved['audio'] = 'pirate-dac'
-            self.open('Audio', 'Speaker setup')
+            self.open('Hardware', 'Speaker setup')
             self.finish_work()
             inspect.assert_called_once_with({'pirate-dac'})
             install.assert_not_called()
@@ -680,7 +686,7 @@ class Editor(unittest.TestCase):
     def test_lcd_splits_name_and_value_and_knob_adjusts(self):
         from physical_controls import Controls
         self.open('Audio','Output')
-        self.assertEqual(self.p.display,('Speakers / DAC','(default)'))
+        self.assertEqual(self.p.display,('Audio output','(default)'))
         self.open('Sampi master')
         from types import SimpleNamespace
         Controls.turn(SimpleNamespace(panel=self.p),'encoder',1)
@@ -783,7 +789,7 @@ class Editor(unittest.TestCase):
 
     def test_invalid_device_keeps_editor_available(self):
         with patch('sampi_config.device_names',side_effect=OSError('unplugged')):
-            self.open('Audio','Output','Speakers')
+            self.open('Audio','Output','Audio output')
             if self.s.job:
                 self.s.job[0].exception(timeout=2)
             self.p.poll()

@@ -20,7 +20,7 @@ class Settings(unittest.TestCase):
         import preferences
         import pi_setup
         field = preferences.FIELDS['audio']
-        self.assertEqual(field.title, 'Audio device priority')
+        self.assertEqual(field.title, 'External hardware')
         self.assertEqual(pi_setup.FIELDS['audio'][0], field.title)
         self.assertEqual(field.choices, ('auto','system','hdmi','usb','i2s','pirate-dac','adafruit-bonnet'))
         for profile in field.choices:
@@ -28,12 +28,29 @@ class Settings(unittest.TestCase):
             self.assertTrue(audio.route_hint('audio', values))
             self.assertEqual(field.label(profile), audio.output_label(values))
             values['output'] = 'USB speakers'
-            if profile in ('pirate-dac', 'adafruit-bonnet'):
-                self.assertIn('overrides', audio.output_label(values))
-                self.assertIn('Auto', audio.route_hint('output', values))
-            else:
-                self.assertEqual(audio.output_label(values), 'USB speakers')
-                self.assertIn('priority', audio.route_hint('audio', values))
+            self.assertEqual(audio.output_label(values), 'USB speakers')
+            self.assertIn('External hardware', audio.route_hint('output', values))
+            self.assertIn('Audio output', audio.route_hint('audio', values))
+
+    def test_explicit_output_beats_every_profile_and_waits_for_the_named_card(self):
+        import hardware
+        sd = MagicMock()
+        sd.default.device = (0, 0)
+        audio.save('output', 'Realtek USB2.0 Audio: Audio (hw:2,0)')
+        audio.save('working-output', 'HiFiBerry DAC (hw:0,0)')
+        boards = ['HiFiBerry DAC (hw:0,0)', 'MAX98357A (hw:1,0)', 'sampihdmi', 'Other USB (hw:2,0)']
+        for profile in audio.PROFILES:
+            with self.subTest(profile=profile):
+                audio.save('audio', profile)
+                sd.query_devices.return_value = [dict(name=name, max_output_channels=2) for name in boards]
+                with self.assertRaisesRegex(SystemExit, 'Realtek'):
+                    hardware.select(sd, 'output', None, profile)
+                sd.query_devices.return_value.append(
+                    dict(name='Realtek USB2.0 Audio: Audio (hw:5,0)', max_output_channels=2))
+                selected = hardware.select(sd, 'output', None, profile)
+                self.assertEqual(audio.output_device(sd, selected), 4)
+                self.assertEqual(hardware.select(sd, 'output', 0, profile), 0)
+                self.assertFalse(audio.uses_speaker(profile, 0))
 
     def test_adafruit_output_requires_one_real_stereo_card(self):
         import hardware
@@ -44,8 +61,9 @@ class Settings(unittest.TestCase):
         saved = 'USB Audio (hw:1,0)'
         other = [card(saved), card('HiFiBerry DAC (hw:2,0)'), card('MAX98357A (plughw:3,0)'),
                  card('MAX98357A (hw:3,1)', 1), card('sampihdmi')]
-        with patch.object(audio, 'read', side_effect=lambda k, d: audio.BONNET if k == 'audio' else saved):
-            sd.query_devices.return_value = other
+        audio.save('input', saved)
+        audio.save('audio', audio.BONNET)
+        with patch.object(sd, 'query_devices', return_value=other):
             with self.assertRaisesRegex(SystemExit, '--adafruit-bonnet'):
                 hardware.select(sd, 'output', None, audio.BONNET)
             for name in ('MAX98357A: HiFi (hw:7,0)', 'snd_rpi_googlevoicehat_soundcard (hw:2,0)'):

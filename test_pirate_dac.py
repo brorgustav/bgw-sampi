@@ -16,7 +16,7 @@ class Speaker(unittest.TestCase):
             dict(name='USB Audio (hw:0,0)', max_output_channels=2, max_input_channels=1),
             dict(name='snd_rpi_hifiberry_dac: HiFiBerry DAC (hw:3,0)', max_output_channels=2,
                  max_input_channels=0)]
-        with patch.object(audio_settings, 'read', return_value='USB Audio (hw:0,0)'):
+        with patch.object(audio_settings, 'read', side_effect=lambda k,d: 'USB Audio (hw:0,0)' if k=='input' else d):
             self.assertEqual(hardware.select(sd, 'output', None, 'pirate-dac'), 1)
             self.assertEqual(hardware.select(sd, 'input', None, 'pirate-dac'), 0)
             self.assertEqual(hardware.select(sd, 'output', 0, 'pirate-dac'), 0)

@@ -258,7 +258,7 @@ class Settings(Form):
                 if self.values['audio'] in audio_settings.SPEAKER_PROFILES:
                     yield Item(page.title, partial(self.check_support, speaker=True), 'Check speaker driver')
                 else:
-                    yield Item(page.title, partial(self.edit, 'audio'), 'Choose speaker priority')
+                    yield Item(page.title, partial(self.edit, 'audio'), 'Choose external hardware')
             elif page.action == 'Check hardware support':
                 yield Item(page.title, self.check_support, 'Check saved hardware')
             elif page.action == 'Startup mode':

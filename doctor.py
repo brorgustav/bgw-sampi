@@ -26,7 +26,9 @@ def main():
     import speaker_boot
     profile = audio_settings.read('audio', 'auto')
     print(audio_settings.PRIORITY_LABEL, profile)
-    if issue := speaker_boot.diagnose(profile):
+    output = audio_settings.read('output', '')
+    print(audio_settings.OUTPUT_LABEL, audio_settings.output_label(dict(audio=profile, output=output)))
+    if not output and (issue := speaker_boot.diagnose(profile)):
         print(issue.message)
     audio_settings.prepare_audio()
     try:

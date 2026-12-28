@@ -68,10 +68,10 @@ CALCULATOR = (
 MENU = {
     'Audio': (
         Page('Input', ('input_mode','bluetooth_audio','input','gain','in_channels','monitor_default','monitor_level','monitoring')),
-        Page('Output', ('output','audio','volume','alsa_link','out_channels')),
+        Page('Output', ('output','volume','alsa_link','out_channels')),
         Page('Startup volume', ('alsa_start','alsa_volume','alsa_remember','alsa_mixer')),
         tool('Audio setup'), Page('Audio status', action='Audio status'),
-        tool('Reset USB audio'), tool('Speaker setup')),
+        tool('Reset USB audio')),
     'Sampler': (
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
         Page('Playback', ('sync','chromatic','muted_choke')),
@@ -91,6 +91,7 @@ MENU = {
         section('Pirate mappings', 'Pirate mappings'),
         Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
         Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness')),
+        Page(prefs.FIELDS['audio'].title, ('audio',)), tool('Speaker setup'),
         tool('Install RGB matrix helper (sudo)'),
         Page('Rotary encoders', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('encoder'))),
         Page('External LEDs', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('led'))),
@@ -190,7 +191,7 @@ CATEGORY_HELP = {
     'Audio': 'Choose input, speakers, volume and monitoring.',
     'Sampler': 'Set recording and playback defaults.',
     'MIDI & Controllers': 'Connect MIDI devices, numpads and gamepads.',
-    'Hardware': 'Configure displays, buttons, joystick and LEDs.',
+    'Hardware': 'Configure external audio hardware, displays, buttons, joystick and LEDs.',
     'Interface': 'Change pad layout, colors and screen behavior.',
     'Storage': 'Manage banks and the sample library.',
     'Bluetooth': 'Connect phones, MIDI controllers, numpads and gamepads.',

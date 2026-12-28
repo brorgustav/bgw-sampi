@@ -13,9 +13,10 @@ from input_modes import MIXED
 def automatic(args, profile):
     """Remember intent before resolving CLI devices, channel counts or rate."""
     flags = set()
+    speaker = settings.uses_speaker(profile, args.output)
     for side in ('input', 'output'):
         if (getattr(args, side) is None and not settings.read(side, '')
-                and not (side == 'output' and profile in settings.SPEAKER_PROFILES)):
+                and not (side == 'output' and speaker)):
             flags.add(side)
     if args.auto_rate:
         flags.add('rate')
@@ -23,7 +24,7 @@ def automatic(args, profile):
         flags.add('block')
     if not args.in_channels:
         flags.add('mic')
-    if not args.out_channels and not (profile in settings.SPEAKER_PROFILES and args.output is None):
+    if not args.out_channels and not speaker:
         flags.add('speakers')
     return flags
 
@@ -102,9 +103,9 @@ def route(bank, monitor, compact=False):
     profile = getattr(monitor, 'audio_profile', '')
     if profile:
         if compact:
-            # Leave room for the priority on a 16-character display.
+            # Leave room for the board on a 16-character display.
             short = {'pirate-dac': 'Pirate', settings.BONNET: 'Bonnet'}
-            rows.append('Priority ' + short.get(profile, profile))
+            rows.append('Hardware ' + short.get(profile, profile))
         else:
             rows.append(f'{settings.PRIORITY_LABEL}: {profile}')
     perf = getattr(monitor, 'performance', '')
@@ -159,8 +160,8 @@ def previous():
         rows = json.loads(settings.read('last-audio', '[]'))
         if isinstance(rows, list) and rows and all(isinstance(s, str) for s in rows):
             # Earlier snapshots store the rendered label. Leave the file untouched.
-            old = 'Audio profile: '
-            rows = [settings.PRIORITY_LABEL + ': ' + row[len(old):] if row.startswith(old) else row
+            old = ('Audio profile: ', 'Audio device priority: ')
+            rows = [settings.PRIORITY_LABEL + ': ' + row.split(': ', 1)[1] if row.startswith(old) else row
                     for row in rows]
             return ['Last opened by Sampi', *rows]
         older = []

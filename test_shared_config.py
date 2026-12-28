@@ -127,8 +127,7 @@ class SharedMenu(unittest.TestCase):
         install = self.simulated_setup(plan)
         observed = []
         install.side_effect = lambda plan: observed.append(self.b.inputs.mode)
-        self.menu('1', '1', curses.KEY_RIGHT, 27, 27, '2', curses.KEY_DOWN,
-                  curses.KEY_DOWN, curses.KEY_LEFT, 'q')
+        self.menu('1', '1', curses.KEY_RIGHT, 27, 27, '2', curses.KEY_DOWN, curses.KEY_LEFT, 'q')
         install.assert_not_called()
         self.assertEqual(self.b.inputs.mode, 'Mic')
         self.assertFalse(preferences.read_all()['virtual_input'])
@@ -327,14 +326,20 @@ class SharedMenu(unittest.TestCase):
         self.assertTrue(any(row.startswith('Engine:') for row in rows))
         self.assertEqual(set(schema.CATEGORY_HELP), set(schema.MENU))
 
-    def test_repair_existing_speaker_from_audio_without_saving_or_installing_other_devices(self):
+    def test_enable_external_hardware_keeps_named_output(self):
+        audio_settings.save('output', 'Realtek USB2.0 Audio (hw:2,0)')
+        self.menu('4', '7', 10, curses.KEY_END, curses.KEY_UP, 10, 's', 27, 27, 'q', running=False)
+        saved = preferences.read_all()
+        self.assertEqual((saved['audio'], saved['output']), ('pirate-dac', 'Realtek USB2.0 Audio (hw:2,0)'))
+
+    def test_repair_existing_speaker_from_hardware_without_saving_or_installing_other_devices(self):
         audio_settings.save('audio', 'pirate-dac')
         plan = support.Plan(frozenset({'pirate-dac'}), boot=(b'old', b'new'))
         with patch.object(support, 'on_pi', return_value=True), patch.object(
                 support, 'inspect', return_value=plan) as inspect, patch(
                 'sampi_config.install_support', return_value=False) as review, patch(
                 'preferences.save') as save:
-            self.menu('1', '7', 27, 'q', running=False)
+            self.menu('4', '8', 27, 'q', running=False)
         inspect.assert_called_once_with({'pirate-dac'})
         review.assert_called_once_with(self.win, plan)
         save.assert_not_called()
@@ -355,7 +360,8 @@ class SharedMenu(unittest.TestCase):
         offline = sampi_config.audio_overview(settings)
         self.assertIn('Rate: Auto at startup', offline)
         hat = sampi_config.audio_overview(dict(settings, audio='pirate-dac', output='USB'))
-        self.assertIn('Output: Pirate Speaker HAT (overrides saved output)', hat)
+        self.assertIn('Output: USB', hat)
+        self.assertIn('Output channels: Auto', hat)
         monitor = WarningMonitor(48000, 256)
         monitor.names = ['USB mic', 'USB speakers']
         monitor.streams = [SimpleNamespace(latency=.01, channels=2), SimpleNamespace(latency=.02, channels=1)]
@@ -462,7 +468,7 @@ class SharedMenu(unittest.TestCase):
     def test_back_saves_picker_values_and_typed_numbers_once(self):
         with patch.object(preferences, 'save', wraps=preferences.save) as save:
             # Sampi master, typed at its cursor and accepted with Escape.
-            self.menu('1', '2', curses.KEY_DOWN, curses.KEY_DOWN, 10, 21, '4', '6', 27, 27, 27, 27)
+            self.menu('1', '2', curses.KEY_DOWN, 10, 21, '4', '6', 27, 27, 27, 27)
             self.assertEqual((self.c.gain.level, preferences.read_all()['volume']), (46, 46))
             # The selectable Back row keeps the last highlighted output count.
             self.menu('1','2', curses.KEY_END, 10, curses.KEY_END, curses.KEY_DOWN, 10, 27, 27, 27, 27)
@@ -477,7 +483,7 @@ class SharedMenu(unittest.TestCase):
         self.assertTrue(preferences.read_all()['virtual_input'])
         with patch.object(preferences, 'save') as save:
             self.menu('1','1',10,curses.KEY_DOWN,'q','q')
-            self.menu('1','2',curses.KEY_DOWN,curses.KEY_DOWN,10,21,'1',7,'q')
+            self.menu('1','2',curses.KEY_DOWN,10,21,'1',7,'q')
             self.menu('1','1',10,27,'q')
             save.assert_not_called()
 

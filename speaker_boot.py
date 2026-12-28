@@ -63,7 +63,7 @@ def diagnose(profile):
     except (OSError, ValueError) as exc:
         return SpeakerIssue(label, 'Check boot file', f'{label} offline.{active} {exc}')
     if changed:
-        return SpeakerIssue(label + ' setup', 'Audio > Speaker',
+        return SpeakerIssue(label + ' setup', 'Hardware > Spkr',
                             f'{label} needs setup.{active} Run sampi-audio {profile}.')
     if other:
         return SpeakerIssue(label, 'Reboot the Pi',

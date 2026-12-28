@@ -8,7 +8,8 @@ import tempfile
 import threading
 
 ROOT = Path.home() / '.config' / 'sampi'
-PRIORITY_LABEL = 'Audio device priority'
+PRIORITY_LABEL = 'External hardware'
+OUTPUT_LABEL = 'Audio output'
 BONNET = 'adafruit-bonnet'
 SPEAKER_PROFILES = ('pirate-dac', BONNET)
 PROFILE_NAMES = {
@@ -57,29 +58,32 @@ def saved_device_index(names, saved):
     return matches[0] if len(matches) == 1 else None
 
 
+def uses_speaker(profile, output=None):
+    """Only Default follows a dedicated board. CLI device zero is explicit."""
+    if profile not in SPEAKER_PROFILES:
+        return False
+    if output is None:
+        output = read('output', '')
+    return output == ''
+
+
 def output_label(values):
     profile = values['audio']
-    if profile in SPEAKER_PROFILES:
-        return PROFILE_NAMES[profile] + (' (overrides saved output)' if values.get('output') else '')
     return values.get('output') or PROFILE_NAMES.get(profile, profile)
 
 
 def route_hint(key, values):
     profile = values['audio']
-    if profile == BONNET:
-        if key == 'output':
-            return f'Adafruit Speaker Bonnet overrides this choice. Set {PRIORITY_LABEL} to Auto for USB.'
-        return 'Save in sampi-config to check the Bonnet driver. Reboot if requested.'
     if key == 'output':
-        if profile == 'pirate-dac':
-            return f'Pirate DAC overrides this choice. Set {PRIORITY_LABEL} to Auto for USB.'
-        return f'Choose speakers here. Default follows {PRIORITY_LABEL}.'
-    if profile == 'pirate-dac':
-        return 'Save in sampi-config to check the Pirate DAC driver. Use Auto for USB.'
+        return 'This choice wins. Default follows Hardware > External hardware.'
+    if profile in SPEAKER_PROFILES:
+        route = ('Audio output still selects ' + values['output'] + '.'
+                 if values.get('output') else 'Default output uses this board.')
+        return 'Save to check the driver. Reboot if requested. ' + route
     if values.get('output'):
         if profile == 'usb' and not values.get('input'):
-            return 'Saved output takes priority. USB still looks for one USB mic in Mic mode.'
-        return 'Saved output takes priority. Set Speakers / DAC to default to use this rule.'
+            return 'Audio output takes priority. USB still looks for one USB mic in Mic mode.'
+        return 'Audio output takes priority. Select Default there to use this rule.'
     return {
         'auto': 'Tries the last working device, then the system default or detected hardware.',
         'system': 'Uses system defaults for unassigned devices. No special Pi HDMI handling.',
@@ -89,17 +93,19 @@ def route_hint(key, values):
     }[profile]
 
 
+def hdmi_route(profile):
+    return profile in ('auto', 'hdmi') or read('output', '').lower().startswith(('vc4-hdmi:', 'sampihdmi'))
+
+
 def prepare_audio():
     profile = read('audio', 'auto')
-    if profile in ('auto', 'hdmi') and Path('/proc/asound/vc4hdmi').exists():
+    if hdmi_route(profile) and Path('/proc/asound/vc4hdmi').exists():
         os.environ.setdefault('ALSA_CONFIG_PATH', str(Path(__file__).resolve().with_name('sampi-alsa.conf')))
 
 
 def output_device(sd, requested):
     profile = read('audio', 'auto')
-    if profile not in ('auto', 'hdmi'):
-        return requested
-    if profile == 'auto' and 'ALSA_CONFIG_PATH' not in os.environ:
+    if not hdmi_route(profile) or (profile != 'hdmi' and 'ALSA_CONFIG_PATH' not in os.environ):
         return requested
     devices = sd.query_devices()
     route = next((i for i, d in enumerate(devices)
@@ -308,9 +314,9 @@ def select_priority(profile):
                 print(plan.summary())
                 for line in plan.details():
                     print(' -', line)
-                answer = input('Install speaker support and save this priority? [y/N] ')
+                answer = input('Install speaker support and save this hardware choice? [y/N] ')
                 if answer.strip().lower() not in ('y', 'yes'):
-                    raise SystemExit('Cancelled. Audio device priority unchanged.')
+                    raise SystemExit('Cancelled. External hardware unchanged.')
                 if preferences.read_all() != saved:
                     raise ValueError('Settings changed during setup. Review and retry.')
                 support.execute(plan)
@@ -335,9 +341,12 @@ def main(cmd, argv):
                 parser.error(str(error))
         profile = read('audio', 'auto')
         print(PRIORITY_LABEL + ':', profile, '(applies on launch)')
-        print('Speakers / DAC:', output_label(dict(audio=profile, output=read('output', ''))))
+        output = read('output', '')
+        print(OUTPUT_LABEL + ':', output_label(dict(audio=profile, output=output)))
         print('Microphone (when used):', read('input', '') or 'Default')
-        if issue := speaker_boot.diagnose(profile):
+        if output:
+            print('Set Audio > Output > Audio output to Default to follow External hardware.')
+        elif issue := speaker_boot.diagnose(profile):
             print(issue.message)
     else:
         parser.add_argument('level', type=int, nargs='?', metavar='0-100')

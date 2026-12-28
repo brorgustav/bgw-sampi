@@ -145,7 +145,6 @@ class Formats(unittest.TestCase):
     def test_pirate_priority_with_bonnet_driver_explains_repair_and_keeps_cli_override(self):
         audio.save('audio', 'pirate-dac')
         self.output_name = 'MAX98357A: bcm2835-i2s-HiFi HiFi-0 (hw:0,0)'
-        audio.save('output', self.output_name)
         issue = speaker_boot.SpeakerIssue('Pirate DAC setup', 'Audio > Speaker', 'Run sampi-audio pirate-dac.')
         with patch.object(speaker_boot, 'diagnose', return_value=issue) as probe:
             b = self.launch()
@@ -156,7 +155,38 @@ class Formats(unittest.TestCase):
             self.assertIsNone(self.ui.run.call_args.args[3].speaker_issue)
             probe.assert_called_once_with('pirate-dac')
         self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['device'], 1)
-        self.assertEqual(audio.read('output', ''), self.output_name)
+        self.assertEqual(audio.read('output', ''), '')
+
+    def test_saved_usb_overrides_speaker_driver_channels_and_mono_mix(self):
+        audio.save('volume', 100)
+        self.output_name = 'Realtek USB2.0 Audio: Audio (hw:3,0)'
+        audio.save('output', self.output_name.replace('3,0', '2,0'))
+        for profile in audio.SPEAKER_PROFILES:
+            audio.save('audio', profile)
+            with self.subTest(profile=profile), patch.object(speaker_boot, 'diagnose') as probe:
+                self.speakers = {(48000, 2)}
+                def play(bank, *args, **kwargs):
+                    left_only = np.tile(np.array([1200, 0], np.int16), 32).tobytes()
+                    def render(data, channels, silence):
+                        data[:] = left_only
+                    out = bytearray(len(left_only))
+                    with patch.object(bank, 'render', side_effect=render):
+                        self.sd.RawOutputStream.call_args.kwargs['callback'](out, 32, None, False)
+                    self.assertEqual(bytes(out), left_only)
+                self.ui.run.side_effect = play
+                self.launch()
+                self.ui.run.side_effect = None
+                options = self.sd.RawOutputStream.call_args.kwargs
+                monitor = self.ui.run.call_args.args[3]
+                self.assertEqual(options['device'], 1)
+                self.assertIsNone(monitor.speaker_profile)
+                self.assertIn('speakers', monitor.automatic)
+                self.assertNotIn('output', monitor.automatic)
+                terminal_demo.run('sampi-demo', ['--stereo-test'], self.sd)
+                self.speakers = {(48000, 1)}
+                self.launch()
+                self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 1)
+                probe.assert_not_called()
 
     def test_pirate_speaker_keeps_stereo_bus_even_when_mono_is_available(self):
         audio.save('audio', 'pirate-dac')
@@ -202,7 +232,6 @@ class Formats(unittest.TestCase):
 
     def test_bonnet_stereo_survives_the_actual_output_callback(self):
         audio.save('audio', audio.BONNET)
-        audio.save('output', 'USB DAC (hw:0,0)')
         audio.save('volume', 100)
         self.output_name = 'MAX98357A: i2s-hifi (hw:4,0)'
         self.speakers = {(44100, 2), (48000, 1)}
@@ -223,7 +252,7 @@ class Formats(unittest.TestCase):
         self.ui.run.side_effect = play
         self.launch('--out-channels', '1')
         self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 1)
-        self.assertEqual(audio.read('output', ''), 'USB DAC (hw:0,0)')
+        self.assertEqual(audio.read('output', ''), '')
 
     def test_bonnet_setup_and_virtual_capture(self):
         audio.save('audio', audio.BONNET)
@@ -232,15 +261,25 @@ class Formats(unittest.TestCase):
         choose = MagicMock(return_value=0)
         with patch('setup_ui.test_streams', return_value=True) as test:
             setup_ui.probe(MagicMock(), values, choose, self.sd)
-        self.assertEqual(choose.call_count, 1)  # Only the microphone is selectable.
+        self.assertEqual(choose.call_count, 2)
+        self.assertIn('Default', choose.call_args.args[2][0])
         self.assertEqual(test.call_args.args[3], 1)
         self.assertEqual(test.call_args.args[4]['out_channels'], 2)
-        self.assertEqual((values['output'], values['out_channels']), ('Saved USB DAC', 1))
+        self.assertEqual((values['output'], values['out_channels']), ('', 1))
         with patch('virtual_input.VirtualInput') as capture:
             self.launch('--bluetooth-audio')
         capture.assert_called_once()
         self.sd.RawInputStream.assert_not_called()
         self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['device'], 1)
+
+    def test_wizard_can_select_usb_with_a_missing_hat(self):
+        values = dict(preferences.defaults(), audio='pirate-dac', out_channels=1)
+        self.speakers = {(48000, 1)}
+        with patch('setup_ui.test_streams', return_value=True) as test:
+            setup_ui.probe(MagicMock(), values, MagicMock(side_effect=[0, 1]), self.sd)
+        self.assertEqual(test.call_args.args[3], 1)
+        self.assertEqual(test.call_args.args[4]['out_channels'], 1)
+        self.assertEqual((values['output'], values['audio']), ('USB DAC', 'pirate-dac'))
 
     def test_bonnet_demo_and_one_launch_output_override(self):
         audio.save('audio', audio.BONNET)

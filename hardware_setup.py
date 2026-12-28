@@ -90,9 +90,9 @@ def requested(values, previous=None):
                *(k+'_a' for k in physical_controls.ENCODERS)):
         want.add('gpio')
     profile = values['audio']
-    if changed('audio') or (profile in audio_settings.SPEAKER_PROFILES and changed('output')):
-        # A previous CLI selection can predate the driver installation.
-        # Recheck the active board if the user tries changing speakers.
+    if changed('audio') or (changed('output') and audio_settings.uses_speaker(profile, values['output'])):
+        # Enable a board independently of playback. Returning to Default
+        # rechecks its driver, selecting another output never installs it.
         if profile in audio_settings.SPEAKER_PROFILES or profile == 'usb':
             want.add(profile)
         else:
@@ -400,7 +400,7 @@ def speaker_features(values):
     """Repair the selected DAC only, including an unchanged saved priority."""
     profile = values['audio']
     if profile not in audio_settings.SPEAKER_PROFILES:
-        raise ValueError('Select Pirate or Adafruit in Audio > Output > Audio device priority first.')
+        raise ValueError('Select Pirate or Adafruit in Hardware > External hardware first.')
     return {profile}
 
 

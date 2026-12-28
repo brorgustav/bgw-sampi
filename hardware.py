@@ -36,12 +36,12 @@ def select(sd, direction, requested, profile):
     if requested is not None:
         return requested
     key = f'max_{direction}_channels'
-    if direction == 'output' and profile in settings.SPEAKER_PROFILES:
+    saved = settings.read(direction, '')
+    if direction == 'output' and settings.uses_speaker(profile, saved):
         try:
             return speaker_output(sd.query_devices(), profile)
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
-    saved = settings.read(direction, '')
     if not saved and (profile not in ('usb', 'i2s') or
                       (profile == 'i2s' and direction == 'input')):
         if profile == 'auto':
@@ -76,6 +76,8 @@ def select(sd, direction, requested, profile):
         candidates = [i for i, name in names.items()
                       if any(word in name.casefold() for word in words)]
     if len(candidates) != 1:
+        if saved and direction == 'output':
+            raise SystemExit(f'Waiting for one match for {saved}. Check Audio > Output > Audio output.')
         raise SystemExit(f'No unique {direction} device. Run sampi-config --setup to reselect it or use sampi --devices and --{direction}.')
     return candidates[0]
 

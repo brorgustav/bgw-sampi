@@ -13,11 +13,13 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   deferred settings at any time.
 
 - Switching speaker boards with `sampi-audio` now checks the Pi driver before
-  saving. **Audio → Speaker setup** can repair the existing priority. The LCD,
+  saving. **Hardware → Speaker setup** can repair the selected board. The LCD,
   TUI and diagnostics distinguish missing setup from a pending Pi reboot.
 
-- Renamed **Audio profile** to **Audio device priority** under **Audio → Output**.
-  Existing selections and `sampi-audio` commands still work.
+- **Hardware → External hardware** replaces Audio device priority. Install a
+  board for boot and select playback independently in **Audio → Output →
+  Audio output**. A named output overrides the board and waits for reconnect.
+  **Default** follows the hardware choice. Existing settings stay compatible.
 
 - **Audio → Output → Link master to device** optionally follows Sampi's
   master control with the active ALSA playback mixer. Audio status shows
