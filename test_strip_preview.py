@@ -195,6 +195,55 @@ class StripPreview(unittest.TestCase):
                     self.assertEqual(view.guide.position, .5)
                     self.assertTrue(top.endswith('R'))
 
+    def test_navigate_reset_replays_pitch_and_flashes_confirmation(self):
+        self.b.pads[0] = replace(self.b.pads[0], pitch=-8, pan=37)
+        self.key('*')
+        now = time.monotonic()
+        for key in ('-', '+'):
+            self.router.handle((key, self.pad, 'pad:test'), now)
+        self.p.poll()
+        view = snapshot(self.p, time.monotonic())
+        self.assertEqual((view.status, view.strip.value, view.guide.position), ('RESET', '0 st', .5))
+        self.assertEqual(self.b.pads[0].pan, 37)
+        self.assertEqual(self.b.cut_preview.speed, 1)
+        self.assertNotEqual(self.key('*').status, 'RESET')
+
+    def test_terminal_home_only_resets_one_edge_or_value(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], attack=100, release=200, mode='gate', fine=-19)
+        b.strip = grid_keys.STRIP_SETTINGS + ('menu',)
+        def reset(key):
+            b.strip_index = b.strip.index(key)
+            self.c.press(curses.KEY_HOME)
+        reset('trim_start')
+        self.assertEqual(b.bounds(0), (0, 11000))
+        reset('trim_end')
+        self.assertEqual(b.bounds(0), (0, 12000))
+        reset('attack')
+        self.assertEqual((b.pads[0].attack, b.pads[0].release), (0, 200))
+        reset('fine')
+        self.assertEqual((b.pads[0].fine, b.pads[0].mode), (0, 'gate'))
+        reset('mode')
+        self.assertEqual(b.pads[0].mode, 'one-shot')
+        reset('menu')
+        self.assertFalse(self.p.modal)
+        self.assertFalse(self.c.menu.open)
+
+    def test_record_strip_reset_preserves_pad_and_input(self):
+        from input_router import Inputs
+        b = self.b
+        b.inputs = Inputs(b, 128, 'Mic', None, None)
+        b.record_button.strip = True
+        b.input_gain = 150
+        b.trigger_db = -20
+        b.inputs.set_monitor(25)
+        b.levels[0] = 75
+        for key in ('input_gain', 'monitor', 'trigger_db'):
+            b.record_button.index = grid_keys.RECORD_STRIP.index(key)
+            grid_keys.reset_strip(self.c)
+        self.assertEqual((b.input_gain, b.inputs.level, b.trigger_db), (100, 0, 0))
+        self.assertEqual((b.levels[0], b.inputs.mode), (75, 'Mic'))
+
     def test_fades_use_trimmed_duration_at_pad_pitch_and_multiply(self):
         b = self.b
         b.pads[0] = replace(b.pads[0], trim_start=1200, trim_end=10800, pitch=12,

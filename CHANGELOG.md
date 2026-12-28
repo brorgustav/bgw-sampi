@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Press Navigate Up and Down together to reset the current strip value.
+  Use Home in a terminal, or CC92 and CC93 together on a MIDI controller.
+
 - Pitch and fine tuning replay the cut at the new speed, with its pad
   envelope. The audition adds no sequencer hits.
 - The LCD strip shows levels, centered scales, trim handles, playback

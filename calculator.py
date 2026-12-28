@@ -23,7 +23,7 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-HOLD_HINT = 'Hold Navigate to repeat. Hold Switch page 550 ms for main menu.'
+HOLD_HINT = 'Up + Down resets the strip value. Hold to repeat. Hold Page 550 ms for menu.'
 NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
 ACTIONS = ('Disabled', 'Escape', 'Open menu', *NAVIGATE, 'Switch page', 'Next slot', 'Previous slot', *COMMANDS, *sq.ACTIONS,

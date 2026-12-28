@@ -16,6 +16,16 @@ class Routing(unittest.TestCase):
         self.r.mic = object()
         self.ui = Controls(self.b, Mock(level=50))
 
+    def test_input_strip_resets_to_launch_source(self):
+        import grid_keys
+        self.b.record_button.strip = True
+        self.b.record_button.index = grid_keys.RECORD_STRIP.index('input_source')
+        self.r.switch('Mix + BT')
+        grid_keys.reset_strip(self.ui)
+        self.assertEqual(self.r.mode, 'Mic')
+        self.apps.set_bluetooth.assert_called_with(False)
+        self.assertIs(self.r.virtual, self.apps)  # Keep the existing app capture available.
+
     def test_retry_backoff_preserves_selected_sources(self):
         router = self.r
         router.switch('Mix + BT')

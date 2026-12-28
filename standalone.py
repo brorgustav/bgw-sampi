@@ -106,6 +106,7 @@ class Panel(lcd_menu.Menu):
         if not self.modal:
             self.touch()
             self.until = 0
+            self.strip_reset = None
             self.strip_until = self.activity + 1.5
 
     def turn(self, direction):

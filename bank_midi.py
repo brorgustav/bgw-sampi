@@ -1,6 +1,7 @@
 """MIDI event routing and controller lifetime for Bank."""
 import time
 from dataclasses import dataclass
+import grid_keys
 import live_controls as live
 import performance_cc
 import sequence_controls as sq
@@ -18,6 +19,22 @@ class StripValue:
     slot: int
     recording_strip: bool
     button: tuple = ()
+
+
+OPPOSITE = {'up': 'down', 'down': 'up', 'strip_up': 'strip_down', 'strip_down': 'strip_up'}
+
+
+@dataclass
+class ArrowHold:
+    direction: str
+    start: float
+    deadline: float
+    target: tuple | None = None
+
+
+@dataclass(frozen=True)
+class StripReset:
+    target: tuple
 
 
 class MidiRouting:
@@ -56,10 +73,30 @@ class MidiRouting:
     def _arrow_release(self, button):
         hold = self.arrow_holds.pop(button, None)
         if hold and self.midi_editor is None:
-            direction, _, deadline = hold
-            if direction in ('left', 'right'):
+            if hold.direction in ('left', 'right'):
                 # A release can arrive before a delayed control-loop tick.
-                self.strip_moves.append(direction if time.monotonic() >= deadline else ARROWS[direction])
+                self.strip_moves.append(hold.direction if time.monotonic() >= hold.deadline
+                                        else ARROWS[hold.direction])
+
+    def _arrow_press(self, button, arrow, mapping):
+        now = time.monotonic()
+        hold = ArrowHold(arrow, now, now + HOLD_SECONDS)
+        if arrow in OPPOSITE and not self.dialog_open:
+            hold.target = grid_keys.reset_target(self)
+            peer = (*button[:2], mapping.get(OPPOSITE[arrow]))
+            first = self.arrow_holds.get(peer)
+            if (first and first.direction == OPPOSITE[arrow] and hold.target is not None
+                    and first.target == hold.target):
+                # Stop both repeats. If the first step is still queued, replace
+                # it so a simultaneous pair never plays an intermediate pitch.
+                del self.arrow_holds[peer]
+                if self.strip_moves and self.strip_moves[-1] is first:
+                    self.strip_moves.pop()
+                self.strip_moves.append(StripReset(hold.target))
+                return
+        self.arrow_holds[button] = hold
+        if arrow not in ('left', 'right'):
+            self.strip_moves.append(hold)
 
     def poll_navigation(self, menu):
         """Resolve gestures under the bank lock, then run UI actions outside it."""
@@ -72,25 +109,41 @@ class MidiRouting:
                 return
             moves = list(self.strip_moves)
             self.strip_moves.clear()
+            origin = grid_keys.reset_target(self)
             now = time.monotonic()
-            for button, (direction, start, deadline) in tuple(self.arrow_holds.items()):
-                if now < deadline:
+            for button, hold in tuple(self.arrow_holds.items()):
+                if now < hold.deadline:
                     continue
-                moves.append(direction)
-                if direction in ('left', 'right'):
+                if hold.target is not None and hold.target != origin:
+                    del self.arrow_holds[button]
+                    continue
+                moves.append(hold.direction)
+                if hold.direction in ('left', 'right'):
                     del self.arrow_holds[button]
                 else:
                     # Skip missed repeats rather than replaying a burst after a stall.
-                    interval = max(.055, .18 - .08 * (now-start-HOLD_SECONDS))
-                    self.arrow_holds[button] = direction, start, now+interval
+                    interval = max(.055, .18 - .08 * (now-hold.start-HOLD_SECONDS))
+                    hold.deadline = now + interval
         for move in moves:
+            if isinstance(move, (StripReset, ArrowHold)):
+                if move.target is not None:
+                    # An earlier Left/Right in this same batch may have selected
+                    # the next control. Never carry a gesture to another pad.
+                    current = grid_keys.reset_target(self)
+                    if move.target != origin or current is None or current[:2] != origin[:2]:
+                        continue
+                    if isinstance(move, StripReset):
+                        if not menu.open:
+                            grid_keys.reset_strip(menu, slot=current[0])
+                        continue
+                    move.target = current
+                move = ARROWS.get(move.direction, move.direction)
             if isinstance(move, StripValue):
                 # Respect arrow/knob order even when both arrived in one tick.
                 if getattr(menu, 'modal', False):
                     menu.menu_knob(move.raw)
                 elif (not menu.open and move.slot == self.control_slot
                       and move.recording_strip == self.record_button.strip):
-                    import grid_keys
                     with self.lock:
                         accept = midi_pickup.allow(self, move.button, grid_keys.strip_key(self),
                                                    move.raw, strip=True)
@@ -99,7 +152,6 @@ class MidiRouting:
             elif move in STRIP_ARROWS:
                 # Dedicated buttons must never confirm a menu prompt.
                 if getattr(menu, 'modal', False) or menu.open:
-                    import grid_keys
                     grid_keys.move_strip(menu, *STRIP_ARROWS[move])
                 else:
                     menu.move(*STRIP_ARROWS[move])
@@ -265,13 +317,10 @@ class MidiRouting:
                                 and not self.dialog_open and not getattr(getattr(self, 'panel', None), 'modal', False)):
                             self.transpose_step(1 if arrow.endswith('up') else -1)
                             return
-                        if arrow != 'panel_menu':
-                            now = time.monotonic()
-                            self.arrow_holds[button] = arrow, now, now+HOLD_SECONDS
-                        if arrow in STRIP_ARROWS:
-                            self.strip_moves.append(arrow)
-                        elif arrow not in ('left', 'right'):
-                            self.strip_moves.append(ARROWS.get(arrow,(0,0)))
+                        if arrow == 'panel_menu':
+                            self.strip_moves.append((0, 0))
+                        else:
+                            self._arrow_press(button, arrow, mapping)
                     return
                 for key in performance_cc.FIELDS:
                     if msg.control == mapping[key]:

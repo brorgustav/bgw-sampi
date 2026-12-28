@@ -59,6 +59,7 @@ class Inputs:
 
     def __init__(self, bank, block, mode, open_mic, open_apps):
         self.bank, self.mode = bank, mode
+        self.startup_mode = mode
         self.open_mic, self.open_apps = open_mic, open_apps
         self.mic = self.virtual = None
         self.online = True

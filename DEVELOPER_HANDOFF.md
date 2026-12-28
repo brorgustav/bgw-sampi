@@ -4,6 +4,18 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Reset one strip control
+
+- `grid_keys.reset_strip` uses the pad or recording edit paths. Terminal
+  input uses Home because ordinary SSH terminals have no release events.
+- `pad_navigation.Router` matches overlapping Navigate Up/Down presses by
+  device and target. `bank_midi.MidiRouting` also checks the MIDI channel
+  and current mappings. The first direction responds immediately. When
+  both CCs arrive before polling, one reset replaces the queued step.
+- Check `test_navigation_devices`, `test_midi_navigation` and
+  `test_strip_preview` for repeat cancellation, remaps, reset values
+  and the Key Mode modifier.
+
 ## LCD control guides and pitch auditions
 
 - `panel_strip.guide` snapshots the selected pad's scalar settings.

@@ -231,6 +231,7 @@ HELP = {
         'Ctrl+N  Next empty pad / finish recording',
         'Ctrl+R  Resample mix to empty pad / end',
         '< / >   Fine adjust strip (Shift+arrows too)',
+        'Home    Reset strip value (keypad Up + Down)',
         'W       Warnings and diagnostics',
         '?       Find Controller status for live connections',
         'W Z/V   Reset warnings / save report',
@@ -419,6 +420,67 @@ def _show_strip(bank):
     panel = getattr(bank, 'panel', None)
     if panel:
         panel.show_strip()
+
+
+def reset_target(bank, slot=None):
+    """Only pair presses on the same pad, strip and control."""
+    if bank.key_mode_holds or getattr(getattr(bank, 'panel', None), 'modal', False):
+        return None
+    key = strip_key(bank)
+    if key != 'menu' and (key in STRIP_SETTINGS or key in RECORD_STRIP):
+        return (bank.control_slot if slot is None else slot, bank.record_button.strip, key)
+
+
+def reset_strip(c, *, slot=None):
+    """Reset just the displayed control through its normal edit path."""
+    import live_controls as live
+    import samples
+    b = c.bank
+    target = reset_target(b, c.selected if slot is None else slot)
+    if not target:
+        return
+    i, _, key = target
+    _show_strip(b)
+    router = getattr(b, 'inputs', None)
+    try:
+        # Input switching and monitoring take their own lock before the bank lock.
+        if key in ('input_source', 'monitor'):
+            if not router:
+                return c.say('Input disabled')
+            if key == 'monitor':
+                router.set_monitor(0)
+            elif router.mode != router.startup_mode:
+                router.switch(router.startup_mode)
+        else:
+            with b.lock:
+                if key == 'level':
+                    if b.levels[i] != 100:
+                        b.change_level(i, 100 - b.levels[i])
+                elif key in live.TRIM:
+                    edge = 0 if key == 'trim_start' else b.lengths[i]
+                    error = b.trim(i, key, edge, preview=True)
+                    if error:
+                        return c.say(error)
+                elif key in ('mute', 'solo'):
+                    getattr(b, key).discard(i)
+                elif key == 'loop':
+                    if b.looping[i]:
+                        b.toggle_loop(i)
+                elif key in ('input_gain', 'trigger_db'):
+                    error = live.apply(b, key, 100 if key == 'input_gain' else 0)
+                    if error:
+                        return c.say(error)
+                else:
+                    default = getattr(samples.Pad(), key)
+                    if getattr(b.pads[i], key) != default:
+                        samples.edit(b, i, 'settings', {key: default})
+    except (ValueError, RuntimeError, OSError) as exc:
+        return c.say(str(exc))
+    panel = getattr(b, 'panel', None)
+    if panel:
+        panel.strip_reset = target
+    if c is not panel:
+        c.say(strip_label(key) + ' reset')
 
 
 def move_strip(c, dx, dy, *, fine=False):

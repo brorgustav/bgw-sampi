@@ -49,7 +49,7 @@ class Router:
         self.menu_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
         self.fine = False
-        self.strip_repeat = None
+        self.strip_repeat = self.strip_press = None
         self.menu_hold = None
         self.last = 0
         self.activity = {}
@@ -57,6 +57,8 @@ class Router:
         self.last_key = ''
 
     def disconnect(self, src):
+        if self.strip_press and self.strip_press[0] == src:
+            self.strip_press = None
         if self.strip_repeat and self.strip_repeat[0][2] == src:
             self.strip_repeat = None
         if self.menu_hold and self.menu_hold[0][2] == src:
@@ -104,7 +106,7 @@ class Router:
         if self.owner and getattr(panel, 'modal', False):
             panel.midi_menu(False)
         self.last_key = ''
-        self.strip_repeat = None
+        self.strip_repeat = self.strip_press = None
         self.menu_hold = None
         self.mirror(None)
         self.menu_keys = {}
@@ -182,6 +184,10 @@ class Router:
             return self.tick(now, nested)
         key, config, src = event
         self.activity[src] = now
+        previous_press = self.strip_press
+        if previous_press and (nested or not isinstance(key, calculator.KeyUp)
+                               or previous_press[:2] == (src, key.key)):
+            self.strip_press = None
         if self.strip_repeat:
             previous = self.strip_repeat[0]
             if (nested or not isinstance(key, calculator.KeyUp) or
@@ -207,7 +213,19 @@ class Router:
             shift = (config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
-                transposing = bool(self.c.bank.key_mode_holds) and calculator.NAVIGATE[mapped] in ('Up', 'Down')
+                direction = calculator.NAVIGATE[mapped]
+                transposing = bool(self.c.bank.key_mode_holds) and direction in ('Up', 'Down')
+                if direction in ('Up', 'Down') and not in_menu and not transposing:
+                    b = self.c.bank
+                    slot = self.hub.slots.get(src, 0) if config['independent'] and b.chromatic is None else b.control_slot
+                    target = grid_keys.reset_target(b, slot)
+                    if target:
+                        # Keep a press separate from auto-repeat, including toggles
+                        # that never repeat. Releasing either key cannot resume a hold.
+                        if (previous_press and previous_press[0] == src and previous_press[1] != key
+                                and previous_press[2] != direction and previous_press[3] == target):
+                            return grid_keys.reset_strip(self.c, slot=slot)
+                        self.strip_press = (src, key, direction, target)
                 result = self.perform(event, nested)
                 if transposing:
                     return result  # Exactly one semitone, even if the modifier is released first.
@@ -218,7 +236,7 @@ class Router:
                     self.lost = False
                     return result
                 target = self.strip_target()
-                browsing = calculator.NAVIGATE[mapped] in ('Left', 'Right')
+                browsing = direction in ('Left', 'Right')
                 if target and (browsing or target[2] not in SINGLE_PRESS):
                     self.strip_repeat = (event, target, browsing, now, now + STRIP_DELAY)
                 return result
@@ -323,7 +341,7 @@ class Router:
 
     def tick(self, now, nested=False):
         if nested:
-            self.strip_repeat = None
+            self.strip_repeat = self.strip_press = None
         elif self.strip_repeat:
             self.repeat_strip(now)
         if nested:

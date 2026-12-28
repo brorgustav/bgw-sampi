@@ -106,6 +106,44 @@ class Devices(unittest.TestCase):
         self.assertTrue(self.c.menu.open)
         self.assertEqual(self.c.selected, 0)
 
+    def test_press_both_navigate_keys_resets_once_and_stops_repeating(self):
+        self.pad['keys'].update({'+':'Navigate Up', '-':'Navigate Down'})
+        for first, second in ('+-', '-+'):
+            self.b.levels[0] = 45
+            self.send(first, 0)
+            self.router.tick(.55)
+            self.assertEqual(self.b.levels[0], 51 if first == '+' else 39)
+            self.send(second, .6)
+            self.assertEqual(self.b.levels[0], 100)
+            self.assertIsNone(self.router.strip_repeat)
+            self.send(calculator.KeyUp(second), .7)
+            self.router.tick(3)
+            self.send(calculator.KeyUp(first), 3.1)
+            self.assertEqual(self.b.levels[0], 100)
+
+    def test_reset_requires_overlapping_keys_on_same_device_and_target(self):
+        self.b.levels[:2] = [40, 60]
+        self.send('Up', 0)
+        self.send(calculator.KeyUp('Up'), .01)
+        self.send('Down', .02)
+        self.assertEqual(self.b.levels[0], 40)
+        self.send('Up', .03, 'pad:b')
+        self.assertEqual(self.b.levels[0], 45)
+        self.router.disconnect('pad:b')
+        self.send('Down', .04, 'pad:b')
+        self.assertEqual(self.b.levels[0], 40)
+        self.b.select_slot(1)
+        self.send('Up', .05, 'pad:b')
+        self.assertEqual(self.b.levels[:2], [40, 65])
+
+    def test_independent_keypad_resets_its_own_pad(self):
+        self.pad['independent'] = True
+        self.hub.slots['pad:a'] = 3
+        self.b.levels[0] = self.b.levels[3] = 40
+        self.send('Down', 0)
+        self.send('Up', .01)
+        self.assertEqual((self.b.levels[0], self.b.levels[3]), (40, 100))
+
     def test_hold_fine_repeat_and_release(self):
         self.pad['keys']['-'] = 'Navigate Down'
         self.pad['isolated'] = False

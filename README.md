@@ -849,6 +849,7 @@ On the terminal number row, **1–9** restart One Shots, start/release Gates on 
 Synced replays rejoin the grid after the clip.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
+Press **Home** to reset just that value in the terminal, including over SSH.
 The default order is Level, Pitch, Start, End, Playback, Pan, **Attack**, **Release** and Menu.
 **Attack** fades the selected pad in. **Release** fades it out at the end of
 the sample or when you let go of a gate. Both range from 0 to 5000 ms.
@@ -948,6 +949,11 @@ You can also use **L** to map a single key.
 - The keypad and TUI arrows use the same control strip. Left and Right
   browse settings. Up and Down adjust the value. The other pads stay
   playable. Arming a recording changes the controls to the Record strip.
+- Press **Navigate Up + Navigate Down** together on one keypad to reset
+  the current strip value and stop repeating. Either order works. For
+  example, Pitch goes to 0 st, Level goes to 100%, and Start moves to the
+  beginning without changing End. On the Record strip, Input returns to
+  the startup source, Input gain to 100%, Monitor level and Threshold to Off.
 - Use **Navigate** or the MIDI strip knob to see the waveform and the
   selected control on the display. Level has a 100% mark. Pitch and Pan
   have a center mark. Attack and Release show the fade shape. The 16×2
@@ -1906,6 +1912,10 @@ It stays visible after recording until you trigger a loaded pad for playback.
 ### MIDI strip knob
 
 The strip defaults are CC90 left, CC91 right, CC92 down and CC93 up.
+Press **CC92 + CC93** together to reset the displayed value. On the grid,
+the navigation pair **CC100 + CC101** works too. Use one controller and
+one channel. Each button sends 120–127 on press and 0–110 on release.
+The shortcut follows your remaps. Key Mode held with an arrow still transposes.
 When a CC is taken, **Replace and swap** moves its current control to the
 CC you just freed. **Cancel** keeps both assignments. Save to persist changes.
 

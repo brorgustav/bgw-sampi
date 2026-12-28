@@ -175,6 +175,8 @@ def snapshot(panel, now):
                     # Header shows the playable duration. Markers stay in source time.
                     seconds = (z-a)/(rate*b.pads[i].speed)
                     status_text = f'{mode} {seconds:.2f}s'
+                if strip and getattr(panel, 'strip_reset', None) == (i, b.record_button.strip, strip.key):
+                    status_text = 'RESET'
                 title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
     if page == 'Pads':

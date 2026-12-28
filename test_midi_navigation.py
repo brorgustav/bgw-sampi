@@ -214,6 +214,64 @@ class Navigation(unittest.TestCase):
         self.tap(68)
         self.assertFalse(self.panel.modal)
 
+    def test_overlapping_arrows_reset_without_queued_step_or_repeat(self):
+        b = self.bank
+        b.mapping = dict(b.mapping, strip_up=34, strip_down=35)
+        for first, second in ((34, 35), (101, 100)):
+            with self.subTest(first=first):
+                b.levels[0] = 45
+                before = b.version
+                self.send(first, 120)
+                self.send(second, 127)
+                self.send(first, 127)
+                self.poll(0)
+                self.poll(4)
+                self.assertEqual((b.levels[0], b.version), (100, before+1))
+                self.assertFalse(b.arrow_holds)
+                self.send(first, 110)
+                self.send(second, 0)
+                self.tap(first)
+                self.assertEqual(b.levels[0], 105 if first == 34 else 95)
+
+    def test_reset_after_repeat_and_queued_strip_selection(self):
+        from dataclasses import replace
+        b = self.bank
+        b.levels[0] = 45
+        self.send(92, 123)
+        self.poll(0)
+        self.poll(.8)
+        self.assertEqual(b.levels[0], 35)
+        self.send(93, 120)
+        self.poll(.9)
+        self.assertEqual(b.levels[0], 100)
+        self.send(92, 0)
+        self.send(93, 0)
+        b.levels[0] = 70
+        b.pads[0] = replace(b.pads[0], pitch=7)
+        for cc in (91,93,92):
+            self.send(cc, 127)
+        for cc in (91,93,92):
+            self.send(cc, 0)
+        self.poll(1)
+        self.assertEqual((b.levels[0], b.pads[0].pitch), (70, 0))
+
+    def test_reset_does_not_cross_midi_sources_channels_or_pads(self):
+        b = self.bank
+        b.levels[:2] = [40, 60]
+        self.send(92, 127)
+        self.send(93, 127, 'BLE')
+        self.poll(0)
+        self.assertEqual(b.levels[0], 40)
+        b.disconnect('BLE')
+        b.midi(SimpleNamespace(type='control_change', channel=1, control=93, value=127), 'USB')
+        self.poll(.1)
+        self.assertEqual(b.levels[0], 45)
+        self.send(93, 127)
+        b.select_slot(1)
+        self.poll(1)
+        self.assertEqual(b.levels[:2], [45, 60])
+        self.assertFalse(b.arrow_holds)
+
     def test_repeat_accelerates_and_stops(self):
         self.send(101, 120)
         self.poll(0)

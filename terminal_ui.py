@@ -595,6 +595,8 @@ class Controls:
                 self.monitor = False
         if not self.mode and not self.monitor and key == chr(6):
             return grid_keys.run(self, 'Performance view')
+        if not self.mode and not self.monitor and key == curses.KEY_HOME:
+            return grid_keys.reset_strip(self)
         if not self.mode and not self.monitor and key in ('<','>'):
             return grid_keys.adjust_strip(self, 1 if key == '>' else -1, fine=True)
         if key in ARROWS and not self.mode and not self.monitor:

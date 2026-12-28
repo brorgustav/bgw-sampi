@@ -60,6 +60,11 @@ On **Menu**, press **Up** to open the [main menu](#one-menu-across-screens).
 **Enter** also works outside numpad mode. On a numpad the four **Navigate**
 keys follow the same strip directly. Hold to repeat. The other pads keep playing.
 
+Press **Navigate Up + Down** together to reset only the value you see.
+Use **Home** over SSH or **CC92 + CC93** on one MIDI controller.
+Resetting **Start** or **End** restores just that edge. Resetting **Pitch**
+returns it to 0 st and plays the cut if the pitch changed.
+
 On the Pirate Audio screen or OLED, navigating brings up the waveform and
 the current control together. Dim sections fall outside the cut. The top
 flags mark **Start** and **End**, the bottom flags mark pinned loop points
