@@ -170,22 +170,29 @@ def render(lines, view, colour, theme='Mint'):
         label(133 if colour else 44, view.info, 14)
 
     def envelope(guide):
-        # Show the entire trimmed duration, even when the ramps overlap.
-        x0 = 30 if colour else 12
-        x1 = w-1-x0
-        y0,y1 = (104,138) if colour else (34,46)
         attack = view.strip.key == 'attack'
+        margin = 30 if colour else 12
+        scale = (56 if colour else 34) if guide.window_ms else margin
+        x0 = margin if attack else scale
+        x1 = w-1-(scale if attack else margin)
+        y0,y1 = (104,138) if colour else (34,46)
         dim = '#a1b5c9' if colour else white
-        label((y0+y1)//2, 'A', 16, accent if attack else dim, x0//2)
-        label((y0+y1)//2, 'R', 16, dim if attack else accent, w-x0//2)
+        duration = f'{guide.window_ms}ms'
+        label((y0+y1)//2, 'A' if attack or not guide.window_ms else duration,
+              16, accent if attack else dim, x0//2)
+        label((y0+y1)//2, 'R' if not attack or not guide.window_ms else duration,
+              16, dim if attack else accent, (w+x1)//2)
         if colour:
             draw.line((x0,y1,x1,y1),fill='#3b5064')
-        curve = [(x, y1-round((y1-y0)*guide.gain((x-x0)/(x1-x0)))) for x in range(x0,x1+1)]
+        curve = [(x, y1-round((y1-y0)*guide.detail_gain((x-x0)/(x1-x0)))) for x in range(x0,x1+1)]
         curve = [(x0,y1), *curve, (x1,y1)]
         if colour:
             draw.polygon(curve,fill=dark)
-        draw.line(curve, fill=dim, width=2 if colour else 1)
-        knee = round((x1-x0)*min(1,guide.attack if attack else guide.release))
+        # A cropped edge is not a jump to silence.
+        line = curve if not guide.window_ms else curve[:-1] if attack else curve[1:]
+        draw.line(line, fill=dim, width=2 if colour else 1)
+        fade = guide.attack if attack else guide.release
+        knee = round((x1-x0)*min(1,fade/guide.span))
         index = 1+knee if attack else len(curve)-2-knee
         draw.line(curve[:index+1] if attack else curve[index:],fill=accent,width=3 if colour else 1)
         x,y = curve[index]

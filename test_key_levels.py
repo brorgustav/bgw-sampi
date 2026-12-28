@@ -1,0 +1,136 @@
+"""Audio-domain checks for overlapping live keys, with no audio device."""
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+
+from bank import Bank
+from effects import FX, PeakGuard
+from samples import Pad, put
+
+
+def render(bank, frames, channels=1):
+    out = np.empty((frames, channels), np.int16)
+    bank.render(out, channels)
+    return out.astype(np.int32)
+
+
+def note(bank, source, number=60, velocity=127):
+    bank.midi(SimpleNamespace(type='note_on', channel=0, note=number, velocity=velocity), source)
+
+
+class KeyLevels(unittest.TestCase):
+    def test_unison_preserves_shape_and_quiet_notes(self):
+        # The same MIDI key can be held by independent controllers.
+        phase = np.arange(1024) * (2*np.pi / 128)
+        for amplitude in (1000, 29000):
+            wave = np.rint(amplitude*np.cos(phase)).astype(np.int16)
+            for count in (1, 2, 4, 8, 16):
+                with self.subTest(amplitude=amplitude, count=count):
+                    b = Bank(len(wave), 128, 48000)
+                    put(b, 0, wave, Pad(pan=-50), 100)
+                    b.key_mode(True)
+                    for k in range(count):
+                        note(b, str(k))
+                    out = render(b, len(wave), 2)
+                    peak = min(amplitude*count, 29204)
+                    expected = wave.astype(float) * (peak/amplitude)
+                    np.testing.assert_allclose(out[:, 0], expected, atol=1)
+                    np.testing.assert_allclose(out[:, 1], expected/2, atol=1)
+                    self.assertFalse(b.voices)
+                    self.assertEqual((b.levels[0], b.version, b.trigger_count), (100, 0, count))
+
+    def test_counting_voices_does_not_replace_velocity_or_lower_a_backing_pad(self):
+        b = Bank(1024, 128, 48000)
+        put(b, 0, np.full(1024, 16000, 'i2'), Pad(pan=-100, velocity=True), 75)
+        put(b, 1, np.full(1024, 12000, 'i2'), Pad(pan=100), 100)
+        b.toggle_loop(1)
+        b.select_slot(0)
+        b.key_mode(True)
+        note(b, 'USB', velocity=64)
+        note(b, 'BLE')
+        out = render(b, 128, 2)
+        np.testing.assert_allclose(out[:, 0], 12000*(1+64/127), atol=1)
+        note(b, 'HID')
+        note(b, 'GPIO')
+        loud = render(b, 384, 2)
+        self.assertEqual(loud[:, 0].max(), 29204)
+        self.assertTrue(np.all(loud[:, 1] == 12000))
+        self.assertEqual(b.positions[1], 512)
+
+    def test_adding_and_releasing_a_key_across_blocks_is_smooth(self):
+        for block in (17, 128, 512, 2048):
+            with self.subTest(block=block):
+                b = Bank(12000, block, 48000)
+                put(b, 0, np.full(12000, 29000, 'i2'), Pad(mode='gate', attack=5, release=5), 100)
+                b.key_mode(True)
+                note(b, 'USB')
+                held = render(b, 600)
+                note(b, 'BLE')
+                both = render(b, 1200)
+                note(b, 'BLE', velocity=0)
+                released = render(b, 7200)
+                self.assertEqual((held[-1, 0], released[-1, 0]), (29000, 29000))
+                self.assertLessEqual(both.max(), 29204)
+                self.assertGreater(both.max(), 29000)
+                output = np.concatenate((held, both, released))[:, 0]
+                self.assertLess(np.abs(np.diff(output)).max(), 150)
+                self.assertEqual(b.key_headroom.gain, 1.)
+                self.assertEqual(b.voices['USB', 0, 60][1], len(output))
+
+    def test_overlapping_notes_and_wet_fx_fit_both_output_channels(self):
+        for rate, block, channels in ((44100, 127, 1), (48000, 512, 2), (96000, 2048, 2)):
+            with self.subTest(rate=rate, block=block, channels=channels):
+                b = Bank(rate, block, rate)
+                t = np.arange(rate) / rate
+                source = (29204*np.cos(2*np.pi*440*t)).astype(np.int16)
+                put(b, 0, source, Pad(mode='gate', pan=30, attack=5, release=5), 150)
+                put(b, 1, (10000*np.cos(2*np.pi*90*t)).astype(np.int16), Pad(), 100)
+                b.toggle_loop(1)
+                b.select_slot(0)
+                b.key_mode(True)
+                fx = FX(reverb=50, delay=50, delay_ms=20)
+                b.set_effects(fx)
+                for k, number in enumerate((48, 48, 52, 55, 60, 67, 72, 76)):
+                    note(b, str(k), number)
+                out = render(b, rate//5+3, channels)
+                self.assertGreater(np.abs(out).max(), 32000)
+                self.assertLessEqual(np.abs(out).max(), 32766)
+                self.assertTrue(out.any(axis=0).all())
+                self.assertEqual(b.bus.fx, fx)
+                self.assertEqual(b.levels[0], 150)
+                self.assertEqual(len(b.voices), 8)
+
+    def test_no_gain_leaks_to_the_next_pad_or_instrument(self):
+        for action in ('stop', 'exit', 'new note'):
+            with self.subTest(action=action):
+                b = Bank(1024, 128, 48000)
+                put(b, 0, np.full(1024, 32000, 'i2'), Pad(mode='gate'), 150)
+                put(b, 1, np.full(1024, 10000, 'i2'), Pad(), 100)
+                b.key_mode(True)
+                note(b, 'USB')
+                self.assertEqual(render(b, 128)[0, 0], 32766)
+                if action == 'stop':
+                    b.stop()
+                    b.play(1)
+                elif action == 'exit':
+                    b.key_mode(False)
+                    b.trigger(1)
+                else:
+                    note(b, 'USB', velocity=0)
+                    b.levels[0] = 50
+                    note(b, 'USB')
+                self.assertTrue(np.all(render(b, 128) == (16000 if action == 'new note' else 10000)))
+
+    def test_peak_guard_links_stereo_and_reuses_scratch(self):
+        guard = PeakGuard(512, 32766, stereo=True)
+        scratch = guard.work, guard.channels
+        rng = np.random.default_rng(42)
+        for n in (1, 2, 128, 5, 512, 64, 333, 7):
+            left = rng.uniform(-100000, 100000, n).astype(np.float32)
+            signal = np.column_stack((left, -2*left))
+            guard.apply(signal, 48000)
+            self.assertLessEqual(np.abs(signal).max(), 32766.01)
+            np.testing.assert_array_equal(signal[:, 1], -2*signal[:, 0])
+        self.assertIs(guard.work, scratch[0])
+        self.assertIs(guard.channels, scratch[1])

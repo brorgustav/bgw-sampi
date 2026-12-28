@@ -101,6 +101,8 @@ class Processing(unittest.TestCase):
         b.play()
         block = np.zeros(256, dtype=np.int16)
         b.render(block, 1)
-        self.assertEqual(block[30], 700)
+        # Tone starts at 3 ms, during the new 5 ms attack.
+        self.assertEqual(block[30], 420)
+        self.assertEqual(block[50], 700)
         self.assertTrue(b.restore(raw=True))
         self.assertEqual(b.lengths[0], 10000)

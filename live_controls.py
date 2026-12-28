@@ -1,4 +1,5 @@
 """Shared session controls for the terminal and MIDI callbacks."""
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, replace
 
 from rgb_matrix import MODES
@@ -11,8 +12,11 @@ class Control:
     low: int
     high: int
     unit: str = ''
+    curve: tuple = ()
 
     def decode(self, value):
+        if self.curve:
+            return self.curve[value]
         if self.low == 1 and self.high == 16:
             return 1 + value // 8
         if self.low == -100:
@@ -24,13 +28,23 @@ class Control:
         offset = int(self.low > 0)
         return self.low + round((value-offset)*(self.high-self.low)/(127-offset))
 
-    def step(self, current, direction):
+    def curve_position(self, value):
+        """Nearest physical knob position, including edits between detents."""
+        i = bisect_left(self.curve, value)
+        return i-1 if i and value-self.curve[i-1] < self.curve[i]-value else i
+
+    def step(self, current, direction, *, fine=False):
         if self.label == "RGB mode":
             return max(0, min(len(MODES)-1, current+direction))
         if self.low == 1 and self.high == 16:
             return max(1, min(16, current + direction))
-        if self.high == 5000:
-            return max(0, min(5000, current + direction * 10))
+        if self.curve and not fine and direction:
+            # Follow the knob's fine end. Keep 10 ms precision on longer fades.
+            if direction > 0:
+                i = bisect_right(self.curve, current) + direction - 1
+                return min(self.curve[min(i, 127)], current + 10*direction)
+            i = bisect_left(self.curve, current) + direction
+            return max(self.curve[max(i, 0)], current + 10*direction)
         if self.high == 0 and not current:
             return self.low if direction > 0 else -1
         if self.low > 0 and not current:
@@ -70,12 +84,17 @@ def session_field(row):
     return {'input_gain': 'gain', 'tempo': None}.get(key, key)
 
 
+# One scale for the dedicated MIDI CCs, strip knob, and their soft takeover.
+# 128 distinct positions with single milliseconds at the start of the travel.
+FADE_MS = (*range(11), *range(12, 51, 2), *range(60, 401, 10),
+           *range(450, 2001, 50), *range(2100, 5001, 100))
+
 SLOTS = {
     'slot': Control('Slot', 77, 1, 16),
     'level': Control('Slot level', 78, 0, 150, '%'),
     'pan': Control('Pan', 79, -100, 100),
-    'attack': Control('Attack', 80, 0, 5000, ' ms'),
-    'release': Control('Release', 81, 0, 5000, ' ms'),
+    'attack': Control('Attack', 80, 0, 5000, ' ms', FADE_MS),
+    'release': Control('Release', 81, 0, 5000, ' ms', FADE_MS),
     'velocity': Control('Velocity', 23, 0, 1),
     'mute': Control('Mute', 94, 0, 1),
     'solo': Control('Solo', 95, 0, 1),

@@ -54,6 +54,7 @@ class LiveTrim(unittest.TestCase):
 
     def test_automatic_trim_only_at_finish_and_replay(self):
         b = self.b = Bank(512, 64, 1000, preroll_ms=0, trim_db=-30)
+        b.pads[0] = samples.Pad()  # Compare the source frames at each trim point.
         tone = list(range(2000, 2020))
         for leading in [47, 13, 61]:
             raw = np.array([0]*leading + tone + [0]*40, dtype='i2')

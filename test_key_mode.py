@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from bank import Bank
+from samples import Pad
 import midi_settings
 from terminal_ui import Controls
 
@@ -251,6 +252,7 @@ class KeyMode(unittest.TestCase):
         for block in (256, 512):
             for mode in ('pad', 'sync', 'keys'):
                 b = self.b = Bank(4096, block, 48000, preroll_ms=0)
+                b.pads[0] = Pad()  # Compare raw retrigger offsets without the fade-in.
                 b.audio[0, :4096] = signal
                 b.lengths[0] = b.positions[0] = 4096
                 self.cc('USB', midi_settings.DEFAULTS['trim_start'], 29)
@@ -275,6 +277,7 @@ class KeyMode(unittest.TestCase):
     def test_large_jump_is_smoothed_across_short_blocks(self):
         import numpy as np
         b = self.b = Bank(256, 8, 48000)
+        b.pads[0] = Pad()  # Isolate the 24-frame retrigger smoothing.
         b.lengths[0] = b.positions[0] = 256
         b.audio[0, :128] = -12000
         b.audio[0, 128:] = 12000

@@ -492,7 +492,8 @@ def edit_menu(win, controls, master=False):
             'cents': 'Fine tune Key Mode. 100 cents = one semitone.',
             'mode': 'Enter cycles One Shot (play through), Gate (hold) and Loop (toggle).',
             'trim': 'Cuts the recording. Use Z on the grid for reversible trim.',
-            'release': 'Fade after release. Set 0 for an immediate stop in Gate mode.',
+            'attack': 'Fade in. Try 5 ms to soften clicks, or 0 for an immediate hit.',
+            'release': 'Fade out at the end or on gate release. Set 0 for a hard stop.',
             'velocity': 'Use MIDI key strength to control playback volume.',
             'reset': 'Enter switches off all master effects.',
         }.get(key, '')

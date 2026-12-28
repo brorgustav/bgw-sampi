@@ -484,7 +484,7 @@ def reset_strip(c, *, slot=None):
                     if error:
                         return c.say(error)
                 else:
-                    default = getattr(samples.Pad(), key)
+                    default = getattr(b.default_pad, key)
                     if getattr(b.pads[i], key) != default:
                         samples.edit(b, i, 'settings', {key: default})
     except (ValueError, RuntimeError, OSError) as exc:
@@ -734,9 +734,9 @@ def adjust_strip(c, direction, fine=False, key=None):
             if error:
                 c.say(error)
         else:
-            if key in ('choke','crossfade','attack','release'):
-                cap = {'choke':16,'crossfade':100}.get(key,5000)
-                step = 1 if fine or key == 'choke' else 5 if key == 'crossfade' else 10
+            if key in ('choke','crossfade'):
+                cap = 16 if key == 'choke' else 100
+                step = 1 if fine or key == 'choke' else 5
                 value = max(0, min(cap, getattr(pad,key)+direction*step))
             elif key == 'free_loop':
                 value = direction > 0
@@ -747,7 +747,7 @@ def adjust_strip(c, direction, fine=False, key=None):
                 limit = 24 if key == 'pitch' else 100
                 value = max(-limit,min(limit,getattr(pad,key)+direction))
             else:
-                value = live.SLOTS[key].step(getattr(pad,key), direction)
+                value = live.SLOTS[key].step(getattr(pad,key), direction, fine=fine)
                 if key == 'velocity':
                     value = bool(value)
             if value != getattr(pad,key):

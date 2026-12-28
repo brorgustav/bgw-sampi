@@ -68,17 +68,17 @@ class StripPreview(unittest.TestCase):
         for expected in ('menu', 'release', 'attack'):
             self.assertEqual(self.key('/').strip.key, expected)
         view = self.key('+')
-        self.assertEqual(compact(view, self.p.display)[1], 'Attack 10 ms')
+        self.assertEqual(compact(view, self.p.display)[1], 'Attack 6 ms')
         self.c.press('>')
-        self.assertEqual(grid_keys.strip_view(self.c).value, '11 ms')
+        self.assertEqual(grid_keys.strip_view(self.c).value, '7 ms')
         self.c.press(curses.KEY_RIGHT)
         view = self.key('+')
         self.assertEqual(view.strip, grid_keys.strip_view(self.c))
-        self.assertEqual(compact(view, self.p.display)[1], 'Release 10 ms')
-        self.assertEqual((self.b.pads[0].attack, self.b.pads[0].release), (11, 10))
+        self.assertEqual(compact(view, self.p.display)[1], 'Release 6 ms')
+        self.assertEqual((self.b.pads[0].attack, self.b.pads[0].release), (7, 6))
         self.b.select_slot(3)
-        self.assertEqual(grid_keys.strip_view(self.c).value, '0 ms')
-        self.assertEqual(self.b.pads[3].attack, 0)
+        self.assertEqual(grid_keys.strip_view(self.c).value, '5 ms')
+        self.assertEqual(self.b.pads[3].attack, 5)
 
     def test_terminal_and_keypad_match_with_locked_pages_and_text_view(self):
         self.b.lcd_view = 'text'
@@ -246,7 +246,7 @@ class StripPreview(unittest.TestCase):
         reset('trim_end')
         self.assertEqual(b.bounds(0), (0, 12000))
         reset('attack')
-        self.assertEqual((b.pads[0].attack, b.pads[0].release), (0, 200))
+        self.assertEqual((b.pads[0].attack, b.pads[0].release), (5, 200))
         reset('fine')
         self.assertEqual((b.pads[0].fine, b.pads[0].mode), (0, 'gate'))
         reset('mode')

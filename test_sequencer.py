@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
 from bank import Bank
+from samples import Pad
 from sequencer import Hit, Sequencer
 from terminal_ui import Controls
 import storage
@@ -13,6 +14,7 @@ import storage
 class SequenceTests(unittest.TestCase):
     def setUp(self):
         self.b = Bank(128, 37, 800)
+        self.b.pads[0] = Pad()  # Single-frame timing impulse.
         self.b.lengths[0] = self.b.positions[0] = 1
         self.b.audio[0, 0] = 127
         self.q = self.b.seq

@@ -59,7 +59,10 @@ The strip stays on the same row while you arm, record and finish.
 Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
 Use **Attack** for fade-in and **Release** for fade-out on the current pad.
-**Up/Down** change each by 10 ms. Use **< / >** for 1 ms steps in the terminal.
+Both start at **5 ms** on new pads. Saved values stay as recorded and
+raw mode starts at 0. **Up/Down** steps by 1 ms through 10, 2 ms through
+50, then 10 ms. **< / >** always steps by 1 ms. The first 11 positions
+on **CC80** and **CC81** cover 0–10 ms. Use 0 for an immediate edge.
 Use **L** for a live loop. **Playback** sets the pad’s saved behavior.
 On **Menu**, press **Up** to open the [main menu](#one-menu-across-screens).
 **Enter** also works outside numpad mode. On a numpad the four **Navigate**
@@ -94,7 +97,7 @@ For a permanent change, set **Hardware → LCD display → LCD view** to
 | Pitch, Fine tune, Pan | The slider moves left or right from center. A pitch change replays the cut once. |
 | Start, End | The dot marks the edge being edited. The bar shows the retained range. |
 | Playback | The highlighted choice shows whether the pad plays once, gates or loops. |
-| Attack, Release | The A and R slopes show both fades over a single pass. The dot marks the active side. |
+| Attack, Release | The dot marks the fade you’re editing. Short fades magnify the first or last 20 or 100 ms below the full waveform. Longer fades show the whole cut. |
 
 On the 16×2 LCD the top row shows a small scale, fade shape or highlighted
 choice beside the pad number. When trimming, brackets mark the cut and a
@@ -243,6 +246,13 @@ file to preview it, load it or change its star.
   place. On the panel use **Pad → Mute groups**.
 - Press **K** on the grid to save groups with the bank. Opening a bank
   starts with all its mutes and solos clear. Grid digits still play pads.
+
+### Play a chord in Key Mode
+
+Play several keys together. Sampi adjusts the level when the notes
+would overload the mix. It restores the level smoothly as you let go.
+You can still adjust **Level** to balance the sample against other pads.
+Use **Attack** and **Release** to soften the start and end of each note.
 
 ### Read the note in Key Mode
 

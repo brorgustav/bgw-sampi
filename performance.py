@@ -186,9 +186,11 @@ def reverb_probe(rate, block, amount, iterations):
     """Time render after each mapped note. Isolate dry onsets from reverb tails."""
     from bank import Bank
     from effects import FX
+    from samples import Pad
     bank = Bank(block*4, block, rate)
     bank.set_effects(FX(reverb=amount))
     for i in range(4):
+        bank.pads[i] = Pad()  # The diagnostic measures a single-frame impulse.
         bank.audio[i] = 1000
         bank.audio[i, 0] += 4000 + 1000*i
         bank.positions[i] = bank.lengths[i] = block*4

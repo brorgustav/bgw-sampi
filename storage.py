@@ -429,7 +429,7 @@ def switch(bank, rate, path, create=False, discard_version=None):
             path.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=path.parent) as temp:
                 empty = Path(temp) / 'empty.zip'
-                save(Bank(1, 1), rate, empty)
+                save(Bank(1, 1, bank.rate), rate, empty)
                 identity = publish_new(empty, path)
                 try:
                     _load(bank, rate, path, switching=True, discard_version=discard_version)

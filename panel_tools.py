@@ -1,5 +1,6 @@
 """Small-screen actions shared by the HAT, terminal and MIDI navigation."""
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import time
@@ -53,7 +54,7 @@ def split(bank, source, count, first, version):
         parts = np.array_split(bank.audio[source,a:z], count)
         bank.remember_edit([samples.snapshot(bank,i) for i in targets])
         for n,(i,data) in enumerate(zip(targets,parts),1):
-            pad = samples.Pad(name=f'{bank.pads[source].name[:26] or "Slice"} {n:02}')
+            pad = replace(bank.default_pad, name=f'{bank.pads[source].name[:26] or "Slice"} {n:02}')
             samples.put(bank,i,data,pad,bank.levels[source])
         bank.version += 1
 

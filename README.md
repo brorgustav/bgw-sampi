@@ -863,8 +863,19 @@ Press **Home** to reset just that value in the terminal, including over SSH.
 The default order is Level, Pitch, Start, End, Playback, Pan, **Attack**, **Release** and Menu.
 **Attack** fades the selected pad in. **Release** fades it out at the end of
 the sample or when you let go of a gate. Both range from 0 to 5000 ms.
-Use **↑/↓** for 10 ms steps or **< / >** for 1 ms steps. The bank saves
-these values per pad and leaves the original audio intact.
+New pads start at **5 ms** for both fades to soften clicks. Saved pads
+keep their settings, including 0. Raw capture starts with both fades at 0.
+The bank saves the fades per pad and leaves the original audio intact.
+
+- **↑/↓** or **Navigate Up/Down** move by 1 ms from 0 to 10, by 2 ms
+  from 10 to 50, then by 10 ms. Use **< / >** for 1 ms anywhere.
+- On a saved pad, select **Attack** or **Release** and press **Home**
+  or **Navigate Up + Down** to restore that fade to its default.
+  Press **K** on the grid to save the bank.
+- **CC80**, **CC81** and the strip knob use a new curve. Values 0–10
+  correspond directly to milliseconds. Further up, the steps get
+  larger, reaching 5000 ms at 127. Check old controller automation
+  if you rely on the previous linear response.
 
 Open **E** for detailed pad settings. If you have a custom strip, enable
 Attack and Release under **sampi-config → Interface → Control strip**
@@ -1340,6 +1351,13 @@ Clock mode and transport reset when loading a bank.
    a gate key again to release it. Isolated numpads release on key-up.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
    Arrows and **CC77** cannot change the instrument while locked.
+
+**Play chords.** Key Mode automatically reduces loud combinations of
+notes before the effects. Quiet chords keep their dynamics. A stereo
+safety check also catches overloads when the keys combine with a loop
+or effects. Both changes apply during playback without changing the saved
+pad level or FX. If the input meter clips during recording, lower Input
+gain before trying another take.
 
 **Read the note.** Key Mode shows the newest active note, such as **C4**
 or **F#4**. In Gate mode, release the newest key to see the previous one. A short
@@ -2021,7 +2039,7 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Select slot | 77 | 0–7 selects slot 1, 8–15 slot 2, up to 120–127 for slot 16 |
 | Level | 78 | 0–150% |
 | Pan | 79 | Left to right, 64 centered |
-| Attack / release | 80 / 81 | 0–5000 ms |
+| Attack / release | 80 / 81 | 0–10 in 1 ms steps, then progressively up to 5000 ms |
 | Velocity response | 23 | Press to toggle |
 | Mute / solo | 94 / 95 | Press to toggle |
 

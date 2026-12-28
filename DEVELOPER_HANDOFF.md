@@ -68,6 +68,27 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   and `test_loop_timing`. Physical screens and speakers still need a
   Raspberry Pi check.
 
+## Key Mode gain and short fades
+
+- `Renderer._mix_keys` sums overlapping notes in the existing mono
+  scratch buffer after envelopes. One `PeakGuard` targets −1 dBFS at
+  the pad's playback level before pan and FX. The second catches
+  combined stereo overloads after FX and the click, before int16 output.
+  Input monitoring follows this stage. Neither guard changes bank state.
+- The gain ramp uses the maximum slope needed to cover the current
+  block's rising peaks. It adds no delay. Recovery holds for 20 ms then
+  rises toward unity over at most 100 ms. Keep the final guard on the
+  audio thread. Stop and Key Mode exit request a reset under the lock.
+- `Bank.default_pad` gives new pads 5 ms on each edge. Keep `Pad()`
+  neutral for old files, raw capture, authored kits and sample-exact
+  probes. `live_controls.FADE_MS` supplies 128 knob values and the
+  inverse for pickup. `panel_strip.Fades` keeps the waveform in real
+  time while the small guide can show a 20 or 100 ms window.
+- Run `test_key_levels`, `test_pad_fades` and `test_strip_preview`.
+  On a Pi, repeat a loud chord over a loop with reverb, release one key
+  at a time and listen for jumps. Check the audio warnings at the usual
+  buffer size. No hardware tuning is required to enable these changes.
+
 ## Pad envelopes on the control strip
 
 - `grid_keys.STRIP` puts Attack and Release between Pan and Menu.

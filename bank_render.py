@@ -116,6 +116,52 @@ class Renderer:
             return self.cut_mix[:len(total)]
         return total
 
+    def _mix_keys(self, i, total, stereo):
+        # Key Mode locks every live voice to the same pad. Accumulate mono
+        # after each envelope, then apply one gain and pan to the whole chord.
+        n = len(total)
+        start, end = self.bounds(i)
+        source = self.audio[i, start:end]
+        size = end-start
+        pad = self.pads[i]
+        audible = self.audible(i)
+        count = len(self.voices)
+        grouped = count > 1 or self.key_headroom.gain < 1.
+        if audible and grouped:
+            mix = self.voice_mix[:n]  # Ordinary pads have finished using it.
+            mix.fill(0)
+        fresh = True
+        for key, (_, pos, step, env) in list(self.voices.items()):
+            rate = step * self.bends.get(key[:2], 1.) if self.bends and isinstance(key, tuple) else step
+            # Pitched notes never latch, even on a saved Loop pad.
+            if not audible:
+                # Muted notes keep time and release without resampling.
+                env.age += n
+                env.transition = env.last = None
+                done = (env.release_at is not None and
+                        env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
+            else:
+                fresh = fresh and not env.age and env.transition is None
+                wave = self.interpolator.render(source, self.frames[:n], pos, rate, False)
+                remaining = (size-pos)/rate
+                done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
+                if grouped:
+                    mix[:len(wave)] += wave
+                else:
+                    pan(self.pad_output(i, total)[:len(wave)], wave, pad, self.levels[i], stereo)
+            pos += rate*n
+            if done or pos >= size:
+                del self.voices[key]
+            else:
+                self.voices[key] = (i, pos, step, env)
+        if audible and grouped:
+            self.key_headroom.apply(mix, self.sample_rate, level=self.levels[i],
+                                    fresh=fresh, recover=count == 1)
+            pan(self.pad_output(i, total), mix, pad, self.levels[i], stereo)
+        if fresh and not self.bus.has_tail:
+            self.key_output.reset()
+        return audible and self.levels[i] > 0
+
     def render(self, block, channels, silence=None):
         out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
         if not len(out):
@@ -130,12 +176,19 @@ class Renderer:
         waiting = time.monotonic()
         with self.lock:
             self.max_wait = max(self.max_wait, time.monotonic()-waiting)
+            # Only the render thread mutates final gain, even during a
+            # bank switch, panic or mode change while the FX bus is running.
+            if self.reset_key_output:
+                self.key_output.reset()
+                self.key_tail = self.reset_key_output = False
             active = rendered = rests = 0
             cut = self.cut_preview
             if (cut is None and not self.voices and not self.seq.running and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
                     and not self.cycle and self.owner != 'resample' and not self.bus.has_tail):
                 self.active_voices = self.rendered_pads = self.grid_rests = 0
+                self.key_output.reset()
+                self.key_tail = False
                 out.fill(0)
                 return
             if cut is not None:
@@ -220,31 +273,12 @@ class Renderer:
                     self.gates[i] = None
                 if self.audible(i):
                     pan(self.pad_output(i, total), mix, pad, self.levels[i], channels == 2)
-            for key, (i, pos, step, env) in list(self.voices.items()):
+            keys = False
+            if self.voices:
+                i = self.chromatic
                 rendered |= 1 << i
                 rests &= ~(1 << i)
-                start, end = self.bounds(i)
-                source = self.audio[i, start:end]
-                size = end-start
-                pad = self.pads[i]
-                rate = step * self.bends.get(key[:2], 1.) if self.bends and isinstance(key, tuple) else step
-                # Pitched notes never latch, even on a saved Loop pad.
-                if not self.audible(i):
-                    # Muted notes keep time and release without resampling.
-                    env.age += len(out)
-                    env.transition = env.last = None
-                    done = (env.release_at is not None and
-                            env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
-                else:
-                    wave = self.interpolator.render(source, self.frames[:len(out)], pos, rate, False)
-                    remaining = (size-pos)/rate
-                    done = env.apply(wave, self.frames[:len(wave)], pad, self.sample_rate, remaining)
-                    pan(self.pad_output(i, total)[:len(wave)], wave, pad, self.levels[i], channels == 2)
-                pos += rate*len(out)
-                if done or pos >= size:
-                    del self.voices[key]
-                else:
-                    self.voices[key] = (i, pos, step, env)
+                keys = self._mix_keys(i, total, channels == 2)
             if self.library_preview is not None:
                 pos = self.library_position
                 chunk = self.library_preview[pos:pos+len(out)]
@@ -270,6 +304,7 @@ class Renderer:
             self.active_voices = active + len(self.voices) + len(self.seq.voices)
             resample = self.take_id if self.owner == 'resample' else None
             bus = self.bus
+            keys = keys or (self.key_tail and bus.has_tail and self.key_slot is not None)
         started = time.monotonic()
         bus.process(total)
         self.max_fx = max(self.max_fx, time.monotonic()-started)
@@ -290,5 +325,11 @@ class Renderer:
             total[:, 0] += click
             if channels == 2:
                 total[:, 1] += click
+        # A loud backing loop, wet FX or a metronome can still overload
+        # the sum. Protect only Key Mode performances and their FX tails.
+        self.key_tail = keys and bus.has_tail
+        if keys or self.key_output.gain < 1:
+            self.key_output.apply(total if channels == 2 else total[:, 0],
+                                  self.sample_rate, recover=not keys)
         np.clip(total, -32768, 32767, out=total)
         out[:] = total[:, :channels]

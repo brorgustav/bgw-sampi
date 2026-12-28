@@ -235,6 +235,73 @@ class Bus:
             signal += wet
 
 
+class PeakGuard:
+    """Reduce only peaks above a ceiling, with linked channels and no extra buffering."""
+
+    def __init__(self, block, ceiling, stereo=False):
+        self.ceiling = ceiling
+        self.channels = np.empty((block, 2), np.float32) if stereo else None
+        self.frames = np.arange(1, block+1, dtype=np.float64)
+        self.work = np.empty_like(self.frames)
+        self.reset()
+
+    def reset(self):
+        self.gain = 1.
+        self.hold = 0
+
+    def apply(self, signal, rate, *, level=100, fresh=False, recover=False):
+        if recover:
+            target = 1.
+        else:
+            peak = max(float(signal.max()), -float(signal.min())) * (level / 100)
+            target = min(1., self.ceiling / max(1., peak))
+        gain = self.gain
+        if target == gain == 1.:
+            return
+        if target <= gain:
+            # A new chord can start at its calibrated level. When adding a
+            # note to a held one, reach the required attenuation smoothly.
+            # Fit one straight ramp in peak space above every onset sample
+            # in this block. No look-ahead delay and no hard-clipped peaks.
+            if not fresh and target < gain:
+                n = min(len(signal), max(1, round(.005 * rate)))
+                t, work = self.frames[:n], self.work[:n]
+                start = self.ceiling / gain
+                if signal.ndim == 2:
+                    channels = self.channels[:n]
+                    np.abs(signal[:n], out=channels)
+                    np.maximum(channels[:, 0], channels[:, 1], out=work)
+                else:
+                    np.abs(signal[:n], out=work)
+                work *= level / 100
+                work -= start
+                work /= t
+                slope = max(float(work.max()), (peak - start) / n)
+                np.multiply(t, slope, out=work)
+                work += start
+                np.minimum(work, peak, out=work)
+                np.divide(self.ceiling, work, out=work)
+                signal[:n] *= work[:, None] if signal.ndim == 2 else work
+                signal = signal[n:]
+            signal *= target
+            self.gain = target
+            self.hold = round(.020 * rate)
+            return
+        # Hold through waveform troughs, then return to unity over at most
+        # 100 ms. Never boost a quiet sample or step up at a block boundary.
+        hold = min(len(signal), self.hold)
+        signal[:hold] *= gain
+        self.hold -= hold
+        if hold < len(signal):
+            n = len(signal) - hold
+            work = self.work[:n]
+            np.multiply(self.frames[:n], 10 / rate, out=work)
+            work += gain
+            np.minimum(work, target, out=work)
+            signal[hold:] *= work[:, None] if signal.ndim == 2 else work
+            self.gain = float(work[-1])
+
+
 class Envelope:
     key_name = ''  # Set by Key Mode at note-on.
 

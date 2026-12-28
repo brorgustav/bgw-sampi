@@ -4,6 +4,14 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Loud Key Mode chords now share automatic peak protection. A linked
+  stereo check also catches peaks from combining the keys with loops or
+  effects. Saved mixer and FX levels stay unchanged.
+- New pads start at 5 ms Attack and Release. Raw mode and saved settings
+  keep their existing behavior. The strip, mixer, CC80 and CC81 now
+  reach every millisecond from 0 to 10. The LCD and OLED magnify short
+  fades below the full waveform. The two CCs now use a nonlinear scale.
+
 - Key Mode shows the current note and octave on the terminal, LCD, OLED
   and desktop. Hold two keys and release the newer one to see the earlier
   note again. MIDI 60 appears as **C4**.

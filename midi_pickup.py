@@ -22,6 +22,8 @@ def target(bank, key, strip=False):
             return None
         value = live.read(bank, key)
         scope = slot if key in live.SLOTS else None
+        if spec.curve:
+            return (key, scope), spec.curve_position(value), value
     elif key in cc.FIELDS:
         _, _, low, high = cc.FIELDS[key]
         scope = None

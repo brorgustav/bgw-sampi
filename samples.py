@@ -288,7 +288,7 @@ def edit(bank, i, action, value, expected_version=None):
                 bank.positions[i] = bank.lengths[i]
             bank.apply_pad_settings(i, pad)
         elif action == 'import':
-            pad = Pad(name=path.stem[:32])
+            pad = replace(bank.default_pad, name=path.stem[:32])
             bank.remember_edit([snapshot(bank, i)])
             put(bank, i, data, pad, 100)
         elif not size:
@@ -310,7 +310,7 @@ def edit(bank, i, action, value, expected_version=None):
             put(bank, value, *original[1:])
             if action == 'move':
                 bank.previous.append(original)
-                put(bank, i, [], Pad(), 100)
+                put(bank, i, [], bank.default_pad, 100)
         else:
             raise ValueError('Unknown sample edit')
         if action != 'settings':

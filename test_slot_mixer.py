@@ -6,6 +6,7 @@ import unittest
 
 import numpy as np
 from bank import Bank
+from samples import Pad
 import rgb_matrix
 import storage
 from terminal_ui import Controls
@@ -14,6 +15,7 @@ from terminal_ui import Controls
 class SlotMixer(unittest.TestCase):
     def setUp(self):
         self.b = Bank(64, 16, 1000)
+        self.b.pads[:2] = [Pad(), Pad()]  # Compare exact mixer samples.
         self.b.audio[0] = np.arange(64) + 100
         self.b.audio[1] = 1000
         self.b.positions[:2] = self.b.lengths[:2] = [64,64]

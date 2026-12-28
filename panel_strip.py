@@ -24,6 +24,13 @@ class Fades(NamedTuple):
     # Durations as fractions of the trimmed clip, not of the stored recording.
     attack: float
     release: float
+    first: float = 0.
+    span: float = 1.
+    window_ms: int = 0
+
+    def detail_gain(self, t):
+        """The lower guide can magnify one edge. The waveform stays full length."""
+        return self.gain(self.first + t*self.span)
 
     def gain(self, t):
         """The two linear fades multiply when the ramps overlap."""
@@ -42,6 +49,12 @@ def guide(bank, slot, key, frames):
     pad = bank.pads[slot]
     if key in ('attack', 'release') and frames:
         step = bank.sample_rate * pad.speed / (1000 * frames)
+        active = getattr(pad, key)
+        window = 20 if active <= 10 else 100 if active <= 50 else 0
+        if window and window * step < 1:
+            span = window * step
+            start = 0. if key == 'attack' else 1. - span
+            return Fades(pad.attack * step, pad.release * step, start, span, window)
         return Fades(pad.attack * step, pad.release * step)
     if key in ('pitch', 'fine', 'pan'):
         limit = live.SLOTS[key].high if key == 'pan' else performance_cc.PAD[key][3]
@@ -70,7 +83,7 @@ def guide(bank, slot, key, frames):
 def character_guide(visual, width):
     """Fit the guide beside the pad number using the LCD's existing bar glyphs."""
     if isinstance(visual, Fades):
-        return ''.join(chr(max(1, round(7 * visual.gain(i/(width-1)))))
+        return ''.join(chr(max(1, round(7 * visual.detail_gain(i/(width-1)))))
                        for i in range(width))
     if isinstance(visual, Scale):
         if visual.center:

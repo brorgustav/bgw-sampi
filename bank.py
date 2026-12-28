@@ -8,7 +8,7 @@ import time
 import numpy as np
 from midi_settings import DEFAULTS, note_name
 import live_controls as live
-from effects import Bus, Envelope, FX
+from effects import Bus, Envelope, FX, PeakGuard
 from samples import DEFAULT_LIBRARY, Pad, put, snapshot
 from sequencer import Sequencer
 
@@ -143,6 +143,10 @@ class Bank(MidiRouting, Capture, Renderer):
         self.chromatic = None
         self.key_flash = None
         self.voices = {}
+        self.key_headroom = PeakGuard(block, 29204.)  # -1 dBFS, like take normalization.
+        self.key_output = PeakGuard(block, 32766., stereo=True)
+        self.key_tail = False
+        self.reset_key_output = False
         self.max_voices = 16
         self.tui_fps = self.rgb_fps = 20
         self.lcd_fps = 5
@@ -163,7 +167,10 @@ class Bank(MidiRouting, Capture, Renderer):
         self.midi_editor = None
         self.dialog_open = False
         self.project = None
-        self.pads = [Pad() for _ in KEYS]
+        # Pad() is the unshaped format used by legacy banks and raw capture.
+        # New pads get short playback fades without rewriting their audio.
+        self.default_pad = Pad(attack=5, release=5) if rate else Pad()
+        self.pads = [self.default_pad] * len(KEYS)
         self.envelopes = [Envelope() for _ in KEYS]
         self.gates = [None]*16
         self.bus = Bus(FX(), self.sample_rate, len(self.mix))
@@ -354,6 +361,8 @@ class Bank(MidiRouting, Capture, Renderer):
         if self.lengths[i] and self.target != i:
             # Insertion order breaks age ties inside one callback. A
             # retrigger becomes the newest note without stealing another.
+            if not self.voices:
+                self.key_headroom.reset()
             previous = self.voices.pop(key, None)
             if len(self.voices) >= self.max_voices:
                 def priority(k):
@@ -539,7 +548,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self._remove_loop(i)
             self.forget_voices(i)
             if action == 'delete':
-                put(self, i, [], Pad(), 100)
+                put(self, i, [], self.default_pad, 100)
             elif action == 'reverse':
                 start, end = self.bounds(i)
                 self.trim_history[i].clear()
@@ -980,6 +989,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.strip_moves.clear()
             self.seq.stop()
             self.voices.clear()
+            self.reset_key_output = True
             self.key_flash = None
             self.gates[:] = [None]*16
             self.bus = (replacement_bus if replacement_bus is not None
@@ -1040,6 +1050,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.slice_count = 0
             if not enabled:
                 self.voices.clear()
+                self.reset_key_output = True
                 self.key_flash = None
                 self.chromatic = None
                 return 'Pad mode'
