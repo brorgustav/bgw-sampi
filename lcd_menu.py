@@ -57,6 +57,9 @@ class Menu:
         if button.source is None and target is None:
             if self.bank.pads[slot-1].locked:
                 status = ('LOCK ' + status).rstrip()
+            reduction = self.bank.gain_label(short=True)
+            if reduction:
+                status = (reduction + ' ' + status).rstrip()
             note = self.bank.key_note
             if note:
                 status = (note + ' ' + status).rstrip()

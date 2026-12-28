@@ -364,6 +364,13 @@ loss counts, device names and reported latency. Menu position indicators show
 where you are in longer lists. Actual latency and hardware behavior depend on the Pi,
 audio devices and their drivers.
 
+**GR 6dB** (or **GR6** on a small screen) means the sampler temporarily
+reduced the loudest mix by about 6 dB. It appears for short peaks too.
+The monitor joins the mix after FX and resampling, before the final
+output level. Changing master volume does not change a recording. If you see
+**IN CLIP**, turn down the input gain. Output protection cannot undo clipped
+input audio.
+
 Check **Grid wait**, **Muted or solo excluded** and **Pad level zero** before
 troubleshooting a silent pad. **Mix** and **Monitor** each show dropped frames
 and frames filled with zeros. If a level meter moves but the speaker stays

@@ -249,12 +249,17 @@ class PeakGuard:
         self.gain = 1.
         self.hold = 0
 
-    def apply(self, signal, rate, *, level=100, fresh=False, recover=False):
+    def apply(self, signal, rate, *, level=100, fresh=False, recover=False, pcm=False):
         if recover:
             target = 1.
         else:
-            peak = max(float(signal.max()), -float(signal.min())) * (level / 100)
-            target = min(1., self.ceiling / max(1., peak))
+            high, low = float(signal.max()), float(signal.min())
+            peak = max(high, -low) * (level / 100)
+            # A legal, full-scale PCM sample must survive a unity-gain round trip.
+            if pcm and high <= 32767 and low >= -32768:
+                target = 1.
+            else:
+                target = min(1., self.ceiling / max(1., peak))
         gain = self.gain
         if target == gain == 1.:
             return

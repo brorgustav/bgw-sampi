@@ -4,6 +4,12 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Audio status shows the devices, rate, buffer and channels selected by
+  Auto. A separate `sampi-config` shows the last opened route.
+- The master mixer now protects the combined pads, sequence, FX, click
+  and monitor return before conversion to PCM. A brief GR reading shows
+  gain reduction. Resampling excludes the click and input return.
+
 - Loud Key Mode chords now share automatic peak protection. A linked
   stereo check also catches peaks from combining the keys with loops or
   effects. Saved mixer and FX levels stay unchanged.

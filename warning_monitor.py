@@ -228,6 +228,8 @@ class WarningMonitor:
             result.append(f'Intentional silence {self.expected_frames/self.rate:.2f}s (grid, mute or zero level)')
         result.append('Out  ' + self.names[1])
         result.append(f'Output buffer peak {bank.out_peak} | master {gain}%')
+        if reduction := bank.gain_label(now=now):
+            result.append(f'Automatic gain reduction | {reduction}')
         if self.reconnecting:
             result.append('Reconnecting ' + self.reconnecting)
         if self.mixer and self.streams[1] is not None:

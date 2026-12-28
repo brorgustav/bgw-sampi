@@ -106,6 +106,9 @@ def snapshot(panel, now):
             'BT' if getattr(source, 'bt_status', '') == 'Bluetooth routed' else '')
         if flags:
             title = title.replace('   ', ' ') + ' ' + flags
+        reduction = b.gain_label(short=True, now=now)
+        if reduction:
+            title = reduction + ' ' + title.replace('   ', ' ')
         if b.recording:
             title = ('ARM ' if b.armed else 'REC ') + title
         if panel.locked:

@@ -144,9 +144,12 @@ class Bank(MidiRouting, Capture, Renderer):
         self.key_flash = None
         self.voices = {}
         self.key_headroom = PeakGuard(block, 29204.)  # -1 dBFS, like take normalization.
-        self.key_output = PeakGuard(block, 32766., stereo=True)
-        self.key_tail = False
-        self.reset_key_output = False
+        self.output_guard = PeakGuard(block, 32766., stereo=True)
+        self.resample_guard = PeakGuard(block, 32766.)
+        self.resample_guard_take = None
+        self.reduction_gain = 1.
+        self.reduction_until = 0.
+        self.reset_output = False
         self.max_voices = 16
         self.tui_fps = self.rgb_fps = 20
         self.lcd_fps = 5
@@ -989,7 +992,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.strip_moves.clear()
             self.seq.stop()
             self.voices.clear()
-            self.reset_key_output = True
+            self.reset_output = True
             self.key_flash = None
             self.gates[:] = [None]*16
             self.bus = (replacement_bus if replacement_bus is not None
@@ -1050,7 +1053,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.slice_count = 0
             if not enabled:
                 self.voices.clear()
-                self.reset_key_output = True
+                self.reset_output = True
                 self.key_flash = None
                 self.chromatic = None
                 return 'Pad mode'

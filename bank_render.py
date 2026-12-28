@@ -1,5 +1,5 @@
 """Audio output callback and synchronized loop mixer for Bank."""
-from math import ceil
+from math import ceil, log10
 import time
 import numpy as np
 from effects import pan
@@ -159,8 +159,28 @@ class Renderer:
                                     fresh=fresh, recover=count == 1)
             pan(self.pad_output(i, total), mix, pad, self.levels[i], stereo)
         if fresh and not self.bus.has_tail:
-            self.key_output.reset()
+            self.output_guard.reset()
         return audible and self.levels[i] > 0
+
+    def gain_label(self, short=False, now=None):
+        # Log conversion and formatting belong to the displays, not the mixer.
+        if (time.monotonic() if now is None else now) >= self.reduction_until:
+            return ''
+        db = max(1, round(-20 * log10(max(self.reduction_gain, .00001))))
+        return f'GR{db}' if short else f'GR {db}dB'
+
+    def finish_output(self, signal, out, key_gain=1.):
+        # One linked gain after all audible sources. Ordinary full-scale
+        # samples are unchanged. No look-ahead queue or extra audio block.
+        self.output_guard.apply(signal if signal.shape[1] == 2 else signal[:, 0],
+                                self.sample_rate, pcm=True)
+        gain = self.output_guard.gain * key_gain
+        if gain < .99:
+            now = time.monotonic()
+            if now >= self.reduction_until or gain <= self.reduction_gain:
+                self.reduction_gain = gain
+                self.reduction_until = now + .6
+        out[:] = signal
 
     def render(self, block, channels, silence=None):
         out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
@@ -178,17 +198,20 @@ class Renderer:
             self.max_wait = max(self.max_wait, time.monotonic()-waiting)
             # Only the render thread mutates final gain, even during a
             # bank switch, panic or mode change while the FX bus is running.
-            if self.reset_key_output:
-                self.key_output.reset()
-                self.key_tail = self.reset_key_output = False
+            if self.reset_output:
+                self.output_guard.reset()
+                self.reduction_until = 0.
+                self.reset_output = False
+            inputs = getattr(self, 'inputs', None)
+            monitor = inputs is not None and getattr(inputs, 'level', 0)
             active = rendered = rests = 0
             cut = self.cut_preview
             if (cut is None and not self.voices and not self.seq.running and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
-                    and not self.cycle and self.owner != 'resample' and not self.bus.has_tail):
+                    and not self.cycle and self.owner != 'resample' and not self.bus.has_tail
+                    and not monitor):
                 self.active_voices = self.rendered_pads = self.grid_rests = 0
-                self.key_output.reset()
-                self.key_tail = False
+                self.output_guard.reset()
                 out.fill(0)
                 return
             if cut is not None:
@@ -304,7 +327,7 @@ class Renderer:
             self.active_voices = active + len(self.voices) + len(self.seq.voices)
             resample = self.take_id if self.owner == 'resample' else None
             bus = self.bus
-            keys = keys or (self.key_tail and bus.has_tail and self.key_slot is not None)
+            key_gain = self.key_headroom.gain if keys else 1.
         started = time.monotonic()
         bus.process(total)
         self.max_fx = max(self.max_fx, time.monotonic()-started)
@@ -315,7 +338,10 @@ class Renderer:
                 mono *= .5
             else:
                 mono[:] = total[:, 0]
-            np.clip(mono, -32768, 32767, out=mono)
+            if resample != self.resample_guard_take:
+                self.resample_guard.reset()
+                self.resample_guard_take = resample
+            self.resample_guard.apply(mono, self.sample_rate, pcm=True)
             take = self.resample_buffer[:len(out)]
             take[:] = mono
             with self.lock:
@@ -325,11 +351,7 @@ class Renderer:
             total[:, 0] += click
             if channels == 2:
                 total[:, 1] += click
-        # A loud backing loop, wet FX or a metronome can still overload
-        # the sum. Protect only Key Mode performances and their FX tails.
-        self.key_tail = keys and bus.has_tail
-        if keys or self.key_output.gain < 1:
-            self.key_output.apply(total if channels == 2 else total[:, 0],
-                                  self.sample_rate, recover=not keys)
-        np.clip(total, -32768, 32767, out=total)
-        out[:] = total[:, :channels]
+        signal = total[:, :channels]
+        if monitor:
+            inputs.mix_monitor(signal)
+        self.finish_output(signal, out, key_gain)

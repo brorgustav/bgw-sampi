@@ -72,7 +72,7 @@ class Routing(unittest.TestCase):
         self.r.feed(0, np.array([30000, 0, -30000, 0], np.int16), 2)
         out = np.array([4000, 0, -4000, 0], np.int16)
         self.r.render(out, 2)
-        self.assertEqual(out.tolist(), [32767, 30000, -32768, -30000])
+        np.testing.assert_allclose(out, np.array([34000, 30000, -34000, -30000])*32766/34000, atol=1)
         self.assertEqual(self.b.peak, 30000)
 
     def test_switch_and_record(self):

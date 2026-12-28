@@ -515,8 +515,6 @@ def main(boot_marker=None, startup_ui=None):
         if status:
             glitches.record(1, status)
         sampler.render(data, args.out_channels, silence)
-        if inputs and inputs.level:
-            inputs.render(data, args.out_channels)
         scale(data, gain.level)
         if panel and panel.page == 'Mixer' and not panel.sleeping and frames:
             count = min(frames,args.block)

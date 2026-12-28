@@ -508,6 +508,9 @@ def compact_meters(c, space):
         source = 'MIC' if not c.virtual else 'BT+APPS' if getattr(c.virtual, 'bluetooth', False) else 'APPS'
     if len(source) > space:
         source = source.replace('APPS', 'APP')
+    reduction = b.gain_label(short=True)
+    if reduction and len(source) + len(reduction) + 1 <= space:
+        source += ' ' + reduction
     room = space - len(source) - 1
     if room >= 22:
         meters = 'In ' + meter(b.peak, 5) + ' Out ' + meter(b.out_peak, 5)

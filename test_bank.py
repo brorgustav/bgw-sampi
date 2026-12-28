@@ -23,9 +23,10 @@ class BankTest(unittest.TestCase):
         self.take(15,[5000,-5000])
         self.b.play(0)
         self.b.play(15)
-        self.assertEqual(self.output(),[32767,32767,-32768,-32768])
+        self.assertEqual(self.output(),[32766,32766,-32766,-32766])
         self.b.play(15)
-        self.assertEqual(self.output(),[5006,5006,-5000,-5000])
+        # Hold the linked gain briefly across a quieter block.
+        np.testing.assert_allclose(self.output(), np.array([5006,5006,-5000,-5000])*32766/35000, atol=1)
 
     def test_all(self):
         for i in range(16):

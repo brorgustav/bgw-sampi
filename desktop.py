@@ -307,6 +307,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 label('0   Switch page', 28, 202, MUTED)
             if warning:
                 label(warning, 298, 202, RED)
+            elif reduction := bank.gain_label():
+                label(reduction, 570, 202, accent)
             for i, rect in pad_rects(bank):
                 playing = positions[i]<lengths[i]
                 bg = RED if i == target else PLAY if playing else '#253e3b' if lengths[i] else '#232b34'

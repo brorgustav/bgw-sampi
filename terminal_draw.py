@@ -293,6 +293,9 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(1, width-len(page)-2, page, colors.get('section',0) | curses.A_BOLD)
     warnings_in, warnings_out = glitches
     meter = 'In ' + interface.meter(peak) + '  Out ' + interface.meter(b.out_peak)
+    reduction = b.gain_label()
+    if reduction:
+        meter += '  ' + reduction
     import record_feedback
     take = record_feedback.snapshot(b)
     warning = record_feedback.warning(b)

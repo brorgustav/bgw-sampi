@@ -75,8 +75,7 @@ class Inputs:
         self.lock = threading.Lock()
         self.sum = np.empty(block, np.int32)
         self.mono = np.empty(block, np.int16)
-        self.output = np.empty(block, np.int32)
-        self.monitor = np.empty(block, np.int32)
+        self.monitor = np.empty(block, np.float32)
 
     def changed(self, online):
         self.online = online
@@ -235,26 +234,34 @@ class Inputs:
                         self.listen_take = take
                     self.listen.put(part)
 
-    def render(self, data, channels):
-        # Only the output callback consumes this deque. The producer only
-        # appends, and control changes swap in a fresh queue.
-        take = self.listen_take
-        queue = self.listen
+    def mix_monitor(self, frames):
+        # Consume after FX/resampling but before the final gain guard and
+        # conversion to PCM. Never acquire the producer lock from output.
+        take, queue = self.listen_take, self.listen
         if self.record_only and take != self.bank.take_id:
             return
         if not self.monitoring:
             if queue.blocks or queue.partial is not None:
                 queue.clear()
             return
-        frames = np.frombuffer(data, np.int16).reshape(-1, channels)
+        scale = self.level * self.bank.input_gain / 10000
         for pos in range(0, len(frames), len(self.monitor)):
             part = frames[pos:pos+len(self.monitor)]
             signal = self.monitor[:len(part)]
             queue.take(signal)
-            signal *= self.level * self.bank.input_gain
-            signal //= 10000
-            work = self.output[:len(part)]
-            for lane in part.T:
-                np.add(signal, lane, out=work)
-                np.clip(work, -32768, 32767, out=work)
-                lane[:] = work
+            signal *= scale
+            part[:, 0] += signal
+            if part.shape[1] == 2:
+                part[:, 1] += signal
+
+    def render(self, data, channels):
+        # Compatibility for callers supplying an already rendered PCM bed.
+        # The sampler uses mix_monitor directly on its floating-point sum.
+        frames = np.frombuffer(data, np.int16).reshape(-1, channels)
+        scratch = self.bank.mix
+        for pos in range(0, len(frames), len(scratch)):
+            part = frames[pos:pos+len(scratch)]
+            signal = scratch[:len(part), :channels]
+            signal[:] = part
+            self.mix_monitor(signal)
+            self.bank.finish_output(signal, part)
