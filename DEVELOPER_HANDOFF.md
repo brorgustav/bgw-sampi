@@ -4,6 +4,93 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## December 28 sampler changes
+
+The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
+and [TODO.md](TODO.md). The numbers in that section belong to this
+review only.
+
+### Audio status and reconnects
+
+- `audio_status.automatic` records which choices came from Auto before
+  device and format selection. `audio_status.route` reads the opened
+  streams for both `sampi_config.audio_overview` and `Panel.audio_details`.
+  A device alias can be expanded from the process's own ALSA descriptors
+  when there is exactly one matching card and PCM in that direction.
+- `audio_status.refresh` runs on the control loop. It updates the per-user
+  `last-audio` display snapshot on a route change with a live output.
+  The separate configuration command labels this as the last opened
+  route. Keep it separate from `working-input` and `working-output`,
+  which can affect startup. Reopening a USB stream updates the card
+  number from the unique match after the stream opens. A live switch
+  back to Mic updates only the input side of the warning monitor.
+
+### Mixer and Key Mode
+
+- `Bank.render` mixes live and sequenced instruments in floating point.
+  The resampling tap after FX has its own gain protection. Click and
+  `Inputs.mix_monitor` join after that tap. `finish_output` uses one linked
+  peak guard for the final signal before PCM conversion. `gain_label`
+  holds the strongest recent reduction briefly. Record only monitoring
+  leaves the silent fast path available between takes. An active effect
+  tail still renders.
+- `key_voices.Group` owns the pitched voices and the held-key stack.
+  The live group uses controller identities. Sequenced groups use pitch
+  offsets per pad. Mono retriggers, Legato preserves the playback
+  position and envelope, and glide integrates speed over each block.
+  `Bank._mix_keys` handles interpolation, panning, held loops and releases
+  for both paths. Existing pads load as Poly with glide and Key loop off.
+  `storage.py` keeps the optional `key_settings` metadata beside the
+  legacy pad dictionaries.
+- `grid_keys.control_items` selects the factory strip for normal, loop
+  and Key Mode pads. User layouts keep their order and the record strip
+  still takes priority. The TUI, panel, HID and CC controls use these
+  same definitions.
+
+### Sequencer playback and storage
+
+- `Sequencer.capture` keeps up to 16 pitch offsets per step and pad.
+  Replaying an offset replaces that pitch. `release` and `finish` close
+  pending gates on key-up, sustain release, disconnect or transport stop.
+  Duration is stored in millionths of a sixteenth note. Internal rendering
+  splits blocks at releases. External clock advances by one sixth of a
+  step per MIDI tick. Pitch bend is sampled at note-on.
+- `sequence_notes.py` validates recorded performances against the step
+  table. Individual note data lives in chunked comments on WAV members
+  3–16 of the existing ZIP. The sequencer comment declares the number
+  of recorded steps so a missing first chunk fails validation too.
+  All 16 WAV member names and the representative legacy step remain.
+  An older build sees a single hit and will discard extra note data
+  if it resaves the bank. Use a copy when testing an older build.
+- The step editor's pitch and velocity locks affect the whole chord.
+  Undo keeps the prior chord and its note lengths together.
+
+### Waveform views
+
+- `waveform.Window` uses an exclusive stop frame. Position End and Loop
+  end at the last retained frame. `marker_window` and `strip_window`
+  bound the preview to the actual clip. `preview` still scans PCM outside
+  the audio lock. Fine adjustments in the TUI use a three-second view
+  independent of manual zoom. The standalone editor stores the last
+  adjusted edge in `Panel.wave_focus`.
+- The locator in `panel_draw` uses the whole sample length while the
+  waveform markers use the visible window. This matters when the far
+  edge is off-screen. Recording continues to use the full take.
+
+### Verification
+
+Run the focused checks from the project directory.
+
+```bash
+python -m unittest test_audio_status test_audio_recovery test_mix_levels test_key_voices test_sequence_notes test_marker_zoom
+```
+
+On a Pi, confirm the reported ALSA device across USB reconnects, compare
+a held chord with its recorded playback on the same bank, and check
+the fine marker and locator on the connected display. Check **W** for
+audio warnings during a dense performance. Desktop simulation cannot
+establish USB timing, Bluetooth stability or Pi callback headroom.
+
 ## Four-column, three-row grid
 
 - `pad_layout.LAYOUTS['4x3']` uses the shared page and cell calculations.

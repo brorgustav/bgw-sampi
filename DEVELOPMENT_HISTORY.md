@@ -5,6 +5,21 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## December 28 sampler review
+
+See the [developer handoff](DEVELOPER_HANDOFF.md#december-28-sampler-changes)
+for data formats, compatibility and physical checks. The deferred subset is
+in [Sampi-Later.txt](Sampi-Later.txt).
+
+| Commits | Changes | Main regression tests |
+|---|---|---|
+| `d63c92c`, `0e8bd3b` | Selected audio routes, live and last-opened format, USB recovery | `test_audio_status`, `test_audio_formats`, `test_audio_recovery` |
+| `f2c726c` | Linked output protection, recording tap, gain reduction | `test_mix_levels` |
+| `d76804d` | Pitched voices, glide, held loops, contextual strips | `test_key_voices` |
+| `b9fe9e8` | Sequenced chords, note durations, bank round trips | `test_sequence_notes` |
+| `f058dd0` | Reuse the USB device match and skip idle Record only mixing | `test_engine_blocks`, `test_mix_levels` |
+| `5d11d20` | Time zoom, locator, frame detail across displays | `test_marker_zoom`, `test_strip_preview` |
+
 ## Reliability and performance
 
 The [engineering notes](DEVELOPER_HANDOFF.md#reliability-and-performance-review-after-e4017bd)
