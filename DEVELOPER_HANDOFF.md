@@ -10,6 +10,17 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Deferring a restart
+
+- `bank.restart_settings` keeps the saved launch changes. The session-only
+  `bank.deferred_restart` set records which changes the player acknowledged.
+  `runtime_config.AutoSave.offer_restart` controls the automatic question.
+  A successful new edit clears the deferral for that key. Manual restart
+  still checks for a busy sampler, newer settings and an unsaved bank.
+- Cancelling a manual restart returns to the previous menu. Cancelling the
+  automatic prompt finishes leaving Settings. Tests cover both paths and
+  moving between terminal and standalone settings during the same session.
+
 ### Speaker switches and offline recovery
 
 - A saved `pirate-dac` priority with the Bonnet overlay still active left the

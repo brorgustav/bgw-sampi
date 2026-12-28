@@ -133,6 +133,11 @@ def persist(runtime, saved, original, values, pending, confirm, write, preflight
     return request
 
 
+def defer_restart(bank):
+    """Dismiss the automatic question, keeping the edits available for restart."""
+    bank.deferred_restart = set(getattr(bank, 'restart_settings', ()))
+
+
 class AutoSave:
     """Commit accepted in-app edits, independently of stopping the sampler.
 
@@ -149,11 +154,20 @@ class AutoSave:
         if not hasattr(bank, 'restart_settings'):
             bank.restart_settings = {}
         self.restart = bank.restart_settings
+        if not hasattr(bank, 'deferred_restart'):
+            bank.deferred_restart = set()
         for key, before in list(self.restart.items()):
             if key not in saved or saved[key] == before:
                 del self.restart[key]
             else:
                 original[key] = deepcopy(saved[key])
+        bank.deferred_restart.intersection_update(self.restart)
+
+    @property
+    def offer_restart(self):
+        # Both settings editors share a session. A new launch-only edit,
+        # including a new value for a deferred key, gets a fresh question.
+        return bool(self.restart.keys() - self.runtime.bank.deferred_restart)
 
     def current(self, keys, values=None):
         """Use fresh defaults while protecting the values being edited."""
@@ -183,6 +197,7 @@ class AutoSave:
             self.saved.update({k: saved[k] for k in keys})
         for key in changes:
             if key in preferences.FIELDS:
+                self.runtime.bank.deferred_restart.discard(key)
                 if request and key in request.changed:
                     self.restart.setdefault(key, deepcopy(self.original.get(key)))
                     if self.restart[key] != values[key]:
@@ -192,7 +207,7 @@ class AutoSave:
         self.original.update(deepcopy(values))
         if session_only:
             return 'Session only. Monitoring applied.'
-        return 'Saved. Restart needed.' if self.restart else 'Saved.'
+        return 'Saved. Restart needed.' if self.offer_restart else 'Saved.'
 
     def check_action(self, action, changes):
         if changes and action not in schema.READ_ONLY and action != 'stop_all':

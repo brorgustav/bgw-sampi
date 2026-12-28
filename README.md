@@ -330,8 +330,11 @@ frame while the screen is busy. Hold and double-tap detection still apply.
 Gain, MIDI assignments, input switching and grid appearance can change live.
 For settings such as the output device or buffer size, Sampi offers **Later**
 or **Restart now** when you leave settings. **Back** here means **Later**
-and keeps playback running. Changes to other settings, such as a live
-volume adjustment, no longer block a restart. If another editor changed the
+and keeps playback running. Sampi asks once for the saved changes.
+You can revisit settings or adjust live controls without being asked again.
+Choose **System → Restart Sampi** when you're ready. A new edit that needs
+a restart brings back the prompt. Cancelling a manual restart returns to
+the menu you opened it from. If another editor changed the
 same setting, Sampi keeps the newer saved value. Choose **Discard unsaved**
 for a conflicting edit or **Later** for a pending restart, then reopen Settings.
 Finish recording and release pedals before restarting. If the bank has

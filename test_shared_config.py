@@ -498,10 +498,40 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(self.b.launch_settings['block'],256)
         self.assertFalse(self.b.project.exists())
         with patch('preferences.save') as save:
-            request = self.menu('q',curses.KEY_DOWN,10)
+            # Later is remembered across visits. Restart is still available
+            # explicitly and must ask before saving a dirty bank.
+            self.assertIsNone(self.menu('q'))
+            request = self.menu('9', '3', curses.KEY_DOWN, 10)
         self.assertEqual(request.changed,{'block'})
         self.assertTrue(self.b.project.exists())
         save.assert_not_called()
+
+    def test_restart_back_is_shared_with_lcd_and_only_new_edits_ask_again(self):
+        from panel_settings import Settings
+        panel = self.attach_panel()
+        self.b.launch_settings = {'block':256}
+        self.assertIsNone(self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,'q',curses.KEY_DOWN,27))
+        self.assertEqual(self.b.deferred_restart, {'block'})
+        with patch.object(sampi_config, 'choose', side_effect=AssertionError('repeated prompt')):
+            self.assertIsNone(self.menu('q'))
+            self.assertIsNone(self.menu('2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q'))
+        settings = Settings(panel)
+        self.addCleanup(settings.close)
+        self.assertEqual(settings.leave(), '')
+        settings.assign('block', 512)
+        self.assertIsNone(settings.leave())
+        self.assertEqual(settings.page.title, 'Restart Sampi?')
+        self.assertEqual(settings.key('A'), '')
+        self.assertIsNone(self.menu('q'))
+        # Manual cancel keeps the cursor on the System menu.
+        self.assertIsNone(self.menu('9', '3', curses.KEY_LEFT, 27, 'q'))
+        self.assertIsNone(panel.take_restart())
+        self.assertEqual(preferences.read_all()['block'], 512)
+
+    def test_hardware_reboot_reminder_does_not_intercept_every_exit(self):
+        self.b.hardware_reboot = True
+        with patch.object(sampi_config, 'choose', side_effect=AssertionError('repeated reboot reminder')):
+            self.assertIsNone(self.menu('q'))
 
     def test_failed_input_save_rolls_back_and_can_be_retried(self):
         with patch('preferences.save',side_effect=OSError('no space')):

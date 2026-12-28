@@ -17,7 +17,7 @@ import midi_settings as midi
 import numpad_maps
 import preferences as prefs
 from panel_forms import Form, Item, show
-from runtime_config import Runtime, AutoSave, draft_settings, saved_keys
+from runtime_config import Runtime, AutoSave, defer_restart, draft_settings, saved_keys
 from ui_errors import explain
 
 DEVICES = ('input','output','bluetooth_adapter','keypad_device','clock_output','port')
@@ -569,8 +569,8 @@ class Settings(Form):
         return bool(self.autosave.restart and not getattr(self.runtime.bank, 'hardware_reboot', False))
 
     def leave(self):
-        if self.changes or self.restart_pending:
-            return self.ask_exit()
+        if self.changes or (self.restart_pending and self.autosave.offer_restart):
+            return self.ask_exit(leaving=True)
         return ''
 
     def can_close(self):
@@ -588,7 +588,7 @@ class Settings(Form):
                 return False
         return self.leave() is not None
 
-    def ask_exit(self):
+    def ask_exit(self, *, leaving=False):
         if self.changes:
             if self.kind != 'exit':
                 self.push('Unsaved changes',lambda: [
@@ -599,12 +599,17 @@ class Settings(Form):
             b = self.panel.b
             dirty = not b.readonly and b.version != b.saved_version
             label = 'Save bank + restart' if dirty else 'Restart now'
+
+            def later():
+                defer_restart(b)
+                # A manual Restart opens from Settings or System. Back there
+                # returns one level. A prompt on exit completes that exit.
+                return '' if leaving else None
+
             self.push('Restart Sampi?', lambda: [
-                Item('Later', lambda: '', 'Saved for next launch'),
+                Item('Later', self.back, 'Saved for next launch'),
                 Item(label, partial(self.restart, dirty), 'Stops playback')], kind='confirm')
-            # Back means Later, even after a failed restart. Returning to the
-            # root here would ask the same question on the very next Back.
-            self.page.on_back = lambda: ''
+            self.page.on_back = later
 
     def discard(self):
         # Remove pages whose callbacks still reference the discarded draft.

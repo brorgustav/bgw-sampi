@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Back and Later now dismiss the restart prompt across the LCD and terminal
+  until another restart-only edit. Use **System → Restart Sampi** to apply
+  deferred settings at any time.
+
 - Switching speaker boards with `sampi-audio` now checks the Pi driver before
   saving. **Audio → Speaker setup** can repair the existing priority. The LCD,
   TUI and diagnostics distinguish missing setup from a pending Pi reboot.

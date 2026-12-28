@@ -1201,6 +1201,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
     resetting = False
 
     reboot = bool(runtime and getattr(runtime.bank, 'hardware_reboot', False))
+    already_notified = reboot
 
     def preflight(draft, previous):
         nonlocal reboot
@@ -1235,7 +1236,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
 
     session = None
     if running and runtime and saved:
-        from runtime_config import AutoSave
+        from runtime_config import AutoSave, defer_restart
         session = AutoSave(runtime, saved, original, write, preflight)
     on_change = commit if session else None
     values = deepcopy(original or prefs.defaults())
@@ -1258,6 +1259,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
     while True:
         pending = schema.pending(original, values)
         pages = tree.get(category)
+        if category == 'System' and session and session.restart and not reboot:
+            # Keep the existing System shortcut and preserve the external
+            # sampi-config command for restarting the headless service.
+            pages = tuple(schema.tool('Restart Sampi') if p.action == 'Restart headless Sampi' else p
+                          for p in pages)
         names = [page.title for page in pages] if pages else list(tree)
         row = positions.get(category, 0)
         rows = []
@@ -1283,6 +1289,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             hint = schema.SESSION_ACTIONS[pages[row].action][1]
         elif pages and pages[row].action == 'Check hardware support':
             hint = 'Check saved hardware. Review missing support before installing.'
+        elif pages and pages[row].action == 'Restart Sampi':
+            hint = 'Apply saved settings. You can cancel before playback stops.'
         elif pages and pages[row].action == 'Speaker setup':
             hint = 'Check the Pirate or Adafruit driver. Review changes before installing.'
         elif pages and pages[row].action == 'Reset USB audio':
@@ -1304,7 +1312,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         if session:
             footer = ('S retry  R revert' if pending else 'Auto-save')+'  Q done  / find  H help'
             if session.restart and not reboot:
-                hint = 'Saved. Restart on exit or later. ' + hint
+                hint = ('Saved. Restart on exit or later. ' if session.offer_restart
+                        else 'Saved. Restart under System. ') + hint
         if reboot:
             hint = 'Reboot Pi to use new hardware. ' + hint
         if pending:
@@ -1433,7 +1442,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             action = exit_choice(win)
             if not action:
                 continue
-        if session and action in ('save','save_exit','exit','discard'):
+        if session and action in ('save','save_exit','exit','discard','Restart Sampi'):
+            manual_restart = action == 'Restart Sampi'
+            if manual_restart and pending:
+                message = 'Save or revert changes first.'
+                continue
             if action == 'discard':
                 values = deepcopy(original)
                 resetting = False
@@ -1442,8 +1455,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 if message.startswith('Not saved.') or schema.pending(original, values):
                     continue
             if reboot:
-                choose(win, 'Reboot required', ['OK'], message='Reboot the Pi before using the new hardware.')
-            elif session.restart:
+                if not already_notified:
+                    choose(win, 'Reboot required', ['OK'], message='Reboot the Pi before using the new hardware.')
+            elif manual_restart or session.offer_restart:
                 bank = runtime.bank
                 dirty = not bank.readonly and bank.version != bank.saved_version
                 label = 'Save bank and restart' if dirty else 'Restart now'
@@ -1454,6 +1468,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                     except (ValueError, RuntimeError, OSError) as exc:
                         message = explain(exc)
                         continue
+                defer_restart(bank)
+                if manual_restart:
+                    continue
             return
         if action in ('exit', 'discard'):
             if reboot:

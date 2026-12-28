@@ -202,7 +202,7 @@ class Startup(Form):
         self.panel.open_tool(Settings(self.panel))
 
     def restart(self):
-        from runtime_config import ready_to_restart
+        from runtime_config import defer_restart, ready_to_restart
         p = self.panel
         if not ready_to_restart(p.b):
             raise ValueError('Finish recording and save your bank before restarting.')
@@ -210,4 +210,4 @@ class Startup(Form):
             from runtime_config import Restart
             p.restart_request = Restart(frozenset(),p.b.project)
             return 'Restarting'
-        self.confirm('Stop playback?', 'Restart now', confirm)
+        self.confirm('Stop playback?', 'Restart now', confirm, on_cancel=partial(defer_restart, p.b))

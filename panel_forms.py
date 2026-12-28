@@ -90,12 +90,13 @@ class Form:
         lines = textwrap.wrap(str(text), 16) or ['No details']
         self.push(title, lambda: [Item(s, self.back, 'A Return') for s in lines])
 
-    def confirm(self, title, action, fn, hint=''):
+    def confirm(self, title, action, fn, hint='', *, on_cancel=None):
         def accept():
-            self.back()
+            self.pop()
             return fn()
         self.push(title, lambda: [Item('Cancel', self.back, hint), Item(action, accept, hint)],
                   kind='confirm')
+        self.page.on_back = on_cancel
 
     def screen(self):
         p = self.page

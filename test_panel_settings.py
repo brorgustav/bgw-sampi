@@ -392,6 +392,66 @@ class Editor(unittest.TestCase):
         self.assertFalse(self.p.modal)
         self.assertIsNone(self.p.take_restart())
 
+    def test_back_dismisses_restart_across_visits_but_asks_for_new_launch_edits(self):
+        p = self.p
+        self.s.assign('block', 512)
+        self.send('A', 'Y', 'A')  # Back, even when Restart now is highlighted.
+        self.assertIsNone(p.tool)
+        self.assertIsNone(p.take_restart())
+        self.assertEqual(preferences.read_all()['block'], 512)
+        for _ in range(3):
+            self.send('B', 'A')
+            self.assertTrue(p.at_root)
+        self.send('B')
+        p.tool.assign('gain', 110)
+        self.send('A')
+        self.assertTrue(p.at_root)
+        self.assertEqual(p.b.input_gain, 110)
+        self.send('B')
+        p.tool.assign('block', 1024)
+        self.send('A')
+        self.assertEqual(p.detail[0], 'Restart Sampi?')
+        self.open('Later')
+        self.send('B', 'A')
+        self.assertTrue(p.at_root)
+        self.assertIsNone(p.take_restart())
+        self.assertFalse(p.b.project.exists())
+        self.assertEqual(preferences.read_all()['block'], 1024)
+
+    def test_manual_restart_back_returns_to_system_and_does_not_prompt_on_exit(self):
+        p = self.p
+        self.s.assign('block', 512)
+        self.open('System', 'Restart Sampi')
+        self.open('Back')
+        self.assertEqual(p.detail[0], 'System')
+        self.assertEqual(p.detail[1][p.detail[2]], 'Restart Sampi')
+        self.send('A', 'A')
+        self.assertTrue(p.at_root)
+        self.assertIsNone(p.take_restart())
+        self.send('B')
+        self.open('System', 'Restart Sampi', 'Restart now')
+        self.assertEqual(p.take_restart().changed, {'block'})
+
+    def test_cancel_from_recovery_does_not_prompt_again_in_settings(self):
+        self.s.assign('block', 512)
+        self.open('System', 'Startup & recovery', 'Restart Sampi', 'Cancel')
+        self.send('A', 'A', 'A')
+        self.assertTrue(self.p.at_root)
+        self.assertIsNone(self.p.take_restart())
+
+    def test_dismissed_restart_remains_available_after_direct_midi_close(self):
+        self.s.assign('block', 512)
+        self.p.midi_menu(False)
+        self.p.midi_menu(False)
+        self.assertFalse(self.p.modal)
+        self.p.enter()
+        self.p.group = tuple(self.p.groups).index('Settings')
+        self.send('B')
+        self.assertIn('Restart Sampi', self.p.detail[1])
+        self.p.midi_menu(False)
+        self.assertFalse(self.p.modal)
+        self.assertIsNone(self.p.take_restart())
+
     def test_restart_passes_only_after_confirmation(self):
         self.p.b.version += 1
         self.open('Performance','Profile and limits','Buffer frames','512')
