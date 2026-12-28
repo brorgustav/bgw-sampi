@@ -49,6 +49,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.max_wait = self.max_fx = 0.
         self.input_offline = False
         self.interrupted = self.capture_notice = None
+        self.blocked_record = None
         self.gate_ms = 1000
         self.take_id = 0
         self.mix = np.zeros((block, 2), dtype=np.float32)
@@ -587,6 +588,21 @@ class Bank(MidiRouting, Capture, Renderer):
         if writer is not None:
             writer.close()
 
+    def toggle_sample_lock(self, i):
+        """Protect the pad's audio without retriggering it or changing its controls."""
+        with self.lock:
+            if self.readonly:
+                raise ValueError('Read-only bank')
+            if self.recording:
+                raise ValueError('Finish recording first')
+            pad = self.pads[i]
+            if not self.lengths[i] and not pad.locked:
+                raise ValueError(f'Sample #{i+1} empty')
+            self.pads[i] = replace(pad, locked=not pad.locked)
+            self.version += 1
+            self.blocked_record = None
+            return f'Sample #{i+1} {"unlocked" if pad.locked else "locked"}'
+
     def record_empty(self, owner, after):
         with self.lock:
             if self.readonly or self.recording or self.chromatic is not None:
@@ -611,8 +627,12 @@ class Bank(MidiRouting, Capture, Renderer):
             if self.readonly or self.recording or self.input_offline:
                 return
             if self.pads[pad].locked:
-                self.live_notice = 'Pad locked. Unlock in Pads.'
+                now = time.monotonic()
+                self.blocked_record = now, pad
+                self.live_notice = f'Sample #{pad+1} locked. Recording blocked.'
+                self.last_adjustment = now, self.live_notice
                 return
+            self.blocked_record = None
             self._cancel_cut(pad)
             self.select_slot(pad)
             self.target = pad

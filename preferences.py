@@ -187,12 +187,12 @@ SECTIONS['Pirate mappings'] = {
                           action, panel.ACTIONS + (('Shutdown',) if name in panel.CHORDS else ()) + (('Shift','Repeat') if name.startswith('hold_') else ()))
        for name,action in panel.GESTURES.items()},
 }
-SECTIONS['Quick Settings'] = quick_settings.fields(number)
+SECTIONS[quick_settings.TITLE] = quick_settings.fields(number)
 SECTIONS['Letter shortcuts'] = {
     'letter_'+key: Field('Key '+key.upper(), action, grid_keys.ACTIONS, labels=grid_keys.ACTION_LABELS)
     for key, action in grid_keys.LETTERS.items()
 }
-PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings','Quick Settings')
+PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings',quick_settings.TITLE)
                      for k in SECTIONS[group])
 SECTIONS['Sequencer keys'] = {
     key: Field(action, default, sq.KEYS) for key, (action, default) in sq.EDITOR.items()
@@ -415,7 +415,7 @@ def save(values, original):
         saved.update({k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default})
         # Store a complete custom order, so future default changes cannot
         # silently add, remove or move entries. Factory lists stay implicit.
-        for section in ('Settings strip', 'Quick Settings'):
+        for section in ('Settings strip', quick_settings.TITLE):
             keys = SECTIONS[section]
             if any(key in saved for key in keys):
                 saved.update((key, values[key]) for key in keys)
@@ -443,7 +443,7 @@ def apply(args):
         # Bad pin assignments or an obsolete display page must not prevent
         # an audio-only comparison. Keep the saved audio and HID/MIDI maps.
         for group in ('Pi hardware', 'External controls', 'Battery and power',
-                      'Screen pages', 'Display power', 'Pirate mappings', 'Quick Settings'):
+                      'Screen pages', 'Display power', 'Pirate mappings', quick_settings.TITLE):
             v.update({k: field.default for k, field in SECTIONS[group].items()})
     validate(v)
     args.alsa_settings = {key: value for key, value in v.items() if key.startswith("alsa_")}

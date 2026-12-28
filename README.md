@@ -814,10 +814,12 @@ The live MIDI editor discards unsaved edits when you select Back.
 In **Interface → Control strip**, give each control a priority from 1 to 99.
 Lower numbers come first, ties follow the original order and zero hides a
 control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order.
-The playback strip edits the selected sample. **Menu → Quick** puts master
-volume, tempo, input source, monitor mode and Bluetooth devices first. Select
-a value with **↑/↓**, press **Enter**, adjust with **↑/↓** and press **Enter**
-again. Confirm a source change with Enter or cancel with Esc.
+The playback strip edits the selected sample. **Menu → Sample settings**
+offers master volume, tempo, input source, monitor mode, Bluetooth devices
+and a lock for the last pad you played. Press **Enter** on **Sample lock**
+to toggle it. For other values, select a row with **↑/↓**, press **Enter**,
+adjust with **↑/↓** and press **Enter** again. Confirm a source change with
+Enter or cancel with Esc.
 **Menu → Settings** opens the full configuration categories.
 **Menu → Record** starts with **Arm a pad**. **Recording settings** opens
 **Settings → Sampler → Recording** for normalization, trigger and trim.
@@ -880,9 +882,10 @@ Letter bindings apply to the grid. Text input, editor shortcuts and numpad
 assignments remain independent. **?** finds actions by name and shows
 the current bindings. **Esc** on the grid always stops all audio.
 
-Use **Interface → Quick Settings** to choose items for the shared quick
-menu. Zero hides an entry. Smaller numbers come first, ties keep the listed
-order, and at least one entry must remain. Open it via **Tab → Quick**, the standalone main menu or a custom shortcut.
+Use **Interface → Sample settings** to arrange the shared menu. Zero hides
+an entry. Smaller numbers come first and ties keep the listed order. Keep
+at least one entry. Open it via **Tab → Sample settings**, the standalone
+main menu or a custom shortcut.
 
 Try the numpad with built-in sounds before recording.
 
@@ -1006,7 +1009,7 @@ You can also use **L** to map a single key.
   tail. The overlay clears 1.5 seconds after your last adjustment.
   Playback continues until the clip ends.
 - Choose **Menu** at the end of either strip and press **Up** to open the
-  main menu. **Quick** contains global settings such as volume and tempo.
+  main menu. **Sample settings** contains Sample lock, volume and tempo.
 - On a Pi-connected keypad, Navigate acts immediately. Hold for 360 ms
   to repeat, speeding up after 1.2 seconds. Level, input gain, monitoring
   and crossfade repeat in single steps. Toggles and mode changes fire once.
@@ -1686,9 +1689,9 @@ still play samples. Count buttons left to right starting on the bottom row.
 | 6 / 7 | Preview the selected slot / stop all sounds |
 | 8 | Open Save bank. Press 4 twice to confirm |
 
-**Quick** includes master volume, tempo, input source, monitoring and
-Bluetooth devices. Volume saves automatically. Source and monitoring here
-apply to the session. Use headphones with a mic.
+**Sample settings** includes master volume, tempo, input source, monitoring,
+Bluetooth devices and Sample lock. Volume saves automatically. Source and
+monitoring apply to the session. Use headphones with a mic.
 
 **Pad** edits the last pad played. **Record → Recording settings** opens the
 same saved defaults as **Settings → Sampler → Recording**. **Record → Save
@@ -2455,7 +2458,7 @@ Copyright © 2026 bgw (@brorgustav). Sampi is available under the [MIT License](
 ### Performance navigation
 
 Press **Tab** or **Ctrl+G** on the grid to open the [shared menu](UI_GUIDE.md#one-menu-across-screens).
-Choose **Quick**, **Pad**, **Record**, **Banks**, **Sequencer**, **Effects**
+Choose **Sample settings**, **Pad**, **Record**, **Banks**, **Sequencer**, **Effects**
 or **Settings**. The Pad label shows the last pad played. Empty pads offer
 recording, loading and any available paste actions. **Esc** or **Back**
 returns to the previous selection. **F** pins a favorite in Pad or Record
@@ -2516,7 +2519,7 @@ Recording → Gate from ms** in **V** or **sampi-config**, or launch with
 Changing the threshold leaves existing clips alone. Override individual takes
 with **E → Playback → Mode**.
 
-### Sample settings tabs
+### Pad editor tabs
 
 Open **E** on the grid, or **Tab** from the waveform. Use Tab or Left/Right
 to move between Playback, Envelope, Pitch, Tools and Library. **Z** returns to the
@@ -2623,8 +2626,14 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 
 ### Live performance tools
 
-- **Tab → Pad → Lock / unlock pad** protects the audio against recording,
-  replacement and deletion. Playback controls remain editable. Save with K.
+- Play the pad you want to keep. Choose **Tab → Sample settings → Sample lock**
+  and press **Enter** or **Navigate Right**. Check the sample number and
+  **On**. You can still play the sound. Trying to record over it cancels
+  the take and disarms recording. The lock also blocks replacement and
+  deletion. Use the same switch to unlock. Press **K** to save the bank.
+- **Pad → Sample lock** controls the same lock, even if you customized
+  the main list. **Interface → Sample settings** sets the menu order.
+  A nonzero rank puts Sample lock in the list.
 - **U** undoes a take or sample edit. **Tab → Pad → Redo** reapplies it.
   The last eight edits are kept in memory until a bank change. Live mixer
   adjustments are outside this history.
@@ -2641,9 +2650,9 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 
 ### Plug and play
 
-Open **Quick** for volume, tempo, input, monitoring and Bluetooth devices.
-Use **Interface → Quick Settings** to add your own shortcuts. Existing
-custom orders are preserved. **Settings → System** includes connections,
+Open **Sample settings** for Sample lock, volume, tempo, input, monitoring
+and Bluetooth devices. Use **Interface → Sample settings** to add shortcuts.
+Existing custom orders are preserved. **Settings → System** includes connections,
 recovery and shutdown. **Audio → Audio status** shows the stream readings.
 Shutdown requires confirmation, an idle recorder and a saved bank.
 
@@ -2721,7 +2730,7 @@ service attempt uses automatic audio, all MIDI inputs and an empty temporary
 bank. Check `journalctl --user -u sampi.service -b`, correct settings, then run
 `systemctl --user restart sampi.service` after safe mode reports ready.
 
-### Browser quick settings
+### Browser preferences
 
 On the Pi run `sampi-config --web`. For remote access open a second terminal
 on your computer and forward the local port, replacing the account and host.
@@ -2959,7 +2968,7 @@ Use Fine for single frames and Snap for zero crossings during coarse edits.
 Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence
 and Recording by rank. Zero hides a page. Keep the default page enabled.
 Default page, Page lock, Follow activity and brightness take effect as you
-save them. To turn the page temporarily, add **Screen page** to Quick.
+save them. To turn the page temporarily, add **Screen page** to **Sample settings**.
 Choose **Interface → Display → Screen accent** for Mint, Amber, White
 or Pink. Saving inside Sampi updates the Pirate display, desktop and
 Studio terminal theme together. Studio uses the closest available
@@ -2997,7 +3006,7 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
 - **Sequencer** opens the current pad’s 16 steps. **B** toggles a hit.
   Continue past step 16 for tempo, click, sync, overdub, undo, pad and pattern.
   Press **X** twice from step 1 to reach Start or Stop.
-- **Quick → Bluetooth devices** shows paired devices with the last two address
+- **Sample settings → Bluetooth devices** shows paired devices with the last two address
   bytes. Reconnect audio requests A2DP. Disconnect and Forget affect the
   whole device, including MIDI, and require confirmation. Leaving a running
   Bluetooth operation does not cancel it.

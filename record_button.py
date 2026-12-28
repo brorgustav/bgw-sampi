@@ -154,6 +154,9 @@ class RecordButton:
         if not self.latched and key is not None and key[0] != 'terminal':
             self.pad_key = key
         bank.record(slot, self.owner)
-        if not bank.recording:
+        if bank.pads[slot].locked:
+            # Leave record mode so the next hit cannot replace another sample.
+            self.disarm()
+        elif not bank.recording:
             self.reset()
         return True

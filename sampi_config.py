@@ -242,7 +242,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
             continue
         # Find the action before its optional shortcut ordering field.
         matches.sort(key=lambda hit: (not all(word in hit[3].casefold() for word in words),
-                                      hit[1].title == 'Quick Settings'))
+                                      (hit[2] or '').startswith('quick_')))
         pick, message = 0, ''
         while True:
             pick = choose(win, 'Search results', [m[3] for m in matches], pick, message)
@@ -486,6 +486,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         hint = HINTS.get(key, '')
         if key.startswith('letter_'):
             hint = 'Grid only. Enter picks an action and swaps its previous letter. Off unbinds.'
+        elif key == 'quick_sample_lock':
+            hint = 'Menu order only. 0 hides it. Use Sample settings in Sampi to lock the last pad played.'
         elif key.startswith(('strip_','quick_')):
             hint = '0 hides. Lower numbers appear first. Equal ranks use default order.'
         elif key == 'color_selected':
@@ -1342,7 +1344,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
 
 def main():
     parser = argparse.ArgumentParser(prog='sampi-config', description=__doc__)
-    parser.add_argument('--web', action='store_true', help='serve quick settings on loopback port 8765')
+    parser.add_argument('--web', action='store_true', help='serve local preferences on loopback port 8765')
     parser.add_argument('--setup', action='store_true', help='start with the audio setup wizard')
     parser.add_argument('--show', action='store_true', help='print current settings without opening devices')
     args = parser.parse_args()

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import preferences as prefs
 import input_modes
 import pad_layout
+import quick_settings
 
 MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled', 'Mixed')
 INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only', 'mixed_input')
@@ -19,7 +20,7 @@ LIVE = frozenset((*DISPLAY_KEYS, 'sample_dir','sample_autosave','volume','gain',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
-                  *prefs.SECTIONS['Quick Settings'], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
+                  *prefs.SECTIONS[quick_settings.TITLE], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,7 @@ MENU = {
         section('Grid shortcuts','Grid shortcuts'),
         section('Letter shortcuts','Letter shortcuts'),
         section('Sequencer keys','Sequencer keys'),
-        section('Quick Settings','Quick Settings')),
+        section(quick_settings.TITLE, quick_settings.TITLE)),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir','sample_autosave')),
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles')),
     'Bluetooth': (Page('Devices', action='Bluetooth devices'),

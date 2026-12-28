@@ -151,7 +151,7 @@ class Editor:
                     'L loop    B pin/unpin loop to current markers',
                     'U undo trim    Backspace reset    T lock this clip',
                     f"Fine CC {b.mapping['fine_start']}/{b.mapping['fine_end']} start/end   1 forward   127 back",
-                    'E sample settings    S stop    Enter Back')):
+                    'E pad editor    S stop    Enter Back')):
                 line(y, 0, text)
             return
         with b.lock:

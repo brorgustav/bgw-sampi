@@ -673,7 +673,9 @@ class Controls:
             else:
                 return 'audio' if key == 'a' else 'midi'
         elif key == 'd':
-            if prior == 'delete':
+            if bank.pads[i].locked:
+                self.say(f'Sample #{i+1} locked. Unlock in Sample settings.')
+            elif prior == 'delete':
                 self.say('Deleted' if bank.edit(i, 'delete') else 'Cannot delete')
             else:
                 self.mode = 'delete'

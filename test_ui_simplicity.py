@@ -234,7 +234,7 @@ class Simplicity(unittest.TestCase):
             self.assertEqual(grid_keys.strip_order(default), ('level', 'pitch', 'trim_start', 'trim_end',
                                                                'mode', 'pan', 'attack', 'release', 'menu'))
             self.assertEqual(grid_keys.RECORD_STRIP, ('input_source','input_gain','monitor','trigger_db','menu'))
-            self.assertEqual(quick_settings.order(default), ('volume','tempo','input','monitor','devices'))
+            self.assertEqual(quick_settings.order(default), ('volume','tempo','input','monitor','devices','sample_lock'))
             old = {'strip_level':0, 'quick_volume':0, 'other_app':True}
             file = Path(path)/'defaults.json'
             file.write_text(json.dumps(old))
@@ -281,7 +281,7 @@ class MenuFlow(unittest.TestCase):
             launch()
             p.poll()
             self.assertTrue(p.at_root)
-            self.assertEqual(p.detail[1], ('Quick', 'Pad 05', 'Record', 'Banks',
+            self.assertEqual(p.detail[1], ('Sample settings', 'Pad 05', 'Record', 'Banks',
                                           'Sequencer', 'Effects', 'Settings', 'Back'))
             self.assertEqual(p.group, 0)
             p.navigate('Y')
@@ -295,9 +295,9 @@ class MenuFlow(unittest.TestCase):
         p.action('Menu')
         p.navigate('B')
         for n, label in enumerate(('Master vol', 'Tempo', 'Input source',
-                                   'Monitor mode', 'BT devices', 'Back'), 1):
+                                   'Monitor mode', 'BT devices', 'Sample lock', 'Back'), 1):
             p.poll()
-            self.assertEqual(p.display[0], f'{n}/6 {label}')
+            self.assertEqual(p.display[0], f'{n}/7 {label}')
             self.assertLessEqual(len(p.display[0]), 16)
             if n == 1:
                 self.assertIn('Master volume', p.detail[1][0])

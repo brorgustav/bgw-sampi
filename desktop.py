@@ -229,7 +229,11 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             state = 'Save failed' if bank.save_error else 'Unsaved' if saved != bank.version else 'Ready'
             if pg.time.get_ticks() < until:
                 state = notice
-            label('Saving...' if pending else state, 188, 31, MUTED)
+            blocked = bank.blocked_record
+            if blocked and time.monotonic() - blocked[0] < 2:
+                label(f'Sample #{blocked[1]+1} locked', 188, 31, RED)
+            else:
+                label('Saving...' if pending else state, 188, 31, MUTED)
             label('MIC OFF' if bank.readonly else 'INPUT', 426, 31, MUTED)
             if not bank.readonly:
                 pg.draw.rect(screen, '#303943', (484,33,190,8))
@@ -269,6 +273,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             status = take.state if take else 'PLAY' if positions[selected]<n else 'READY' if n else 'EMPTY'
             if loops[selected] and not take:
                 status = 'QUEUED' if queued[selected] else 'LOOP'
+            if bank.pads[selected].locked and not take:
+                status += ' LOCK'
             label('T   SYNC ON' if sync else 'T   SYNC OFF', 220,84,accent if sync else MUTED)
             if cycle:
                 pg.draw.rect(screen, '#43505a', (330,89,230,6))

@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Quick** is now **Sample settings**. Select **Sample lock** to protect
+  the last pad you played. A blocked take disarms recording, so the next
+  pad is safe to play. The lock saves with the bank. **E** still opens
+  the same editor, now labeled **Pad editor**.
+
 - Waveform previews automatically fit the loudest peak in the visible cut.
   Trim away a loud hit to see quiet details. The input meter and clip
   warning still show the actual recording level.
@@ -12,7 +17,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   Up/Down move or adjust, Right selects and Left goes back. Press **G**
   under Numpad → Performance keys to learn all four. Old saved maps
   keep their performance bindings.
-- Fixed a crash when opening an adjustment in Quick before choosing
+- Fixed a crash when opening an adjustment in Sample settings before choosing
   an input. An unavailable source shows Offline during reconnection.
 
 - Choose 4×3 in Interface → Pad layout for three rows of four pads.

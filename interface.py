@@ -3,13 +3,14 @@ import curses
 import time
 from sampler_menu import BackRow, navigate, NAV, ENTER, CANCEL
 from live_menu import ROOT, labels
+import quick_settings
 
 GROUPS = {
     'Pad': (
-        ('Trim & waveform', 'z'), ('Sample settings', 'e'),
+        ('Trim & waveform', 'z'), ('Pad editor', 'e'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
         ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
-        ('Key Mode', 'c'), ('Lock / unlock pad', 'lock'),
+        ('Key Mode', 'c'), (quick_settings.LABELS['sample_lock'], 'lock'),
         ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
     ),
     'Record': (
@@ -102,10 +103,18 @@ class Menu:
             import grid_keys
             rows = []
             for key in grid_keys.GENERAL_SETTINGS:
-                _, _, label, value = grid_keys.strip_parts(controls, key)
+                if key == 'sample_lock':
+                    label = quick_settings.LABELS[key]
+                    value = quick_settings.lock_value(controls.bank, controls.selected)
+                else:
+                    _, _, label, value = grid_keys.strip_parts(controls, key)
                 rows.append(f'{label:<15} {value}')
-            self.back.draw(win, 'Quick', rows, self.general_row,
-                   'Changes apply immediately.', footer=('Up/Down adjust  Left done' if self.edit_general else 'Up/Down move  Right edit  Left back'))
+            message = 'Changes apply immediately.'
+            footer = 'Up/Down adjust  Left done' if self.edit_general else 'Up/Down move  Right edit  Left back'
+            if grid_keys.GENERAL_SETTINGS[self.general_row] == 'sample_lock':
+                message = controls.notice if controls.until > time.monotonic() else 'Protect this sample from recording over it.'
+                footer = 'Enter toggle  Left back'
+            self.back.draw(win, quick_settings.TITLE, rows, self.general_row, message, footer=footer)
             return
         if self.open == 'history':
             bank = controls.bank
@@ -153,6 +162,8 @@ class Menu:
                 name = 'Stop mix WAV'
             if key == 'strip' and controls.bank.record_button.strip:
                 name = 'Record strip'
+            if key == 'lock':
+                name += '  ' + quick_settings.lock_value(controls.bank, controls.selected)
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(21) + ' ' + tag)
         hint = grid_keys.hints(controls, 'Bank edits  •  K on the grid saves this bank.')
         if self.group == 'Pad' and controls.bank.clipboard:
@@ -174,6 +185,12 @@ class Menu:
         title = labels(controls.bank)[self.group_row]
         self.back.draw(win, 'Sampi / ' + title, rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  F pin')
+
+    def toggle_lock(self, c):
+        try:
+            c.say(c.bank.toggle_sample_lock(c.selected))
+        except ValueError as exc:
+            c.say(str(exc))
 
     def resume(self, c):
         """Return to the row that opened the editor, including on the LCD."""
@@ -240,7 +257,10 @@ class Menu:
                 else:
                     self.open = True
             elif code in ENTER or code == curses.KEY_RIGHT:
-                self.edit_general = not self.edit_general
+                if keys[self.general_row] == 'sample_lock':
+                    self.toggle_lock(c)
+                else:
+                    self.edit_general = not self.edit_general
             elif self.edit_general:
                 if code in (curses.KEY_UP, curses.KEY_DOWN):
                     grid_keys.adjust_strip(c, 1 if code == curses.KEY_UP else -1, key=keys[self.general_row])
@@ -325,13 +345,7 @@ class Menu:
         elif action == 'redo':
             c.say('Redone' if c.bank.redo() else 'No available redo')
         elif action == 'lock':
-            import samples
-            i = c.selected
-            try:
-                samples.edit(c.bank, i, 'settings', {'locked': not c.bank.pads[i].locked})
-                c.say('Pad locked' if c.bank.pads[i].locked else 'Pad unlocked')
-            except ValueError as exc:
-                c.say(str(exc))
+            self.toggle_lock(c)
         elif action == 'mix_wave':
             writer = c.bank.mix_writer
             if writer.worker:

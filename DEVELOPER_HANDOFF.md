@@ -90,6 +90,19 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 - Run `test_record_play`, `test_record_button` and `test_sequence_controls`.
   On hardware check SQ REC, the first hit and undo without changing a WAV.
 
+## Sample settings and recording protection
+
+- `quick_settings.TITLE` is the display name for the internal `Quick`
+  category. Saved `quick_*` ranks, the `Quick Settings` shortcut and
+  the old `Sample settings` command for **E** keep their identifiers.
+  The latter displays as **Pad editor**. Custom menus keep their order.
+- Both menus call `Bank.toggle_sample_lock`. The existing `Pad.locked`
+  field travels with the bank. The preference `quick_sample_lock` is the
+  row's order, independent of whether any pad is locked.
+- `Bank.record` rejects protected slots before starting a take. The
+  shared record gesture disarms after rejection. Check `test_sample_lock`
+  for terminal, headless, MIDI, keypad and bank round trips.
+
 ## Waveform auto-fit
 
 - `waveform.preview` draws on the display side of the bank lock. Pass the
@@ -470,7 +483,7 @@ The [interface guide](UI_GUIDE.md#banks-and-samples) covers the shortcuts.
 
 - `live_menu.py` owns the seven destinations. `standalone.Panel` holds the
   shared cursor. Tab, Ctrl+G, the strip and mapped controls open that menu.
-  Quick uses the same controls on every display. `interface.Menu.choose`
+  Sample settings uses the same controls on every display. `interface.Menu.choose`
   opens the other full terminal editors. `Menu.resume` returns to the row
   that launched an editor. The panel has four-button equivalents, with
   live actions directly under their Settings categories.
@@ -537,7 +550,7 @@ exercise the same settings on a desktop or terminal.
   setup is cancelled. Selecting ordinary settings is staged until Save.
 - `terminal_ui.Controls.strip_arrow` sends both TUI arrows and mapped
   Navigate keys through `grid_keys.move_strip`. They share the selected
-  item, including Menu. Record keeps its own index. Quick Settings is
+  item, including Menu. Record keeps its own index. Sample settings is
   independent. `pad_navigation.Router` only takes menu ownership when a
   menu opens. Holds repeat after 360 ms and never open Menu by themselves.
   Hold Switch page for the main menu. `preferences.upgrade_pad_actions`
@@ -548,7 +561,7 @@ exercise the same settings on a desktop or terminal.
   device overrides before shared assignments. Text entry and Learn bypass
   the terminal menu translation. See `test_navigation_devices`,
   `test_keypad_config` and `test_local_hid`.
-- Quick redraws every value while editing a single setting. Only read
+- Sample settings redraws every value while editing a single setting. Only read
   `input_choice` while editing Input source. Other rows show the active
   route or Offline. See `test_standalone` for the reconnect regression.
 - `panel_view.py`, `panel_draw.py`, `graphic_display.py`, `standalone.py` and

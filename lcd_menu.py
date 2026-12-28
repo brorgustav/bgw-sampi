@@ -54,6 +54,8 @@ class Menu:
                 status = 'CLIP' if take.clipped else 'WAIT' if self.bank.armed else f'{take.percent}%'
         if not status:
             status = 'SQ REC' if self.bank.seq.overdub else self.bank.loop_label(slot-1, compact=True).replace('Rest ', '+')
+        if button.source is None and target is None and self.bank.pads[slot-1].locked:
+            status = ('LOCK ' + status).rstrip()
         heading = f'Sample #{slot} {status}'.rstrip()
         if len(heading) > 16:
             heading = f'#{slot} {status}'
@@ -139,7 +141,7 @@ class Menu:
             if k == 'monitor':
                 return r.monitor_label
             import input_modes
-            # Quick renders all rows while only the selected row has a draft.
+            # Sample settings renders all rows while only the selected row has a draft.
             if self.edit and self.key == 'input':
                 return input_modes.label(self.input_choice, compact=True)
             return 'Offline' if r.error or b.input_offline else input_modes.label(r.mode, compact=True)

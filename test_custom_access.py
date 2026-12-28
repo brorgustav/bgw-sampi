@@ -71,7 +71,7 @@ class Access(TestCase):
     def test_menu_order_and_navigation(self):
         for key in quick_settings.LABELS:
             self.v['quick_'+key] = 0
-        with self.assertRaisesRegex(ValueError,'Quick Settings'):
+        with self.assertRaisesRegex(ValueError,'Sample settings'):
             preferences.validate(self.v)
         self.v.update(quick_volume=20,quick_power=1,quick_bt_live=1)
         schema.set_value(self.v,'letter_a','Quick Settings')

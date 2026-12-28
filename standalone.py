@@ -31,7 +31,7 @@ class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
-                'slices', *lcd_menu.GROUPS['Sample'], 'mute_groups', 'loop', 'keys'),
+                'slices', *lcd_menu.GROUPS['Sample'], 'mute_groups', 'sample_lock', 'loop', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults'),
         'Banks': ('browse',),
@@ -41,6 +41,7 @@ class Panel(lcd_menu.Menu):
     }
     titles = dict(lcd_menu.LABELS, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
+                  sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save bank', save_defaults='Save rec prefs',
                   page='Screen page', page_lock='Page lock', screen_light='Brightness',
                   record_settings='Recording settings', pair_phone='Pair phone')
@@ -659,6 +660,8 @@ class Panel(lcd_menu.Menu):
 
     def value(self,k):
         b = self.b
+        if k == 'sample_lock':
+            return quick_settings.lock_value(b, b.control_slot)
         if k == 'monitor':
             router = getattr(b, 'inputs', None)
             return router.monitor_mode if router else 'Disabled'
@@ -679,11 +682,15 @@ class Panel(lcd_menu.Menu):
             return 'Select'
         return super().value(k)
 
+    def record_blocked(self, slot):
+        self.notice(f'Sample #{slot+1} LOCK'.ljust(16) + 'Record blocked')
+
     def pad_items(self):
         if self.b.lengths[self.b.control_slot]:
             return type(self).groups['Pad']
         paste = ('paste',) if self.b.clipboard else ()
-        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'mute_groups', 'slot')
+        unlock = ('sample_lock',) if self.b.pads[self.b.control_slot].locked else ()
+        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'mute_groups', 'slot', *unlock)
 
     def press(self,pad):
         b = self.b
@@ -738,6 +745,8 @@ class Panel(lcd_menu.Menu):
             self.missing_sample = True
             self.missing_started = time.monotonic()
             self.missing_options = False
+        elif key == 'sample_lock':
+            b.toggle_sample_lock(b.control_slot)
         elif key == 'record_settings':
             from panel_settings import Settings
             self.tool = Settings(self, entry_key='seconds')
@@ -753,7 +762,11 @@ class Panel(lcd_menu.Menu):
                 b.record_button.disarm()
                 self.open = False
             elif key == 'record_pad' and not b.recording:
-                self.confirm = ('record',b.control_slot,b.version)
+                slot = b.control_slot
+                if b.pads[slot].locked:
+                    self.record_blocked(slot)
+                else:
+                    self.confirm = ('record',slot,b.version)
             else:
                 self.notice(b.record_button.press(b,'hat-latch',False))
                 self.open = False
@@ -761,7 +774,7 @@ class Panel(lcd_menu.Menu):
             super().press(pad)
 
     def open_action(self, key):
-        """Run the same action from Quick or Settings without changing the menu cursor."""
+        """Run the same action from Sample settings or Settings without changing the menu cursor."""
         b = self.b
         if key in ('startup_checks', 'recovery'):
             from startup_recovery import Startup
@@ -826,7 +839,7 @@ class Panel(lcd_menu.Menu):
 
     def quick_label(self, key):
         label = self.title(key)
-        if key in ('volume', 'tempo', 'input', 'monitor'):
+        if key in ('volume', 'tempo', 'input', 'monitor', 'sample_lock'):
             return f'{label}  {self.value(key)}'
         return label
 
@@ -846,6 +859,12 @@ class Panel(lcd_menu.Menu):
     def _update(self):
         now = time.monotonic()
         self.update_page(now)
+        blocked = self.b.blocked_record
+        if blocked is not getattr(self, 'blocked_record', None):
+            self.blocked_record = blocked
+            if blocked and not self.modal and now - blocked[0] < 2:
+                self.touch()
+                self.record_blocked(blocked[1])
         event = self.b.transpose_notice
         if event is not getattr(self, 'transpose_notice', None):
             self.transpose_notice = event
@@ -927,9 +946,12 @@ class Panel(lcd_menu.Menu):
                 label = rows[self.row]
                 if self.category == 'Quick':
                     rows = tuple(self.quick_label(k) for k in self.groups['Quick'])
-                    name = 'Quick'
                 info = ('Edit  ' if self.edit else '')+value
                 hint = info
+                if self.key == 'sample_lock':
+                    verb = 'Unlock' if self.b.pads[self.b.control_slot].locked else 'Lock'
+                    hint = f'B {verb} sample #{self.b.control_slot+1}'
+                    info += f'  B {verb}'
                 if self.category == 'Quick' and self.key in ('volume', 'tempo', 'input', 'monitor'):
                     if self.edit:
                         hint = 'X/Y adjust  B apply' if self.key == 'input' else 'X/Y adjust  B done'
@@ -943,7 +965,9 @@ class Panel(lcd_menu.Menu):
             else:
                 labels = live_menu.labels(self.b)
                 self.detail = ('Sampi menu',labels,self.group,live_menu.hint(self.b, self.category))
-                self.display = (f'{self.group+1}/{len(labels)+1} {labels[self.group]}'[:16], 'A Back  B Open')
+                count, name = f'{self.group+1}/{len(labels)+1}', labels[self.group]
+                self.display = ((count+' '+name, 'A Back  B Open') if len(count+' '+name) <= 16
+                                else (count+' A Back B OK', name[:16]))
             title, items, index, hint = self.detail
             if self.back_selected:
                 index, hint = len(items), 'B Return'

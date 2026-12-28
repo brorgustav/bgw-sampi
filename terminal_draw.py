@@ -376,7 +376,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         key = keys.get(i)
         if key and key != str(i+1):
             mark = f'{mark} {key}→' if cell < 18 else f'{mark} Key {key}'
-        if status == 'READY' and not detailed:
+        if status == 'READY' and b.pads[i].locked:
+            status = 'LOCK'
+        elif status == 'READY' and not detailed:
             status = ''
         if performing:
             name = b.pads[i].name or (b.names[i] if b.names else f'{size/rate:.2f}s')

@@ -33,7 +33,7 @@ are independent.
 **Interface → Letter shortcuts** remaps the grid alphabet. Choosing a
 command already assigned to a letter swaps the two. The help pages and
 action search follow your bindings. Editor and menu controls stay fixed.
-**Interface → Quick Settings** orders the same quick menu on the terminal
+**Interface → Sample settings** orders the same menu on the terminal
 and physical screens. Set entries to zero to hide them.
 
 The header shows the bank and save state. The last pad you play becomes the
@@ -364,7 +364,7 @@ The hardware controls open their four-button equivalents.
 
 | Choice | What opens |
 |---|---|
-| Quick | Master volume, tempo, input source, monitor mode and Bluetooth devices. Volume saves automatically. Source and monitoring changes are temporary. |
+| Sample settings | Master volume, tempo, input source, monitor mode, Bluetooth devices and Sample lock. Volume saves automatically. Source and monitoring changes are temporary. |
 | Pad 05 | The last pad played. Empty pads offer recording, loading and paste when available. |
 | Record | Arming, input and recording options. The terminal also offers resampling and WAV capture. |
 | Banks | The bank browser. **G** is the direct terminal shortcut. |
@@ -372,6 +372,15 @@ The hardware controls open their four-button equivalents.
 | Effects | The current bank’s master effects. **Y** opens them directly. |
 | Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
 | Back | The parent menu at its previous row, or the pads at the top level. |
+
+**Protect a sound** by playing its pad and opening **Sample settings →
+Sample lock**. Check the sample number, then press **Enter**, **Navigate Right**
+or **B** to switch it on. The display shows **LOCK**. Recording over this
+pad is blocked and cancels the arm. Play the next pad normally. Toggle the
+same item to unlock and save the bank to keep your choice. If you have a
+custom menu, the same switch is in **Pad → Sample lock**.
+
+**E** opens the **Pad editor** for pitch, playback and envelope settings.
 
 From the grid, hold **Record** and tap **Sequencer play/stop** to start an
 overdub. Release both, check for **SQ REC** and play your pads. This records
@@ -428,7 +437,7 @@ MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision
 | Pair a phone or check its route | Bluetooth → Pair phone or Bluetooth status |
 | Connections, recovery, stop and shutdown | System |
 
-For a temporary change, **Quick** still offers source and monitoring.
+For a temporary change, **Sample settings** offers source and monitoring.
 **Bluetooth → Use Bluetooth input** only changes this session. On the
 terminal grid **:** opens session adjustments. Press **Enter** on a row
 to edit its default in Settings and **Back** to return. Tempo saves with

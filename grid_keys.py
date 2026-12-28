@@ -2,6 +2,7 @@
 import curses
 from typing import NamedTuple
 import pad_layout
+import quick_settings
 import sequence_controls as sq
 
 DEFAULTS = {str(i): f'Page slot {i}' for i in range(1, 10)}
@@ -26,7 +27,8 @@ ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
 
 
 # Preserve existing shortcut values in saved controller profiles.
-ACTION_NAMES = {'Live settings': 'Settings', 'Quick recording': 'Session adjustments'}
+ACTION_NAMES = {'Live settings': 'Settings', 'Quick recording': 'Session adjustments',
+                'Sample settings': 'Pad editor', 'Quick Settings': quick_settings.TITLE}
 ACTION_LABELS = tuple(ACTION_NAMES.get(action, action) for action in ACTIONS)
 
 
@@ -111,7 +113,8 @@ def run(c, action, *, terminal_digit=False):
         if panel:
             panel.open_quick()
         else:
-            c.say('Quick Settings unavailable')
+            from live_menu import ROOT
+            return c.menu.choose(c, ROOT.index('Quick'))
         return
     if action == 'Switch page':
         return c.pad('0') if c.calculator and c.keymap.get('0') == action else c.turn_page()
@@ -180,7 +183,8 @@ def confirm_copy(c, key):
 def matches(c):
     query = c.query.casefold()
     return [a for a in ACTIONS if a != 'Off' and
-            (query in a.casefold() or query in ACTION_NAMES.get(a, '').casefold())]
+            (query in ACTION_NAMES.get(a, a).casefold() or
+             (a != 'Sample settings' and query in a.casefold()))]
 
 
 def search(c, key):
@@ -230,7 +234,7 @@ HELP = {
         'O       Input source and monitoring',
         'A       Audio settings',
         'M       MIDI mappings and Learn',
-        'E       Sample settings and pitch',
+        'E       Pad editor and pitch',
         'Y       Master effects',
         'G       Banks   { / } previous / next',
         'Ctrl+Y  Copy pad   Ctrl+P paste pad',
@@ -404,7 +408,7 @@ def draw_help(c, line, height, width):
 
 STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade', 'free_loop')
-GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize')
+GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize', 'sample_lock')
 STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'menu')
 LABELS = {'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
 
