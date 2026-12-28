@@ -16,6 +16,7 @@ SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c'
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
 STRIP_DELAY = .36
+MAX_REPEAT_SECONDS = 15  # Bound runaway holds even if the device reports a stuck key.
 SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'key_loop', 'key_voice', 'input_source', 'normalize'}
 REPEATABLE = (curses.KEY_UP, curses.KEY_DOWN)
 
@@ -142,7 +143,10 @@ class Router:
         if target != self.strip_target():
             self.menu_hold = None
         elif now >= deadline:
-            self.open_from_hold(event, now)
+            if released or self.hub.key_held(event[2], event[0]):
+                self.open_from_hold(event, now)
+            else:
+                self.menu_hold = None
         elif released:
             self.menu_hold = None
             self.hub.dispatch(event)
@@ -152,12 +156,19 @@ class Router:
         if target is None or self.strip_target() != target or (not browsing and self.c.bank.key_mode_holds):
             self.strip_repeat = None
         elif now >= deadline:
+            if now - started >= MAX_REPEAT_SECONDS or not self.hub.key_held(event[2], event[0]):
+                self.strip_repeat = self.strip_press = None
+                return
             # One step per poll. A delayed frame must never produce a burst.
             fast = now - started >= 1.2
             interval = (.14 if fast else .21) if browsing else (.065 if fast else .13)
             fine = not browsing and target[2] in ('level', 'input_gain', 'monitor', 'crossfade', 'glide')
             self.hub.dispatch(event, fine=fine)
             self.strip_repeat = (event, self.strip_target(), browsing, started, now + interval)
+
+    def menu_active(self, nested):
+        return (nested or self.c.menu.open or self.c.mode or self.c.monitor or
+                getattr(getattr(self.c.bank, 'panel', None), 'modal', False))
 
     def handle(self, event, now, nested=False, typing=False):
         if not event:
@@ -174,7 +185,10 @@ class Router:
                     (src == previous[2] and key.key == previous[0])):
                 self.strip_repeat = None
         panel = getattr(self.c.bank, 'panel', None)
-        in_menu = nested or self.c.menu.open or self.c.mode or self.c.monitor or (panel and panel.modal)
+        in_menu = self.menu_active(nested)
+        if self.owner and not in_menu:
+            # Another controller can leave the menu between two HID events.
+            self.reset()
         face = gamepad.MENU.get(key) if config.get('gamepad') else None
         if not self.owner and in_menu and not isinstance(key, calculator.KeyUp):
             if face or (not typing and config['keys'].get(key, self.c.keymap.get(key)) in calculator.NAVIGATE):
@@ -191,6 +205,8 @@ class Router:
                 return
         if not nested and not isinstance(key, calculator.KeyUp):
             mapped = config['keys'].get(key, self.c.keymap.get(key))
+            if self.held and not self.hub.key_held(self.held[0], self.held[1][0]):
+                self.held = None
             shift = (config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
@@ -204,7 +220,8 @@ class Router:
                         # Keep a press separate from auto-repeat, including toggles
                         # that never repeat. Releasing either key cannot resume a hold.
                         if (previous_press and previous_press[0] == src and previous_press[1] != key
-                                and previous_press[2] != direction and previous_press[3] == target):
+                                and previous_press[2] != direction and previous_press[3] == target
+                                and self.hub.key_held(src, previous_press[1])):
                             return grid_keys.reset_strip(self.c, slot=slot)
                         self.strip_press = (src, key, direction, target)
                 result = self.perform(event, nested)
@@ -324,14 +341,17 @@ class Router:
         elif self.menu_hold:
             self.check_menu_hold(now)
         if self.held and now-self.held[2] >= HOLD_SECONDS:
-            self.open_from_hold(self.held[1], now)
+            if self.hub.key_held(self.held[0], self.held[1][0]):
+                self.open_from_hold(self.held[1], now)
+            else:
+                self.held = None
         if self.last_tap and now-self.last_tap[2] > .28:
             src, down, _ = self.last_tap
             self.last_tap = None
             if not self.plays_sample(down):
                 self.hub.dispatch(down)
                 self.c.bank.release_gate((src,down[0]))
-        if self.headless and self.owner and not self.c.bank.panel.modal:
+        if self.owner and not self.menu_active(nested):
             self.reset()
         if self.owner:
             timeout = self.options.get('nav_timeout', 60)
@@ -342,6 +362,9 @@ class Router:
                 return
             if self.repeat and now >= self.repeat[3]:
                 src, key, code, _ = self.repeat
+                if now - self.last >= MAX_REPEAT_SECONDS or not self.hub.key_held(src, key):
+                    self.repeat = None
+                    return
                 self.repeat = (src,key,code,now+.08)
                 panel = getattr(self.c.bank, 'panel', None)
                 if not nested and getattr(panel,'modal',False) and not self.c.menu.open:

@@ -10,6 +10,16 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Numpad navigation recovery
+
+- `LocalPad.key_held` checks the original device's active keys when a repeat
+  is due. Pending releases keep the order of quick Up + Down chords.
+  `SYN_DROPPED` reopens the input and clears its gates and navigation state.
+  In `pad_navigation.Router` an externally closed menu releases navigation
+  ownership. One uninterrupted repeat ends at 15 seconds. The tests in
+  `test_local_hid.py` cover missed releases, stale shift, queue overflow,
+  menu focus, controller errors and a controller that keeps reporting Down.
+
 ### Bluetooth gamepads and the 8BitDo SN30 Pro
 
 - `local_hid.Discovery` classifies event devices by capabilities.

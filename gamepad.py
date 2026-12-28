@@ -159,8 +159,6 @@ class Decoder:
                 active = low
             else:
                 active = None
-        elif event.type == 0 and event.code == 3:  # EV_SYN / SYN_DROPPED
-            raise OSError('Gamepad event loss')  # Release this source and reopen it.
         else:
             return ()
 

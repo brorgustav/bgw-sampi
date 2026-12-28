@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Numpad navigation checks the held key before repeating. Dropped input
+  packets clear pending holds. Continuous navigation stops after 15 seconds
+  even if a controller still reports a press. Release and press again to resume.
+
 - Play and record on all 16 slots from an [8BitDo SN30 Pro](README.md#8bitdo-sn30-pro-gamepad)
   or a standard Linux gamepad. Pair in Bluetooth, edit assignments in
   **MIDI & Controllers → Gamepad**, or check the controller with `sampi-gamepad`.

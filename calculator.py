@@ -304,6 +304,24 @@ class LocalPad:
                 return True
         return False
 
+    def key_held(self, key):
+        """Confirm a timed hold against this input device, outside the audio thread."""
+        if self.device is None:
+            return False
+        if KeyUp(key) in self.pending:
+            # Rapid chords can arrive as down, down, up, up in one read.
+            # Honor their order even if the kernel already sees both keys up.
+            return True
+        if self.decoder is not None:
+            # Stick and hat directions have no EV_KEY bit.
+            return key in self.decoder.held.values()
+        if not hasattr(self.device, 'active_keys'):
+            return True  # Event-only readers supply explicit releases.
+        try:
+            return any(self.keys.get(code) == key for code in self.device.active_keys())
+        except (OSError, ValueError):
+            return False  # Never repeat while the device is unavailable.
+
     def discard(self):
         """Ignore menu-time presses while retaining the exclusive descriptor."""
         self.pending.clear()
@@ -373,6 +391,10 @@ class LocalPad:
                     if not os.path.samestat(os.stat(self.path), os.fstat(self.device.fd)):
                         raise OSError('Input device replaced')
             for event in self.device.read():
+                if event.type == 0 and event.code == 3:  # EV_SYN / SYN_DROPPED
+                    # A queued release may have been lost. Disconnect this input
+                    # and reopen cleanly instead of replaying the stale packet.
+                    raise OSError('HID event loss')
                 if self.decoder is not None:
                     for key, down in self.decoder.decode(event):
                         if self.allowed is not None and key not in self.allowed and not learn:

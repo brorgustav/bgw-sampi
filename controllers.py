@@ -121,6 +121,14 @@ class Hub:
                                              gamepad_settings=settings), config)
         self.connected = devices
 
+    def key_held(self, source, key):
+        for pad, _, src in self.queue:
+            if source == src:
+                return pad.key_held(key)
+        # Directly injected events have no evdev reader. Removed devices
+        # already clear their timers in disconnect().
+        return not self.queue
+
     def menu_direction(self, config, key):
         action = config['keys'].get(key, self.controls.keymap.get(key))
         # Leave ordinary terminal arrows to curses outside numpad mode.

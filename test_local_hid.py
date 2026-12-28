@@ -588,6 +588,134 @@ class PhysicalInputs(TestCase):
         d.ungrab.assert_called_once()
         output.close.assert_called_once()
 
+    def test_numpad_missing_release_stops_browsing_and_value_repeat(self):
+        # The 8BitDo Retro 18 can be isolated or shared. The release may be
+        # absent from our event queue even though the kernel saw it.
+        d = self.attach(1)
+        d.active_keys = Mock(return_value=[self.codes.KEY_KP2])
+        self.scan.scan()
+        r = self.router(**{'1':'Navigate Left', '2':'Navigate Right',
+                           '3':'Navigate Up', '.':'Navigate Down'})
+        self.send(d, ('2',1))
+        r.handle(r.hub.poll(), 0)
+        self.assertEqual(self.bank.strip_index, 1)
+        r.handle(r.hub.poll(), .4)
+        self.assertEqual(self.bank.strip_index, 2)
+        d.active_keys.return_value = [self.codes.KEY_KP3]  # Not the original key.
+        r.handle(r.hub.poll(), .7)
+        self.assertEqual(self.bank.strip_index, 2)
+        self.assertIsNone(r.strip_repeat)
+        self.send(d, ('1',1), ('1',0))
+        r.handle(r.hub.poll(), .8)
+        r.handle(r.hub.poll(), .9)
+        self.assertEqual(self.bank.strip_index, 1)
+        self.bank.strip_index = 0
+        self.send(d, ('.',1))
+        r.handle(r.hub.poll(), 1)
+        self.assertEqual(self.bank.levels[0], 95)
+        d.active_keys.return_value = []
+        r.handle(r.hub.poll(), 1.4)
+        self.assertEqual(self.bank.levels[0], 95)
+        self.assertIsNone(r.strip_press)
+        self.send(d, ('3',1), ('3',0))
+        r.handle(r.hub.poll(), 2)
+        r.handle(r.hub.poll(), 2.1)
+        self.assertEqual(self.bank.levels[0], 100)
+
+    def test_numpad_checks_real_chord_order_and_recovers_from_a_stale_shift(self):
+        d = self.attach(1)
+        d.active_keys = Mock(return_value=[])
+        self.scan.scan()
+        r = self.router(**{'2':'Navigate Right', '3':'Navigate Up', '.':'Navigate Down'})
+        r.options.update(nav_enabled=True, nav_hold='0')
+        self.bank.levels[0] = 50
+        self.send(d, ('3',1), ('.',1), ('3',0), ('.',0))
+        for i in range(4):
+            r.handle(r.hub.poll(), i/100)
+        self.assertEqual(self.bank.levels[0], 100)
+        self.bank.levels[0] = 50
+        self.send(d, ('3',1))
+        r.handle(r.hub.poll(), 1)
+        self.send(d, ('.',1), ('.',0))
+        r.handle(r.hub.poll(), 1.1)
+        r.handle(r.hub.poll(), 1.2)
+        self.assertEqual(self.bank.levels[0], 50)  # No false Up + Down reset.
+        self.send(d, ('0',1))
+        r.handle(r.hub.poll(), 2)
+        r.handle(r.hub.poll(), 2.7)
+        self.assertIsNone(r.held)
+        self.assertFalse(r.c.menu.open)
+        self.send(d, ('2',1))
+        r.handle(r.hub.poll(), 3)
+        self.assertEqual(self.bank.strip_index, 1)
+        d.active_keys.side_effect = OSError('device stopped responding')
+        r.handle(r.hub.poll(), 3.5)
+        self.assertIsNone(r.strip_repeat)
+
+    def test_numpad_repeats_are_bounded_if_firmware_keeps_reporting_a_press(self):
+        from pad_navigation import MAX_REPEAT_SECONDS
+        d = self.attach(1)
+        d.active_keys = Mock(return_value=[self.codes.KEY_KP2])
+        self.scan.scan()
+        r = self.router(**{'2':'Navigate Right'})
+        self.send(d, ('2',1))
+        r.handle(r.hub.poll(), 0)
+        r.handle(r.hub.poll(), 1)
+        self.assertEqual(self.bank.strip_index, 2)
+        r.handle(r.hub.poll(), MAX_REPEAT_SECONDS)
+        self.assertEqual(self.bank.strip_index, 2)
+        self.assertIsNone(r.strip_repeat)
+        self.send(d, ('2',0), ('2',1))
+        r.handle(r.hub.poll(), MAX_REPEAT_SECONDS + .1)
+        r.handle(r.hub.poll(), MAX_REPEAT_SECONDS + .2)
+        self.assertEqual(self.bank.strip_index, 3)
+
+    def test_numpad_dropped_input_packet_cancels_holds_without_triggering_stale_keys(self):
+        d = self.attach(1)
+        self.scan.scan()
+        r = self.router(**{'2':'Navigate Right'})
+        self.send(d, ('2',1))
+        r.handle(r.hub.poll(), 0)
+        self.assertIsNotNone(r.strip_repeat)
+        d.read.side_effect = [[NS(type=0, code=3, value=0),
+                               NS(type=1, code=self.codes.KEY_KP1, value=1),
+                               NS(type=0, code=0, value=0)]]
+        self.assertIsNone(r.hub.poll())
+        self.assertIsNone(r.strip_repeat)
+        r.tick(1)
+        self.assertEqual(self.bank.strip_index, 1)
+        self.assertEqual(self.bank.trigger_count, 0)
+        r.hub.queue[0][0].retry = 0
+        self.send(d, ('2',1), ('2',0))
+        r.handle(r.hub.poll(), 2)
+        r.handle(r.hub.poll(), 2.1)
+        self.assertEqual(self.bank.strip_index, 2)
+        self.assertIsNone(r.strip_repeat)
+
+    def test_numpad_menu_stops_repeating_when_release_or_focus_is_lost(self):
+        d = self.attach(1)
+        d.active_keys = Mock(return_value=[])
+        self.scan.scan()
+        c = terminal_ui.Controls(self.bank, NS(level=80))
+        c.keymap.update({'0':'Open menu', '2':'Navigate Right', '.':'Navigate Down'})
+        c.win = Screen()
+        hub = Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {})
+        self.send(d, ('0',1), ('0',0), ('.',1))
+        for i in range(3):
+            router.handle(hub.poll(), i/10)
+        self.assertEqual(c.menu.group_row, 1)
+        router.handle(hub.poll(), .8)
+        self.assertEqual(c.menu.group_row, 1)
+        self.assertIsNone(router.repeat)
+        c.menu.open = False  # Another controller closed it between polls.
+        self.send(d, ('2',1), ('2',0))
+        router.handle(hub.poll(), 1)
+        router.handle(hub.poll(), 1.1)
+        self.assertIsNone(router.owner)
+        self.assertEqual(self.bank.strip_index, 1)
+
     def test_remapped_shared_keys_navigate_once_and_prompts_still_accept_text(self):
         from pad_navigation import Window
         keyboard = self.attach(1, ['Row 2', 'Row 4', 'Key A'])
