@@ -138,6 +138,15 @@ class Shortcuts(unittest.TestCase):
         draw(win, self.c, 48000, (0,0), '', False)
         return ' '.join(call.args[2] for call in win.addnstr.call_args_list)
 
+    def test_chord_help_uses_current_assignment(self):
+        import grid_keys
+        self.b.mapping = dict(self.b.mapping, key_mode=34)
+        self.c.press('h')
+        self.c.help_page = list(grid_keys.HELP).index('Play and record')
+        text = self.help_text((40,80))
+        self.assertIn('Hold Key Mode (CC34 or HID)', text)
+        self.assertNotIn('{key_mode}', text)
+
     def test_help_in_calculator_mode(self):
         self.keys('jh')
         self.assertIn('All settings', self.help_text())

@@ -76,6 +76,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
     fonts = {n:pg.font.Font(None, n) for n in (20, 25, 34)}
     clock = pg.time.Clock()
     held = set()
+    transpose_notice = None
     worker = ThreadPoolExecutor(max_workers=1)
     pending = None
     panel = getattr(bank, 'panel', None)
@@ -104,6 +105,12 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     pg.display.set_caption(title)
             if bank.saved_version == bank.version:
                 saved = bank.version
+            if bank.transpose_notice is not transpose_notice:
+                transpose_notice = bank.transpose_notice
+                if transpose_notice:
+                    _, slot, text = transpose_notice
+                    notice = f'{slot+1:02} {text}'
+                    until = pg.time.get_ticks() + 1800
             event = bank.library_notice
             if event and event is not library_notice and not bank.recording:
                 library_notice = event
@@ -161,8 +168,9 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                             else:
                                 pending = worker.submit(storage.save_current, bank, rate, bank.project)
                     elif e.key == pg.K_k and not command:
-                        notice = bank.key_mode(bank.chromatic is None)
-                        until = pg.time.get_ticks() + 1800
+                        bank.key_mode_button(('desktop', e.key), True)
+                    elif e.key in (pg.K_UP, pg.K_DOWN) and not command:
+                        bank.transpose_step(1 if e.key == pg.K_UP else -1)
                     elif e.key == pg.K_t and not command:
                         if not bank.set_sync(not bank.sync):
                             notice = 'Stop loops to change sync'
@@ -185,7 +193,12 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 if e.type == pg.KEYUP and e.key in held:
                     held.discard(e.key)
                     bank.release_gate(('desktop', e.key))
-                    if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
+                    if e.key == pg.K_k:
+                        result = bank.key_mode_button(('desktop', e.key), False)
+                        if result:
+                            notice = result
+                            until = pg.time.get_ticks() + 1800
+                    elif e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
                         bank.record_button.release(bank, ('desktop', e.key))
                     else:
                         bank.release(e.key)

@@ -113,6 +113,8 @@ class KeyMode(unittest.TestCase):
         self.note('BLE', 72)
         self.assertEqual(self.b.voices['BLE', 0, 72][:3], (2, 0., 2.))
         self.cc('USB', midi_settings.DEFAULTS['key_mode'], 127)
+        self.assertTrue(self.b.voices)  # A chord must preserve the sounding notes.
+        self.cc('USB', midi_settings.DEFAULTS['key_mode'], 0)
         self.assertFalse(self.b.voices)
         self.assertIsNone(self.b.chromatic)
 

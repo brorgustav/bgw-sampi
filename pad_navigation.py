@@ -166,7 +166,7 @@ class Router:
 
     def repeat_strip(self, now):
         event, target, browsing, started, deadline = self.strip_repeat
-        if target is None or self.strip_target() != target:
+        if target is None or self.strip_target() != target or (not browsing and self.c.bank.key_mode_holds):
             self.strip_repeat = None
         elif now >= deadline:
             # One step per poll. A delayed frame must never produce a burst.
@@ -206,7 +206,10 @@ class Router:
             shift = (config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
+                transposing = bool(self.c.bank.key_mode_holds) and calculator.NAVIGATE[mapped] in ('Up', 'Down')
                 result = self.perform(event, nested)
+                if transposing:
+                    return result  # Exactly one semitone, even if the modifier is released first.
                 # Up on Menu hands navigation to this device. The initiating
                 # key must never repeat into the newly opened menu.
                 if self.c.menu.open or getattr(panel, 'modal', False):
@@ -231,8 +234,7 @@ class Router:
         if self.owner != src and (not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
         if isinstance(key, calculator.KeyUp):
-            self.c.bank.record_button.release(self.c.bank, (src, key.key))
-            self.c.bank.release_gate((src, key.key))
+            self.hub.dispatch(event)  # Release gates, recording and Key Mode even inside menus.
             if self.repeat and self.repeat[:2] == (src, key.key):
                 self.repeat = None
             if self.held and self.held[0] == src and self.held[1][0] == key.key:
@@ -281,7 +283,7 @@ class Router:
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
-                and config['keys'].get(key, self.c.keymap.get(key)) == 'Record / finish'):
+                and config['keys'].get(key, self.c.keymap.get(key)) in ('Record / finish', 'Key Mode')):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)

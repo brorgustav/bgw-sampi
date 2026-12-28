@@ -335,6 +335,8 @@ class Runtime:
         if display and getattr(b, 'panel', None):
             b.panel.apply_display({k: values[k] for k in display})
         with b.lock:
+            if 'cc_mode' in changes or 'midi_key_mode' in changes:
+                b.key_mode_holds.clear()
             if set(changes).intersection(preferences.SECTIONS['MIDI assignments']):
                 b.mapping = {k[5:]:values[k] for k in preferences.SECTIONS['MIDI assignments']}
                 b.pickup_state.clear()

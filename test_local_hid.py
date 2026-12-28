@@ -240,6 +240,19 @@ class PhysicalInputs(TestCase):
         scan.scan()
         self.assertFalse(scan.devices)
 
+    def test_local_key_mode_chord_uses_real_releases_and_ignores_os_repeat(self):
+        self.bank.positions[0] = self.bank.lengths[0] = 8
+        keyboard = self.attach(1, ['Key C', 'Row 1', 'Up', 'Down'])
+        self.scan.scan()
+        r = self.router(**{'Key C':'Key Mode'})
+        self.send(keyboard, ('Key C',1), ('Down',1), ('Down',2), ('Down',0), ('Key C',0))
+        for n in range(4):
+            r.handle(r.hub.poll(), n/10)
+        self.assertEqual(self.bank.pads[0].transpose, -1)
+        self.assertEqual(self.bank.levels[0], 100)
+        self.assertIsNone(self.bank.chromatic)
+        self.assertFalse(self.bank.key_mode_holds)
+
     def test_learning_and_performance_filter(self):
         keyboard = self.attach(1,['Key A','Row 1','Key Z','F12'])
         self.scan.scan()

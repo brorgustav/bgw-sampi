@@ -1253,7 +1253,7 @@ Clock mode and transport reset when loading a bank.
 #### Shared Key Mode and sample controls
 
 1. Play a slot with a number key, function key or numpad, or select via **CC77**.
-2. Press **C**, calculator **/** or **CC20** to lock that sample across all
+2. Tap **C**, calculator **/** or **CC20** to lock that sample across all
    controllers. Trim, volume, mute and pitch edits stay on the locked slot.
 3. Play the instrument. **F1–F12** play the first twelve semitones. The
    grid digits **1–9** play ascending semitones. **0** switches octaves.
@@ -1267,6 +1267,24 @@ Clock mode and transport reset when loading a bank.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
    Arrows and **CC77** cannot change the instrument while locked.
 
+**Transpose one semitone.** Hold **Key Mode** and tap **Navigate Up** for
++1 or **Navigate Down** for −1. Release Key Mode when done. A tap by itself
+toggles on release. The combination keeps the current mode, any loop and
+held notes intact. The next pitched note uses the new value.
+
+- On a connected keypad, hold **/** or your mapped Key Mode key. Use the
+  mapped Navigate keys. The desktop shortcut is **K + ↑/↓**.
+- In the default MIDI toggle mode, hold **CC20** and tap **CC93** up or
+  **CC92** down. Menu arrows **CC100/101** also work on the grid. Remapped
+  assignments work too. Release the arrow before stepping again.
+- The adjustment edits the same per-pad setting as **CC105**, from −24 to
+  +24 semitones. Save the bank to keep it. Pad pitch and fine tuning stay
+  independent.
+- Plain terminal input over SSH has no key release events. **C** still
+  toggles there. Use a mapped physical HID key, a momentary MIDI button
+  or CC105 for transposition. MIDI value mode retains its explicit on/off
+  behavior.
+
 All enabled MIDI note inputs play the full note range, including loop notes.
 The record pedal cannot turn notes into recording commands in Key Mode.
 Dedicated record controls still record into the selected slot. Disconnecting
@@ -1274,7 +1292,7 @@ one controller releases its pitched voices while other controllers keep playing.
 
 **MIDI CC buttons** default to **toggle**. A press (2–127) flips the switch
 once. Release (0–1) prepares the next press. For example, sending 127 then
-0 twice turns mute on and back off. This applies to Key Mode, sync, normalize,
+0 twice turns mute on and back off. This applies to sync, normalize,
 velocity, mute, solo, sequencer play and overdub, loop latch and metronome,
 including remapped CCs. Tap the record pedal to arm or double-tap to latch. Knobs keep their continuous ranges.
 

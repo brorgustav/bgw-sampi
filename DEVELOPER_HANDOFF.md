@@ -4,6 +4,17 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Key Mode transpose gesture
+
+- `Bank.key_mode_button` tracks momentary MIDI and HID presses by source.
+  `transpose_step` consumes a chord before it can adjust the strip or
+  toggle playback. It uses the same pad field as CC105 and the normal bank
+  edit and undo path. The default MIDI toggle waits for release. MIDI
+  value switches and terminal C keep their previous behavior.
+- Run `test_midi_navigation`, `test_navigation_devices`, `test_local_hid`,
+  `test_key_mode`, `test_cc_buttons` and `test_desktop`. On the Pi check
+  repeated presses in both modes while playing a loop and held synth notes.
+
 ## Integrated settings during playback
 
 - `config_schema.menu_for(panel)` adds session commands to the usual

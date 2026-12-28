@@ -196,6 +196,15 @@ file to preview it, load it or change its star.
 - Press **K** on the grid to save groups with the bank. Opening a bank
   starts with all its mutes and solos clear. Grid digits still play pads.
 
+### Transpose a pad in Key Mode
+
+Hold **Key Mode** on the controller and tap **Navigate Up** or **Navigate
+Down** once per semitone. The default numpad key is **/**. For MIDI, hold
+**CC20** and tap **CC93** or **CC92** in toggle mode. On the desktop hold
+**K** and tap an arrow. A tap alone toggles Key Mode. A chord leaves the
+current mode and playing voices alone. The new offset applies to the next
+pitched note. **Save bank** keeps it with the pad.
+
 ## Settings and controllers
 
 Run `sampi-config`, or open configuration from Sampi. The categories group audio,

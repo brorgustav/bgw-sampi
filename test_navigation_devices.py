@@ -23,6 +23,44 @@ class Devices(unittest.TestCase):
     def send(self, key, now, source='pad:a'):
         return self.router.handle((key, self.pad, source), now)
 
+    def test_key_mode_and_navigate_chord_is_one_step_per_press(self):
+        b = self.b
+        b.positions[0] = b.lengths[0] = 8
+        self.pad['keys'].update({'*':'Key Mode', '+':'Navigate Up', '-':'Navigate Down'})
+        self.send('*', 0)
+        self.send('+', .01)
+        self.router.tick(2)
+        self.assertEqual(b.pads[0].transpose, 1)
+        self.send(calculator.KeyUp('*'), 2.1)
+        self.router.tick(3)
+        self.send(calculator.KeyUp('+'), 3.1)
+        self.assertEqual((b.chromatic, b.levels[0]), (None, 100))
+        self.send('*', 4)
+        self.send(calculator.KeyUp('*'), 4.1)
+        self.assertEqual(b.chromatic, 0)
+        self.send('*', 5)
+        for n in range(2):
+            self.send('-', 6+n)
+            self.send(calculator.KeyUp('-'), 6.1+n)
+        self.send(calculator.KeyUp('*'), 8)
+        self.assertEqual((b.chromatic, b.pads[0].transpose, b.levels[0]), (0, -1, 100))
+        self.assertFalse(self.router.strip_repeat)
+
+    def test_mixed_controllers_and_disconnect(self):
+        b = self.b
+        b.positions[0] = b.lengths[0] = 8
+        self.send('/', 0)
+        for value in (127, 0):
+            b.midi(SimpleNamespace(type='control_change', channel=0, control=93, value=value))
+        self.send(calculator.KeyUp('/'), .3)
+        self.assertEqual(b.pads[0].transpose, 1)
+        self.send('/', .4)
+        self.hub.disconnect('pad:a')
+        self.assertFalse(b.key_mode_holds)
+        self.send('Down', .6)
+        self.assertEqual(b.levels[0], 95)
+        self.assertIsNone(b.chromatic)
+
     def test_direct_strip_leaves_pads_playable(self):
         import grid_keys
         self.pad['keys'].update({'0':'Navigate Left','*':'Navigate Right',

@@ -194,8 +194,12 @@ class Hub:
         key, config, source = event
         c = self.controls
         if isinstance(key, calculator.KeyUp):
-            c.bank.record_button.release(c.bank, (source, key.key))
-            c.bank.release_gate((source, key.key))
+            button = (source, key.key)
+            notice = c.bank.key_mode_button(button, False)
+            if notice:
+                c.say(notice)
+            c.bank.record_button.release(c.bank, button)
+            c.bank.release_gate(button)
             return
         c.physical_key = key
         old_map = c.keymap
@@ -220,6 +224,7 @@ class Hub:
         for pad, _, source in self.queue:
             opened = pad.device is not None
             pad.discard()
+            self.controls.bank.cancel_key_mode_button(source)
             # A menu may have consumed the release of a held pad.
             with self.controls.bank.lock:
                 for gate in self.controls.bank.gates.copy() + list(self.controls.bank.voices):

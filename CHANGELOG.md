@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold Key Mode and tap Navigate Up or Down to transpose the pad by one
+  semitone. A solo tap on a momentary button now toggles on release.
+
 - In Sampi, live controls now sit directly in their Settings categories.
   Record opens the shared recording preferences. Session adjustments link
   to saved defaults. Panel and terminal menus share status and device tools.

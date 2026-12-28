@@ -19,8 +19,14 @@ class ButtonTests(unittest.TestCase):
             return self.b.chromatic is not None
         return live.read(self.b, key)
 
+    def test_key_mode_tap_waits_for_release(self):
+        for value, expected in ((0, False), (2, False), (63, False), (127, False),
+                                (1, True), (1, True), (2, True), (127, True), (0, False)):
+            self.send('key_mode', value)
+            self.assertEqual(self.state('key_mode'), expected, value)
+
     def test_press_and_release(self):
-        for key in ('sync', 'key_mode', 'normalize', 'velocity', 'mute', 'solo'):
+        for key in ('sync', 'normalize', 'velocity', 'mute', 'solo'):
             with self.subTest(key=key):
                 for value, expected in ((0, False), (2, True), (63, True), (127, True), (1, True),
                                         (2, False), (64, False), (127, False), (63, False)):

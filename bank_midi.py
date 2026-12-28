@@ -35,6 +35,7 @@ class MidiRouting:
                 if button[0] == source:
                     del self.arrow_holds[button]
             self.held_cc = {key for key in self.held_cc if key[0] != source}
+            self.cancel_key_mode_button(source)
             recorder = self.record_button
             if (recorder.source == source
                     or (isinstance(recorder.source, tuple) and recorder.source[0] == source)
@@ -231,9 +232,11 @@ class MidiRouting:
                 if self.meter_enabled:
                     self.last_adjustment = (time.monotonic(), self.live_notice)
             elif msg.type == 'control_change' and msg.control == mapping['key_mode']:
-                enabled = self._cc_switch(button, msg.value, self.chromatic is not None)
-                if enabled is not None:
-                    self.live_notice = self.key_mode(enabled)
+                if self.cc_mode == 'value':
+                    # A latching switch has no separate physical release event.
+                    self.live_notice = self.key_mode(msg.value >= CC_PRESS_MIN)
+                else:
+                    self.key_mode_button(button, msg.value >= CC_PRESS_MIN)
             elif msg.type == 'control_change':
                 if msg.control == mapping.get('strip_knob'):
                     # Collapse a sweep between navigation events to its final value.
@@ -247,6 +250,12 @@ class MidiRouting:
                     press_min = ARROW_PRESS_MIN if directional else CC_PRESS_MIN
                     if msg.value >= press_min and button not in self.held_cc:
                         self.held_cc.add(button)
+                        # Resolve chords before queuing. Both releases can arrive
+                        # before the next panel tick. Never repeat into the strip.
+                        if (self.key_mode_holds and arrow in ('up','down','strip_up','strip_down')
+                                and not self.dialog_open and not getattr(getattr(self, 'panel', None), 'modal', False)):
+                            self.transpose_step(1 if arrow.endswith('up') else -1)
+                            return
                         if arrow != 'panel_menu':
                             now = time.monotonic()
                             self.arrow_holds[button] = arrow, now, now+HOLD_SECONDS

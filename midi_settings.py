@@ -127,6 +127,7 @@ class Editor:
         with self.bank.lock:
             if self.bank.recording or self.bank.pedal or self.bank.sustain or self.bank.midi_editor is not None:
                 raise ValueError('Release pedals and finish recording')
+            self.bank.key_mode_holds.clear()
             self.bank.midi_editor = self
         return self
 

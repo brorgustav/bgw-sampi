@@ -49,6 +49,30 @@ class DesktopTest(unittest.TestCase):
             storage.load(restored, 48000, path)
             self.assertEqual(restored.lengths[15], 1024)
 
+    def test_key_mode_arrow_chord_and_tap(self):
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
+            import desktop
+            pg = desktop.pg
+            bank = Bank(48000, 256, 48000)
+            bank.lengths[0] = bank.positions[0] = 512
+            frames = iter(range(3))
+            def active():
+                frame = next(frames)
+                if frame == 0:
+                    for kind, key in ((pg.KEYDOWN, pg.K_k), (pg.KEYDOWN, pg.K_DOWN),
+                                      (pg.KEYUP, pg.K_k), (pg.KEYUP, pg.K_DOWN)):
+                        pg.event.post(pg.event.Event(kind, key=key))
+                elif frame == 1:
+                    self.assertIsNone(bank.chromatic)
+                    self.assertEqual(bank.pads[0].transpose, -1)
+                    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_k))
+                    pg.event.post(pg.event.Event(pg.KEYUP, key=pg.K_k))
+                else:
+                    self.assertEqual(bank.key_slot, 0)
+                    pg.event.post(pg.event.Event(pg.QUIT))
+                return True
+            desktop.run(bank, 48000, active, [0,0], None)
+
     def test_save_after_program_change_targets_the_displayed_bank(self):
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), tempfile.TemporaryDirectory() as d:
             import desktop

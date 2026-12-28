@@ -170,7 +170,7 @@ class Panel(lcd_menu.Menu):
         if self.editor is not None:
             return self.wave_index < 5
         if not self.open:
-            return grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop','free_loop')
+            return not self.b.key_mode_holds and grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop','free_loop')
         return True
 
     def apply_display(self, changes):
@@ -265,6 +265,8 @@ class Panel(lcd_menu.Menu):
             self.midi_menu(not self.modal)
         elif self.modal:
             self.navigate('A' if dx < 0 else 'B' if dx else 'X' if dy < 0 else 'Y')
+        elif dy and self.b.key_mode_holds and self.b.transpose_step(-dy):
+            self.poll()
         else:
             super().move(dx,dy)
 
@@ -808,6 +810,12 @@ class Panel(lcd_menu.Menu):
     def _update(self):
         now = time.monotonic()
         self.update_page(now)
+        event = self.b.transpose_notice
+        if event is not getattr(self, 'transpose_notice', None):
+            self.transpose_notice = event
+            if event and not self.modal and now - event[0] < 2:
+                self.touch()
+                self.notice(f'Sample #{event[1]+1}'.ljust(16) + event[2])
         event = self.b.library_notice
         if (event and event is not getattr(self, 'library_notice', None)
                 and not self.b.recording and not self.modal):

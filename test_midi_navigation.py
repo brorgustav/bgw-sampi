@@ -48,6 +48,96 @@ class Navigation(unittest.TestCase):
         self.assertFalse(self.panel.inside)
         self.assertEqual(self.bank.strip_index, 1)
 
+    def test_key_mode_chord_uses_both_navigation_maps_and_preserves_playback(self):
+        b = self.bank
+        b.select_slot(1)
+        self.assertTrue(b.looping[1])
+        self.send(20, 2)
+        for raw in (119, 120, 121, 127, 111):
+            self.send(93, raw)
+        self.poll(1)
+        self.assertEqual(b.pads[1].transpose, 1)
+        self.assertFalse(b.arrow_holds)
+        self.send(93, 110)
+        self.tap(100)
+        self.tap(92)
+        self.tap(101)
+        self.tap(93)
+        self.send(20, 1)
+        self.poll(3)
+        self.assertIsNone(b.chromatic)
+        self.assertTrue(b.looping[1])
+        self.assertFalse(b.key_mode_holds)
+        self.assertEqual((b.pads[1].transpose, b.pads[1].pitch, b.levels[1]), (1, 0, 100))
+        self.panel.poll()
+        self.assertEqual(self.panel.display[1], 'Transpose +1 st')
+        self.tap(93)
+        self.assertEqual(b.levels[1], 105)
+
+    def test_mapped_chord_preserves_key_voices_and_next_note_is_transposed(self):
+        b = self.bank
+        b.key_mode(True)
+        b.midi(SimpleNamespace(type='note_on', channel=0, note=60, velocity=100), 'BLE')
+        original = b.voices['BLE', 0, 60]
+        b.mapping = dict(b.mapping, key_mode=34, up=35)
+        self.send(34, 127)
+        self.send(35, 127)
+        self.send(34, 0)  # releasing the modifier first cannot leak a held arrow
+        self.poll(10)
+        self.send(35, 0)
+        self.assertIs(b.voices['BLE', 0, 60], original)
+        self.assertEqual(b.key_slot, 0)
+        b.midi(SimpleNamespace(type='note_on', channel=0, note=60, velocity=100), 'USB')
+        self.assertAlmostEqual(b.voices['USB', 0, 60][2], 2**(1/12))
+        self.assertEqual(b.levels[0], 100)
+
+    def test_key_hold_reset_disconnect_and_midi_learn(self):
+        import midi_settings
+        b = self.bank
+        for cancel in (lambda: b.disconnect('USB'), b.stop):
+            self.send(20, 127)
+            cancel()
+            self.send(20, 0)
+            self.assertFalse(b.key_mode_holds)
+            self.assertIsNone(b.chromatic)
+        self.send(20, 127)
+        with midi_settings.Editor(b):
+            self.send(20, 0)
+        self.tap(92)
+        self.assertEqual((b.pads[0].transpose, b.levels[0]), (0, 95))
+        self.assertIsNone(b.chromatic)
+
+    def test_transpose_has_limits_and_is_an_undoable_pad_setting(self):
+        from dataclasses import replace
+        b = self.bank
+        for sign, cc in ((-1, 92), (1, 93)):
+            b.pads[0] = replace(b.pads[0], transpose=23*sign, cents=13, pitch=2)
+            before = b.version
+            self.send(20, 127)
+            self.tap(cc)
+            self.tap(cc)
+            self.send(20, 0)
+            self.assertEqual(b.version, before+1)
+            self.assertEqual((b.pads[0].transpose, b.pads[0].cents, b.pads[0].pitch),
+                             (24*sign, 13, 2))
+            self.assertTrue(b.restore())
+            self.assertEqual(b.pads[0].transpose, 23*sign)
+
+    def test_chord_on_protected_or_empty_pad_never_toggles_or_adjusts_strip(self):
+        from dataclasses import replace
+        b = self.bank
+        b.pads[0] = replace(b.pads[0], locked=True)
+        for slot in (0, 12):
+            b.select_slot(slot)
+            before = b.version
+            self.send(20, 127)
+            self.tap(93)
+            self.send(20, 0)
+            self.assertEqual(b.version, before)
+            self.assertIsNone(b.chromatic)
+            self.assertEqual(b.levels[slot], 100)
+            self.assertIn('locked' if not slot else 'Empty', b.live_notice)
+
     def test_arrow_threshold_and_jitter(self):
         for cc in (91, 99, 100):
             for value in (2, 64, 110, 119):

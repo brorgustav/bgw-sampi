@@ -216,6 +216,9 @@ class Controls:
 
     def strip_arrow(self, code, *, fine=False):
         dy, dx = ARROWS[code]
+        if dy and self.bank.key_mode_holds and self.bank.transpose_step(-dy):
+            self.say(self.bank.live_notice)
+            return
         self.until = 0
         grid_keys.move_strip(self, dx, dy, fine=fine)
         panel = getattr(self.bank, 'panel', None)
@@ -239,6 +242,9 @@ class Controls:
 
     def pad(self, key, *, fine=False):
         action = self.keymap[key]
+        if action == 'Key Mode' and self.physical_key is not None:
+            self.bank.key_mode_button((self.source, self.physical_key), True)
+            return
         if action in sq.ACTIONS:
             return self.say(sq.perform(self.bank, action))
         if action in calculator.NAVIGATE:

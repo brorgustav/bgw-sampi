@@ -267,6 +267,7 @@ HELP = {
         'S        Stop selected pad',
         'L        Toggle loop',
         'C        Toggle Key Mode',
+        'Hold Key Mode (CC{key_mode} or HID) + Up/Down: transpose 1 st',
         'B        Tap tempo',
         'T        Toggle loop sync',
         ';        Step sequencer',
@@ -349,7 +350,7 @@ def draw_help(c, line, height, width):
     if title == 'Sequencer (;)':
         rows = [row.format(**c.sequence.keys, **c.bank.mapping) for row in rows]
     elif title == 'Grid letters':
-        rows = [f'{k.upper():6}  {v}' for k,v in c.letters.items()]
+        rows = [f'{k.upper():6}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
     elif title in ('Grid digits', 'Calculator'):
         calc = title == 'Calculator'
         mapping = c.keymap if calc else c.shortcuts
@@ -357,12 +358,14 @@ def draw_help(c, line, height, width):
         rows = [hints(c,'J toggles terminal numpad mode')]
         if calc and automatic:
             rows.append(c.pad_status or 'Searching for local HIDs')
-        rows.extend(f'{k:6}  {v}' for k, v in mapping.items() if not calc or v != 'Disabled')
+        rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items() if not calc or v != 'Disabled')
         title += ' (active)' if calc == c.calculator or (calc and automatic) else ' (inactive)'
     elif title in ('Settings', 'Play and record', 'Sound and input', 'Sample editing'):
         translated = []
         grid = True
         for row in rows:
+            if '{key_mode}' in row:
+                row = row.format(key_mode=c.bank.mapping['key_mode'])
             if row == 'Inside V settings':
                 grid = False
                 row = hints(c,row)

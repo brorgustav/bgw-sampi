@@ -118,6 +118,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.strip_moves = deque()
         self.arrow_holds = {}
         self.held_cc = set()
+        self.key_mode_holds = {}  # button -> already used to transpose
+        self.transpose_notice = None
         self.peak = self.out_peak = 0
         self.input_clip_until = self.output_clip_until = self.mix_clip_until = 0.
         self.take_clipped = False
@@ -937,6 +939,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self.pending_cc.clear()
             self.program_request = None
             self.held_cc.clear()
+            self.key_mode_holds.clear()
+            self.transpose_notice = None
             self.arrow_holds.clear()
             self.strip_moves.clear()
             self.seq.stop()
@@ -948,6 +952,52 @@ class Bank(MidiRouting, Capture, Renderer):
     @property
     def pedal(self):
         return bool(self.pedals)
+
+    def key_mode_button(self, button, pressed):
+        """Postpone a tap until release. A chord must never stop loops or voices."""
+        with self.lock:
+            if pressed:
+                self.key_mode_holds.setdefault(button, False)
+            elif self.key_mode_holds.pop(button, None) is False:
+                self.live_notice = self.key_mode(self.chromatic is None)
+                self.last_adjustment = (time.monotonic(), self.live_notice)
+                return self.live_notice
+
+    def cancel_key_mode_button(self, source):
+        with self.lock:
+            for button in tuple(self.key_mode_holds):
+                if button[0] == source:
+                    del self.key_mode_holds[button]
+
+    def transpose_step(self, delta):
+        """Consume vertical navigation while Key Mode is physically held."""
+        from performance_cc import PAD
+        from samples import edit
+        with self.lock:
+            if not self.key_mode_holds:
+                return False
+            for button in self.key_mode_holds:
+                self.key_mode_holds[button] = True
+            i = self.control_slot
+            _, _, low, high = PAD['transpose']
+            value = max(low, min(high, self.pads[i].transpose + delta))
+            try:
+                if not self.lengths[i]:
+                    raise ValueError('Empty pad')
+                if self.pads[i].locked:
+                    raise ValueError('Pad locked')
+                if self.readonly or self.recording:
+                    raise ValueError('Read-only bank' if self.readonly else 'Finish recording')
+                if self.pads[i].transpose != value:
+                    edit(self, i, 'settings', {'transpose': value})
+                text = f'Transpose {value:+d} st'
+            except ValueError as exc:
+                text = str(exc)
+            self.live_notice = f'Pad {i+1:02}  {text}'
+            now = time.monotonic()
+            self.last_adjustment = (now, self.live_notice)
+            self.transpose_notice = (now, i, text)
+            return True
 
     def key_mode(self, enabled):
         with self.lock:
@@ -972,7 +1022,9 @@ class Bank(MidiRouting, Capture, Renderer):
                 return ''
             if self.slice_count:
                 return f'{self.slice_count} slices | Slot {self.chromatic+1:02} | C exits'
-            return f'Key Mode | Slot {self.chromatic+1:02} | All inputs | Numpad +{self.key_octave} oct'
+            transpose = self.pads[self.chromatic].transpose
+            offset = f' | {transpose:+d} st' if transpose else ''
+            return f'Key Mode | Slot {self.chromatic+1:02}{offset} | All inputs | Numpad +{self.key_octave} oct'
 
     @property
     def key_slot(self):
