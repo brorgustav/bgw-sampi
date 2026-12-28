@@ -44,15 +44,24 @@ class Speaker(unittest.TestCase):
             config.write_text('dtparam=audio=on\n')
             (config.parent/'overlays').mkdir()
             (config.parent/'overlays/hifiberry-dac.dtbo').touch()
+            def stage(*cmd, **kwargs):
+                if cmd[1] == 'cp':
+                    Path(cmd[3]).write_bytes(Path(cmd[2]).read_bytes())
+                if cmd[1] == 'tee':
+                    Path(cmd[2]).write_bytes(kwargs['input'])
+                if cmd[1] == 'mv':
+                    Path(cmd[2]).replace(cmd[3])
+            run.side_effect = stage
             pi_setup.pirate_dac_overlay(config)
             self.assertEqual(run.call_args_list[0].args[:2], ('sudo','cp'))
-            text = run.call_args.kwargs['input']
+            text = config.read_text()
+            self.assertIn('dtparam=audio=on', text)
             self.assertIn('dtoverlay=hifiberry-dac', text)
             self.assertIn('gpio=25=op,dh', text)
             self.assertNotIn('spi0', text)
-            config.write_text(config.read_text()+text)
+            run.reset_mock()
             pi_setup.pirate_dac_overlay(config)
-            self.assertEqual(run.call_count, 2)
+            run.assert_not_called()
             config.write_text('dtoverlay=hifiberry-dacplus\n')
             with self.assertRaises(ValueError):
                 pi_setup.pirate_dac_overlay(config)

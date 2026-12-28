@@ -11,6 +11,7 @@ import audio_settings
 import calculator
 import hardware
 import preferences
+import speaker_boot
 
 PYTHON = '.venv/bin/python'
 BLE = ('off', 'native', 'bridge', 'peripheral', 'all')
@@ -46,6 +47,7 @@ LOCAL = ('bluetooth', 'startup', 'tests', 'drivers')
 PRESETS = {
     'generic': dict(audio='auto'),
     'pirate-audio': dict(audio='pirate-dac', pirate_audio=True),
+    audio_settings.BONNET: dict(audio=audio_settings.BONNET),
     'crowpi2': dict(audio='auto', lcd=True, rgb=True, button_matrix=True, joystick=True),
 }
 
@@ -64,6 +66,8 @@ def parse(argv):
     output.add_argument('--audio', choices=audio_settings.PROFILES)
     output.add_argument('--pirate-dac', dest='audio', action='store_const', const='pirate-dac',
                         help='Enable Pirate Audio Speaker I2S and amplifier independently of the LCD')
+    output.add_argument('--adafruit-bonnet', dest='audio', action='store_const', const=audio_settings.BONNET,
+                        help='Enable the Adafruit I2S 3W Stereo Speaker Bonnet and select its output')
     parser.add_argument('--startup', choices=STARTUP)
     parser.add_argument('--tests', choices=CHECKS)
     parser.add_argument('--drivers', choices=FIELDS['drivers'][1])
@@ -133,6 +137,9 @@ def summary(p):
             value = 'on' if value else 'off'
         print(f'{i:2}. {name:37} {value or "off"}')
     print('Drivers: all includes LCD, SPI, GPIO, USB/Bluetooth controllers and app audio. Selected installs only enabled extras.')
+    if p['audio'] in audio_settings.SPEAKER_PROFILES:
+        print(audio_settings.PROFILE_NAMES[p['audio']], 'uses the I2S bus on GPIO 18-21.')
+        print('Explicit setup backs up changed boot settings and replaces a previous Sampi DAC block. Reboot after changes.')
     if p['button_matrix']:
         print('Button matrix enables SPI0. Test with sampi-buttons-test.')
     if p['rgb']:
@@ -178,7 +185,7 @@ STEPS = (
 )
 
 HELP = {
-    'audio': 'pirate-dac enables Speaker HAT I2S and GPIO 25. Reboot after installation.',
+    'audio': 'Use adafruit-bonnet for stereo or pirate-dac for mono with GPIO 25. Setup can switch a Sampi DAC block. Reboot after changes.',
     'bluetooth_audio': 'Receive phone audio via Sampi-Input? Requires a running PipeWire user session.',
     'virtual_input': 'Record audio from other apps instead of the microphone?',
     'route': 'Default follows launch mode. All listens to every keyboard. Auto uses the first.',
@@ -304,35 +311,15 @@ def pirate_overlay(path=Path('/boot/firmware/config.txt')):
     print('Reboot before use. SPI0 readback disabled for Pirate Audio.')
 
 
-def pirate_dac_overlay(path=Path('/boot/firmware/config.txt')):
-    import time
-    import re
-    lines = [line.partition('#')[0].strip() for line in path.read_text().splitlines()]
-    overlay = 'dtoverlay=hifiberry-dac'
-    amp = 'gpio=25=op,dh'
-    for line in lines:
-        if line.startswith(overlay + ','):
-            continue
-        if line != overlay and re.match(r'dtoverlay=(hifiberry|iqaudio|justboom|googlevoicehat|adau|audioinjector|max98357|i2s-dac)', line):
-            raise ValueError('Check conflicting I2S overlay before enabling Pirate DAC: ' + line)
-        if line.startswith('gpio=25=') and line != amp:
-            raise ValueError('GPIO 25 already configured: ' + line)
-    missing = [rule for rule in (overlay, amp) if rule not in lines and not (
-        rule == overlay and any(line.startswith(overlay + ',') for line in lines))]
-    if not missing:
-        return
-    if not (path.parent / 'overlays/hifiberry-dac.dtbo').exists():
-        raise ValueError('Missing hifiberry-dac overlay. Check Raspberry Pi firmware.')
-    backup = str(path) + '.sampi-dac-' + time.strftime('%Y%m%d-%H%M%S')
-    run('sudo', 'cp', str(path), backup)
-    print('Boot backup:', backup)
-    text = '\n[all]\n# Sampi Pirate Audio Speaker DAC\n' + '\n'.join(missing) + '\n'
-    run('sudo', 'tee', '-a', str(path), input=text, text=True)
-    print('Reboot to enable the Pirate Audio Speaker DAC and amplifier.')
+def pirate_dac_overlay(path=None):
+    speaker_boot.configure('pirate-dac', run, path)
 
 
 def install(p, original, receiver=False, configure_hat=False, configure_dac=False):
     validate(p)
+    if configure_dac:
+        # Reject custom driver conflicts before installing any packages.
+        speaker_boot.prepare(p['audio'], speaker_boot.CONFIG)
     if receiver:
         run('python3', 'bluetooth_audio.py', 'preflight')
     required = packages(p)
@@ -376,7 +363,10 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
     if receiver:
         run(PYTHON, 'bluetooth_audio.py', 'setup')
     if configure_dac:
-        pirate_dac_overlay()
+        if p['audio'] == 'pirate-dac':
+            pirate_dac_overlay()
+        else:
+            speaker_boot.configure(p['audio'], run)
     if configure_hat:
         pirate_overlay()
     if (p['oled'] or p['lcd']) and not Path('/dev/i2c-1').exists():
@@ -417,8 +407,9 @@ def main(argv):
         # An update should never switch the user's audio session or restart WirePlumber.
         receiver = p['bluetooth_audio'] and (args.bluetooth_audio or not original['bluetooth_audio'])
         configure_hat = p['pirate_audio'] and (args.preset == "pirate-audio" or args.pirate_audio or not original['pirate_audio'])
-        configure_dac = p['audio'] == 'pirate-dac' and (
-            args.preset == 'pirate-audio' or args.audio == 'pirate-dac' or original['audio'] != 'pirate-dac')
+        configure_dac = p['audio'] in audio_settings.SPEAKER_PROFILES and (
+            args.preset in ('pirate-audio', audio_settings.BONNET) or args.audio == p['audio']
+            or original['audio'] != p['audio'])
         install(p, original, receiver=receiver, configure_hat=configure_hat, configure_dac=configure_dac)
 
 

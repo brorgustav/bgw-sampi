@@ -19,18 +19,42 @@ class Settings(unittest.TestCase):
     def test_profile_labels_preserve_saved_choices_and_explain_overrides(self):
         import preferences
         field = preferences.FIELDS['audio']
-        self.assertEqual(field.choices, ('auto','system','hdmi','usb','i2s','pirate-dac'))
+        self.assertEqual(field.choices, ('auto','system','hdmi','usb','i2s','pirate-dac','adafruit-bonnet'))
         for profile in field.choices:
             values = dict(audio=profile, input='', output='')
             self.assertTrue(audio.route_hint('audio', values))
             self.assertEqual(field.label(profile), audio.output_label(values))
             values['output'] = 'USB speakers'
-            if profile == 'pirate-dac':
+            if profile in ('pirate-dac', 'adafruit-bonnet'):
                 self.assertIn('overrides', audio.output_label(values))
                 self.assertIn('Auto', audio.route_hint('output', values))
             else:
                 self.assertEqual(audio.output_label(values), 'USB speakers')
                 self.assertIn('priority', audio.route_hint('audio', values))
+
+    def test_adafruit_output_requires_one_real_stereo_card(self):
+        import hardware
+        from unittest.mock import Mock, patch
+        sd = Mock()
+        def card(name, count=2):
+            return dict(name=name, max_output_channels=count, max_input_channels=1)
+        saved = 'USB Audio (hw:1,0)'
+        other = [card(saved), card('HiFiBerry DAC (hw:2,0)'), card('MAX98357A (plughw:3,0)'),
+                 card('MAX98357A (hw:3,1)', 1), card('sampihdmi')]
+        with patch.object(audio, 'read', side_effect=lambda k, d: audio.BONNET if k == 'audio' else saved):
+            sd.query_devices.return_value = other
+            with self.assertRaisesRegex(SystemExit, '--adafruit-bonnet'):
+                hardware.select(sd, 'output', None, audio.BONNET)
+            for name in ('MAX98357A: HiFi (hw:7,0)', 'snd_rpi_googlevoicehat_soundcard (hw:2,0)'):
+                sd.query_devices.return_value = other + [card(name)]
+                selected = hardware.select(sd, 'output', None, audio.BONNET)
+                self.assertEqual(selected, len(other))
+                self.assertEqual(audio.output_device(sd, selected), selected)
+                self.assertEqual(hardware.select(sd, 'input', None, audio.BONNET), 0)
+                self.assertEqual(hardware.select(sd, 'output', 0, audio.BONNET), 0)
+            sd.query_devices.return_value.append(card('MAX98357A (hw:8,0)'))
+            with self.assertRaisesRegex(SystemExit, 'ambiguous'):
+                hardware.select(sd, 'output', None, audio.BONNET)
 
     def test_device_picker_preserves_the_pcm_and_avoids_ambiguous_names(self):
         choices = ['', 'DAC (hw:3,0)', 'DAC (hw:3,1)']

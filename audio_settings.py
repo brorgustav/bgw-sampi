@@ -8,9 +8,12 @@ import tempfile
 import threading
 
 ROOT = Path.home() / '.config' / 'sampi'
+BONNET = 'adafruit-bonnet'
+SPEAKER_PROFILES = ('pirate-dac', BONNET)
 PROFILE_NAMES = {
     'auto': 'Auto (last working)', 'system': 'System defaults', 'hdmi': 'Pi HDMI',
     'usb': 'USB (one match)', 'i2s': 'I2S DAC', 'pirate-dac': 'Pirate Speaker HAT',
+    BONNET: 'Adafruit Speaker Bonnet',
 }
 PROFILES = tuple(PROFILE_NAMES)
 RATE_LIMITS = (8000, 192000)
@@ -55,13 +58,17 @@ def saved_device_index(names, saved):
 
 def output_label(values):
     profile = values['audio']
-    if profile == 'pirate-dac':
-        return 'Pirate Speaker HAT (overrides saved output)' if values.get('output') else 'Pirate Speaker HAT'
+    if profile in SPEAKER_PROFILES:
+        return PROFILE_NAMES[profile] + (' (overrides saved output)' if values.get('output') else '')
     return values.get('output') or PROFILE_NAMES.get(profile, profile)
 
 
 def route_hint(key, values):
     profile = values['audio']
+    if profile == BONNET:
+        if key == 'output':
+            return 'Adafruit Speaker Bonnet overrides this choice. Use Auto for USB.'
+        return 'Missing driver? Run bash setup-pi.sh --adafruit-bonnet and reboot.'
     if key == 'output':
         if profile == 'pirate-dac':
             return 'Pirate DAC overrides this choice. Set Audio profile to Auto for USB.'
@@ -89,7 +96,7 @@ def prepare_audio():
 
 def output_device(sd, requested):
     profile = read('audio', 'auto')
-    if profile in ('system','usb','i2s','pirate-dac'):
+    if profile not in ('auto', 'hdmi'):
         return requested
     if profile == 'auto' and 'ALSA_CONFIG_PATH' not in os.environ:
         return requested
@@ -199,6 +206,8 @@ if __name__ == '__main__':
         print('Audio profile:', profile, '(applies on launch)')
         print('Speakers / DAC:', output_label(dict(audio=profile, output=read('output', ''))))
         print('Microphone (when used):', read('input', '') or 'Use profile default')
+        if profile == BONNET:
+            print(route_hint('audio', {'audio': profile}))
     else:
         parser.add_argument('level', type=int, nargs='?', metavar='0-100')
         args = parser.parse_args(sys.argv[2:])

@@ -128,6 +128,7 @@ number and a different name. Re-select the new name if you swap adapters.
 | `usb` | Looks for a single USB match for each unassigned physical input and output in use. Choose devices by name when several match. |
 | `i2s` | Looks for one supported, already enabled I²S output. |
 | `pirate-dac` | Uses the [Pirate Speaker HAT](#pirate-audio-speaker-dac) for playback, even with saved speakers. It keeps the saved selection for later. |
+| `adafruit-bonnet` | Uses the [Adafruit Speaker Bonnet](#adafruit-speaker-bonnet) in stereo. Keeps your saved speaker and microphone choices. |
 
 `sampi-audio` shows the next launch choices. Use `sampi-audio auto` to
 return to the saved devices. To resume automatic selection, clear the device
@@ -1735,7 +1736,7 @@ if the grid cannot start. `sampi-audio usb` looks for USB audio devices.
 `sampi-audio i2s` selects an already enabled DAC. Enable the DAC driver per
 its board instructions first. These profiles leave boot configuration alone.
 Choose `sampi-audio auto` to restore automatic routing. Saved device choices
-override profile detection except for the dedicated Pirate DAC output.
+override profile detection except for the dedicated Pirate and Adafruit speaker outputs.
 USB MIDI needs no change to the audio profile.
 
 * `sampi --optimize` tests five buffer sizes with silent output and saves the
@@ -2850,11 +2851,13 @@ Use `--preset auto` to recognize a Pirate Audio Speaker or CrowPi2 from
 device-tree product information. Unidentified boards keep the existing setup.
 Some HATs lack identification data and need a manual preset.
 
-Choose **pirate-audio** for the Speaker HAT DAC and display, **crowpi2** for
-the LCD, RGB matrix, buttons and joystick, or **generic** for automatic audio
-without those peripherals. Presets reset the display, matrix and joystick
-switches. Extra flags override them. They leave existing boot overlays in
-place. The Pirate display disables SPI0 readback, so check the boot overlays
+Choose **pirate-audio** for the Speaker HAT DAC and display,
+**adafruit-bonnet** for the stereo Speaker Bonnet, **crowpi2** for the LCD,
+RGB matrix, buttons and joystick, or **generic** for automatic audio without
+those peripherals. Presets reset the display, matrix and joystick switches.
+Extra flags override them. Use `--adafruit-bonnet` alone to keep your current
+displays. Explicit speaker setup can switch a complete Sampi-managed DAC
+block. The Pirate display disables SPI0 readback, so check the boot overlays
 before switching back to a CrowPi2 joystick. Reboot after changing overlays.
 
 The wizard shows the reported HAT product when available and checks SPI
@@ -3000,6 +3003,62 @@ Flash the resulting image with Raspberry Pi Imager using a custom image.
 Set your account and network during provisioning. Log in as the first user
 and accept the Sampi install prompt. The source ships on the image. Internet
 and sudo are needed for packages. Run sampi-config before starting sampi.
+
+### Adafruit Speaker Bonnet
+
+Use this option for the [Adafruit I²S 3W Stereo Speaker Bonnet, product 3346](https://www.adafruit.com/product/3346).
+Follow [Adafruit’s wiring guide](https://learn.adafruit.com/adafruit-speaker-bonnet-for-raspberry-pi?view=all)
+with the Pi powered off. Connect one speaker per channel. Fit one I²S speaker
+board at a time. Sampi keeps the left and right channels separate.
+
+1. Close Sampi. From your checkout on the Pi, preview the choices and install.
+   If you removed a Pirate Audio HAT, add `--no-pirate-audio` to disable its LCD
+   and buttons. Leave that flag out to keep the current display settings.
+
+   ```bash
+   cd ~/bgw-sampi
+   bash setup-pi.sh --adafruit-bonnet --plan
+   bash setup-pi.sh --adafruit-bonnet
+   sampi-volume 15
+   sudo reboot
+   ```
+
+2. After reboot, close any running sampler before testing the audio device.
+   The check plays a short quiet tone on the left, then the right. It works
+   without a microphone.
+
+   ```bash
+   aplay -l
+   sampi-demo --stereo-test
+   sampi
+   ```
+
+3. Look for **MAX98357A** and two output channels in **Audio → Audio status**.
+   Use `sampi-volume` or Sampi’s master volume if there is no ALSA volume mixer.
+   Use `sampi --play-only` for a session without input. A USB microphone,
+   Sampi-Input and Bluetooth audio can still be selected independently.
+
+The installer backs up `/boot/firmware/config.txt` before a change and prints
+the backup path. It installs `dtoverlay=max98357a,no-sdmode` using the
+[Pi driver option](https://github.com/raspberrypi/linux/blob/rpi-6.18.y/arch/arm/boot/dts/overlays/max98357a-overlay.dts)
+that leaves GPIO 4 free. Keep GPIO 18–21 available for Pi I²S. Setup respects an
+existing MAX98357A or [Adafruit i2samp](https://github.com/adafruit/Raspberry-Pi-Installer-Scripts/blob/main/i2samp.py)
+VoiceHAT driver. Sampi also checks the active driver for a reserved shutdown
+pin when validating buttons, LEDs and encoders. Setup leaves the system ALSA
+configuration, HDMI, Bluetooth routing and SPI display overlay alone.
+
+**Already enabled the driver?** Choose **Audio → Output → Audio profile →
+Adafruit Speaker Bonnet** in `sampi-config`, or run `sampi-audio adafruit-bonnet`
+and relaunch. Profile selection alone leaves the boot file alone. Sampi expects
+one matching stereo hardware output and keeps your saved USB selection for
+later. `sampi-audio auto` restores the normal selection rules.
+
+**Changing boards?** Explicit setup switches only an intact DAC block that
+Sampi added. For a custom or conflicting driver, inspect the active
+`dtoverlay` entries before retrying. To switch back to Pirate Audio,
+run `bash setup-pi.sh --pirate-dac` and reboot with that board fitted.
+To remove Sampi’s Bonnet overlay, remove only the marked Bonnet entry
+and reboot. Use the printed backup to check the original lines.
 
 ### Pirate Audio Speaker DAC
 

@@ -204,6 +204,8 @@ recording, library loading, WAV import and available paste actions. On a
 standalone empty-pad error, use X for the library or Y for Record, Paste and USB import. Choose
 Storage → Install starter sounds in standalone configuration or run `sampi-kit`
 to install optional starter banks and WAVs without replacing existing files.
+The 16 Tape Cuts pads use Gate. Hold to play and release to stop. Use
+`sampi-kit --copy "Tape Cuts"` to add the new defaults alongside an older bank.
 
 ### Keep each recorded take
 
@@ -380,7 +382,10 @@ to reach later rows and **/** to search by setting.
 Press **A** on the grid to open Audio. Under **Output**, use **Speakers / DAC**
 for a particular device. Leave **Audio profile** on **Auto** for most setups.
 **USB** searches for one USB match per unassigned device. **Pirate Speaker HAT**
-overrides saved speakers until you change the profile. See the [profile table](README.md#optional-audio-profiles).
+and **Adafruit Speaker Bonnet** override saved speakers until you change the
+profile. The Bonnet plays stereo. Install its [I²S driver](README.md#adafruit-speaker-bonnet)
+once and use `sampi-demo --stereo-test` with Sampi closed to verify both sides.
+See the [profile table](README.md#optional-audio-profiles).
 
 To reinitialize one adapter, choose **Reset USB audio**, check the USB port
 and choose **Reset and restart Sampi**. Cancel is selected initially. Finish any

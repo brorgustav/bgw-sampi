@@ -380,15 +380,13 @@ def validate(values):
         pins = list(map(int, values['gpio'].split(',')))
         if (values['button_matrix'] or values['joystick']) and set(pins).intersection(range(7, 12)):
             raise ValueError('CrowPi2 buttons use SPI0. Keep GPIO 7-11 free.')
-        if values['audio'] == 'pirate-dac' and set(pins) & {18, 19, 20, 21, 25}:
-            raise ValueError('Pirate DAC reserves GPIO 18-21 and 25.')
         if values['rgb'] and 12 in pins:
             raise ValueError('GPIO 12 is reserved for the RGB matrix')
         if max(pins) > 27 or pins[0] == pins[1]:
             raise ValueError('Choose two different BCM pins from 0 to 27')
 
     physical_controls.validate(values, gpio=pins if values['gpio'] else (), pirate=values['pirate_audio'],
-                               dac=values['audio']=='pirate-dac', spi=values['joystick'] or values['button_matrix'],
+                               profile=values['audio'], spi=values['joystick'] or values['button_matrix'],
                                i2c=values['oled'] or values['lcd'], rgb=values['rgb'])
     import graphic_display
     graphic_display.validate(values['pirate_audio'], values['oled'], values['button_matrix'],

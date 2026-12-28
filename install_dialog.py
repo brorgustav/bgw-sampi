@@ -80,10 +80,14 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
     model = hardware.model()
     board = f'{model} / {hardware.bluetooth_profile(model)[0]}'
     import controller_discovery
-    from sampi_config import choose
     pads = controller_discovery.candidates()
-    if not p['all_keyboards']:
-        controller_discovery.offer(win, p, choose, pads)
+    if not p['all_keyboards'] and pads:
+        # The main editor imports the audio engine. The regular keypad picker
+        # below is still available during a first install without NumPy.
+        from importlib.util import find_spec
+        if find_spec('numpy'):
+            from sampi_config import choose
+            controller_discovery.offer(win, p, choose, pads)
     hints = dict(hints)
     if pads:
         hints['all_keyboards'] = f'{len(pads)} dedicated keypad(s) detected. Auto also follows new devices.'

@@ -66,14 +66,14 @@ HINTS = {
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
     'keypad_device': 'Optional. Choose a specific keypad to override automatic isolation.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
-    'audio': 'Choose how Sampi finds devices. Auto, system defaults, HDMI, USB, I2S or Pirate DAC.',
+    'audio': 'Choose Auto, system, HDMI, USB, I2S, Pirate Audio or Adafruit Speaker Bonnet.',
     'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
     'input': 'Enter selects hardware. D clears the override.',
     'output': 'Enter selects hardware. D clears the override.',
     'auto_rate': 'Try 48 and 44.1 kHz first, then other shared rates from 8 to 192 kHz.',
     'in_channels': 'Auto tries mono first. Stereo devices record the left channel.',
-    'out_channels': 'Auto tries stereo first, then mono. The Pirate Speaker bus needs stereo.',
+    'out_channels': 'Auto tries stereo first, then mono. Pirate and Adafruit use a stereo bus.',
     'rate': 'Banks convert to this rate in memory when opened.',
     'preroll_ms': 'Keep 0–250 ms before record. Raw recording bypasses this.',
     'trigger_db': 'Arm until input reaches this level. Try -30 dBFS. 0 starts immediately.',
@@ -294,7 +294,8 @@ def audio_overview(values, runtime=None):
                 f"Output: {audio_settings.output_label(values)}",
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
                 f"Mic channels: {audio_settings.CHANNEL_NAMES[values['in_channels']]}",
-                f"Output channels: {audio_settings.CHANNEL_NAMES[values['out_channels']]}",
+                "Output channels: " + ("Stereo (I2S)" if values['audio'] in audio_settings.SPEAKER_PROFILES
+                                       else audio_settings.CHANNEL_NAMES[values['out_channels']]),
                 f"Monitoring at startup: {values['monitor_default']}",
                 'Open this page in Sampi for live status.']
     bank, monitor = runtime.bank, runtime.glitches
@@ -655,7 +656,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             if type(old) is bool:
                 new = not old
             elif field.choices and (code in ENTER or key.startswith('letter_')):
-                prompt_hint = ('Saved devices take priority. Pirate DAC overrides the output.'
+                prompt_hint = ('Saved devices take priority except for Pirate and Adafruit speakers.'
                                if key == 'audio' else hint)
                 index = choose(win, field.title, list(map(display, field.labels or field.choices)),
                                field.choices.index(old), prompt_hint, keep_on_back=keep_on_back)

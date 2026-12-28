@@ -111,13 +111,17 @@ def probe(win, values, choose, sd, *, remember=True):
     mic = device(win, choose, devices, 'input', values['input'])
     if mic is None:
         return ''
-    speaker = device(win, choose, devices, 'output', values['output'])
-    if speaker is None:
-        return ''
-    speaker = audio_settings.output_device(sd, speaker)
+    board_output = values['audio'] in audio_settings.SPEAKER_PROFILES
+    if board_output:
+        speaker = hardware.speaker_output(devices, values['audio'])
+    else:
+        speaker = device(win, choose, devices, 'output', values['output'])
+        if speaker is None:
+            return ''
+        speaker = audio_settings.output_device(sd, speaker)
     fmt = formats(sd, mic, speaker, values['rate'], auto_rate=values['auto_rate'],
                   in_channels=values['in_channels'],
-                  out_channels=2 if values['audio'] == 'pirate-dac' else values['out_channels'])
+                  out_channels=2 if board_output else values['out_channels'])
     if not values['auto_rate'] and fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
             ['Keep existing rate and cancel', f"Use {fmt['rate']} Hz"],
             message='Banks will convert in memory when opened.') != 1:
@@ -126,7 +130,8 @@ def probe(win, values, choose, sd, *, remember=True):
     if not test_streams(win, sd, mic, speaker, fmt, block):
         return 'Cancelled. Settings unchanged.'
     # Store channel preferences, not this device's temporary negotiation result.
-    candidate = dict(values, rate=fmt['rate'], input=devices[mic]['name'], output=devices[speaker]['name'],
+    candidate = dict(values, rate=fmt['rate'], input=devices[mic]['name'],
+                     output=values['output'] if board_output else devices[speaker]['name'],
                      block=block, performance='custom', virtual_input=False, mixed_input=False, bluetooth_audio=False, play_only=False)
     preferences.validate(candidate)
     if remember:
@@ -210,7 +215,7 @@ def first_run(win, values, choose):
         draft.update(lcd=display == 2, pirate_audio=display == 3, oled=display == 4)
     from config_schema import input_mode
     summary = ['Input: ' + input_mode(draft),
-               'Output: ' + (draft['output'] or 'Auto'),
+               'Output: ' + audio_settings.output_label(draft),
                'MIDI: ' + draft['route'],
                'Local HIDs: ' + ('Auto' if draft['all_keyboards'] else
                                  'Configured only' if draft['calculator'] else 'Off'),

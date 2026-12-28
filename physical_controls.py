@@ -1,7 +1,10 @@
 """Optional BCM controls. GPIO callbacks only post events to the control thread."""
 from contextlib import ExitStack
+from functools import lru_cache
+from pathlib import Path
 from queue import SimpleQueue
 import time
+import audio_settings
 import sequence_controls as sq
 
 ENCODERS = ('encoder', 'encoder2')
@@ -36,7 +39,22 @@ def enabled(options):
     return controls(options) or any(options[k] for k in OUTPUTS)
 
 
-def validate(options, *, gpio=(), pirate=False, dac=False, spi=False, i2c=False, rgb=False):
+@lru_cache(maxsize=1)
+def bonnet_shutdown_pins(root=Path('/proc/device-tree')):
+    """An existing driver may manage SD_MODE. Sampi's no-sdmode overlay does not."""
+    pins = []
+    for node in ('max98357a', 'voicehat-codec'):
+        try:
+            cells = (root / node / 'sdmode-gpios').read_bytes()
+        except OSError:
+            continue
+        # The Pi overlays store three big-endian cells: controller, BCM pin, flags.
+        if len(cells) == 12:
+            pins.append(int.from_bytes(cells[4:8], 'big'))
+    return tuple(pins)
+
+
+def validate(options, *, gpio=(), pirate=False, profile='auto', spi=False, i2c=False, rgb=False):
     """Check both saved options and effective CLI overrides before opening any pins."""
     pins = ['footswitch', *OUTPUTS]
     for key in ENCODERS:
@@ -45,10 +63,18 @@ def validate(options, *, gpio=(), pirate=False, dac=False, spi=False, i2c=False,
             raise ValueError('Set both A and B pins for each encoder')
         pins.extend((a, b, press))
     used = {0:'ID EEPROM', 1:'ID EEPROM'}
+    if profile in audio_settings.SPEAKER_PROFILES:
+        # The Pi muxes GPIO 18-21 as one I2S bus, including its unused data-in.
+        bonnet = profile == audio_settings.BONNET
+        label = 'Adafruit Speaker Bonnet' if bonnet else 'Pirate DAC'
+        reserved = (18, 19, 20, 21, *(bonnet_shutdown_pins() if bonnet else (25,)))
+        conflict = set(gpio or ()).intersection(reserved)
+        if conflict:
+            raise ValueError(f'{label} reserves GPIO {min(conflict)}. Choose another button pin.')
+        used.update(dict.fromkeys(reserved, label))
     for active, reserved, label in (
             (True, gpio or (), 'record / play buttons'),
             (pirate, (5,6,7,8,9,10,11,13,16,18,19,20,21,24,25), 'Pirate Audio'),
-            (dac, (18,19,20,21,25), 'Pirate DAC'),
             (spi, range(7,12), 'CrowPi SPI'), (i2c, (2,3), 'I2C display'), (rgb, (12,), 'RGB matrix')):
         if active:
             used.update(dict.fromkeys(reserved, label))

@@ -215,7 +215,7 @@ def main(boot_marker=None, startup_ui=None):
         graphic_display.validate(args.pirate_audio, args.oled, args.button_matrix, args.joystick, args.gpio)
         import physical_controls
         physical_controls.validate(args.physical, gpio=args.gpio, pirate=args.pirate_audio,
-                                   dac=settings.read('audio','auto') == 'pirate-dac',
+                                   profile=settings.read('audio', 'auto'),
                                    spi=args.joystick or args.button_matrix, i2c=args.oled or args.lcd, rgb=args.rgb)
         external = physical_controls.enabled(args.physical)
         physical_keys = physical_controls.controls(args.physical)
@@ -343,12 +343,9 @@ def main(boot_marker=None, startup_ui=None):
     # Keep Auto in both settings editors. Only streams and DSP use resolved counts.
     channel_modes = dict(in_channels=args.in_channels, out_channels=args.out_channels)
     speaker = None
-    using_speaker = profile == 'pirate-dac' and args.output is None
-    if using_speaker:
-        # The physical speaker is mono but the I2S bus expects two channels.
-        args.out_channels = 2
-        if set(args.gpio or ()) & {18, 19, 20, 21, 25}:
-            parser.error('Pirate DAC reserves GPIO 18-21 and 25.')
+    board_output = profile in settings.SPEAKER_PROFILES and args.output is None
+    if board_output:
+        args.out_channels = 2  # I2S stereo bus, independent of the stored USB preference.
     if 'output' not in resolvers:
         args.output = output_device(sd, hardware.select(sd,'output',args.output,profile))
     if args.auto_rate or not args.in_channels or not args.out_channels:
@@ -385,7 +382,7 @@ def main(boot_marker=None, startup_ui=None):
             print(f'Auto buffer: {args.block} frames')
             if args.diagnostic:
                 calibration = None  # Compare the same block without learning a new default.
-    if using_speaker:
+    if board_output and profile == 'pirate-dac':
         speaker = settings.speaker_mix(args.block)
     if args.demo:
         from demo import kit

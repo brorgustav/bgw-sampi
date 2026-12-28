@@ -10,6 +10,21 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### Adafruit Speaker Bonnet
+
+- `audio_settings.SPEAKER_PROFILES` controls the dedicated output override.
+  `hardware.speaker_output` requires one stereo hardware PCM. The Bonnet
+  matches MAX98357A or an existing Adafruit VoiceHAT setup. Only Pirate Audio
+  uses `speaker_mix`. A one-launch `--output` bypasses the board profile.
+- `pi_setup.py` calls `speaker_boot.py` on explicit speaker setup. The helper
+  validates before package installation, then rechecks before writing. Only
+  exact Sampi DAC blocks can switch. Backup and staging use the boot volume.
+  Routine updates and profile selection leave firmware unchanged.
+- `test_speaker_boot.py` uses synthetic boot files. `test_audio_formats.py`
+  covers the output callback, independent mic, virtual capture, setup and
+  `sampi-demo --stereo-test`. The Pi boot config passed an in-memory round
+  trip. Physical Bonnet playback still needs an attached board.
+
 ### Numpad navigation recovery
 
 - `LocalPad.key_held` checks the original device's active keys when a repeat

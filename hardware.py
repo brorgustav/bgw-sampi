@@ -19,19 +19,32 @@ def bluetooth_profile(board):
     return 'check adapter or use USB LE', 10
 
 
+def speaker_output(devices, profile):
+    """Match one native stereo PCM, even if a USB card changed its index."""
+    if profile == settings.BONNET:
+        # MAX98357A is the direct driver. Adafruit's i2samp also uses VoiceHAT.
+        pattern = r'(?:max98357a(?![a-z0-9])|google[ _-]*voice[ _-]*hat|sndrpigooglevoi\b)'
+        name = settings.PROFILE_NAMES[profile]
+    else:
+        pattern = r'hifiberry[ _-]*dac(?![a-z0-9+])'
+        name = 'Pirate DAC'
+    matches = [i for i, d in enumerate(devices) if d['max_output_channels'] >= 2
+               and re.search(r'\(hw:\d+,\d+\)', d['name']) and re.search(pattern, d['name'], re.I)]
+    if len(matches) != 1:
+        raise ValueError(f'{name} unavailable or ambiguous. Run bash setup-pi.sh --{profile} '
+                         'and reboot, or use sampi-audio auto.')
+    return matches[0]
+
+
 def select(sd, direction, requested, profile):
     if requested is not None:
         return requested
     key = f'max_{direction}_channels'
-    if direction == 'output' and profile == 'pirate-dac':
-        # The Speaker HAT uses the plain HiFiBerry DAC overlay. Never guess a card number.
-        matches = [i for i, d in enumerate(sd.query_devices())
-                   if d[key] >= 2 and re.search(r'hifiberry[ _-]*dac(?![a-z0-9+])', d['name'], re.I)
-                   and '(hw:' in d['name']]
-        if len(matches) != 1:
-            raise SystemExit('Pirate DAC unavailable or ambiguous. Run bash setup-pi.sh --pirate-dac '
-                             'and reboot, or use sampi-audio auto.')
-        return matches[0]
+    if direction == 'output' and profile in settings.SPEAKER_PROFILES:
+        try:
+            return speaker_output(sd.query_devices(), profile)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
     saved = settings.read(direction, '')
     if not saved and (profile not in ('usb', 'i2s') or
                       (profile == 'i2s' and direction == 'input')):
@@ -47,7 +60,7 @@ def select(sd, direction, requested, profile):
             available = [i for i, d in enumerate(devices) if d[key]]
             if len(available) == 1:
                 return available[0]
-            for word in ('hifiberry', 'usb', 'sampihdmi', 'vc4-hdmi'):
+            for word in ('hifiberry', 'max98357a', 'usb', 'sampihdmi', 'vc4-hdmi'):
                 matches = [i for i in available if word in devices[i]['name'].lower()]
                 if len(matches) == 1:
                     return matches[0]
@@ -63,7 +76,7 @@ def select(sd, direction, requested, profile):
                           if settings.device_name(name) == settings.device_name(saved)]
     else:
         words = ('usb',) if profile == 'usb' else (
-            'hifiberry', 'i2s', 'pcm510', 'iqaudio', 'justboom')
+            'hifiberry', 'max98357a', 'googlevoicehat', 'i2s', 'pcm510', 'iqaudio', 'justboom')
         candidates = [i for i, name in names.items()
                       if any(word in name.casefold() for word in words)]
     if len(candidates) != 1:

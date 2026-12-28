@@ -9,6 +9,22 @@ from sampler import device
 from audio_settings import playback_bytes, prepare_audio, output_device
 
 
+def stereo_test(sd, device):
+    """Two quiet, click-free output checks. Do not open a capture stream."""
+    import numpy as np
+    fmt = audio_settings.choose_format(sd, {'output': (device, 2)})
+    rate = fmt['rate']
+    frames = rate // 2
+    tone = 1600 * np.sin(2 * np.pi * 440 * np.arange(frames) / rate) * np.hanning(frames)
+    pcm = np.zeros((frames + rate // 4, 2), dtype=np.int16)
+    with sd.RawOutputStream(device=device, samplerate=rate, channels=2, dtype='int16') as out:
+        for index, name in enumerate(('Left', 'Right')):
+            pcm.fill(0)
+            pcm[:frames, index] = tone
+            print(f'{name} speaker ({rate} Hz)', flush=True)
+            out.write(playback_bytes(pcm.tobytes()))
+
+
 def run(cmd, argv, sd):
     full = cmd == 'sampi-demo-full'
     parser = argparse.ArgumentParser(prog=cmd, description=(
@@ -20,17 +36,25 @@ def run(cmd, argv, sd):
                             help='recording duration, 1 to 60 seconds (default 5)')
         parser.add_argument('--input', type=device, help='PortAudio input index or name')
         audio_settings.add_format_arguments(parser)
+    else:
+        parser.add_argument('--stereo-test', action='store_true',
+                            help='Check the left and right speakers in order with quiet tones')
     args = parser.parse_args(argv)
     import hardware
     from audio_settings import read, speaker_mix
     profile = read('audio', 'auto')
-    speaker = speaker_mix(4096) if profile == 'pirate-dac' and args.output is None else None
+    board_output = profile in audio_settings.SPEAKER_PROFILES and args.output is None
+    speaker = speaker_mix(4096) if board_output and profile == 'pirate-dac' else None
     args.output = output_device(sd, hardware.select(sd, 'output', args.output, profile))
     if full:
         args.input = hardware.select(sd, 'input', args.input, profile)
     if full and not 1 <= args.seconds <= 60:
         parser.error('Choose a duration between 1 and 60 seconds')
     if not full:
+        if args.stereo_test:
+            if speaker:
+                parser.error('Pirate Audio is mono. Select a stereo device with --output.')
+            return stereo_test(sd, args.output)
         path = Path(__file__).with_name('Sampi-preview.wav')
         with wave.open(str(path), 'rb') as wav:
             with sd.RawOutputStream(device=args.output, samplerate=wav.getframerate(),
@@ -49,7 +73,7 @@ def run(cmd, argv, sd):
     rate = 48000 if auto_rate else args.rate
     if not audio_settings.RATE_LIMITS[0] <= rate <= audio_settings.RATE_LIMITS[1]:
         parser.error('Choose auto or a rate from 8000 to 192000 Hz')
-    devices = {'output': (args.output, 2 if speaker else args.out_channels),
+    devices = {'output': (args.output, 2 if board_output else args.out_channels),
                'input': (args.input, args.in_channels)}
     fmt = audio_settings.choose_format(sd, devices, rate, auto_rate=auto_rate)
     vars(args).update(fmt)

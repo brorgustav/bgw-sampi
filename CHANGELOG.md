@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Added the stereo Adafruit Speaker Bonnet profile and installer option
+  `--adafruit-bonnet`. Explicit speaker setup can switch a Sampi-managed
+  DAC block after a backup. Check left and right with `sampi-demo --stereo-test`.
+- Hardware setup and preview can start before NumPy is installed.
+
 - New Tape Cuts banks use Gate on every pad. Run `sampi-kit --copy "Tape Cuts"`
   for a fresh version alongside an existing bank.
 

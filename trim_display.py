@@ -1,6 +1,5 @@
 """Waveform shared by the two CrowPi2 display threads."""
 from dataclasses import dataclass
-import waveform
 
 
 @dataclass(frozen=True)
@@ -14,6 +13,7 @@ class Wave:
 
 
 def snapshot(bank, now, *, matrix=False):
+    import waveform  # Pi setup reads the display options before NumPy is installed.
     with bank.lock:
         if bank.recording:
             return None

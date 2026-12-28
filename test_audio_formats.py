@@ -27,6 +27,7 @@ class Formats(unittest.TestCase):
         self.speakers = {(48000, 2)}
         self.mic = {(48000, 1)}
         self.defaults = [44100, 48000]
+        self.output_name = 'USB DAC'
         sd.default.device = (0, 1)
         sd.query_devices.side_effect = self.query
         sd.check_input_settings.side_effect = lambda **kw: self.check(self.mic, 0, **kw)
@@ -38,7 +39,7 @@ class Formats(unittest.TestCase):
     def query(self, device=None, side=None):
         rows = [dict(name='USB Mic', max_input_channels=2, max_output_channels=0,
                      default_samplerate=self.defaults[0]),
-                dict(name='USB DAC', max_input_channels=0, max_output_channels=2,
+                dict(name=self.output_name, max_input_channels=0, max_output_channels=2,
                      default_samplerate=self.defaults[1])]
         if device is None and side:
             device = int(side == 'output')
@@ -147,6 +148,78 @@ class Formats(unittest.TestCase):
             self.launch('--out-channels', '1')
         self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 2)
         self.assertTrue(all(c.kwargs['channels'] == 2 for c in self.sd.check_output_settings.call_args_list))
+
+    def test_bonnet_stereo_survives_the_actual_output_callback(self):
+        audio.save('audio', audio.BONNET)
+        audio.save('output', 'USB DAC (hw:0,0)')
+        audio.save('volume', 100)
+        self.output_name = 'MAX98357A: i2s-hifi (hw:4,0)'
+        self.speakers = {(44100, 2), (48000, 1)}
+        self.mic = {(44100, 1), (48000, 1)}
+        def play(bank, rate, active, monitor, *args, **kwargs):
+            options = self.sd.RawOutputStream.call_args.kwargs
+            self.assertEqual((options['device'], options['channels'], rate), (1, 2, 44100))
+            self.assertNotIn('output', monitor.automatic)
+            self.assertNotIn('speakers', monitor.automatic)
+            left_only = np.tile(np.array([1200, 0], np.int16), 32).tobytes()
+            def render(data, channels, silence):
+                self.assertEqual(channels, 2)
+                data[:] = left_only
+            out = bytearray(len(left_only))
+            with patch.object(bank, 'render', side_effect=render):
+                options['callback'](out, 32, None, False)
+            self.assertEqual(bytes(out), left_only)
+        self.ui.run.side_effect = play
+        self.launch('--out-channels', '1')
+        self.assertEqual(self.sd.RawInputStream.call_args.kwargs['channels'], 1)
+        self.assertEqual(audio.read('output', ''), 'USB DAC (hw:0,0)')
+
+    def test_bonnet_setup_and_virtual_capture(self):
+        audio.save('audio', audio.BONNET)
+        self.output_name = 'MAX98357A: HiFi (hw:6,0)'
+        values = dict(preferences.defaults(), audio=audio.BONNET, output='Saved USB DAC', out_channels=1)
+        choose = MagicMock(return_value=0)
+        with patch('setup_ui.test_streams', return_value=True) as test:
+            setup_ui.probe(MagicMock(), values, choose, self.sd)
+        self.assertEqual(choose.call_count, 1)  # Only the microphone is selectable.
+        self.assertEqual(test.call_args.args[3], 1)
+        self.assertEqual(test.call_args.args[4]['out_channels'], 2)
+        self.assertEqual((values['output'], values['out_channels']), ('Saved USB DAC', 1))
+        with patch('virtual_input.VirtualInput') as capture:
+            self.launch('--bluetooth-audio')
+        capture.assert_called_once()
+        self.sd.RawInputStream.assert_not_called()
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['device'], 1)
+
+    def test_bonnet_demo_and_one_launch_output_override(self):
+        audio.save('audio', audio.BONNET)
+        self.output_name = 'MAX98357A: HiFi (hw:6,0)'
+        mic = self.sd.RawInputStream.return_value.__enter__.return_value
+        mic.read.side_effect = lambda n: (np.full(n, 200, np.int16).tobytes(), False)
+        terminal_demo.run('sampi-demo-full', ['1', '--out-channels', '1'], self.sd)
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 2)
+        self.speakers = {(48000, 1)}
+        self.output_name = 'USB DAC'
+        self.launch('--output', '1')
+        self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 1)
+        self.assertEqual(audio.read('audio', ''), audio.BONNET)
+
+    def test_bonnet_stereo_test_never_opens_input_and_follows_volume(self):
+        audio.save('audio', audio.BONNET)
+        audio.save('volume', 50)
+        self.output_name = 'MAX98357A: HiFi (hw:3,0)'
+        self.speakers = {(44100, 2)}
+        terminal_demo.run('sampi-demo', ['--stereo-test'], self.sd)
+        self.sd.RawOutputStream.assert_called_once_with(device=1, samplerate=44100, channels=2, dtype='int16')
+        self.sd.RawInputStream.assert_not_called()
+        writes = self.sd.RawOutputStream.return_value.__enter__.return_value.write.call_args_list
+        self.assertEqual(len(writes), 2)
+        for i, call in enumerate(writes):
+            data = np.frombuffer(call.args[0], 'i2').reshape(-1, 2)
+            self.assertFalse(data[:, 1-i].any())
+            self.assertGreater(np.abs(data[:, i]).max(), 700)
+            self.assertLessEqual(np.abs(data[:, i]).max(), 800)
+            self.assertFalse(data[22050:].any())
 
     def test_virtual_only_does_not_probe_mic_until_switch(self):
         self.mic = {(48000, 2)}

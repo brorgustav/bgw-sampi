@@ -13,7 +13,7 @@ def automatic(args, profile):
     flags = set()
     for side in ('input', 'output'):
         if (getattr(args, side) is None and not settings.read(side, '')
-                and not (side == 'output' and profile == 'pirate-dac')):
+                and not (side == 'output' and profile in settings.SPEAKER_PROFILES)):
             flags.add(side)
     if args.auto_rate:
         flags.add('rate')
@@ -21,7 +21,7 @@ def automatic(args, profile):
         flags.add('block')
     if not args.in_channels:
         flags.add('mic')
-    if not args.out_channels:
+    if not args.out_channels and not (profile in settings.SPEAKER_PROFILES and args.output is None):
         flags.add('speakers')
     return flags
 
