@@ -4,6 +4,20 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Keypad waveform previews
+
+- `grid_keys.strip_view` supplies the same selected control, neighbors and
+  value to the terminal and panel. `Panel.show_strip` requests a 1.5-second
+  overlay when a Navigate key moves the strip. A menu takes priority.
+- `panel_view.snapshot` shares the existing peak cache and playhead with
+  the waveform page. Keep array scans outside the bank lock. Recording
+  uses the live buffer only during capture. After release the Record strip
+  remains available over the finished waveform until the next pad plays.
+- `panel_draw.render` draws both graphic sizes and `panel_view.compact`
+  uses the existing 16×2 bar glyphs. Run `test_strip_preview` and
+  `test_cut_preview`. Verify a held trim adjustment, short take and
+  return to a locked page on physical displays when available.
+
 ## Key Mode transpose gesture
 
 - `Bank.key_mode_button` tracks momentary MIDI and HID presses by source.

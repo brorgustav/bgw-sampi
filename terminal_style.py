@@ -74,13 +74,8 @@ def strip(line, controls, row, width):
     """Keep the live value in a high-contrast block, even on a narrow screen."""
     import grid_keys
     colors = controls.colors
-    _,slot,label,value = grid_keys.strip_parts(controls)
-    keys = grid_keys.strip_items(controls.bank)
-    pos = keys.index(grid_keys.strip_key(controls.bank))
-    previous = grid_keys.strip_label(keys[pos-1])
-    following = grid_keys.strip_label(keys[(pos+1)%len(keys)])
+    _, target, previous, label, value, following = grid_keys.strip_view(controls)
     center = f' {label}  {value} '
-    target = grid_keys.strip_target(controls.bank, slot)
     sample = f' {target} '
     space = width-1-len(center)-len(sample)
     attr = colors['armed' if controls.bank.record_button.strip else 'focus']

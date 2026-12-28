@@ -942,6 +942,11 @@ You can also use **L** to map a single key.
 - The keypad and TUI arrows use the same control strip. Left and Right
   browse settings. Up and Down adjust the value. The other pads stay
   playable. Arming a recording changes the controls to the Record strip.
+- Use **Navigate** to see the selected sample's waveform, trim markers and
+  playhead on a Pirate Audio display or OLED. The 16×2 LCD shows a compact
+  waveform above the control and value. Adjusting **Start** or **End** also
+  plays a short preview at the cut. The overlay clears 1.5 seconds after
+  your last adjustment. Your usual page and lock settings stay in effect.
 - Choose **Menu** at the end of either strip and press **Up** to open the
   main menu. **Quick** contains global settings such as volume and tempo.
 - On a Pi-connected keypad, Navigate acts immediately. Hold for 360 ms
@@ -1823,7 +1828,12 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 
 ### Synchronized loops
 
-With `--sync`, the first synchronized loop sets the cycle unless a tempo
+**Loop sync is off by default.** Choose **Sampler → Playback → Sync loops**
+in `sampi-config` to change the startup setting. With loops stopped, **T**
+on the grid toggles sync for this session. Tapping a tempo or setting a
+nonzero tempo also enables it. The sequencer has its own clock setting.
+
+With sync on, the first synchronized loop sets the cycle unless a tempo
 already supplies the beat. Each pad takes as many whole cycles as needed.
 The grid and clip editor show the rest between the end of the sound and its
 next repeat. The LCD abbreviates it as **+941ms**, for example.

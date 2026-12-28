@@ -1,5 +1,6 @@
 """Extra grid bindings leave the original keyboard and numpad maps intact."""
 import curses
+from typing import NamedTuple
 import pad_layout
 import sequence_controls as sq
 
@@ -411,6 +412,9 @@ def strip_key(bank):
 
 
 def move_strip(c, dx, dy, *, fine=False):
+    panel = getattr(c.bank, 'panel', None)
+    if panel:
+        panel.show_strip()
     if dx and c.bank.record_button.strip:
         button = c.bank.record_button
         button.index = (button.index + dx) % len(RECORD_STRIP)
@@ -511,16 +515,30 @@ def compact_strip(target, label, value, width):
     return f'{prefix} {label[:space]} {value}'
 
 
+class StripView(NamedTuple):
+    key: str
+    target: str
+    previous: str
+    label: str
+    value: str
+    following: str
+
+
+def strip_view(c):
+    """One snapshot of the active control and its neighbors for every display."""
+    b = c.bank
+    with b.lock:
+        current = strip_key(b)
+        _, slot, label, value = strip_parts(c, current)
+        keys = strip_items(b)
+        index = keys.index(current)
+        return StripView(current, strip_target(b, slot), strip_label(keys[index-1]),
+                         label, value, strip_label(keys[(index+1) % len(keys)]))
+
+
 def strip_text(c, width=None):
-    _, slot, label, value = strip_parts(c)
-    name, _, _ = strip_heading(c.bank)
-    sample = strip_target(c.bank, slot)
+    _, sample, previous, label, value, following = strip_view(c)
     short = f'{sample}  {label}  {value}'
-    keys = strip_items(c.bank)
-    current = strip_key(c.bank)
-    index = keys.index(current)
-    previous = strip_label(keys[(index-1) % len(keys)])
-    following = strip_label(keys[(index+1) % len(keys)])
     full = f'{sample}  |  {previous}  < {label}  {value} >  {following}'
     if width and len(full) >= width:
         if len(short) >= width:

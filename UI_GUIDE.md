@@ -58,6 +58,17 @@ On **Menu**, press **Up** to open the [main menu](#one-menu-across-screens).
 **Enter** also works outside numpad mode. On a numpad the four **Navigate**
 keys follow the same strip directly. Hold to repeat. The other pads keep playing.
 
+On the Pirate Audio screen or OLED, navigating brings up the waveform and
+the current control together. Dim sections fall outside the cut. The top
+flags mark **Start** and **End**, the bottom flags mark pinned loop points
+and the moving line shows playback. Adjust a cut to hear a short preview.
+On the 16×2 LCD, brackets mark the cut and a vertical bar tracks playback.
+
+While recording, watch the live waveform and progress. The graphic displays
+also show input level. When you finish, the new sample appears on the Record
+strip. Play a pad to return to pad controls. The overlay clears after 1.5
+seconds of inactivity, even when the underlying page is locked.
+
 | Message | What to do |
 |---|---|
 | INPUT OFF | Press **O** to check the source or retry the input. |

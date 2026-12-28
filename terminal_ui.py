@@ -221,12 +221,6 @@ class Controls:
             return
         self.until = 0
         grid_keys.move_strip(self, dx, dy, fine=fine)
-        panel = getattr(self.bank, 'panel', None)
-        if panel:
-            panel.touch()
-            if not panel.modal:
-                panel.strip_until = time.monotonic() + 1.5
-                panel.refresh_pending = True
 
     def open_strip_menu(self):
         panel = getattr(self.bank, 'panel', None)

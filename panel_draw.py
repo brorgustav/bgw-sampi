@@ -51,13 +51,13 @@ def render(lines, view, colour, theme='Mint'):
     im = Image.new('RGB' if colour else '1',(w,h),bg)
     draw = ImageDraw.Draw(im)
 
-    def label(y,text,size=16,ink=white,x=None):
+    def label(y,text,size=16,ink=white,x=None,limit=None):
         size = size if colour else 9
+        available = limit or max(1, w-6 if x is None else 2 * min(x, w-x)-4)
         for px in range(size,6,-1):
             font = font_at(px)
-            if draw.textlength(text,font=font) < w-6:
+            if draw.textlength(text,font=font) < available:
                 break
-        available = max(1, w-6 if x is None else 2 * min(x, w-x)-4)
         if draw.textlength(text, font=font) > available:
             suffix = '...'
             while text and draw.textlength(text + suffix, font=font) > available:
@@ -70,6 +70,80 @@ def render(lines, view, colour, theme='Mint'):
         draw.rectangle((x,y,x+width-1,y+height-1),fill=dark)
         if length:
             draw.rectangle((x,y,x+length-1,y+height-1),fill=ink)
+
+    def waveform(top, bottom, rec):
+        middle = (top+bottom)//2
+        draw.line((6,middle,w-7,middle),fill=dark)
+        for j,p in enumerate(view.wave):
+            x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
+            dy = (bottom-top)*p//200
+            tone = red if rec else accent
+            if view.strip and view.markers:
+                start, end = view.markers[:2]
+                if not start <= j*100/max(1,len(view.wave)-1) <= end:
+                    if not colour and j % 3:
+                        continue
+                    tone = '#45596f' if colour else white
+            draw.line((x,middle-dy,x,middle+dy),fill=tone,width=2 if colour else 1)
+        for index, (mark, ink) in enumerate(zip(view.markers, (gold, gold, red, red, white))):
+            if mark < 0:
+                continue
+            x = 6 + (w-13)*mark//100
+            # Trim flags point inward from the top, loop flags from the bottom.
+            # The playhead stays distinct on a one-bit OLED and at coincident edges.
+            if index == 4:
+                # A dark outline keeps the cursor readable on pale waveforms.
+                draw.line((x, top+3, x, bottom-3), fill=bg, width=4 if colour else 3)
+                draw.line((x, top+3, x, bottom-3), fill=ink, width=2 if colour else 1)
+                draw.polygon(((x-3, top-1), (x+3, top-1), (x, top+3)), fill=ink)
+            else:
+                y = top if index < 2 else bottom-2
+                flag = (7 if colour else 4) * (-1 if index % 2 else 1)
+                active = view.strip and index < 2 and view.strip.key == ('trim_start','trim_end')[index]
+                if view.strip and not colour:
+                    draw.line((x, top+3, x, bottom-3), fill=bg, width=3)
+                thickness = (3 if active else 2) if colour else 1
+                draw.line((x, top+3, x, bottom-3), fill=ink, width=thickness)
+                if active:
+                    draw.polygon(((x-3,top-2), (x+3,top-2), (x,top+3)), fill=ink)
+                draw.rectangle((min(x, x+flag), y, max(x, x+flag), y+2), fill=ink)
+
+    if view.strip:
+        item = view.strip
+        rec = bool(view.levels)
+        ink = red if rec else accent
+        if colour:
+            label(17, item.target, 19, white, 62, 116)
+            label(17, view.status, 14, ink, 180, 112)
+        else:
+            label(5, (item.target + '  ' + view.status).strip())
+        top = 36 if colour else 12
+        bottom = (94 if rec else 115) if colour else (28 if rec else 37)
+        if view.wave:
+            waveform(top, bottom, rec)
+        elif not rec:
+            label((top+bottom)//2, 'Empty pad', 18)
+        if rec:
+            level = view.levels[0]
+            bar(6,101 if colour else 30,w-12,6 if colour else 3,view.progress[0]/100,red)
+            bar(6,112 if colour else 35,w-12,6 if colour else 3,level/32767,
+                red if view.clipped else accent)
+        hint = view.info.split(' | ')[0] if rec else view.info if view.wave else ''
+        if colour:
+            label(132, hint, 14)
+            draw.line((6,147,233,147),fill=dark)
+            compact = {'Input gain':'Gain', 'Monitor level':'Monitor', 'Playback':'Mode',
+                       'Threshold':'Trigger', 'Crossfade':'Fade'}
+            label(165, compact.get(item.previous, item.previous), 12, '#a1b5c9', 34, 60)
+            label(165, '< '+item.label+' >', 17, white, limit=108)
+            label(165, compact.get(item.following, item.following), 12, '#a1b5c9', 206, 60)
+            draw.rounded_rectangle((5,183,234,234), radius=7, fill=ink)
+            label(208, item.value, 32, bg, limit=220)
+        else:
+            label(44, hint)
+            draw.rectangle((0,50,w-1,h-1), fill=white)
+            label(56, item.label+'  '+item.value, ink=bg)
+        return im
 
     if view.page == 'Strip':
         label(22 if colour else 6, view.title, 16, accent)
@@ -149,28 +223,7 @@ def render(lines, view, colour, theme='Mint'):
         rec = view.page == 'Recording'
         top = 33 if colour else 11
         bottom = (105 if rec else 155) if colour else (30 if rec else 44)
-        middle = (top+bottom)//2
-        draw.line((6,middle,w-7,middle),fill=dark)
-        for j,p in enumerate(view.wave):
-            x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
-            dy = (bottom-top)*p//200
-            draw.line((x,middle-dy,x,middle+dy),fill=red if rec else accent,width=2 if colour else 1)
-        for index, (mark, ink) in enumerate(zip(view.markers, (gold, gold, red, red, white))):
-            if mark < 0:
-                continue
-            x = 6 + (w-13)*mark//100
-            # Trim flags point inward from the top, loop flags from the bottom.
-            # The playhead stays distinct on a one-bit OLED and at coincident edges.
-            if index == 4:
-                # A dark outline keeps the cursor readable on pale waveforms.
-                draw.line((x, top+3, x, bottom-3), fill=bg, width=4 if colour else 3)
-                draw.line((x, top+3, x, bottom-3), fill=ink, width=2 if colour else 1)
-                draw.polygon(((x-3, top-1), (x+3, top-1), (x, top+3)), fill=ink)
-            else:
-                y = top if index < 2 else bottom-2
-                flag = (7 if colour else 4) * (-1 if index % 2 else 1)
-                draw.line((x, top+3, x, bottom-3), fill=ink, width=2 if colour else 1)
-                draw.rectangle((min(x, x+flag), y, max(x, x+flag), y+2), fill=ink)
+        waveform(top, bottom, rec)
         if rec:
             level = view.levels[0]
             bar(6,119 if colour else 33,w-12,9 if colour else 3,view.progress[0]/100,red)

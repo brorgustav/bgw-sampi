@@ -1,6 +1,7 @@
 """Small immutable screen frames. Do all waveform work outside the bank lock."""
 from dataclasses import dataclass
 import numpy as np
+import grid_keys
 import rgb_matrix
 
 
@@ -19,6 +20,8 @@ class Screen:
     steps: tuple = ()
     editing: bool = False
     clipped: bool = False
+    strip: grid_keys.StripView | None = None
+    status: str = ''
 
 
 def peaks(panel, source, first, end, live):
@@ -77,17 +80,23 @@ def snapshot(panel, now):
             return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
         return Screen('Menu',light,menu=menu)
-    if not panel.modal and now < getattr(panel, 'strip_until', 0):
-        name = 'RECORD STRIP' if b.record_button.strip else 'CONTROL STRIP'
-        return Screen('Strip', light, title=name)
-    if b.lcd_view == 'text' and panel.editor is None:
+    show_strip = not panel.modal and now < getattr(panel, 'strip_until', 0)
+    if not show_strip and b.lcd_view == 'text' and panel.editor is None:
         return Screen('Text',light)
     editor = panel.editor
-    if page == 'Mixer' and getattr(panel,'meter_count',0):
+    if not show_strip and page == 'Mixer' and getattr(panel,'meter_count',0):
         samples = panel.meter_block[:panel.meter_count]
         panel.levels = tuple(max(int(ch.max()),-int(ch.min())) for ch in
                              (samples[:,0],samples[:,-1]))
     with b.lock:
+        strip = grid_keys.strip_view(panel) if show_strip else None
+        if strip:
+            # Temporarily combine the control with the real wave/recording
+            # page. Leave the user's base page and page lock untouched.
+            # The Record strip stays selected after finishing a take. The
+            # terminal shows the new sample there as soon as recording ends.
+            page = 'Recording' if b.record_button.source is not None or b.recording else 'Waveform'
+            strip_title = 'RECORD STRIP' if b.record_button.strip else 'CONTROL STRIP'
         i = editor if editor is not None else b.target if b.target is not None else b.control_slot
         n = b.lengths[i]
         a,z = b.bounds(i)
@@ -151,21 +160,64 @@ def snapshot(panel, now):
                 elif feedback and feedback.silence_ms:
                     source_info = f'Auto {feedback.silence_ms}ms'
                 info = (action + ' | ' if action else '') + source_info
+                status_text = 'CLIP' if clipping else f'{state} {n/rate:.1f}s' if feedback else state
+                if strip and not feedback and not clipping and b.record_button.source is not None:
+                    status_text = source_info
             else:
+                status_text = ''
+                if strip and n:
+                    mode = 'KEY' if b.key_slot == i else 'LOOP' if b.looping[i] else b.pads[i].mode.upper()
+                    status_text = f'{mode} {n/rate:.2f}s'
                 title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(f'{panel.zoom}x' if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
     if page == 'Pads':
         return Screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),progress=tuple(progress))
     if page == 'Recording':
-        return Screen(page,light,title,levels=(peak,),info=info,progress=(100*n//capacity,),
-                      wave=peaks(panel,source,0,n,True),clipped=clipping)
+        return Screen('Strip' if strip else page, light, strip_title if strip else title,
+                      levels=(peak,), info=info, progress=(100*n//capacity,),
+                      wave=peaks(panel,source,0,n,True), clipped=clipping, strip=strip,
+                      status=status_text if strip else '')
     marks = tuple(int((x-first)*100/span) if span and first <= x <= first+span else -1
                   for x in (a,z,*loop,cursor))
-    return Screen(page,light,title,wave=peaks(panel,source,first,first+span,raw),
-                  markers=marks,info=info,editing=editor is not None)
+    return Screen('Strip' if strip else page, light, strip_title if strip else title,
+                  wave=peaks(panel,source,first,first+span,raw), markers=marks, info=info,
+                  editing=editor is not None, strip=strip, status=status_text)
+
+
+def strip_lines(view):
+    """Keep the sample number and editable value alongside the 16x2 preview."""
+    item = view.strip
+    sample = item.target.removeprefix('Sample ')
+    if view.levels:
+        sample += ' CLIP' if view.clipped else f' {view.progress[0]}%'
+    width = 15 - len(sample)
+    bars = []
+    for j in range(width):
+        a = j * len(view.wave) // width
+        z = (j+1) * len(view.wave) // width
+        level = max(view.wave[a:max(a+1,z)])
+        bars.append(chr((level*7+99)//100) if level else ' ')
+    if view.markers:
+        start, end, _, _, cursor = view.markers
+        for mark, glyph in ((cursor, '|'), (start, '['), (end, ']')):
+            if mark >= 0:
+                bars[round(mark*(width-1)/100)] = glyph
+        left, right = (round(x*(width-1)/100) for x in (start, end))
+        if left == right and start >= 0:
+            bars[left] = '|'
+    name = item.label
+    if len(name)+len(item.value) > 15:
+        name = {'Playback':'Mode', 'Crossfade':'Fade', 'Free loop':'Free',
+                'Monitor level':'Monitor', 'Input gain':'Gain'}.get(name, name)
+    name = name[:max(0, 15-len(item.value))]
+    return sample+' '+''.join(bars), (name+' '+item.value)[-16:]
 
 
 def compact(view,lines):
+    # Preserve the arm/finish prompt if the character display changed
+    # state between reading its lines and taking the waveform snapshot.
+    if view.strip and view.wave and not lines[0].startswith(('ARM ', 'LATCH ')):
+        return strip_lines(view)
     if view.page == 'Strip' or (view.page == 'Text' and lines[0].startswith('Sample #')):
         top, bottom = lines
         if len(bottom) > 16:

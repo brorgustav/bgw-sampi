@@ -102,7 +102,14 @@ class Panel(lcd_menu.Menu):
         self.forced_sleep = self.sleeping = False
         self.refresh_pending = True
 
+    def show_strip(self):
+        if not self.modal:
+            self.touch()
+            self.until = 0
+            self.strip_until = self.activity + 1.5
+
     def turn(self, direction):
+        self.strip_until = 0
         self.base = self.pages[(self.pages.index(self.base)+direction) % len(self.pages)]
         self.temporary = None
         self.page = self.base
@@ -223,7 +230,7 @@ class Panel(lcd_menu.Menu):
 
     def enter(self):
         self.back_selected = False
-        self.until = 0
+        self.strip_until = self.until = 0
         super().enter()
 
     def open_tool(self, tool):
