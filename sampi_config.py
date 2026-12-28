@@ -230,7 +230,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
         for category, pages in (tree or schema.MENU).items():
             for page in pages:
                 name = category + ' > ' + page.title
-                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup'):
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New bank'):
                     hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
                     if page.action == 'System overview':
                         hint = 'Connections and version'
@@ -1400,6 +1400,12 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         if action in schema.SESSION_ACTIONS:
             try:
                 session.check_action(action, pending)
+                if action == 'new_bank':
+                    from sampler_menu import new_bank
+                    if new_bank(win, runtime.controls, runtime.bank.sample_rate):
+                        defer_restart(runtime.bank)
+                        return
+                    continue
                 if action in ('pair_phone', 'bt_input') and not ensure_features(win, 'receiver'):
                     continue
                 message = panel_action(win, panel, action)
@@ -1558,6 +1564,16 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 message = 'Return to the grid. E edits pads, Y edits FX and M opens MIDI Learn.'
             elif running:
                 message = 'Close Sampi and use sampi-config for this tool.'
+            elif action == 'New bank':
+                import storage
+                from sampler import startup_bank
+                current = Path(values['project']).expanduser() if values['project'] else startup_bank()
+                title = prompt(win, 'New bank name', '', 'Enter creates the ZIP. S saves it as your startup bank.')
+                if title:
+                    path = storage.new_bank_path(current, title)
+                    storage.create_empty(path, values['rate'])
+                    values['project'] = str(path)
+                    message = f'Created {path.name}. Save settings to use it at launch.'
             elif action == 'Install starter sounds':
                 message = install_starter_sounds(win, values, choose)
             elif action == 'Audio setup':

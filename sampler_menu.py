@@ -580,14 +580,15 @@ def confirm_bank_switch(win, bank, controls, rate):
             raise ValueError('Finish recording before switching banks')
         version = bank.version
         dirty = version != bank.saved_version
+        project = bank.project
     if not dirty:
         return True, None
     from sampi_config import choose
-    choice = choose(win, 'Unsaved bank: ' + Path(bank.project).name,
+    choice = choose(win, 'Unsaved bank: ' + Path(project).name,
                     ['Cancel', 'Save and open', 'Discard and open'],
                     message='Your current bank has unsaved edits.')
     if choice == 1:
-        controls.saved = storage.save(bank, rate, bank.project)
+        controls.saved = storage.save_current(bank, rate, project)
         return True, None
     if choice == 2:
         return True, version
@@ -610,6 +611,25 @@ def template_menu(win, bank, rate, project):
         title = prompt(win, 'New bank from template', 'New ' + source.stem)
         if title:
             return storage.copy_bank(bank, rate, project, source=source, title=title)
+
+
+def new_bank(win, controls, rate):
+    """Name an empty bank from the picker or the running Settings menu."""
+    bank = controls.bank
+    project = bank.project
+    if not project or bank.readonly:
+        raise ValueError('Choose a writable bank in Storage first')
+    title = prompt(win, 'New bank name', '', 'Enter creates 16 empty pads. Esc cancels.')
+    if not title:
+        return False
+    path = storage.new_bank_path(project, title)
+    proceed, discard_version = confirm_bank_switch(win, bank, controls, rate)
+    if not proceed:
+        return False
+    storage.switch(bank, rate, path, create=True, discard_version=discard_version, expected=project)
+    controls.saved, controls.selected = bank.version, 0
+    controls.say('Opened ' + path.name)
+    return True
 
 
 def banks(win, controls, rate):
@@ -740,19 +760,15 @@ def banks(win, controls, rate):
             continue
         if code in ENTER:
             try:
-                if index:
-                    path = choices[index-1]
-                else:
-                    name = prompt(win, 'New bank name')
-                    if not name:
-                        continue
-                    if '/' in name or name.startswith('.'):
-                        raise ValueError('Use a filename without folders')
-                    path = folder / (name if name.endswith('.zip') else name + '.zip')
+                if not index:
+                    if new_bank(win, controls, rate):
+                        return
+                    continue
+                path = choices[index-1]
                 proceed, discard_version = confirm_bank_switch(win, bank, controls, rate)
                 if not proceed:
                     continue
-                storage.switch(bank, rate, path, create=index == 0, discard_version=discard_version)
+                storage.switch(bank, rate, path, discard_version=discard_version, expected=project)
                 controls.saved, controls.selected = bank.version, 0
                 controls.say('Opened ' + path.name)
                 return

@@ -71,6 +71,58 @@ class TestPanelTools(unittest.TestCase):
             self.keys('YBYB')
             self.assertEqual(self.b.lengths[6],10700)
 
+    def test_new_bank_on_buttons_saves_current_bank_and_returns_to_grid(self):
+        b, p = self.b, self.p
+        source = b.project
+        reserved = source.with_name('Bank 01.zip')
+        reserved.write_bytes(b'existing')
+        b.levels[0] = 77
+        b.version += 1
+        tool = self.open('browse')
+        self.keys('YB')
+        self.assertEqual(tool.kind, 'new_bank')
+        self.assertIn('Bank 02', tool.rows()[0])
+        self.keys('B')  # Cancel
+        self.assertEqual(tool.kind, 'browse')
+        self.assertEqual(b.project, source)
+        self.assertFalse(source.exists())
+        self.keys('BYB')  # New bank, Save and open
+        self.assertEqual(b.project.name, 'Bank 02.zip')
+        self.assertEqual(b.lengths, [0]*16)
+        self.assertFalse(any(b.looping) or p.modal)
+        self.assertEqual(snapshot(p, time.monotonic()).page, 'Pads')
+        self.assertEqual(b.saved_version, b.version)
+        self.assertEqual(reserved.read_bytes(), b'existing')
+        self.assertTrue(b.project.is_file())
+        storage.load(b, b.sample_rate, source)
+        self.assertEqual(b.levels[0], 77)
+        self.assertTrue(b.lengths[0])
+
+    def test_new_bank_discard_guard_and_recording(self):
+        b = self.b
+        source = b.project
+        storage.save(b, b.sample_rate, source)
+        before = source.read_bytes()
+        b.version += 1
+        tool = tools.Tools(b, 'new_bank')
+        self.addCleanup(tool.close)
+        b.version += 1
+        tool.index = 2
+        with self.assertRaisesRegex(ValueError, 'changed since'):
+            tool.key('B')
+        self.assertFalse(tool.new_path.exists())
+        b.record(15)
+        with self.assertRaisesRegex(ValueError, 'Finish recording'):
+            tools.Tools(b, 'new_bank')
+        b.release()
+        tool = tools.Tools(b, 'new_bank')
+        self.addCleanup(tool.close)
+        tool.index = 2
+        tool.key('B')
+        self.assertEqual(source.read_bytes(), before)
+        self.assertEqual(b.project, tool.new_path)
+        self.assertFalse(any(b.lengths))
+
     def test_bank(self):
         self.open('browse')
         self.keys('BYB')
@@ -78,7 +130,7 @@ class TestPanelTools(unittest.TestCase):
         path = self.b.project.with_name('second.zip')
         path.write_bytes(self.b.project.read_bytes())
         self.open('browse')
-        self.keys('YYBB')
+        self.keys('YYYBB')
         self.assertEqual(len(self.b.library_preview),12000)
         self.assertNotEqual(self.b.project,path)
         self.assertTrue(self.p.modal)
@@ -99,7 +151,7 @@ class TestPanelTools(unittest.TestCase):
         broken = b.project.with_name('second.zip')
         broken.write_bytes(b'broken')
         tool = self.open('browse')
-        self.keys('YYBYBYB')
+        self.keys('YYYBYBYB')
         self.assertIs(p.tool, tool)
         self.assertEqual(tool.kind, 'confirm')
         self.assertEqual(b.project.name, 'first.zip')

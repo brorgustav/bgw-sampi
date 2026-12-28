@@ -365,6 +365,44 @@ def templates(project):
                   key=lambda p: p.name.casefold())
 
 
+def bank_stem(title):
+    stem = title.strip()
+    if stem.lower().endswith('.zip'):
+        stem = stem[:-4].strip()
+    if not stem or stem.startswith('.') or '/' in stem or chr(92) in stem or not stem.isprintable():
+        raise ValueError('Enter a filename without folders')
+    return stem
+
+
+def new_bank_path(project, title=None):
+    """Suggest a free sibling name, also reserving the active unsaved path."""
+    if not project:
+        raise ValueError('Choose a bank folder in Storage first')
+    project = Path(project)
+    if title is None:
+        taken = {p.name.casefold() for p in project.parent.iterdir()} if project.parent.exists() else set()
+        taken.add(project.name.casefold())
+        number = 1
+        while f'bank {number:02}.zip' in taken:
+            number += 1
+        return project.with_name(f'Bank {number:02}.zip')
+    path = project.with_name(bank_stem(title) + '.zip')
+    if path.name.casefold() == project.name.casefold() or path.exists() or path.is_symlink():
+        raise ValueError('Name already taken. Choose another name.')
+    return path
+
+
+def create_empty(path, rate):
+    """Publish all 16 empty pads atomically, never replacing an existing file."""
+    from bank import Bank
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+        empty = Path(temp) / 'empty.zip'
+        save(Bank(1, 1, rate), rate, empty)
+        return publish_new(empty, path)
+
+
 def copy_bank(bank, rate, expected, *, template=False, source=None, title=None):
     """Save a snapshot or instantiate a template without switching or marking saved."""
     with bank.storage_lock:
@@ -384,11 +422,7 @@ def copy_bank(bank, rate, expected, *, template=False, source=None, title=None):
             default = project.stem
         else:
             default = 'Copy of ' + project.stem
-        stem = default if automatic else title.strip()
-        if stem.lower().endswith('.zip'):
-            stem = stem[:-4].strip()
-        if not stem or stem.startswith('.') or '/' in stem or chr(92) in stem or not stem.isprintable():
-            raise ValueError('Enter a filename without folders')
+        stem = bank_stem(default if automatic else title)
         folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             draft = Path(temp) / 'bank.zip'
@@ -435,14 +469,15 @@ def save_as(bank, rate, path):
         return version
 
 
-def switch(bank, rate, path, create=False, discard_version=None):
+def switch(bank, rate, path, create=False, discard_version=None, *, expected=None):
     """Switch only from a clean bank. The autosaver shares this lock."""
     path = Path(path)
     with bank.storage_lock:
         if bank.readonly:
             raise ValueError('Read-only bank')
+        if expected is not None and bank.project != expected:
+            raise ValueError('Bank changed. Check the current bank and retry.')
         if create:
-            from bank import Bank
             with bank.lock:
                 if bank.recording or any(bank.pending_take):
                     raise ValueError('Finish recording before switching banks')
@@ -450,16 +485,12 @@ def switch(bank, rate, path, create=False, discard_version=None):
                     raise ValueError('Bank changed since confirmation. Review changes again.')
                 if bank.version != bank.saved_version and bank.version != discard_version:
                     raise ValueError('Finish recording and save with K first')
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=path.parent) as temp:
-                empty = Path(temp) / 'empty.zip'
-                save(Bank(1, 1, bank.rate), rate, empty)
-                identity = publish_new(empty, path)
-                try:
-                    _load(bank, rate, path, switching=True, discard_version=discard_version)
-                except BaseException:
-                    remove_created(path, identity)
-                    raise
+            identity = create_empty(path, rate)
+            try:
+                _load(bank, rate, path, switching=True, discard_version=discard_version)
+            except BaseException:
+                remove_created(path, identity)
+                raise
         else:
             _load(bank, rate, path, switching=True, discard_version=discard_version)
 

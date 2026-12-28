@@ -21,6 +21,34 @@ class Persistence(unittest.TestCase):
             self.bank.release()
         storage.save(self.bank, 48000, self.path)
 
+    def test_empty_bank_names_and_exclusive_publication(self):
+        for name in ('', ' ', '.hidden', '..', '../out', 'a/b', 'a\\b', 'x\ny', 'bank.ZIP'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                storage.new_bank_path(self.path, name)
+        first = self.path.with_name('Bank 01.zip')
+        next_path = storage.new_bank_path(first)
+        self.assertEqual(next_path.name, 'Bank 02.zip')
+        self.assertEqual(storage.new_bank_path(self.path, '  Test.ZIP '), self.path.with_name('Test.zip'))
+        next_path.write_bytes(b'created while the prompt was open')
+        with self.assertRaises(FileExistsError):
+            storage.create_empty(next_path, 48000)
+        self.assertEqual(next_path.read_bytes(), b'created while the prompt was open')
+
+    def test_new_bank_rechecks_source_and_cleans_up_if_loading_fails(self):
+        b = self.bank
+        b.project = self.path
+        path = storage.new_bank_path(self.path)
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, 'Bank changed'):
+            storage.switch(b, 48000, path, create=True, expected=self.path.with_name('stale.zip'))
+        with patch.object(storage, 'prepare_bank', side_effect=ValueError('bad file')):
+            with self.assertRaisesRegex(ValueError, 'bad file'):
+                storage.switch(b, 48000, path, create=True, expected=self.path)
+        self.assertEqual(b.project, self.path)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertFalse(path.exists())
+        self.assertTrue(b.lengths[7])
+
     def test_save_queued_before_switch_cannot_overwrite_previous_bank(self):
         original = self.path.read_bytes()
         self.bank.project = self.path

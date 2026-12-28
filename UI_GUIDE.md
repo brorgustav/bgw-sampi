@@ -184,7 +184,12 @@ Under **Tab → Record**, choose **Arm a pad** for a normal take.
 
 ## Banks and samples
 
-Open Banks with **G**. All four commands below act on the current bank.
+Choose **Banks → New bank** on the display. Confirm the next free number
+or cancel to stay in the current bank. In the terminal, choose **G → + New
+empty bank** and type a name. Both interfaces also offer **Settings → Storage
+→ New bank**. A new bank opens on pad 1 with all 16 slots empty.
+
+Open Banks with **G** for these shortcuts.
 
 | Key | Result |
 |---|---|

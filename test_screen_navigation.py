@@ -55,12 +55,12 @@ class Screens(unittest.TestCase):
             pad['keys'] = {'2':'Navigate Down', '6':'Navigate Right', '1':'Page pad 1'}
             router.open('pad:a', 0)
             # Banks > other > Load bank > Confirm. No display tick before pad 1.
-            for n, key in enumerate('2226' '26' '26' '26', 1):
+            for n, key in enumerate('2226' '226' '26' '26', 1):
                 router.handle((key, pad, 'pad:a'), n)
             self.assertEqual(b.project, other)
             self.assertIsNone(router.owner)
             self.assertFalse(p.modal)
-            router.handle(('1', pad, 'pad:a'), 11)
+            router.handle(('1', pad, 'pad:a'), n+1)
             self.assertEqual(b.control_slot, 0)
             self.assertEqual(b.trigger_count, 1)
 

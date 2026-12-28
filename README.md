@@ -1726,7 +1726,16 @@ banks. Existing loops can keep playing.
 
 #### Switch banks with G
 
-Press **G** to open a bank or create an empty one next to the current ZIP.
+Press **G** to open a bank or choose **+ New empty bank**. You can also use
+**Settings → Storage → New bank**. Type a name and press Enter to open
+16 empty pads next to your current ZIP. On the standalone display, choose
+**Banks → New bank** and confirm the suggested name, such as `Bank 01`.
+Sampi skips names already in use.
+
+With Sampi closed, **sampi-config → Storage → New bank** creates the file
+when you press Enter. Press **S** to make it the startup bank. Reverting the
+setting leaves the new file available in Banks.
+
 Finish recording first. If you have unsaved edits, choose **Save and open**,
 **Discard and open**, or **Cancel**. **A** saves under a new name and switches
 to the new bank. **C** copies the current bank including unsaved edits and

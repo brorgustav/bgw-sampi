@@ -267,6 +267,23 @@ class Editor(unittest.TestCase):
         self.assertIs(self.p.tool, self.s)
         self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Shut down Pi')
 
+    def test_new_bank_from_settings_cancel_then_create(self):
+        b, p = self.p.b, self.p
+        source = b.project
+        self.open('Storage', 'New bank')
+        self.send('A')
+        self.assertIs(p.tool, self.s)
+        self.assertEqual(b.project, source)
+        self.assertFalse(source.exists())
+        self.s.assign('block', 512)
+        self.open('New bank', 'Create and open')
+        self.assertEqual(b.project, self.root/'Bank 01.zip')
+        self.assertTrue(b.project.is_file())
+        self.assertEqual(b.lengths, [0]*16)
+        self.assertFalse(p.modal or p.parents)
+        self.assertEqual(p.page, 'Pads')
+        self.assertFalse(self.s.autosave.offer_restart)
+
     def test_next_bank_closes_storage_and_settings(self):
         import storage
         b, p = self.p.b, self.p

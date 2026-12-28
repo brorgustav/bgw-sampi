@@ -110,7 +110,8 @@ MENU = {
         section('Sequencer keys','Sequencer keys'),
         section(quick_settings.TITLE, quick_settings.TITLE)),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir','sample_autosave')),
-                Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles')),
+                Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles'),
+                Page('New bank', action='New bank')),
     'Bluetooth': (Page('Devices', action='Bluetooth devices'),
                   tool('Pair device'),
                   Page('MIDI options', ('ble','reconnect','auto_controllers')),
@@ -139,6 +140,7 @@ SESSION_ACTIONS = {
     'midi_status': ('MIDI activity', 'Last note received and the first pad note'),
     'power': ('Power readings', 'Battery and power status'),
     'sleep': ('Sleep display', 'Wake with a button'),
+    'new_bank': ('New bank', 'Create and open a bank with 16 empty pads'),
     'save_bank': ('Save bank', 'Save the current bank, including pad edits'),
     'previous_bank': ('Previous bank', 'Open the previous saved bank'),
     'next_bank': ('Next bank', 'Open the next saved bank'),
@@ -164,7 +166,7 @@ def menu_for(panel):
         return Page(SESSION_ACTIONS[key][0], action=key)
 
     replacements = {'Bluetooth devices': 'devices', 'Pair device': 'pair_phone',
-                    'Power readings': 'power'}
+                    'Power readings': 'power', 'New bank': 'new_bank'}
     additions = {
         'Hardware': ('sleep',),
         'Storage': ('save_bank', 'previous_bank', 'next_bank'),

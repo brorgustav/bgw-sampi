@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Banks → New bank** on the display suggests the next unused number.
+  **Storage → New bank** also works in live Settings and `sampi-config`.
+  New banks have 16 empty pads. Sampi asks before leaving unsaved edits.
+
 - Loading a bank returns to the pad grid and releases keypad navigation
   immediately. A failed load keeps the current bank open, including when
   **Storage → Next bank** encounters a damaged ZIP.

@@ -18,7 +18,7 @@ import storage
 import sequence_controls as sq
 from ui_errors import ERRORS, explain
 
-TOOLS = {'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'slices': 'Slice to pads',
+TOOLS = {'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'new_bank': 'New bank', 'slices': 'Slice to pads',
          'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'power': 'Battery & power', 'style': 'Pad appearance'}
 
 
@@ -103,6 +103,8 @@ class Tools:
                            and not any(p.locked for p in bank.pads[i:i+2])),0)
         if kind == 'slices' and not bank.lengths[self.slot]:
             raise ValueError('Select a loaded pad')
+        if kind == 'new_bank':
+            self.prepare_new()
         if kind == 'browse':
             if not self.project:
                 raise ValueError('No bank folder')
@@ -138,6 +140,16 @@ class Tools:
         self.stack.append((self.kind,self.index))
         self.kind,self.index = kind,0
 
+    def prepare_new(self):
+        b = self.b
+        with b.lock:
+            if b.readonly or not self.project:
+                raise ValueError('Choose a writable bank first')
+            if b.recording or any(b.pending_take):
+                raise ValueError('Finish recording first')
+            self.discard_version = b.version if b.version != b.saved_version else None
+        self.new_path = storage.new_bank_path(self.project)
+
     def rows(self):
         b,i = self.b,self.slot
         k = self.kind
@@ -167,8 +179,13 @@ class Tools:
         if k == 'usb_files':
             return f'USB > pad {i+1:02}', [f'{p.stem} / {p.parent.name}' for p in self.files]
         if k == 'browse':
-            return 'Bank files', ['Save bank', *(p.stem for p in self.files),
+            return 'Bank files', ['Save bank', 'New bank', *(p.stem for p in self.files),
                                   'Copy current', 'Templates']
+        if k == 'new_bank':
+            title = 'Create ' + self.new_path.stem + '?'
+            if self.discard_version is not None:
+                return title, ['Cancel', 'Save and open', 'Discard and open']
+            return title, ['Cancel', 'Create and open']
         if k == 'templates':
             return 'Templates', ['Save template', *(p.stem for p in self.templates)]
         if k == 'library':
@@ -351,6 +368,16 @@ class Tools:
             if not j:
                 return self.key('A')
             return self.execute()
+        if k == 'new_bank':
+            if not j:
+                return self.key('A')
+            if j == 1 and self.discard_version is not None:
+                self.save_bank()
+            storage.switch(b, b.sample_rate, self.new_path, create=True, expected=self.project,
+                           discard_version=self.discard_version if j == 2 else None)
+            from runtime_config import defer_restart
+            defer_restart(b)
+            return 'Opened ' + self.new_path.name
         if k == 'bank_changes':
             if not j:
                 return self.key('A')
@@ -419,9 +446,12 @@ class Tools:
             self.is_bank = False
             self.path = self.files[j]
             self.push('file')
-        elif k == 'browse' and j == len(self.files)+1:
-            self.ask('Copy current?', self.copy_bank)
+        elif k == 'browse' and j == 1:
+            self.prepare_new()
+            self.push('new_bank')
         elif k == 'browse' and j == len(self.files)+2:
+            self.ask('Copy current?', self.copy_bank)
+        elif k == 'browse' and j == len(self.files)+3:
             self.templates = storage.templates(self.project)
             self.push('templates')
         elif k == 'templates':
@@ -449,7 +479,7 @@ class Tools:
             else:
                 self.wav = None
                 self.is_bank = k=='browse'
-                self.path = self.files[j-1]
+                self.path = self.files[j - (2 if self.is_bank else 1)]
                 self.push('file')
         elif k=='file':
             if j == 2 and self.library:

@@ -35,6 +35,17 @@ review only.
   automatic prompt finishes leaving Settings. Tests cover both paths and
   moving between terminal and standalone settings during the same session.
 
+### Empty bank creation
+
+- `storage.new_bank_path` reserves the active filename even before its first
+  save. `create_empty` uses exclusive publication for both local and USB storage.
+  A live switch rechecks the expected project and edit version. Failed loads
+  remove only the newly created file and leave the current bank in memory.
+- `sampler_menu.new_bank` serves the terminal picker and running settings.
+  `panel_tools` suggests Bank 01, Bank 02, etc. Both use the normal bank
+  switch and grid return. Offline configuration writes a ZIP immediately and
+  stages the startup path for an explicit settings save.
+
 ### Speaker switches and offline recovery
 
 - A saved `pirate-dac` priority with the Bonnet overlay still active left the

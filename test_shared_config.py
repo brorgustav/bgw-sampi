@@ -185,12 +185,38 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(offline, schema.MENU)
         self.assertEqual(tree, schema.menu_for(panel))
 
+    def test_terminal_new_bank_returns_to_grid_and_leaves_existing_file_intact(self):
+        self.attach_panel()
+        current = self.b.project
+        storage.save(self.b, self.b.sample_rate, current)
+        before = current.read_bytes()
+        self.b.version += 1
+        self.menu('6', '5', *'New', 10, 27, 27, 'q')
+        self.assertEqual(self.b.project, current)
+        self.assertFalse((self.root/'New.zip').exists())
+        self.menu('6', '5', *'New', 10, curses.KEY_DOWN, curses.KEY_DOWN, 10)
+        self.assertEqual(self.b.project, self.root/'New.zip')
+        self.assertTrue(self.b.project.is_file())
+        self.assertEqual(self.c.saved, self.b.version)
+        self.assertEqual(current.read_bytes(), before)
+        self.assertEqual(preferences.read_all()['project'], '')
+
+    def test_offline_new_bank_saves_startup_path_only_on_save(self):
+        with patch('sampler.startup_bank', return_value=self.b.project):
+            self.menu('6', '5', 27, 27, 'q', running=False)
+            self.assertFalse(list(self.root.glob('*.zip')))
+            self.menu('6', '5', *'Solo', 10, 's', 27, 'q', running=False)
+        path = self.root/'Solo.zip'
+        self.assertEqual(preferences.read_all()['project'], str(path))
+        storage.load(self.b, self.b.sample_rate, path)
+        self.assertFalse(any(self.b.lengths))
+
     def test_bad_adjacent_bank_keeps_storage_open(self):
         panel = self.attach_panel()
         current = self.b.project
         current.with_name('invalid.zip').write_bytes(b'broken')
         with patch('sampler_menu.screen') as screen:
-            self.menu('6', '7', 27, 'q')
+            self.menu('6', '8', 27, 'q')
         frame = [c.args for c in screen.call_args_list if c.args[1].endswith('> Storage')][-1]
         self.assertIn('Invalid bank', frame[4])
         self.assertIn('Next bank', frame[2][frame[3]])
