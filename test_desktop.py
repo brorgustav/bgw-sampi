@@ -13,14 +13,18 @@ class DesktopTest(unittest.TestCase):
     def test_four_by_three_pad_targets(self):
         import desktop
         bank = Bank(64, 8)
-        bank.pad_layout = '4x3'
-        pads = dict(desktop.pad_rects(bank))
-        self.assertEqual(list(pads), list(range(12)))
-        self.assertLess(pads[8].bottom, pads[4].top)
-        self.assertLess(pads[4].bottom, pads[0].top)
-        bank.select_slot(12)
-        last = dict(desktop.pad_rects(bank))
-        self.assertEqual(last, {i+12:pads[i] for i in range(4)})
+        for layout, cols in (('4x3', 4), ('3x4', 3)):
+            with self.subTest(layout=layout):
+                bank.pad_layout = layout
+                bank.select_slot(0)
+                pads = dict(desktop.pad_rects(bank))
+                self.assertEqual(list(pads), list(range(12)))
+                for i in range(cols, 12):
+                    self.assertLess(pads[i].bottom, pads[i-cols].top)
+                    self.assertEqual(pads[i].left, pads[i-cols].left)
+                bank.select_slot(12)
+                last = dict(desktop.pad_rects(bank))
+                self.assertEqual(last, {i+12:pads[i] for i in range(4)})
 
     def test_quiet_final_frame_reaches_full_height(self):
         import desktop

@@ -185,6 +185,17 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(offline, schema.MENU)
         self.assertEqual(tree, schema.menu_for(panel))
 
+    def test_three_across_from_terminal_preserves_explicit_corner_after_switch(self):
+        old = preferences.read_all()
+        preferences.save(dict(old, pad_layout='4x3', pad_origin='Top left'), old)
+        self.menu('5', '2', curses.KEY_RIGHT, 's', 27, 27, 'q', running=False)
+        saved = preferences.read_all()
+        self.assertEqual((saved['pad_layout'], saved['pad_origin']), ('3x4', 'Bottom left'))
+        self.b.pad_layout = '3x4'
+        self.menu('5', '2', curses.KEY_DOWN, curses.KEY_RIGHT, 'q')
+        self.assertEqual((self.b.pad_layout, self.b.pad_origin), ('3x4', 'Top left'))
+        self.assertEqual(preferences.load()['pad_origin'], 'Top left')
+
     def test_split_navigation_and_relaunch_use_distinct_channels(self):
         self.attach_panel()
         self.menu('3', '9', 10, curses.KEY_DOWN, curses.KEY_RIGHT,

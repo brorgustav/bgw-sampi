@@ -62,7 +62,7 @@ class Calculator(unittest.TestCase):
         c, b = self.controls, self.bank
         for calc in (False, True):
             c.calculator = calc
-            for layout, start in [('3x3',9), ('4x2',8), ('4x3',12), ('4x4',0)]:
+            for layout, start in [('3x3',9), ('4x2',8), ('4x3',12), ('3x4',12), ('4x4',0)]:
                 b.pad_layout = layout
                 c.select(0)
                 c.press('0')
@@ -77,8 +77,14 @@ class Calculator(unittest.TestCase):
                     b.stop()
 
     def test_four_by_three_extra_page_keys_and_short_last_page(self):
+        self.check_twelve_pad_page('4x3', 15)
+
+    def test_three_by_four_extra_page_keys_and_short_last_page(self):
+        self.check_twelve_pad_page('3x4', 14)
+
+    def check_twelve_pad_page(self, layout, target):
         c, b = self.controls, self.bank
-        b.pad_layout = '4x3'
+        b.pad_layout = layout
         c.calculator = True
         for n, key in enumerate('/*-', 10):
             action = f'Page pad {n}'
@@ -87,10 +93,10 @@ class Calculator(unittest.TestCase):
             c.pad(key)
             self.assertEqual((c.selected, b.positions[n-1]), (n-1, 0))
         c.press('0')
-        self.assertEqual(c.selected, 15)
+        self.assertEqual(c.selected, target)
         for key in '/*-56789':
             c.pad(key)
-        self.assertEqual((c.selected, b.trigger_count), (15, 3))
+        self.assertEqual((c.selected, b.trigger_count), (target, 3))
         for n, key in enumerate('1234', 12):
             c.press(key)
             self.assertEqual((c.selected, b.positions[n]), (n, 0))

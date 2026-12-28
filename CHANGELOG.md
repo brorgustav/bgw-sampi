@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose **Interface → Pad layout → 3×4 (3 across)** for four rows of pads
+  starting at bottom left. Press **0** to reach pads 13–16. The four-across
+  layout remains available as **4×3**.
+
 - **MIDI & Controllers → Keyboard/Pad Channel split** lets the pad channel
   (10 by default) play samples and the keyboard play the last pad at different
   pitches. Use one keyboard channel or all the others. The split starts off.

@@ -234,7 +234,9 @@ SECTIONS['Settings strip'] = {
 }
 SECTIONS['Interface'] = {
     'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
-    'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS)),
+    'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS),
+                        labels=tuple(f'{name} ({grid.cols} across)' if grid.size == 12 else name
+                                     for name, grid in LAYOUTS.items())),
     'theme': Field('Color theme', 'studio', ('studio', 'classic', 'bright', 'mono')),
     'terminal_size': Field('Terminal resolution', 'auto', TERMINAL_SIZES),
     'terminal_columns': number('Terminal columns', 100, 60, 300),

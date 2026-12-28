@@ -273,12 +273,14 @@ the fine marker and locator on the connected display. Check **W** for
 audio warnings during a dense performance. Desktop simulation cannot
 establish USB timing, Bluetooth stability or Pi callback headroom.
 
-## Four-column, three-row grid
+## Twelve-pad grids
 
-- `pad_layout.LAYOUTS['4x3']` uses the shared page and cell calculations.
-  The last four slots keep their columns on page two. Both settings editors
-  and Pad appearance start this layout at bottom left on a layout change.
-  A subsequent First pad corner override still applies.
+- `pad_layout.LAYOUTS` lists columns first. `4x3` has four pads across and
+  `3x4` has three. Both default to bottom left when selected in either
+  settings editor or Pad appearance. A later First pad corner edit persists.
+- Page two has pads 13–16. In `3x4`, pad 16 sits above 13 by default.
+  `Layout.turn` preserves the column and moves to the nearest occupied row
+  on a short page. The 3×3 keypad retains its existing last-pad fallback.
 - `calculator` and `grid_keys` expose page positions through 12.
   Absolute slots, MIDI note order and the physical 4×4 button matrix keep
   their original numbering. See `test_calculator`, `test_panel_tools`,

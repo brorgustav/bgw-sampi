@@ -339,6 +339,23 @@ class TestPanelTools(unittest.TestCase):
         config_schema.set_value(values, 'pad_layout', '4x3')
         self.assertEqual(values['pad_origin'], 'Top left')
 
+    def test_three_across_four_rows_and_short_page(self):
+        import pad_layout
+        self.open('style')
+        self.b.pad_layout, self.b.pad_origin = '4x3', 'Top left'
+        self.keys('BX')
+        self.assertEqual((self.b.pad_layout, self.b.pad_origin), ('3x4', 'Bottom left'))
+        grid = pad_layout.grid(self.b)
+        self.assertEqual([grid.cell(i) for i in grid.slots(0)],
+                         [(row, col) for row in (3, 2, 1, 0) for col in range(3)])
+        self.assertEqual([grid.cell(i) for i in grid.slots(12)], [(3,0), (3,1), (3,2), (2,0)])
+        self.assertEqual([grid.turn(i) for i in range(16)],
+                         [12,13,14, 15,13,14, 15,13,14, 15,13,14, 0,1,2,3])
+        self.assertEqual(grid.move(12, -1, 0), 15)
+        self.assertEqual(grid.move(15, 0, 1), 15)
+        self.assertEqual(grid.move(13, -1, 0), 13)
+        self.assertEqual([grid.pixel(i) for i in (0, 2, 9, 11)], [48, 54, 0, 6])
+
     def test_appearance(self):
         self.open('style')
         self.keys('BXBYBXBYBXXB')

@@ -10,10 +10,21 @@ uses `1/10` for the same mapping. In the default 3×3 layout, keys **8** and
 **9** are inactive on page two, including in calculator mode. Custom
 assignments such as **Play slot 9** still target the same pad on either page.
 
-For four columns and three rows, choose **4×3** in **Interface → Pad layout**.
-The bottom row runs from **1** to **4**, the middle from **5** to **8** and
-the top from **9** to **12**. Use **F10–F12** for the last three pads.
-Tap **0** and use **1–4** for pads **13–16**. Tap **0** again to return.
+In **Interface → Pad layout**, Sampi lists columns first. Choose **3×4
+(3 across)** for four rows with pad **1** at bottom left. Choose **4×3
+(4 across)** for three rows with **1–4** along the bottom.
+
+```text
+3×4, page 1    3×4, page 2
+ 10 11 12        -  -  -
+  7  8  9        -  -  -
+  4  5  6       16  -  -
+  1  2  3       13 14 15
+```
+
+On either layout, use **1–9** and **F10–F12** on page one. Tap **0** and
+use **1–4** for pads **13–16**. Tap **0** again to return. The page switch
+moves the highlight without triggering audio.
 
 ## Read the grid
 

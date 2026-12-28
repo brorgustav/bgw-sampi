@@ -207,6 +207,23 @@ class Simplicity(unittest.TestCase):
             self.assertIn('1–4 play', self.frame())
             self.c.press('0')
 
+    def test_three_by_four_bottom_row_and_short_page(self):
+        self.b.pad_layout = '3x4'
+        for width, height in ((25,8), (60,16), (80,24)):
+            with self.subTest(size=(width, height)):
+                self.c.select(0)
+                lines = self.frame(width, height).splitlines()
+                rows = [next(i for i, line in enumerate(lines) if label in line)
+                        for label in ('F10', '07', '04', '01+' if width == 25 else '[01]')]
+                self.assertEqual(rows, sorted(set(rows)))
+                self.assertIn('03', lines[rows[-1]])
+                self.c.press('0')
+                lines = self.frame(width, height).splitlines()
+                self.assertIn('16', lines[rows[-2]])
+                for pad in ('13', '14', '15'):
+                    self.assertIn(pad, lines[rows[-1]])
+                self.assertFalse(self.b.trigger_count)
+
     def test_page_two_shows_real_remapped_key(self):
         self.c.press('0')
         self.assertIn('[10] Key 1', self.frame())

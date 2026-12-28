@@ -132,6 +132,16 @@ class Editor(unittest.TestCase):
         self.assertEqual(preferences.load()['pad_layout'], '4x3')
         self.assertEqual(preferences.load()['pad_origin'], 'Bottom left')
 
+    def test_three_across_starts_at_bottom_and_allows_explicit_flip(self):
+        self.s.assign('pad_origin', 'Top left')
+        self.open('Interface', 'Pad layout', 'Pad layout', '3x4 (3 across)')
+        self.assertEqual((self.p.b.pad_layout, self.p.b.pad_origin), ('3x4', 'Bottom left'))
+        saved = preferences.load()
+        self.assertEqual((saved['pad_layout'], saved['pad_origin']), ('3x4', 'Bottom left'))
+        self.open('First pad corner', 'Top left')
+        self.assertEqual(preferences.load()['pad_origin'], 'Top left')
+        self.assertFalse(self.s.restart_pending)
+
     def test_master_link_is_optional_and_saved_for_the_next_launch(self):
         self.assertFalse(preferences.read_all()['alsa_link'])
         self.open('Audio', 'Output', 'Link master to device', 'On')

@@ -40,10 +40,13 @@ class Layout:
             return slot
         if slot >= self.size:
             return slot - self.size
-        # A 4x3 grid has one row left on page two. Stay in the same column.
-        if self.size + self.cols == 16:
-            return self.size + slot % self.cols
-        return min(slot + self.size, 15)
+        target = self.size + slot
+        if self.size == 12:
+            # Keep the same cell when possible. Otherwise use the nearest
+            # occupied row in this column, including pad 16 above pad 13.
+            while target >= 16:
+                target -= self.cols
+        return min(target, 15)
 
     def cell(self, slot):
         row, col = divmod(slot % self.size, self.cols)
@@ -67,7 +70,7 @@ class Layout:
 
 LAYOUTS = {
     '3x3': Layout(3, 3), '4x2': Layout(4, 2),
-    '4x3': Layout(4, 3), '4x4': Layout(4, 4),
+    '4x3': Layout(4, 3), '3x4': Layout(3, 4), '4x4': Layout(4, 4),
 }
 MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values() if layout.size < 16)
 
@@ -77,7 +80,7 @@ GRIDS = {(name, origin): Layout(layout.cols, layout.rows, origin)
 
 
 def should_reset_origin(previous, layout):
-    return previous != layout and layout in ('3x3', '4x3')
+    return previous != layout and layout in ('3x3', '4x3', '3x4')
 
 
 def grid(bank):

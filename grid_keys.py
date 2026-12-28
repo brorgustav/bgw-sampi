@@ -269,7 +269,7 @@ HELP = {
     ),
     'Play and record': (
         '1-9      Play pads on current page',
-        '0        Switch page in 3x3, 4x2 or 4x3',
+        '0        Switch page (except 4x4)',
         'F1-F16   Select and play any slot',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
