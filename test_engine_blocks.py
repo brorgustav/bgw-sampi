@@ -142,4 +142,6 @@ class EngineBlocks(unittest.TestCase):
         a.pending['output'].result(2)
         a.poll()
         self.assertEqual(factory.call_args.kwargs['device'],1)
+        self.assertEqual(sd.query_devices.call_count, 2)
+        self.assertEqual(a.monitor.names[1], 'DAC (hw:3,0)')
         self.assertFalse(a.monitor.reconnecting)

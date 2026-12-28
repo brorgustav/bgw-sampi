@@ -1,5 +1,6 @@
 """Audio-domain checks for overloads after pads, FX and the input return."""
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 import numpy as np
 from bank import Bank
@@ -55,6 +56,31 @@ class MixGain(unittest.TestCase):
         np.testing.assert_array_equal(b.audio[0, :len(data)], data)
         r.set_monitor(0)
         self.assertFalse(render(b, 10).any())
+
+    def test_record_only_idle_skips_mixing_and_next_take_is_clean(self):
+        for side, mode in enumerate(('Mic','Bluetooth')):
+            with self.subTest(mode=mode):
+                b = Bank(48000, 256, 48000, trim_db=0, preroll_ms=0)
+                b.set_effects(FX(reverb=50))
+                r = b.inputs = Inputs(b, 256, mode, None, None)
+                r.set_monitor(50, record_only=True)
+                b.record(0)
+                r.feed(side, np.full(256, 12000, 'i2'), 1)
+                self.assertTrue((render(b, 64) == 6000).all())
+                b.release()
+                with patch.object(b.bus, 'process', wraps=b.bus.process) as fx:
+                    self.assertFalse(render(b, 256).any())
+                    fx.assert_not_called()
+                b.record(1)
+                self.assertFalse(render(b, 256).any())
+                r.feed(side, np.full(256, -4000, 'i2'), 1)
+                self.assertTrue((render(b, 256) == -2000).all())
+                b.release()
+                put(b, 2, np.array([12000], 'i2'), Pad(), 100)
+                b.play(2)
+                render(b, 256)
+                self.assertTrue(b.bus.has_tail)
+                self.assertTrue(render(b, 4096).any())
 
     def test_one_pcm_round_trip_and_new_pad_after_stop(self):
         b = Bank(256, 9)

@@ -126,6 +126,7 @@ class AudioStreams:
                 pass
 
     def _replace(self, side, old):
+        matched = None
         if old is not None:
             with contextlib.suppress(self.sd.PortAudioError, OSError):
                 old[0].close()
@@ -138,14 +139,20 @@ class AudioStreams:
             channels = self.specs[side][1].get('channels', 1)
             def stable(value):
                 return re.sub(r'[(]hw:[0-9]+,', '(hw:*,', value)
-            matches = [i for i, d in enumerate(self.sd.query_devices())
+            matches = [(i, d) for i, d in enumerate(self.sd.query_devices())
                        if d.get(f'max_{side}_channels', 0) >= channels
                        and (host is None or d.get('hostapi') == host)
                        and stable(d.get('name', '')) == stable(name)]
             if len(matches) != 1:
                 raise OSError('Waiting for unique ' + name)
-            self.specs[side][1]['device'] = matches[0]
-        return self._open(side)
+            index, matched = matches[0]
+            self.specs[side][1]['device'] = index
+        pair = self._open(side)
+        if matched is not None:
+            # ALSA card numbers can change. Publish the exact match only after
+            # opening it, without a second device query in the control loop.
+            self.identities[side] = (matched['name'], matched.get('hostapi'))
+        return pair
 
     def refresh_devices(self, now):
         # PortAudio caches the ALSA list at initialization. Never reset it
@@ -227,9 +234,8 @@ class AudioStreams:
                         self.specs[side][1]['latency'] = 'high'
                     continue
                 self.streams[side] = pair
-                # Matching ignores ALSA's card number, which can change on
-                # reconnect. Report the identity of the newly opened stream.
-                self._identify(side, pair)
+                if side not in self.identities:
+                    self._identify(side, pair)
                 self.monitor.streams[idx] = pair[1]
                 if side in self.identities:
                     name = self.identities[side][0]

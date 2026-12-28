@@ -218,7 +218,7 @@ class Renderer:
             if (cut is None and not self.voices and not self.seq.running and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
                     and not self.cycle and self.owner != 'resample' and not self.bus.has_tail
-                    and not monitor):
+                    and not (monitor and inputs.monitoring)):
                 self.active_voices = self.rendered_pads = self.grid_rests = 0
                 self.output_guard.reset()
                 out.fill(0)
