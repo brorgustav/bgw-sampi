@@ -248,7 +248,7 @@ def bluetooth_required(p):
 
 
 def packages(p):
-    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils rfkill udisks2'.split()
+    apt = 'git python3-venv python3-rtmidi python3-numpy libportaudio2 alsa-utils usbutils rfkill udisks2'.split()
     for key, package in [('gpio', 'python3-gpiozero'), ('button_matrix', 'python3-spidev'), ('keypad_device', 'python3-evdev'),
                          ('virtual_input', 'pulseaudio-utils')]:
         if p['drivers'] == 'all' or p[key] or (key == 'button_matrix' and p['joystick']) or (key == 'keypad_device' and (p['all_keyboards'] or p['calculator'] or p['extra_pads'])):

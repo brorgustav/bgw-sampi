@@ -16,6 +16,30 @@ class Settings(unittest.TestCase):
         root.start()
         self.addCleanup(root.stop)
 
+    def test_profile_labels_preserve_saved_choices_and_explain_overrides(self):
+        import preferences
+        field = preferences.FIELDS['audio']
+        self.assertEqual(field.choices, ('auto','system','hdmi','usb','i2s','pirate-dac'))
+        for profile in field.choices:
+            values = dict(audio=profile, input='', output='')
+            self.assertTrue(audio.route_hint('audio', values))
+            self.assertEqual(field.label(profile), audio.output_label(values))
+            values['output'] = 'USB speakers'
+            if profile == 'pirate-dac':
+                self.assertIn('overrides', audio.output_label(values))
+                self.assertIn('Auto', audio.route_hint('output', values))
+            else:
+                self.assertEqual(audio.output_label(values), 'USB speakers')
+                self.assertIn('priority', audio.route_hint('audio', values))
+
+    def test_device_picker_preserves_the_pcm_and_avoids_ambiguous_names(self):
+        choices = ['', 'DAC (hw:3,0)', 'DAC (hw:3,1)']
+        self.assertEqual(audio.saved_device_index(choices, 'DAC (hw:1,1)'), 2)
+        self.assertIsNone(audio.saved_device_index(choices, 'Mic (hw:3,0)'))
+        choices.append('DAC (hw:4,0)')
+        self.assertIsNone(audio.saved_device_index(choices, 'DAC (hw:1,0)'))
+        self.assertEqual(audio.saved_device_index(choices, 'DAC (hw:3,0)'), 1)
+
     def test_grid_master(self):
         from bank import Bank
         from terminal_ui import Controls

@@ -218,6 +218,8 @@ class Settings(Form):
             hint = 'Auto-save / ' + schema.scope(key, self.original, self.values, True)
             if key == 'monitoring':
                 hint = 'Session only'
+            elif key in ('audio', 'output'):
+                hint = audio_settings.route_hint(key, self.values)
             elif key == 'input_mode':
                 hint = 'Restart for playback only'
             elif key == 'bluetooth_enabled':

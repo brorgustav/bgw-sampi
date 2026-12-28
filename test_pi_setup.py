@@ -109,6 +109,7 @@ class Installer(unittest.TestCase):
     def test_small_install_and_full_tests(self):
         self.launch('--drivers','selected','--tests','full','--audio','hdmi','--midi','usb','--no-auto-hid')
         packages = self.commands()[1]
+        self.assertIn('usbutils', packages)
         for name in ('python3-evdev','python3-gpiozero','pulseaudio-utils','bluez','swig'):
             self.assertNotIn(name, packages)
         self.assertFalse(any('RPLCD' in c for c in self.commands()))

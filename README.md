@@ -109,21 +109,65 @@ do not trigger a backup.
 
 ### Optional audio profiles
 
-A fresh installation uses **auto**. Reinstalling without an option preserves
-your choice. To choose during installation, run one of these commands.
+**Speakers / DAC** selects the actual output. **Audio profile** controls
+how Sampi looks for a device at launch when you leave a selection at
+**Default**. It does not set the volume, sample rate or buffer.
 
-| Install command | Playback |
+For a USB adapter, keep **Auto** and pick its name in **Audio → Output →
+Speakers / DAC**. If it only has headphones, choose a separate microphone in
+**Audio → Input** or disable recording. Check **Audio → Audio status** inside
+Sampi to see which streams opened. A replacement can have the same ALSA
+number and a different name. Re-select the new name if you swap adapters.
+
+| Profile | What happens when no device is selected |
 |---|---|
-| `bash setup-pi.sh --audio auto` | Use system defaults and convert raw Pi vc4-hdmi output when detected |
-| `bash setup-pi.sh --audio system` | Leave audio routing to PortAudio and your system configuration |
-| `bash setup-pi.sh --audio hdmi` | Prefer the Pi vc4hdmi conversion route used on the CrowPi2 |
+| `auto` | Tries the last working device, then the system default or available hardware. Handles Pi HDMI conversion when available. |
+| `system` | Uses the system default for each unassigned device without Sampi’s Pi HDMI conversion. |
+| `hdmi` | Uses the Pi HDMI conversion route. Requires the `vc4hdmi` card. |
+| `usb` | Looks for a single USB match for each unassigned physical input and output in use. Choose devices by name when several match. |
+| `i2s` | Looks for one supported, already enabled I²S output. |
+| `pirate-dac` | Uses the [Pirate Speaker HAT](#pirate-audio-speaker-dac) for playback, even with saved speakers. It keeps the saved selection for later. |
 
-After installation use `sampi-audio` to check the profile or `sampi-audio auto`,
-`sampi-audio system` or `sampi-audio hdmi` to switch. Relaunch the app after
-switching. Run `bash diagnose.sh` again since device numbers can change.
-Use `--output` to select a USB interface or another listed device explicitly.
-The HDMI profile requires the ALSA card ID `vc4hdmi`. Sampi leaves an
-existing ALSA_CONFIG_PATH override intact.
+`sampi-audio` shows the next launch choices. Use `sampi-audio auto` to
+return to the saved devices. To resume automatic selection, clear the device
+override with **D** in the editor. An explicit `--input` or `--output` wins
+for that launch. Relaunch Sampi after changing devices or profiles.
+
+A fresh installation uses `auto`. Reinstalling without an option preserves
+your choice. For example, `bash setup-pi.sh --audio hdmi` chooses HDMI during
+installation. Sampi leaves an existing `ALSA_CONFIG_PATH` override intact.
+
+### Reset one USB sound card
+
+From the grid, press **A** and choose **Reset USB audio**. In the separate
+`sampi-config` command, use **Audio → Reset USB audio**. Pick a card by name
+and port, then confirm. Choose **Refresh** to rescan. Inside Sampi the action
+stops playback and restarts the sampler. It offers to save a changed bank and
+blocks a reset while recording. A busy card held by another app stays untouched.
+
+From a shell, use either command as your normal user.
+
+```bash
+sampi-audio-reset --list
+sampi-audio-reset
+```
+
+The first command only lists USB sound cards. The second asks for a number
+and confirmation. **R** refreshes and **Enter** cancels. If Sampi has the card
+open, use its in-app action or quit it first. You can also run
+`python3 usb_audio_reset.py` from the repository.
+
+The reset briefly disconnects all functions of the selected USB device,
+including any built-in MIDI or buttons. It uses [usbreset](https://manpages.debian.org/trixie/usbutils/usbreset.1.en.html)
+from `usbutils` and may prompt for sudo. Sampi rechecks the port and address,
+tries to retain common playback volume and mute controls, and sends silence
+to the card’s first playback device. This checks that the device accepts audio.
+It cannot tell whether the analog output is audible. Input-only cards are
+checked for reappearance without recording. No saved device choice changes.
+
+Only devices visible to both USB and ALSA are offered. If a card is missing,
+check `lsusb`, `aplay -l` and `arecord -l`. Check the cable, power and USB hub
+if it is missing from `lsusb`. A USB reset cannot bring back an absent device.
 
 ### Playback volume
 

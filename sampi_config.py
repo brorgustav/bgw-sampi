@@ -66,7 +66,7 @@ HINTS = {
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
     'keypad_device': 'Optional. Choose a specific keypad to override automatic isolation.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
-    'audio': 'pirate-dac uses the Speaker HAT instead of saved output. Install with setup-pi.sh --pirate-dac.',
+    'audio': 'Choose how Sampi finds devices. Auto, system defaults, HDMI, USB, I2S or Pirate DAC.',
     'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
     'virtual_input': 'Use Sampi-Input for apps. Press O in the grid to route.',
     'input': 'Enter selects hardware. D clears the override.',
@@ -224,7 +224,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
         for category, pages in (tree or schema.MENU).items():
             for page in pages:
                 name = category + ' > ' + page.title
-                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview'):
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio'):
                     hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
                     if page.action == 'System overview':
                         hint = 'Connections and version'
@@ -286,7 +286,8 @@ def audio_overview(values, runtime=None):
         return [*audio_status.previous(), 'Next launch',
                 f"Input mode: {schema.input_label(values)}",
                 f"Input: {values.get('input') or 'Auto'}",
-                f"Output: {values.get('output') or 'Auto'}",
+                f"Audio profile: {values['audio']}",
+                f"Output: {audio_settings.output_label(values)}",
                 f"Rate: {'Auto at startup' if values['auto_rate'] else str(values['rate']) + ' Hz'}",
                 f"Mic channels: {audio_settings.CHANNEL_NAMES[values['in_channels']]}",
                 f"Output channels: {audio_settings.CHANNEL_NAMES[values['out_channels']]}",
@@ -319,7 +320,7 @@ def system_overview(values, runtime=None):
     project = str(project)
     rows = [f"Bank: {Path(project).name if project != 'Last used / default' else project}",
             f"Input: {schema.input_label(values)} / {values.get('input') or 'Auto'}",
-            f"Output: {values.get('output') or 'Auto'} / {values.get('audio', 'auto')}",
+            f"Output: {audio_settings.output_label(values)} / {values['audio']}",
             f"MIDI: {values.get('route', 'default')}",
             f"Local HIDs: {'Auto' if values.get('all_keyboards') else 'Configured only' if values['calculator'] else 'Off'}",
             'Display: ' + (', '.join(name for key, name in
@@ -481,7 +482,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                         schema.input_label(values) if k == 'input_mode' else display(fields[k].label(schema.read(values,k))))
                 for k in keys]
         hint = HINTS.get(key, '')
-        if key.startswith('letter_'):
+        if key in ('audio', 'output'):
+            hint = audio_settings.route_hint(key, values)
+        elif key.startswith('letter_'):
             hint = 'Grid only. Enter picks an action and swaps its previous letter. Off unbinds.'
         elif key == 'quick_sample_lock':
             hint = 'Menu order only. 0 hides it. Use Sample settings in Sampi to lock the last pad played.'
@@ -619,8 +622,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             if type(old) is bool:
                 new = not old
             elif field.choices and (code in ENTER or key.startswith('letter_')):
+                prompt_hint = ('Saved devices take priority. Pirate DAC overrides the output.'
+                               if key == 'audio' else hint)
                 index = choose(win, field.title, list(map(display, field.labels or field.choices)),
-                               field.choices.index(old), hint, keep_on_back=keep_on_back)
+                               field.choices.index(old), prompt_hint, keep_on_back=keep_on_back)
                 if index is None:
                     continue
                 new = field.choices[index]
@@ -642,8 +647,16 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                     labels[0] = 'Auto'
                 if key == 'keypad_device':
                     labels = ['No primary keypad'] + [Path(path).name for path in options[1:]]
-                selected = choose(win, field.title, labels,
-                                  options.index(old) if old in options else 0, keep_on_back=keep_on_back)
+                index = options.index(old) if old in options else 0
+                message = ''
+                if key in ('input', 'output'):
+                    index = audio_settings.saved_device_index(options, old)
+                    if index is None:
+                        message = 'Saved device missing or ambiguous. Choose a replacement or Q to cancel.'
+                    elif key == 'output':
+                        message = audio_settings.route_hint(key, values)
+                selected = choose(win, field.title, labels, index or 0, message,
+                                  keep_on_back=keep_on_back)
                 if selected is None:
                     continue
                 new = options[selected]
@@ -798,6 +811,48 @@ def tools_menu(win, label=None):
                 args = (*args, modes[index])
                 break
     run_tool(win, args)
+
+
+def usb_reset(win, session):
+    """Ask once, before leaving the sampler. Never reset a card under open streams."""
+    import usb_audio_reset as usb
+    from runtime_config import busy
+    if session and busy(session.runtime.bank):
+        raise ValueError('Finish recording and release the pedal before a reset.')
+    while True:
+        devices = usb.cards()
+        rows = [c.label for c in devices] + ['Refresh']
+        hint = 'Reset only. To change speakers, use Audio > Output.' if devices else usb.NO_CARDS
+        pick = choose(win, 'Audio > Reset USB audio', rows, message=hint)
+        if pick is None:
+            return
+        if pick < len(devices):
+            break
+    card = devices[pick]
+    usb.verify(card, running=bool(session))
+    usb.reset_command()
+    label = 'Reset device'
+    if session:
+        bank = session.runtime.bank
+        dirty = not bank.readonly and bank.version != bank.saved_version
+        label = 'Save bank, reset and restart' if dirty else 'Reset and restart Sampi'
+    title = f'Reset card {card.number} on {card.port}?'
+    hint = f'Disconnects all functions of {card.name} ({card.address}).'
+    if choose(win, title, ['Cancel', label], message=hint) != 1:
+        return
+    if session:
+        usb.verify(card, running=True)
+        return session.request_restart(dirty, usb_card=card)
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        usb.confirmed(card)
+        input('Press Enter to return to Audio.')
+    except (KeyboardInterrupt, EOFError):
+        pass
+    finally:
+        curses.reset_prog_mode()
+        win.clear()
 
 
 def run_tool(win, args):
@@ -1100,6 +1155,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in tree[names[row]]))
         if pages and pages[row].action in schema.SESSION_ACTIONS:
             hint = schema.SESSION_ACTIONS[pages[row].action][1]
+        elif pages and pages[row].action == 'Reset USB audio':
+            hint = ('Choose a card. Reset stops playback and restarts Sampi.' if running
+                    else 'Select one idle USB card. Saved devices stay unchanged.')
         elif pages and pages[row].action == 'Bluetooth devices':
             hint = ('Live connections. Use sampi-config outside Sampi to manage devices.' if running
                     else 'View status, reconnect, disconnect or forget a device.')
@@ -1127,7 +1185,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             code = menu_key(win, title, rows, row, message or hint,
                    browse=(not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS
                            or pages[row].action in schema.READ_ONLY
-                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview')),
+                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio')),
                    footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=next_key)
         message = ''
         if code in NAV:
@@ -1304,6 +1362,13 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                     message = 'From the grid use O then B for a phone. Pair other devices in sampi-config.'
                 else:
                     message = pair_device(win, values, pending) or ''
+            elif action == 'Reset USB audio':
+                if pending or (running and not session):
+                    message = 'Save or revert edits before resetting USB audio.'
+                    continue
+                request = usb_reset(win, session)
+                if request:
+                    return request
             elif action == 'Audio diagnostics':
                 if runtime:
                     choose(win, 'Performance > Audio diagnostics', runtime.glitches.lines())

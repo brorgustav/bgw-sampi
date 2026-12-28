@@ -1,13 +1,18 @@
 """Per-user audio settings shared by the terminal, desktop and service."""
 import argparse
 import os
+import re
 from durable import publish
 from pathlib import Path
 import tempfile
 import threading
 
 ROOT = Path.home() / '.config' / 'sampi'
-PROFILES = ('auto', 'system', 'hdmi', 'usb', 'i2s', 'pirate-dac')
+PROFILE_NAMES = {
+    'auto': 'Auto (last working)', 'system': 'System defaults', 'hdmi': 'Pi HDMI',
+    'usb': 'USB (one match)', 'i2s': 'I2S DAC', 'pirate-dac': 'Pirate Speaker HAT',
+}
+PROFILES = tuple(PROFILE_NAMES)
 RATE_LIMITS = (8000, 192000)
 # Keep the normal Pi path short. Reserve the most demanding rates for fallback.
 AUTO_RATES = (48000, 44100, 32000, 96000, 88200, 64000, 24000, 22050,
@@ -34,6 +39,46 @@ def save(key, value):
     with tempfile.NamedTemporaryFile(dir=ROOT, mode='w', delete=False) as f:
         f.write(str(value) + '\n')
     publish(f.name, ROOT / key)
+
+
+def device_name(name):
+    """Match the same ALSA device when only its card number changed."""
+    return re.sub(r'\(hw:[0-9]+,', '(hw:*,', name)
+
+
+def saved_device_index(names, saved):
+    if saved in names:
+        return names.index(saved) if names.count(saved) == 1 else None
+    matches = [i for i, name in enumerate(names) if device_name(name) == device_name(saved)]
+    return matches[0] if len(matches) == 1 else None
+
+
+def output_label(values):
+    profile = values['audio']
+    if profile == 'pirate-dac':
+        return 'Pirate Speaker HAT (overrides saved output)' if values.get('output') else 'Pirate Speaker HAT'
+    return values.get('output') or PROFILE_NAMES.get(profile, profile)
+
+
+def route_hint(key, values):
+    profile = values['audio']
+    if key == 'output':
+        if profile == 'pirate-dac':
+            return 'Pirate DAC overrides this choice. Set Audio profile to Auto for USB.'
+        return 'Choose specific speakers here. Default lets the audio profile decide.'
+    if profile == 'pirate-dac':
+        return 'Uses the Pirate Speaker HAT even with saved speakers. Use Auto for USB.'
+    if values.get('output'):
+        if profile == 'usb' and not values.get('input'):
+            return 'Saved output takes priority. USB still looks for one USB mic in Mic mode.'
+        return 'Saved output takes priority. Set Speakers / DAC to default to use this rule.'
+    return {
+        'auto': 'Tries the last working device, then the system default or detected hardware.',
+        'system': 'Uses system defaults for unassigned devices. No special Pi HDMI handling.',
+        'hdmi': 'Uses the Pi HDMI conversion route. The microphone stays independent.',
+        'usb': 'Needs one USB match per unassigned mic or output. For several, pick devices.',
+        'i2s': 'Looks for one supported I2S output. The microphone stays independent.',
+    }[profile]
 
 
 def prepare_audio():
@@ -150,7 +195,10 @@ if __name__ == '__main__':
         args = parser.parse_args(sys.argv[2:])
         if args.profile:
             save('audio', args.profile)
-        print('Audio profile:', read('audio', 'auto'), '(applies on launch)')
+        profile = read('audio', 'auto')
+        print('Audio profile:', profile, '(applies on launch)')
+        print('Speakers / DAC:', output_label(dict(audio=profile, output=read('output', ''))))
+        print('Microphone (when used):', read('input', '') or 'Use profile default')
     else:
         parser.add_argument('level', type=int, nargs='?', metavar='0-100')
         args = parser.parse_args(sys.argv[2:])

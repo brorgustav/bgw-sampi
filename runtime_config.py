@@ -18,6 +18,7 @@ import preferences
 class Restart:
     changed: frozenset
     project: object
+    usb_card: object = None
 
 
 def launch_args(argv, request):
@@ -58,6 +59,10 @@ def launch_args(argv, request):
 
 
 def relaunch(request):
+    # The sampler's ExitStack has now closed audio, MIDI, GPIO and the TUI.
+    if request.usb_card is not None:
+        import usb_audio_reset
+        usb_audio_reset.confirmed(request.usb_card, restart=True)
     args = launch_args(sys.argv[1:], request)
     if '--no-defaults' in args:
         keys = set(request.changed)
@@ -198,8 +203,8 @@ class AutoSave:
             if key not in self.restart and values[key] == self.original[key]:
                 values[key] = self.original[key] = current[key]
 
-    def request_restart(self, allow_bank_save):
-        if not self.restart:
+    def request_restart(self, allow_bank_save, *, usb_card=None):
+        if not self.restart and usb_card is None:
             return
         current = self.current(saved_keys(self.restart))
         preferences.validate(current)
@@ -207,7 +212,7 @@ class AutoSave:
             if dirty and not allow_bank_save:
                 raise ValueError('Bank changed. Confirm again to save it.')
             return True
-        return self.runtime.prepare(set(self.restart), current, confirm)
+        return self.runtime.prepare(set(self.restart), current, confirm, usb_card=usb_card)
 
 
 class Runtime:
@@ -259,7 +264,7 @@ class Runtime:
     def needs_restart(self, changes, values):
         return bool(self.restart_keys(changes, values))
 
-    def prepare(self, changes, values, confirm):
+    def prepare(self, changes, values, confirm, *, usb_card=None):
         b = self.bank
         restart = self.restart_keys(changes, values)
         if set(changes).intersection(preferences.SECTIONS['MIDI assignments']) and (b.pedal or b.sustain or b.recording):
@@ -278,7 +283,7 @@ class Runtime:
                 b.prepare_library()
             if switching and (b.recording or b.pedal):
                 raise ValueError('Finish recording and release the pedal before switching inputs.')
-        if not restart:
+        if not restart and usb_card is None:
             return None
         if busy(b):
             raise ValueError('Finish recording and release the pedal before restarting.')
@@ -318,7 +323,8 @@ class Runtime:
             self.controls.saved = storage.save(b, b.sample_rate, b.project)
         if not ready_to_restart(b):
             raise ValueError('Bank changed. Finish recording and try again.')
-        return Restart(frozenset(changes).union(getattr(self.controls, 'saved_launch_keys', ())), path)
+        keys = frozenset(changes).union(getattr(self.controls, 'saved_launch_keys', ()))
+        return Restart(keys, path, usb_card)
 
     def switch(self, values):
         mode = input_modes.route(values['virtual_input'], values['bluetooth_audio'], values['mixed_input'])

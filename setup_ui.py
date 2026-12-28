@@ -29,10 +29,10 @@ def device(win, choose, devices, direction, current):
         raise ValueError(f'No {direction} detected. Check USB power and reconnect.')
     labels = [f'{i}  {name}' for i,name in names.items()]
     title = '1/3  Microphone' if direction == 'input' else '2/3  Speakers or headphones'
+    index = audio_settings.saved_device_index(list(names.values()), current)
     hint = 'Saved device offline. Select a replacement or Esc to keep settings.' if (
-        current and current not in names.values()) else 'Enter selects. Esc cancels setup.'
-    index = list(names.values()).index(current) if current in names.values() else 0
-    choice = choose(win, title, labels, index, hint)
+        current and index is None) else 'Enter selects. Esc cancels setup.'
+    choice = choose(win, title, labels, index or 0, hint)
     if choice is None:
         return None
     selected = list(names)[choice]

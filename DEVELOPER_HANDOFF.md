@@ -10,6 +10,23 @@ The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)
 and [TODO.md](TODO.md). The numbers in that section belong to this
 review only.
 
+### USB sound card selection and reset
+
+- `audio_settings.PROFILE_NAMES` supplies menu labels. Profile keys and the
+  precedence in `hardware.select` are unchanged. `sampi-audio` and the offline
+  status page describe next-launch choices. Use live Audio status for actual streams.
+- `usb_audio_reset.py` is a standalone CLI shared by the terminal Audio menu.
+  It matches ALSA PCM cards to USB bus addresses and checks the port, USB IDs,
+  serial when available, and open substreams. Avoid resetting by product ID.
+  The same ID can describe several identical adapters.
+- An in-session reset passes the confirmed card in `runtime_config.Restart`.
+  `relaunch` runs the reset after stream teardown and restarts even on failure.
+  No subprocess, USB scan or privilege prompt runs inside an audio callback.
+- `test_usb_audio_reset.py` uses simulated Linux devices. `test_shared_config.py`
+  covers both menu paths. The read-only Pi list check saw an output-only Realtek
+  card both idle and busy. A physical reset, audible playback after the reset
+  and mixer restoration still need an on-device check.
+
 ### Audio status and reconnects
 
 - `audio_status.automatic` records which choices came from Auto before

@@ -1,8 +1,8 @@
 """Reopen stopped PortAudio streams without rebuilding the sampler bank."""
 import contextlib
-import re
 import sys
 import time
+from audio_settings import device_name
 from plug_detect import topology
 from concurrent.futures import ThreadPoolExecutor
 
@@ -137,12 +137,10 @@ class AudioStreams:
                 raise OSError('Original device unknown. Check audio settings and restart Sampi.')
             name, host = self.identities[side]
             channels = self.specs[side][1].get('channels', 1)
-            def stable(value):
-                return re.sub(r'[(]hw:[0-9]+,', '(hw:*,', value)
             matches = [(i, d) for i, d in enumerate(self.sd.query_devices())
                        if d.get(f'max_{side}_channels', 0) >= channels
                        and (host is None or d.get('hostapi') == host)
-                       and stable(d.get('name', '')) == stable(name)]
+                       and device_name(d.get('name', '')) == device_name(name)]
             if len(matches) != 1:
                 raise OSError('Waiting for unique ' + name)
             index, matched = matches[0]

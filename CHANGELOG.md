@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose a USB sound card by port in **Audio → Reset USB audio** or run
+  `sampi-audio-reset`. Use `--list` to check which adapters are present and busy.
+- Audio profiles now explain when saved speakers take priority. The device
+  picker recognizes a unique device after ALSA renumbers it.
+
 - The strip magnifies long clips around the cut. The terminal and panel
   editors show single frames for fine adjustments and a full-clip locator.
   Panel Zoom remembers the last trim or pinned loop marker you adjusted.

@@ -248,11 +248,23 @@ class SharedMenu(unittest.TestCase):
         self.assertTrue(any(row.startswith('Engine:') for row in rows))
         self.assertEqual(set(schema.CATEGORY_HELP), set(schema.MENU))
 
+    def test_speakers_picker_highlights_renumbered_card_or_warns_on_replacement(self):
+        audio_settings.save('output', 'USB PnP (hw:1,0)')
+        for found, row, warning in [('USB PnP (hw:2,0)', 2, False), ('Realtek (hw:1,0)', 0, True)]:
+            with patch('sampi_config.device_names', return_value=['HDMI', found]), \
+                    patch('sampi_config.choose', return_value=None) as picker:
+                self.menu('1','2',10,27,'q',running=False)
+                self.assertEqual(picker.call_args.args[3], row)
+                self.assertEqual('missing' in picker.call_args.args[4], warning)
+        self.assertEqual(preferences.read_all()['output'], 'USB PnP (hw:1,0)')
+
     def test_audio_overview_live_and_offline(self):
         from warning_monitor import WarningMonitor
         settings = preferences.defaults()
         offline = sampi_config.audio_overview(settings)
         self.assertIn('Rate: Auto at startup', offline)
+        hat = sampi_config.audio_overview(dict(settings, audio='pirate-dac', output='USB'))
+        self.assertIn('Output: Pirate Speaker HAT (overrides saved output)', hat)
         monitor = WarningMonitor(48000, 256)
         monitor.names = ['USB mic', 'USB speakers']
         monitor.streams = [SimpleNamespace(latency=.01, channels=2), SimpleNamespace(latency=.02, channels=1)]
@@ -517,6 +529,53 @@ class SharedMenu(unittest.TestCase):
         self.menu('2','1',curses.KEY_RIGHT,'r','q',running=False)
         self.menu('1','2',curses.KEY_DOWN,curses.KEY_RIGHT,'q',curses.KEY_END,10,running=False)
         self.assertFalse(list(self.root.iterdir()))
+
+    def test_reset_usb_audio_cancel_and_recording_guard(self):
+        import usb_audio_reset as usb
+        card = usb.Card(2, 'Adapter', '1-1.2', '001/005', '1111:2222', '', (0,), (), 'Sampi')
+        with patch.object(usb, 'cards', return_value=[card]) as scan, \
+                patch.object(usb, 'reset_command'), patch.object(usb, 'confirmed') as reset:
+            self.b.version = 2
+            # First Enter picks the card, next Enter accepts the default Cancel.
+            self.assertIsNone(self.menu('1','6',10,10,'q'))
+            scan.assert_called()
+            scan.reset_mock()
+            self.b.record(0)
+            self.assertIsNone(self.menu('1','6','q'))
+            scan.assert_not_called()
+            reset.assert_not_called()
+            self.assertFalse(self.b.project.exists())
+
+    def test_reset_usb_audio_stages_target_after_saving_bank(self):
+        import usb_audio_reset as usb
+        other = usb.Card(0, 'Adapter', '1-1.1', '001/004', '1111:2222', '', (0,), (), 'Idle')
+        selected = usb.Card(2, 'Adapter', '1-1.2', '001/005', '1111:2222', '', (0,), (), 'Sampi')
+        self.b.version = 2
+        self.b.lengths[0] = 1
+        self.b.audio[0,0] = 4321
+        with patch.object(usb, 'cards', return_value=[other,selected]), \
+                patch.object(usb, 'reset_command'), patch.object(usb, 'confirmed', return_value=1) as reset, \
+                patch('os.execv') as launch, patch('sys.argv', ['sampler.py','--tui','--midi','all']):
+            request = self.menu('1','6',curses.KEY_DOWN,10,curses.KEY_DOWN,10)
+            reset.assert_not_called()
+            self.assertEqual(request.usb_card, selected)
+            self.assertTrue(self.b.project.is_file())
+            self.assertTrue(runtime_config.ready_to_restart(self.b))
+            runtime_config.relaunch(request)
+            reset.assert_called_once_with(selected, restart=True)
+            self.assertEqual(launch.call_args.args[1][2:],
+                             ['--tui','--midi','all','--project',str(self.b.project)])
+
+    def test_external_usb_audio_reset_refresh_and_return(self):
+        import usb_audio_reset as usb
+        card = usb.Card(1, 'USB', '1-1.2', '001/005', '1111:2222', '', (0,), (), 'Idle')
+        with patch.object(usb, 'cards', side_effect=[[],[card],[card],[card]]), \
+                patch.object(usb, 'reset_command'), patch.object(usb, 'confirmed') as reset, \
+                patch('curses.def_prog_mode'), patch('curses.endwin'), patch('builtins.input'), \
+                patch('curses.reset_prog_mode') as resume:
+            self.assertIsNone(self.menu('1','6',10,10,curses.KEY_DOWN,10,'q',running=False))
+            reset.assert_called_once_with(card)
+            resume.assert_called_once()
 
     def test_dirty_restart_confirm_and_preserve_project(self):
         self.b.version = 2

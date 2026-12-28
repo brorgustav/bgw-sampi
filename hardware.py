@@ -38,10 +38,8 @@ def select(sd, direction, requested, profile):
         if profile == 'auto':
             last = settings.read('working-' + direction, '')
             if last:
-                def stable(name):
-                    return re.sub(r'[(]hw:[0-9]+,', '(hw:*,', name)
                 found = [i for i, d in enumerate(sd.query_devices())
-                         if d[key] and stable(d['name']) == stable(last)]
+                         if d[key] and settings.device_name(d['name']) == settings.device_name(last)]
                 if len(found) == 1:
                     return found[0]
         if profile == 'auto' and sd.default.device[int(direction == 'output')] == -1:
@@ -61,10 +59,8 @@ def select(sd, direction, requested, profile):
     if saved:
         candidates = [i for i, name in names.items() if name == saved]
         if not candidates:
-            # ALSA card numbers may change after a reboot or USB reconnect.
-            def stable(name):
-                return re.sub(r'\(hw:\d+,', '(hw:*,', name)
-            candidates = [i for i, name in names.items() if stable(name) == stable(saved)]
+            candidates = [i for i, name in names.items()
+                          if settings.device_name(name) == settings.device_name(saved)]
     else:
         words = ('usb',) if profile == 'usb' else (
             'hifiberry', 'i2s', 'pcm510', 'iqaudio', 'justboom')

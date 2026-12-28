@@ -367,6 +367,18 @@ Use **O** then **B** for phone pairing in the running terminal.
 digit shortcuts. **0** opens Advanced settings from the root. Use the arrows
 to reach later rows and **/** to search by setting.
 
+## Choose or reset a sound card
+
+Press **A** on the grid to open Audio. Under **Output**, use **Speakers / DAC**
+for a particular device. Leave **Audio profile** on **Auto** for most setups.
+**USB** searches for one USB match per unassigned device. **Pirate Speaker HAT**
+overrides saved speakers until you change the profile. See the [profile table](README.md#optional-audio-profiles).
+
+To reinitialize one adapter, choose **Reset USB audio**, check the USB port
+and choose **Reset and restart Sampi**. Cancel is selected initially. Finish any
+recording first. If you have edits, Sampi offers to save the bank. This
+[reset](README.md#reset-one-usb-sound-card) keeps your device selection.
+
 ## Audio status
 
 Choose Audio → Audio status in configuration for the current route, devices,
