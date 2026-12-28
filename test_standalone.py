@@ -36,6 +36,31 @@ class Standalone(unittest.TestCase):
         self.b = self.p.b
         self.addCleanup(self.p.close)
 
+    def test_quick_input_label_only_uses_the_draft_while_editing_input(self):
+        from input_router import Inputs
+        p, b = self.p, self.b
+        router = b.inputs = Inputs(b, 128, 'Mic', None, None)
+        router.changed(False)
+        p.monitor.reconnecting = 'Reconnecting audio input'
+        p.open_quick()
+        p.navigate('B')  # Edit volume before ever opening the input picker.
+        p.poll()
+        self.assertIn('Input source  Offline', p.detail[1])
+        router.changed(True)
+        p.monitor.reconnecting = ''
+        p.poll()
+        self.assertIn('Input source  Mic', p.detail[1])
+        for button in 'AYYBX':  # Stage Apps, without switching the route.
+            p.navigate(button)
+            p.poll()
+        self.assertIn('Input source  Apps', p.detail[1])
+        self.assertEqual(router.mode, 'Mic')
+        for button in 'AXB':  # Cancel, then edit tempo.
+            p.navigate(button)
+            p.poll()
+        self.assertEqual(p.key, 'tempo')
+        self.assertIn('Input source  Mic', p.detail[1])
+
     def test_quick_audio_status_cycles_details(self):
         p = self.p
         p.set_quick({'quick_audio_status': 1})

@@ -139,9 +139,10 @@ class Menu:
             if k == 'monitor':
                 return r.monitor_label
             import input_modes
-            if self.edit:
+            # Quick renders all rows while only the selected row has a draft.
+            if self.edit and self.key == 'input':
                 return input_modes.label(self.input_choice, compact=True)
-            return 'Offline' if r.error else input_modes.label(r.mode, compact=True)
+            return 'Offline' if r.error or b.input_offline else input_modes.label(r.mode, compact=True)
         if k == 'volume':
             return f'{self.gain.level}%'
         if k == 'gate_ms':
