@@ -286,6 +286,12 @@ Numpad → Performance keys**, press **G** to learn the four Navigate keys.
 Use **Menu keys** to customize navigation inside menus. Press **L** in
 **Performance keys** to map a key or button from a controller on the Pi.
 
+Use **Numpad → Save keymap** to keep a named copy of both key layers.
+On the HAT, **Save as Map 1** skips text entry. **Saved keymaps** lets
+you load, replace or delete a copy. After loading, press **S** in
+`sampi-config`. In-app Settings saves automatically and offers a restart
+when needed. Pairing and isolation stay with the device.
+
 **Numpad → Setup → Auto-connect local HIDs** follows plugged-in keyboards
 and numpads in headless mode, on the desktop and in the terminal. The
 SSH keyboard stays separate. Dedicated numpads are isolated automatically.

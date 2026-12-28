@@ -3,11 +3,60 @@ import time
 
 import calculator
 import pad_navigation as nav
-from sampler_menu import menu_key, screen, columns, ENTER, NAV, navigate
+from sampler_menu import menu_key, screen, columns, prompt, ENTER, NAV, navigate
 
 ACTIONS = ('Back', 'OK', 'Up', 'Down', 'Left', 'Right', 'Home', 'End',
            'Page up', 'Page down', 'Fine', 'Reset', 'Preview', 'Stop', 'Save', 'Tab')
 REQUIRED = {'Back', 'OK', 'Up', 'Down'}
+
+
+def keymaps(win, action, values, choose, on_change=None):
+    """Save a named copy immediately. Loading follows the normal settings save path."""
+    import numpad_maps as maps
+    if action == 'Save keymap':
+        fallback = maps.suggestion()
+        name = prompt(win, 'Save keymap', hint=f'Enter a name or leave blank for {fallback}.')
+        if name is None:
+            return ''
+        name = name or fallback
+        maps.save(name, values)
+        return 'Saved keymap ' + name + ('' if on_change else '. S saves active keys.')
+
+    names = maps.names()
+    if not names:
+        return 'No saved keymaps. Choose Save keymap first.'
+    index = 0
+    while True:
+        index = choose(win, 'Saved keymaps', names, index, 'Performance keys and menu keys')
+        if index is None:
+            return ''
+        name = names[index]
+        while True:
+            choice = choose(win, name, ['Load', 'Replace', 'Delete'],
+                            message='Load these keys or manage this saved copy.')
+            if choice is None:
+                break
+            if choice == 0:
+                edits = maps.differences(name, values)
+                if not edits:
+                    return 'Already using ' + name
+                if choose(win, f'Load {name}?', ['Cancel', 'Load'],
+                          message=f'Change {len(edits)} key assignments. Keep device settings.') != 1:
+                    continue
+                values.update(edits)
+                if on_change:
+                    return on_change()
+                return f'Loaded {name}. Press S to apply.'
+            if choice == 1:
+                if choose(win, f'Replace {name}?', ['Cancel', 'Replace'],
+                          message='Overwrite this copy with the current keys.') != 1:
+                    continue
+                maps.save(name, values, replace=True)
+                return 'Replaced keymap ' + name
+            if choose(win, f'Delete {name}?', ['Cancel', 'Delete'],
+                      message='Keep the current assignments.') == 1:
+                maps.delete(name)
+                return 'Deleted keymap ' + name
 
 
 def assigned(values, action):

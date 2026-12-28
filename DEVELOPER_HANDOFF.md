@@ -4,6 +4,19 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Saved numpad keymaps
+
+- `numpad_maps.py` writes one versioned JSON file per layout under
+  `~/.config/sampi/keymaps/`. New copies use `publish_new` to protect
+  an existing name. Only an explicit Replace action overwrites one.
+- Both editors use the same validated assignments for performance, menu
+  keys and the Menu / Shift key. A named copy is independent of launch
+  defaults. Loading changes the draft in `sampi-config` and goes through
+  the existing automatic save and deferred restart in the running sampler.
+- For a new key, extend the normal calculator and navigation defaults.
+  Older layouts leave the new key alone. See `test_numpad_maps`,
+  `test_keypad_config` and `test_panel_settings`.
+
 ## Graphic pad grid
 
 - `Panel.show_strip` remembers the trigger count and pad. A newer hit

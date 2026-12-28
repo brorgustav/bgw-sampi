@@ -57,6 +57,54 @@ class Editor(unittest.TestCase):
             self.assertIsNotNone(match,(title,items,name))
             self.send(*('Y' * ((match-current) % len(items))),'B')
 
+    def test_save_and_restore_numpad_maps_on_four_buttons(self):
+        import calculator
+        import numpad_maps
+        import pad_navigation
+        key = calculator.field('+')
+        menu = pad_navigation.field('7')
+        self.open('MIDI & Controllers', 'Numpad', 'Save keymap')
+        self.send('A')
+        self.assertEqual(numpad_maps.names(), [])
+        self.open('Save keymap', 'Save as Map 1')
+        self.assertEqual(numpad_maps.names(), ['Map 1'])
+        self.send('A')
+        self.s.assign(key, 'Navigate Up')
+        self.s.assign(menu, 'Save')
+        self.open('Saved keymaps','Map 1','Load','Cancel')
+        self.assertEqual(preferences.load()[key], 'Navigate Up')
+        self.open('Load','Load')
+        saved = preferences.load()
+        self.assertEqual(saved[key], calculator.DEFAULTS['+'])
+        self.assertEqual(saved[menu], pad_navigation.DEFAULTS['7'])
+        self.assertFalse(self.s.changes)
+        self.send('A')
+        self.open('Map 1','Delete','Cancel')
+        self.assertEqual(numpad_maps.names(), ['Map 1'])
+        self.open('Delete','Delete')
+        self.assertFalse(numpad_maps.names())
+        self.assertEqual(preferences.load(), saved)
+
+    def test_named_keymap_load_autosaves_and_requests_one_restart(self):
+        import numpad_maps
+        import calculator
+        from pad_navigation import field
+        self.open('MIDI & Controllers', 'Numpad', 'Save keymap', 'Enter name', 'Letters a-z', 'a')
+        self.send('A')
+        self.open('Apply text')
+        self.assertEqual(numpad_maps.names(), ['a'])
+        self.send('A')
+        keys = {calculator.field('-'): 'Undo', field('7'): 'Stop'}
+        numpad_maps.save('Kit', self.s.values | keys)
+        self.open('Saved keymaps', 'Kit', 'Load', 'Load')
+        self.assertTrue(self.s.restart_pending)
+        self.assertFalse(self.s.changes)
+        saved = preferences.load()
+        self.assertEqual({k:saved[k] for k in keys}, keys)
+        self.send('A')
+        self.open('a', 'Replace', 'Replace')
+        self.assertFalse(numpad_maps.differences('a', self.s.values))
+
     def test_display_preferences_take_effect_without_a_restart(self):
         p = self.p
         self.open('Hardware', 'Display power', 'Brightness')

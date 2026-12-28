@@ -1,4 +1,6 @@
 import curses
+from pathlib import Path
+import tempfile
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
@@ -20,6 +22,36 @@ class CalculatorMenu(TestCase):
     def run_menu(self, *codes):
         self.win.getch.side_effect = codes
         return config.calculator_menu(self.win, self.values, self.original, False, None)
+
+    def test_save_and_recall_through_numpad_menu(self):
+        import audio_settings
+        import numpad_maps
+        down = curses.KEY_DOWN
+        with tempfile.TemporaryDirectory() as folder, patch.object(audio_settings,'ROOT',Path(folder)):
+            self.values[calculator.field('+')] = 'Navigate Up'
+            self.values[nav.field('7')] = 'Save'
+            self.run_menu(*([down]*4), 10, ord('A'), 10, 27)
+            self.assertEqual(numpad_maps.names(), ['A'])
+            saved = self.values.copy()
+            self.values = self.original.copy()
+            self.run_menu(*([down]*5), 10, 10, 10, 27, 27, 27, 27)
+            self.assertEqual(self.values, self.original)
+            self.assertEqual(self.run_menu(*([down]*5), 10, 10, 10, down, 10, ord('s')), 'save')
+            self.assertEqual(self.values, saved)
+
+    def test_loading_in_running_tui_autosaves_both_layers_once(self):
+        import audio_settings
+        import numpad_maps
+        with tempfile.TemporaryDirectory() as folder, patch.object(audio_settings,'ROOT',Path(folder)):
+            draft = self.values.copy()
+            draft[calculator.field('1')] = 'Loop'
+            draft[nav.field('1')] = 'Save'
+            numpad_maps.save('Kit', draft)
+            self.win.getch.side_effect = [curses.KEY_DOWN]*5 + [10,10,10,curses.KEY_DOWN,10,27]
+            save = MagicMock(return_value='Saved.')
+            config.calculator_menu(self.win,self.values,self.original,True,None,save)
+            self.assertEqual(self.values, draft)
+            save.assert_called_once_with()
 
     def test_learn_back_swaps_and_keeps_aliases(self):
         down = curses.KEY_DOWN

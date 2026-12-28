@@ -319,6 +319,15 @@ def read_all():
     return values
 
 
+def validate_navigation(values):
+    if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Open menu'
+                                     for k in calculator.DEFAULTS)
+            or any('Open menu' in pad['keys'].values() for pad in values['extra_pads'])):
+        assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
+        if not {'OK','Back','Up','Down'} <= assigned:
+            raise ValueError('Numpad navigation needs OK, Back, Up and Down')
+
+
 def validate(values):
     for k, field in FIELDS.items():
         field.check(values[k])
@@ -330,12 +339,7 @@ def validate(values):
     if len({values[k] for k in sq.EDITOR}) != len(sq.EDITOR):
         raise ValueError('Choose a different key for each sequencer action')
     controllers.validate(values['keypad_device'], values['extra_pads'])
-    if (values['nav_enabled'] or any(values[calculator.field(k)] == 'Open menu'
-                                     for k in calculator.DEFAULTS)
-            or any('Open menu' in pad['keys'].values() for pad in values['extra_pads'])):
-        assigned = {values[nav.field(k)] for k in nav.DEFAULTS}
-        if not {'OK','Back','Up','Down'} <= assigned:
-            raise ValueError('Numpad navigation needs OK, Back, Up and Down')
+    validate_navigation(values)
     import controller_setup
     controller_setup.validate(values['midi_devices'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})

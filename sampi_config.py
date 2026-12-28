@@ -403,10 +403,14 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
     while True:
         if not focus:
             changes = schema.pending(original, values)
-            labels = [('* ' if schema.dirty(p.keys or ('extra_pads',), changes) else '')
-                      + p.title for p in pages]
+            labels = []
+            for page in pages:
+                keys = ('extra_pads',) if page.action == 'Devices and pairing' else page.keys
+                labels.append(('* ' if schema.dirty(keys, changes) else '') + page.title)
             code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
-                   message or 'Numpad setup, key mappings and connected devices.',
+                   message or {'Save keymap':'Save a copy of the current performance and menu keys.',
+                               'Saved keymaps':'Load, replace or delete a named copy.'}.get(
+                                   pages[row].action, 'Numpad setup, key mappings and connected devices.'),
                    footer=('Auto-save  Esc back  Q done' if on_change else
                            'Enter open  Esc back  S save  Q exit'), read=next_key, browse=True)
             message = ''
@@ -422,6 +426,13 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             if code not in ENTER:
                 continue
         page = pages[row]
+        if page.action in ('Save keymap', 'Saved keymaps'):
+            try:
+                message = keypad_config.keymaps(win, page.action, values, choose, on_change)
+            except (ValueError, RuntimeError, OSError) as exc:
+                message = explain(exc)
+            focus = None
+            continue
         if page.action:
             if running:
                 message = 'Close Sampi and use sampi-config to pair or manage devices.'

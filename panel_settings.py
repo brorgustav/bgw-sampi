@@ -13,6 +13,7 @@ import config_schema as schema
 import controller_setup
 import controllers
 import midi_settings as midi
+import numpad_maps
 import preferences as prefs
 from panel_forms import Form, Item, show
 from runtime_config import Runtime, AutoSave
@@ -193,6 +194,11 @@ class Settings(Form):
                 yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)))
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
+            elif page.action == 'Save keymap':
+                yield Item(page.title, self.save_keymap, 'Copy performance and menu keys')
+            elif page.action == 'Saved keymaps':
+                yield Item(page.title, partial(self.push, page.title, self.saved_keymaps),
+                           'Load, replace or delete')
             elif page.action == 'Devices and pairing':
                 yield Item('More numpads', partial(self.push,'More numpads',self.pads))
             elif page.keys:
@@ -366,6 +372,57 @@ class Settings(Form):
             yield Item('Map  '+('Custom' if profile['mapping'] else 'Global'),partial(self.push,'Assignments',mappings))
             yield Item('Remove profile',lambda: self.confirm('Remove profile?', 'Remove', remove))
         self.push(name,rows)
+
+    def save_keymap(self):
+        fallback = numpad_maps.suggestion()
+
+        def save(value):
+            name = value.strip() or fallback
+            numpad_maps.save(name, self.values)
+            self.pop()
+            self.message('Saved keymap', name)
+
+        self.push('Save keymap', lambda: [
+            Item('Save as '+fallback, partial(save, fallback), 'Copy current keys'),
+            Item('Enter name', lambda: self.text('Keymap name', '', save, on_back=False),
+                 'Use up to 32 characters')])
+
+    def saved_keymaps(self):
+        names = numpad_maps.names()
+        if not names:
+            yield Item('No saved keymaps', self.back, 'Choose Save keymap first')
+        for name in names:
+            yield Item(name, partial(self.keymap, name), 'Load, replace or delete')
+
+    def keymap(self, name):
+        def load():
+            edits = numpad_maps.differences(name, self.values)
+            if not edits:
+                return self.message('Already using', name)
+            def apply():
+                self.values.update(edits)
+                self.commit()
+                self.pop()
+                self.message('Loaded '+name, self.notice)
+            self.confirm('Load '+name+'?', 'Load', apply, f'Change {len(edits)} assignments')
+
+        def replace():
+            numpad_maps.save(name, self.values, replace=True)
+            self.pop()
+            self.message('Replaced keymap', name)
+
+        def delete():
+            numpad_maps.delete(name)
+            self.pop()
+            self.message('Deleted keymap', name)
+
+        def actions():
+            yield Item('Load', load, 'Use these performance and menu keys')
+            yield Item('Replace', partial(self.confirm, 'Replace '+name+'?', 'Replace', replace,
+                                          'Overwrite with current keys'))
+            yield Item('Delete', partial(self.confirm, 'Delete '+name+'?', 'Delete', delete,
+                                         'Keep current assignments'))
+        self.push(name, actions)
 
     def pads(self):
         yield Item('Add numpad', lambda: self.device('keypad_device','Numpad','',self.add_pad,True))

@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Save, recall, replace and delete named layouts under MIDI & Controllers
+  → Numpad. Presets keep shared performance and navigation bindings
+  independent of device pairing and isolation.
+
 - Play a pad to dismiss the LCD strip immediately. With the two-line
   home screen selected, Next page opens the grid for the session.
   Use `sampi --lcd-view matrix` for a temporary override.

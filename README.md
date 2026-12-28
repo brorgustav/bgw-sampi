@@ -935,6 +935,27 @@ choosing **Enter → Learn a key press**. Press a key, choose its action and
 press **S** to save. This edits the shared layout. For a device-specific
 override use **Devices and pairing**.
 
+**Save a keymap** under **MIDI & Controllers → Numpad**. This works in
+`sampi-config` and in the sampler's Settings menu.
+
+1. Choose **Save keymap**. Type a name or leave it blank for the next
+   number. On the display, choose **Save as Map 1** or **Enter name**.
+2. Open **Saved keymaps**, pick a name and choose **Load**. Review the
+   number of assignments that will change and confirm.
+3. In standalone `sampi-config`, press **S** to make the loaded keys your
+   defaults. In the running sampler, Settings saves automatically. Accept
+   the restart when you're ready to use the new bindings.
+
+**Replace** updates a named copy with your current keys. **Delete** removes
+only the saved copy. Both ask first. Saving a copy captures the keys shown
+in the editor, including edits you haven't yet applied.
+
+Each map stores shared performance keys, menu keys and the Menu / Shift
+key. Pairing, keyboard isolation, extra controller overrides, MIDI and
+sample banks stay as they are. Copy a map from
+`~/.config/sampi/keymaps/` into the same folder on another Pi to share it.
+`sampi-backup` includes this folder.
+
 The **Backspace** key (often marked ⌫ or Back) defaults to Escape during
 performance and Back in navigation. It deletes a character in text entry.
 Map it separately from Escape or use **L** to learn it.
