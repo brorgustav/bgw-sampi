@@ -204,7 +204,8 @@ class Simplicity(unittest.TestCase):
     def test_default_and_custom_orders_survive_saving(self):
         with TemporaryDirectory() as path, patch.object(audio_settings, 'ROOT', Path(path)):
             default = preferences.defaults()
-            self.assertEqual(grid_keys.strip_order(default), ('level','pitch','trim_start','trim_end','mode','pan','menu'))
+            self.assertEqual(grid_keys.strip_order(default), ('level', 'pitch', 'trim_start', 'trim_end',
+                                                               'mode', 'pan', 'attack', 'release', 'menu'))
             self.assertEqual(grid_keys.RECORD_STRIP, ('input_source','input_gain','monitor','trigger_db','menu'))
             self.assertEqual(quick_settings.order(default), ('volume','tempo','input','monitor','devices'))
             old = {'strip_level':0, 'quick_volume':0, 'other_app':True}

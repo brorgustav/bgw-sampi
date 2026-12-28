@@ -395,7 +395,7 @@ def draw_help(c, line, height, width):
 STRIP_SETTINGS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade', 'free_loop')
 GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize')
-STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'menu')
+STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'menu')
 LABELS = {'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
 
 

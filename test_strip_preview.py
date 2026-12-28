@@ -62,6 +62,22 @@ class StripPreview(unittest.TestCase):
         self.assertEqual(adjusted.strip.target, 'Sample #1')
         self.assertIn(adjusted.strip.value, grid_keys.strip_text(self.c))
 
+    def test_envelopes_follow_the_pad_across_keypad_terminal_and_lcd(self):
+        for expected in ('menu', 'release', 'attack'):
+            self.assertEqual(self.key('/').strip.key, expected)
+        view = self.key('+')
+        self.assertEqual(compact(view, self.p.display)[1], 'Attack 10 ms')
+        self.c.press('>')
+        self.assertEqual(grid_keys.strip_view(self.c).value, '11 ms')
+        self.c.press(curses.KEY_RIGHT)
+        view = self.key('+')
+        self.assertEqual(view.strip, grid_keys.strip_view(self.c))
+        self.assertEqual(compact(view, self.p.display)[1], 'Release 10 ms')
+        self.assertEqual((self.b.pads[0].attack, self.b.pads[0].release), (11, 10))
+        self.b.select_slot(3)
+        self.assertEqual(grid_keys.strip_view(self.c).value, '0 ms')
+        self.assertEqual(self.b.pads[3].attack, 0)
+
     def test_terminal_and_keypad_match_with_locked_pages_and_text_view(self):
         self.b.lcd_view = 'text'
         self.p.locked = True

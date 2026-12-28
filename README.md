@@ -849,8 +849,15 @@ On the terminal number row, **1–9** restart One Shots, start/release Gates on 
 Synced replays rejoin the grid after the clip.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
-The default order is Level, Pitch, Start, End, Playback, Pan and Menu.
-Open **E** for detailed pad settings or customize the strip under **Interface**.
+The default order is Level, Pitch, Start, End, Playback, Pan, **Attack**, **Release** and Menu.
+**Attack** fades the selected pad in. **Release** fades it out at the end of
+the sample or when you let go of a gate. Both range from 0 to 5000 ms.
+Use **↑/↓** for 10 ms steps or **< / >** for 1 ms steps. The bank saves
+these values per pad and leaves the original audio intact.
+
+Open **E** for detailed pad settings. If you have a custom strip, enable
+Attack and Release under **sampi-config → Interface → Control strip**
+by giving each a nonzero priority.
 **L** toggles the live loop. **Playback** sets the pad’s saved behavior.
 Trim steps scale with clip length. Input gain and automatic normalization affect new recordings across slots. **:** then **Tab** opens the mixer.
 **?** finds actions like Duplicate and Performance view. **H** opens help.

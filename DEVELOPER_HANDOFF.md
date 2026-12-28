@@ -4,6 +4,15 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Pad envelopes on the control strip
+
+- `grid_keys.STRIP` puts Attack and Release between Pan and Menu.
+  `preferences` derives the factory priorities from this order and keeps
+  saved custom strips intact. The record strip is unchanged.
+- The strip edits the existing pad envelope in milliseconds. MIDI CC80
+  and CC81 use the same fields. `test_strip_preview` checks keypad,
+  terminal and LCD behavior together.
+
 ## Record and Sequencer Play
 
 - `RecordButton.sequence_chord` pairs the sample Record action with

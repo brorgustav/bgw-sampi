@@ -48,11 +48,13 @@ The strip stays on the same row while you arm, record and finish.
 
 | Strip | Default order |
 |---|---|
-| Pad | Level, Pitch, Start, End, Playback, Pan, Menu |
+| Pad | Level, Pitch, Start, End, Playback, Pan, Attack, Release, Menu |
 | Record | Input, Input gain, Monitor level, Threshold, Menu |
 
 Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
+Use **Attack** for fade-in and **Release** for fade-out on the current pad.
+**Up/Down** change each by 10 ms. Use **< / >** for 1 ms steps in the terminal.
 Use **L** for a live loop. **Playback** sets the pad’s saved behavior.
 On **Menu**, press **Up** to open the [main menu](#one-menu-across-screens).
 **Enter** also works outside numpad mode. On a numpad the four **Navigate**

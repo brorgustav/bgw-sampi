@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Adjust Attack and Release per pad on the default control strip, after
+  Pan. Custom strip layouts keep their saved order and visibility.
+
 - Hold Record and tap Sequencer play/stop to start a note overdub directly
   from the pads. The default MIDI combination is CC64 + CC96.
 

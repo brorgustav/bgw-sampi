@@ -144,7 +144,7 @@ class Devices(unittest.TestCase):
         self.send('0', 0)
         self.assertEqual(grid_keys.strip_key(self.b), 'menu')
         self.router.tick(.6)
-        self.assertEqual(grid_keys.strip_key(self.b), 'pan')
+        self.assertEqual(grid_keys.strip_key(self.b), grid_keys.control_items(self.b)[-2])
         self.send(calculator.KeyUp('0'), .7)
         self.b.strip_index = grid_keys.control_items(self.b).index('mode')
         self.send('+', 1)
