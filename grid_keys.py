@@ -422,13 +422,11 @@ def _show_strip(bank):
         panel.show_strip()
 
 
-def reset_target(bank, slot=None):
-    """Only pair presses on the same pad, strip and control."""
+def navigation_target(bank, slot=None):
+    """Identify a strip position, including Menu when resolving queued arrows."""
     if bank.key_mode_holds or getattr(getattr(bank, 'panel', None), 'modal', False):
         return None
-    key = strip_key(bank)
-    if key != 'menu' and (key in STRIP_SETTINGS or key in RECORD_STRIP):
-        return (bank.control_slot if slot is None else slot, bank.record_button.strip, key)
+    return (bank.control_slot if slot is None else slot, bank.record_button.strip, strip_key(bank))
 
 
 def reset_strip(c, *, slot=None):
@@ -436,10 +434,12 @@ def reset_strip(c, *, slot=None):
     import live_controls as live
     import samples
     b = c.bank
-    target = reset_target(b, c.selected if slot is None else slot)
+    target = navigation_target(b, c.selected if slot is None else slot)
     if not target:
         return
     i, _, key = target
+    if key == 'menu' or (key not in STRIP_SETTINGS and key not in RECORD_STRIP):
+        return
     _show_strip(b)
     router = getattr(b, 'inputs', None)
     try:

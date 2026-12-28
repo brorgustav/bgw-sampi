@@ -233,6 +233,38 @@ class Navigation(unittest.TestCase):
                 self.tap(first)
                 self.assertEqual(b.levels[0], 105 if first == 34 else 95)
 
+    def test_fast_arrow_burst_opens_menu_and_resets_after_leaving_menu_item(self):
+        import grid_keys
+        b = self.bank
+        for up in (93, 100):
+            b.strip_index = 0
+            for cc in (90, up):
+                self.send(cc, 127)
+                self.send(cc, 0)
+            self.poll(.1)
+            self.assertEqual(grid_keys.strip_key(b), 'menu')
+            self.assertTrue(self.panel.open)
+            self.panel.midi_menu(False)
+            b.levels[0] = 45
+            for cc in (91,93,92):
+                self.send(cc, 127)
+            for cc in (91,93,92):
+                self.send(cc, 0)
+            self.poll(.2)
+            self.assertEqual((grid_keys.strip_key(b), b.levels[0]), ('level', 100))
+            self.assertFalse(self.panel.modal)
+
+    def test_opposite_arrows_on_menu_keep_the_normal_open_action(self):
+        import grid_keys
+        b = self.bank
+        b.strip_index = grid_keys.control_items(b).index('menu')
+        self.send(92, 127)
+        self.send(93, 127)
+        self.poll(.1)
+        self.assertTrue(self.panel.at_root)
+        self.assertFalse(b.arrow_holds)
+        self.assertEqual(b.levels[0], 100)
+
     def test_reset_after_repeat_and_queued_strip_selection(self):
         from dataclasses import replace
         b = self.bank

@@ -218,8 +218,8 @@ class Router:
                 if direction in ('Up', 'Down') and not in_menu and not transposing:
                     b = self.c.bank
                     slot = self.hub.slots.get(src, 0) if config['independent'] and b.chromatic is None else b.control_slot
-                    target = grid_keys.reset_target(b, slot)
-                    if target:
+                    target = grid_keys.navigation_target(b, slot)
+                    if target and target[2] != 'menu':
                         # Keep a press separate from auto-repeat, including toggles
                         # that never repeat. Releasing either key cannot resume a hold.
                         if (previous_press and previous_press[0] == src and previous_press[1] != key

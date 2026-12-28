@@ -82,7 +82,7 @@ class MidiRouting:
         now = time.monotonic()
         hold = ArrowHold(arrow, now, now + HOLD_SECONDS)
         if arrow in OPPOSITE and not self.dialog_open:
-            hold.target = grid_keys.reset_target(self)
+            hold.target = grid_keys.navigation_target(self)
             peer = (*button[:2], mapping.get(OPPOSITE[arrow]))
             first = self.arrow_holds.get(peer)
             if (first and first.direction == OPPOSITE[arrow] and hold.target is not None
@@ -109,7 +109,7 @@ class MidiRouting:
                 return
             moves = list(self.strip_moves)
             self.strip_moves.clear()
-            origin = grid_keys.reset_target(self)
+            origin = grid_keys.navigation_target(self)
             now = time.monotonic()
             for button, hold in tuple(self.arrow_holds.items()):
                 if now < hold.deadline:
@@ -129,12 +129,15 @@ class MidiRouting:
                 if move.target is not None:
                     # An earlier Left/Right in this same batch may have selected
                     # the next control. Never carry a gesture to another pad.
-                    current = grid_keys.reset_target(self)
+                    current = grid_keys.navigation_target(self)
                     if move.target != origin or current is None or current[:2] != origin[:2]:
                         continue
                     if isinstance(move, StripReset):
                         if not menu.open:
-                            grid_keys.reset_strip(menu, slot=current[0])
+                            if current[2] == 'menu':
+                                menu.move(0, -1)  # No value here. Up still opens Menu.
+                            else:
+                                grid_keys.reset_strip(menu, slot=current[0])
                         continue
                     move.target = current
                 move = ARROWS.get(move.direction, move.direction)
