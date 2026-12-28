@@ -2,6 +2,31 @@
 
 Original feature numbers. Selection indicates priority, not verification.
 
+## Deferred from the December sampler review
+
+These numbers refer to the December sampler review. The entire sampling
+workflow phase is deferred. [Plain text for Apple Notes](Sampi-Later.txt).
+
+### Musical features
+
+- [ ] 6. ADSR envelope with adjustable curves
+- [ ] 8. Musical scales for the numpad
+- [ ] 10. Detect a recording’s pitch and set its root note
+- [ ] 11. Per-pad reverb and delay sends
+
+### Sampling workflow
+
+- [ ] 12. Slice samples automatically at drum hits
+- [ ] 13. Suggest smooth loop points
+- [ ] 14. Compare original and edited audio
+- [ ] 15. Overdub audio onto a loop
+- [ ] 16. Launch loops on the next beat or bar
+
+### Interface
+
+- [ ] 18. Show all playing notes and the active voice count
+- [ ] 20. Performance dashboard
+
 ## Current planning notes
 
 For the separate Apple Notes checklist, see the
