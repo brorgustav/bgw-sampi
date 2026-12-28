@@ -19,7 +19,8 @@ COMMANDS = {
 }
 LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.isalpha()))
 MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
-ACTIONS = (*DEFAULTS.values(), *(f'Play slot {i}' for i in range(1, 17)),
+ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
+           'Switch page', *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
            'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
 
@@ -78,11 +79,17 @@ def visible_keys(c, slots):
             slot = int(action.split()[-1]) - 1
             if slot in slots:
                 keys.setdefault(slot, key)
+    if not c.calculator:
+        # F10–F12 play absolute slots beyond the nine page digits.
+        for slot in slots[9:12]:
+            keys.setdefault(slot, f'F{slot+1}')
     return keys, turn
 
 
 def play_hint(keys, slots):
     digits = [keys[i] for i in slots if i in keys]
+    if digits == [*'123456789', 'F10', 'F11', 'F12']:
+        return '1–9 F10–F12 play'
     if digits == [str(i) for i in range(1, len(digits)+1)] and len(digits) > 1:
         return f'1–{len(digits)} play'
     return 'Custom keys' if digits else ''
@@ -257,7 +264,7 @@ HELP = {
     ),
     'Play and record': (
         '1-9      Play pads on current page',
-        '0        Switch page in 3x3 or 4x2',
+        '0        Switch page in 3x3, 4x2 or 4x3',
         'F1-F16   Select and play any slot',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',

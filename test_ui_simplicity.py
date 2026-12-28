@@ -12,6 +12,7 @@ import numpy as np
 import audio_settings
 from bank import Bank
 import grid_keys
+import pad_layout
 from input_router import Inputs
 import panel_view
 import preferences
@@ -148,7 +149,7 @@ class Simplicity(unittest.TestCase):
 
     def test_strip_fixed_while_recording(self):
         c, b = self.c, self.b
-        for layout in ('3x3', '4x2', '4x4'):
+        for layout in pad_layout.LAYOUTS:
             b.pad_layout = layout
             positions = []
             for key in (None, 'r', '4', 'r'):
@@ -161,6 +162,22 @@ class Simplicity(unittest.TestCase):
             self.assertEqual(positions, [positions[0]]*4)
             self.assertIn('K Save bank', self.frame())
             c.press('1')
+
+    def test_four_by_three_key_labels_and_page_turn(self):
+        self.b.pad_layout = '4x3'
+        for calc in (False, True):
+            self.c.calculator = calc
+            for width, height in ((25,8), (60,16), (80,24)):
+                screen = self.frame(width, height)
+                for key in ('F10', 'F11', 'F12'):
+                    self.assertIn(key, screen)
+                self.assertNotIn('F10/', screen)
+                if width >= 60:
+                    self.assertIn('0 page', screen)
+            self.c.press('0')
+            self.assertIn('[13] Key 1', self.frame())
+            self.assertIn('1–4 play', self.frame())
+            self.c.press('0')
 
     def test_page_two_shows_real_remapped_key(self):
         self.c.press('0')

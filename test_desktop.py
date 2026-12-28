@@ -10,6 +10,18 @@ from bank import Bank
 
 @unittest.skipUnless(find_spec("pygame"), "optional GUI")
 class DesktopTest(unittest.TestCase):
+    def test_four_by_three_pad_targets(self):
+        import desktop
+        bank = Bank(64, 8)
+        bank.pad_layout = '4x3'
+        pads = dict(desktop.pad_rects(bank))
+        self.assertEqual(list(pads), list(range(12)))
+        self.assertLess(pads[8].bottom, pads[4].top)
+        self.assertLess(pads[4].bottom, pads[0].top)
+        bank.select_slot(12)
+        last = dict(desktop.pad_rects(bank))
+        self.assertEqual(last, {i+12:pads[i] for i in range(4)})
+
     def test_key_cycle(self):
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
             import desktop

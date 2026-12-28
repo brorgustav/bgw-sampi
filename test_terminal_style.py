@@ -4,6 +4,7 @@ from unittest.mock import patch, Mock
 
 from terminal_ui import Controls,draw
 import interface
+import pad_layout
 import terminal_style
 import rgb_matrix
 from test_standalone import fixture
@@ -48,7 +49,7 @@ class Style(TestCase):
         win = Mock()
         count = curses.init_pair.call_count
         for height,width in ((8,25),(12,34),(16,60),(24,80),(36,120)):
-            for layout in ('3x3','4x2','4x4'):
+            for layout in pad_layout.LAYOUTS:
                 self.b.pad_layout = layout
                 win.reset_mock()
                 win.getmaxyx.return_value = (height,width)

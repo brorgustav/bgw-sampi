@@ -62,7 +62,7 @@ class Calculator(unittest.TestCase):
         c, b = self.controls, self.bank
         for calc in (False, True):
             c.calculator = calc
-            for layout, start in [('3x3',9), ('4x2',8), ('4x4',0)]:
+            for layout, start in [('3x3',9), ('4x2',8), ('4x3',12), ('4x4',0)]:
                 b.pad_layout = layout
                 c.select(0)
                 c.press('0')
@@ -75,6 +75,27 @@ class Calculator(unittest.TestCase):
                     self.assertEqual(c.selected, n)
                     self.assertEqual(b.positions[n], 0)
                     b.stop()
+
+    def test_four_by_three_extra_page_keys_and_short_last_page(self):
+        c, b = self.controls, self.bank
+        b.pad_layout = '4x3'
+        c.calculator = True
+        for n, key in enumerate('/*-', 10):
+            action = f'Page pad {n}'
+            self.assertIn(action, calculator.ACTIONS)
+            c.keymap[key] = action
+            c.pad(key)
+            self.assertEqual((c.selected, b.positions[n-1]), (n-1, 0))
+        c.press('0')
+        self.assertEqual(c.selected, 15)
+        for key in '/*-56789':
+            c.pad(key)
+        self.assertEqual((c.selected, b.trigger_count), (15, 3))
+        for n, key in enumerate('1234', 12):
+            c.press(key)
+            self.assertEqual((c.selected, b.positions[n]), (n, 0))
+        c.press('0')
+        self.assertEqual((c.selected, b.trigger_count), (3, 7))
 
     def test_pages(self):
         press = self.controls.press

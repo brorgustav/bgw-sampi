@@ -210,6 +210,29 @@ class TestPanelTools(unittest.TestCase):
         self.assertEqual(grid.cell(3), (1, 0))
         self.assertEqual(grid.cell(9), (2, 0))
 
+    def test_four_by_three_starts_at_bottom_and_keeps_manual_flip(self):
+        import config_schema
+        import pad_layout
+        self.open('style')
+        self.b.pad_layout, self.b.pad_origin = '4x2', 'Top left'
+        self.keys('BX')
+        self.assertEqual((self.b.pad_layout, self.b.pad_origin), ('4x3', 'Bottom left'))
+        grid = pad_layout.grid(self.b)
+        for n in range(12):
+            self.assertEqual(grid.cell(n), (2 - n//4, n%4))
+            self.assertEqual(grid.turn(n), 12 + n%4)
+        self.assertEqual(list(grid.slots(12)), [12, 13, 14, 15])
+        for n in range(12, 16):
+            self.assertEqual(grid.cell(n), (2, n-12))
+            self.assertEqual(grid.turn(n), n-12)
+            self.assertEqual(grid.move(n, -1, 0), n)
+        values = dict(pad_layout='4x4', pad_origin='Top left')
+        config_schema.set_value(values, 'pad_layout', '4x3')
+        self.assertEqual(values['pad_origin'], 'Bottom left')
+        config_schema.set_value(values, 'pad_origin', 'Top left')
+        config_schema.set_value(values, 'pad_layout', '4x3')
+        self.assertEqual(values['pad_origin'], 'Top left')
+
     def test_appearance(self):
         self.open('style')
         self.keys('BXBYBXBYBXXB')

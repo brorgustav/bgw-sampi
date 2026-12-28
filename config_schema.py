@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import preferences as prefs
 import input_modes
+import pad_layout
 
 MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled', 'Mixed')
 INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only', 'mixed_input')
@@ -245,7 +246,7 @@ def set_value(values, key, value):
     else:
         if key == 'keypad_device' and values[key] != value:
             values['exclusive_numpad'] = False
-        if key == 'pad_layout' and value == '3x3' and values[key] != value:
+        if key == 'pad_layout' and pad_layout.should_reset_origin(values[key], value):
             values['pad_origin'] = 'Bottom left'
         values[key] = value
 

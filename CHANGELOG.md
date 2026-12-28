@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose 4×3 in Interface → Pad layout for three rows of four pads.
+  Pads 1–4 start at bottom left. Tap **0** for pads 13–16. Map the
+  extra positions under Numpad → Performance keys or use **F10–F12**.
+
 - Save, recall, replace and delete named layouts under MIDI & Controllers
   → Numpad. Presets keep shared performance and navigation bindings
   independent of device pairing and isolation.

@@ -607,7 +607,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         if cell < 7:
             role = {'PLAY':'▶','LOOP':'LP','REC':'R','ARM':'A','KEY':'K','WAIT':'Q','MUTE':'M','SOLO':'S'}.get(role,role)
         index = f'{i+1:02}'
-        if key and key != str(i+1):
+        if key == f'F{i+1}':
+            index = key
+        elif key and key != str(i+1) and len(key) + 4 < cell:
             index = f'{key}/{index}'
         if cell <= 8 and len(index) > 2 and role in ('PLAY', 'LOOP', 'KEY', 'REC', 'ARM'):
             role = {'PLAY':'▶','LOOP':'L','KEY':'K','REC':'R','ARM':'A'}[role]

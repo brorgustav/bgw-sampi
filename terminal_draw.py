@@ -505,7 +505,10 @@ def draw(win, controls, rate, glitches, midi, saving):
             left, right, up, down = (assigned[a] for a in calculator.NAVIGATE)
             guide = f'{left}/{right} browse  {up}/{down} adjust'
         turn = f'  {switch} page' if switch and layout.size < 16 else ''
-        guide += f'   NUMPAD {page}{turn}  {controls.pad_status}'
+        label = f'   NUMPAD {page}{turn}'
+        if len(guide) + len(label) >= width:
+            label = f'  {page}{turn}'
+        guide += f'{label}  {controls.pad_status}'
     shortcuts = [grid_keys.play_hint(keys, visible)]
     if switch and layout.size < 16:
         shortcuts.append(f'{switch} page')
@@ -515,8 +518,11 @@ def draw(win, controls, rate, glitches, midi, saving):
         footer = ' '.join(item for item in shortcuts if item)
     if len(footer) >= width:
         play = '  '.join(shortcuts[:-6])
-        if play and not controls.calculator and len(guide)+len(play)+2 < width:
-            guide += '  ' + play
+        if play and not controls.calculator:
+            if len(guide)+len(play)+2 >= width:
+                guide = '← →  Browse     ↑ ↓  Adjust'
+            if len(guide)+len(play)+2 < width:
+                guide += '  ' + play
         footer = '  '.join(shortcuts[-6:])
     if performing:
         footer = grid_keys.hints(controls, 'Ctrl+F return  R rec  Tab menu  H help  G banks  Esc stop  Q quit'

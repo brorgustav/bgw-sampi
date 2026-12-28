@@ -38,7 +38,12 @@ class Layout:
     def turn(self, slot):
         if self.size == 16:
             return slot
-        return slot - self.size if slot >= self.size else min(slot + self.size, 15)
+        if slot >= self.size:
+            return slot - self.size
+        # A 4x3 grid has one row left on page two. Stay in the same column.
+        if self.size + self.cols == 16:
+            return self.size + slot % self.cols
+        return min(slot + self.size, 15)
 
     def cell(self, slot):
         row, col = divmod(slot % self.size, self.cols)
@@ -60,12 +65,19 @@ class Layout:
         return 8*y + col*(3 if self.cols == 3 else 2)
 
 
-LAYOUTS = {'3x3': Layout(3, 3), '4x2': Layout(4, 2), '4x4': Layout(4, 4)}
-
+LAYOUTS = {
+    '3x3': Layout(3, 3), '4x2': Layout(4, 2),
+    '4x3': Layout(4, 3), '4x4': Layout(4, 4),
+}
+MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values() if layout.size < 16)
 
 ORIGINS = ('Bottom left', 'Top left')
 GRIDS = {(name, origin): Layout(layout.cols, layout.rows, origin)
          for name, layout in LAYOUTS.items() for origin in ORIGINS}
+
+
+def should_reset_origin(previous, layout):
+    return previous != layout and layout in ('3x3', '4x3')
 
 
 def grid(bank):

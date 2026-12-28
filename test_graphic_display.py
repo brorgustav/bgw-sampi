@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 import graphic_display as graphics
+import pad_layout
 
 
 class Screens(unittest.TestCase):
@@ -151,7 +152,7 @@ class Screens(unittest.TestCase):
             from bank import Bank
             import rgb_matrix
             b = Bank(1000,64,1000)
-            for layout in ('3x3','4x2','4x4'):
+            for layout in pad_layout.LAYOUTS:
                 b.pad_layout = layout
                 for b.rgb_mode in range(len(rgb_matrix.MODES)):
                     v = rgb_matrix.snapshot(b,0)

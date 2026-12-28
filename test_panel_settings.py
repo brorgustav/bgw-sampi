@@ -34,6 +34,12 @@ class Editor(unittest.TestCase):
         self.s = self.p.tool
         self.assertIsInstance(self.s, Settings)
 
+    def test_four_by_three_applies_and_saves_from_display(self):
+        self.open('Interface', 'Pad layout', 'Pad layout', '4x3')
+        self.assertEqual(self.p.b.pad_layout, '4x3')
+        self.assertEqual(preferences.load()['pad_layout'], '4x3')
+        self.assertEqual(preferences.load()['pad_origin'], 'Bottom left')
+
     def test_channel_choices_save_auto_and_fixed_independently(self):
         self.open('Audio', 'Output', 'Output channels')
         self.assertEqual(list(self.p.detail[1]), ['Auto', 'Stereo', 'Mono', 'Back'])

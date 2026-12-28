@@ -7,6 +7,7 @@ import numpy as np
 from bank import Bank, KEYS
 from terminal_ui import Controls
 import sampler
+import pad_layout
 
 
 class TerminalPads(unittest.TestCase):
@@ -154,9 +155,8 @@ class LogoLayout(unittest.TestCase):
 class PadSpace(unittest.TestCase):
     def test_all_layouts_keep_pads_and_controls_visible(self):
         import re
-        import pad_layout
         from terminal_ui import draw
-        for layout in ('3x3', '4x2', '4x4'):
+        for layout in pad_layout.LAYOUTS:
             for height, width in ((16, 60), (22, 60), (24, 80), (32, 80), (36, 80)):
                 with self.subTest(layout=layout, height=height, width=width):
                     b = Bank(64, 8, 48000)
@@ -167,7 +167,8 @@ class PadSpace(unittest.TestCase):
                     win.getmaxyx.return_value = (height, width)
                     draw(win, ui, 48000, (0, 0), '', False)
                     rows = [call.args for call in win.addnstr.call_args_list]
-                    headings = [row[2].strip(' []') for row in rows if re.fullmatch(r'\s*(?:\[\d{2}\]|\d{2})\s*', row[2])]
+                    headings = [row[2].split()[0].strip('[]') for row in rows
+                                if re.fullmatch(r'\s*(?:\[\d{2}\]|\d{2})\s*(?:Key F1[0-2]|F1[0-2]→)?\s*', row[2])]
                     self.assertEqual(headings, [f'{i+1:02}' for i in pad_layout.grid(b).slots(0)])
                     self.assertFalse(any('READY' in row[2] for row in rows))
                     self.assertTrue(any('Sample #1' in row[2] for row in rows))
@@ -176,7 +177,7 @@ class PadSpace(unittest.TestCase):
 
     def test_pad_positions_stay_fixed_when_sample_is_loaded(self):
         from terminal_ui import draw
-        for layout in ('3x3', '4x2', '4x4'):
+        for layout in pad_layout.LAYOUTS:
             b = Bank(64, 8, 48000)
             b.pad_layout = layout
             ui = Controls(b, SimpleNamespace(level=50))

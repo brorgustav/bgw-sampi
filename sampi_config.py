@@ -98,7 +98,7 @@ HINTS = {
     'encoder_press': 'Click to switch browse/adjust or accept a choice. Hold 0.6 s for menu or Back.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Install the RGB helper under Hardware first. Uses GPIO 12.',
-    'pad_layout': '3x3 and 4x2 use two pages. 4x4 shows all 16. J changes keypad controls only.',
+    'pad_layout': '4x3 shows 1-12, then 13-16. Press 0 to turn pages in 3x3, 4x2 or 4x3. 4x4 shows all pads.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'clock_output': 'Send Start, 24 ticks per beat and Stop with the internal sequencer. Blank disables.',

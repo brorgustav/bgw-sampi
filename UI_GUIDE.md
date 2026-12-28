@@ -10,6 +10,11 @@ uses `1/10` for the same mapping. In the default 3×3 layout, keys **8** and
 **9** are inactive on page two, including in calculator mode. Custom
 assignments such as **Play slot 9** still target the same pad on either page.
 
+For four columns and three rows, choose **4×3** in **Interface → Pad layout**.
+The bottom row runs from **1** to **4**, the middle from **5** to **8** and
+the top from **9** to **12**. Use **F10–F12** for the last three pads.
+Tap **0** and use **1–4** for pads **13–16**. Tap **0** again to return.
+
 ## Read the grid
 
 **Interface → Display → Color theme** starts with Studio. On 256-color

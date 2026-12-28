@@ -299,9 +299,11 @@ sample slots and controller assignments intact. Pad 1 is at bottom left.
 |---|---|---|
 | 3×3 (default) | 1–9 | 10–16 |
 | 4×2 | 1–8 | 9–16 |
+| 4×3 | 1–12 | 13–16 |
 | 4×4 | 1–16 | All visible on one page |
 
-Use **0** to change pages. In 4×4, use function keys, mapped Play slot
+Use **0** to change pages. In **4×3**, play **1–9** and **F10–F12** on
+page one, then **1–4** on page two. In 4×4, use function keys, mapped Play slot
 actions, MIDI or the button matrix for pads above 9. Desktop also supports
 clicking a pad. **J** toggles calculator mappings independently of layout.
 
@@ -839,7 +841,7 @@ for up to five extra bank files. Keep separate backups for storage failure.
 
 ### Function keys and calculator mode
 
-Switching to 3x3 puts the first MIDI note (slot index 0) at bottom left. Notes run left to right, then upward. In **sampi-config → Interface → Pad layout → First pad corner**, choose Bottom left (default) or Top left. This applies to each page in the TUI, desktop and RGB pad views. Pad numbers and MIDI assignments stay the same.
+Switching to 3×3 or 4×3 puts the first MIDI note (slot index 0) at bottom left. Notes run left to right, then upward. In **sampi-config → Interface → Pad layout → First pad corner**, choose Bottom left (default) or Top left. This applies to each page in the TUI, desktop and RGB pad views. Pad numbers and MIDI assignments stay the same.
 
 On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9)
 and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
@@ -918,13 +920,26 @@ possible. From 8 or 9 it selects slot 16. Use **H** to see your active map.
 On an empty slot a trigger simply selects it for recording.
 Recording replaces the selected take. Test your layout in demo mode first.
 
+The **4×3** layout has four columns and three rows. **0** keeps the
+highlight in the same column and moves it to the bottom row by default.
+For example, pressing **0** on pad 10 highlights pad 14 without playing it.
+
+```text
+Page 1          Page 2
+ 9 10 11 12      -  -  -  -
+ 5  6  7  8      -  -  -  -
+ 1  2  3  4     13 14 15 16
+```
+
 #### Map your own keypad
 
 1. Run `sampi-config` and open **MIDI & Controllers → Numpad → Setup**.
 2. Leave **Auto-connect local HIDs** on for devices attached to the Pi.
    **Numpad mode** enables the calculator layout for terminal input.
    Go back, open **Performance keys** and select a key.
-3. Pick an action. **Page pad** follows the current group of nine.
+3. Pick an action. **Page pad** follows the current page. For 4×3 you can
+   map three extra keys to **Page pad 10**, **Page pad 11** and **Page pad 12**.
+   Those keys stay silent on page two.
    **Play slot** always triggers a specific slot. Old select-only mappings now play their original slots. All 16 slots are available. Choose **Disabled**
    to ignore a key or press **D** on the key row to restore its default.
 4. Press **S** to save, exit settings and launch `sampi`. Press **H** to

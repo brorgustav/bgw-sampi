@@ -4,6 +4,17 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Four-column, three-row grid
+
+- `pad_layout.LAYOUTS['4x3']` uses the shared page and cell calculations.
+  The last four slots keep their columns on page two. Both settings editors
+  and Pad appearance start this layout at bottom left on a layout change.
+  A subsequent First pad corner override still applies.
+- `calculator` and `grid_keys` expose page positions through 12.
+  Absolute slots, MIDI note order and the physical 4×4 button matrix keep
+  their original numbering. See `test_calculator`, `test_panel_tools`,
+  `test_panel_settings` and `test_ui_simplicity`.
+
 ## Saved numpad keymaps
 
 - `numpad_maps.py` writes one versioned JSON file per layout under

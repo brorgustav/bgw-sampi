@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 import re
 import time
+import pad_layout
 import sequence_controls as sq
 
 KeyUp = namedtuple("KeyUp", "key")
@@ -27,7 +28,7 @@ HOLD_HINT = 'Up + Down resets the strip value. Hold to repeat. Hold Page 550 ms 
 NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
 ACTIONS = ('Disabled', 'Escape', 'Open menu', *NAVIGATE, 'Switch page', 'Next slot', 'Previous slot', *COMMANDS, *sq.ACTIONS,
-           *(f'Page pad {n}' for n in range(1, 10)),
+           *(f'Page pad {n}' for n in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            *(f'Play slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}
 KEYS = {str(n): f'KEY_KP{n}' for n in range(10)}

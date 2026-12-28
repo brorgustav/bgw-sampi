@@ -48,6 +48,19 @@ class Shortcuts(unittest.TestCase):
         self.assertEqual(self.c.selected, 0)
         self.assertEqual(self.b.positions[0], 0)
 
+    def test_four_by_three_remapped_digits_only_play_visible_positions(self):
+        self.b.pad_layout = '4x3'
+        self.b.lengths[:] = self.b.positions[:] = [8]*16
+        values = preferences.defaults()
+        for n, key in enumerate('123', 10):
+            values['grid_'+key] = f'Page slot {n}'
+            self.c.shortcuts[key] = values['grid_'+key]
+            self.keys(key)
+            self.assertEqual(self.c.selected, n-1)
+        preferences.validate(values)
+        self.keys('0123')
+        self.assertEqual((self.c.selected, self.b.trigger_count), (15, 3))
+
     def test_strip_targets_highlighted_slot(self):
         import grid_keys
         self.keys('1')
