@@ -309,7 +309,7 @@ class Panel(lcd_menu.Menu):
             self.midi_menu(not self.modal)
         elif self.modal:
             self.navigate('A' if dx < 0 else 'B' if dx else 'X' if dy < 0 else 'Y')
-        elif dy and self.b.key_mode_holds and self.b.transpose_step(-dy):
+        elif self.b.transpose_arrow(dx, dy):
             self.poll()
         else:
             super().move(dx,dy)

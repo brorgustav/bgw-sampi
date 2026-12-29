@@ -96,6 +96,7 @@ class Stick:
         except (ValueError, OSError) as exc:
             print(f'Using default joystick settings ({exc}). Run sampi-joystick-calibrate.', file=sys.stderr)
         self.events = deque(maxlen=8)
+        self.block_repeats = False
         self.ready = False
         self.direction = None
         self.sent = False
@@ -135,13 +136,21 @@ class Stick:
             return
         if now >= self.next:
             if not self.sent or direction in ('up', 'down'):
-                self.events.append(direction)
+                self.events.append((direction, self.sent))
                 self.next = now + (.095 if self.sent else .28)
                 self.sent = True
 
     def lcd(self, menu):
         while self.events:
-            menu.move(*DIRECTIONS[self.events.popleft()])
+            direction, repeat = self.events.popleft()
+            if not repeat:
+                self.block_repeats = False
+            if menu.b.key_mode_holds and not getattr(menu, 'modal', menu.open):
+                # Stay blocked after releasing Key Mode until the stick has
+                # returned to neutral and produced another fresh direction.
+                self.block_repeats = True
+            if not (repeat and self.block_repeats):
+                menu.move(*DIRECTIONS[direction])
 
 
 DIRECTIONS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, -1), 'down': (0, 1)}
@@ -160,7 +169,7 @@ def test_stick():
         while True:
             x, y = read(1), read(0)
             stick.update(x, y, time.monotonic())
-            action = stick.events.popleft() if stick.events else ''
+            action = stick.events.popleft()[0] if stick.events else ''
             print(f'\rX {x:4}  Y {y:4}  {action:8}', end='\n' if action else '', flush=True)
             time.sleep(.02)
 

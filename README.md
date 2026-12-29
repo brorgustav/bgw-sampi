@@ -1026,7 +1026,7 @@ for up to five extra bank files. Keep separate backups for storage failure.
 | Start | Open menu. In menus B confirms, A or Start goes back |
 | Select | Stop sounds |
 | R1 | Arm recording. Hold a face button to record into that slot and release to finish. Double-tap R1 to latch |
-| L2 | Toggle Key Mode. Hold L2 and tap up/down to transpose |
+| L2 | Tap to toggle Key Mode. Hold and tap up/down for octaves or left/right for semitones |
 | R2 | Sequencer play/stop. Press with R1 to record the sequence |
 | R3 (right stick click) | Toggle Loop |
 
@@ -1685,21 +1685,28 @@ Pads and keys start at your configured root. The name includes Key Mode
 transpose as it was when you pressed the key. You can tune, bend or
 replace the sample without changing the note labels.
 
-**Transpose one semitone.** Hold **Key Mode** and tap **Navigate Up** for
-+1 or **Navigate Down** for −1. Release Key Mode when done. A tap by itself
-toggles on release. The combination keeps the current mode, any loop and
-held notes intact. The next pitched note uses the new value.
+**Transpose the current pad.** On the grid, hold **Key Mode** and tap a
+Navigate button. A tap on Key Mode alone toggles the mode on release.
+Using an arrow keeps the current mode, loops and held notes intact.
+The next pitched note uses the new value.
 
-- On a connected keypad, hold **/** or your mapped Key Mode key. Use the
-  mapped Navigate keys. The desktop shortcut is **K + ↑/↓**.
-- In the default MIDI toggle mode, hold **CC20** and tap **CC93** up or
-  **CC92** down. Menu arrows **CC100/101** also work on the grid. Remapped
-  assignments work too. Release the arrow before stepping again.
+| Navigate | Change per press | Strip CC | Menu CC on the grid |
+|---|---|---|---|
+| ↑ Up | +1 octave (+12 semitones) | 93 | 100 |
+| ↓ Down | −1 octave (−12 semitones) | 92 | 101 |
+| ← Left | −1 semitone | 90 | 98 |
+| → Right | +1 semitone | 91 | 99 |
+
+- Hold **/** on a local keypad, **L2** on a gamepad or **K** on the
+  desktop. Use the mapped Navigate buttons or desktop arrow keys.
+- In the default MIDI toggle mode, hold **CC20** and tap an arrow CC
+  from the table. Remapped assignments work too. Release the arrow
+  before stepping again.
 - The adjustment edits the same per-pad setting as **CC105**, from −24 to
   +24 semitones. Save the bank to keep it. Pad pitch and fine tuning stay
   independent.
-- Plain terminal input over SSH has no key release events. **C** still
-  toggles there. Use a mapped physical HID key, a momentary MIDI button
+- Plain terminal input over SSH has no key release events. **C** toggles
+  Key Mode there (**Shift+C** on Piano). Use a local HID key, a momentary MIDI button
   or CC105 for transposition. MIDI value mode retains its explicit on/off
   behavior.
 

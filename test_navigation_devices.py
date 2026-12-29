@@ -30,7 +30,7 @@ class Devices(unittest.TestCase):
         self.send('*', 0)
         self.send('+', .01)
         self.router.tick(2)
-        self.assertEqual(b.pads[0].transpose, 1)
+        self.assertEqual(b.pads[0].transpose, 12)
         self.send(calculator.KeyUp('*'), 2.1)
         self.router.tick(3)
         self.send(calculator.KeyUp('+'), 3.1)
@@ -43,8 +43,25 @@ class Devices(unittest.TestCase):
             self.send('-', 6+n)
             self.send(calculator.KeyUp('-'), 6.1+n)
         self.send(calculator.KeyUp('*'), 8)
-        self.assertEqual((b.chromatic, b.pads[0].transpose, b.levels[0]), (0, -1, 100))
+        self.assertEqual((b.chromatic, b.pads[0].transpose, b.levels[0]), (0, -12, 100))
         self.assertFalse(self.router.strip_repeat)
+
+    def test_horizontal_chord_cannot_scroll_after_key_mode_release(self):
+        b = self.b
+        b.positions[0] = b.lengths[0] = 8
+        self.pad['keys'].update({'*':'Key Mode', '+':'Navigate Right', '-':'Navigate Left'})
+        for n, (arrow, expected) in enumerate((('+', 1), ('-', 0))):
+            start = n * 4
+            self.send('*', start)
+            self.send(arrow, start + .05)
+            self.send(calculator.KeyUp('*'), start + .1)
+            self.router.tick(start + 2)
+            self.assertIsNone(self.router.strip_repeat)
+            self.assertEqual((b.pads[0].transpose, b.strip_index), (expected, 0))
+            self.assertIsNone(b.chromatic)
+            self.send(calculator.KeyUp(arrow), start + 3)
+        self.send('+', 9)
+        self.assertEqual(b.strip_index, 1)
 
     def test_mixed_controllers_and_disconnect(self):
         b = self.b
@@ -53,7 +70,7 @@ class Devices(unittest.TestCase):
         for value in (127, 0):
             b.midi(SimpleNamespace(type='control_change', channel=0, control=93, value=value))
         self.send(calculator.KeyUp('/'), .3)
-        self.assertEqual(b.pads[0].transpose, 1)
+        self.assertEqual(b.pads[0].transpose, 12)
         self.send('/', .4)
         self.hub.disconnect('pad:a')
         self.assertFalse(b.key_mode_holds)

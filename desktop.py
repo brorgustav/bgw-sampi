@@ -7,6 +7,7 @@ import pygame as pg
 import waveform
 
 from bank import KEYS
+from midi_settings import ARROWS
 import pad_layout
 from screen_colors import ACCENTS
 
@@ -66,6 +67,7 @@ def draw_piano(screen, bank, grid, fonts, accent, target, lengths, positions, qu
 MENU_BUTTON = pg.Rect(515, 199, 157, 21)
 MENU_KEYS = {pg.K_UP:'Up', pg.K_DOWN:'Down', pg.K_LEFT:'Left', pg.K_RIGHT:'Right',
              pg.K_ESCAPE:'Back', pg.K_RETURN:'OK', pg.K_KP_ENTER:'OK'}
+ARROW_MOVES = {key: ARROWS[action.lower()] for key, action in MENU_KEYS.items() if action.lower() in ARROWS}
 MENU_BUTTONS = {action:pg.Rect(30+164*i,565,149,48) for i, action in
                 enumerate(('Back','Up','Down','OK'))}
 
@@ -217,8 +219,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                                 pending = worker.submit(storage.save_current, bank, rate, bank.project)
                     elif e.key == pg.K_k and not command:
                         bank.key_mode_button(('desktop', e.key), True)
-                    elif e.key in (pg.K_UP, pg.K_DOWN) and not command:
-                        bank.transpose_step(1 if e.key == pg.K_UP else -1)
+                    elif e.key in ARROW_MOVES and not command:
+                        bank.transpose_arrow(*ARROW_MOVES[e.key])
                     elif e.key == pg.K_t and not command:
                         if not bank.set_sync(not bank.sync):
                             notice = 'Stop loops to change sync'

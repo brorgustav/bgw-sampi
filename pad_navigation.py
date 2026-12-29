@@ -153,7 +153,7 @@ class Router:
 
     def repeat_strip(self, now):
         event, target, browsing, started, deadline = self.strip_repeat
-        if target is None or self.strip_target() != target or (not browsing and self.c.bank.key_mode_holds):
+        if target is None or self.strip_target() != target or self.c.bank.key_mode_holds:
             self.strip_repeat = None
         elif now >= deadline:
             if now - started >= MAX_REPEAT_SECONDS or not self.hub.key_held(event[2], event[0]):
@@ -226,13 +226,16 @@ class Router:
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
                 direction = calculator.NAVIGATE[mapped]
+                if self.c.bank.key_mode_holds:
+                    # One transpose per press. Never schedule a repeat or open
+                    # the offline menu if Key Mode is released before the arrow.
+                    return self.perform(event, nested)
                 if direction == 'Right' and not in_menu and getattr(panel, 'offline_menu', False):
                     # Only a fresh press on the idle offline screen opens the
                     # menu. A held key must never repeat into Settings.
                     self.open_from_event(event, now)
                     return
-                transposing = bool(self.c.bank.key_mode_holds) and direction in ('Up', 'Down')
-                if direction in ('Up', 'Down') and not in_menu and not transposing:
+                if direction in ('Up', 'Down') and not in_menu:
                     b = self.c.bank
                     slot = self.hub.slots.get(src, 0) if config['independent'] and b.chromatic is None else b.control_slot
                     target = grid_keys.navigation_target(b, slot)
@@ -245,8 +248,6 @@ class Router:
                             return grid_keys.reset_strip(self.c, slot=slot)
                         self.strip_press = (src, key, direction, target)
                 result = self.perform(event, nested)
-                if transposing:
-                    return result  # Exactly one semitone, even if the modifier is released first.
                 # Up on Menu hands navigation to this device. The initiating
                 # key must never repeat into the newly opened menu.
                 if self.c.menu.open or getattr(panel, 'modal', False):

@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold **Key Mode** and tap **Up/Down** to transpose the current pad by
+  octaves or **Left/Right** by semitones. Tap Key Mode alone to toggle it.
+
 - Choose **Interface → Pad layout → Piano** to play pads 1–13 on two
   staggered rows, or play one sample across an octave in Key Mode.
   **0** changes page or octave. The terminal keeps letter shortcuts on Shift.
@@ -151,9 +154,6 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 - Keypad navigation shows the waveform and active strip together on the
   Pirate Audio screen, OLED and 16×2 LCD. Follow the playhead, preview a
   cut and see a new take as it records.
-
-- Hold Key Mode and tap Navigate Up or Down to transpose the pad by one
-  semitone. A solo tap on a momentary button now toggles on release.
 
 - In Sampi, live controls now sit directly in their Settings categories.
   Record opens the shared recording preferences. Session adjustments link

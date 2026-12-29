@@ -1037,8 +1037,13 @@ class Bank(MidiRouting, Capture, Renderer):
                 if button[0] == source:
                     del self.key_mode_holds[button]
 
+    def transpose_arrow(self, dx, dy):
+        """While Key Mode is held, step horizontally by a semitone or vertically by an octave."""
+        # Screen coordinates grow downwards. Up raises the pitch.
+        return bool(self.key_mode_holds) and self.transpose_step(dx - 12 * dy)
+
     def transpose_step(self, delta):
-        """Consume vertical navigation while Key Mode is physically held."""
+        """Apply one held Key Mode gesture to the current pad in semitones."""
         from performance_cc import PAD
         from samples import edit
         with self.lock:

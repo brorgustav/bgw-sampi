@@ -56,21 +56,23 @@ class Navigation(unittest.TestCase):
         for raw in (119, 120, 121, 127, 111):
             self.send(93, raw)
         self.poll(1)
-        self.assertEqual(b.pads[1].transpose, 1)
+        self.assertEqual(b.pads[1].transpose, 12)
         self.assertFalse(b.arrow_holds)
         self.send(93, 110)
-        self.tap(100)
-        self.tap(92)
-        self.tap(101)
-        self.tap(93)
+        for cc, expected in ((100,24), (92,12), (101,0), (90,-1),
+                             (99,0), (98,-1), (91,0), (93,12)):
+            self.tap(cc)
+            self.assertEqual(b.pads[1].transpose, expected, cc)
+            self.assertEqual(b.strip_index, 0)
+            self.assertFalse(self.panel.modal)
         self.send(20, 1)
         self.poll(3)
         self.assertIsNone(b.chromatic)
         self.assertTrue(b.looping[1])
         self.assertFalse(b.key_mode_holds)
-        self.assertEqual((b.pads[1].transpose, b.pads[1].pitch, b.levels[1]), (1, 0, 100))
+        self.assertEqual((b.pads[1].transpose, b.pads[1].pitch, b.levels[1]), (12, 0, 100))
         self.panel.poll()
-        self.assertEqual(self.panel.display[1], 'Transpose +1 st')
+        self.assertEqual(self.panel.display[1], 'Transpose +12 st')
         self.tap(93)
         self.assertEqual(b.levels[1], 105)
 
@@ -88,8 +90,49 @@ class Navigation(unittest.TestCase):
         self.assertIs(b.voices['BLE', 0, 60], original)
         self.assertEqual(b.key_slot, 0)
         b.midi(SimpleNamespace(type='note_on', channel=0, note=60, velocity=100), 'USB')
-        self.assertAlmostEqual(b.voices['USB', 0, 60][2], 2**(1/12))
+        self.assertAlmostEqual(b.voices['USB', 0, 60][2], 2.0)
         self.assertEqual(b.levels[0], 100)
+
+    def test_horizontal_chords_never_queue_repeats_or_open_a_menu(self):
+        b = self.bank
+        b.mapping = dict(b.mapping, key_mode=34, right=35, strip_left=36)
+        for cc, expected in ((35, 1), (36, 0)):
+            self.send(34, 127)
+            for raw in (119, 120, 127, 111):
+                self.send(cc, raw)
+            self.send(34, 0)
+            self.poll(5)
+            self.send(cc, 0)
+            self.poll(10)
+            self.assertEqual(b.pads[0].transpose, expected)
+            self.assertFalse(b.arrow_holds or b.strip_moves or self.panel.modal)
+            self.assertIsNone(b.chromatic)
+            self.assertEqual(b.strip_index, 0)
+        self.tap(35)
+        self.assertEqual(b.strip_index, 1)
+
+    def test_older_arrows_do_not_turn_into_chords_on_delayed_poll(self):
+        b = self.bank
+        self.send(91, 127)
+        self.poll(.1)
+        self.assertEqual(b.strip_index, 1)
+        self.send(20, 127)
+        self.poll(.8)
+        self.poll(1.2)
+        self.send(20, 0)
+        self.send(91, 0)
+        self.poll(2)
+        self.assertEqual((b.pads[0].transpose, b.strip_index, b.chromatic), (0, 1, 0))
+        self.assertFalse(b.arrow_holds)
+        # A previous tap waiting in the queue is not a fresh arrow either.
+        self.send(98, 127)
+        self.send(98, 0)
+        self.send(20, 127)
+        self.poll(3)
+        self.assertEqual(b.pads[0].transpose, 0)
+        self.tap(91)
+        self.send(20, 0)
+        self.assertEqual((b.pads[0].transpose, b.chromatic), (1, 0))
 
     def test_key_hold_reset_disconnect_and_midi_learn(self):
         import midi_settings

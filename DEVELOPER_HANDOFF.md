@@ -496,8 +496,13 @@ establish USB timing, Bluetooth stability or Pi callback headroom.
 ## Key Mode transpose gesture
 
 - `Bank.key_mode_button` tracks momentary MIDI and HID presses by source.
-  `transpose_step` consumes a chord before it can adjust the strip or
-  toggle playback. It uses the same pad field as CC105 and the normal bank
+  `Bank.transpose_arrow(dx, dy)` maps left/right to −1/+1 semitone and
+  up/down to +12/−12 semitones. Both MIDI arrow sets resolve on press
+  before the event queue. Keypad chords skip strip repeat and reset.
+  Pirate navigation resolves on press before the double-tap delay. The
+  joystick queue distinguishes fresh movements from automatic repeats
+  so a held direction cannot start editing the strip on modifier release.
+  `transpose_step` uses the same pad field as CC105 and the normal bank
   edit and undo path. The default MIDI toggle waits for release. MIDI
   value switches and terminal C keep their previous behavior.
 - Run `test_midi_navigation`, `test_navigation_devices`, `test_local_hid`,

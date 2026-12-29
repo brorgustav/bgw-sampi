@@ -158,6 +158,8 @@ class Shortcuts(unittest.TestCase):
         self.c.help_page = list(grid_keys.HELP).index('Play and record')
         text = self.help_text((40,80))
         self.assertIn('Hold Key Mode (CC34 or HID)', text)
+        self.assertIn('Up/Down  1 octave', text)
+        self.assertIn('Left/Right  1 semitone', text)
         self.assertNotIn('{key_mode}', text)
 
     def test_gamepad_help_shows_current_assignments(self):

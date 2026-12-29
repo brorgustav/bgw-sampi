@@ -176,7 +176,7 @@ class Config(unittest.TestCase):
     def test_tui_joystick_drives_lcd(self):
         def navigate(bank, rate, active, *args, **kwargs):
             bank.select_slot(2)
-            bank.joystick.events.extend(['up', 'right'])
+            bank.joystick.events.extend([('up', False), ('right', False)])
             self.assertTrue(active())
             self.assertFalse(bank.lcd_menu.open)
             self.assertEqual(bank.levels[2], 105)

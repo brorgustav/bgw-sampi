@@ -345,6 +345,24 @@ class StripPreview(unittest.TestCase):
         p.poll()
         self.assertNotIn('C4', p.display[0])
 
+    def test_panel_terminal_and_offline_keypad_share_key_mode_arrows(self):
+        p, b = self.p, self.b
+        p.monitor.reconnecting = 'output'
+        p.poll()
+        self.assertTrue(p.offline_menu)
+        b.key_mode_button('hold', True)
+        self.key('*')
+        self.assertFalse(p.modal)
+        self.assertEqual(b.pads[0].transpose, 1)
+        p.move(0, -1)
+        self.assertEqual(b.pads[0].transpose, 13)
+        self.c.press(curses.KEY_LEFT)
+        self.assertEqual(b.pads[0].transpose, 12)
+        self.c.press(curses.KEY_DOWN)
+        b.key_mode_button('hold', False)
+        self.assertEqual((b.pads[0].transpose, b.strip_index, b.levels[0]), (0, 0, 100))
+        self.assertIsNone(b.chromatic)
+
     def test_next_note_clears_transpose_notice(self):
         b, p = self.b, self.p
         b.key_mode(True)

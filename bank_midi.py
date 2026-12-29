@@ -128,6 +128,11 @@ class MidiRouting:
                 return
             moves = list(self.strip_moves)
             self.strip_moves.clear()
+            if self.key_mode_holds and not getattr(menu, 'modal', menu.open):
+                # Chords resolve on a fresh press in midi(). A previous arrow
+                # or repeat must not become a chord when this queue drains.
+                self.arrow_holds.clear()
+                moves = [m for m in moves if isinstance(m, StripValue) or m == (0, 0)]
             origin = grid_keys.navigation_target(self)
             now = time.monotonic()
             for button, hold in tuple(self.arrow_holds.items()):
@@ -241,8 +246,8 @@ class MidiRouting:
                     arrow = 'panel_menu'
                 # A centered joystick must release a held arrow. Ignore jitter
                 # between the release and press thresholds.
-                directional = arrow in ARROWS or arrow in STRIP_ARROWS
-                release_max = ARROW_RELEASE_MAX if directional else CC_PRESS_MIN - 1
+                arrow_move = ARROWS.get(arrow) or STRIP_ARROWS.get(arrow)
+                release_max = ARROW_RELEASE_MAX if arrow_move else CC_PRESS_MIN - 1
                 if msg.value <= release_max:
                     self.held_cc.discard(button)
                     self._arrow_release(button)
@@ -349,14 +354,14 @@ class MidiRouting:
                         self.strip_moves.append(event)
                     return
                 if arrow:
-                    press_min = ARROW_PRESS_MIN if directional else CC_PRESS_MIN
+                    press_min = ARROW_PRESS_MIN if arrow_move else CC_PRESS_MIN
                     if msg.value >= press_min and button not in self.held_cc:
                         self.held_cc.add(button)
                         # Resolve chords before queuing. Both releases can arrive
                         # before the next panel tick. Never repeat into the strip.
-                        if (self.key_mode_holds and arrow in ('up','down','strip_up','strip_down')
-                                and not self.dialog_open and not getattr(getattr(self, 'panel', None), 'modal', False)):
-                            self.transpose_step(1 if arrow.endswith('up') else -1)
+                        if (arrow_move and not self.dialog_open
+                                and not getattr(getattr(self, 'panel', None), 'modal', False)
+                                and self.transpose_arrow(*arrow_move)):
                             return
                         if arrow == 'panel_menu':
                             self.strip_moves.append((0, 0))

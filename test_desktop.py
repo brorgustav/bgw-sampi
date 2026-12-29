@@ -116,11 +116,13 @@ class DesktopTest(unittest.TestCase):
                 frame = next(frames)
                 if frame == 0:
                     for kind, key in ((pg.KEYDOWN, pg.K_k), (pg.KEYDOWN, pg.K_DOWN),
-                                      (pg.KEYUP, pg.K_k), (pg.KEYUP, pg.K_DOWN)):
+                                      (pg.KEYUP, pg.K_DOWN), (pg.KEYDOWN, pg.K_RIGHT),
+                                      (pg.KEYDOWN, pg.K_RIGHT), (pg.KEYUP, pg.K_k),
+                                      (pg.KEYUP, pg.K_RIGHT)):
                         pg.event.post(pg.event.Event(kind, key=key))
                 elif frame == 1:
                     self.assertIsNone(bank.chromatic)
-                    self.assertEqual(bank.pads[0].transpose, -1)
+                    self.assertEqual(bank.pads[0].transpose, -11)
                     pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_k))
                     pg.event.post(pg.event.Event(pg.KEYUP, key=pg.K_k))
                 else:

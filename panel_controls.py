@@ -79,6 +79,16 @@ class Gestures:
         self.ready.update(set(TAPS)-pressed)
         window = panel.options.get('double_ms', 230)/1000
         hold = panel.options.get('hold_ms', 450)/1000
+        transposing = not panel.modal and bool(panel.b.key_mode_holds)
+        if transposing:
+            # A tap waiting for a double click, or a button already repeating,
+            # predates this modifier. Only a new press may change pitch.
+            for key in self.pending.keys() | self.down.keys():
+                if self.binding(key) in TAPS.values():
+                    self.pending.pop(key, None)
+                    self.repeat.pop(key, None)
+                    if key in self.down:
+                        self.used.add(key)
         for key in list(self.pending):
             if panel.modal:
                 self.pending.clear()
@@ -119,6 +129,12 @@ class Gestures:
                     if panel.editor is None or panel.wave_index < 5:
                         self.repeat[key] = now+hold
                 continue
+            tap_action = self.binding(key)
+            if transposing and tap_action in TAPS.values():
+                # Resolve on press so a late release cannot open Menu or repeat.
+                self.used.add(key)
+                self.fire(tap_action, key)
+                continue
             # Two dedicated transport buttons take precedence over a generic
             # A/B/X/Y shortcut. Start with Record to preserve a running pattern.
             keys = {self.binding(k): k for k in TAPS if k in pressed and k in self.ready
@@ -145,9 +161,9 @@ class Gestures:
                 del self.pending[key]
                 self.used.add(key)
                 self.fire(self.binding('double_'+key), key)
-            elif self.binding(key) in IMMEDIATE:
+            elif tap_action in IMMEDIATE:
                 self.used.add(key)
-                self.fire(self.binding(key), key)
+                self.fire(tap_action, key)
         for key, start in list(self.down.items()):
             if key not in pressed:
                 continue

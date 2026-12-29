@@ -298,8 +298,53 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertEqual(p.page,'Waveform')
 
+    def test_hat_key_mode_uses_press_and_consumes_double_tap_and_hold(self):
+        p, b = self.p, self.b
+        p.options.update(hat_double_tap=True, double_ms=230, hold_ms=450)
+        g = Gestures(p)
+        g.update(set(), 0)
+        b.key_mode_button('hold', True)
+        for t in (.1, .2):
+            g.update({'B'}, t)
+            g.update(set(), t+.03)
+            g.update(set(), t+.06)
+        self.assertEqual(b.pads[0].transpose, 2)
+        g.update({'X'}, .4)
+        self.assertEqual(b.pads[0].transpose, 14)
+        b.key_mode_button('hold', False)
+        for t in (1, 2):
+            g.update({'X'}, t)
+        g.update(set(), 2.1)
+        g.update(set(), 2.2)
+        g.update(set(), 3)
+        self.assertFalse(g.pending or g.repeat or p.modal)
+        self.assertEqual((b.chromatic,b.strip_index,b.pads[0].transpose,b.levels[0]),(None,0,14,100))
+        # Ordinary button behavior resumes on a fresh press.
+        g.update({'B'}, 4)
+        g.update(set(), 4.1)
+        g.update(set(), 4.2)
+        g.update(set(), 4.5)
+        self.assertEqual(b.strip_index, 1)
+
+    def test_hat_key_mode_ignores_previously_pressed_arrows(self):
+        p, b = self.p, self.b
+        p.options.update(hat_double_tap=True, double_ms=230, hold_ms=450)
+        g = Gestures(p)
+        for t, keys in [(0,''), (.1,'B'), (.15,''), (.2,''), (.25,'X')]:
+            g.update(set(keys), t)
+        self.assertIn('B', g.pending)
+        b.key_mode_button('hold', True)
+        g.update({'X'}, 1)
+        g.update({'X'}, 2)
+        self.assertEqual((b.pads[0].transpose, b.strip_index), (0, 0))
+        g.update(set(), 2.1)
+        g.update(set(), 2.2)
+        g.update({'A'}, 3)
+        b.key_mode_button('hold', False)
+        self.assertEqual((b.pads[0].transpose, b.chromatic), (-1, None))
+
     def test_hat_single_taps_without_delay(self):
-        panel = Mock(modal=False, options={'hat_double_tap': False})
+        panel = Mock(modal=False, options={'hat_double_tap': False}, b=self.b)
         g = Gestures(panel)
         g.update(set(), 0)
         for t in (.1, .2):
@@ -330,7 +375,7 @@ class Standalone(unittest.TestCase):
             self.assertEqual(g.binding('AX'), 'Play')
 
     def test_combinations(self):
-        panel = Mock(modal=False, options={})
+        panel = Mock(modal=False, options={}, b=self.b)
         g = Gestures(panel)
         for t,keys in [(0,'A'),(.6,'A'),(.8,''),(1,'A'),(1.7,'A'),(1.8,'AX'),(2,''),(2.1,'')]:
             g.update(set(keys),t)

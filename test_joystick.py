@@ -16,7 +16,7 @@ class Navigation(unittest.TestCase):
         for t in (1, 1.1, 2, 3):
             self.stick.update(1023, 512, t)
         self.stick.update(512, 512, 4)
-        self.assertEqual(list(self.stick.events), ['right'])
+        self.assertEqual(list(self.stick.events), [('right', False)])
 
     def test_noise_and_bounce(self):
         s = self.stick
@@ -26,14 +26,35 @@ class Navigation(unittest.TestCase):
         self.assertFalse(s.events)
         for t, x in [(4, 1023), (4.06, 1023), (4.07, 512), (4.08, 1023), (4.2, 1023)]:
             s.update(x, 512, t)
-        self.assertEqual(list(s.events), ['right'])
+        self.assertEqual(list(s.events), [('right', False)])
 
     def test_custom_threshold(self):
         s = Stick(90)
         for t, x in [(0, 512), (1, 950), (1.1, 950), (2, 1000), (2.1, 1000)]:
             s.update(x, 512, t)
-        self.assertEqual(list(s.events), ['right'])
+        self.assertEqual(list(s.events), [('right', False)])
         self.assertAlmostEqual(s.threshold, 460.8)
+
+    def test_key_mode_holds_one_step_until_neutral(self):
+        from test_standalone import fixture
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        s = self.stick
+        b.key_mode_button('hold', True)
+        for t in (1, 1.05, 1.35, 1.5):
+            s.update(512, 0, t)
+        s.lcd(p)
+        b.key_mode_button('hold', False)
+        s.update(512, 0, 1.8)
+        s.lcd(p)
+        self.assertEqual((b.chromatic, b.pads[0].transpose, b.levels[0]), (None, 12, 100))
+        for t in (2, 2.05):
+            s.update(512, 512, t)
+        for t in (3, 3.05, 3.35):
+            s.update(512, 0, t)
+        s.lcd(p)
+        self.assertEqual(b.levels[0], 110)
 
     def test_shared_strip(self):
         import grid_keys
@@ -47,15 +68,15 @@ class Navigation(unittest.TestCase):
             m.poll()
             _, _, label, value = grid_keys.strip_parts(c)
             self.assertEqual(m.display, ('Sample #7', f'{label} {value}'))
-            self.stick.events.append('right')
+            self.stick.events.append(('right', False))
             self.stick.lcd(m)
         c.press(curses.KEY_RIGHT)
-        self.stick.events.append('up')
+        self.stick.events.append(('up', False))
         self.stick.lcd(m)
         self.assertEqual(b.pads[6].pitch, 1)
         self.assertIn('1 st', m.display[1])
         m.enter()
-        self.stick.events.extend(['right', 'down'])
+        self.stick.events.extend([('right', False), ('down', False)])
         self.stick.lcd(m)
         self.assertFalse(m.inside)
         self.assertEqual(m.group, 0)
@@ -102,7 +123,7 @@ class OffsetRelease(unittest.TestCase):
             stick.update(*point, t+.05)
             stick.update(508, 8, t+.1)
             stick.update(509, 3, t+.8)
-        self.assertEqual(list(stick.events), ['left', 'right', 'up', 'down'])
+        self.assertEqual(list(stick.events), [(d, False) for d in ('left', 'right', 'up', 'down')])
 
     def test_released_instead_of_right_is_rejected(self):
         from joystick import axes

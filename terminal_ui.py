@@ -216,7 +216,7 @@ class Controls:
 
     def strip_arrow(self, code, *, fine=False):
         dy, dx = ARROWS[code]
-        if dy and self.bank.key_mode_holds and self.bank.transpose_step(-dy):
+        if self.bank.transpose_arrow(dx, dy):
             self.say(self.bank.live_notice)
             return
         self.until = 0
