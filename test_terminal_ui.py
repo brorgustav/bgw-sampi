@@ -297,7 +297,7 @@ class GridLayout(unittest.TestCase):
             draw(win, ui, 48000, (0, 0), 'Keys', False)
             rows = [call.args for call in win.addnstr.call_args_list]
             text = '\n'.join(t[:n] for y, x, t, n, style in rows)
-            for label in ('BT WAIT', '0/16 pads', '[01]', 'G banks', 'Q quit'):
+            for label in ('BT WAIT', '0/16 pads', '[01]', 'G projects', 'Q quit'):
                 self.assertIn(label, text)
             self.assertTrue(all(0 <= y < height for y, *_ in rows))
             self.assertTrue(any(x >= width//2 and 'EMPTY' in t for _, x, t, *_ in rows))

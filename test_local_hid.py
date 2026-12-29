@@ -154,7 +154,7 @@ class PhysicalInputs(TestCase):
         self.assertEqual(b.power_notice.seconds, 1)
         self.assertIsNone(r.power.job)
         r.handle(None, 104)
-        self.assertEqual(b.power_notice.title, 'Saving bank')
+        self.assertEqual(b.power_notice.title, 'Saving project')
         r.power.job.result(timeout=3)
         self.power.assert_not_called()
         self.assertTrue(b.project.is_file())
@@ -281,7 +281,7 @@ class PhysicalInputs(TestCase):
         self.assertEqual(b.power_notice.seconds, 1)
         self.power.assert_not_called()
         r.handle(None, 103)
-        self.assertEqual(b.power_notice.title, 'Saving bank')
+        self.assertEqual(b.power_notice.title, 'Saving project')
         r.power.job.result(timeout=3)
         self.power.assert_not_called()
         r.handle(None, 103.4)
@@ -353,7 +353,7 @@ class PhysicalInputs(TestCase):
         r.power.job.result(timeout=3)
         self.bank.version += 1
         r.handle(None, 104)
-        self.assertEqual(self.bank.power_notice.title, 'Bank changed')
+        self.assertEqual(self.bank.power_notice.title, 'Project changed')
         self.power.assert_not_called()
 
     def test_four_directions_permission_error_returns_to_grid(self):

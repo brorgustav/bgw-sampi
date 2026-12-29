@@ -42,7 +42,7 @@ class Recovery(unittest.TestCase):
         def start(marker,state):
             state.parsed = True
             if main.call_count == 1:
-                raise ValueError('Bad bank')
+                raise ValueError('Bad project')
             state.ready = True
             self.assertIn('--safe-mode',sys.argv)
             raise RuntimeError('Running session failed')
@@ -52,7 +52,7 @@ class Recovery(unittest.TestCase):
                 patch('curses.wrapper',return_value='safe') as prompt, \
                 self.assertRaisesRegex(RuntimeError,'Running session'):
             rescue.launch(main)
-        prompt.assert_called_once_with(rescue.terminal_menu,'Bad bank')
+        prompt.assert_called_once_with(rescue.terminal_menu,'Bad project')
 
     def test_cancel_or_choose_another_bank(self):
         first = self.root/'Sampi'/'first.zip'
@@ -63,7 +63,7 @@ class Recovery(unittest.TestCase):
         from curses import KEY_DOWN
         with patch.object(Path,'home',return_value=self.root), patch('curses.curs_set'):
             win.getch.side_effect = (KEY_DOWN,KEY_DOWN,10,10)
-            self.assertEqual(rescue.terminal_menu(win,'Broken bank'),first)
+            self.assertEqual(rescue.terminal_menu(win,'Broken project'),first)
             win.getch.side_effect = (27,)
             self.assertIsNone(rescue.terminal_menu(win,''))
 
@@ -138,7 +138,7 @@ class Recovery(unittest.TestCase):
         p.b.version += 1
         p.navigate('B')
         self.assertIsNone(p.take_restart())
-        self.assertIn('Bank changed',p.display[0])
+        self.assertIn('Project changed',p.display[0])
 
     def test_one_time_startup_is_removed_on_relaunch(self):
         argv = ['--tui','--startup','--recovery','--project','old.zip']

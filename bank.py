@@ -757,7 +757,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         """Protect the pad's audio without retriggering it or changing its controls."""
         with self.lock:
             if self.readonly:
-                raise ValueError('Read-only bank')
+                raise ValueError('Read-only project')
             if self.recording:
                 raise ValueError('Finish recording first')
             pad = self.pads[i]
@@ -783,7 +783,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if owner != 'resample' and (self.readonly or self.input_offline):
                 raise ValueError(self.no_record_input())
             if self.readonly or self.recording or self.loop_pass or self.chromatic is not None:
-                raise ValueError('Use a writable bank, finish recording and exit Key Mode')
+                raise ValueError('Use a writable project, finish recording and exit Key Mode')
             for offset in range(1, self.slot_count+1):
                 i = (after + offset) % self.slot_count
                 if not self.lengths[i] and not self.pads[i].locked:
@@ -1335,7 +1335,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 raise ValueError('Choose two layers first')
             slots = (self.chromatic, self.layer_slot)
             if self.readonly or self.recording or not all(self.lengths[i] for i in slots):
-                raise ValueError('Choose two recorded pads in a writable bank')
+                raise ValueError('Choose two recorded pads in a writable project')
             before = [(i, None, self.pads[i], self.levels[i]) for i in slots]
             after = [replace(self.pads[i], **{field:value}) for i,value in zip(slots, values, strict=True)]
             if all(p == self.pads[i] for i,p in zip(slots,after)):
@@ -1435,7 +1435,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 if self.pads[i].locked:
                     raise ValueError('Pad locked')
                 if self.readonly or self.recording:
-                    raise ValueError('Read-only bank' if self.readonly else 'Finish recording')
+                    raise ValueError('Read-only project' if self.readonly else 'Finish recording')
                 if self.layer_slot is not None:
                     if self.pads[self.layer_slot].locked:
                         raise ValueError('Pad locked')
@@ -1585,7 +1585,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             group = self.seq.mute_groups[index]
             if store:
                 if self.readonly:
-                    raise ValueError('Read-only bank')
+                    raise ValueError('Read-only project')
                 current = (frozenset(self.mute), frozenset(self.solo))
                 if group != current:
                     self.remember_bank('Mute group', (index, group))

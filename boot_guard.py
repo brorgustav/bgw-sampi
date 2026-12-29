@@ -24,7 +24,7 @@ def launch():
     marker = Path(os.environ.get('XDG_RUNTIME_DIR') or Path.home()) / ('.sampi-tty-attempts' if tui else '.sampi-attempts')
     try:
         if begin(marker, time.monotonic()):
-            print('Sampi safe mode. Using temporary bank and automatic audio. Check sampi-config.',
+            print('Sampi safe mode. Using temporary project and automatic audio. Check sampi-config.',
                   file=sys.stderr)
             sys.argv[1:] = ['--tui' if tui else '--headless', '--bank', '--no-defaults', '--midi', 'all']
             import audio_settings

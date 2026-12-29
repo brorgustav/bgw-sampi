@@ -91,7 +91,7 @@ class Editor:
                 self.sync_cursor(q)
             elif key in (',', '.'):
                 if b.readonly:
-                    return c.say('Read-only bank')
+                    return c.say('Read-only project')
                 q.set_length(b, min(MAX_STEPS, max(PAGE, q.length + (PAGE if key == '.' else -PAGE))))
                 self.sync_cursor(q)
                 c.say(f'P{q.edit+1} {q.length} steps  Page {q.page+1}/{q.length//PAGE}')

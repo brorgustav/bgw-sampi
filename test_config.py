@@ -196,6 +196,20 @@ class Config(unittest.TestCase):
         self.assertEqual(values['keypad_1'], 'Play slot 8')
         self.assertEqual(values['extra_pads'][0]['keys']['1'], 'Play slot 12')
 
+    def test_existing_project_shortcuts_keep_working(self):
+        import calculator
+        import gamepad
+        import grid_keys
+        values = {calculator.field('Key A'): 'Save bank', gamepad.KEYS['Button TL']: 'Save bank',
+                  'letter_g': 'Banks', 'extra_pads': [{'keys': {'1': 'Save bank'}}]}
+        preferences.upgrade_pad_actions(values)
+        for action in (values[calculator.field('Key A')], values[gamepad.KEYS['Button TL']],
+                       values['extra_pads'][0]['keys']['1']):
+            self.assertEqual(action, 'Save project')
+            self.assertEqual(calculator.COMMANDS[action], 'k')
+        self.assertEqual(preferences.FIELDS['letter_g'].label(values['letter_g']), 'Projects')
+        self.assertEqual(grid_keys.COMMANDS[values['letter_g']], 'g')
+
     def test_startup_monitor(self):
         for mode, level in [('Live', 37), ('Record only', 37), ('Off', 0)]:
             self.save(monitor_default=mode, monitor_level=37)

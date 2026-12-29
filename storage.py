@@ -54,7 +54,7 @@ def history(path):
     path = Path(path)
     folder = path.parent / '.sampi-history' / path.name
     if folder.is_symlink() or folder.parent.is_symlink():
-        raise ValueError('Bank history cannot be a shortcut')
+        raise ValueError('Project history cannot be a shortcut')
     return sorted((entry for entry in folder.glob('save-????????-??????-??????.zip')
                    if entry.is_file() and not entry.is_symlink()), reverse=True)
 
@@ -63,7 +63,7 @@ def backup(path):
     if not path.is_file():
         return None, []
     if path.is_symlink():
-        raise ValueError('Choose a bank file instead of a shortcut')
+        raise ValueError('Choose a project file instead of a shortcut')
     older = history(path)
     folder = path.parent / '.sampi-history' / path.name
     folder.mkdir(parents=True, exist_ok=True)
@@ -76,7 +76,7 @@ def backup(path):
 def restore_copy(bank, rate, source):
     current = Path(bank.project)
     if source not in history(current) or source.is_symlink():
-        raise ValueError('Choose a saved bank version')
+        raise ValueError('Choose a saved project version')
     with tempfile.NamedTemporaryFile(dir=current.parent, prefix=current.stem+'-restored-',
                                      suffix='.zip', delete=False) as out:
         dest = Path(out.name)
@@ -93,21 +93,21 @@ def adjacent(bank, rate, direction):
     paths = sorted({current} | {p for p in current.parent.glob('*.zip')
                                if p.is_file() and not p.is_symlink()}, key=lambda p:p.name.casefold())
     if len(paths) < 2:
-        raise ValueError('No other banks in this folder')
+        raise ValueError('No other projects in this folder')
     switch(bank, rate, paths[(paths.index(current)+direction) % len(paths)])
 
 
-def save(bank, rate, path):
+def save(bank, rate, path, *, include_project=True):
     # Serialize manual and automatic saves without blocking playback on disk I/O.
     with bank.storage_lock:
-        return _save(bank, rate, Path(path))
+        return _save(bank, rate, Path(path), include_project=include_project)
 
 
 def save_current(bank, rate, expected):
     """Reject queued saves if a program or the bank menu switched files first."""
     with bank.storage_lock:
         if bank.readonly or not expected or bank.project != expected:
-            raise ValueError('Bank changed before saving. Check the current bank and retry.')
+            raise ValueError('Project changed before saving. Check the current project and retry.')
         return _save(bank, rate, Path(expected))
 
 
@@ -179,7 +179,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
         with bank.lock:
             project_settings.observe(bank)
             if bank.version != version or bank.recording or any(bank.pending_take):
-                raise ValueError('Bank changed during save. Try again')
+                raise ValueError('Project changed during save. Try again')
         previous, expired = backup(path)
         try:
             publish(temp, path)
@@ -196,7 +196,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
             try:
                 old.unlink(missing_ok=True)
             except OSError as error:
-                print(f'Could not prune bank history: {error}', file=sys.stderr)
+                print(f'Could not prune project history: {error}', file=sys.stderr)
         if mark_saved:
             with bank.lock:
                 # Edits during replacement remain dirty for the next save.
@@ -231,9 +231,9 @@ def _load(bank, rate, path, switching=False, discard_version=None):
         project_settings.observe(bank)
         version = bank.version
         if discard_version is not None and version != discard_version:
-            raise ValueError('Bank changed since confirmation. Review changes again.')
+            raise ValueError('Project changed since confirmation. Review changes again.')
         if switching and version != bank.saved_version and version != discard_version:
-            raise ValueError('Save your bank with K before switching')
+            raise ValueError('Save your project with K before switching')
         if bank.recording or any(bank.pending_take):
             raise ValueError('Finish recording before loading')
     prepared = prepare_bank(path, rate, bank.audio.shape[1], len(bank.mix))
@@ -328,7 +328,7 @@ def prepare_bank(path, rate, capacity, block):
                 if pad.loop_end > n or pad.trim_end > n or pad.trim_start >= max(1, n):
                     raise ValueError('Playback range outside clip')
                 if hz <= 0 or hz > 384000:
-                    raise ValueError('Invalid bank sample rate')
+                    raise ValueError('Invalid project sample rate')
                 size = max(1, round(n * rate / hz)) if n else 0
                 if size > audio.shape[1]:
                     raise ValueError(f'{entry.filename} exceeds recording capacity')
@@ -349,7 +349,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
     with bank.lock:
         project_settings.observe(bank)
         if version != bank.version or bank.recording or any(bank.pending_take):
-            raise ValueError('Bank changed during load')
+            raise ValueError('Project changed during load')
         if not hasattr(bank, 'project_defaults'):
             project_settings.initialize(bank)
         bank.stop(replacement_bus=bus)
@@ -451,15 +451,15 @@ def bank_stem(title):
 def new_bank_path(project, title=None):
     """Suggest a free sibling name, also reserving the active unsaved path."""
     if not project:
-        raise ValueError('Choose a bank folder in Storage first')
+        raise ValueError('Choose a project folder in Storage first')
     project = Path(project)
     if title is None:
         taken = {p.name.casefold() for p in project.parent.iterdir()} if project.parent.exists() else set()
         taken.add(project.name.casefold())
         number = 1
-        while f'bank {number:02}.zip' in taken:
+        while any(f'{label} {number:02}.zip' in taken for label in ('bank', 'project')):
             number += 1
-        return project.with_name(f'Bank {number:02}.zip')
+        return project.with_name(f'Project {number:02}.zip')
     path = project.with_name(bank_stem(title) + '.zip')
     if path.name.casefold() == project.name.casefold() or path.exists() or path.is_symlink():
         raise ValueError('Name already taken. Choose another name.')
@@ -486,7 +486,7 @@ def copy_bank(bank, rate, expected, *, template=False, source=None, title=None):
     """Save a snapshot or instantiate a template without switching or marking saved."""
     with bank.storage_lock:
         if not expected or bank.project != expected or bank.readonly:
-            raise ValueError('Choose a writable bank and retry')
+            raise ValueError('Choose a writable project and retry')
         project = Path(expected)
         folder = project.parent
         automatic = title is None
@@ -534,7 +534,7 @@ def save_as(bank, rate, path):
     path = Path(path)
     with bank.storage_lock:
         if bank.readonly:
-            raise ValueError('Read-only bank')
+            raise ValueError('Read-only project')
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as temp:
             draft = Path(temp) / 'bank.zip'
@@ -552,16 +552,16 @@ def switch(bank, rate, path, create=False, discard_version=None, *, expected=Non
     path = Path(path)
     with bank.storage_lock:
         if bank.readonly:
-            raise ValueError('Read-only bank')
+            raise ValueError('Read-only project')
         if expected is not None and bank.project != expected:
-            raise ValueError('Bank changed. Check the current bank and retry.')
+            raise ValueError('Project changed. Check the current project and retry.')
         if create:
             with bank.lock:
                 project_settings.observe(bank)
                 if bank.recording or any(bank.pending_take):
-                    raise ValueError('Finish recording before switching banks')
+                    raise ValueError('Finish recording before switching projects')
                 if discard_version is not None and bank.version != discard_version:
-                    raise ValueError('Bank changed since confirmation. Review changes again.')
+                    raise ValueError('Project changed since confirmation. Review changes again.')
                 if bank.version != bank.saved_version and bank.version != discard_version:
                     raise ValueError('Finish recording and save with K first')
             identity = create_empty(path, rate, getattr(bank, 'project_defaults', None))
@@ -580,12 +580,12 @@ def trash_bank(bank, path):
     with bank.storage_lock:
         current = Path(bank.project)
         if bank.readonly:
-            raise ValueError('Read-only bank')
+            raise ValueError('Read-only project')
         if (path.parent != current.parent or path.suffix != '.zip'
                 or path.is_symlink() or not path.is_file()):
-            raise ValueError('Select a bank file in the current folder')
+            raise ValueError('Select a project file in the current folder')
         if path == current or (current.exists() and path.samefile(current)):
-            raise ValueError('Open another bank before deleting this one')
+            raise ValueError('Open another project before deleting this one')
         with zipfile.ZipFile(path) as archive:
             archive_slots(archive)
         trash = current.parent / '.trash'

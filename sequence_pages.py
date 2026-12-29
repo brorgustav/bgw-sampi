@@ -32,7 +32,7 @@ class Step(Page):
     def select(self):
         with self.b.lock:
             if self.index and self.b.readonly:
-                raise ValueError('Read-only bank')
+                raise ValueError('Read-only project')
             if self.index == 1:
                 if self.origin.edit != self.pattern:
                     raise ValueError('Pattern changed')
@@ -109,7 +109,7 @@ class Song(Page):
                     self.say(transport.perform(self.b, transport.PLAY))
                     return
                 if self.b.readonly and (j < self.first or j >= self.first+len(parts)):
-                    raise ValueError('Read-only bank')
+                    raise ValueError('Read-only project')
                 if j == 0:
                     if not parts:
                         raise ValueError('Add a pattern')
@@ -128,7 +128,7 @@ class Song(Page):
                     self.index = self.first+len(q.song)+int(redo)
                 return
             if self.b.readonly:
-                raise ValueError('Read-only bank')
+                raise ValueError('Read-only project')
             n = self.part
             if j < 3:
                 self.editing = True

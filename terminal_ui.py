@@ -305,7 +305,7 @@ class Controls:
     def hit_slot(self, index, *, terminal_digit=False):
         b = self.bank
         if not 0 <= index < b.slot_count:
-            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot bank')
+            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot project')
         if self.clipboard_actions:
             # Resolve the address first. Never send an edit through trigger(),
             # even for an empty slot, a recording pad or a pitched piano key.
@@ -331,7 +331,7 @@ class Controls:
 
     def pad_key(self, index):
         if index >= self.bank.slot_count:
-            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot bank')
+            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot project')
         if self.bank.chromatic is not None:
             return self.play_key(index, ('pad', index))
         self.select(index)
@@ -669,7 +669,7 @@ class Controls:
             if key not in ('Enter', chr(10), chr(13)):
                 return self.say('Paste cancelled')
             if version != self.bank.version:
-                return self.say('Bank changed. Paste again.')
+                return self.say('Project changed. Paste again.')
             return self.paste(dest, kind, version)
         if not (self.mode or self.menu.open or self.monitor) and key in (
                 *grid_keys.CLIPBOARD_KEYS, chr(14), chr(18), '{', '}'):
@@ -769,7 +769,7 @@ class Controls:
                 try:
                     with self.bank.lock:
                         if store_mutes and self.bank.seq is not store_mutes:
-                            raise ValueError('Bank changed. Select the group again.')
+                            raise ValueError('Project changed. Select the group again.')
                         self.say(self.bank.mute_group(int(key)-1, store=bool(store_mutes)))
                 except ValueError as exc:
                     self.say(str(exc))
@@ -921,7 +921,7 @@ class Controls:
             if bank.recording or bank.pedal:
                 self.say('Release pedal and finish recording')
             elif bank.readonly and key != 'y':
-                self.say('Read-only bank')
+                self.say('Read-only project')
             else:
                 return {'e': 'sample', 'y': 'effects', 'g': 'banks'}[key]
         elif key in ('m','a'):
@@ -1263,7 +1263,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                 if pending and pending.done():
                     try:
                         controls.saved = pending.result()
-                        controls.say('Bank saved')
+                        controls.say('Project saved')
                     except Exception as error:
                         controls.say(f'Save failed: {error}')
                     pending = None
@@ -1351,7 +1351,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     if action in ('previous_bank', 'next_bank'):
                         import sampler_menu
                         if pending or not bank.project:
-                            controls.say('Wait for a saved bank')
+                            controls.say('Wait for a saved project')
                             continue
                         try:
                             storage.adjacent(bank, rate, 1 if action == 'next_bank' else -1)
@@ -1364,7 +1364,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         import sampi_config
                         from runtime_config import Runtime
                         if pending:
-                            controls.say('Waiting for bank save')
+                            controls.say('Waiting for project save')
                             continue
                         entry = {'record_settings':'seconds', 'chord_settings':'chord_enabled'}.get(action)
                         if action == 'session_setting':
@@ -1375,7 +1375,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         if request:
                             from runtime_config import ready_to_restart
                             if not ready_to_restart(bank):
-                                controls.say('Settings saved. Bank changed. Save it before relaunching.')
+                                controls.say('Settings saved. Project changed. Save it before relaunching.')
                                 continue
                             return request
                     if action == 'routes':
@@ -1432,7 +1432,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         if bank.project:
                             pending = worker.submit(storage.save_current, bank, rate, bank.project)
                         else:
-                            controls.say('Temporary bank. Choose a bank file first.')
+                            controls.say('Temporary project. Choose a project file first.')
                 except NavigationLost:
                     router.lost = False
                     continue

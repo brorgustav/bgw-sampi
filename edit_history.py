@@ -187,7 +187,7 @@ class EditHistory:
         """Choose the most recent operation without disturbing scoped undo."""
         with self.lock:
             if self.readonly or self.recording:
-                return 'Finish recording in a writable bank'
+                return 'Finish recording in a writable project'
             entry = (self.redo_stack[-1] if self.redo_stack else None) if redo else self.previous
             if self.seq.last_change(redo) > getattr(entry, 'order', 0):
                 return self.seq.redo(self) if redo else self.seq.undo(self)

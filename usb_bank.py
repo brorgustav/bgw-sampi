@@ -102,9 +102,9 @@ def tracks(root):
 def import_bank(bank, rate, root, path):
     with bank.storage_lock:
         if bank.readonly or bank.recording or any(bank.pending_take) or bank.version != bank.saved_version:
-            raise ValueError('Use a writable bank. Finish recording and save with K first.')
+            raise ValueError('Use a writable project. Finish recording and save with K first.')
         if path.parent != Path(bank.project).parent or path.suffix != '.zip' or path.exists():
-            raise ValueError('Choose an unused bank name')
+            raise ValueError('Choose an unused project name')
         files = tracks(root)
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as temp:

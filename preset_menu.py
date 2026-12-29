@@ -153,7 +153,7 @@ class ChordPresets(Presets):
         if self.default == (name, builtin):
             yield Item('Clear default', partial(self.set_default, None), 'Use saved Chords at startup')
         else:
-            yield Item('Set as default', partial(self.set_default, name, builtin), 'Across banks, next launch')
+            yield Item('Set as default', partial(self.set_default, name, builtin), 'Across projects, next launch')
         if not builtin:
             yield from self.manage(name)
 

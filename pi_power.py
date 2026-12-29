@@ -50,14 +50,14 @@ class Save:
             if reason := busy(b):
                 raise ValueError(reason)
             if b.project != self.project or b.version != self.version:
-                raise ValueError('Bank changed')
+                raise ValueError('Project changed')
             if not self.project:
-                raise ValueError('No bank path')
+                raise ValueError('No project path')
             if b.version != b.saved_version:
                 if b.readonly:
-                    raise ValueError('Read-only bank')
+                    raise ValueError('Read-only project')
                 if saved:
-                    raise ValueError('Bank not saved')
+                    raise ValueError('Project not saved')
 
     def write(self):
         require_pi()
@@ -67,7 +67,7 @@ class Save:
             storage.save_current(self.bank, self.bank.sample_rate, self.project)
         self.verify()
         if not path.is_file():
-            raise ValueError('Bank not saved')
+            raise ValueError('Project not saved')
         session_restore.save_session(self.bank, path)
         return self
 

@@ -23,12 +23,12 @@ def terminal_menu(win, problem):
     interface.palette('studio')
     row = 0
     rows = ['Retry startup' if problem else 'Start Sampi', 'Temporary safe mode',
-            'Choose another bank', 'Open sampi-config', 'Exit to console']
+            'Choose another project', 'Open sampi-config', 'Exit to console']
     if problem:
         rows.insert(-1, 'Show startup error')
     message = problem
     while True:
-        hint = ['Use the current settings.', 'Automatic audio and a temporary bank. Keeps saved files.',
+        hint = ['Use the current settings.', 'Automatic audio and a temporary project. Keeps saved files.',
                 'Open a ZIP from ~/Sampi.', 'Review or repair saved settings.'][row] if row < 4 else ''
         code = menu_key(win, 'Sampi / Recovery', rows, row, message or hint,
                         footer='Enter select  Esc exit  Up/Down move')
@@ -47,9 +47,9 @@ def terminal_menu(win, problem):
             folder = Path.home()/'Sampi'
             paths = sorted((p for p in folder.glob('*.zip') if p.is_file()), key=lambda p:p.name.casefold())
             if not paths:
-                message = 'No banks found in ~/Sampi.'
+                message = 'No projects found in ~/Sampi.'
                 continue
-            index = sampi_config.choose(win, 'Choose bank', [p.stem for p in paths])
+            index = sampi_config.choose(win, 'Choose project', [p.stem for p in paths])
             if index is not None:
                 return paths[index]
         elif row == 3:
@@ -151,7 +151,7 @@ class Startup(Form):
             self.page.title = 'Safe mode'
         else:
             self.page.title = 'Recovery' if waiting or faults else 'Sampi ready'
-        bank = Path(b.project).stem if b.project else 'Temporary bank'
+        bank = Path(b.project).stem if b.project else 'Temporary project'
         route = 'Waiting for '+', '.join(waiting) if waiting else (
             'Check '+faults[0] if faults else f'{b.sample_rate} Hz / {p.monitor.block} frames')
         issue = getattr(p.monitor, 'speaker_issue', None)
@@ -159,7 +159,7 @@ class Startup(Form):
             route = issue.title + ' / ' + issue.hint
         if not self.from_settings:
             yield Item('Continue to pads', self.pads,route)
-        yield Item(bank, partial(self.message, 'Current bank', str(b.project or 'Temporary bank')),route)
+        yield Item(bank, partial(self.message, 'Current project', str(b.project or 'Temporary project')),route)
         yield Item('Device checks',partial(self.push,'Device checks',self.devices,kind='checks'),route)
         if issue:
             yield Item(issue.title, partial(self.message, issue.title, issue.message), issue.hint)
@@ -205,7 +205,7 @@ class Startup(Form):
         from runtime_config import defer_restart, ready_to_restart
         p = self.panel
         if not ready_to_restart(p.b):
-            raise ValueError('Finish recording and save your bank before restarting.')
+            raise ValueError('Finish recording and save your project before restarting.')
         def confirm():
             from runtime_config import Restart
             p.restart_request = Restart(frozenset(),p.b.project)

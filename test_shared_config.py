@@ -270,8 +270,8 @@ class SharedMenu(unittest.TestCase):
         with patch('sampler_menu.screen') as screen:
             self.menu('6', '8', 27, 'q')
         frame = [c.args for c in screen.call_args_list if c.args[1].endswith('> Storage')][-1]
-        self.assertIn('Invalid bank', frame[4])
-        self.assertIn('Next bank', frame[2][frame[3]])
+        self.assertIn('Invalid project', frame[4])
+        self.assertIn('Next project', frame[2][frame[3]])
         self.assertEqual(self.b.project, current)
         self.assertFalse(panel.modal)
 
@@ -459,7 +459,7 @@ class SharedMenu(unittest.TestCase):
     def test_system_overview_and_descriptions(self):
         self.runtime.glitches.reconnecting = ''
         rows = sampi_config.system_overview(preferences.defaults(), self.runtime)
-        self.assertTrue(any(row.startswith('Bank:') for row in rows))
+        self.assertTrue(any(row.startswith('Project:') for row in rows))
         self.assertTrue(any(row.startswith('Engine:') for row in rows))
         self.assertEqual(set(schema.CATEGORY_HELP), set(schema.MENU))
 

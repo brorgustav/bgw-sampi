@@ -80,13 +80,13 @@ class TestPanelTools(unittest.TestCase):
         tool = self.open('browse')
         self.keys('YB')
         self.assertEqual(tool.kind, 'new_bank')
-        self.assertIn('Bank 02', tool.rows()[0])
+        self.assertIn('Project 02', tool.rows()[0])
         self.keys('B')  # Cancel
         self.assertEqual(tool.kind, 'browse')
         self.assertEqual(b.project, source)
         self.assertFalse(source.exists())
         self.keys('BYB')  # New bank, Save and open
-        self.assertEqual(b.project.name, 'Bank 02.zip')
+        self.assertEqual(b.project.name, 'Project 02.zip')
         self.assertEqual(b.lengths, [0]*16)
         self.assertFalse(any(b.looping) or p.modal)
         self.assertEqual(snapshot(p, time.monotonic()).page, 'Pads')
@@ -209,7 +209,7 @@ class TestPanelTools(unittest.TestCase):
             tool.key('B')
         self.assertEqual(self.b.levels[0], 77)
         tool.discard_version = self.b.version
-        self.assertEqual(tool.key('B'), 'Bank loaded')
+        self.assertEqual(tool.key('B'), 'Project loaded')
         self.assertEqual(self.b.project, target)
         self.assertNotEqual(version, self.b.version)
 
@@ -231,7 +231,7 @@ class TestPanelTools(unittest.TestCase):
         tool.index = 1
         tool.key('B')
         tool.index = 1
-        self.assertEqual(tool.key('B'), 'Bank loaded')
+        self.assertEqual(tool.key('B'), 'Project loaded')
         restored = type(self.b)(24000, 128, 12000)
         storage.load(restored, 12000, target.with_name('first.zip'))
         self.assertEqual(restored.levels[0], 77)

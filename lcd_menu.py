@@ -316,9 +316,9 @@ class Menu:
             import storage
             path = getattr(b, 'project', None) or self.project
             if b.readonly or not path:
-                raise ValueError('No writable bank')
+                raise ValueError('No writable project')
             storage.save(b, b.sample_rate, path)
-            self.notice('Bank saved')
+            self.notice('Project saved')
         else:
             import preferences
             old = preferences.read_all()

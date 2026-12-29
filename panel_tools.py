@@ -20,7 +20,7 @@ import sequence_controls as sq
 from sequence_notes import PAGE, LENGTHS
 from ui_errors import ERRORS, explain
 
-TOOLS = {'edit_history': 'Edit history', 'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'new_bank': 'New bank', 'slices': 'Slice to pads',
+TOOLS = {'edit_history': 'Edit history', 'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Project files', 'new_bank': 'New project', 'slices': 'Slice to pads',
          'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'power': 'Battery & power', 'style': 'Pad appearance'}
 
 PREVIEW_DELAY = .08
@@ -35,18 +35,18 @@ def bank_preview(path, rate):
                     if not wav.getnframes():
                         continue
                     if wav.getparams()[:3] != (1, 2, rate):
-                        raise ValueError('Different bank format')
+                        raise ValueError('Different project format')
                     return np.frombuffer(wav.readframes(rate*2), dtype='<i2')
             except KeyError as exc:
-                raise ValueError('Invalid bank') from exc
-    raise ValueError('Empty bank')
+                raise ValueError('Invalid project') from exc
+    raise ValueError('Empty project')
 
 
 def split(bank, source, count, first, version):
     """Split the trimmed region as a single undoable edit."""
     with bank.lock:
         if bank.readonly or bank.recording or bank.version != version:
-            raise ValueError('Bank busy or changed')
+            raise ValueError('Project busy or changed')
         if not (2 <= count < bank.slot_count and 0 <= first <= bank.slot_count-count):
             raise ValueError('Invalid pad range')
         targets = range(first, first+count)
@@ -120,7 +120,7 @@ class Tools:
             self.prepare_new()
         if kind == 'browse':
             if not self.project:
-                raise ValueError('No bank folder')
+                raise ValueError('No project folder')
             self.files = sorted((p for p in Path(self.project).parent.glob('*.zip')
                                  if p.is_file() and not p.is_symlink()),key=lambda p:p.name.casefold())
         self.job_title = 'USB samples' if kind == 'usb_files' else 'Bluetooth'
@@ -198,7 +198,7 @@ class Tools:
         with b.lock:
             project_settings.observe(b)
             if b.readonly or not self.project:
-                raise ValueError('Choose a writable bank first')
+                raise ValueError('Choose a writable project first')
             if b.recording or any(b.pending_take):
                 raise ValueError('Finish recording first')
             self.discard_version = b.version if b.version != b.saved_version else None
@@ -235,11 +235,11 @@ class Tools:
             return 'Mute groups', [*(f'{n} {label}' for n, label in enumerate(b.mute_labels(), 1)),
                                    *(f'Store group {n}' for n in range(1, 5)), 'Clear mute/solo']
         if k == 'bank_changes':
-            return 'Unsaved bank', ['Cancel', 'Save and open', 'Discard and open']
+            return 'Unsaved project', ['Cancel', 'Save and open', 'Discard and open']
         if k == 'usb_files':
             return f'USB > pad {i+1:02}', [f'{p.stem} / {p.parent.name}' for p in self.files]
         if k == 'browse':
-            return 'Bank files', ['Save bank', 'New bank', *(p.stem for p in self.files),
+            return 'Project files', ['Save project', 'New project', *(p.stem for p in self.files),
                                   'Copy current', 'Templates']
         if k == 'new_bank':
             title = 'Create ' + self.new_path.stem + '?'
@@ -255,7 +255,7 @@ class Tools:
         if k == 'filters':
             return 'Show samples', self.library.filters
         if k == 'file':
-            rows = ['Preview', 'Load bank' if self.is_bank else f'Load to pad {i+1:02}']
+            rows = ['Preview', 'Load project' if self.is_bank else f'Load to pad {i+1:02}']
             if self.library:
                 rows.append('Remove favorite' if self.library.starred(self.path) else 'Add favorite')
                 rows.append('Copy sound')
@@ -445,7 +445,7 @@ class Tools:
         if k in ('bt_live','power') and key == 'B':
             return ''
         if k not in ('style','devices','device','bt_live') and b.project != self.project:
-            return 'Bank changed'
+            return 'Project changed'
         if self.field is not None:
             if key in 'AB':
                 self.silence()
@@ -526,11 +526,11 @@ class Tools:
                     return
                 if PAGE <= j <= PAD_ROW:
                     if j == LENGTH_ROW and b.readonly:
-                        raise ValueError('Read-only bank')
+                        raise ValueError('Read-only project')
                     self.field = j
                     return
                 if b.readonly or b.project != self.project:
-                    raise ValueError('Read only or bank changed')
+                    raise ValueError('Read only or project changed')
                 if j == PATTERN_ROW:
                     self.field = j
                     return
@@ -585,7 +585,7 @@ class Tools:
                 self.index = self.library.index
             elif not j:
                 if k=='browse':
-                    self.ask('Save bank?',self.save_bank)
+                    self.ask('Save project?',self.save_bank)
                 else:
                     path = samples.save_sample(b, i, time.strftime(f'Pad-{i+1:02}-%Y%m%d-%H%M%S'),
                                                category=self.library.category)
@@ -616,7 +616,7 @@ class Tools:
                         self.discard_version = b.version
                     self.push('bank_changes')
                 else:
-                    self.ask('Load bank?' if self.is_bank else f'Replace pad {i+1:02}?',self.load)
+                    self.ask('Load project?' if self.is_bank else f'Replace pad {i+1:02}?',self.load)
             else:
                 if self.is_bank:
                     self.preview = bank_preview(self.path, b.sample_rate)
@@ -660,21 +660,21 @@ class Tools:
     def copy_bank(self, **options):
         def write():
             path = storage.copy_bank(self.b, self.b.sample_rate, self.project, **options)
-            return 'Created ' + path.name + '. Current bank stays open.'
-        self.job_title = 'Templates' if options else 'Copy bank'
+            return 'Created ' + path.name + '. Current project stays open.'
+        self.job_title = 'Templates' if options else 'Copy project'
         self.run(write)
 
     def save_bank(self):
         if self.b.readonly or self.b.recording or self.b.project != self.project:
-            raise ValueError('Bank busy or changed')
+            raise ValueError('Project busy or changed')
         storage.save_current(self.b,self.b.sample_rate,self.project)
-        return 'Bank saved'
+        return 'Project saved'
 
     def load(self, discard_version=None):
         if self.b.project != self.project:
-            raise ValueError('Bank changed')
+            raise ValueError('Project changed')
         if self.is_bank:
             storage.switch(self.b,self.b.sample_rate,self.path, discard_version=discard_version)
-            return 'Bank loaded'
+            return 'Project loaded'
         samples.edit(self.b, self.slot, 'import', self.wav or self.path, expected_version=self.version)
         return 'Sample loaded'

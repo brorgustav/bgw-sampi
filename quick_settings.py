@@ -5,10 +5,10 @@ LEGACY_DEFAULT = ('volume', 'input', 'monitor', 'devices', 'pair_phone', 'browse
            'connections', 'startup_checks', 'shutdown')
 LABELS = {
     'volume':'Master volume', 'input':'Input source', 'monitor':'Monitor mode',
-    'sample_lock':'Sample lock', 'devices':'Bluetooth devices', 'pair_phone':'Pair phone', 'browse':'Bank files',
+    'sample_lock':'Sample lock', 'devices':'Bluetooth devices', 'pair_phone':'Pair phone', 'browse':'Project files',
     'connections':'Connections', 'startup_checks':'Startup checks', 'shutdown':'Shut down Pi',
     'bt_live':'Live Bluetooth', 'audio_status':'Audio status', 'power':'Battery and power',
-    'save_bank':'Save bank', 'library':'Sample files', 'usb_files':'USB samples',
+    'save_bank':'Save project', 'library':'Sample files', 'usb_files':'USB samples',
     'wave_editor':'Wave editor', 'copy':'Copy pad', 'paste':'Paste pad', 'tempo':'Tempo',
     'sequence':'Sequencer', 'click':'Metronome', 'stop_all':'Stop all', 'screen_light':'Brightness',
     'sleep':'Sleep display', 'page':'Screen page', 'page_lock':'Page lock', 'style':'Pad appearance',

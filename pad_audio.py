@@ -28,7 +28,7 @@ class Source:
         if bank.pending_take[i] or bank.target == i:
             raise ValueError('Finish recording first')
         if write and (bank.readonly or bank.recording or self.pad.locked):
-            raise ValueError('Use an unlocked pad in a writable bank after recording')
+            raise ValueError('Use an unlocked pad in a writable project after recording')
 
     @property
     def audio(self):

@@ -129,7 +129,7 @@ MENU = {
         Page('MIDI devices and profiles', action='Controllers'),
         Page('Numpad', tuple(k for page in CALCULATOR for k in page.keys)),
         Page('Playing and pedals', ('bend_range','pedal_action','knob_pickup')),
-        Page('Clock and banks', ('clock_output','bank_program')),
+        Page('Clock and projects', ('clock_output','bank_program')),
         section('Gamepad', 'Gamepad'),
         section(SPLIT_TITLE, SPLIT_TITLE),
         section('MIDI pad lights', 'MIDI pad lights')),
@@ -145,9 +145,9 @@ MENU = {
         section('Letter shortcuts','Letter shortcuts'),
         section('Sequencer keys','Sequencer keys'),
         section(quick_settings.TITLE, quick_settings.TITLE)),
-    'Storage': (Page('Bank and autosave', ('project','autosave')), SAMPLE_LIBRARY,
+    'Storage': (Page('Project and autosave', ('project','autosave')), SAMPLE_LIBRARY,
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles'),
-                Page('New bank', action='New bank'), Page('Mix recordings', ('mix_dir',))),
+                Page('New project', action='New project'), Page('Mix recordings', ('mix_dir',))),
     'Bluetooth': (Page('Devices', action='Bluetooth devices'),
                   tool('Pair device'),
                   Page('MIDI options', ('ble','reconnect','auto_controllers')),
@@ -173,17 +173,17 @@ SESSION_ACTIONS = {
     'midi_status': ('MIDI activity', 'Last note received and the first pad note'),
     'power': ('Power readings', 'Battery and power status'),
     'sleep': ('Sleep display', 'Wake with a button'),
-    'new_bank': ('New bank', 'Create and open an empty bank'),
-    'save_bank': ('Save bank', 'Save the current bank, including pad edits'),
-    'previous_bank': ('Previous bank', 'Open the previous saved bank'),
-    'next_bank': ('Next bank', 'Open the next saved bank'),
+    'new_bank': ('New project', 'Create and open an empty project'),
+    'save_bank': ('Save project', 'Save the current project, including pad edits'),
+    'previous_bank': ('Previous project', 'Open the previous saved project'),
+    'next_bank': ('Next project', 'Open the next saved project'),
     'devices': ('Devices', 'Reconnect, disconnect or forget a paired device'),
     'pair_phone': ('Pair phone', 'Pair a phone or tablet for audio'),
     'bt_input': ('Use Bluetooth input', 'Switch input for this session only'),
     'bt_live': ('Bluetooth status', 'Connected devices and audio routing'),
     'recovery': ('Startup & recovery', 'Check devices, retry audio or restart Sampi'),
     'stop_all': ('Stop all', 'Stop all sounds and loops'),
-    'shutdown': ('Shut down Pi', 'Requires confirmation and a saved bank'),
+    'shutdown': ('Shut down Pi', 'Requires confirmation and a saved project'),
 }
 
 
@@ -199,7 +199,7 @@ def menu_for(panel):
         return Page(SESSION_ACTIONS[key][0], action=key)
 
     replacements = {'Bluetooth devices': 'devices', 'Pair device': 'pair_phone',
-                    'Power readings': 'power', 'New bank': 'new_bank'}
+                    'Power readings': 'power', 'New project': 'new_bank'}
     additions = {
         'Hardware': ('sleep',),
         'Bluetooth': ('bt_input', 'bt_live'),
@@ -230,7 +230,7 @@ CATEGORY_HELP = {
     'MIDI & Controllers': 'Connect MIDI devices, numpads and gamepads.',
     'Hardware': 'Set up displays, speakers, LEDs, buttons, GPIO and power.',
     'Interface': 'Change terminal size, pad layout, colors and shortcuts.',
-    'Storage': 'Manage banks and the sample library.',
+    'Storage': 'Manage projects and the sample library.',
     'Bluetooth': 'Connect phones, MIDI controllers, numpads and gamepads.',
     'Performance': 'Choose performance profile and inspect audio.',
     'System': 'Check connections, startup and system tools.',

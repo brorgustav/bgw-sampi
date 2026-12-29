@@ -239,14 +239,14 @@ def pick_layer(win, bank):
         generation = bank.load_generation
         slots = [i for i, size in enumerate(bank.lengths) if size and i != first]
         if not bank.lengths[first] or not slots:
-            return 'Select a pad in a bank with two sounds'
+            return 'Select a pad in a project with two sounds'
         labels = [f'{i+1:02}  {bank.pads[i].name or "Sample"}' for i in slots]
     choice = choose(win, f'Layer with pad {first+1:02}', labels)
     if choice is None:
         return 'Layer cancelled'
     with bank.lock:
         if bank.load_generation != generation:
-            return 'Bank changed. Select again.'
+            return 'Project changed. Select again.'
         return bank.set_key_layers(first, slots[choice])
 
 
@@ -307,7 +307,7 @@ def pick_sample(win, bank, slot=None):
                 try:
                     if slot is None and code in ENTER:
                         return preview.complete(bank)
-                    return library.load(target, preview) + '. U on grid undoes. K saves bank.'
+                    return library.load(target, preview) + '. U on grid undoes. K saves project.'
                 except ERRORS as exc:
                     if library.version != bank.version or library.project != bank.project:
                         raise  # The old browser can no longer make a safe edit.
@@ -412,14 +412,14 @@ def sample_action(win, bank, i, key):
         if not confirm_sample(win, bank, i, preview, play=True):
             return 'Cancelled'
         samples.edit(bank, i, 'import', preview, expected_version=version)
-        return f'Updated pad {i+1}. U on grid undoes. K saves bank.'
+        return f'Updated pad {i+1}. U on grid undoes. K saves project.'
     if key in ('paste', 'paste_audio'):
         if bank.clipboard is None:
             raise ValueError('Copy a slot first')
         if bank.confirm_paste and bank.lengths[i] and prompt(win, f'Replace slot {i+1}? Type yes') != 'yes':
             return 'Cancelled'
         samples.edit(bank, i, key, None)
-        return f'Updated slot {i+1}. U on grid undoes. K saves bank.'
+        return f'Updated slot {i+1}. U on grid undoes. K saves project.'
     if key == 'stretch':
         value = prompt(win, 'Duration % (50–200). Replaces audio with stretched trim', 100)
         if value is not None:
@@ -550,23 +550,23 @@ def edit_menu(win, controls, master=False):
             if isinstance(value, bool):
                 value = 'on' if value else 'off'
             rows.append(columns(win, label, str(value)))
-        title = 'Bank / Master FX | 0 = off' if master else f'Bank / Pad {i+1:02} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
+        title = 'Project / Master FX | 0 = off' if master else f'Project / Pad {i+1:02} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
         import grid_keys
-        hint = grid_keys.hints(controls, 'K on the grid saves this bank.')
+        hint = grid_keys.hints(controls, 'K on the grid saves this project.')
         if bank.readonly:
-            hint = 'Read-only bank. Changes are temporary.'
+            hint = 'Read-only project. Changes are temporary.'
         if title_tab == 'Library' and not master:
             hint = str(samples.library_path(bank))
         key = list(fields)[index]
         detail = {
             'paste_audio': 'Use copied trim. Keep destination settings and reset ranges.',
             'paste': 'Includes audio and slot settings. U on grid undoes.',
-            'save_sample': 'Saves trimmed audio only. K saves settings in the bank.',
+            'save_sample': 'Saves trimmed audio only. K saves settings in the project.',
             'slot_presets': 'Save or load the full WAV, pad settings and Chord Mode.',
             'load_sample': 'Loads WAV audio into this slot. U on grid undoes.',
             'choke': 'A hit stops other pads in the same group. 0 disables it.',
             'crossfade': 'Blend loop edges without changing duration. Try 5 ms.',
-            'free_loop': 'On repeats immediately at any pitch. Off follows bank Sync.',
+            'free_loop': 'On repeats immediately at any pitch. Off follows project Sync.',
             'pitch': 'Changes replay the cut. +12 doubles playback speed.',
             'fine': 'Changes replay the cut. 100 cents = one semitone.',
             'key_voice': 'Poly plays chords. Mono restarts. Legato keeps the playhead on overlapping notes.',
@@ -619,7 +619,7 @@ def edit_menu(win, controls, master=False):
             screen(win, 'Sample editor help' if not master else 'Effects help',
                    ['Tab / arrows change tab', 'Enter edits the selected item',
                     'C copy, V paste, L library', 'P preview, S stop',
-                    grid_keys.hints(controls, 'Esc returns. K on the grid saves the bank.')],
+                    grid_keys.hints(controls, 'Esc returns. K on the grid saves the project.')],
                    footer='Any key returns')
             win.getch()
             continue
@@ -682,16 +682,16 @@ def confirm_bank_switch(win, bank, controls, rate):
     with bank.lock:
         project_settings.observe(bank)
         if bank.recording or any(bank.pending_take):
-            raise ValueError('Finish recording before switching banks')
+            raise ValueError('Finish recording before switching projects')
         version = bank.version
         dirty = version != bank.saved_version
         project = bank.project
     if not dirty:
         return True, None
     from sampi_config import choose
-    choice = choose(win, 'Unsaved bank: ' + Path(project).name,
+    choice = choose(win, 'Unsaved project: ' + Path(project).name,
                     ['Cancel', 'Save and open', 'Discard and open'],
-                    message='Your current bank has unsaved edits.')
+                    message='Your current project has unsaved edits.')
     if choice == 1:
         controls.saved = storage.save_current(bank, rate, project)
         return True, None
@@ -703,8 +703,8 @@ def confirm_bank_switch(win, bank, controls, rate):
 def template_menu(win, bank, rate, project):
     from sampi_config import choose
     choices = storage.templates(project)
-    selected = choose(win, 'Bank templates', ['+ Save current as template', *(p.stem for p in choices)],
-                      message='Choose a template to create a new bank. The active bank stays open.')
+    selected = choose(win, 'Project templates', ['+ Save current as template', *(p.stem for p in choices)],
+                      message='Choose a template to create a new project. The active project stays open.')
     if selected is None:
         return None
     if selected == 0:
@@ -713,7 +713,7 @@ def template_menu(win, bank, rate, project):
             return storage.copy_bank(bank, rate, project, template=True, title=title)
     else:
         source = choices[selected-1]
-        title = prompt(win, 'New bank from template', 'New ' + source.stem)
+        title = prompt(win, 'New project from template', 'New ' + source.stem)
         if title:
             return storage.copy_bank(bank, rate, project, source=source, title=title)
 
@@ -723,8 +723,8 @@ def new_bank(win, controls, rate):
     bank = controls.bank
     project = bank.project
     if not project or bank.readonly:
-        raise ValueError('Choose a writable bank in Storage first')
-    title = prompt(win, 'New bank name', '', 'Enter creates an empty bank. Esc cancels.')
+        raise ValueError('Choose a writable project in Storage first')
+    title = prompt(win, 'New project name', '', 'Enter creates an empty project. Esc cancels.')
     if not title:
         return False
     path = storage.new_bank_path(project, title)
@@ -740,17 +740,17 @@ def new_bank(win, controls, rate):
 def banks(win, controls, rate):
     bank = controls.bank
     if not bank.project:
-        raise ValueError('Temporary bank. Select a bank file in Settings > Storage first.')
+        raise ValueError('Temporary project. Select a project file in Settings > Storage first.')
     folder = Path(bank.project).parent
     choices = sorted(folder.glob('*.zip'))
     index, message = 0, ''
     while True:
-        rows = ['+ New empty bank'] + [path.name for path in choices]
-        hint = 'Enter creates a new bank.' if index == 0 else 'Enter open   D delete'
+        rows = ['+ New empty project'] + [path.name for path in choices]
+        hint = 'Enter creates a new project.' if index == 0 else 'Enter open   D delete'
         if bank.version != bank.saved_version:
             hint = 'Unsaved edits. S saves before switching. ' + hint
         project = bank.project
-        code = menu_key(win, 'Current bank: ' + Path(project).name, rows, index,
+        code = menu_key(win, 'Current project: ' + Path(project).name, rows, index,
                         message or ('S save   A save as   H history   U USB   ' + hint),
                         footer='C copy  T templates  Enter choose  Esc back')
         if code in (ord('c'), ord('C'), ord('t'), ord('T')):
@@ -758,8 +758,8 @@ def banks(win, controls, rate):
                 if code in (ord('t'), ord('T')):
                     dest = template_menu(win, bank, rate, project)
                 else:
-                    title = prompt(win, 'Copy current bank', 'Copy of ' + Path(project).stem,
-                                   'Includes unsaved edits. Your current bank stays open.')
+                    title = prompt(win, 'Copy current project', 'Copy of ' + Path(project).stem,
+                                   'Includes unsaved edits. Your current project stays open.')
                     dest = storage.copy_bank(bank, rate, project, title=title) if title else None
                 if dest is not None:
                     if dest.parent == folder:
@@ -779,32 +779,32 @@ def banks(win, controls, rate):
         if code in (ord('s'), ord('S')):
             try:
                 controls.saved = storage.save(bank, rate, bank.project)
-                message = 'Bank saved: ' + Path(bank.project).name
+                message = 'Project saved: ' + Path(bank.project).name
             except ERRORS as error:
-                message = str(error) or 'Could not save bank'
+                message = str(error) or 'Could not save project'
             continue
         if code in (ord('a'), ord('A')):
             try:
-                name = prompt(win, 'Save bank as', '', 'A new filename. Existing banks are never overwritten.')
+                name = prompt(win, 'Save project as', '', 'A new filename. Existing projects are never overwritten.')
                 if not name:
                     continue
                 if '/' in name or chr(92) in name or name.startswith('.'):
                     raise ValueError('Use a filename without folders')
                 path = folder / (name if name.lower().endswith('.zip') else name + '.zip')
                 controls.saved = storage.save_as(bank, rate, path)
-                controls.say('Saved bank as ' + path.name)
+                controls.say('Saved project as ' + path.name)
                 return
             except ERRORS as error:
-                message = str(error) or 'Could not save bank'
+                message = str(error) or 'Could not save project'
             continue
         if code in (ord('h'), ord('H')):
             from sampi_config import choose
             try:
                 versions = storage.history(bank.project)
                 if not versions:
-                    message = 'No previous saves for this bank'
+                    message = 'No previous saves for this project'
                     continue
-                pick = choose(win, 'Open previous save as a new bank',
+                pick = choose(win, 'Open previous save as a new project',
                               [p.stem[5:] for p in versions])
                 if pick is not None:
                     storage.restore_copy(bank, rate, versions[pick])
@@ -817,10 +817,10 @@ def banks(win, controls, rate):
         if index and code in (ord('d'), ord('D')):
             path = choices[index-1]
             if path == Path(bank.project):
-                message = 'Open another bank before deleting this one'
+                message = 'Open another project before deleting this one'
                 continue
-            screen(win, 'Delete saved bank?', [path.name], 0,
-                   'Move this bank to .trash?', footer='Y delete   Any other key cancels')
+            screen(win, 'Delete saved project?', [path.name], 0,
+                   'Move this project to .trash?', footer='Y delete   Any other key cancels')
             answer = win.getch()
             while answer == -1:
                 answer = win.getch()
@@ -833,7 +833,7 @@ def banks(win, controls, rate):
                 index = min(index, len(choices))
                 message = 'Moved to trash: ' + path.name
             except ERRORS as error:
-                message = str(error) or 'Cannot delete bank'
+                message = str(error) or 'Cannot delete project'
             continue
         if code in (ord('u'), ord('U')):
             import usb_bank
@@ -847,19 +847,19 @@ def banks(win, controls, rate):
                     drive = choose(win, 'USB drive', list(map(str, drives)))
                     if drive is None:
                         continue
-                name = prompt(win, 'Import WAV bank as', 'USB', 'Enter saves and opens a new bank')
+                name = prompt(win, 'Import WAV project as', 'USB', 'Enter saves and opens a new project')
                 if not name:
                     continue
                 if '/' in name or name.startswith('.'):
                     raise ValueError('Use a filename without folders')
                 path = folder / (name if name.endswith('.zip') else name + '.zip')
-                screen(win, 'Importing USB bank', [path.name], 0, 'Keep the drive connected')
+                screen(win, 'Importing USB project', [path.name], 0, 'Keep the drive connected')
                 usb_bank.import_bank(bank, rate, drives[drive], path)
                 controls.saved, controls.selected = bank.version, 0
                 controls.say('Imported ' + path.name)
                 return
             except ERRORS as error:
-                message = str(error) or 'Invalid USB bank'
+                message = str(error) or 'Invalid USB project'
                 choices = sorted(folder.glob('*.zip'))
                 index = min(index, len(choices))
             continue
@@ -878,4 +878,4 @@ def banks(win, controls, rate):
                 controls.say('Opened ' + path.name)
                 return
             except ERRORS as error:
-                message = str(error) or 'Invalid bank'
+                message = str(error) or 'Invalid project'

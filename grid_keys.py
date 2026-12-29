@@ -32,7 +32,7 @@ ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
 
 
 # Preserve existing shortcut values in saved controller profiles.
-ACTION_NAMES = {'Live settings': 'Settings', 'Quick recording': 'Session adjustments',
+ACTION_NAMES = {'Banks': 'Projects', 'Live settings': 'Settings', 'Quick recording': 'Session adjustments',
                 'Sample settings': 'Pad editor', 'Quick Settings': quick_settings.TITLE}
 ACTION_LABELS = tuple(ACTION_NAMES.get(action, action) for action in ACTIONS)
 
@@ -189,7 +189,7 @@ def run(c, action, *, terminal_digit=False):
                 c.say(str(exc))
         elif action == 'Duplicate':
             if b.readonly or b.recording or not b.lengths[i]:
-                return c.say('Choose a recorded pad in a writable bank after recording')
+                return c.say('Choose a recorded pad in a writable project after recording')
             count = b.slot_count
             dest = next(((i+j)%count for j in range(1,count) if not b.lengths[(i+j)%count]), None)
             if dest is None:
@@ -208,7 +208,7 @@ def confirm_copy(c, key):
         return c.say('Copy cancelled')
     with c.bank.lock:
         if c.bank.version != version:
-            return c.say('Bank changed. Select Duplicate again.')
+            return c.say('Project changed. Select Duplicate again.')
         try:
             samples.edit(c.bank, i, 'copy', dest)
             c.select(dest)
@@ -288,7 +288,7 @@ HELP = {
         'E       Pad editor and pitch',
         'Tab     Pad > Chords (Key Mode and split keyboard)',
         'Y       Master effects',
-        'G       Banks   { / } previous / next',
+        'G       Projects   { / } previous / next',
         'Ctrl+Y  Copy pad   Ctrl+P paste pad',
         'Ctrl+A  Paste sound only   U undo',
         'Ctrl+N  Next empty pad / finish recording',
@@ -321,7 +321,7 @@ HELP = {
     'Play and record': (
         '1-9      Play pads on current page',
         '0        Switch page on paged grids',
-        'F1-F19   Play a slot (17–19 on extended banks)',
+        'F1-F19   Play a slot (17–19 on extended projects)',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
         'R        Arm, then hold a pad. Terminal: R, number, R',
@@ -376,7 +376,7 @@ HELP = {
         'U       Undo last take or edit',
         'Tab Pad Edit history   Undo/redo latest, including SQ',
         'I       Restore untrimmed take',
-        'K       Save bank',
+        'K       Save project',
     ),
     'Sequencer (;)': (
         'Arrows   Move cursor across all steps',
@@ -404,7 +404,7 @@ HELP = {
         '[ / ]    Previous / next pattern',
         'A        Append pattern to chain',
         'Bksp     Remove last pattern',
-        'K        Save bank',
+        'K        Save project',
         'Esc      Return to the previous screen',
     ),
     'Chords': (),

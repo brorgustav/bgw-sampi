@@ -114,7 +114,7 @@ class Inventory:
             elif key == 'sample_dir' and p.is_relative_to(self.folders['Sampi']):
                 self.paths[key] = str(Path('Sampi')/p.relative_to(self.folders['Sampi']))
             elif key == 'last-bank':
-                self.warnings.append('Last used bank excluded')
+                self.warnings.append('Last used project excluded')
         library = local(saved.get('sample_dir') or '~/Sampi/Samples')
         self.star_file = settings/STARS
         self.stars = None
@@ -133,8 +133,8 @@ class Inventory:
                  and not any(part.startswith('.') for part in p.parts) and bank_file(file)]
         templates = sum(p.parent.name == 'Templates' for p in banks)
         waves = sum(p.suffix.lower() == '.wav' for p in names)
-        counts = (f'Banks {len(banks)-templates} | Templates {templates} | WAVs {waves} | '
-                  f'Matched favorites {self.matched} | External banks/templates omitted {self.omitted}')
+        counts = (f'Projects {len(banks)-templates} | Templates {templates} | WAVs {waves} | '
+                  f'Matched favorites {self.matched} | External projects/templates omitted {self.omitted}')
         return '\n'.join([counts, *self.warnings])
 
     def write(self, path):
@@ -282,15 +282,16 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--restore', action='store_true')
     mode.add_argument('--dry-run', action='store_true', help='show the inventory without writing')
-    parser.add_argument('--include-bank-folder', action='store_true',
-                        help='include sibling Sampi banks and Templates next to the external project')
+    parser.add_argument('--include-project-folder', '--include-bank-folder',
+                        dest='include_bank_folder', action='store_true',
+                        help='include sibling Sampi projects and Templates next to the external project')
     args = parser.parse_args()
     if not args.dry_run and not args.archive:
         parser.error('Choose an archive filename')
     try:
         if args.restore:
             if args.include_bank_folder:
-                parser.error('--include-bank-folder is only for creating a backup')
+                parser.error('--include-project-folder is only for creating a backup')
             if input('Close Sampi first. Restore and move existing data aside? [y/N] ').lower() != 'y':
                 raise SystemExit('Cancelled')
             restore(args.archive)
@@ -300,7 +301,7 @@ def main():
             if args.dry_run:
                 return
             if (inventory.omitted and sys.stdin.isatty() and
-                    input('Include those external banks and templates? [y/N] ').lower() == 'y'):
+                    input('Include those external projects and templates? [y/N] ').lower() == 'y'):
                 inventory = Inventory(True)
                 print(inventory.summary(), flush=True)
             inventory.write(args.archive)

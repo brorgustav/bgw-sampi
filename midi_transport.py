@@ -96,8 +96,8 @@ def resolve_bank(folder, mode, program):
         if len(matches) == 1:
             return matches[0]
         if matches:
-            raise ValueError(f'Duplicate bank number {program+1:03d}')
-    raise ValueError(f'No bank for program {program}')
+            raise ValueError(f'Duplicate project number {program+1:03d}')
+    raise ValueError(f'No project for program {program}')
 
 
 def prepare(request, mode, rate, capacity, block):
@@ -112,7 +112,7 @@ class Programs:
     """Consume only the latest request. Never publish over edits or an armed take."""
     def __init__(self, bank):
         self.bank = bank
-        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi banks')
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi projects')
         self.job = None
 
     def close(self):
@@ -122,13 +122,13 @@ class Programs:
         b = self.bank
         _, version, current = request
         if not current:
-            raise ValueError('Open a bank first')
+            raise ValueError('Open a project first')
         if b.recording or b.record_button.source is not None or any(b.pending_take):
             raise ValueError('Finish recording first')
         if b.version != version or current != b.project:
-            raise ValueError('Bank changed. Retry program.')
+            raise ValueError('Project changed. Retry program.')
         if b.version != b.saved_version:
-            raise ValueError('Save bank before Program Change')
+            raise ValueError('Save project before Program Change')
         panel = getattr(b, 'panel', None)
         controls = getattr(panel, 'controls', None)
         if (getattr(panel, 'modal', False) or b.midi_editor or b.dialog_open or
@@ -158,7 +158,7 @@ class Programs:
                             storage.install_bank(b, b.sample_rate, path, prepared, self.request[1])
                 finally:
                     b.storage_lock.release()
-                self.notice('Bank ' + path.stem)
+                self.notice('Project ' + path.stem)
                 return
             with b.lock:
                 request, b.program_request = b.program_request, None

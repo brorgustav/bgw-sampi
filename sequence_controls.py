@@ -29,7 +29,7 @@ def perform(bank, action, enabled=None, *, button=None):
             return 'SQ playing' if q.running else 'SQ stopped'
         if action == RECORD:
             if bank.readonly:
-                return 'Read-only bank'
+                return 'Read-only project'
             q.record(not q.overdub if enabled is None else enabled)
             return 'SQ recording' if q.overdub else 'SQ record off'
         if action == CLICK:

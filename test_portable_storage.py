@@ -52,7 +52,7 @@ class Portable(unittest.TestCase):
             audio_settings.save('last-session', json.dumps(dict(bank=str(duplicate), slot=7)))
             self.assertEqual(sampi_backup.Inventory().omitted, 2)
             inventory = sampi_backup.Inventory(True)
-            self.assertIn('Banks 2 | Templates 1 | WAVs 1 | Matched favorites 1', inventory.summary())
+            self.assertIn('Projects 2 | Templates 1 | WAVs 1 | Matched favorites 1', inventory.summary())
             inventory.write(self.archive)
             with zipfile.ZipFile(self.archive) as z:
                 self.assertEqual(json.loads(z.read('settings/'+STARS)), ['Drums/Kick.wav'])
@@ -111,7 +111,7 @@ class Portable(unittest.TestCase):
             self.assertEqual((root/'last-bank').read_text(), path)
             self.assertEqual(json.loads((root/'last-session').read_text()), dict(bank=path, slot=4))
             (self.new/'Sampi'/'unrelated.zip').write_bytes(b'other')
-            self.assertIn('Banks 1 | Templates 0', sampi_backup.Inventory().summary())
+            self.assertIn('Projects 1 | Templates 0', sampi_backup.Inventory().summary())
 
     def test_missing_manifest_target_never_writes_outside_staging(self):
         with zipfile.ZipFile(self.archive, 'w') as z:

@@ -98,7 +98,7 @@ SECTIONS = {
         'sample_autosave': Field('Auto-save recordings', False),
         'sample_preview': Field('Auto-preview WAVs', True),
         'mix_dir': Field('Mix WAV folder', ''),
-        'project': Field('Bank ZIP path', ''),
+        'project': Field('Project ZIP path', ''),
         'autosave': Field('Autosave', False),
         'play_only': Field('Playback only', False),
     },
@@ -119,7 +119,7 @@ SECTIONS = {
     'Controllers and Bluetooth': {
         'route': Field('MIDI input', 'default', ('default', 'all', 'auto', 'usb', 'named', 'ble', 'off')),
         'clock_output': Field('MIDI clock output', ''),
-        'bank_program': Field('Program Change banks', 'Off', ('Off','Alphabetical','Numbered')),
+        'bank_program': Field('Program Change projects', 'Off', ('Off','Alphabetical','Numbered')),
         'bend_range': number('Pitch bend ± semitones', 2, 0, 24),
         'pedal_action': Field('Pedal action', 'Record', ('Record','Sustain','Off')),
         'knob_pickup': Field('Knob pickup', False),
@@ -282,6 +282,8 @@ def defaults():
 def upgrade_pad_actions(values):
     # Old shortcuts retain their slot number and now trigger the pad.
     def upgrade(action):
+        if action == 'Save bank':
+            return 'Save project'
         for old, direction in (('Previous','Left'), ('Next','Right'), ('Increase','Up'), ('Decrease','Down')):
             if action in ('Strip ' + old.lower(), 'Quick Control Strip ' + old):
                 return 'Navigate ' + direction
@@ -293,6 +295,7 @@ def upgrade_pad_actions(values):
         return action
 
     keys = set(SECTIONS['Grid shortcuts']) | {calculator.field(k) for k in calculator.DEFAULTS}
+    keys.update(gamepad.KEYS.values())
     for key in keys.intersection(values):
         values[key] = upgrade(values[key])
     for key in ('foot_action', *('hat_' + k for k in panel.GESTURES)):
@@ -390,7 +393,7 @@ def validate(values):
             if not folder.is_absolute() or (folder.exists() and not folder.is_dir()):
                 raise ValueError('Choose a folder starting with / or ~/')
     if values['project'] and Path(values['project']).suffix.lower() != '.zip':
-        raise ValueError('Choose a .zip bank path')
+        raise ValueError('Choose a .zip project path')
     if values['route'] == 'named' and not values['port']:
         raise ValueError('Choose an exact MIDI name')
     if values['route'] == 'ble' and not values['ble']:

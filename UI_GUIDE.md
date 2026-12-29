@@ -72,7 +72,7 @@ action search follow your bindings. Editor and menu controls stay fixed.
 **Interface → Sample settings** orders the same menu on the terminal
 and physical screens. Set entries to zero to hide them.
 
-The header shows the bank and save state. The last pad you play becomes the
+The header shows the project and save state. The last pad you play becomes the
 active pad. The grid keeps loaded pads quiet until they play, loop or record.
 At 80×24 the selected sound has one summary with mode, level, pitch, duration
 and waveform. To see the extra information on each pad, select **Hardware → External hardware →
@@ -172,7 +172,7 @@ seconds of inactivity, even when the underlying page is locked.
 | INPUT OFF | Press **O** to check the source or retry the input. |
 | OUTPUT OFF | Check the speaker or DAC connection. Press **W** for details. |
 | Reconnecting | Check the cable while Sampi retries. |
-| BANK UNSAVED | Press **K** on the grid to save the current bank. |
+| PROJECT UNSAVED | Press **K** on the grid to save the current project. |
 
 The compact grid fits 25×8. The meter line identifies the selected source
 before you arm. **MIC** and **APPS** are separate inputs. **BT+APPS** also
@@ -216,7 +216,7 @@ with a microphone. **Input gain** changes what you record.
 The armed strip shows **ARMED** or **LATCH** until you give it a pad. **WAIT**
 means the recorder is listening for the threshold. During capture, follow
 the finish prompt on screen. The recording strip stays available after a
-take until you play another pad. **P** listens, **K** saves the bank and
+take until you play another pad. **P** listens, **K** saves the project and
 **U** undoes. The grid follows your letter assignments.
 
 To finish a take automatically, open **V → Sampler → Recording**. Set
@@ -226,13 +226,13 @@ do not start the timer. **0** disables automatic stopping. Timed takes,
 resampling and raw recording keep their usual behavior.
 
 Arming alone leaves the pad intact. To cancel before choosing a pad, wait
-more than 400 ms and press Record again. Finish a take before changing banks.
+more than 400 ms and press Record again. Finish a take before changing projects.
 
 If the input drops while replacing a sound, the original stays on its pad.
 Use **O → V** to review the interrupted take. **P** previews or stops,
 **K** twice accepts it and **D** twice discards it. **Esc** postpones the
 decision. The library’s **Recovered** folder holds archived WAVs. If the
-display says **Partial in RAM**, review the take before changing banks or
+display says **Partial in RAM**, review the take before changing projects or
 quitting. A previously empty pad keeps the partial sound directly.
 
 Under **Tab → Record**, choose **Arm a pad** for a normal take.
@@ -245,7 +245,13 @@ Use **Settings → Storage → Mix recordings → Mix WAV folder** to change
 inputs are audible in the file. To use one button, assign **Record mix to
 WAV** in **Numpad → Learn by action**.
 
-## Banks and samples
+## Projects and samples
+
+Press **K** on the grid or choose **Settings → Storage → Save project**.
+Your project keeps the audio, pad controls, master volume, effects, chords,
+Key Mode layers, tempo, sequencer, metronome, loop sync, mutes and solos.
+Opening a project leaves the Pi's audio devices, drivers and mappings alone.
+Existing bank ZIPs open directly and use your defaults for any new settings.
 
 **Pad → Slot presets → Save current** saves the full audio, pad controls and
 current chord setup together. Choose a preset on another pad to load it.
@@ -253,33 +259,33 @@ Switching pads recalls the attached chords. Choose **Use project chords**
 to remove that override. The project mix stays intact. The terminal pad
 editor also has **Library → Slot presets**.
 
-Choose **Banks → New bank** on the display. Confirm the next free number
-or cancel to stay in the current bank. In the terminal, choose **G → + New
-empty bank** and type a name. Both interfaces also offer **Settings → Storage
-→ New bank**. A new bank opens on pad 1 with every slot empty.
+Choose **Projects → New project** on the display. Confirm the next free number
+or cancel to stay in the current project. In the terminal, choose **G → + New
+empty project** and type a name. Both interfaces also offer **Settings → Storage
+→ New project**. A new project opens on pad 1 with every slot empty.
 
-Open Banks with **G** for these shortcuts.
+Open Projects with **G** for these shortcuts.
 
 | Key | Result |
 |---|---|
 | **S** | Save changes to the current file. |
 | **A** | Save under a new name and switch to that file. |
-| **C** | Copy the current bank, including unsaved edits. Keep playing the original. |
-| **T** | Save a template or create a new bank from one. The template stays separate. |
+| **C** | Copy the current project, including unsaved edits. Keep playing the original. |
+| **T** | Save a template or create a new project from one. The template stays separate. |
 
-**C** and **T** leave the current bank’s unsaved indicator intact. Press
-**Enter** on a new copy to open it. When switching banks with unsaved edits,
+**C** and **T** leave the current project’s unsaved indicator intact. Press
+**Enter** on a new copy to open it. When switching projects with unsaved edits,
 choose Save and open, Discard and open, or Cancel. Standalone users can
-choose **Banks → Copy current** or **Banks → Templates**.
+choose **Projects → Copy current** or **Projects → Templates**.
 
-A bank stores pad assignments and settings. The sample library stores individual
+A project stores pad assignments and settings. The sample library stores individual
 WAV files. Configure their locations under Storage. Editing an empty pad offers
 recording, library loading, WAV import and available paste actions. On a
 standalone empty-pad error, use X for the library or Y for Record, Paste and USB import. Choose
 Storage → Install starter sounds in standalone configuration or run `sampi-kit`
-to install optional starter banks and WAVs without replacing existing files.
+to install optional starter projects and WAVs without replacing existing files.
 The 16 Tape Cuts pads use Gate. Hold to play and release to stop. Use
-`sampi-kit --copy "Tape Cuts"` to add the new defaults alongside an older bank.
+`sampi-kit --copy "Tape Cuts"` to add the new defaults alongside an older project.
 
 ### Keep each recorded take
 
@@ -287,7 +293,7 @@ In **V → Storage → Sample library** turn on **Auto-save recordings**.
 It starts off. Each finished take gets a separate WAV in the
 **Recordings** category. The default folder is `~/Sampi/Samples/Recordings/`.
 **WAV not saved** means you should save the sound manually before replacing
-that pad. Bank autosave is a separate setting for keeping pad assignments,
+that pad. Project autosave is a separate setting for keeping pad assignments,
 settings and edits. [See the recording guide](README.md#auto-save-recordings).
 
 ### Find a sound and hear it first
@@ -336,8 +342,8 @@ file to preview it, load it or change its star.
   store or replace a combination of mutes and solos. Press **1–4** alone
   to recall it. **Z** clears the live switches. Playing loops keep their
   place. On the panel use **Pad → Mute groups**.
-- Press **K** on the grid to save groups with the bank. Opening a bank
-  starts with all its mutes and solos clear. Grid digits still play pads.
+- Press **K** on the grid to save the groups and the current mute and solo
+  choices with the project. Grid digits still play pads.
 
 ### Play pads and keyboard at the same time
 
@@ -349,7 +355,7 @@ key. The new key plays pad 2 while the held key finishes on pad 1.
 
 Local pad hits also select the next sound. Look for the key marker on the
 grid and check **MIDI activity** if the controller channels seem reversed.
-The split is off by default. It leaves CC assignments and bank files alone.
+The split is off by default. It leaves CC assignments and project files alone.
 
 ### Fine tempo
 
@@ -395,10 +401,10 @@ together. Tap Key Mode to exit. Normal pad controls still edit A.
   loop points. **A only** or **B only** means the pad settings differ.
   Press Up to loop both or Down to turn both off. The terminal uses
   tap again to stop when it cannot read key releases.
-- Save the bank with **K** to keep both pads' tuning and loop settings.
+- Save the project with **K** to keep both pads' tuning and loop settings.
 
 In the terminal, play the first pad, press **Ctrl+K**, then choose the
-second sound. **Esc** cancels. Plain **K** still saves the bank.
+second sound. **Esc** cancels. Plain **K** still saves the project.
 
 ### Read the note in Key Mode
 
@@ -426,7 +432,7 @@ and **CC20** on a momentary MIDI button in toggle mode.
 For example, tap Up then Left while holding Key Mode to go up 11 semitones.
 The range is −24 to +24 semitones. A tap on Key Mode alone toggles it.
 Using an arrow keeps the current mode and playing notes unchanged. The new
-offset applies to the next pitched note. **Save bank** keeps it with the pad.
+offset applies to the next pitched note. **Save project** keeps it with the pad.
 
 ## Settings and controllers
 
@@ -455,11 +461,11 @@ repair saved devices](README.md#add-hardware-after-installation).
 | Next launch | Saved in the separate config tool |
 | Session | Temporary monitoring in this session |
 | System | Changes the Pi, including radio power |
-| Bank | Pad and effect edits belong to the bank you save with **K** |
+| Project | Pad and effect edits belong to the project you save with **K** |
 
 Audio recovery and live controller adjustments continue in the terminal’s
-Banks, Pad Edit and FX dialogs. The open dialog keeps keyboard focus and
-blocks background bank changes.
+Projects, Pad Edit and FX dialogs. The open dialog keeps keyboard focus and
+blocks background project changes.
 
 On the grid press **M** and move a MIDI control. The editor displays its
 number, value, channel, source and assignment. **F** jumps to the matching
@@ -519,7 +525,7 @@ Turn on **Sampler → Playback → Confirm paste & duplicate** for a prompt.
 Map **Sample library** to browse the WAVs. Highlight a sound, press
 **Copy pad**, then hold **Paste pad** and tap the destination pad. You can
 also choose **Copy sound** inside a file or press **C** in the terminal
-WAV browser. Copying leaves the bank untouched until you paste.
+WAV browser. Copying leaves the project untouched until you paste.
 
 In **Numpad → Performance keys**, press **G** to learn the four Navigate keys.
 The same keys control the strip and menus. In a menu use Up/Down to
@@ -579,7 +585,7 @@ See [master volume setup](README.md#link-master-volume-to-the-sound-card).
 
 To reinitialize one adapter, choose **Reset USB audio**, check the USB port
 and choose **Reset and restart Sampi**. Cancel is selected initially. Finish any
-recording first. If you have edits, Sampi offers to save the bank. This
+recording first. If you have edits, Sampi offers to save the project. This
 [reset](README.md#reset-one-usb-sound-card) keeps your device selection.
 
 ## Audio status
@@ -636,12 +642,12 @@ The hardware controls open their four-button equivalents.
 
 | Choice | What opens |
 |---|---|
-| Sample settings | Master volume, tempo, input source, monitor mode, Bluetooth devices and Sample lock. Volume saves automatically. Source and monitoring changes are temporary. |
+| Sample settings | Master volume, tempo, input source, monitor mode, Bluetooth devices and Sample lock. Save the project to keep its volume. Source and monitoring changes are temporary. |
 | Pad 05 | The last pad played. Empty pads offer recording, loading and paste when available. |
 | Record | Arming, input and recording options. The terminal also offers resampling and WAV capture. |
-| Banks | The bank browser. **G** is the direct terminal shortcut. |
+| Projects | The project browser. **G** is the direct terminal shortcut. |
 | Sequencer | Press **;** (**Ctrl+E** on Piano) for the step editor. **Space** plays or stops, **R** overdubs pad hits, **U** undoes a sequencer edit and **G** toggles click. |
-| Effects | The current bank’s master effects. **Y** opens them directly. |
+| Effects | The current project’s master effects. **Y** opens them directly. |
 | Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
 | Back | The parent menu at its previous row, or the pads at the top level. |
 
@@ -649,7 +655,7 @@ The hardware controls open their four-button equivalents.
 Sample lock**. Check the sample number, then press **Enter**, **Navigate Right**
 or **B** to switch it on. The display shows **LOCK**. Recording over this
 pad is blocked and cancels the arm. Play the next pad normally. Toggle the
-same item to unlock and save the bank to keep your choice. If you have a
+same item to unlock and save the project to keep your choice. If you have a
 custom menu, the same switch is in **Pad → Sample lock**.
 
 **E** opens the **Pad editor** for pitch, playback and envelope settings.
@@ -674,7 +680,7 @@ Each pattern can hold **16, 32, 48 or 64 steps**. In the step editor, **.**
 adds a bar and **,** shortens the pattern by one bar. Press **Page Down**
 or **Page Up** to jump between bars, or keep moving with the arrow keys.
 On standalone screens, scroll below the hits to **Length** and **Page**.
-Shortening only hides the later steps. **K** saves the lengths with the bank.
+Shortening only hides the later steps. **K** saves the lengths with the project.
 
 Inside the step editor press **R**, play **F1–F16**, then press **R** again
 to listen to the loop. **U** removes the entire continuous pass, including
@@ -691,9 +697,9 @@ and **Key loop** keep individual note lengths, including sustain. The
 editor shows how many notes are stored in the step. Pitch and velocity
 edits apply to the chord. **U** restores the whole previous pass.
 
-**K** saves the bank on the terminal grid. Inside Banks, **S** saves the bank
+**K** saves the project on the terminal grid. Inside Projects, **S** saves the project
 and **C** copies without switching. Sampi saves in-app settings automatically.
-On the desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the bank.
+On the desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the project.
 
 | Task | Keyboard | Numpad action | HAT at default rotation |
 | --- | --- | --- | --- |
@@ -713,7 +719,7 @@ The desktop also has four clickable controls. In the terminal, **Right** opens a
 1. Open the menu and choose **Settings**. On the terminal you can also press **V**. Use **/** inside the terminal editor to find a setting or jump to a command without running it.
 2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back keeps a changed value. On the 16×2 display the field name is above its value.
 3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Press Back again or choose **Apply text** to save your entry. For device fields you can also select a detected name.
-4. Keep a changed number or choice with **OK** (**B**) or **Back** (**A**). At the restart prompt, Back selects **Later** and keeps playback running. Choose **Restart now** to use the new settings. Unsaved bank edits need separate confirmation.
+4. Keep a changed number or choice with **OK** (**B**) or **Back** (**A**). At the restart prompt, Back selects **Later** and keeps playback running. Choose **Restart now** to use the new settings. Unsaved project edits need separate confirmation.
 5. If saving fails, fix the highlighted settings or use **Settings → Unsaved** to retry. **Revert unsaved** leaves previously saved changes intact.
 
 For automatic audio, choose **Auto** in **Audio → Input → Input channels**
@@ -740,7 +746,7 @@ MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision
 | Pirate button mode, tap, hold and combinations | Hardware → Buttons and GPIO → Pirate mappings |
 | Fixed SSH window size | Interface → Terminal size |
 | Layout and colors | Interface → Pad layout, Pad state colors or Loaded pad colors |
-| Save or switch banks | Storage |
+| Save or switch projects | Storage |
 | Pair a phone or check its route | Bluetooth → Pair phone or Bluetooth status |
 | Connections, recovery, stop and shutdown | System |
 
@@ -748,6 +754,6 @@ For a temporary change, **Sample settings** offers source and monitoring.
 **Bluetooth → Use Bluetooth input** only changes this session. On the
 terminal grid **:** opens session adjustments. Press **Enter** on a row
 to edit its default in Settings and **Back** to return. Tempo saves with
-the bank. Shutdown requires confirmation, a saved bank and an idle recorder.
+the project. Shutdown requires confirmation, a saved project and an idle recorder.
 
 **System → Startup mode** applies separately after confirmation. It leaves this session running. Choose local tty1 login, a headless user service with lingering, or the normal console. Local automatic login is an OS setting. Use a terminal for calibration requiring exclusive access and any setup that needs a password.

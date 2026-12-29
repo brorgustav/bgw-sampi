@@ -69,7 +69,7 @@ class RestartMenu:
                 'Headless service only. Save first. Unsaved recordings may be lost.')
         self.form.push('Restart Sampi?' if b else 'Restart headless?', lambda: [
             Item('Later' if later else 'Cancel', self.form.back, hint),
-            Item('Save bank + restart' if self.dirty else 'Restart now', self.accept, hint),
+            Item('Save project + restart' if self.dirty else 'Restart now', self.accept, hint),
             Item('Reset USB + restart', self.scan, 'Choose one USB sound card')], kind='confirm')
         if later:
             self.form.page.on_back = partial(defer_restart, b)
@@ -78,7 +78,7 @@ class RestartMenu:
         b = self.bank
         if b:
             if (b.project, b.load_generation, b.version) != self.source:
-                raise ValueError('Bank changed. Select Restart Sampi again.')
+                raise ValueError('Project changed. Select Restart Sampi again.')
             if busy(b):
                 raise ValueError('Finish recording and release the pedal before restarting.')
 
@@ -112,7 +112,7 @@ class RestartMenu:
             self.form.worker('Restarting Sampi', partial(restart_service, self.pid, card), self.report)
             return
         if card is not None or self.dirty:
-            self.form.worker('Saving bank' if self.dirty else 'Checking USB',
+            self.form.worker('Saving project' if self.dirty else 'Checking USB',
                              partial(self.prepare, card), self.finish)
         else:
             return self.finish(self.prepare(None))

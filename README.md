@@ -141,7 +141,7 @@ retry. Disabling a device keeps its drivers installed.
 
 Setup backs up `/boot/firmware/config.txt` to a verified `config.txt.sampi-dac-*`
 copy before changes. Review any conflicting custom overlays yourself. The
-repair command leaves saved preferences, sample banks and startup choices
+repair command leaves saved preferences, sample projects and startup choices
 alone. On a Mac the settings editor skips Pi-specific installation.
 
 <a id="optional-audio-profiles"></a>
@@ -180,7 +180,7 @@ overrides the saved selection for that launch.
 selection, set **Audio output** to **Default** and **External hardware** to
 **Auto**. Switching back to Auto leaves installed drivers in place.
 
-**Switching between a Pirate Speaker and an Adafruit Bonnet?** Save your bank
+**Switching between a Pirate Speaker and an Adafruit Bonnet?** Save your project
 and power off the Pi before swapping boards. After boot, run the command for
 the fitted speaker.
 
@@ -221,7 +221,7 @@ display. This works even when you haven't changed any settings.
   devices are left alone. With no USB card, go back and use **Restart now**.
 
 Finish recording first. If you have unsaved edits, the in-app confirmation
-offers to save the bank. Cancelling leaves the sampler running. A failed
+offers to save the project. Cancelling leaves the sampler running. A failed
 save cancels the restart. Neither option reboots the Pi.
 
 The System action never waits for a password or an Enter key after closing
@@ -231,7 +231,7 @@ checks** for the result. For a reset with a password prompt, use the
 terminal Audio menu below.
 
 The separate `sampi-config` command offers the same choices for an active
-headless `sampi.service`. Save your bank and stop recording first. This
+headless `sampi.service`. Save your project and stop recording first. This
 external command cannot check or save another process's unsaved edits.
 
 ### Reset one USB sound card
@@ -239,7 +239,7 @@ external command cannot check or save another process's unsaved edits.
 From the grid, press **A** and choose **Reset USB audio**. In the separate
 `sampi-config` command, use **Audio → Reset USB audio**. Pick a card by name
 and port, then confirm. Choose **Refresh** to rescan. Inside Sampi the action
-stops playback and restarts the sampler. It offers to save a changed bank and
+stops playback and restarts the sampler. It offers to save a changed project and
 blocks a reset while recording. A busy card held by another app stays untouched.
 
 From a shell, use either command as your normal user.
@@ -268,12 +268,15 @@ if it is missing from `lsusb`. A USB reset cannot bring back an absent device.
 
 ### Playback volume
 
-From the shell run `sampi-volume 30` to set playback to 30%, or `sampi-volume`
-to check it. In the terminal grid use **+** and **−** for one-point master volume steps. In the legacy line prompt press Enter after each command.
+Run `sampi-volume 30` to set the default to 30% and update running samplers.
+Run `sampi-volume` to check the default. The sampler shows the active project's
+master volume, which can differ. Use **+** and **−** on the grid for one-point
+steps and **K** to save the mix with the project. In the legacy line prompt
+press Enter after each command.
 Use `v 30` to set 30%, `v` to check, or `+` and `-` for five-point steps.
 Zero mutes playback. The initial 100% passes audio through unchanged.
-Volume applies to the demos and sampler, including running instances, without
-changing the audio on your pads. Settings live under `~/.config/sampi/`.
+Changing volume leaves the audio on your pads intact. Device defaults live
+under `~/.config/sampi/`.
 
 #### Link master volume to the sound card
 
@@ -337,7 +340,7 @@ exits. In text fields use **Ctrl+U** to clear the value.
 | 3 | MIDI & Controllers | MIDI input, channel split, Learn, profiles, numpads and gamepads |
 | 4 | Hardware | External hardware, speaker setup, screens, Pirate buttons, GPIO and RGB |
 | 5 | Interface | Terminal size, pad layout, colours, strip and grid shortcuts |
-| 6 | Storage | Banks, autosave, sample library and configuration profiles |
+| 6 | Storage | Projects, autosave, sample library and configuration profiles |
 | 7 | Bluetooth | Paired devices, audio receiver, BLE MIDI, numpads and gamepads |
 | 8 | Performance | Profile, voice limit, buffer size and live diagnostics |
 | 9 | System | Startup, restart, updates and pending changes |
@@ -365,7 +368,7 @@ The direct **Hardware → Pirate mappings** shortcut opens the same settings.
 ### When settings take effect
 
 **Audio → Input** offers Microphone, Application, Bluetooth + apps, Mixed and
-Disabled (playback only, requires a saved bank and autosave off). Choose
+Disabled (playback only, requires a saved project and autosave off). Choose
 **Mixed** for microphone and apps. Set **Include Bluetooth** to add phone
 audio. The source name shows the full combination on the sampler.
 **Monitoring at startup** sets the default. Changing the live monitor
@@ -394,9 +397,9 @@ a restart brings back the prompt. Cancelling a manual restart returns to
 the menu you opened it from. If another editor changed the
 same setting, Sampi keeps the newer saved value. Choose **Discard unsaved**
 for a conflicting edit or **Later** for a pending restart, then reopen Settings.
-Finish recording and release pedals before restarting. If the bank has
+Finish recording and release pedals before restarting. If the project has
 unsaved edits, Sampi asks before saving it and restarting. It reopens the
-current bank unless you chose another path. A failed save leaves a star on
+current project unless you chose another path. A failed save leaves a star on
 pending edits so you can correct, retry or discard them.
 
 In **sampi-config → Audio → Input**, set **Monitoring at startup** to
@@ -411,7 +414,7 @@ are on their normal settings pages. Use **/** in the terminal editor to find
 a setting or locate a command. Finding a command never runs it.
 
 Use **:** on the grid for session adjustments. **Enter** opens the matching
-settings page and **Back** returns to the same row. Tempo belongs to the bank.
+settings page and **Back** returns to the same row. Tempo belongs to the project.
 Press **Tab** here for the slot mixer. **W → V** exports the warning report.
 
 For first setup, close Sampi and run `sampi-config --setup`. Select a mic
@@ -423,11 +426,11 @@ performance and mic capture. Review changes, then press **S** to save.
 Escape cancels. **Restore last tested devices** stages the last accepted
 test settings. Use **Storage → Configuration profiles** to transfer
 preferences in a private JSON file between matching builds. Check device
-identities, isolation and bank paths before saving an imported profile.
+identities, isolation and project paths before saving an imported profile.
 
-Use **Sampler → Pad settings and FX** for settings stored with a bank.
-Press **E** for individual pads, **Y** for effects, **G** for banks or
-**M** for MIDI Learn. Press **K** to save bank edits. Close other sampler
+Use **Sampler → Pad settings and FX** for settings stored with a project.
+Press **E** for individual pads, **Y** for effects, **G** for projects or
+**M** for MIDI Learn. Press **K** to save project edits. Close other sampler
 instances before opening audio tools. Standard Pi setup includes the LCD drivers.
 The BLE receiver requires its optional setup packages. Headless startup uses the existing service
 installer and enables lingering for your account.
@@ -437,9 +440,9 @@ keep private copies of the previous settings in a `backup-*` directory there. Wh
 volume updates live and other edits apply on the next launch. Explicit launch flags, including those in `sampi.env`,
 take precedence. For example, `sampi --no-sync` temporarily disables saved
 loop sync. An explicit MIDI selection replaces the saved controller route.
-Headless startup now uses `OPTIONS="--bank"` so Sync loops (off by default)
-and MIDI follow your saved choices across banks. Tap tempo can still turn
-sync on for the current session. In System, open Overview or Connections to
+Headless startup uses `OPTIONS="--bank"` so MIDI follows your saved controller
+route and each project recalls its own Sync loops setting. Sync starts off
+by default. Tap tempo can turn sync on. In System, open Overview or Connections to
 see the sync state and launch overrides. Standalone `sampi-config` shows
 the saved setting and service options, while the running sampler shows
 its own flags. Device names and paths are omitted from this list.
@@ -456,7 +459,7 @@ to let the service follow the menus.
   Existing audio device, buffer, volume and MIDI assignment files still apply.
 - **Reset settings to defaults** requires typing `reset`. In the shell editor,
   also press **S** to save.
-  It leaves sample banks, Bluetooth pairings and startup service files intact.
+  It leaves sample projects, Bluetooth pairings and startup service files intact.
 
 
 ### 4. Test the speakers and microphone
@@ -509,7 +512,7 @@ in `sampi-config` or press **V** in Sampi. The rectangular grids start with
 | 4×4 | 1–16 | All visible on one page |
 | [Piano](#piano-keyboard-layout) | 1–19 | All visible on one page |
 
-A 19-slot bank keeps all its samples when you switch layouts. Use **0** for
+A 19-slot project keeps all its samples when you switch layouts. Use **0** for
 the extra page on 4×4, 3×3 or 4×2. Both 12-pad grids fit slots 13–19 on
 page two. [Learn all sample slots](#learn-all-sample-slots) to give each
 one a fixed key across pages.
@@ -524,8 +527,8 @@ On the Piano grid, use **Shift** with any shortcut letter that plays a pad.
 2. Tap **P** or **Space** to play. Pick another pad and record another take.
 3. Press **L** to loop the selected sound. Select another pad and play over it.
 4. **S** stops the selected slot. **Esc** stops all. **T** toggles sync while idle.
-5. Press **K** to save the current bank. Wait for **SAVED**. See
-   [Switch banks](#switch-banks-with-g) for how Sampi chooses the startup bank.
+5. Press **K** to save the current project. Wait for **SAVED**. See
+   [Switch projects](#switch-projects-with-g) for how Sampi chooses the startup project.
 6. Press **Q** to exit. If prompted, press **Q** again to discard unsaved takes.
 
 Recording replaces the selected slot. Moving during recording leaves the
@@ -617,12 +620,12 @@ with `sampi-ble`. You can connect a keyboard while the grid is open.
 Try `sampi --demo` for preloaded sounds. The MIDI line shows the last note
 you pressed. Use the octave buttons on your keyboard to reach **48–63**
 for slots 1–16. In live mode, record slot 1 with **R → 1 → R**, then play
-note **48**. Notes **64–79** toggle loops on a standard bank.
-For Piano or a 19-slot bank use **48–66** to play and **67–85** to loop.
+note **48**. Notes **64–79** toggle loops on a standard project.
+For Piano or a 19-slot project use **48–66** to play and **67–85** to loop.
 
 Use `sampi --no-midi` for terminal controls alone, `sampi --midi auto` for
 the first controller or `sampi --ble nanoKEY` for a specific Bluetooth port.
-Keyboard and MIDI share one bank, loop clock and recording input. The screen shows
+Keyboard and MIDI share one project, loop clock and recording input. The screen shows
 the selected pad's MIDI notes, pedal state, queued loops and recording status.
 Finish a gated MIDI recording by releasing the note, and a terminal recording
 with R. Esc stops either. Use the headless examples below to run without the grid.
@@ -641,18 +644,18 @@ Open **sampi-config → MIDI & Controllers → Playing and pedals**.
   current setting. It covers pad, mixer, FX and strip values. Relative
   encoders, buttons and mode selectors still respond immediately.
 
-In **Clock and banks**, both features start off.
+In **Clock and projects**, both features start off.
 
 - **MIDI clock output** sends Start, 24 clocks per beat and Stop with the
   internal sequencer. Choose an output or **Virtual: Sampi Clock**. Other
   apps can subscribe to that port. External clock is never echoed. Open
   **System → Overview** in the running sampler to see the output state.
-- **Program Change banks** uses ZIP files beside the active bank. In
+- **Program Change projects** uses ZIP files beside the active project. In
   **Numbered**, programs 0–127 match filename prefixes 001–128, for example
   `001 Drums.zip`. Duplicate numbers are rejected. **Alphabetical** uses
   case-insensitive filename order, starting at program 0. Sampi reads the
-  next bank in the background. Finish recording and save first. A failed
-  load or a new edit keeps the current bank. Switching stops existing voices.
+  next project in the background. Finish recording and save first. A failed
+  load or a new edit keeps the current project. Switching stops existing voices.
 
 ### MIDI pad lights
 
@@ -830,13 +833,13 @@ the captured fragment. A take still waiting for its threshold is cancelled.
 3. Press **K** twice to replace the original. **U** on the grid undoes it.
    **D** twice discards the partial take and its unchanged recovery WAV.
 4. For virtual input, go back to **O → Source** and press **Enter** to retry.
-   For a microphone, reconnect it. **K** on the grid saves your bank.
+   For a microphone, reconnect it. **K** on the grid saves your project.
 
 Sampi writes a WAV under **Recovered** in your sample library in the
-background, including in headless mode. If the bank has changed or you
+background, including in headless mode. If the project has changed or you
 restarted Sampi, load that WAV through **E → L**. A **Partial in RAM**
 warning means the recovery file could not be saved. Review the take
-before quitting or changing banks. Headless bank sessions retry a stopped
+before quitting or changing projects. Headless project sessions retry a stopped
 virtual reader after two seconds, with longer waits up to 30 seconds.
 
 ### Record audio from another Pi application
@@ -884,14 +887,14 @@ Each case sends 600 mapped MIDI and simulated button triggers across four pads.
 The cases cover 0%, 1% and 50% wet at 512 frames and 50% at 1024 and 2048.
 **Missed** counts unexpected playhead positions or silent output blocks.
 **Late** counts render calls over the frame budget. This test leaves the audio
-devices, bank and latency settings alone. It cannot detect physical input loss
+devices, project and latency settings alone. It cannot detect physical input loss
 or actual PortAudio underruns.
 
 For live measurements run `sampi --audio-report --block 512`. Try the same
 pattern with reverb off, at 1% and at 50%. Press **W** then **V** after each
 case to export a report. **Z** resets stream statistics. Percentiles use the
 latest 1024 callbacks per stream. Average and worst cover the full interval.
-Session totals for mapped triggers, bank lock wait and FX time persist until exit.
+Session totals for mapped triggers, project lock wait and FX time persist until exit.
 Rejected means an empty slot or a slot currently recording. Accepted includes
 loop toggles, muted pads and retriggers that replace an earlier voice before the
 next block. It does not prove a sound reached the speakers. Compare with output
@@ -905,15 +908,15 @@ replaces a running session. Play the same pads with MIDI or a connected
 keyboard or numpad. Press **Ctrl+C** for callback timing, input overflows,
 output underflows and pad counts. No terminal grid or hardware menu opens.
 
-- The diagnostic uses your usual bank, sound devices, monitoring, FX and
+- The diagnostic uses your usual project, sound devices, monitoring, FX and
   MIDI/HID assignments. Run `sampi --safemode --play-only` to compare the
-  same saved bank without capture. Use `sampi --safemode --demo` for
+  same saved project without capture. Use `sampi --safemode --demo` for
   generated pads without a microphone.
 - Compare the slowest callback with the block time printed at startup.
   A 25 ms callback using just 2 ms of thread CPU spent much of that time
   waiting or off the CPU. The lock wait and FX peaks are independent
   session maxima. Stream losses and recoveries are counted separately.
-- Displays, GPIO accessories, hardware mixer setup, menu buttons, bank
+- Displays, GPIO accessories, hardware mixer setup, menu buttons, project
   switching and background saves are off. **Recordings and edits are
   temporary.** The next normal launch uses your saved setup.
 - Compare with **W** in a normal session at the same sample rate and block
@@ -921,7 +924,7 @@ output underflows and pad counts. No terminal grid or hardware menu opens.
   commands. If the diagnostic runs cleanly, test a normal session with
   `sampi --no-pirate-audio` to isolate the LCD.
 - `--safemode` is a one-run diagnostic. `--safe-mode` opens the existing
-  recovery session with a temporary bank and automatic audio.
+  recovery session with a temporary project and automatic audio.
 
 ### Run a reliability session
 
@@ -1050,13 +1053,13 @@ A keypad plugged into the Pi still supports held keys. **H** lists shortcuts.
 | Ctrl+A | Paste the trimmed sound only, keeping destination settings and resetting ranges |
 | Ctrl+N | Record the input into the next empty slot, wrapping after 16. Press again or R to finish |
 | Ctrl+R | Resample the mix into the next empty slot. Press again or R to finish |
-| { / } | Open the previous or next bank ZIP in this folder. Save with K first |
+| { / } | Open the previous or next project ZIP in this folder. Save with K first |
 | < / > | Fine decrease or increase on the control strip. Shift+Down/Up also works in supported terminals |
 
 On a local terminal, hit the source pad, press **Ctrl+Y**, hit the destination
 pad and press **Ctrl+P**. Paste is immediate by default. If confirmation is
 enabled, press Enter to replace an occupied pad or Esc to cancel. **U** undoes
-a paste. The clipboard survives bank switches.
+a paste. The clipboard survives project switches.
 Resampling captures mono after master effects and before metronome, monitoring
 and output volume. It ignores the mic and input trigger threshold. Finish
 recording and leave Key Mode before starting either next-empty action.
@@ -1089,7 +1092,7 @@ choking. Muted and solo-excluded hits leave other pads playing. If you use
 a silent pad as a stop button, turn on **Sampler → Playback → Muted hits
 can choke other pads** in `sampi-config`. For audible loop seams, start with a 5 ms crossfade. It blends the
 two edges without changing loop length and is limited to half the clip.
-Both options start off and are stored in the bank.
+Both options start off and are stored in the project.
 
 **Hardware → External hardware → RGB matrix → RGB mode → sequencer** shows one 16-step page
 from the bottom left. It follows the playhead during playback and shows
@@ -1097,11 +1100,11 @@ the selected editor page when stopped. Green marks the active pad, blue marks ot
 is cyan or yellow on an active hit. Recording temporarily shows the meter.
 MIDI CC74 keeps its previous four-mode mapping.
 
-**Bank history** keeps the previous five saved versions per bank in
-`.sampi-history/<bank filename>/` beside the bank. This includes autosaves.
+**Project history** keeps the previous five saved versions per project in
+`.sampi-history/<project filename>/` beside the project. This includes autosaves.
 Save current edits, press **G**, then **H** and select a version to open a
 separate restored copy. The current file stays intact. Allow disk space
-for up to five extra bank files. Keep separate backups for storage failure.
+for up to five extra project files. Keep separate backups for storage failure.
 
 ### 8BitDo SN30 Pro gamepad
 
@@ -1187,7 +1190,7 @@ This works for loops and Key Mode too. A custom strip keeps its saved order.
 the sample or when you let go of a gate. Both range from 0 to 5000 ms.
 New pads start at **5 ms** for both fades to soften clicks. Saved pads
 keep their settings, including 0. Raw capture starts with both fades at 0.
-The bank saves the fades per pad and leaves the original audio intact.
+The project saves the fades per pad and leaves the original audio intact.
 
 In **Key Mode**, select **Attack** or **Release** and play notes as you
 adjust. The envelope stays visible when you play on the strip. You can
@@ -1203,7 +1206,7 @@ fade at the end of the sample.
   from 10 to 50, then by 10 ms. Use **< / >** for 1 ms anywhere.
 - On a saved pad, select **Attack** or **Release** and press **Home**
   or **Navigate Up + Down** to restore that fade to its default.
-  Press **K** on the grid to save the bank.
+  Press **K** on the grid to save the project.
 - **CC80**, **CC81** and the strip knob use a new curve. Values 0–10
   correspond directly to milliseconds. Further up, the steps get
   larger, reaching 5000 ms at 127. Check old controller automation
@@ -1218,7 +1221,7 @@ To loop the current pad, browse to **Loop** with **Navigate Left/Right**.
 so you can press Up again. **On Free** plays continuously. **On Sync**
 follows the beat. **On Rest** shows the gap before the next repeat.
 **L** toggles the same live loop in the terminal. To make every pad hit
-toggle looping, set **Playback** to **loop** and save the bank.
+toggle looping, set **Playback** to **loop** and save the project.
 
 On the default strip, **Loop** appears for a looping pad or one with
 **Playback** set to **loop**. To keep it available on every pad, give
@@ -1266,7 +1269,7 @@ calculator shortcuts, use `sampi --no-calculator`.
 | Minus (-) | Reverse the selected sample |
 | Plus (+) | Tap tempo. Hold and press Navigate Up/Down for ±0.1 BPM |
 | Esc (terminal) | Stop all sounds and finish any recording |
-| K (terminal) | Save the bank |
+| K (terminal) | Save the project |
 
 With the default 3×3 layout, the terminal and RGB matrix use three columns.
 The page follows the selected slot. **F12** followed by **1** plays slot 10.
@@ -1340,7 +1343,7 @@ With the default C4 start the grid looks like this.
   plays C5 and **backslash** plays F♯5. Press **0** to change octave.
   Toggle Key Mode again to return to pads.
 - **Terminal** uses Shift for the letter shortcuts that overlap the pads.
-  Use **Shift+H** for Help, **Shift+G** for Banks, **Shift+V** for Settings,
+  Use **Shift+H** for Help, **Shift+G** for Projects, **Shift+V** for Settings,
   **Shift+L** for Loop and **Ctrl+E** for Sequencer. Press **Shift+quote**
   (`"`) to toggle monitoring. Change input gain
   under **O → Input gain**. Text entry and editor keys work as usual.
@@ -1355,10 +1358,10 @@ the upper row for a sharp. Your first pad corner still applies
 when you switch back to a rectangular grid. The 8×8 RGB matrix keeps its
 first 12 blocks and uses two LEDs per sample for slots 13–19.
 
-**Bank compatibility.** Opening an existing bank in Piano adds three empty
+**Project compatibility.** Opening an existing project in Piano adds three empty
 slots. Just trying the layout keeps the original 16-file format on save.
 Using slots 17–19 for audio, pad settings, sequencer events or mute groups
-creates a 19-file bank. Use **Save As** first to keep a copy for older builds.
+creates a 19-file project. Use **Save As** first to keep a copy for older builds.
 Switching back to another layout keeps the extra slots accessible.
 
 #### Learn all sample slots
@@ -1475,7 +1478,7 @@ in the editor, including edits you haven't yet applied.
 Each map stores the shared performance keys, including the four Navigate
 actions, and the optional Shift key. Older maps load their performance
 bindings and ignore the retired menu overrides. Pairing, keyboard isolation,
-extra controller overrides, MIDI and sample banks stay as they are. Copy a map from
+extra controller overrides, MIDI and sample projects stay as they are. Copy a map from
 `~/.config/sampi/keymaps/` into the same folder on another Pi to share it.
 `sampi-backup` includes this folder.
 
@@ -1592,7 +1595,7 @@ check that the Sampi user can read the device under `/dev/input/`.
 3. Enable **Independent selection** on a second pad to give it its own
    selected slot and page. For example, press **0** on that pad to reach
    slots 10–16 without moving the grid. Playing a pad then updates the
-   grid and GPIO target. Both pads use the same bank.
+   grid and GPIO target. Both pads use the same project.
 4. Save with **S** on the main screen and relaunch. Try
    `sampi --demo --midi all` with both pads and a MIDI keyboard. The grid
    shows the controller status. An explicit `--numpad` uses just that local
@@ -1600,7 +1603,7 @@ check that the Sampi user can read the device under `/dev/input/`.
 
 For standalone use, try `sampi --headless`. Use `--no-midi` for local
 controllers alone. Configure
-a **Save bank** key or enable bank autosave to restore pad assignments at
+a **Save project** key or enable project autosave to restore pad assignments at
 startup. [Recording auto-save](#auto-save-recordings) keeps individual WAVs.
 Only the device that started a take can finish it with **Record / finish**.
 Disconnecting it releases the take. Other inputs stay active. Sampi retries
@@ -1745,7 +1748,7 @@ fails, check `aconnect -i` and `amidi -l`. Ordinary `sampi` also works with
 ports that Linux does not identify as USB.
 
 For standalone playback, save your samples with **K**, quit, then run
-`sampi --headless --usb-midi --play-only`. This opens the saved bank
+`sampi --headless --usb-midi --play-only`. This opens the saved project
 without using a microphone. For startup, put
 `OPTIONS="--usb-midi --play-only"` in `sampi.env` before running
 `bash enable-startup.sh`. For live recording use
@@ -1766,16 +1769,16 @@ Press **H** for settings and shortcuts, including in calculator mode. Use **Left
 | **A** / **M** | Choose audio devices for next launch / change MIDI mappings |
 
 Try `sampi --autosave --normalize --gain 120`. Autosave writes completed
-edits to the bank every two seconds when needed and flushes on normal exit.
+edits to the project every two seconds when needed and flushes on normal exit.
 To save individual WAV files as well, add [`--sample-autosave`](#auto-save-recordings).
 
-To delete a saved bank, press **G**, select the file with the arrows, press
-**D**, then **Y** to confirm. Any other key cancels. Open another bank first
+To delete a saved project, press **G**, select the file with the arrows, press
+**D**, then **Y** to confirm. Any other key cancels. Open another project first
 if the one you want to delete is active. Sampi moves the ZIP into a unique
-folder under `.trash` beside your banks. To recover it, move the ZIP back
-with an unused name and reopen **G**. Trashed banks still use disk space.
+folder under `.trash` beside your projects. To recover it, move the ZIP back
+with an unused name and reopen **G**. Trashed projects still use disk space.
 
-The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
+The default project is `~/Sampi/bank.zip`. Use `--project` for another file.
 
 #### Step sequencer
 
@@ -1818,7 +1821,7 @@ still sets the duration of a microphone or input take independently.
 | A / Backspace | Append the displayed pattern to the chain (max 16) / remove last entry |
 | G / CC116 | Toggle the metronome for this session. It clicks on each beat and accents the first step of every 16-step bar. It follows internal or MIDI clock and bypasses FX and input capture. |
 | M | Stop and switch between internal and incoming MIDI clock |
-| K | Save patterns, chain, tempo and swing in the bank |
+| K | Save patterns, chain, tempo and swing in the project |
 
 ### Probability, ratchets and songs
 
@@ -1847,9 +1850,9 @@ change the value. Confirm or go back to finish.
    take effect on the next start. Each section plays the whole pattern
    including later pages. Stopping restores the mix from before the first
    song recall.
-5. Press **K** back in the step editor to save the bank. Older versions
+5. Press **K** back in the step editor to save the project. Older versions
    play the original hits and chain and lose song and ratchet settings
-   if they save the bank again.
+   if they save the project again.
 
 ### Sequencer recording
 
@@ -1890,13 +1893,13 @@ already playing, press Record first to join it without restarting.
 **Record** alone still arms audio sampling. **Space** on the main grid
 plays the selected sample. Stop all sounds also stops SQ.
 
-**Sequencer undo** remembers 32 changes in the open bank. One overdub
+**Sequencer undo** remembers 32 changes in the open project. One overdub
 counts as one change, even if you played through several patterns. Undo
 restores the original hits and their velocity, chance, pitch and pan.
 Undo during recording keeps the transport running and starts a fresh
 pass on the next hit. To keep separate takes, turn recording off and on
 again between them. Editing a step, pattern length, swing or the chain
-also ends the current undo group. Loading a bank clears this history. Grid **U** keeps
+also ends the current undo group. Loading a project clears this history. Grid **U** keeps
 its separate sample history.
 
 Press **H** in the editor for the current keys and global CCs. Remap them
@@ -1916,7 +1919,7 @@ in **sampi-config** or **V**.
 In MIDI mode send Start and clock from one controller, or press Space to
 wait for clock. The first source controls playback (six ticks per straight
 step). Stop, disconnect or a one-second clock dropout stops the sequencer.
-Clock mode and transport reset when loading a bank.
+Clock mode and transport reset when loading a project.
 
 #### Shared Key Mode and sample controls
 
@@ -1940,7 +1943,8 @@ loaded pads, then release the button. On the desktop hold **K**. For a MIDI
 button use the momentary press/release mapping in toggle mode. In a terminal
 or over SSH, play the first pad, press **Ctrl+K** and choose the second.
 The screen shows both numbers, for example **01+04**. Tap Key Mode again
-to exit. The layer selection lasts for the session.
+to exit. Save the project while both pads are active to recall the pair
+and their balance the next time you open it.
 
 Each note plays both pads with their own tuning, level, envelope and voice
 mode. Ordinary controls edit the first pad. Use the [Key Mode strip](#key-mode-strip)
@@ -1953,7 +1957,7 @@ standalone display. **Poly** plays chords. **Mono** restarts the sample on
 each note. **Legato** keeps the playhead and envelope when notes overlap.
 On gated sounds, releasing the newest key returns to the previous held key.
 **Glide** sets the slide between overlapping Mono or Legato notes from 0 to
-2000 ms. Save the bank with **K** to keep these choices for this sample.
+2000 ms. Save the project with **K** to keep these choices for this sample.
 
 **Balance chords.** Key Mode automatically reduces loud combinations of
 notes before the effects. This protection is always active, including
@@ -1992,7 +1996,7 @@ The next pitched note uses the new value.
 - To tune just one layer, browse to **Transpose A** or **Transpose B**.
   The strip knob (**CC22**) follows A, B or **Transpose both**. The
   dedicated **CC105** always adjusts the primary pad. The range is −24 to
-  +24 semitones per pad. Save the bank to keep the tuning. Pad pitch and
+  +24 semitones per pad. Save the project to keep the tuning. Pad pitch and
   fine tuning stay independent.
 - Plain terminal input over SSH has no key release events. **C** toggles
   Key Mode there (**Shift+C** on Piano). Use a local HID key, a momentary MIDI button
@@ -2060,7 +2064,7 @@ pressing a pad still chooses where to load the WAV.
   Use the individual pad editor to set different loop behavior.
   Turning Key loop on can restart a short sound if you're still holding
   the key on a mapped keypad. With limited polyphony Sampi restarts
-  the newest complete note pairs first. Save the bank to keep
+  the newest complete note pairs first. Save the project to keep
   transposition and loop settings.
 
 Entering Key Mode stops the locked slot's ordinary loop. With **Key loop** off
@@ -2082,7 +2086,7 @@ through Arduino, change the controller and Sampi's **Strip knob CC** to
 **58** if free in your setup. Both default maps leave CC58 free. A knob
 connected directly to Sampi can keep CC22.
 
-Chords start **off**. To try them on a bank with a sound in slot 1, run
+Chords start **off**. To try them on a project with a sound in slot 1, run
 `sampi --key-mode 1 --chords`. Use a sustained pitched sound and **Poly**
 for the clearest result. The launch flags `--chords` and `--no-chords`
 apply to that session.
@@ -2146,7 +2150,9 @@ works when chords are off.
   on any play mode. Korg melody keys remain single notes.
 - **Load now** changes the running sampler. In the separate `sampi-config`
   editor, **Load** fills the draft and **S** saves your edits.
-- **Set as default** chooses a global startup preset. A star marks it.
+- **Set as default** chooses a starting point for new projects and older
+  files without a saved chord setup. A star marks it. A saved project
+  recalls its own chords, and an attached slot preset takes priority on its pad.
   **Clear default** returns to the saved Chords settings on the next launch.
   Clear the default before deleting its file. The explicit `--no-chords`
   and `--no-defaults` options still take priority.
@@ -2163,7 +2169,7 @@ the first tone and both layers follow the same timing.
 - **Pre-roll** plays the first tone immediately, then adds a tone every
   12 ms by default. Choose **Sync to tempo** to use a note division for
   the gap. A 1/16 at 120 BPM is 125 ms. T means triplet. Sampi uses the
-  current bank tempo, or 120 BPM before you set one. Turn sync off to
+  current project tempo, or 120 BPM before you set one. Turn sync off to
   return to your millisecond setting.
 - **Humanize** starts with a 3 ms gap and up to 2 ms of variation.
   **Humanize timing** sets the average spacing separately from Pre-roll.
@@ -2185,9 +2191,8 @@ play the recorded pitches together, but saving with them loses the spacing.
 MIDI map, or use
 **MIDI & Controllers → Numpad → Learn by action** to assign buttons such
 as **Chord minor**, **Chord add 7**, **Next chord preset** and **Stop chords**.
-Changes made with performance buttons and CCs are temporary. Use the
-Chords settings page to save defaults. These preferences are independent
-of the bank.
+Save the project to keep chord changes made with buttons and CCs. Use
+**Chord presets → Save current** to reuse a setup in other projects.
 
 | Default CC | Function |
 |---|---|
@@ -2212,7 +2217,7 @@ conflicting numbers.
    Paste repeatedly until you copy another slot or quit.
 3. For just the trimmed audio, use **E → L → Paste audio only**. This keeps
    the destination settings and resets its trim and loop points.
-4. **U** on the grid undoes the last paste or import. **K** saves the bank.
+4. **U** on the grid undoes the last paste or import. **K** saves the project.
 
 #### Save a pad as a reusable instrument
 
@@ -2221,7 +2226,7 @@ conflicting numbers.
 2. Select a destination pad in any project, including an empty pad. Open
    **Slot presets**, choose the name and select **Load to pad**.
 3. Use **Undo** to recover the previous sound. Unlock a protected pad first.
-   Enable **Confirm paste** if you want to review replacements.
+   Enable **Confirm paste & duplicate** if you want to review replacements.
 
 Each `.sampislot` file in `~/.config/sampi/slot-presets/` contains the full
 untrimmed WAV, level, playback and Key Mode settings, trim and loop points,
@@ -2266,7 +2271,7 @@ restart. Scrolling and copying alone leave your place unchanged.
   **E → Tools → Import WAV by path** still previews and asks first.
 
 Library WAVs contain the trimmed mono audio before tuning, level or FX.
-Use a bank to preserve those settings.
+Use a project to preserve those settings.
 
 #### Auto-save recordings
 
@@ -2291,7 +2296,7 @@ have their own recovery flow.
 
 A background worker writes the files. If the drive is full or too slow,
 **WAV not saved** means the take is still on its pad. Before replacing it,
-use **E → L → Save sample to library** or save the bank with **K**. Let
+use **E → L → Save sample to library** or save the project with **K**. Let
 Sampi finish exiting before removing a drive. At 48 kHz, a minute of mono
 audio uses about 5.8 MB. Old recordings stay until you remove them.
 
@@ -2328,7 +2333,7 @@ write, pin, set, clear or keep action.
   original audio intact. Synced rests are excluded. The pitched pass must fit in recording memory.
 
 Use **Pad → Edit history** to undo or redo a write, including a whole
-chop in one action. Save the bank to keep accepted changes. Analysis
+chop in one action. Save the project to keep accepted changes. Analysis
 can decline a noisy, very short or changing sound.
 
 #### Edit a sample with E
@@ -2337,7 +2342,7 @@ Press a slot number and then **E**. Use **↑/↓** to select a row,
 **Enter** to change it, **Ctrl+U** to clear a text field and **Esc** to go
 back. **P** previews the sound and **S** stops the pad. Exit the menu and
 press **K** to save. MIDI triggers pause while editing a sample or switching
-banks. Existing loops can keep playing.
+projects. Existing loops can keep playing.
 
 - **Name** accepts up to 32 characters. Copy and move take the sound,
   name, level and playback settings to an empty slot.
@@ -2345,7 +2350,7 @@ banks. Existing loops can keep playing.
   the end. Enter a frame number or a time with an s suffix such as `0.25s`.
   **U** on the grid undoes the last audio edit, including a move.
 - **Import WAV** reads integer PCM (8/16/24/32-bit mono or stereo), mixes
-  stereo to mono and resamples to the bank rate. The file must fit the
+  stereo to mono and resamples to the project rate. The file must fit the
   recording limit. Confirm replacement with `yes` for occupied slots.
 - **Export WAV** writes the edited mono sample as 16-bit PCM before level,
   pan, envelopes and effects. Enter a new path such as `~/kick.wav`.
@@ -2359,51 +2364,65 @@ banks. Existing loops can keep playing.
   **Release** set fades in milliseconds. **Pan** ranges from −100 (left)
   to +100 (right) on stereo output.
 
-#### Switch banks with G
+#### Switch projects with G
 
-Press **G** to open a bank or choose **+ New empty bank**. You can also use
-**Settings → Storage → New bank**. Type a name and press Enter to open
-a new bank next to your current ZIP. On the standalone display, choose
-**Banks → New bank** and confirm the suggested name, such as `Bank 01`.
+Projects are the new name for banks. Open your existing ZIP files directly.
+Press **K** on the grid or choose **Settings → Storage → Save project** on
+the display to save the whole piece. Autosave also includes changes to the mix.
+
+- A project keeps its samples, pad settings, master volume, chords, tempo,
+  effects, sequencer patterns, metronome, loop sync, mute and solo choices,
+  and active Key Mode layers. Playback stays stopped when you open it.
+- Audio devices, drivers, controller mappings and system preferences stay on
+  the Pi. Use `sampi-config` outside the sampler to change the defaults for
+  new projects. Older files start with those defaults.
+- To take one sound to another project, choose **Pad → Slot presets**.
+  The preset carries the recording, pad settings and chords. The destination
+  keeps its own mix.
+
+Press **G** to open a project or choose **+ New empty project**. You can also use
+**Settings → Storage → New project**. Type a name and press Enter to open
+a new project next to your current ZIP. On the standalone display, choose
+**Projects → New project** and confirm the suggested name, such as `Project 01`.
 Sampi skips names already in use.
 
-With Sampi closed, **sampi-config → Storage → New bank** creates the file
-when you press Enter. Press **S** to make it the startup bank. Reverting the
-setting leaves the new file available in Banks.
+With Sampi closed, **sampi-config → Storage → New project** creates the file
+when you press Enter. Press **S** to make it the startup project. Reverting the
+setting leaves the new file available in Projects.
 
 Finish recording first. If you have unsaved edits, choose **Save and open**,
 **Discard and open**, or **Cancel**. **A** saves under a new name and switches
-to the new bank. **C** copies the current bank including unsaved edits and
+to the new project. **C** copies the current project including unsaved edits and
 keeps the original open. **T** saves a reusable template or creates a new
-bank from one. Press **Enter** to open the newly created file. These actions
-never overwrite another bank. Templates live in a separate `Templates`
-folder beside your bank files and stay out of MIDI Program Change lists.
+project from one. Press **Enter** to open the newly created file. These actions
+never overwrite another project. Templates live in a separate `Templates`
+folder beside your project files and stay out of MIDI Program Change lists.
 
-Opening a bank switches all pads and effects together and returns you
-to the pad grid with pad 1 selected. The next pad press plays immediately.
-Cancelling or hitting a load error keeps the current bank active. Autosave
-follows the bank you opened. On the next launch Sampi recalls the bank open at quit.
-An explicit project or configured startup bank takes priority.
-If there is no remembered bank or its file is missing, Sampi falls back to
+Opening a project returns you to the grid with its Key Mode instrument
+active if one was saved. Otherwise the grid starts on pad 1.
+Cancelling or hitting a load error keeps the current project active. Autosave
+follows the project you opened. On the next launch Sampi recalls the project open at quit.
+An explicit project or configured startup project takes priority.
+If there is no remembered project or its file is missing, Sampi falls back to
 `~/Sampi/bank.zip`.
 
-#### Import a USB bank with G then U
+#### Import a USB project with G then U
 
 1. Copy **01.wav** through **16.wav** to the root of a USB drive or into a
    **SAMPI** folder on it. If that folder exists, Sampi uses it first.
    Each number selects one pad. Single digits like **1.wav** also work.
-   For an extended bank include **17.wav**, **18.wav** and **19.wav** too.
-   Sampi checks the entire set before replacing the active bank.
+   For an extended project include **17.wav**, **18.wav** and **19.wav** too.
+   Sampi checks the entire set before replacing the active project.
 2. Connect the drive and make sure Raspberry Pi OS has mounted it. On a
    desktop, opening the drive in Files usually mounts it.
-3. Save your current bank with **K**, then press **G** and **U**. Select
-   the drive if prompted. Enter a new bank name or accept **USB**.
-4. Wait for the new bank to open, then eject the drive through the OS.
-   The bank is now stored locally alongside your other banks.
+3. Save your current project with **K**, then press **G** and **U**. Select
+   the drive if prompted. Enter a new project name or accept **USB**.
+4. Wait for the new project to open, then eject the drive through the OS.
+   The project is now stored locally alongside your other projects.
 
 Use mono or stereo integer PCM WAVs within your configured recording length.
 Sampi converts them to mono at the current sample rate. All 16 numbers
-must be present exactly once. Unrelated files are ignored. Existing banks
+must be present exactly once. Unrelated files are ignored. Existing projects
 are never overwritten by the import.
 
 #### Shape the master sound with Y
@@ -2417,10 +2436,10 @@ the limiter keeps pending echoes and reverb. Adjusting an active wet level
 ramps over 3 ms. Changing delay time starts a fresh delay line. **Bypass
 all effects** returns to dry sound. Idle effects sleep after tails decay.
 
-New banks start with effects and velocity scaling off, centered pan and
-one-shot playback. Existing 16-WAV banks still load. **K** saves the
+New projects start with effects and velocity scaling off, centered pan and
+one-shot playback. Existing 16-WAV projects still load. **K** saves the
 current pad settings and effects with the audio. Older versions can read
-the WAVs but lose the new settings if they resave the bank.
+the WAVs but lose the new settings if they resave the project.
 
 ### 5. Play samples with MIDI
 
@@ -2442,7 +2461,7 @@ Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sample
 4. Tap note 64 (67 in Piano) to loop the first sound. Tap it again to stop.
 5. Press **Ctrl+C** before enabling startup.
 
-> Headless mode can keep [bank edits](#save-a-bank) with `--autosave` and
+> Headless mode can keep [project edits](#save-a-project) with `--autosave` and
 > [individual WAVs](#auto-save-recordings) with `--sample-autosave`. You can
 > use either setting or both.
 
@@ -2576,7 +2595,7 @@ Enable **Hardware → External hardware → LCD display** and **Hardware → But
 CrowPi2 controls → CrowPi2 4x4 buttons** in `sampi-config`. Save and restart Sampi. For a one-session
 test with both drivers installed, run `sampi --lcd --button-matrix`.
 To test standalone operation in the foreground, run `sampi --headless`.
-This uses your usual bank and saved controls without changing startup.
+This uses your usual project and saved controls without changing startup.
 For a one-time LCD and button test use `sampi --headless --lcd --button-matrix`.
 Save your recordings before pressing **Ctrl+C** to exit. Normal `sampi` opens
 the grid again. For standalone startup choose **System → Startup mode → Headless**.
@@ -2593,17 +2612,17 @@ still play samples. Count buttons left to right starting on the bottom row.
 | 4 | Open a category, edit a setting, or finish editing |
 | 5 | Start or finish recording the selected slot |
 | 6 / 7 | Preview the selected slot / stop all sounds |
-| 8 | Open Save bank. Press 4 twice to confirm |
+| 8 | Open Save project. Press 4 twice to confirm |
 
 **Sample settings** includes master volume, tempo, input source, monitoring,
-Bluetooth devices and Sample lock. Volume saves automatically. Source and
-monitoring apply to the session. Use headphones with a mic.
+Bluetooth devices and Sample lock. Save the project to keep its volume.
+Source and monitoring apply to the session. Use headphones with a mic.
 
 **Pad** edits the last pad played. **Record → Recording settings** opens the
 same saved defaults as **Settings → Sampler → Recording**. **Record → Save
 rec prefs** stores the current gain, gate threshold, normalization, trigger,
-pre-roll and trim. **Settings → Storage → Save bank** asks before writing
-pad edits, patterns and FX to the current bank.
+pre-roll and trim. **Settings → Storage → Save project** asks before writing
+pad edits, patterns and FX to the current project.
 
 Start with all buttons released. Check each pad in the tester. Press Ctrl+C
 to exit. If the order differs, run `sampi-buttons-test --calibrate`. Hold
@@ -2618,7 +2637,7 @@ calibration is saved in `~/.config/sampi/button-matrix.json`.
  1  2  3  4
 ```
 
-Run `sampi --demo` to try the pads or `sampi` to open your bank. A press
+Run `sampi --demo` to try the pads or `sampi` to open your project. A press
 selects and triggers a slot. Empty pads are selected for recording with R.
 Gate playback follows the button and loop playback toggles per press.
 The buttons work headless and alongside MIDI. Press one button at a time.
@@ -2654,7 +2673,7 @@ In **Interface → Pad state colors**, choose colors for empty, loaded,
 playing, looped, queued, selected, muted, solo, armed and recording states.
 Under **Interface → Loaded pad colors**, assign any of the 19 slots its own
 idle color. **Default** follows the loaded color. These settings apply across
-banks. Press **V** in the TUI to change colors live. Each choice saves automatically.
+projects. Press **V** in the TUI to change colors live. Each choice saves automatically.
 
 Each 2×2 square represents one sample. By default, empty slots are dark, loaded slots blue,
 playing slots green, loops purple and queued loops cyan. The selected pad stays steady at full configured brightness.
@@ -2665,7 +2684,7 @@ to disable LED highlighting. Mute and solo retain their own corner indicators.
 The selected pad keeps its live state color. The LCD uses a white border by
 default and the terminal underlines the selection.
 The TUI follows number keys, function keys and calculator page changes. Headless
-mode uses the bank selection.
+mode uses the project selection.
 
 Arming or recording any pad temporarily shows the live input meter. The top
 left LED is yellow while armed and red while recording. In progress mode the
@@ -2817,12 +2836,12 @@ Use a Pi running NetworkManager with `python3-dbus` and permission to manage
 Wi-Fi. The wizard uses the [NetworkManager API](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/gdbus-org.freedesktop.NetworkManager.html).
 Sampi sends new passwords directly to NetworkManager. Only a successfully
 activated profile is requested for permanent storage. Wi-Fi passwords stay
-out of Sampi settings, sample banks and command lines. Use **Saved networks**
+out of Sampi settings, sample projects and command lines. Use **Saved networks**
 for enterprise profiles or credentials set up outside the wizard. For a
 new password requiring characters outside the built-in keyboard, create
 the profile in NetworkManager first. No driver or network service is replaced.
 
-| Action | MIDI in bank mode | Desktop |
+| Action | MIDI in project mode | Desktop |
 |---|---|---|
 | Play a sound | 48–63 or 48–66 with 19 slots | Tap a pad or its key |
 | Replace a recording | Tap CC64, hold a note | Tap Shift, hold a pad |
@@ -2835,7 +2854,7 @@ the profile in NetworkManager first. No driver or network service is replaced.
 The extended layout keeps your saved controller maps. Sampi moves the loop
 range only when needed to prevent overlap or stay within MIDI 0–127.
 Play takes priority and starts no higher than 109 for 19 slots. **MIDI
-activity** shows the two active starting notes. A standard 16-slot bank
+activity** shows the two active starting notes. A standard 16-slot project
 outside Piano uses the original ranges.
 
 ### Synchronized loops
@@ -2857,8 +2876,8 @@ without that wait. Use **L** to hear how the actual loop repeats.
 
 For immediate repeats on one pad, enable **E → Playback → Free loop
 (ignore Sync)**. Other pads stay on the grid. Press **K** on the grid to
-save this choice in the bank. Add **Free loop** under **Interface → Control
-strip** for quick access. Existing banks follow Sync until you opt in.
+save this choice in the project. Add **Free loop** under **Interface → Control
+strip** for quick access. Existing projects follow Sync until you opt in.
 
 Tap a pad to play immediately over the loops. Stopping the last synchronized
 loop resets the grid clock. Free loops keep playing. Omit `--sync` for
@@ -2970,14 +2989,14 @@ CC82 and CC83. Use **M** and **L** on the main screen to remap CCs.
 Muted slots keep their timing. Solo several slots to hear them together.
 Mute takes priority. The grid marks muted slots **M**, soloed slots **S** and
 other silenced slots **-**. The RGB grid uses an orange or white corner for
-mute or solo. Mutes and solos clear when loading a bank. **K** on the main
-screen saves level, pan, envelopes and velocity in a writable bank.
+mute or solo. **K** on the main screen saves the mutes, solos, levels,
+pan, envelopes and velocity in a writable project.
 
 In the slot mixer press **G** followed by **1–4** to store or replace one of
 four mute groups. Each group remembers both mutes and solos. Press **1–4**
 alone in the mixer to recall. **Live** identifies a group matching your
 current mix. **Z** clears the live switches without erasing any groups.
-**K** on the grid saves the groups with the bank. You can also search for
+**K** on the grid saves the groups with the project. You can also search for
 **Recall mute group** with **?** or map it to a grid shortcut.
 
 Use **Ctrl+F** on the grid for the live performance view. Press it again
@@ -3004,7 +3023,7 @@ Open menus and active takes keep their own controls.
 
 Press **:** on the main screen. Select a row with ↑/↓ and adjust it with ←/→.
 These adjustments leave your defaults alone. To change a default, press
-**Enter** and edit it on the indicated Settings page. Tempo saves with the bank.
+**Enter** and edit it on the indicated Settings page. Tempo saves with the project.
 **R**, **P** and **S** still record, play and stop. **V** or **Esc** returns.
 MIDI controllers stay active and the values update on screen. Inside the
 warning monitor V still exports a report.
@@ -3040,7 +3059,7 @@ Open **Sampler → Recording** in `sampi-config` or with **V** on the grid.
 In the shell editor, save with **S**. Inside the sampler, threshold and
 silence duration changes save automatically and apply to the next take.
 These settings work with microphone, application, Bluetooth and mixed input
-in bank mode.
+in project mode.
 
 - **Trigger dBFS** waits for sound after you press **R**. Try `sampi --trigger-db -30` or `sampi --virtual-input --trigger-db -30`. **ARM** means waiting. Press **R** again while waiting to cancel and keep the previous sample. When input reaches the threshold after gain, **REC** appears. Press **R** to finish. For a gated take, hold the destination pad until finished. The default 0 starts immediately. Triggering works in raw mode too.
 - **Pre-roll ms** keeps up to 250 ms from before you press record. The default is 50 ms. Set it to 0 to start at the trigger or button press.
@@ -3106,13 +3125,13 @@ Start the recording interface and allow microphone access when prompted.
 bash Sampi.command
 ```
 
-Tap **Shift**, hold **1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** undoes the last bank or sample edit. Repeat it to step back through earlier edits.
+Tap **Shift**, hold **1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** undoes the last project or sample edit. Repeat it to step back through earlier edits.
 
-## Save a bank
+## Save a project
 
-On the Mac, press **Cmd+S** and wait for **Saved**. The app restores `~/Sampi/bank.zip` at startup. This ZIP contains 16 or 19 WAV files. Use `bash Sampi.command --project ~/Sampi/set2.zip` for another bank.
+On the Mac, press **Cmd+S** and wait for **Saved**. The app restores `~/Sampi/bank.zip` at startup. This ZIP contains 16 or 19 WAV files. Use `bash Sampi.command --project ~/Sampi/set2.zip` for another project.
 
-To copy a saved bank from the Mac, substitute your Pi username.
+To copy a saved project from the Mac, substitute your Pi username.
 
 ```bash
 scp ~/Sampi/bank.zip yourname@sampi.local:~/bank.zip
@@ -3130,7 +3149,7 @@ original directory as a backup. Follow steps 2 and 3 to clone into
 - Copy your previous service options file to `~/bgw-sampi/sampi.env` and
   check any absolute project paths. Use `bash enable-startup.sh` to install
   the new user service.
-- Copy your saved bank to `~/Sampi/bank.zip` or open it directly with
+- Copy your saved project to `~/Sampi/bank.zip` or open it directly with
   `sampi --project /path/to/bank.zip`. Copy your saved `audio` and `volume`
   files into `~/.config/sampi/` before playing audio.
 - If you already use the new folder name, point the existing checkout at
@@ -3267,7 +3286,7 @@ if [ -f "$backup/sampi.env" ]; then
 fi
 ```
 
-Copy any custom banks stored inside the old folder from the backup.
+Copy any custom projects stored inside the old folder from the backup.
 Leave the old Python environment in the backup. Future updates can use Git.
 
 If you use headless startup, run `bash enable-startup.sh headless` from the updated
@@ -3300,7 +3319,7 @@ Device listing, setup, help and version commands leave playback running.
 Restart a stopped headless service with `systemctl --user start sampi.service`.
 
 Save important takes before switching sessions. Updated sessions try to save
-interrupted, unsaved bank edits to `~/Sampi/Recovered-*.zip` after normal
+interrupted, unsaved project edits to `~/Sampi/Recovered-*.zip` after normal
 autosave cleanup. Older sessions and processes still frozen after the
 10-second interrupt timeout can lose unsaved work.
 
@@ -3328,9 +3347,9 @@ and try `sampi --demo --block 512` to test playback without the microphone.
 
 If PortAudio reports that a running stream stopped, Sampi retries that
 stream in the background. The grid and **W** show the reconnecting side.
-You can still save the bank with **K** after finishing a recording.
+You can still save the project with **K** after finishing a recording.
 Audio during a dropout cannot be recovered. If a device returns under a new
-audio ID, save the bank and restart Sampi to refresh PortAudio's device list.
+audio ID, save the project and restart Sampi to refresh PortAudio's device list.
 
 ### No sound or wrong microphone
 
@@ -3392,8 +3411,8 @@ rate. Mixed capture also checks the physical mic. A device missing at boot
 can negotiate channels on its first connection at the running rate. Restart
 Sampi with both devices connected if they need a different common rate.
 
-Banks convert in memory on load, including trim and loop positions. Saving or
-autosaving edits writes the bank at the active engine rate. To see the current
+Projects convert in memory on load, including trim and loop positions. Saving or
+autosaving edits writes the project at the active engine rate. To see the current
 ALSA hardware rates during playback or recording, run
 `grep -H '^rate:' /proc/asound/card*/pcm*/sub*/hw_params`.
 
@@ -3444,11 +3463,11 @@ Copyright © 2026 bgw (@brorgustav). Sampi is available under the [MIT License](
 ### Performance navigation
 
 Press **Tab** or **Ctrl+G** on the grid to open the [shared menu](UI_GUIDE.md#one-menu-across-screens).
-Choose **Sample settings**, **Pad**, **Record**, **Banks**, **Sequencer**, **Effects**
+Choose **Sample settings**, **Pad**, **Record**, **Projects**, **Sequencer**, **Effects**
 or **Settings**. The Pad label shows the last pad played. Empty pads offer
 recording, loading and any available paste actions. **Esc** or **Back**
 returns to the previous selection. **F** pins a favorite in Pad or Record
-for this session. Use **G**, **;**, **Y** and **V** for Banks, Sequencer,
+for this session. Use **G**, **;**, **Y** and **V** for Projects, Sequencer,
 Effects and Settings. On Piano use **Shift+G**, **Ctrl+E**, **Y** and **Shift+V**.
 
 The automatic view keeps the selected sound’s details above the strip.
@@ -3617,13 +3636,13 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
   and press **Enter** or **Navigate Right**. Check the sample number and
   **On**. You can still play the sound. Trying to record over it cancels
   the take and disarms recording. The lock also blocks replacement and
-  deletion. Use the same switch to unlock. Press **K** to save the bank.
+  deletion. Use the same switch to unlock. Press **K** to save the project.
 - **Pad → Sample lock** controls the same lock, even if you customized
   the main list. **Interface → Sample settings** sets the menu order.
   A nonzero rank puts Sample lock in the list.
-- **U** undoes a bank or sample edit. **Tab → Pad → Redo** reapplies it.
+- **U** undoes a project or sample edit. **Tab → Pad → Redo** reapplies it.
   **Tab → Pad → Edit history** also includes sequencer changes and shows
-  which edit will be undone next. Loading a bank clears the history.
+  which edit will be undone next. Loading a project clears the history.
 - **Record → Record mix to WAV** starts a stereo recording of Sampi's
   complete output. Open the menu with **Tab** in the terminal or **Menu**
   on the display. Play as usual while **WAV REC** is visible. Choose
@@ -3652,7 +3671,7 @@ Open **Sample settings** for Sample lock, volume, tempo, input, monitoring
 and Bluetooth devices. Use **Interface → Sample settings** to add shortcuts.
 Existing custom orders are preserved. **Settings → System** includes connections,
 recovery and shutdown. **Audio → Audio status** shows the stream readings.
-**Shut down Pi** in the menu still requires confirmation and a saved bank.
+**Shut down Pi** in the menu still requires confirmation and a saved project.
 
 **Save and power off with one keyboard** — On the grid, hold **Navigate
 Left + Right + Up + Down** together for three seconds. The display counts
@@ -3664,18 +3683,18 @@ keystrokes over SSH, separate devices, MIDI and gamepads cannot start it.
 and **Undo** (or **Undo latest**) to three keys under **MIDI & Controllers →
 Numpad → Learn by action**. Hold all three on the grid for three seconds
 on one USB or Bluetooth keyboard. Release any one during the countdown to
-cancel. Sampi saves the bank and resume position before rebooting the Pi.
+cancel. Sampi saves the project and resume position before rebooting the Pi.
 SSH disconnects. On that keyboard a solo Undo takes effect on release so
 you can start the shortcut with any key. Sequencer undo stays separate.
 
 **System → Reboot Pi** starts with Cancel selected. **Save & reboot** in the
-running sampler saves the current bank and resume position before requesting
+running sampler saves the current project and resume position before requesting
 a full reboot. Close other apps first. SSH will disconnect. From a separate
 `sampi-config`, close Sampi first or use its live System menu instead.
 **Restart Sampi** only restarts the app.
 
 Finish recording, overdubbing or exporting a WAV first. A failed save or
-another bank edit during saving cancels the power request. Both actions use
+another project edit during saving cancels the power request. Both actions use
 the current user's systemd permissions without prompting for a password.
 If Raspberry Pi OS denies the request, save your work and use an authorized
 login. Wait for the operating system to finish shutting down before removing
@@ -3731,14 +3750,14 @@ enabled or choose a primary device for manual control. The first login installer
 new Sampi images opens this wizard.
 
 With automatic audio, Sampi remembers working device names on exit and
-tolerates ALSA card renumbering. Explicit selections take priority. Bank mode
+tolerates ALSA card renumbering. Explicit selections take priority. Project mode
 can start without a microphone or speakers. The watchdog retries missing
 devices. On Linux, changes to ALSA devices trigger a PortAudio rescan when
 a stream is missing. This briefly reopens streams and waits for recording
 and working playback to stop. If a driver remains stuck, save and restart Sampi. Use `sampi-config --setup` to select a device when several
 match. Driver format errors and explicit CLI device errors still need attention.
 
-On clean exit Sampi remembers the last bank, selected pad, control strip item
+On clean exit Sampi remembers the last project, selected pad, control strip item
 and main display page. Save edits separately. The Pads and Mixer screens show
 M for open MIDI ports and BT for routed Bluetooth input. In the standalone
 menu, **Pad → USB samples** scans mounted USB drives and their SAMPI
@@ -3748,13 +3767,13 @@ If access is denied, mount the drive manually. Select a WAV to preview or confir
 
 In **Hardware → Buttons and GPIO → Pirate mappings**, assign **Shutdown** to a two-button combination. Press
 the combination, then confirm with B or cancel with A. Finish recording and
-save the bank first. Shutdown requires local system permission.
+save the project first. Shutdown requires local system permission.
 
 For existing headless installations, save and quit first. Run
 `bash enable-startup.sh headless` to install the updated service and restart it.
 After two consecutive failed starts less than two minutes apart, the next
 service attempt uses automatic audio, all MIDI inputs and an empty temporary
-bank. Check `journalctl --user -u sampi.service -b`, correct settings, then run
+project. Check `journalctl --user -u sampi.service -b`, correct settings, then run
 `systemctl --user restart sampi.service` after safe mode reports ready.
 
 ### Browser preferences
@@ -3773,7 +3792,7 @@ tunnel with Ctrl+C when finished.
 
 ### Reconnection and recovery
 
-- Run **`sampi --startup`** once or choose **Hardware → External hardware → Display options → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **Settings → System → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
+- Run **`sampi --startup`** once or choose **Hardware → External hardware → Display options → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **Settings → System → Startup & recovery**. Retrying targets missing streams. Save any project edits before restarting.
 - In headless mode, when **Audio offline** appears, press **Navigate Right**
   on the numpad to open the menu at **Settings**. Press Right again and go
   to **Audio → Output → Audio output** to choose a different device.
@@ -3781,8 +3800,8 @@ tunnel with Ctrl+C when finished.
   menu where you were. On the active strip, Right still browses controls.
 - On the terminal or desktop a missing audio device or failed driver opens recovery automatically. Headless MIDI sessions keep playing without waiting for input. A configured display and controller can use **`sampi --headless --startup`**.
 - If startup fails before the grid, open **`sampi --recovery`** from a terminal. You can choose another ZIP from `~/Sampi`, repair preferences with sampi-config, retry, or start a temporary safe session. Opening the recovery menu leaves a running sampler alone until you choose to launch.
-- **`sampi --safemode`** runs the [screen-free audio diagnostic](#diagnose-audio-without-displays) with your normal bank and MIDI/HID controls.
-- **`sampi --safe-mode`** starts an empty temporary bank with automatic audio, default MIDI assignments and no optional hardware. It skips the normal bank, monitoring and controller settings. Quit and run `sampi` normally to return to the saved setup.
+- **`sampi --safemode`** runs the [screen-free audio diagnostic](#diagnose-audio-without-displays) with your normal project and MIDI/HID controls.
+- **`sampi --safe-mode`** starts an empty temporary project with automatic audio, default MIDI assignments and no optional hardware. It skips the normal project, monitoring and controller settings. Quit and run `sampi` normally to return to the saved setup.
 
 **Settings → System → Connections** on the standalone display shows audio, MIDI,
 Bluetooth audio and keypad status. Use the adjustment keys to cycle.
@@ -3792,7 +3811,7 @@ Controllers without heartbeat messages can sit idle indefinitely.
 
 Console autostart also uses safe mode after two consecutive failed starts
 within two minutes. It clears the failure count on the first successful draw.
-Safe mode ignores the normal bank and hardware defaults for that launch.
+Safe mode ignores the normal project and hardware defaults for that launch.
 
 When a new revision fails setup, the updater attempts to restore the prior
 checkout and rerun its setup. An already running headless service must stay
@@ -3815,7 +3834,7 @@ Run `sampi-update --rollback --check` to preview the previous revision and
 `sampi-update --rollback` to restore it and rerun setup from a clean checkout.
 The updater checks Git objects and syncs data before setup. Rerun the same
 update after interrupted setup. Rollback restores source code only and needs
-an intact Git repository. Older releases ignore new bank fields and may drop
+an intact Git repository. Older releases ignore new project fields and may drop
 them when saving.
 
 ### Development build and recovery
@@ -3831,14 +3850,14 @@ F to pin a setting for the session, and * to visit pinned items.
 and **Redo latest** work across audio takes, pad edits, trimming, mix
 parameters, saved mute groups, effects, tempo and the sequencer. They can
 also be assigned to controller buttons or found with **?**. A copy to the
-clipboard leaves the bank alone. Undo the paste or the copy to another pad.
+clipboard leaves the project alone. Undo the paste or the copy to another pad.
 A move or a multi-pad chop is one edit. Repeated changes to the same knob
 within half a second count as one adjustment.
 
-Grid **U** and Pad → Redo keep working on the bank and samples. In the
+Grid **U** and Pad → Redo keep working on the project and samples. In the
 sequencer, **U** and **Ctrl+Y** affect its own history. There are up to
 32 changes in each history. Older audio snapshots share a 16 MiB budget.
-Loading another bank clears history. Device configuration, sample locks,
+Loading another project clears history. Device configuration, sample locks,
 temporary performance switches and files exported to disk stay untouched.
 Finish recording and unlock affected pads before undoing.
 
@@ -3852,24 +3871,24 @@ Close Sampi before backing up or restoring. Preview what will travel.
 
 ```bash
 sampi-backup --dry-run
-sampi-backup --dry-run --include-bank-folder
+sampi-backup --dry-run --include-project-folder
 ```
 
-The summary lists banks, templates, WAVs, matched favorites and omitted
-external banks. The standard backup includes `~/Sampi`, preferences, external
-library WAVs and the configured external bank or, if unset, the last bank.
+The summary lists projects, templates, WAVs, matched favorites and omitted
+external projects. The standard backup includes `~/Sampi`, preferences, external
+library WAVs and the configured external project or, if unset, the last project.
 Choose a new ZIP filename outside those folders.
 
 ```bash
-sampi-backup --include-bank-folder ~/sampi.zip
+sampi-backup --include-project-folder ~/sampi.zip
 ```
 
-The flag includes neighboring Sampi banks and their **Templates** folder.
+The flag includes neighboring Sampi projects and their **Templates** folder.
 Without it, an interactive backup asks before including those files.
 Noninteractive backups omit them by default. To restore an archive you made,
 run `sampi-backup --restore ~/sampi.zip` and confirm. Existing data moves to
 dated sibling directories. External content restores under
-`~/Sampi/restored-…`, and included bank paths and favorites follow the move.
+`~/Sampi/restored-…`, and included project paths and favorites follow the move.
 The operating system manages Bluetooth pairing separately.
 
 ### Git recovery
@@ -4106,10 +4125,10 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
   Loading asks for confirmation. Back stops the preview.
 - **Pad → Wave editor → Hear join** previews the loop boundary with **X**.
   **Y** stops the preview. **Pad → Mute groups** recalls or stores a mix.
-- **Banks** lists ZIP banks beside the current bank. Preview
+- **Projects** lists ZIP projects beside the current project. Preview
   plays up to two seconds from the first nonempty pad at the current sample
   rate. **Copy current** and **Templates** make independent copies without
-  switching. Opening another bank prompts you about unsaved changes.
+  switching. Opening another project prompts you about unsaved changes.
   After a successful load the menu closes and the graphic display returns
   to **Pads**. Page lock, hidden pages and text view still apply.
 - **Pad → Slice to pads** divides the trimmed region into 2–15 equal
@@ -4143,11 +4162,11 @@ Sampi clips the layout and displays a size warning. Press **Ctrl+L** on the
 main screen to fit temporarily. Press it again to restore the saved dimensions.
 This setting doesn't change the SSH client's font size or keep sessions alive.
 
-### Starter banks
+### Starter projects
 
-Run `sampi-kit` and choose a bank from **Banks**. This optional command adds
-three banks at your configured rate and 48 individual WAVs to your library.
-It skips existing files and leaves your startup bank alone.
+Run `sampi-kit` and choose a project from **Projects**. This optional command adds
+three projects at your configured rate and 48 individual WAVs to your library.
+It skips existing files and leaves your startup project alone.
 
 * **Pocket Orchestra** — 16 one-shots. Play pad 3 to cut the open hat on pad 4.
 * **Tape Cuts** — 96 BPM. All 16 pads use Gate. Hold a pad to play and
@@ -4158,14 +4177,14 @@ It skips existing files and leaves your startup bank alone.
 
 Loop starts off on every kit. Enable Loop to repeat a four-beat sample at its original pitch.
 Enable Sync for beat-aligned starts. Loading a WAV individually gives you the
-audio only. Open the bank for tempo and choke groups.
-New Tape Cuts and Slow Glass banks use a 2 ms attack and 3 ms release to
-soften sample edges. These settings live in the bank. Running `sampi-kit`
-again preserves existing banks and WAVs.
+audio only. Open the project for tempo and choke groups.
+New Tape Cuts and Slow Glass projects use a 2 ms attack and 3 ms release to
+soften sample edges. These settings live in the project. Running `sampi-kit`
+again preserves existing projects and WAVs.
 
 Already have Tape Cuts? Run `sampi-kit --copy "Tape Cuts"` and open the
-printed bank name in **Banks**. With an existing `Tape Cuts.zip` it creates
-`Tape Cuts 2.zip` or the next available number. Your edited bank stays intact.
+printed project name in **Projects**. With an existing `Tape Cuts.zip` it creates
+`Tape Cuts 2.zip` or the next available number. Your edited project stays intact.
 See [sound sources and CC0 credits](starter/README.md).
 
 ### Guided numpad navigation
@@ -4188,29 +4207,29 @@ digits. Hold **0** for the menu if it still has the Switch page action.
 
 ### Finding your way around
 
-The main grid shows the current bank and whether it has unsaved edits. Use the
+The main grid shows the current project and whether it has unsaved edits. Use the
 control strip to change the selected pad. The strip shows adjacent settings when
-there is room. Open the menu for general settings, banks and configuration.
+there is room. Open the menu for general settings, projects and configuration.
 
-In **sampi-config**, select **System → Overview** to review the configured bank,
+In **sampi-config**, select **System → Overview** to review the configured project,
 input, output, MIDI, numpad and displays. In Sampi, use **Settings → System →
 Connections** for current devices and version. **Settings → MIDI & Controllers
 → MIDI activity** shows the most recent note, channel, source and first pad note.
 Use **Settings → Audio → Audio status** to browse the rate, input, monitoring,
 latency and input/output loss counts.
 
-A bank contains its pad assignments and settings. The sample library contains
-individual WAV files. Choose their locations under **Storage**. Save bank edits
+A project contains its pad assignments and settings. The sample library contains
+individual WAV files. Choose their locations under **Storage**. Save project edits
 before quitting. Press **E** on an empty pad to record, load from the library,
 import a WAV or paste from the clipboard when available.
 
 In **Audio setup**, choose **Getting started** for a short checklist of audio,
 controller, display and sampler controls. The checklist can be reopened and
-makes no changes. In the bank picker, **S** saves the current bank before you
+makes no changes. In the project picker, **S** saves the current project before you
 open or create another one.
 
-In the bank picker, **A** saves the current bank under a new name and makes it
-the active bank. Existing files are never overwritten by Save As.
+In the project picker, **A** saves the current project under a new name and makes it
+the active project. Existing files are never overwritten by Save As.
 
 For a guided setup, open **sampi-config → Audio → Audio setup → Guided first
 setup**. Review audio, numpad, MIDI and display choices. Choose **Apply choices**
@@ -4219,18 +4238,18 @@ Bluetooth pairing and starter sounds you install take effect immediately
 and remain after cancellation. Install display drivers and configure the
 hardware wiring with the installer before enabling a physical display.
 
-When opening or creating a bank with unsaved edits, Sampi offers **Save and
+When opening or creating a project with unsaved edits, Sampi offers **Save and
 open**, **Discard and open**, or **Cancel**. Finish recording first. If the
-current bank changes after the confirmation, Sampi asks you to review it again.
+current project changes after the confirmation, Sampi asks you to review it again.
 
 In the warning monitor, use **Up/Down**, **Page Up/Page Down**, or **Home/End**
 to reach the full report on a shorter terminal. Playing and recording continue.
-When opening another bank on the standalone display, unsaved edits offer Cancel,
+When opening another project on the standalone display, unsaved edits offer Cancel,
 Save and open, and Discard and open, just as in the terminal.
 
 On the standalone recording page, **Hold pad** starts a held take and **Tap
 pad** starts a latched take. The page shows the input and monitoring state as
 space permits, then indicates how to stop an active take.
 
-For a concise walkthrough of the grid, recording, banks, numpad and diagnostics,
+For a concise walkthrough of the grid, recording, projects, numpad and diagnostics,
 see [the interface guide](UI_GUIDE.md).

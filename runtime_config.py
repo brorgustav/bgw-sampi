@@ -257,7 +257,7 @@ class AutoSave:
         preferences.validate(current)
         def confirm(dirty):
             if dirty and not allow_bank_save:
-                raise ValueError('Bank changed. Confirm again to save it.')
+                raise ValueError('Project changed. Confirm again to save it.')
             return True
         return self.runtime.prepare(set(self.restart), current, confirm, usb_card=usb_card, manual=True)
 
@@ -338,7 +338,7 @@ class Runtime:
                 raise ValueError('Finish recording before changing library settings.')
             if 'sample_autosave' in changes and values['sample_autosave']:
                 if b.readonly:
-                    raise ValueError('Open a writable bank to auto-save recordings.')
+                    raise ValueError('Open a writable project to auto-save recordings.')
                 b.prepare_library()
             if switching and (b.recording or b.pedal):
                 raise ValueError('Finish recording and release the pedal before switching inputs.')
@@ -363,18 +363,18 @@ class Runtime:
                     for i in range(storage.archive_slots(archive)):
                         with archive.open(storage.name(i)) as f, wave.open(f) as wav:
                             if wav.getnframes() > round(seconds * wav.getframerate()):
-                                raise ValueError('Seconds per pad is too short for this bank.')
+                                raise ValueError('Seconds per pad is too short for this project.')
             except (KeyError, wave.Error, EOFError, zipfile.BadZipFile) as exc:
-                raise ValueError('Check the selected bank before restarting.') from exc
+                raise ValueError('Check the selected project before restarting.') from exc
         project_settings.observe(b)
         dirty = not b.readonly and b.version != b.saved_version
         if dirty and not b.project:
-            raise ValueError('Choose a path and save your bank before restarting.')
+            raise ValueError('Choose a path and save your project before restarting.')
         if dirty and path == b.project:
             if 'seconds' in launch and max(b.lengths) > b.sample_rate*values['seconds']:
-                raise ValueError('Seconds per pad is too short for this bank.')
+                raise ValueError('Seconds per pad is too short for this project.')
         if values['play_only'] and not (dirty and path == b.project) and (not path or not Path(path).is_file()):
-            raise ValueError('Playback only needs an existing bank. Save with K first.')
+            raise ValueError('Playback only needs an existing project. Save with K first.')
         if confirm is None:
             return Restart(frozenset(restart), path)
         if not confirm(dirty):
@@ -382,7 +382,7 @@ class Runtime:
         if dirty:
             self.controls.saved = storage.save_current(b, b.sample_rate, b.project)
         if not ready_to_restart(b):
-            raise ValueError('Bank changed. Finish recording and try again.')
+            raise ValueError('Project changed. Finish recording and try again.')
         keys = frozenset(changes).union(getattr(self.controls, 'saved_launch_keys', ()))
         return Restart(keys, path, usb_card)
 

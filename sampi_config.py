@@ -77,7 +77,7 @@ HINTS = {
     'auto_rate': 'Try 48 and 44.1 kHz first, then other shared rates from 8 to 192 kHz.',
     'in_channels': 'Auto tries mono first. Stereo devices record the left channel.',
     'out_channels': 'Auto tries stereo first, then mono. Pirate and Adafruit use a stereo bus.',
-    'rate': 'Banks convert to this rate in memory when opened.',
+    'rate': 'Projects convert to this rate in memory when opened.',
     'preroll_ms': 'Keep 0–250 ms before record. Raw recording bypasses this.',
     'trigger_db': 'Arm until input reaches this level. Try -30 dBFS. 0 starts immediately.',
     'trim_db': 'Higher values cut louder edges. 0 disables trimming and silence stop. Raw bypasses both.',
@@ -114,7 +114,7 @@ HINTS = {
     'led_base': '-1 follows the first pad note, or starts at CC0. Higher pads use consecutive numbers.',
     'led_message': 'Choose Note velocities or CC values to match your controller. Value 0 switches a light off.',
     'clock_output': 'Send Start, 24 ticks per beat and Stop with the internal sequencer. Blank disables.',
-    'bank_program': 'Programs 0-127 select sorted banks or files prefixed 001-128. Save edits first.',
+    'bank_program': 'Programs 0-127 select sorted projects or files prefixed 001-128. Save edits first.',
     'bend_range': 'Pitch wheel range for Key Mode and unsynced MIDI pads. 0 disables.',
     'pedal_action': 'Use the mapped Record CC (default 64) to record, sustain notes, or do nothing.',
     'knob_pickup': 'Wait for an absolute MIDI knob to reach the current value before adjusting it.',
@@ -147,10 +147,10 @@ HINTS = {
     'confirm_paste': 'Ask before replacing a pad with Paste or using Duplicate. Pad locks always apply.',
     'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
     'mix_dir': 'Full output WAVs. Blank uses ~/Sampi/Performances. Changes apply to the next mix recording.',
-    'project': 'Bank ZIP path. Blank uses the normal launch path.',
-    'play_only': 'Requires a saved bank. Microphone stays closed.',
-    'autosave': 'Saves completed bank edits automatically. Off by default.',
-    'sample_autosave': 'Save each finished audio take as a WAV in Recordings. Independent of bank autosave.',
+    'project': 'Project ZIP path. Blank uses the normal launch path.',
+    'play_only': 'Requires a saved project. Microphone stays closed.',
+    'autosave': 'Saves completed project edits automatically. Off by default.',
+    'sample_autosave': 'Save each finished audio take as a WAV in Recordings. Independent of project autosave.',
     'sample_preview': 'Preview a highlighted WAV for up to two seconds. Each preview stops pads, loops and sequencer playback. Turn off to preview manually.',
 }
 
@@ -248,7 +248,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
         for category, pages in schema.leaf_groups(tree or schema.MENU):
             for page in pages:
                 name = category + ' > ' + page.title
-                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New bank', 'Reboot Pi', 'Wi-Fi', 'Restart Sampi'):
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New project', 'Reboot Pi', 'Wi-Fi', 'Restart Sampi'):
                     hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
                     if page.action == 'System overview':
                         hint = 'Connections and version'
@@ -298,7 +298,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
 def install_starter_sounds(win, values, choose):
     """Install the optional bundled kits without replacing user files."""
     if choose(win, 'Install starter sounds?', ['Cancel', 'Install'],
-              message='Adds separate banks and WAVs. Existing files are kept.') != 1:
+              message='Adds separate projects and WAVs. Existing files are kept.') != 1:
         return 'Starter sounds not installed.'
     from sampler import startup_bank
     from starter_kit import KITS, install
@@ -310,7 +310,7 @@ def install_starter_sounds(win, values, choose):
         _, added, wavs = install(project.parent, library, values['rate'], kit)
         created += added
         count += wavs
-    return f'Added {created} banks and {count} WAVs. Existing files kept.'
+    return f'Added {created} projects and {count} WAVs. Existing files kept.'
 
 
 def audio_overview(values, runtime=None):
@@ -356,7 +356,7 @@ def system_overview(values, runtime=None):
     """Describe configured devices, adding live connection state when available."""
     project = (getattr(runtime.bank, 'project', None) if runtime else None) or values.get('project') or 'Last used / default'
     project = str(project)
-    rows = [f"Bank: {Path(project).name if project != 'Last used / default' else project}",
+    rows = [f"Project: {Path(project).name if project != 'Last used / default' else project}",
             f"Input: {schema.input_label(values)} / {values.get('input') or 'Auto'}",
             f"Output: {audio_settings.output_label(values)} / {values['audio']}",
             f"MIDI: {values.get('route', 'default')}",
@@ -590,7 +590,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             hint = f'{profile.title()} uses {frames} frames, {voices} voices, {fps} FPS. Custom unlocks limits.'
         if key == 'seconds':
             mb = pad_layout.configured_count(values) * values['rate'] * values['seconds'] * 2 / 1048576
-            hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
+            hint = f'Full project uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
         if 'keypad_1' in fields:
             extra += '  G navigation  L learn'
@@ -985,7 +985,7 @@ def usb_reset(win, session):
     if session:
         bank = session.runtime.bank
         dirty = not bank.readonly and bank.version != bank.saved_version
-        label = 'Save bank, reset and restart' if dirty else 'Reset and restart Sampi'
+        label = 'Save project, reset and restart' if dirty else 'Reset and restart Sampi'
     title = f'Reset card {card.number} on {card.port}?'
     hint = f'Disconnects all functions of {card.name} ({card.address}).'
     if choose(win, title, ['Cancel', label], message=hint) != 1:
@@ -1533,7 +1533,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             title = 'Connections' if panel else 'Overview'
             pick = choose(win, 'System > ' + title, system_overview(values, runtime),
                           message='Select a setting to open its category. Live status is read only.')
-            targets = (('Storage', 'Bank and autosave'), ('Audio', 'Input'),
+            targets = (('Storage', 'Project and autosave'), ('Audio', 'Input'),
                        ('Audio', 'Output'), ('MIDI & Controllers', 'MIDI input'),
                        ('MIDI & Controllers', 'Numpad'))
             if pick is not None and pick < len(targets):
@@ -1573,7 +1573,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             elif session.offer_restart:
                 bank = runtime.bank
                 dirty = not bank.readonly and bank.version != bank.saved_version
-                label = 'Save bank and restart' if dirty else 'Restart now'
+                label = 'Save project and restart' if dirty else 'Restart now'
                 if choose(win, 'Restart Sampi?', ['Later', label],
                           message='Settings saved. Restart stops playback.') == 1:
                     try:
@@ -1595,7 +1595,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 from runtime_config import persist
 
                 def confirm(dirty):
-                    label = 'Save bank and settings, then restart' if dirty else 'Save settings and restart'
+                    label = 'Save project and settings, then restart' if dirty else 'Save settings and restart'
                     return choose(win, 'Save and restart Sampi?', ['Keep editing', label],
                                   message='Stops playback. Uses startup monitoring.') == 1
 
@@ -1680,7 +1680,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 if pending or (running and not runtime):
                     message = 'Save or revert your settings before rebooting.'
                     continue
-                label = 'Save bank and reboot Pi' if runtime else 'Reboot Pi'
+                label = 'Save project and reboot Pi' if runtime else 'Reboot Pi'
                 if choose(win, 'Reboot Raspberry Pi?', ['Cancel', label],
                           message='Closes all apps and disconnects SSH.') == 1:
                     bank = pi_power.Save.capture(runtime.bank).write() if runtime else None
@@ -1695,11 +1695,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 message = 'Return to the grid. E edits pads, Y edits FX and M opens MIDI Learn.'
             elif running:
                 message = 'Close Sampi and use sampi-config for this tool.'
-            elif action == 'New bank':
+            elif action == 'New project':
                 import storage
                 from sampler import startup_bank
                 current = Path(values['project']).expanduser() if values['project'] else startup_bank()
-                title = prompt(win, 'New bank name', '', 'Enter creates the ZIP. S saves it as your startup bank.')
+                title = prompt(win, 'New project name', '', 'Enter creates the ZIP. S saves it as your startup project.')
                 if title:
                     path = storage.new_bank_path(current, title)
                     storage.create_empty(path, values['rate'])

@@ -273,7 +273,7 @@ class Sequencer:
     def set_song(self, bank, song, mode):
         song = tuple(song)
         if bank.readonly:
-            raise ValueError('Read-only bank')
+            raise ValueError('Read-only project')
         if (len(song) > MAX_SECTIONS or mode not in SONG_MODES or
                 any(not isinstance(s, Section) or not recorded.integer(s.pattern, 0, 3)
                     or not recorded.integer(s.repeats, 1, MAX_REPEATS)
@@ -306,7 +306,7 @@ class Sequencer:
 
     def _history(self, bank, source, target, verb, past):
         if bank.readonly:
-            return 'Read-only bank'
+            return 'Read-only project'
         if not source:
             return 'SQ nothing to ' + verb
         self._pass = self._swing_move = None

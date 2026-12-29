@@ -130,9 +130,9 @@ def probe(win, values, choose, sd, *, remember=True):
     fmt = formats(sd, mic, speaker, values['rate'], auto_rate=values['auto_rate'],
                   in_channels=values['in_channels'],
                   out_channels=2 if board_output else values['out_channels'])
-    if not values['auto_rate'] and fmt['rate'] != values['rate'] and choose(win, 'Bank rate will change',
+    if not values['auto_rate'] and fmt['rate'] != values['rate'] and choose(win, 'Project rate will change',
             ['Keep existing rate and cancel', f"Use {fmt['rate']} Hz"],
-            message='Banks will convert in memory when opened.') != 1:
+            message='Projects will convert in memory when opened.') != 1:
         return ''
     block = 512 if 'Zero' in hardware.model() else 256
     if not test_streams(win, sd, mic, speaker, fmt, block):
@@ -340,7 +340,7 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         with path.open('x', encoding='utf8') as out:
             path.chmod(0o600)
             json.dump(values, out, indent=2)
-        return 'Settings exported. No bank audio was included.'
+        return 'Settings exported. No project audio was included.'
     if not path.is_file() or path.stat().st_size > 1024*1024:
         return 'Choose a settings file under 1 MiB.'
     data = json.loads(path.read_text(encoding='utf8'))
@@ -377,8 +377,8 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         return 'Profile fields do not match this build.'
     preferences.validate(data)
     title = 'Import and save these settings?' if auto else 'Stage settings from this trusted file?'
-    hint = ('Use trusted files only. Replaces keypad isolation and bank paths.' if auto else
-            'Check keypad isolation and bank paths before saving.')
+    hint = ('Use trusted files only. Replaces keypad isolation and project paths.' if auto else
+            'Check keypad isolation and project paths before saving.')
     if choose(win, title, ['Cancel','Import'], message=hint) == 1:
         if auto and data == values:
             return 'Settings already match.'

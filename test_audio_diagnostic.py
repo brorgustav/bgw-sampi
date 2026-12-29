@@ -194,7 +194,7 @@ class AudioDiagnostic(unittest.TestCase):
         hub = Hub(c,'',False,[])
         pad = profile('/dev/input/event1', False)
         pad['keys'] = {'1':'Play slot 1','2':'Play slot 2','3':'Record / finish',
-                       '4':'Volume up','5':'Save bank','6':'Navigate Up','7':'Open menu',
+                       '4':'Volume up','5':'Save project','6':'Navigate Up','7':'Open menu',
                        '8':'Copy pad','9':'Paste pad'}
         def press(key):
             audio_diagnostic.dispatch(hub,(key,pad,'local'))

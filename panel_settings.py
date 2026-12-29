@@ -246,9 +246,9 @@ class Settings(Form):
 
         def finish(saved):
             pi_power.request('reboot', saved)
-            self.message('Bank saved', 'Rebooting Pi')
+            self.message('Project saved', 'Rebooting Pi')
 
-        self.worker('Saving bank', save.write, finish)
+        self.worker('Saving project', save.write, finish)
 
     def restart_menu(self):
         from restart_menu import RestartMenu
@@ -308,7 +308,7 @@ class Settings(Form):
                 yield Item(page.title, partial(open_wifi, self), 'Saved or new network')
             elif page.action == 'Reboot Pi':
                 yield Item(page.title, partial(self.confirm, 'Reboot Pi?', 'Save & reboot',
-                           self.reboot, 'Disconnects SSH'), 'Save bank and reboot')
+                           self.reboot, 'Disconnects SSH'), 'Save project and reboot')
             elif page.action == 'Startup mode':
                 yield Item(page.title, partial(self.startup, 'status'), 'Applies separately')
             elif page.action == 'Restart Sampi':
@@ -798,7 +798,7 @@ class Settings(Form):
         elif self.restart_pending and self.page.title != 'Restart Sampi?':
             b = self.panel.b
             dirty = not b.readonly and b.version != b.saved_version
-            label = 'Save bank + restart' if dirty else 'Restart now'
+            label = 'Save project + restart' if dirty else 'Restart now'
 
             def later():
                 defer_restart(b)

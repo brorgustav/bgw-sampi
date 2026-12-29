@@ -73,7 +73,7 @@ def write_comments(archive, name, notes):
     data = json.dumps(notes, separators=(',', ':'), allow_nan=False).encode()
     count = (len(data)+CHUNK-1)//CHUNK
     if count > len(archive.infolist())-2:
-        raise ValueError('Recorded notes exceed the bank comment capacity')
+        raise ValueError('Recorded notes exceed the project comment capacity')
     for i in range(count):
         prefix = PREFIX + f'{i+1}/{count}:'.encode()
         archive.getinfo(name(i+2)).comment = prefix + data[i*CHUNK:(i+1)*CHUNK]
@@ -152,7 +152,7 @@ def _separate_pages(sequence):
     if not raw:
         return ()
     if len(raw) > MAX_SLOTS*CHUNK:
-        raise ValueError('Pattern data exceeds bank capacity')
+        raise ValueError('Pattern data exceeds project capacity')
     sequence['extra_pages_v1'] = [len(raw), crc32(raw)]
     sequence['events'] = [row for row in sequence['events'] if row[1] < PAGE]
     sequence['notes'] = [row for row in notes if row[1] < PAGE]

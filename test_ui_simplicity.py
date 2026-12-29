@@ -178,7 +178,7 @@ class Simplicity(unittest.TestCase):
                 positions.append([next(y for y, row in enumerate(self.frame(w,h).splitlines())
                                        if 'Browse' in row) for w,h in ((40,12),(60,16),(80,24))])
             self.assertEqual(positions, [positions[0]]*4)
-            self.assertIn('K Save bank', self.frame())
+            self.assertIn('K Save project', self.frame())
             c.press('1')
 
     def test_strip_hint_prefers_learned_directions_over_arrow_aliases(self):
@@ -343,7 +343,7 @@ class MenuFlow(unittest.TestCase):
             launch()
             p.poll()
             self.assertTrue(p.at_root)
-            self.assertEqual(p.detail[1], ('Sample settings', 'Pad 05', 'Record', 'Banks',
+            self.assertEqual(p.detail[1], ('Sample settings', 'Pad 05', 'Record', 'Projects',
                                           'Sequencer', 'Effects', 'Settings', 'Back'))
             self.assertEqual(p.group, 0)
             p.navigate('Y')
@@ -439,8 +439,8 @@ class MenuFlow(unittest.TestCase):
 
     def test_terminal_session_returns_to_banks_then_grid(self):
         frames = self.bank_session([9, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_DOWN, 10, 27, 27])
-        self.assertIn('Current bank: working.zip', frames[5][0])
-        self.assertEqual(frames[6][1], 'Banks')
+        self.assertIn('Current project: working.zip', frames[5][0])
+        self.assertEqual(frames[6][1], 'Projects')
         self.assertEqual(frames[-1], frames[0])
 
     def test_open_bank_returns_to_terminal_grid_without_back(self):
@@ -466,7 +466,7 @@ class MenuFlow(unittest.TestCase):
         self.assertFalse(self.p.controls.menu.open or self.p.modal or b.dialog_open)
 
     def test_direct_actions_and_return_cursor(self):
-        for title, action in [('Banks','banks'), ('Effects','effects'), ('Settings','settings')]:
+        for title, action in [('Projects','banks'), ('Effects','effects'), ('Settings','settings')]:
             self.assertEqual(self.open(title),action)
             self.c.menu.resume(self.c)
             self.assertEqual(self.p.category,title)
@@ -534,7 +534,7 @@ class MenuFlow(unittest.TestCase):
         import live_menu
         p = self.p
         p.enter()
-        for title, kind in [('Banks', 'browse'), ('Sequencer','steps')]:
+        for title, kind in [('Projects', 'browse'), ('Sequencer','steps')]:
             p.group = live_menu.ROOT.index(title)
             p.navigate('B')
             self.assertEqual(p.tool.kind, kind)

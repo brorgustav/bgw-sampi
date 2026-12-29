@@ -2,7 +2,7 @@
 
 16 CC0 one-shots for Sampi. Pads 1–8 come from [Octal house-core](https://github.com/octalmusic/octal-samples) and 9–16 from [Versilian Studios VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE). The [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/) applies to these sounds and edits. The project software license is separate.
 
-Converted to 48 kHz mono 16-bit PCM, trimmed, peak adjusted and faded. Note names follow the source filenames. Both hats share a choke group in the Sampi bank.
+Converted to 48 kHz mono 16-bit PCM, trimmed, peak adjusted and faded. Note names follow the source filenames. Both hats share a choke group in the Sampi project.
 
 Pad | Sound and original file
 --- | ---
@@ -23,7 +23,7 @@ Pad | Sound and original file
 15 | [Trumpet C5](https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v1_rr1.wav)
 16 | [Triangle](https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Percussion/Triangle3-HitFM_v1_rr1_Sum.wav)
 
-## Loop banks
+## Loop projects
 
 Tape Cuts and Slow Glass are original edits of the CC0 sounds above, also released under CC0.
 Tape Cuts layers, repitches and reverses the hits into 2.5-second loops at 96 BPM.
@@ -31,7 +31,7 @@ Slow Glass overlaps short, windowed fragments of the acoustic hits into 3.75-sec
 textures at 64 BPM. Both use circular mixing so tails wrap into the next pass.
 
 All 16 Tape Cuts pads use Gate. Hold to play and release to stop. Slow Glass
-uses one-shots. Loop is off by default in both banks. Newly created banks use
+uses one-shots. Loop is off by default in both projects. Newly created projects use
 a 2 ms attack and 3 ms release to soften sample edges. Continuous loops bypass the
-natural-end release. Individual WAVs are unchanged. Existing installed banks
+natural-end release. Individual WAVs are unchanged. Existing installed projects
 are never replaced by the installer.

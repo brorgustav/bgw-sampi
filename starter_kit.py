@@ -48,7 +48,8 @@ def install(folder, library, rate, kit='Pocket Orchestra', *, fresh_copy=False):
     target = folder / f'{kit}.zip'
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / target.name
-        storage.save(bank, rate, path)
+        # A factory kit has no user mix. Inherit the player's defaults on first open.
+        storage.save(bank, rate, path, include_project=False)
         created = copy_new(path, target)
         number = 1
         while fresh_copy and not created:
@@ -64,7 +65,7 @@ def main(argv=None):
     import preferences
     from sampler import startup_bank
     parser = argparse.ArgumentParser(prog='sampi-kit', description=__doc__)
-    parser.add_argument('--copy', choices=KITS, help='Install one fresh starter bank. Keep existing copies.')
+    parser.add_argument('--copy', choices=KITS, help='Install one fresh starter project. Keep existing copies.')
     args = parser.parse_args(argv)
     settings = preferences.read_all()
     project = Path(settings['project']).expanduser() if settings['project'] else startup_bank()
@@ -72,9 +73,9 @@ def main(argv=None):
     for kit in ([args.copy] if args.copy else KITS):
         path, created, count = install(project.parent, library, settings['rate'], kit,
                                        fresh_copy=bool(args.copy))
-        print('Created' if created else 'Kept existing bank', path)
+        print('Created' if created else 'Kept existing project', path)
         print(f'Added {count} WAVs to {library}.')
-    print('Open a starter bank from Banks.')
+    print('Open a starter project from Projects.')
 
 
 if __name__ == '__main__':

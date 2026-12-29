@@ -178,7 +178,7 @@ class Hold:
         except ValueError as exc:
             self.cancel(now, str(exc))
             return
-        self.show(Status('Saving bank', 'Please wait'))
+        self.show(Status('Saving project', 'Please wait'))
         self.ready_at = now + .3
         try:
             pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi power')
@@ -195,7 +195,7 @@ class Hold:
             saved = job.result()
             saved.verify()
             detail = 'Rebooting Pi' if self.command == 'reboot' else 'Shutting down'
-            self.show(Status('Bank saved', detail))
+            self.show(Status('Project saved', detail))
             pi_power.request(self.command, saved)
             self.requested = True
         except Exception as exc:

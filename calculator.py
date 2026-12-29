@@ -27,7 +27,7 @@ DEFAULTS.update({'0': 'Switch page', '.': 'Loop',
 COMMANDS = {
     'Play selected': 'p', 'Record / finish': 'r', 'Stop selected': 's',
     'Stop all': '\x1b', 'Loop': 'l', 'Sync': 't', 'Tap tempo': 'b',
-    'Save bank': 'k', 'Undo': 'u', 'Volume up': '+', 'Volume down': '-',
+    'Save project': 'k', 'Undo': 'u', 'Volume up': '+', 'Volume down': '-',
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }

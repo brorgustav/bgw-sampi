@@ -20,9 +20,9 @@ class FixedTerminal(unittest.TestCase):
         ui = Controls(bank, SimpleNamespace(level=50))
         lines = []
         interface.compact(lambda row, col, text, *a: lines.append((row, text)), ui,
-                          [('EMPTY', 0)] * 16, 0, 'BANK UNSAVED', 40, 12)
+                          [('EMPTY', 0)] * 16, 0, 'PROJECT UNSAVED', 40, 12)
         self.assertIn('Drum Bank', lines[0][1])
-        self.assertIn('BANK UNSAVED', lines[0][1])
+        self.assertIn('PROJECT UNSAVED', lines[0][1])
 
     def test_sizes(self):
         opts = preferences.defaults()

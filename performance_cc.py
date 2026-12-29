@@ -54,7 +54,7 @@ def apply(bank, key, button, raw):
                 return 'Loop unavailable'
     elif key == 'swing':
         if bank.readonly:
-            return 'Read-only bank'
+            return 'Read-only project'
         bank.seq.set_swing(bank, value, button)
     else:
         bank.gate_ms = value

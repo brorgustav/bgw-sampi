@@ -27,7 +27,7 @@ class Persistence(unittest.TestCase):
                 storage.new_bank_path(self.path, name)
         first = self.path.with_name('Bank 01.zip')
         next_path = storage.new_bank_path(first)
-        self.assertEqual(next_path.name, 'Bank 02.zip')
+        self.assertEqual(next_path.name, 'Project 02.zip')
         self.assertEqual(storage.new_bank_path(self.path, '  Test.ZIP '), self.path.with_name('Test.zip'))
         next_path.write_bytes(b'created while the prompt was open')
         with self.assertRaises(FileExistsError):
@@ -39,7 +39,7 @@ class Persistence(unittest.TestCase):
         b.project = self.path
         path = storage.new_bank_path(self.path)
         before = self.path.read_bytes()
-        with self.assertRaisesRegex(ValueError, 'Bank changed'):
+        with self.assertRaisesRegex(ValueError, 'Project changed'):
             storage.switch(b, 48000, path, create=True, expected=self.path.with_name('stale.zip'))
         with patch.object(storage, 'prepare_bank', side_effect=ValueError('bad file')):
             with self.assertRaisesRegex(ValueError, 'bad file'):
@@ -55,7 +55,7 @@ class Persistence(unittest.TestCase):
         current = self.path.with_name('other.zip')
         storage.switch(self.bank, 48000, current, create=True)
         self.bank.change_level(1, -30)
-        with self.assertRaisesRegex(ValueError, 'Bank changed'):
+        with self.assertRaisesRegex(ValueError, 'Project changed'):
             storage.save_current(self.bank, 48000, self.path)
         self.assertNotEqual(self.bank.saved_version, self.bank.version)
         self.assertEqual(self.path.read_bytes(), original)

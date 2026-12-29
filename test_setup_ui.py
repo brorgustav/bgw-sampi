@@ -85,12 +85,12 @@ class Setup(unittest.TestCase):
             self.assertIn('not installed', cancelled)
             self.assertFalse((self.root/'Pocket Orchestra.zip').exists())
             message = sampi_config.install_starter_sounds(self.win, values, MagicMock(return_value=1))
-            self.assertIn('3 banks', message)
+            self.assertIn('3 projects', message)
             self.assertIn('48 WAVs', message)
             bank = self.root/'Pocket Orchestra.zip'
             bank.write_bytes(b'custom')
             message = sampi_config.install_starter_sounds(self.win, values, MagicMock(return_value=1))
-            self.assertIn('0 banks', message)
+            self.assertIn('0 projects', message)
             self.assertEqual(bank.read_bytes(), b'custom')
 
     def test_first_run_audio_then_cancel_does_not_save_tested_profile(self):

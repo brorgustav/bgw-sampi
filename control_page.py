@@ -27,7 +27,7 @@ class Page:
 
     def screen(self):
         if self.origin is not self.b.seq:
-            return 'Bank changed', ('Back',), 0, 'A Back'
+            return 'Project changed', ('Back',), 0, 'A Back'
         title, rows = self.rows()
         self.index = min(self.index, len(rows))
         hint = 'X/Y adjust  B OK' if self.editing else 'A Back  B Open'
@@ -54,7 +54,7 @@ class Page:
 
     def key(self, key):
         if self.origin is not self.b.seq:
-            return 'Bank changed'
+            return 'Project changed'
         self.until = 0
         try:
             if self.editing:

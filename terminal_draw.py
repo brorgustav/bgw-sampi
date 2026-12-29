@@ -191,7 +191,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 line(13, 0, 'Store or replace group 1-4   G cancel', curses.A_REVERSE)
             else:
                 line(13, 0, 'Temporary changes' if b.readonly else
-                     'G then 1-4 store group   K on grid saves bank')
+                     'G then 1-4 store group   K on grid saves project')
         else:
             line(12, 0, 'Raw mode skips trim and pre-roll' if not b.rate else
                  'Trim and pre-roll apply when the next take starts.')
@@ -203,7 +203,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 path = category.replace(' > ', ' / ')
                 line(1, 0, f'Enter opens Settings / {path} / {page.title}')
             elif controls.live_row < len(live.SESSION):
-                line(1, 0, grid_keys.hints(controls, 'Tempo belongs to the bank. K on the grid saves it.'))
+                line(1, 0, grid_keys.hints(controls, 'Tempo belongs to the project. K on the grid saves it.'))
             if field in ('rgb_mode', 'rgb_brightness'):
                 line(12, 0, ('RGB: ' + b.rgb_status).ljust(width-1))
                 line(13, 0, 'Enable Hardware / External hardware / RGB matrix.'.ljust(width-1)
@@ -233,7 +233,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     title = 'APP O route' if controls.virtual else 'LIVE'
     if controls.bank.readonly:
         title = 'DEMO' if controls.bank.names else 'PLAY ONLY'
-    dirty = 'SAVING BANK' if saving else 'BANK UNSAVED' if version != controls.saved else ''
+    dirty = 'SAVING PROJECT' if saving else 'PROJECT UNSAVED' if version != controls.saved else ''
     if controls.bank.save_error:
         dirty = 'SAVE ERROR'
     if (width < 60 or height < 16 or controls.view == 'compact') and controls.mode != 'help':
@@ -510,8 +510,8 @@ def draw(win, controls, rate, glitches, midi, saving):
             input_view.waveform(controls, line, grid_end, width, rate, caption=False)
         else:
             info = f'{name[:18]}   {metadata}'
-        if dirty == 'BANK UNSAVED' and not info:
-            info = grid_keys.hints(controls, 'K Save bank')
+        if dirty == 'PROJECT UNSAVED' and not info:
+            info = grid_keys.hints(controls, 'K Save project')
         timing = b.loop_label(selected)
         if timing:
             info = (timing + '   ' + info).rstrip()
@@ -548,7 +548,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     shortcuts = [grid_keys.play_hint(keys, visible)]
     if switch and layout.pages > 1:
         shortcuts.append(f'{switch} page')
-    shortcuts.extend(grid_keys.hints(controls, 'R rec  Tab menu  H help  G banks  Esc stop  Q quit').split('  '))
+    shortcuts.extend(grid_keys.hints(controls, 'R rec  Tab menu  H help  G projects  Esc stop  Q quit').split('  '))
     footer = '  '.join(item for item in shortcuts if item)
     if len(footer) >= width:
         footer = ' '.join(item for item in shortcuts if item)
@@ -561,11 +561,19 @@ def draw(win, controls, rate, glitches, midi, saving):
                 guide += '  ' + play
         footer = '  '.join(shortcuts[-6:])
     if performing:
-        footer = grid_keys.hints(controls, 'Ctrl+F return  R rec  Tab menu  H help  G banks  Esc stop  Q quit'
+        footer = grid_keys.hints(controls, 'Ctrl+F return  R rec  Tab menu  H help  G projects  Esc stop  Q quit'
                                  if width >= 68 else 'Ctrl+F return  R rec  Tab menu  H help  Esc stop')
     if len(footer) >= width:
         # The shifted Piano shortcuts use six more columns per letter.
         footer = ' '.join(footer.split())
+    if len(footer) >= width:
+        # Keep Projects and Quit legible on a 60-column Piano display.
+        help_key = grid_keys.hints(controls, 'H help')
+        footer = footer.replace(help_key+' ', '')
+        if len(guide)+len(help_key)+2 >= width:
+            guide = guide.replace('← →  Browse setting     ↑ ↓  Adjust', '← →  Browse  ↑ ↓  Adjust')
+        if len(guide)+len(help_key)+2 < width:
+            guide += '  ' + help_key
     hub = getattr(b, 'pad_hub', None)
     if hub and (group := hub.gamepad_label()):
         prefix = f'Gamepad {group}  |  '

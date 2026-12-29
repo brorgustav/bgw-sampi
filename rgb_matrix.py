@@ -99,7 +99,7 @@ def snapshot(bank, now, *, leds=False):
                       else BLACK for y in range(8) for x in range(8)]
             pixels[56:64] = [YELLOW]*round(8*power.seconds/3) + [BLACK]*(8-round(8*power.seconds/3))
         else:
-            ink = RED if power.detail == 'Pi stays on' else GREEN if power.title == 'Bank saved' else CYAN
+            ink = RED if power.detail == 'Pi stays on' else GREEN if power.title == 'Project saved' else CYAN
             pixels = [ink if x in (0,7) or y in (0,7) else BLACK for y in range(8) for x in range(8)]
         return Display(tuple(pixels), bank.rgb_brightness, 'power')
     status = getattr(bank, 'hardware_status', None)

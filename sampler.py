@@ -78,7 +78,7 @@ def remember_bank(bank, initial):
     try:
         session_restore.save_session(bank, path)
     except OSError as error:
-        print(f'Could not remember bank {path}: {error}', flush=True)
+        print(f'Could not remember project {path}: {error}', flush=True)
 
 
 def main(boot_marker=None, startup_ui=None):
@@ -148,7 +148,7 @@ def main(boot_marker=None, startup_ui=None):
     midi_option.add_argument('--usb-midi', nargs='?', const='', metavar='NAME',
                              help='Linux USB host inputs, optionally filtered by name')
     parser.add_argument('--play-only', action=argparse.BooleanOptionalAction,
-                        help='load a saved bank read-only without opening a microphone')
+                        help='load a saved project read-only without opening a microphone')
     midi_option.add_argument('--no-midi', action='store_true', help='disable automatic MIDI in the TUI or headless sampler')
     midi_option.add_argument('--midi', help='exact MIDI input name, auto for first external port, or all')
     parser.add_argument('--audio-report', action=argparse.BooleanOptionalAction,
@@ -169,21 +169,21 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--startup', action='store_true', help='open device checks and recovery on the panel')
     parser.add_argument('--recovery', action='store_true', help='show the terminal recovery menu before starting audio')
     recovery = parser.add_mutually_exclusive_group()
-    recovery.add_argument('--safe-mode', action='store_true', help='recovery with a temporary bank and automatic audio')
+    recovery.add_argument('--safe-mode', action='store_true', help='recovery with a temporary project and automatic audio')
     recovery.add_argument('--safemode', dest='diagnostic', action='store_true',
                           help='diagnose audio with MIDI/HID only, no screens or saves. Ctrl+C prints timing')
     parser.add_argument('--line', action='store_true', help='use the original line prompt')
     parser.add_argument('--gui', action='store_true', help='sampler desktop interface')
     parser.add_argument('--bank', action='store_true', help='multi-pad MIDI mode')
-    parser.add_argument('--project', help='Sampi bank ZIP to restore at startup')
+    parser.add_argument('--project', help='Sampi project ZIP to restore at startup')
     parser.add_argument('--preroll-ms', type=int, help='keep 0-250 ms before recording')
     parser.add_argument('--trigger-db', type=int, help='wait for sound in dBFS (-90 to -1, 0 starts immediately)')
     parser.add_argument('--gate-ms', type=int, help='gate new takes at this duration in ms (0 keeps slot mode)')
     parser.add_argument('--silence-ms', type=int, help='finish after 0-10000 ms below the trim threshold (0 off)')
     parser.add_argument('--trim-db', type=int, help='edge threshold in dBFS (-90 to -1, 0 disables)')
-    parser.add_argument('--raw', action=argparse.BooleanOptionalAction, help='disable bank pre-roll, trim and fades')
+    parser.add_argument('--raw', action=argparse.BooleanOptionalAction, help='disable project pre-roll, trim and fades')
     parser.add_argument('--demo', action='store_true', help='play generated pads without opening a microphone')
-    parser.add_argument('--sync', action=argparse.BooleanOptionalAction, help='sync bank loops to the first loop')
+    parser.add_argument('--sync', action=argparse.BooleanOptionalAction, help='sync project loops to the first loop')
     parser.add_argument('--resume-settings', default='', help=argparse.SUPPRESS)
     parser.add_argument('--no-defaults', action='store_true', help='ignore saved launch defaults')
     args = parser.parse_args()
@@ -264,7 +264,7 @@ def main(boot_marker=None, startup_ui=None):
         args.midi = 'all'
     if args.play_only:
         if args.demo or args.input is not None or args.autosave or args.latency or args.optimize:
-            parser.error('--play-only needs a saved bank and no recording options')
+            parser.error('--play-only needs a saved project and no recording options')
         args.bank = True
     if args.autosave and args.demo:
         parser.error('Cannot save a demo')
@@ -921,7 +921,7 @@ def main(boot_marker=None, startup_ui=None):
         print('Ready. Reported input/output latency (ms)',
               round(mic.latency * 1000, 1) if mic is not None else ('app' if virtual else 'off'), round(output.latency * 1000, 1) if output is not None else 'waiting', flush=True)
         if standalone:
-            print('Standalone test | Ctrl+C to exit | Bank', args.project or 'Demo', flush=True)
+            print('Standalone test | Ctrl+C to exit | Project', args.project or 'Demo', flush=True)
             if lcd_menu and (stick or args.button_matrix):
                 print('Control strip: left/right browse, up/down adjust' if stick else f'LCD menu: hold button 16 for {args.lcd_hold_ms} ms', flush=True)
         if args.tui:
@@ -965,7 +965,7 @@ def main(boot_marker=None, startup_ui=None):
                 if request:
                     return request
             if args.bank:
-                state = 'Recording' if sampler.recording else 'Bank ready'
+                state = 'Recording' if sampler.recording else 'Project ready'
             else:
                 state = ('Recording' if sampler.recording else
                      'Playing' if sampler.position < sampler.length else

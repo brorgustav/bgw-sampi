@@ -106,7 +106,7 @@ class Editor(unittest.TestCase):
             self.finish_work()
             self.assertEqual(self.p.b.version, self.p.b.saved_version)
             self.assertTrue(self.p.b.project.is_file())
-            self.assertEqual(self.s.page.title, 'Bank saved')
+            self.assertEqual(self.s.page.title, 'Project saved')
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0][-1], 'reboot')
 
@@ -117,7 +117,7 @@ class Editor(unittest.TestCase):
             self.p.b.version += 1
             self.finish_work()
             run.assert_not_called()
-            self.assertIn('Bank changed', str(self.p.detail))
+            self.assertIn('Project changed', str(self.p.detail))
 
     def test_display_install_cancel_and_accept(self):
         plan, install = self.simulated_lcd()
@@ -585,14 +585,14 @@ class Editor(unittest.TestCase):
     def test_new_bank_from_settings_cancel_then_create(self):
         b, p = self.p.b, self.p
         source = b.project
-        self.open('Storage', 'New bank')
+        self.open('Storage', 'New project')
         self.send('A')
         self.assertIs(p.tool, self.s)
         self.assertEqual(b.project, source)
         self.assertFalse(source.exists())
         self.s.assign('block', 512)
-        self.open('New bank', 'Create and open')
-        self.assertEqual(b.project, self.root/'Bank 01.zip')
+        self.open('New project', 'Create and open')
+        self.assertEqual(b.project, self.root/'Project 01.zip')
         self.assertTrue(b.project.is_file())
         self.assertEqual(b.lengths, [0]*16)
         self.assertFalse(p.modal or p.parents)
@@ -607,7 +607,7 @@ class Editor(unittest.TestCase):
         p.select_page('Waveform')
         self.s.assign('block', 512)
         self.assertTrue(self.s.autosave.offer_restart)
-        self.open('Storage', 'Next bank')
+        self.open('Storage', 'Next project')
         self.assertFalse(self.s.autosave.offer_restart)
         self.assertIn('block', b.restart_settings)
         self.assertEqual(b.project, other)
@@ -618,8 +618,8 @@ class Editor(unittest.TestCase):
     def test_bank_save_requires_confirmation_and_preserves_settings_cursor(self):
         b = self.p.b
         b.version += 1
-        self.open('Storage', 'Save bank')
-        self.assertIn('Save bank?', self.p.detail[1])
+        self.open('Storage', 'Save project')
+        self.assertIn('Save project?', self.p.detail[1])
         self.send('A')
         self.assertFalse(b.project.exists())
         self.send('B', 'B')
@@ -871,7 +871,7 @@ class Editor(unittest.TestCase):
         self.p.b.version += 1
         self.send('A')
         self.open('Restart now')
-        self.assertIn('Bank changed', ' '.join(self.p.detail[1]))
+        self.assertIn('Project changed', ' '.join(self.p.detail[1]))
         self.assertIsNone(self.p.take_restart())
         self.assertFalse(self.p.b.project.exists())
 
@@ -903,7 +903,7 @@ class Editor(unittest.TestCase):
         self.send('A','A','A')
         self.assertFalse(self.p.restart_request)
         self.assertFalse(self.p.repeat_allowed())
-        self.open('Save bank + restart')
+        self.open('Save project + restart')
         self.assertTrue(self.p.b.project.is_file())
         self.assertEqual(self.p.take_restart().changed,{'block'})
         self.assertIsNone(self.p.take_restart())

@@ -158,7 +158,7 @@ class Library:
         location = self.location(wav.path)
         with bank.lock:
             if bank.project != self.project or bank.control_slot != slot:
-                raise ValueError('Bank or pad changed. Try again.')
+                raise ValueError('Project or pad changed. Try again.')
             if bank.record_button.source is not None or bank.pending_take[slot] is not None:
                 raise ValueError('Finish recording first')
             samples.edit(bank, slot, 'import', wav, expected_version=self.version)

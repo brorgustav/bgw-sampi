@@ -170,7 +170,7 @@ class Menu:
             if key == 'lock':
                 name += '  ' + quick_settings.lock_value(controls.bank, controls.selected)
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(21) + ' ' + tag)
-        hint = grid_keys.hints(controls, 'Bank edits  •  K on the grid saves this bank.')
+        hint = grid_keys.hints(controls, 'Project edits  •  K on the grid saves this project.')
         if self.group == 'Pad' and controls.bank.clipboard:
             source, _, pad, _ = controls.bank.clipboard
             origin = 'WAV' if source is None else f'pad {source+1:02}'
@@ -232,7 +232,7 @@ class Menu:
             c.command(';')
             self.parent = True
         else:
-            return c.command({'Banks': 'g', 'Effects': 'y'}[choice])
+            return c.command({'Projects': 'g', 'Effects': 'y'}[choice])
 
     def position(self, c):
         if self.open == 'general':
@@ -567,9 +567,9 @@ def take_hint(c, width):
             return grid_keys.hints(c, ('LATCH' if button.latched else 'ARMED') + '  Pad then R')
         return prompt
     if c.notice == 'Take finished' and c.until > time.monotonic():
-        hint = 'P Listen  K Save  U Undo' if width < 38 else 'Take ready   P Listen   K Save bank   U Undo'
+        hint = 'P Listen  K Save  U Undo' if width < 38 else 'Take ready   P Listen   K Save project   U Undo'
         if len(hint) >= width:
-            hint = 'P Listen   K Save bank   U Undo'
+            hint = 'P Listen   K Save project   U Undo'
         return grid_keys.hints(c, hint)
     return ''
 
@@ -649,7 +649,7 @@ def compact_detail(line, c, start, space, width, selected, pad, take):
             return
     elif space >= 4 and not b.readonly:
         import grid_keys
-        guide = 'R arm  O inputs  G banks  Tab menu' if width >= 35 else 'R arm  O inputs  G banks'
+        guide = 'R arm  O inputs  G projects  Tab menu' if width >= 35 else 'R arm  O inputs  G projects'
         line(start+space-1, 0, grid_keys.hints(c, guide), detail)
     name = b.pads[selected].name or (b.names[selected] if b.names else '')
     if not n:
@@ -672,7 +672,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     title = 'WAV REC' if writer and writer.active else (getattr(b.project, 'stem', '') or 'Sampi')
     if b.pads[selected].locked:
         title += ' LOCK'
-    if width < 36 and dirty == 'BANK UNSAVED':
+    if width < 36 and dirty == 'PROJECT UNSAVED':
         dirty = 'UNSAVED'
     power = getattr(b, 'power', None)
     if power and power.reading.badge:
@@ -768,9 +768,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
             (c.notice if c.until > time.monotonic() else '') or
             b.loop_label(selected, compact=width < 36) or
             grid_keys.hints(c, 'Empty | R record' if not b.lengths[selected] and not b.readonly else
-                            'K Save bank' if dirty == 'BANK UNSAVED' or dirty == 'UNSAVED' else 'P play  E edit'))
+                            'K Save project' if dirty == 'PROJECT UNSAVED' or dirty == 'UNSAVED' else 'P play  E edit'))
     if c.mode == 'quit':
-        info = grid_keys.hints(c, 'Q discard  K save bank')
+        info = grid_keys.hints(c, 'Q discard  K save project')
     elif c.mode == 'delete':
         info = grid_keys.hints(c, f'D again deletes pad {selected+1}')
     room = height >= grid_rows + 5

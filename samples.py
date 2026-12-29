@@ -181,7 +181,7 @@ class WavPreview:
     def complete(self, bank):
         """Never put a shortened audition, or a replacement file, on a pad."""
         if (self.full_frames or len(self.audio)) > bank.audio.shape[1]:
-            raise ValueError('WAV too long for this bank. Increase Seconds per pad.')
+            raise ValueError('WAV too long for this project. Increase Seconds per pad.')
         if not self.full_frames:
             return self
         changed = 'WAV changed. Select it again.'
@@ -223,7 +223,7 @@ def read_pcm(f, rate, capacity, *, excerpt=False):
         raise ValueError('Use mono or stereo integer PCM WAV')
     size = max(1, round(n * rate / hz))
     if not n or (not excerpt and (size > capacity or n > capacity * 24)):
-        raise ValueError('Empty or too long for this bank')
+        raise ValueError('Empty or too long for this project')
     if excerpt:
         size = min(size, capacity)
     # Decode only the input window needed for each output chunk. Use
@@ -329,9 +329,9 @@ def edit(bank, i, action, value, expected_version=None):
     with bank.lock:
         version = bank.version
         if expected_version is not None and version != expected_version:
-            raise ValueError("Bank changed. Retry the edit.")
+            raise ValueError("Project changed. Retry the edit.")
         if bank.readonly or bank.recording:
-            raise ValueError('Use a writable bank and finish recording')
+            raise ValueError('Use a writable project and finish recording')
         if action == 'stretch':
             if bank.pads[i].locked or not bank.lengths[i] or not 50 <= value <= 200:
                 raise ValueError('Choose an unlocked sample and 50–200% duration')
@@ -346,7 +346,7 @@ def edit(bank, i, action, value, expected_version=None):
         wav = value if isinstance(value, WavPreview) else WavPreview.read(bank, value)
     with bank.lock:
         if bank.version != version or bank.recording:
-            raise ValueError('Bank changed. Try again')
+            raise ValueError('Project changed. Try again')
         if bank.pads[i].locked and action != 'settings':
             raise ValueError('Unlock in Sample settings')
         if action in ('copy', 'move') and 0 <= value < bank.slot_count and bank.pads[value].locked:

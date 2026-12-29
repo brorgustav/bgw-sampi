@@ -669,7 +669,7 @@ class Devices(unittest.TestCase):
         chord('-', '3')
         samples.edit(b, 2, 'settings', {'locked':True})
         tap('Right')
-        self.assertIn('Bank changed', c.notice)
+        self.assertIn('Project changed', c.notice)
         chord('-', '3')
         tap('Right')
         self.assertIn('Unlock', c.notice)

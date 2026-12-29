@@ -23,7 +23,7 @@ SHORT_TITLES = {
     'mute_groups': 'Groups', 'audio_status': 'Audio info', 'record_settings': 'Rec settings',
     'bt_live': 'BT status', 'connections': 'Devices', 'devices': 'BT devices',
     'gate_ms': 'Gate ms', 'input': 'Source', 'library': 'Library',
-    'monitor': 'Monitor', 'power': 'Power', 'previous_bank': 'Prev bank',
+    'monitor': 'Monitor', 'power': 'Power', 'previous_bank': 'Prev project',
     'record_pad': 'Take', 'recovery': 'Recovery', 'save_defaults': 'Save prefs',
     'shutdown': 'Shut down', 'slices': 'Slice pads', 'startup_checks': 'Checks',
     'style': 'Pad style', 'usb_files': 'USB files', 'volume': 'Master vol',
@@ -39,7 +39,7 @@ class Panel(lcd_menu.Menu):
                 'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
-        'Banks': ('browse',),
+        'Projects': ('browse',),
         'Sequencer': ('steps',),
         'Effects': lcd_menu.GROUPS['Effects'],
         'Settings': (),
@@ -47,7 +47,7 @@ class Panel(lcd_menu.Menu):
     titles = dict(lcd_menu.LABELS, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', sample_tools='Sample tools', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   sample_lock=quick_settings.LABELS['sample_lock'],
-                  arm_record='Arm a pad', save_bank='Save bank', save_defaults='Save rec prefs',
+                  arm_record='Arm a pad', save_bank='Save project', save_defaults='Save rec prefs',
                   slot_presets='Slot presets', page='Screen page', page_lock='Page lock', screen_light='Brightness',
                   record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone')
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Hear join','Undo trim','Clear loop','Done')
@@ -313,7 +313,7 @@ class Panel(lcd_menu.Menu):
         request, self.restart_request = self.restart_request, None
         if ready_to_restart(self.b):
             return request
-        self.notice('Bank changed. Save first.')
+        self.notice('Project changed. Save first.')
 
     def checks(self):
         status = getattr(self.b, 'hardware_status', None)
@@ -556,11 +556,11 @@ class Panel(lcd_menu.Menu):
                         import storage
                         b = self.b
                         if b.version != version or b.recording:
-                            raise ValueError('Bank changed. Save again.')
+                            raise ValueError('Project changed. Save again.')
                         saved = storage.save_current(b, b.sample_rate, self.save_target)
                         if self.controls:
                             self.controls.saved = saved
-                        self.notice('Bank saved')
+                        self.notice('Project saved')
                     else:
                         with self.b.lock:
                             if self.b.version != version or self.b.recording or self.b.record_button.source:
@@ -729,7 +729,7 @@ class Panel(lcd_menu.Menu):
         elif k == 'overdub':
             with b.lock:
                 if b.readonly:
-                    raise ValueError('Read-only bank')
+                    raise ValueError('Read-only project')
                 sq.perform(b, sq.RECORD, d > 0)
         else:
             super().adjust(k,d)
@@ -809,7 +809,7 @@ class Panel(lcd_menu.Menu):
         if pad == 7:
             # Matrix shortcut to bank files, including Save bank.
             self.midi_menu(True)
-            self.group = live_menu.ROOT.index('Banks')
+            self.group = live_menu.ROOT.index('Projects')
             pad = 3
         if not self.edit and pad in range(4):
             size = len(self.groups[self.category]) if self.inside else len(self.groups)
@@ -834,7 +834,7 @@ class Panel(lcd_menu.Menu):
                 from panel_settings import Settings
                 self.tool = Settings(self)
                 return
-            if self.category in ('Banks', 'Sequencer'):
+            if self.category in ('Projects', 'Sequencer'):
                 self.tool = Tools(b, self.groups[self.category][0])
                 return
         if pad != 3 or not self.inside:
@@ -900,13 +900,13 @@ class Panel(lcd_menu.Menu):
             self.notice('Stopped')
         elif key == 'save_bank':
             if not (b.project or self.project) or b.readonly or b.recording:
-                raise ValueError('No writable bank or recording in progress')
+                raise ValueError('No writable project or recording in progress')
             self.save_target = b.project or self.project
             self.confirm = ('save_bank', b.control_slot, b.version)
         elif key in ('previous_bank','next_bank'):
             import storage
             if not b.project:
-                raise ValueError('Save a bank first')
+                raise ValueError('Save a project first')
             storage.adjacent(b,b.sample_rate,1 if key=='next_bank' else -1)
             # Storage only allows a switch once settings have been saved.
             # Keep any pending launch edits available via System > Restart.
@@ -1090,7 +1090,7 @@ class Panel(lcd_menu.Menu):
             self.display = (lines[0][:16],(lines[1] if len(lines)>1 else 'A Back')[:16])
         elif self.confirm:
             op, slot, _ = self.confirm
-            text = {'shutdown': 'Power off Pi?', 'save_bank': 'Save bank?'}.get(
+            text = {'shutdown': 'Power off Pi?', 'save_bank': 'Save project?'}.get(
                 op, f'{op.title()} pad {slot+1:02}?')
             self.display = (text,'A Back  B Yes')
             self.detail = ('Confirm', (text,), 0, self.display[1])
