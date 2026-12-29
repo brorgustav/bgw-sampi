@@ -165,9 +165,11 @@ class Hub:
         if self.envelope_note(config, key):
             return True
         action = config['keys'].get(key, self.controls.keymap.get(key))
-        if action == 'Copy pad':
-            b = self.controls.bank
-            return b.browsing_wavs or getattr(getattr(b, 'panel', None), 'library_open', False)
+        b = self.controls.bank
+        if b.browsing_wavs or getattr(getattr(b, 'panel', None), 'library_open', False):
+            from sample_library import slot_for_key
+            if action in ('Copy pad', 'Paste pad', 'Switch page') or slot_for_key(b, key, action) is not None:
+                return True
         # Leave ordinary terminal arrows to curses outside numpad mode.
         return action in calculator.NAVIGATE and (
             self.controls.calculator or action != calculator.DEFAULTS.get(key))

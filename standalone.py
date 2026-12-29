@@ -427,6 +427,12 @@ class Panel(lcd_menu.Menu):
                 toggle(b, self.controls)
             elif action == 'Sample library':
                 self.open_library()
+            elif action == 'Paste' and self.library_open:
+                message = self.tool.paste_sound()
+                self.sync_bank()
+                if self.controls:
+                    self.controls.say(message)
+                self.notice(message)
             elif action == 'Copy' and self.library_open:
                 self.finish_tool(self.tool, self.tool.copy_sound())
             elif action == 'Copy':

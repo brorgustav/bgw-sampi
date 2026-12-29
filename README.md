@@ -1353,8 +1353,11 @@ in Key Mode. **Undo** restores the previous pad. Locked pads stay protected.
 Enable **Sampler → Playback → Confirm paste & duplicate** to ask before
 replacing a sound.
 
-You can also learn **Sample library**. Highlight a WAV and press **Copy pad**
-once, or open the WAV and choose **Copy sound**. Back on the grid, hold
+You can also learn **Sample library**. While browsing, hit a pad to hear
+it and choose the destination. Press **Paste pad** once to put the
+highlighted WAV there immediately and return to the pad grid.
+This leaves the clipboard intact. To take a sound back to the grid instead,
+press **Copy pad** once or open the WAV and choose **Copy sound**. Back on the grid, hold
 **Paste pad** and tap the destination. In the terminal WAV browser, **C** or
 **Ctrl+Y** copies the preview. Paste via **Tab → Pad → Paste pad**.
 
@@ -2067,12 +2070,17 @@ Blank uses `~/Sampi/Samples`. Changing folders leaves existing files in place.
 - **E → L → Load sample from library** previews the selected sound as you
   browse with the arrows. Press **F** to star or unstar the file and **Tab**
   to cycle between all sounds, favorites and category folders. **P** replays,
-  **S** stops, **Enter** selects and **Esc** cancels. Stars are per user
+  **S** stops, **Enter** loads and **Esc** closes. Stars are per user
   and follow file paths.
-- On an occupied pad choose **Replace** to confirm. **Keep current pad** is
-  selected initially. **E → Tools → Import WAV by path** also plays the
-  sound before you confirm. Sampi loads the audio you heard even if the
-  source file changes while you decide.
+- Trigger a pad to hear its current sound and choose the destination, even
+  if the pad is empty. Press **0** for the next pad page. On Piano, use
+  **Shift+V** to paste and **Shift+C** to copy. The lowercase letters
+  play numbered pads. Choosing a pad this way leaves Key Mode.
+- **V**, **Paste pad**, **Enter** and **Load to pad** load the highlighted
+  WAV and return to the grid with the destination pad selected.
+  These replace an unlocked pad immediately, even when the ordinary pad
+  clipboard asks for confirmation. Use **U** on the grid to undo.
+  **E → Tools → Import WAV by path** still previews and asks first.
 
 Library WAVs contain the trimmed mono audio before tuning, level or FX.
 Use a bank to preserve those settings.

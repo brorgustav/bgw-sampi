@@ -364,8 +364,8 @@ class Controls:
             return
         if action in calculator.CLIPBOARD_ACTIONS:
             panel = getattr(self.bank, 'panel', None)
-            if action == 'Copy pad' and getattr(panel, 'library_open', False):
-                return panel.action('Copy')
+            if action in ('Copy pad', 'Paste pad') and getattr(panel, 'library_open', False):
+                return panel.action('Copy' if action == 'Copy pad' else 'Paste')
             if self.on_grid:
                 if self.physical_key is None:
                     return self.say('Use Tab > Pad to copy or paste')
@@ -564,10 +564,23 @@ class Controls:
                 and grid_keys.strip_key(self.bank) == 'menu'):
             return self.open_strip_menu()
         panel = getattr(self.bank, 'panel', None)
-        if getattr(panel, 'library_open', False) and (
-                key in ('c', 'C', chr(25)) or
-                (physical and self.calculator and self.keymap.get(key) == 'Copy pad')):
-            return panel.action('Copy')
+        if getattr(panel, 'library_open', False):
+            from sample_library import next_page, play_pad, terminal_slot
+            keymap = self.keymap if physical and self.calculator else None
+            if keymap and keymap.get(key) in ('Copy pad', 'Paste pad'):
+                return self.pad(key)
+            if keyboard and (keymap or self.shortcuts).get(key) == 'Switch page':
+                panel.touch()
+                return next_page(self.bank)
+            slot = terminal_slot(self.bank, key, keymap, self.shortcuts) if keyboard else None
+            if slot is not None:
+                panel.until = 0
+                panel.touch()
+                return play_pad(self.bank, slot)
+            if key in ('c', 'C', chr(25)):
+                return panel.action('Copy')
+            if key in ('v', 'V', chr(22)):
+                return panel.action('Paste')
         if physical and self.calculator and (self.menu.open or (panel and panel.modal)):
             from pad_navigation import menu_code
             code = menu_code(self.keymap, key)

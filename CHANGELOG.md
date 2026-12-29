@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose a destination by playing a pad in the sample library. Paste
+  loads the highlighted WAV immediately and returns to the grid. Library Load
+  also skips confirmation. Locks, Undo and the pad clipboard still work.
+
 - Stabilize the level of sustained Key Mode chords and layered sounds.
   A single remaining key returns to normal gain at the usual speed.
 

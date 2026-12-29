@@ -6,6 +6,16 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Sample library destinations
+
+- `sample_library.Library.load` commits the decoded preview against the
+  selected pad, bank and version. Paste and Load increment `load_generation`
+  to return to the grid, use the import undo path and bypass clipboard prompts.
+  Path imports, USB files and ordinary clipboard actions are separate.
+- `play_pad` selects empty slots and plays populated ones. `Router.handle`
+  accepts pad, page, Copy and Paste events from the navigating device.
+  See `test_sample_library` and `test_panel_tools`.
+
 ### Polyphonic peak recovery
 
 - `PeakGuard.apply` uses a 300 ms hold on polyphonic blocks with near-peak

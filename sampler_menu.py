@@ -242,15 +242,21 @@ def pick_layer(win, bank):
         return bank.set_key_layers(first, slots[choice])
 
 
-def pick_sample(win, bank):
-    from sample_library import Library
+def pick_sample(win, bank, slot=None):
+    from sample_library import Library, next_page, play_pad, terminal_slot
+    from pad_navigation import PollingWindow, Window
     library = Library(bank)
+    keymap = win.keymap if isinstance(win, PollingWindow) else None
+    shortcuts = win.router.c.shortcuts if isinstance(win, Window) else None
     if not library.paths:
         raise ValueError(f'No WAV files in {library.root}. Save a pad or change the folder in Settings > Storage.')
     index = 0
     preview = previous = None
     error = ''
+    if slot is not None:
+        bank.select_slot(slot)
     bank.browsing_wavs = True
+    message = ''
     try:
         while True:
             files = library.files
@@ -269,8 +275,32 @@ def pick_sample(win, bank):
                 previous = path
             hint = error or ('No favorites yet. Press Tab, then F on a sample.' if not path else
                              f'{path.name}  {len(preview.audio)/preview.rate:.2f}s')
-            code = menu_key(win, library.filters[library.index], library.labels or ['No favorites'],
-                            index, hint, footer='C copy  Enter load  F star  Tab filter  P play  S stop  Esc back')
+            target = bank.control_slot
+            def read(screen):
+                code = screen.getch()
+                # Redraw the destination after MIDI and physical pad presses.
+                return curses.KEY_RESIZE if code == -1 and bank.control_slot != target else code
+            title = f'Pad {target+1:02}  |  {library.filters[library.index]}'
+            code = menu_key(win, title, library.labels or ['No favorites'], index, message or hint,
+                            read=read, footer='Pad selects  V paste  Enter load  C copy  F star  Tab filter  P play  S stop  Esc back')
+            message = ''
+            if 0 <= code < 128 and (keymap or shortcuts or {'0':'Switch page'}).get(chr(code)) == 'Switch page':
+                next_page(bank)
+                continue
+            pad = terminal_slot(bank, code, keymap, shortcuts)
+            if pad is not None:
+                play_pad(bank, pad)
+                continue
+            if (code in (ord('v'),ord('V'),22) or code in ENTER) and preview is not None:
+                if slot is None and code in ENTER:
+                    return preview
+                try:
+                    return library.load(target, preview) + '. U on grid undoes. K saves bank.'
+                except ERRORS as exc:
+                    if library.version != bank.version or library.project != bank.project:
+                        raise  # The old browser can no longer make a safe edit.
+                    message = explain(exc)
+                continue
             if code in (ord('c'), ord('C'), 25) and preview is not None:
                 return samples.copy_wav(bank, preview)
             if code in CANCEL:
@@ -288,8 +318,6 @@ def pick_sample(win, bank):
                     previous = None
             elif code in (ord('s'), ord('S')) and preview is not None:
                 bank.stop_preview(preview.audio)
-            elif code in ENTER and preview is not None:
-                return preview
             elif code in NAV and files:
                 index = navigate(win, code, index, len(files))
     finally:
@@ -350,20 +378,16 @@ def sample_action(win, bank, i, key):
         if name is not None:
             return 'Saved ' + str(samples.save_sample(bank, i, name))
         return
-    if key in ('load_sample', 'import'):
+    if key == 'load_sample':
+        return pick_sample(win, bank, i)
+    if key == 'import':
         version = bank.version
-        if key == 'import':
-            path = prompt(win, 'WAV path (e.g. ~/Sampi/kick.wav)')
-            if not path:
-                return
-            preview = samples.WavPreview.read(bank, path)
-        else:
-            preview = pick_sample(win, bank)
-            if preview is None or isinstance(preview, str):
-                return preview
-        if key == 'import' or bank.lengths[i]:
-            if not confirm_sample(win, bank, i, preview, play=key == 'import'):
-                return 'Cancelled'
+        path = prompt(win, 'WAV path (e.g. ~/Sampi/kick.wav)')
+        if not path:
+            return
+        preview = samples.WavPreview.read(bank, path)
+        if not confirm_sample(win, bank, i, preview, play=True):
+            return 'Cancelled'
         samples.edit(bank, i, 'import', preview, expected_version=version)
         return f'Updated pad {i+1}. U on grid undoes. K saves bank.'
     if key in ('paste', 'paste_audio'):
@@ -444,6 +468,7 @@ def empty_sample(win, bank, slot, *, from_menu=False):
     index = 0
     title = f'Pad {slot+1:02} / Empty' if from_menu else 'ERROR 404'
     message = 'Record arms the input. Press a pad to start.' if from_menu else f'Pad {slot+1:02} is empty.'
+    generation = bank.load_generation
     while not bank.lengths[slot]:
         screen(win, title, [item[0] for item in choices], index,
                message if from_menu else 'SAMPLE NOT FOUND  ' + message,
@@ -476,6 +501,8 @@ def empty_sample(win, bank, slot, *, from_menu=False):
             continue
         try:
             sample_action(win, bank, slot, action)
+            if bank.load_generation != generation or (action == 'load_sample' and bank.control_slot != slot):
+                return False  # Return to the grid after a library load or retarget.
         except ERRORS as exc:
             message = explain(exc)
     return True
@@ -487,7 +514,8 @@ def edit_menu(win, controls, master=False):
         i = controls.clip.locked
     index, message = 0, ''
     tab = 0
-    while True:
+    generation = bank.load_generation
+    while bank.load_generation == generation:
         if not master and not bank.lengths[i] and not empty_sample(win, bank, i):
             return
         title_tab = list(TABS)[tab]
@@ -607,6 +635,8 @@ def edit_menu(win, controls, master=False):
                         bank.set_effects(replace(settings, **{key: int(value)}))
             else:
                 message = sample_action(win, bank, i, key) or ''
+                if key == 'load_sample':
+                    i = bank.control_slot
                 continue
             message = ''
         except ERRORS as error:

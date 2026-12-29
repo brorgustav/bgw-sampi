@@ -204,16 +204,33 @@ class Router:
             self.reset()
         face = gamepad.MENU.get(key) if config.get('gamepad') else None
         mapped = config['keys'].get(key, self.c.keymap.get(key))
-        if mapped == 'Copy pad' and not typing and not isinstance(key, calculator.KeyUp):
-            if nested and self.c.bank.browsing_wavs:
-                self.repeat = None
-                return 25  # Ctrl+Y in the terminal WAV browser.
-            if not nested and getattr(panel, 'library_open', False):
-                self.repeat = None
-                panel.action('Copy')
+        library = self.c.bank.browsing_wavs if nested else getattr(panel, 'library_open', False)
+        if library and not typing and not isinstance(key, calculator.KeyUp):
+            from sample_library import play_pad, slot_for_key
+            self.last, self.repeat = now, None
+            if mapped in ('Copy pad', 'Paste pad'):
+                if nested:
+                    return 25 if mapped == 'Copy pad' else 22  # Ctrl+Y or Ctrl+V
+                panel.action('Copy' if mapped == 'Copy pad' else 'Paste')
                 if not panel.modal:
                     self.reset()
                 return
+            if not face and mapped == 'Switch page':
+                from sample_library import next_page
+                next_page(self.c.bank)
+                if panel:
+                    panel.touch()
+                return
+            if not face:
+                slot = slot_for_key(self.c.bank, key, mapped)
+                if config.get('gamepad') and mapped in gamepad.GROUP:
+                    slot = config['offset'] + gamepad.GROUP.index(mapped)
+                if slot is not None:
+                    play_pad(self.c.bank, slot, (src,key))
+                    if panel:
+                        panel.until = 0
+                        panel.touch()
+                    return
         if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] == 'paste':
             # Enter normally arms recording. In this prompt it confirms, just
             # like the TUI. Keep explicitly learned navigation keys intact.

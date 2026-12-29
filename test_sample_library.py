@@ -119,6 +119,106 @@ class Browser(unittest.TestCase):
         b.browsing_wavs = True
         self.assertEqual(router.handle(('+', pad, 'pad:a'), 2, nested=True), 25)
 
+    def test_library_owner_retargets_and_returns_to_grid_after_each_paste(self):
+        from test_standalone import fixture
+        from terminal_ui import Controls
+        import calculator
+        import controllers
+        from pad_navigation import Router
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        b.sample_dir = self.b.sample_dir
+        b.confirm_paste = True  # A separate setting for the pad clipboard.
+        samples.copy_slot(b, 0)
+        old = b.clipboard
+        c = p.controls = Controls(b, p.gain, True)
+        hub = controllers.Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {'nav_enabled':True}, headless=True)
+        pad = controllers.profile('test', True)
+        pad['keys'].update({'/':'Sample library', '-':'Paste pad', '*':'Navigate Down',
+                            '8':'Play slot 16', '9':'Navigate Up'})
+        def tap(key):
+            for event in (key, calculator.KeyUp(key)):
+                router.handle((event, pad, 'pad:a'), 1)
+                p.poll()
+        tap('/')
+        tap('*')
+        tap('9')
+        self.assertEqual(router.owner, 'pad:a')
+        tap('4')
+        self.assertEqual(b.control_slot, 3)
+        self.assertEqual(b.trigger_count, 1)
+        self.assertEqual(p.tool.index, 1)
+        self.assertIn('Pad 04', p.tool.rows()[0])
+        tap('-')
+        self.assertFalse(p.modal)
+        self.assertIsNone(router.owner)
+        self.assertEqual((p.page,b.control_slot), ('Pads',3))
+        self.assertEqual(b.pads[3].name, 'Kick')
+        tap('/')
+        tap('0')
+        tap('1')
+        self.assertEqual(b.control_slot, 9)
+        tap('-')
+        self.assertFalse(p.modal)
+        tap('/')
+        tap('8')
+        tap('-')
+        self.assertEqual(b.control_slot, 15)
+        self.assertEqual(b.pads[9].name, 'Kick')
+        self.assertEqual(b.pads[15].name, 'Kick')
+        self.assertIs(b.clipboard, old)
+        self.assertTrue(b.restore())
+        self.assertFalse(b.lengths[15])
+        # The panel fixture resamples our four 48 kHz frames to one at 12 kHz.
+        self.assertEqual(b.lengths[9], 1)
+
+    def test_terminal_paste_and_enter_exit_and_piano_keys_choose_pads(self):
+        b = self.b
+        b.pad_layout = 'Piano'
+        b.key_mode(True)
+        b.confirm_paste = True
+        b.pads[0] = samples.Pad(name='Old')
+        self.win.getch.side_effect = [ord('z'), ord('V'), ord('v'), ord('V'), curses.KEY_F1+18, 10]
+        with patch.object(sampler_menu,'confirm_sample') as confirm:
+            for expected in [0,5,18]:
+                result = sampler_menu.sample_action(self.win, b, b.control_slot, 'load_sample')
+                self.assertEqual(b.control_slot, expected)
+                self.assertFalse(b.browsing_wavs)
+        confirm.assert_not_called()
+        self.assertIn('Loaded pad 19',result)
+        self.assertEqual(b.control_slot,18)
+        self.assertIsNone(b.chromatic)
+        self.assertIsNone(b.library_preview)
+        self.assertEqual([b.pads[i].name for i in (0,5,18)], ['Kick']*3)
+        self.assertIsNone(b.clipboard)
+        for _ in range(3):
+            self.assertTrue(b.restore())
+        self.assertEqual(b.pads[0].name, 'Old')
+        self.assertFalse(b.lengths[5])
+
+    def test_library_paste_rejects_locked_changed_or_armed_destination(self):
+        from dataclasses import replace
+        b = self.b
+        b.pads[0] = replace(b.pads[0], locked=True)
+        tool = panel_tools.Tools(b,'library')
+        tool.index = 1
+        self.addCleanup(tool.close)
+        with self.assertRaisesRegex(ValueError, 'Unlock'):
+            tool.paste_sound()
+        b.select_slot(1)
+        b.record_button.press(b, 'test', False)
+        with self.assertRaisesRegex(ValueError, 'recording'):
+            tool.paste_sound()
+        b.record_button.disarm()
+        b.version += 1
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            tool.paste_sound()
+        self.assertFalse(b.lengths[1])
+        self.assertTrue(b.pads[0].locked)
+
     def test_bad_library_rows_and_files_leave_clipboard_intact(self):
         from test_standalone import fixture
         from terminal_ui import Controls
@@ -237,8 +337,8 @@ class Browser(unittest.TestCase):
         tool.key('B')
         tool.key('B')
         self.path.unlink()
-        for key in 'YBYB':
+        for key in 'YB':
             result = tool.key(key)
-        self.assertEqual(result, 'Sample loaded')
+        self.assertEqual(result, 'Loaded pad 02')
         np.testing.assert_array_equal(self.b.audio[1, :4], self.original)
         self.assertIsNone(self.b.library_preview)

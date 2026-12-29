@@ -159,6 +159,8 @@ class Tools:
         self.new_path = storage.new_bank_path(self.project)
 
     def rows(self):
+        if self.library:
+            self.slot = self.b.control_slot
         b,i = self.b,self.slot
         k = self.kind
         if k == 'power':
@@ -202,7 +204,7 @@ class Tools:
             return 'Templates', ['Save template', *(p.stem for p in self.templates)]
         if k == 'library':
             group = self.library.filters[self.library.index]
-            return f'{group} > pad {i+1:02}', [
+            return f'Pad {i+1:02}  {group}', [
                 f'Save pad {i+1:02} WAV', *self.library.labels, 'Filter files']
         if k == 'filters':
             return 'Show samples', self.library.filters
@@ -211,7 +213,7 @@ class Tools:
             if self.library:
                 rows.append('Remove favorite' if self.library.starred(self.path) else 'Add favorite')
                 rows.append('Copy sound')
-            return self.path.stem, rows
+            return (f'Pad {i+1:02}  {self.path.stem}' if self.library else self.path.stem), rows
         if k == 'steps':
             q = b.seq
             with b.lock:
@@ -275,6 +277,8 @@ class Tools:
             return self.job_title,tuple(lines)+('Back',),self.index,'A Back'
         title,rows = self.rows()
         hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<PAGE else 'A Back  B Open'
+        if self.library and self.kind in ('library','file'):
+            hint = 'Pad selects  Paste loads'
         return title,tuple(rows)+('Back',),self.index,hint
 
     def ask(self,question,fn):
@@ -377,6 +381,8 @@ class Tools:
 
     def key(self,key):
         """Return a notice when the tool should close. None keeps it open."""
+        if self.library:
+            self.slot = self.b.control_slot
         b,i,k,j = self.b,self.slot,self.kind,self.index
         if self.job or k=='result':
             if k=='result' and key in 'XY':
@@ -536,6 +542,8 @@ class Tools:
                 self.path = self.files[j - (2 if self.is_bank else 1)]
                 self.push('file')
         elif k=='file':
+            if j == 1 and self.library:
+                return self.paste_sound()
             if j == 3 and self.library:
                 return self.copy_sound()
             if j == 2 and self.library:
@@ -561,14 +569,21 @@ class Tools:
                     self.preview = self.wav.audio
                 b.start_preview(self.preview)
 
-    def copy_sound(self):
+    def highlighted_wav(self):
         if self.kind == 'file' and self.library:
-            wav = self.wav or samples.WavPreview.read(self.b, self.path)
-        elif self.kind == 'library' and 1 <= self.index <= len(self.files):
-            wav = samples.WavPreview.read(self.b, self.files[self.index-1])
-        else:
-            raise ValueError('Choose a WAV to copy')
-        message = samples.copy_wav(self.b, wav)
+            return self.wav or samples.WavPreview.read(self.b, self.path)
+        if self.kind == 'library' and 1 <= self.index <= len(self.files):
+            return samples.WavPreview.read(self.b, self.files[self.index-1])
+        raise ValueError('Choose a WAV first')
+
+    def paste_sound(self):
+        slot = self.b.control_slot
+        message = self.library.load(slot, self.highlighted_wav())
+        self.silence()
+        return message
+
+    def copy_sound(self):
+        message = samples.copy_wav(self.b, self.highlighted_wav())
         self.silence()
         self.copied = True
         return message
