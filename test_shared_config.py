@@ -106,8 +106,8 @@ class SharedMenu(unittest.TestCase):
                 self.menu('3', '4', down, down, 10, 10, down, 10, *finish, running=live)
                 saved = preferences.load()
                 self.assertEqual(saved[calculator.field(key)], 'Navigate Left')
-                self.assertEqual(saved[calculator.field('Left')], 'Navigate Left')
-                self.assertEqual(saved['keypad_4'], 'Navigate Left')
+                self.assertEqual(saved[calculator.field('Left')], 'Disabled')
+                self.assertEqual(saved['keypad_4'], 'Disabled' if live else 'Navigate Left')
                 self.assertEqual(saved['midi_strip_left'], 90)
                 if live:
                     self.assertEqual(self.c.keymap[key], 'Navigate Left')
