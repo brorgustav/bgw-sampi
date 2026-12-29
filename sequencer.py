@@ -6,6 +6,7 @@ from typing import NamedTuple, Optional
 from random import random
 
 from effects import Envelope, pan
+from edit_history import stamp
 from key_voices import Group
 import sequence_notes as recorded
 from pad_layout import STANDARD_SLOTS, MAX_SLOTS
@@ -177,10 +178,14 @@ class Sequencer:
         seq.notes = recorded.validate(data.get('notes', []), seq.bars, slot_count)
         return seq, bpm
 
+    def last_change(self, redo):
+        history = self._redo if redo else self._undo
+        return history[-1][2] if history else 0
+
     def _remember(self, kind, before):
         self._pass = self._swing_move = None
         self._redo.clear()
-        self._undo.append((kind, before))
+        self._undo.append((kind, before, stamp()))
 
     def _write(self, position, hit, notes):
         pattern, step, slot = position
@@ -303,7 +308,7 @@ class Sequencer:
         if not source:
             return 'SQ nothing to ' + verb
         self._pass = self._swing_move = None
-        kind, before = source.pop()
+        kind, before, _ = source.pop()
         if kind == 'length':
             inverse = before[0], self.lengths[before[0]]
             self._resize(*before)
@@ -323,7 +328,7 @@ class Sequencer:
                     if pending[1] == pos:
                         del self.pending[key]
                 self._write(pos, hit, notes)
-        target.append((kind, inverse))
+        target.append((kind, inverse, stamp()))
         bank.version += 1
         return 'SQ ' + past + ' ' + kind
 

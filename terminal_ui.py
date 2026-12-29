@@ -307,7 +307,7 @@ class Controls:
         action = self.keymap[key]
         if action == 'Disabled' and key in calculator.PIANO_HID and self.piano_active:
             return self.piano_key(calculator.PIANO_HID[key])
-        if action in ('Record mix to WAV', 'Sample library'):
+        if action in ('Record mix to WAV', 'Sample library', 'Undo latest', 'Redo latest'):
             return grid_keys.run(self, action)
         if action in bgwxchords.ACTIONS:
             if not self.on_grid:

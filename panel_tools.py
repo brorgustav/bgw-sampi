@@ -19,7 +19,7 @@ import sequence_controls as sq
 from sequence_notes import PAGE, LENGTHS
 from ui_errors import ERRORS, explain
 
-TOOLS = {'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'new_bank': 'New bank', 'slices': 'Slice to pads',
+TOOLS = {'edit_history': 'Edit history', 'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'new_bank': 'New bank', 'slices': 'Slice to pads',
          'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'power': 'Battery & power', 'style': 'Pad appearance'}
 
 
@@ -179,6 +179,10 @@ class Tools:
             return self.address[-8:], ['Reconnect audio','Disconnect','Forget']
         if k == 'confirm':
             return self.question, ['Cancel', 'Confirm']
+        if k == 'edit_history':
+            rows = b.history_rows()
+            self.index = min(self.index, len(rows))
+            return 'Edit history', rows
         if k == 'mute_groups':
             return 'Mute groups', [*(f'{n} {label}' for n, label in enumerate(b.mute_labels(), 1)),
                                    *(f'Store group {n}' for n in range(1, 5)), 'Clear mute/solo']
@@ -414,6 +418,10 @@ class Tools:
                 return self.load()
             return self.load(discard_version=self.discard_version)
 
+        if k == 'edit_history':
+            if j < 2:
+                b.panel.notice(b.latest_edit(bool(j)))
+            return
         if k == 'mute_groups':
             if j < 4:
                 return b.mute_group(j)

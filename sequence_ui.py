@@ -152,6 +152,7 @@ class Editor:
                 elif key in ('-', '=', '+') and not any(b.looping):
                     tempo = max(30, min(300, (b.tempo or 120)+(1 if key != '-' else -1)))
                     if b.tempo != tempo:
+                        b.remember_bank('Tempo', b.tempo, merge='tempo')
                         b.tempo = tempo
                         b.version += 1
                     b.taps.clear()

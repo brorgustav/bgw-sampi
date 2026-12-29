@@ -34,7 +34,7 @@ class Panel(lcd_menu.Menu):
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
                 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
-                'mute_groups', 'sample_lock', 'loop', 'chord_settings', 'keys'),
+                'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
         'Banks': ('browse',),
@@ -355,7 +355,9 @@ class Panel(lcd_menu.Menu):
         i = b.control_slot
         self.until = 0
         try:
-            if action in panel_controls.TAPS.values():
+            if action in ('Undo latest', 'Redo latest'):
+                self.notice(b.latest_edit(action == 'Redo latest'))
+            elif action in panel_controls.TAPS.values():
                 from pirate_buttons import MOVES
                 self.move(*MOVES[next(k for k,v in panel_controls.TAPS.items() if v == action)])
             elif action == 'Menu':
@@ -674,6 +676,7 @@ class Panel(lcd_menu.Menu):
                 if x == old:
                     return
                 if loop:
+                    b.remember_pad(i, 'loop_end' if edge else 'loop_start')
                     b._anchor_repeat(i)
                     b.pads[i] = replace(b.pads[i],loop_start=a if edge else x,loop_end=x if edge else z)
                     a,z = b.loop_bounds(i)
@@ -757,7 +760,7 @@ class Panel(lcd_menu.Menu):
             return type(self).groups['Pad']
         paste = ('paste',) if self.b.clipboard else ()
         unlock = ('sample_lock',) if self.b.pads[self.b.control_slot].locked else ()
-        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'mute_groups', 'slot', *unlock)
+        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
 
     def press(self,pad):
         b = self.b

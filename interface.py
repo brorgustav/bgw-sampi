@@ -122,19 +122,12 @@ class Menu:
             self.back.draw(win, quick_settings.TITLE, rows, self.general_row, message, footer=footer)
             return
         if self.open == 'history':
-            bank = controls.bank
-            with bank.lock:
-                undo = list(bank.undo_stack) + ([bank.previous] if isinstance(bank.previous, list) else [])
-                rows = []
-                for action, groups in [('Undo', undo), ('Redo', bank.redo_stack)]:
-                    for n, entries in enumerate(reversed(groups), 1):
-                        for i, data, pad, level in entries:
-                            what = 'settings' if data is None else f'{len(data)/bank.sample_rate:.2f}s'
-                            rows.append(f'{action} {n}  Pad {i+1:02}  {what}  {pad.name}')
-            self.history_size = max(1, len(rows))
+            rows = controls.bank.history_rows()
+            self.history_size = len(rows)
             self.history_row = min(self.history_row, self.history_size-1)
-            self.back.draw(win, 'Pads / History', rows or ['No edits yet'], self.history_row,
-                   '1 is the next edit. Paired rows move together.', footer='Up/Down scroll  Esc back')
+            hint = controls.notice if controls.until > time.monotonic() else 'Includes sequencer and pad edits.'
+            self.back.draw(win, 'Pads / History', rows, self.history_row, hint,
+                           footer='Enter undo/redo   Up/Down scroll  Esc back')
             return
         if self.open == 'strip':
             import grid_keys
@@ -291,6 +284,8 @@ class Menu:
         if self.open == 'history':
             if code in CANCEL:
                 self.open = True
+            elif code in ENTER and self.history_row < 2:
+                c.say(c.bank.latest_edit(bool(self.history_row)))
             elif code in NAV:
                 self.history_row = navigate(c.win, code, self.history_row, self.history_size)
             return

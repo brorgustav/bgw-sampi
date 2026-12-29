@@ -3397,8 +3397,23 @@ For custom input on a Mac with NumPy, run `python3 simulation.py r 1 r 1 right u
 The simulator prints LCD lines and audio peaks. It uses synthetic input.
 
 In Tab → Pad → Control strip, use left/right to jump between groups,
-F to pin a setting for the session, and * to visit pinned items. Edit history
-shows the next undo and redo. Older undo entries share a 16 MiB budget.
+F to pin a setting for the session, and * to visit pinned items.
+
+**Tab → Pad → Edit history** lists the recent edits in order. **Undo latest**
+and **Redo latest** work across audio takes, pad edits, trimming, mix
+parameters, saved mute groups, effects, tempo and the sequencer. They can
+also be assigned to controller buttons or found with **?**. A copy to the
+clipboard leaves the bank alone. Undo the paste or the copy to another pad.
+A move or a multi-pad chop is one edit. Repeated changes to the same knob
+within half a second count as one adjustment.
+
+Grid **U** and Pad → Redo keep working on the bank and samples. In the
+sequencer, **U** and **Ctrl+Y** affect its own history. There are up to
+32 changes in each history. Older audio snapshots share a 16 MiB budget.
+Loading another bank clears history. Device configuration, sample locks,
+temporary performance switches and files exported to disk stay untouched.
+Finish recording and unlock affected pads before undoing.
+
 The W screen counts digital silence with active voices. Muting and silent
 samples can also cause this. Interrupted performance WAVs are repaired when
 the next performance recording begins. The last unflushed frames can be lost.

@@ -293,7 +293,7 @@ def edit(bank, i, action, value, expected_version=None):
             raise ValueError('Destination pad locked')
         size = bank.lengths[i]
         if action == 'stretch':
-            bank.remember_edit([snapshot(bank, i)])
+            bank.remember_edit([snapshot(bank, i)], action.capitalize())
             pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
             put(bank, i, stretched, pad, bank.levels[i])
         elif action in ('paste', 'paste_audio'):
@@ -305,12 +305,15 @@ def edit(bank, i, action, value, expected_version=None):
                 data = data[pad.trim_start:end]
                 pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
                 level = bank.levels[i]
-            bank.remember_edit([snapshot(bank, i)])
+            bank.remember_edit([snapshot(bank, i)], action.capitalize())
             put(bank, i, data, replace(pad, locked=False), level)
         elif action == 'settings':
             pad = replace(bank.pads[i], **value)
+            if pad == bank.pads[i]:
+                return
             if 'locked' not in value and not bank.pads[i].locked:
-                bank.remember_edit([(i, None, bank.pads[i], bank.levels[i])])
+                key = next(iter(value)) if len(value) == 1 else 'settings'
+                bank.remember_pad(i, key, merge=type(value.get(key)) is int)
             if pad.mode != bank.pads[i].mode:
                 bank.forget_voices(i)
                 bank._remove_loop(i)
@@ -318,7 +321,7 @@ def edit(bank, i, action, value, expected_version=None):
             bank.apply_pad_settings(i, pad)
         elif action == 'import':
             data, pad, level = wav_slot(bank, wav)
-            bank.remember_edit([snapshot(bank, i)])
+            bank.remember_edit([snapshot(bank, i)], action.capitalize())
             put(bank, i, data, pad, level)
         elif not size:
             raise ValueError('Choose a recorded slot')
@@ -327,14 +330,14 @@ def edit(bank, i, action, value, expected_version=None):
             if not 0 <= start < end <= size:
                 raise ValueError('Require 0 <= start < end <= sample length')
             original = snapshot(bank, i)
-            bank.remember_edit([original])
+            bank.remember_edit([original], 'Trim')
             put(bank, i, original[1][start:end], replace(original[2], trim_start=0, trim_end=0, loop_start=0, loop_end=0), original[3])
         elif action in ('copy', 'move'):
             if not 0 <= value < bank.slot_count or value == i:
                 raise ValueError('Choose a different destination slot')
             if bank.lengths[value]:
                 raise ValueError('Destination occupied. Choose an empty slot')
-            bank.remember_edit([snapshot(bank, value)])
+            bank.remember_edit([snapshot(bank, value)], action.capitalize())
             original = snapshot(bank, i)
             put(bank, value, *original[1:])
             if action == 'move':

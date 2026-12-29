@@ -25,7 +25,7 @@ LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.is
 MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            'Switch page', *(f'Play slot {i}' for i in range(1, pad_layout.MAX_SLOTS + 1)),
-           'Mute', 'Solo', 'Playback mode',
+           'Mute', 'Solo', 'Playback mode', 'Undo latest', 'Redo latest',
            'Duplicate', 'Performance view', 'Slot mixer', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS,
            'Chord settings', *bgwxchords.TAPS, 'Off')
 
@@ -115,6 +115,8 @@ def run(c, action, *, terminal_digit=False):
     import samples
     if action in sq.ACTIONS:
         return c.say(sq.perform(c.bank, action))
+    if action in ('Undo latest', 'Redo latest'):
+        return c.say(c.bank.latest_edit(action == 'Redo latest'))
     if action == 'Chord settings':
         return 'chord_settings'
     if action in bgwxchords.TAPS:
@@ -362,6 +364,7 @@ HELP = {
         'X       Reverse sample',
         'D D     Delete sample',
         'U       Undo last take or edit',
+        'Tab Pad Edit history   Undo/redo latest, including SQ',
         'I       Restore untrimmed take',
         'K       Save bank',
     ),

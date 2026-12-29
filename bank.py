@@ -13,7 +13,8 @@ import live_controls as live
 from effects import Bus, Envelope, FX, PeakGuard
 from key_voices import LiveKeys, layer_key, source_key
 from chord_player import ChordPlayer
-from samples import DEFAULT_LIBRARY, Pad, put, snapshot
+from samples import DEFAULT_LIBRARY, Pad, put
+from edit_history import EditHistory
 from sequencer import Sequencer
 
 
@@ -22,7 +23,7 @@ from bank_capture import Capture
 from bank_render import CutPreview, Renderer
 
 
-class Bank(MidiRouting, Capture, Renderer):
+class Bank(MidiRouting, Capture, Renderer, EditHistory):
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0,
                  silence_ms=0):
         self.slice_count = 0
@@ -86,8 +87,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.threshold = live.amplitude(trim_db)
         self.history = np.zeros(min(capacity // 4, rate * preroll_ms // 1000), dtype=np.int16)
         self.available = 0
-        self.undo_stack = deque(maxlen=7)
-        self.redo_stack = deque(maxlen=8)
+        self.undo_stack = deque(maxlen=31)
+        self.redo_stack = deque(maxlen=32)
         self.previous = self.raw = None
         self.fade = np.linspace(0, 1, rate // 1000, dtype=np.float32)
         self.version = self.saved_version = 0
@@ -242,6 +243,8 @@ class Bank(MidiRouting, Capture, Renderer):
             with self.lock:
                 if previous is not self.bus:
                     continue
+                fields = tuple(k for k in vars(fx) if getattr(previous.fx, k) != getattr(fx, k))
+                self.remember_bank('Effects', previous.fx, merge=('fx', fields))
                 self.bus = bus
                 if not self.readonly:
                     self.version += 1
@@ -263,6 +266,9 @@ class Bank(MidiRouting, Capture, Renderer):
             if not self.lengths[i] or i == self.target:
                 return
             start, end = (0, 0) if clear else self.bounds(i)
+            if (self.pads[i].loop_start, self.pads[i].loop_end) == (start, end):
+                return
+            self.remember_pad(i, 'loop_points', merge=False)
             self._anchor_repeat(i)
             old = self.key_bounds(i)[0]
             self.pads[i] = replace(self.pads[i], loop_start=start, loop_end=end)
@@ -356,6 +362,7 @@ class Bank(MidiRouting, Capture, Renderer):
                 raise ValueError(edge)
             if (start, end) == (old, old_end):
                 return ''
+            self.remember_pad(i, edge or 'reset_trim', merge=edge in ('trim_start','trim_end'))
             if edge != 'restore':
                 self.trim_history[i].append((old, old_end))
             self.auditions[i] = None
@@ -582,6 +589,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if len(self.taps) > 1:
                 tempo = round(60*(len(self.taps)-1)/(now-self.taps[0]), 1)
                 if self.tempo != tempo:
+                    self.remember_bank('Tempo', self.tempo, merge='tempo')
                     self.tempo = tempo
                     self.version += 1
                 self.sync = True
@@ -598,57 +606,11 @@ class Bank(MidiRouting, Capture, Renderer):
         self.gates[i] = None
         self.key_group.clear(i)
 
-    def remember_edit(self, entries):
-        self.redo_stack.clear()
-        if isinstance(self.previous, list):
-            # The spare row will be reused on the next take.
-            self.undo_stack.append([(i, data.copy() if data is not None and data.base is self.spare else data, pad, level)
-                                    for i, data, pad, level in self.previous])
-        self.previous = entries
-        # Always keep the latest edit, including an atomic two-pad move.
-        budget = 16 * 1024 * 1024
-        for group in reversed(self.undo_stack):
-            budget -= sum(row[1].nbytes for row in group if row[1] is not None)
-        while budget < 0 and self.undo_stack:
-            budget += sum(row[1].nbytes for row in self.undo_stack.popleft() if row[1] is not None)
-
-    def _inverse(self, row):
-        i = row[0]
-        if row[1] is None:
-            return i, None, self.pads[i], self.levels[i]
-        return snapshot(self, i)
-
-    def _apply_edit(self, entry):
-        i, data, pad, level = entry
-        if data is None:
-            if self.pads[i].mode != pad.mode:
-                self.forget_voices(i)
-                self._remove_loop(i)
-                self.positions[i] = self.lengths[i]
-            self.apply_pad_settings(i, pad)
-        else:
-            put(self, *entry)
-
-    def redo(self):
-        with self.lock:
-            if self.recording or self.readonly or not self.redo_stack:
-                return False
-            entries = self.redo_stack[-1]
-            if any(self.pads[row[0]].locked for row in entries):
-                return False
-            if isinstance(self.previous, list):
-                self.undo_stack.append(self.previous)
-            self.previous = [self._inverse(row) for row in entries]
-            for entry in self.redo_stack.pop():
-                self._apply_edit(entry)
-            self.raw = None
-            self.version += 1
-            return True
-
-    def _retain_row(self, i):
+    def _retain_row(self, i, label='Recording'):
         """Keep the current clip for undo and publish writable storage under lock."""
         data = self.audio[i, :self.lengths[i]]
-        self.remember_edit([(i, data, self.pads[i], self.levels[i])])
+        self.remember_edit([(i, data, self.pads[i], self.levels[i])], label)
+        self.detach_spare()
         self.audio.rows[i], self.spare = self.spare, self.audio.rows[i]
         self.audio.publish(i)
         return data
@@ -660,7 +622,7 @@ class Bank(MidiRouting, Capture, Renderer):
             if action not in ('delete', 'reverse', 'normalize'):
                 raise ValueError(action)
             self.pending_take[i] = None
-            original = self._retain_row(i)
+            original = self._retain_row(i, action.capitalize())
             data = self.audio[i, :self.lengths[i]]
             self.raw = None
             self._remove_loop(i)
@@ -692,7 +654,11 @@ class Bank(MidiRouting, Capture, Renderer):
 
     def change_level(self, i, delta):
         with self.lock:
-            self.levels[i] = max(0, min(150, self.levels[i]+delta))
+            value = max(0, min(150, self.levels[i]+delta))
+            if value == self.levels[i]:
+                return value
+            self.remember_pad(i, 'level')
+            self.levels[i] = value
             if not self.readonly:
                 self.version += 1
             return self.levels[i]
@@ -918,20 +884,14 @@ class Bank(MidiRouting, Capture, Renderer):
                 interrupt(self)
 
     def restore(self, raw=False):
+        if not raw and isinstance(self.previous, list):
+            return self._replay(False)
         with self.lock:
             item = self.raw if raw else self.previous
             if self.recording or item is None:
                 return False
-            if isinstance(item, list):
-                if any(self.pads[row[0]].locked for row in item):
-                    return False
-                self.redo_stack.append([self._inverse(row) for row in item])
-                for entry in item:
-                    self._apply_edit(entry)
-                self.previous = self.undo_stack.pop() if self.undo_stack else None
-                self.raw = None
-                self.version += 1
-                return True
+            if isinstance(item, list) or self.readonly:
+                return False
             i, data = item
             if self.pads[i].locked:
                 return False
@@ -1410,6 +1370,7 @@ class Bank(MidiRouting, Capture, Renderer):
                     raise ValueError('Read-only bank')
                 current = (frozenset(self.mute), frozenset(self.solo))
                 if group != current:
+                    self.remember_bank('Mute group', (index, group))
                     self.seq.mute_groups[index] = current
                     self.version += 1
                 return f'Stored mute group {index+1}'

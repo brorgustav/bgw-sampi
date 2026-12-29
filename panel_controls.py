@@ -12,7 +12,7 @@ GESTURES = {**TAPS, **{'hold_'+k:v for k,v in HOLDS.items()},
             **{'double_'+k:v for k,v in DOUBLES.items()}, **CHORDS}
 ACTIONS = (*TAPS.values(), 'Menu', 'Next page', 'Previous page', 'Page lock',
            'Wave editor', 'Play', 'Record', 'Stop', 'Loop', 'Monitor', 'Copy',
-           'Paste', 'Next pad', 'Previous pad', 'Sample library', 'Record mix to WAV', *sq.ACTIONS, *bgwxchords.TAPS, 'Off')
+           'Paste', 'Undo latest', 'Redo latest', 'Next pad', 'Previous pad', 'Sample library', 'Record mix to WAV', *sq.ACTIONS, *bgwxchords.TAPS, 'Off')
 IMMEDIATE = ('Play','Record','Stop')
 
 # A/B/X/Y are logical directions after the display rotation is applied.

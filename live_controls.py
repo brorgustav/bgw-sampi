@@ -169,7 +169,9 @@ def apply_slot(bank, key, value):
         else:
             if key == 'velocity':
                 value = bool(value)
-            bank.pads[i] = replace(bank.pads[i], **{key: value})
+            pad = replace(bank.pads[i], **{key: value})
+            bank.remember_pad(i, key, merge=key != 'velocity')
+            bank.pads[i] = pad
             if not bank.readonly:
                 bank.version += 1
     return ''
@@ -202,6 +204,8 @@ def apply(bank, key, value):
     if key == 'tempo':
         if any(bank.looping):
             return 'Stop loops before changing tempo'
+        if bank.tempo != value:
+            bank.remember_bank('Tempo', bank.tempo, merge='tempo')
         bank.taps.clear()
         if value:
             bank.sync = True
