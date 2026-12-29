@@ -96,6 +96,18 @@ class EditTests(unittest.TestCase):
         b.change_level(0,-10)
         self.assertFalse(b.redo())
 
+    def test_level_history_cannot_restore_an_old_lock(self):
+        b = self.b
+        b.toggle_sample_lock(0)
+        b.change_level(0,-15)
+        self.assertFalse(b.restore())
+        b.toggle_sample_lock(0)
+        self.assertTrue(b.restore())
+        self.assertFalse(b.pads[0].locked)
+        self.assertEqual(b.levels[0],100)
+        self.assertTrue(b.redo())
+        self.assertFalse(b.pads[0].locked)
+
     def test_mapped_keys_and_reload(self):
         b = self.b
         b.change_level(0,10)

@@ -385,13 +385,11 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.starts[i] = self.period(self.clock + self.duration(i, end - self.positions[i]))
             if i in self.key_group.groups and not (self.pads[i].key_loop and self.pads[i].loop_end):
                 self.key_group.groups[i].rebase(old, start, end)
-            if preview and self.key_group.retrigger(i, self.pads, self.sample_rate, self.max_voices):
-                if i == self.chromatic and self.layer_slot is not None:
-                    self.key_group.retrigger(self.layer_slot, self.pads, self.sample_rate, self.max_voices)
-                self._cancel_cut(i)
+            restart = {i: ()}
+            if i == self.chromatic and self.layer_slot is not None:
+                restart[self.layer_slot] = ()
+            if preview and self._restart_held(restart):
                 self.library_preview = None
-                if self.seq.keys:
-                    self.seq.limit_keys(self)
             elif preview:
                 at_end = end != old_end and (start == old or self.trim_edge == 1)
                 # Start plays through the retained clip. End cues only the tail.
@@ -993,7 +991,16 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             period = self.period(self.duration(i, z-a))
             self.starts[i] = self.clock - (self.clock-start) % period
 
-    def apply_pad_settings(self, i, pad):
+    def _restart_held(self, slots):
+        if not slots or not self.key_group.retrigger(slots, self.pads, self.sample_rate, self.max_voices):
+            return False
+        for slot in slots:
+            self._cancel_cut(slot)
+        if self.seq.keys:
+            self.seq.limit_keys(self)
+        return True
+
+    def apply_pad_settings(self, i, pad, *, restart=None):
         # Caller holds the bank lock. Keep other pads on their existing clock.
         self._anchor_repeat(i)
         previous = self.pads[i]
@@ -1020,11 +1027,11 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.key_flash = None
             self.seq.forget(i)
         self.pads[i] = pad
-        if (change_key_loop and pad.key_loop and
-                self.key_group.retrigger(i, self.pads, self.sample_rate, self.max_voices, extra=terminal)):
-            self._cancel_cut(i)
-            if self.seq.keys:
-                self.seq.limit_keys(self)
+        if change_key_loop and pad.key_loop:
+            if restart is None:
+                self._restart_held({i: terminal})
+            else:
+                restart[i] = terminal  # Wait for the partner's new loop policy.
         if pad.speed != previous.speed:
             # One replaceable pass, without a pad hit, choke or loop toggle.
             self.cue_cut(i, *self.bounds(i), envelope=Envelope())
@@ -1217,9 +1224,11 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if not any(self.pads[i].locked for i in slots):
                 self.remember_edit(before, 'Layer '+field.replace('_', ' '),
                                    merge=(slots,field) if field == 'transpose' else None)
+            restart = {}
             for i,pad in zip(slots, after):
                 if pad != self.pads[i]:
-                    self.apply_pad_settings(i,pad)
+                    self.apply_pad_settings(i, pad, restart=restart)
+            self._restart_held(restart)
             self.version += 1
 
     def transpose_pair(self, delta):

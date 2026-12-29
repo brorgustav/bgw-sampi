@@ -1,4 +1,5 @@
 """Session-local, bounded pad and bank history, including controller edits."""
+from dataclasses import replace
 from itertools import count
 import time
 
@@ -71,8 +72,12 @@ class EditHistory:
         if not self.readonly and not self.recording:
             self.remember_edit([], key, merge=merge, state=(key, value))
 
-    def _apply_metadata(self, i, pad, level):
+    def _apply_metadata(self, i, pad, level, restart):
         old = self.pads[i]
+        # An unlocked pad must stay unlocked after undoing a level move
+        # captured while its recording was protected.
+        if pad.locked != old.locked:
+            pad = replace(pad, locked=old.locked)
         self.levels[i] = level
         if old == pad:
             return
@@ -94,7 +99,7 @@ class EditHistory:
             if i in self.key_group.groups:
                 self.key_group.groups[i].rebase(old_start, *self.key_bounds(i))
             self.pads[i] = old
-        self.apply_pad_settings(i, pad)
+        self.apply_pad_settings(i, pad, restart=restart)
 
     def _swap_bank(self, state, prepared):
         key, value = state
@@ -137,12 +142,14 @@ class EditHistory:
                     inverse.append(snapshot(self, i))
             if edit.state:
                 inverse.state = self._swap_bank(edit.state, prepared)
+            restart = {}
             for i, data, pad, level in edit:
                 if data is None:
-                    self._apply_metadata(i, pad, level)
+                    self._apply_metadata(i, pad, level, restart)
                 else:
                     put(self, i, data, pad, level)
                     self.raw = None
+            self._restart_held(restart)
             if redo:
                 self.redo_stack.pop()
                 if isinstance(self.previous, Edit):

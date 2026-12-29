@@ -152,20 +152,54 @@ class LiveKeys:
             self.active = tuple(self.groups.items())
         return self.groups[slot]
 
-    def retrigger(self, slot, pads, rate, limit, *, extra=()):
-        """Replay the held pitches through their normal envelopes without new hits."""
-        notes = [(key, speed, velocity, name) for key, (i, speed, velocity, name)
-                 in self.down.items() if i == slot]
-        notes.extend(extra)
-        if not notes:
+    def retrigger(self, slots, pads, rate, limit):
+        """Restart held notes without stealing another instrument's voices.
+
+        A short sound may already have ended on both layers, while its keys
+        are still down. Budget the most recent complete pairs first. Starting
+        all of A before considering B can leave the audible layer silent.
+        """
+        roots = {}
+        for key, (slot, speed, velocity, name) in self.down.items():
+            if slot in slots:
+                roots.setdefault(source_key(key), []).append((slot, key, speed, velocity, name))
+        # A terminal has no physical key-up. Convert only currently sounding
+        # taps when the loop is switched on, never a tap that already ended.
+        for slot, extra in slots.items():
+            for key, speed, velocity, name in extra:
+                roots.setdefault(source_key(key), []).append((slot, key, speed, velocity, name))
+        if not roots:
             return False
-        pad = pads[slot]
-        for key, speed, velocity, name in notes:
-            group = self.groups.get(slot)
-            replacing = group and (key in group.voices or pad.key_voice != 'poly')
-            if not replacing and self.count >= limit:
-                continue  # An audition must never steal a different live note.
-            self.group(slot).press(slot, pad, key, speed, velocity, name, rate, limit, restart=True)
+
+        room = limit - self.count
+        reserved = set()
+        play = []
+        for notes in reversed(roots.values()):
+            needed = set()
+            for slot, key, *_ in notes:
+                group = self.groups.get(slot)
+                if pads[slot].key_voice == 'poly':
+                    if not group or key not in group.voices:
+                        needed.add((slot, key))
+                elif not group or not group.voices:
+                    needed.add((slot, None))
+            cost = len(needed - reserved)
+            if cost <= room:
+                room -= cost
+                reserved.update(needed)
+                play.append(notes)
+            else:
+                # A mixed poly/mono instrument can remember older keys on
+                # its mono side at no voice cost, even when poly is full.
+                recall = [note for note in notes if pads[note[0]].key_voice != 'poly'
+                          and ((note[0], None) in reserved or note[0] in self.groups)]
+                if recall:
+                    play.append(recall)
+        # Reconstruct the original key order for mono/legato fallback.
+        for notes in reversed(play):
+            for slot, key, speed, velocity, name in notes:
+                self.group(slot).press(slot, pads[slot], key, speed, velocity, name,
+                                       rate, limit, restart=True)
         return True
 
     def release(self, key, pads, rate, *, except_slot=None, immediate=False):

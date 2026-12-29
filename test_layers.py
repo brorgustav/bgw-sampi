@@ -82,6 +82,69 @@ class Layers(unittest.TestCase):
         self.assertNotIn('layer_balance',grid_keys.control_items(b))
         self.assertEqual(b.layer_balance,50)
 
+    def test_held_short_notes_keep_pairs_at_low_polyphony_from_keypad(self):
+        b = self.b
+        for limit in (2, 3, 4):
+            with self.subTest(limit=limit):
+                b.stop()
+                b.key_mode(False)
+                b.max_voices = limit
+                for slot in (0,1):
+                    pad = samples.Pad(mode='one-shot', transpose=slot*12, release=0, attack=0)
+                    samples.put(b, slot, np.full(41+30*slot, 1200*(slot+1), 'i2'), pad, 100)
+                self.choose()
+                b.layer_balance = 100  # B alone must still be audible.
+                for k in '123':
+                    self.key(k)
+                    render(b, 600)
+                self.assertEqual(len(b.key_group.down), 6)
+                self.assertFalse(b.voices)
+                b.strip_index = grid_keys.control_items(b).index('key_loop')
+                self.tap('Up')
+                def check():
+                    self.assertEqual(b.key_group.count, 2*(limit//2))
+                    for layer in (0,1):
+                        self.assertEqual({key[1] for key in b.key_group.groups[layer].voices},
+                                         set('123'[-(limit//2):]))
+                    self.assertTrue(np.all(render(b, 2048)[-300:,0] > 0))
+                check()
+                self.assertTrue(b.restore())
+                self.assertFalse(b.voices)
+                self.assertTrue(b.redo())
+                check()
+                self.tap('Down')
+                self.assertFalse(b.voices)
+                self.assertEqual(b.trim(0,'trim_start',5,preview=True),'')
+                self.assertEqual(b.key_group.count,2*(limit//2))
+                self.assertTrue(render(b,500)[:10,0].any())
+                for k in '321':
+                    self.key(k,False)
+                self.assertFalse(b.voices or b.key_group.down)
+
+    def test_held_mono_layer_recalls_older_keys_when_all_poly_voices_taken(self):
+        for style in ('mono','legato'):
+            with self.subTest(style=style):
+                b = self.b
+                b.stop()
+                b.key_mode(False)
+                b.max_voices = 2
+                for i, voice in enumerate(('poly',style)):
+                    samples.put(b, i, np.full(37, 1000, 'i2'),
+                                samples.Pad(mode='one-shot', key_voice=voice, release=0), 100)
+                self.choose()
+                b.layer_balance = 100
+                for k in '123':
+                    self.key(k)
+                    render(b, 600)
+                b.strip_index = grid_keys.control_items(b).index('key_loop')
+                self.tap('Up')
+                for k in '321':
+                    self.assertLessEqual(b.key_group.count, 2)
+                    self.assertEqual(next(iter(b.key_group.groups[1].voices))[1], k)
+                    self.assertTrue(render(b, 1000)[-100:,0].all())
+                    self.key(k, False)
+                self.assertFalse(b.voices or b.key_group.down)
+
     def test_pair_transpose_preserves_the_interval_at_limits_and_undo(self):
         b,c = self.b,self.c
         self.choose()
