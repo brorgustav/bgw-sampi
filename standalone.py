@@ -119,6 +119,10 @@ class Panel(lcd_menu.Menu):
             self.touch()
             self.until = 0
             self.strip_reset = None
+            # A new strip gesture takes priority over an earlier layer
+            # selection or transpose received in this same control tick.
+            self.layer_notice = self.b.layer_notice
+            self.transpose_notice = self.b.transpose_notice
             self.strip_focus = (self.b.trigger_count, self.b.control_slot)
             self.strip_until = self.activity + 1.5
 
@@ -994,7 +998,7 @@ class Panel(lcd_menu.Menu):
                 self.until = 0
             if event and not self.modal and now - event[0] < 2:
                 self.touch()
-                self.notice(f'Sample #{event[1]+1}'.ljust(16) + event[2])
+                self.notice(event[1].ljust(16) + event[2])
                 self.transpose_until = self.until
         event = self.b.library_notice
         if (event and event is not getattr(self, 'library_notice', None)

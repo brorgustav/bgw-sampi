@@ -1301,7 +1301,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         return bool(self.key_mode_holds) and self.transpose_step(dx - 12 * dy)
 
     def transpose_step(self, delta):
-        """Apply one held Key Mode gesture to the current pad in semitones."""
+        """Transpose one pad or the active pair by the requested semitones."""
         from performance_cc import PAD
         from samples import edit
         with self.lock:
@@ -1330,10 +1330,18 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                     text = f'Transpose {value:+d} st'
             except ValueError as exc:
                 text = str(exc)
-            self.live_notice = f'Pad {i+1:02}  {text}'
+            # Freeze both targets with the pitches. The selection can change
+            # again before the LCD or desktop consumes this gesture.
+            title = f'Sample #{i+1}'
+            name = f'Pad {i+1:02}'
+            if self.layer_slot is not None:
+                title += f'+#{self.layer_slot+1}'
+                name = 'Pads ' + self.key_pad_label()
+            self.live_notice = f'{name}  {text}'
             now = time.monotonic()
+            self.layer_notice = None
             self.last_adjustment = (now, self.live_notice)
-            self.transpose_notice = (now, i, text)
+            self.transpose_notice = (now, title, text)
             return True
 
     def stop_pad_loop(self, i):

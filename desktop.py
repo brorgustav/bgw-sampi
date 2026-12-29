@@ -123,8 +123,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             if bank.transpose_notice is not transpose_notice:
                 transpose_notice = bank.transpose_notice
                 if transpose_notice:
-                    _, slot, text = transpose_notice
-                    notice = f'{slot+1:02} {text}'
+                    _, target, text = transpose_notice
+                    notice = f'{target} {text}'
                     until = pg.time.get_ticks() + 1800
             if bank.layer_notice is not layer_notice:
                 layer_notice = bank.layer_notice

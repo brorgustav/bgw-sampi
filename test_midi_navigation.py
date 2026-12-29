@@ -93,6 +93,42 @@ class Navigation(unittest.TestCase):
         self.assertAlmostEqual(b.voices['USB', 0, 60][2], 2.0)
         self.assertEqual(b.levels[0], 100)
 
+    def test_paired_knob_arrows_and_modifier_identify_the_pads_in_order(self):
+        import grid_keys
+        from panel_view import snapshot
+        import time
+
+        b, p = self.bank, self.panel
+        b.resize_slots(19)
+        b.lengths[18] = b.positions[18] = 100
+        b.set_key_layers(18, 0)
+        # A first arrow in the same control tick as the layer pick wins.
+        self.tap(91)
+        self.assertEqual(snapshot(p, time.monotonic()).strip.key, 'layer_balance')
+        self.tap(91)
+        self.tap(91)
+        self.assertEqual(grid_keys.strip_key(b), 'transpose_b')
+        self.send(22, 64)
+        self.poll(0)
+        self.send(22, 96)
+        self.poll(0)
+        self.assertEqual((b.pads[18].transpose, b.pads[0].transpose), (0, 12))
+        self.tap(91)
+        self.tap(92)
+        self.tap(92)
+        self.assertEqual(grid_keys.strip_view(p).value, '-2 / +10')
+        self.send(20, 127)
+        self.tap(91)
+        self.tap(92)
+        self.send(20, 0)
+        p.poll()
+        self.assertEqual((b.pads[18].transpose, b.pads[0].transpose), (-13, -1))
+        self.assertEqual(p.display[0].strip(), 'Sample #19+#1')
+        self.assertEqual(p.display[1], 'A -13  B -1 st')
+        self.assertIn('19+01', b.live_notice)
+        self.assertIsNone(p.shortcut)
+        self.assertFalse(p.modal or b.arrow_holds or b.strip_moves)
+
     def test_horizontal_chords_never_queue_repeats_or_open_a_menu(self):
         b = self.bank
         b.mapping = dict(b.mapping, key_mode=34, right=35, strip_left=36, chord_major=90)
