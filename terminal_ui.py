@@ -967,7 +967,7 @@ class Controls:
         elif key == 'r':
             with bank.lock:
                 if bank.readonly:
-                    self.say('Read-only bank')
+                    self.say(bank.no_record_input())
                 elif bank.owner in ('terminal', 'resample') and owner == 'terminal':
                     bank.release(bank.owner)
                 else:

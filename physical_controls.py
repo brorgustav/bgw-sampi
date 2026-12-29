@@ -174,8 +174,10 @@ class Controls:
         elif action == 'Hold to record pad':
             if pressed:
                 with b.lock:
-                    if b.record_button.source or b.recording or b.readonly or b.input_offline:
-                        raise ValueError('Recorder busy or offline')
+                    if b.readonly or b.input_offline:
+                        raise ValueError(b.no_record_input())
+                    if b.record_button.source or b.recording:
+                        raise ValueError('Recorder busy')
                     b.record(b.control_slot, 'footswitch')
             else:
                 b.release('footswitch')

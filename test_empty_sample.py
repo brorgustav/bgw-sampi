@@ -95,7 +95,7 @@ class EmptySample(unittest.TestCase):
         self.panel.navigate('B')
         self.panel.poll()
         self.assertTrue(self.panel.missing_sample)
-        self.assertIn('Recording input', ' '.join(self.panel.display))
+        self.assertEqual(self.panel.display, ('No audio input', 'Playback only'))
         self.assertIsNone(self.bank.record_button.source)
 
     def test_panel(self):

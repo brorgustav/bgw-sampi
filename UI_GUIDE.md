@@ -189,6 +189,12 @@ the temporary fit option.
 
 ## Record
 
+**No audio input** appears if you press Record while the source is offline
+or playback-only mode is active. The second line points to the source to
+check. No take is armed. Once the source is back, press Record again.
+You can still resample a writable project's output and record sequencer
+notes while the microphone is disconnected.
+
 | Controller | Start and finish a take |
 |---|---|
 | Terminal or SSH | Press **R**, press the pad key on the current page, then press **R** to finish. |

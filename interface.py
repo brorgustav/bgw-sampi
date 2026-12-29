@@ -417,6 +417,14 @@ def update(c, midi):
     if b.last_adjustment != c.adjustment:
         c.adjustment = b.last_adjustment
         c.say(c.adjustment[1])
+    event = b.record_error
+    if event is not getattr(c, 'record_error', None):
+        c.record_error = event
+        if event and time.monotonic() - event[0] < 2:
+            c.say('. '.join(event[1:]))
+            c.error_until = c.until
+        elif c.until == getattr(c, 'error_until', None):
+            c.until = 0
 
 
 def monitor_button(line, c, top=0, compact=False):

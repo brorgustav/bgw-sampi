@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Pressing Record with no input shows a short error and a source-specific hint on the sampler display. It clears on reconnection. Keypad, terminal, GPIO and MIDI controls share the same feedback.
+
 - Slot presets move a single pad, its full audio and Chord Mode between projects. Load them from the Pad menu and undo a replacement like a paste.
 
 - Save named Chord Mode presets, try eight factory sounds and choose a global default from the strip or Settings. Existing MIDI play mode assignments still work.

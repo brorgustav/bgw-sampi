@@ -277,7 +277,10 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             if pg.time.get_ticks() < until:
                 state = notice
             blocked = bank.blocked_record
-            if blocked and time.monotonic() - blocked[0] < 2:
+            error = bank.record_error
+            if error and time.monotonic() - error[0] < 2:
+                label(error[1], 188, 31, RED)
+            elif blocked and time.monotonic() - blocked[0] < 2:
                 label(f'Sample #{blocked[1]+1} locked', 188, 31, RED)
             else:
                 label('Saving...' if pending else state, 188, 31, MUTED)

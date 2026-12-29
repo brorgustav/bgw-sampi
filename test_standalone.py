@@ -133,6 +133,51 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertFalse(p.offline_menu)
 
+    def test_no_input_error_from_hid_and_midi_clears_on_reconnect(self):
+        from terminal_ui import Controls
+        import interface
+        p = self.p
+        b = p.b
+        c = Controls(b, p.gain)
+        b.input_changed(False)
+        c.press('r')
+        self.assertIn('No audio input', c.notice)
+        p.poll()
+        self.assertEqual(p.display, ('No audio input', 'Check mic / USB'))
+        self.assertEqual(snapshot(p, time.monotonic()).menu[0], 'No audio input')
+        self.assertFalse(b.record_button.source or b.recording or p.modal)
+        b.input_changed(True)
+        p.poll()
+        self.assertNotEqual(p.display[0], 'No audio input')
+        b.input_changed(False)
+        b.midi(SimpleNamespace(type='control_change', channel=0,
+                               control=b.mapping['pedal'], value=127), 'USB')
+        p.poll()
+        interface.update(c, None)
+        self.assertEqual(p.display[0], 'No audio input')
+        self.assertIn('No audio input', c.notice)
+        b.input_changed(True)
+        p.poll()
+        interface.update(c, None)
+        self.assertFalse(c.until)
+        self.assertIsNone(b.record_error)
+        b.record_button.press(b, 'gpio')
+        self.assertEqual(b.record_button.source, 'gpio')
+
+    def test_no_input_warning_expires_and_internal_capture_stays_available(self):
+        p, b = self.p, self.p.b
+        b.input_changed(False)
+        with self.assertRaisesRegex(ValueError, 'No audio input'):
+            b.record_empty('terminal', 0)
+        p.poll()
+        self.assertEqual(p.display[0], 'No audio input')
+        with patch('standalone.time.monotonic', return_value=time.monotonic()+3):
+            p.poll()
+            self.assertNotEqual(p.display[0], 'No audio input')
+        b.record_empty('resample', 0)
+        self.assertEqual(b.owner, 'resample')
+        self.assertIsNone(b.record_error)
+
     def test_quick_input_label_only_uses_the_draft_while_editing_input(self):
         from input_router import Inputs
         p, b = self.p, self.b

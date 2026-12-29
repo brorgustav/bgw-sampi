@@ -91,7 +91,9 @@ class LoopPass:
         self.done = False
         with bank.lock:
             source.check(bank, write=True)
-            if (bank.input_offline or bank.record_button.source is not None or
+            if bank.input_offline:
+                raise ValueError(bank.no_record_input())
+            if (bank.record_button.source is not None or
                     bank.loop_pass or bank.seq.bar_take or bank.chromatic is not None):
                 raise ValueError('Check input, leave Key Mode and finish other takes')
             self.started = not bank.looping[i]

@@ -99,7 +99,9 @@ class RecordPlay(unittest.TestCase):
     def test_input_offline_can_record_notes_but_readonly_cannot(self):
         self.b.input_changed(False)
         self.cc('pedal')
+        self.assertIn('No audio input', self.b.record_error)
         self.cc('seq_play')
+        self.assertIsNone(self.b.record_error)
         self.assert_overdub()
         self.b.stop()
         self.b.readonly = True

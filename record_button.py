@@ -48,6 +48,7 @@ class RecordButton:
             self.strip = False
             # A repeating pedal must not re-arm sampling before key-up.
             self.consumed_record = first.button if play else button
+            bank.record_error = None
             bank.seq.record(True)
             return True
         # A previously released Record may still be armed for a pad.
@@ -68,7 +69,7 @@ class RecordButton:
             if bank.loop_pass:
                 return 'Finish loop overdub first'
             if bank.readonly:
-                return 'Recording input unavailable'
+                return bank.no_record_input()
             if self.consumed_record == source:
                 return ''
             # Note overdub works even if no microphone is connected. Menu
@@ -78,7 +79,8 @@ class RecordButton:
                 if self.sequence_chord(bank, play=False, button=source if release_events else None):
                     return 'SQ recording'
             if bank.input_offline:
-                return 'Recording input unavailable'
+                return bank.no_record_input()
+            bank.record_error = None
             if self.source is not None and self.source != source:
                 return 'Another record button is armed'
             if self.down is not None:

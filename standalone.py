@@ -565,12 +565,12 @@ class Panel(lcd_menu.Menu):
                         with self.b.lock:
                             if self.b.version != version or self.b.recording or self.b.record_button.source:
                                 raise ValueError('Recorder changed')
-                            self.b.record_button.press(self.b,'hat-latch',False)
+                            message = self.b.record_button.press(self.b,'hat-latch',False)
                             if self.b.record_button.source == 'hat-latch':
                                 self.b.trigger(i)
                                 self.open = False
                             else:
-                                raise ValueError('Input disabled')
+                                raise ValueError(message or 'Input disabled')
             elif self.editor is not None:
                 self.wave_press(key)
             elif self.open:
@@ -872,7 +872,9 @@ class Panel(lcd_menu.Menu):
                 self.open = False
             elif key == 'record_pad' and not b.recording:
                 slot = b.control_slot
-                if b.pads[slot].locked:
+                if b.readonly or b.input_offline:
+                    b.no_record_input()
+                elif b.pads[slot].locked:
                     self.record_blocked(slot)
                 else:
                     self.confirm = ('record',slot,b.version)
@@ -1045,6 +1047,22 @@ class Panel(lcd_menu.Menu):
             super().poll()
         except ERRORS as exc:
             self.notice(exc)
+        error = self.b.record_error
+        if error is not getattr(self, 'record_error', None):
+            self.record_error = error
+            if error and now - error[0] < 2:
+                self.touch()
+                self.strip_until = 0
+                self.notice(error[1].ljust(16) + error[2])
+                self.error_until = self.until
+            elif self.until == getattr(self, 'error_until', None):
+                self.until = 0
+                if not self.open:
+                    self.home()
+        if error and self.until == getattr(self, 'error_until', None) and now < self.until:
+            self.display = error[1:]
+            self.detail = (error[1], (error[2],), 0, '')
+            return
         if self.missing_sample:
             if now < self.until:
                 self.detail = ('Sampi', self.display, 0, '')

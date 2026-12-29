@@ -62,6 +62,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.input_offline = False
         self.interrupted = self.capture_notice = None
         self.blocked_record = None
+        self.record_error = None
         self.gate_ms = 1000
         self.take_id = 0
         self.loop_pass = self.loop_review = None
@@ -767,14 +768,27 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.blocked_record = None
             return f'Sample #{i+1} {"unlocked" if pad.locked else "locked"}'
 
+    def no_record_input(self):
+        """Publish a short, nonmodal recording error for every controller."""
+        mode = getattr(getattr(self, 'inputs', None), 'mode', 'Mic')
+        hint = ('Playback only' if self.readonly else 'Check mic / USB' if mode == 'Mic'
+                else 'Check Sampi-In' if mode == 'Apps' else 'Check Bluetooth' if mode == 'Bluetooth'
+                else 'Check inputs')
+        self.record_error = time.monotonic(), 'No audio input', hint
+        self.live_notice = f'No audio input. {hint}'
+        return self.live_notice
+
     def record_empty(self, owner, after):
         with self.lock:
+            if owner != 'resample' and (self.readonly or self.input_offline):
+                raise ValueError(self.no_record_input())
             if self.readonly or self.recording or self.loop_pass or self.chromatic is not None:
                 raise ValueError('Use a writable bank, finish recording and exit Key Mode')
             for offset in range(1, self.slot_count+1):
                 i = (after + offset) % self.slot_count
                 if not self.lengths[i] and not self.pads[i].locked:
                     if owner == 'resample':
+                        self.record_error = None
                         self.available = 0
                         self.target, self.owner = i, owner
                         self.select_slot(i)
@@ -788,8 +802,12 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def record(self, pad=0, owner='manual'):
         with self.lock:
-            if self.readonly or self.recording or self.input_offline or self.loop_pass:
+            if self.readonly or self.input_offline:
+                self.no_record_input()
                 return
+            if self.recording or self.loop_pass:
+                return
+            self.record_error = None
             if self.pads[pad].locked:
                 now = time.monotonic()
                 self.blocked_record = now, pad
@@ -936,6 +954,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
     def input_changed(self, online):
         with self.lock:
             self.input_offline = not online
+            if online:
+                self.record_error = None
             if not online and self.loop_pass:
                 self.loop_pass.cancel(self, 'Input lost')
             if not online:
@@ -1223,6 +1243,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.loop_ready.clear()
             self.owner = self.target = None
             self.record_button.reset()
+            self.record_error = None
             self.pedals.clear()
             self.bends.clear()
             self.pickup_state.clear()
