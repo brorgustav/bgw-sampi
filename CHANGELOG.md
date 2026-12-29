@@ -37,7 +37,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - The Pi display and terminal preview highlighted library WAVs for up to two seconds. Previews stop playing samples and the sequencer. Turn off automatic playback in **System → Sample library**. Reopening the library returns to the last file loaded or pasted onto a pad.
 
-- **Layer balance** previews the pair when selected or adjusted. Hold notes or a chord to replay those pitches. The preview adds no sequencer steps and ends automatically with Key loop on.
+- **Layer balance** previews the pair only when its value changes. Browsing the strip leaves held notes and chords playing uninterrupted. The preview adds no sequencer steps and ends automatically with Key loop on.
 
 - **Numpad → Learn by action** moves the chosen action to one key. Learning the same key removes duplicates. Piano HID shortcuts yield to custom pad bindings.
 

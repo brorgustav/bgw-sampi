@@ -143,7 +143,7 @@ class Navigation(unittest.TestCase):
             samples.put(b, i, np.full(128, 1400*(i+1), 'i2'), pad, 100)
         b.set_key_layers(0, 1)
         self.tap(91)
-        self.assertEqual(render(b, 256, 2)[-1].tolist(), [1400, 2800])
+        self.assertFalse(render(b, 256, 2).any())
         for raw, expected in ((0, [1400, 0]), (127, [0, 2800]), (64, [1400, 2800])):
             self.send(58, raw)
             self.poll(0)

@@ -86,7 +86,7 @@ class Layers(unittest.TestCase):
         self.assertNotIn('layer_balance',grid_keys.control_items(b))
         self.assertEqual(b.layer_balance,50)
 
-    def test_select_balance_and_adjust_auditions_both_sides_without_notes_or_steps(self):
+    def test_browsing_balance_is_silent_and_adjusting_auditions_without_notes_or_steps(self):
         b, c = self.b, self.c
         b.pads[0] = replace(b.pads[0], pan=-100)
         b.pads[1] = replace(b.pads[1], pan=100)
@@ -96,7 +96,10 @@ class Layers(unittest.TestCase):
         self.assertFalse(render(b, 127).any())  # Picking two layers stays silent.
         self.tap('Right')
         self.assertEqual(grid_keys.strip_key(b), 'layer_balance')
-        self.assertEqual(render(b, 256, 2)[-1].tolist(), [300, 600])
+        self.tap('Right')
+        self.tap('Left')
+        self.assertFalse(render(b, 256, 2).any())
+        self.assertFalse(b.balance_preview)
         self.tap('Up')
         self.assertEqual(render(b, 256, 2)[-1].tolist(), [270, 600])
         grid_keys.set_strip_value(c, 0)
@@ -121,12 +124,13 @@ class Layers(unittest.TestCase):
         self.assertEqual(len(held), 8)
         for key in ('Right', 'Down'):
             self.assertTrue(render(b, 400).any())
+            positions = {name: v[1] for name, v in b.voices.items()}
             self.tap(key)
             self.assertEqual(b.key_group.down, held)
             self.assertEqual(b.chords.owners, owners)
             self.assertEqual(set(b.voices), set(held))
             for name, (slot, pos, speed, env) in b.voices.items():
-                self.assertEqual(pos, 0.)
+                self.assertEqual(pos, positions[name] if key == 'Right' else 0.)
                 self.assertEqual((slot, speed, env.velocity, env.key_name), held[name])
             self.assertFalse(b.balance_preview)
         self.assertEqual(b.trigger_count, 1)
@@ -237,7 +241,10 @@ class Layers(unittest.TestCase):
         self.choose()
         c.press('1')
         self.assertTrue(render(b, 500).any())
+        positions = [v[1] for v in b.voices.values()]
         grid_keys.move_strip(c, 1, 0)
+        self.assertEqual([v[1] for v in b.voices.values()], positions)
+        grid_keys.adjust_strip(c, 1)
         self.assertEqual([v[1] for v in b.voices.values()], [0., 0.])
         self.assertFalse(b.balance_preview or b.key_group.down)
         c.press('1')
@@ -250,7 +257,9 @@ class Layers(unittest.TestCase):
                               pan=100 if i else -100)
             samples.put(b, i, np.arange(6000, dtype='i2'), pad, 100)
         self.choose()
+        b.layer_balance = 45
         grid_keys.move_strip(c, 1, 0)
+        grid_keys.adjust_strip(c, 1)
         self.assertEqual(render(b, 51, 2)[-1].tolist(), [150, 200])
         b.mute.add(0)
         self.assertEqual(render(b, 50, 2)[-1].tolist(), [0, 300])
@@ -274,6 +283,8 @@ class Layers(unittest.TestCase):
         held = b.key_group.down.copy()
         self.assertEqual(len(held), 4)
         self.tap('Right')
+        self.assertFalse(b.voices)
+        self.tap('Down')
         self.assertEqual(set(b.voices), set(held))
         self.assertFalse(b.balance_preview)
         self.assertTrue(render(b, 16).any())
@@ -296,6 +307,8 @@ class Layers(unittest.TestCase):
         for finish in (b.stop, lambda: b.key_mode(False)):
             self.tap('Left')
             self.tap('Right')
+            self.assertFalse(render(b, 128).any())
+            self.tap('Down')
             self.assertTrue(render(b, 512).any())
             finish()
             self.assertFalse(render(b, 512).any())

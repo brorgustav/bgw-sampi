@@ -2050,8 +2050,8 @@ and confirmation prompts keep their own controls. In the sample library,
 pressing a pad still chooses where to load the WAV.
 
 - **Layer balance** appears for a pair. **50:50** keeps the original
-  levels. **100:0** plays A alone, **0:100** plays B alone. Moving onto
-  this control or changing the mix plays both pads at the new balance.
+  levels. **100:0** plays A alone, **0:100** plays B alone. Browse the
+  strip silently. Changing the mix plays both pads at the new balance.
   Hold notes or a chord to retrigger them together. Your keys still
   control the release. Otherwise you hear a short replay of the last
   note or chord, even with Key loop on. Before playing anything you hear
