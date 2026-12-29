@@ -21,6 +21,8 @@ for controller ownership, bank fields and the remaining Pi checks.
 | `a52284d` | Dashboard on the terminal, LCD and OLED | `test_live_dashboard` |
 | `34fd8b9` | Hints for held controller buttons | `test_controller_hints` |
 | `8fdddd8` | Opt-in MIDI light feedback and reconnect | `test_midi_feedback` |
+| `9f532be` | Discard stale preview on loop stop or retrigger | `test_sample_tools` |
+| `ba73a67` | Snapshot both pad numbers for transpose and show the latest strip movement | `test_midi_navigation`, `test_strip_preview` |
 
 ## December 28 sampler review
 

@@ -1869,8 +1869,9 @@ Pads and keys start at your configured root. The name includes Key Mode
 transpose as it was when you pressed the key. You can tune, bend or
 replace the sample without changing the note labels.
 
-**Transpose the current pad.** On the grid, hold **Key Mode** and tap a
-Navigate button. A tap on Key Mode alone toggles the mode on release.
+**Transpose one pad or a layered pair.** On the grid, hold **Key Mode**
+and tap a Navigate button. With a pair, both pads move together and
+keep the same interval. A tap on Key Mode alone toggles the mode on release.
 Using an arrow keeps the current mode, loops and held notes intact.
 The next pitched note uses the new value.
 
@@ -1886,9 +1887,11 @@ The next pitched note uses the new value.
 - In the default MIDI toggle mode, hold **CC20** and tap an arrow CC
   from the table. Remapped assignments work too. Release the arrow
   before stepping again.
-- The adjustment edits the same per-pad setting as **CC105**, from −24 to
-  +24 semitones. Save the bank to keep it. Pad pitch and fine tuning stay
-  independent.
+- To tune just one layer, browse to **Transpose A** or **Transpose B**.
+  The strip knob (**CC22**) follows A, B or **Transpose both**. The
+  dedicated **CC105** always adjusts the primary pad. The range is −24 to
+  +24 semitones per pad. Save the bank to keep the tuning. Pad pitch and
+  fine tuning stay independent.
 - Plain terminal input over SSH has no key release events. **C** toggles
   Key Mode there (**Shift+C** on Piano). Use a local HID key, a momentary MIDI button
   or CC105 for transposition. MIDI value mode retains its explicit on/off
