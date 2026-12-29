@@ -17,7 +17,7 @@ def pad_rects(bank):
     grid = pad_layout.grid(bank)
     for i in grid.slots(bank.selected):
         if grid.piano:
-            x,y,w,h = grid.pad_rect(i, 646, 342, 5, 154/78)
+            x,y,w,h = grid.pad_rect(i, 646, 342, 5)
             yield i, pg.Rect(28+x, 220+y, w, h)
         else:
             row, col = grid.position(i)
@@ -375,8 +375,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     pg.draw.rect(screen,color,rect,2,border_radius=radius)
                 x,y = rect.topleft
                 if grid.piano:
-                    number = fonts[25].render(f'{i+1:02}', True, ink)
-                    screen.blit(number, number.get_rect(center=rect.center))
+                    number = fonts[34].render(f'{i+1:02}', True, ink)
+                    screen.blit(number, number.get_rect(center=(rect.centerx,rect.centery-10)))
                     caption = grid.notes[i]
                     if not grid.pitched:
                         if target == i:
@@ -392,11 +392,11 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                             caption = 'Empty'
                         if playing and not waiting:
                             pg.draw.rect(screen,ink,(x+6,rect.bottom-5,int((rect.w-12)*positions[i]/lengths[i]),2))
-                    while caption and fonts[20].size(caption)[0] > rect.width:
+                    while caption and fonts[20].size(caption)[0] > rect.width-6:
                         caption = caption[:-1]
-                    legend = fonts[20].render(caption, True, color if focus == i else MUTED)
-                    cy = rect.bottom+16 if grid.cell(i)[0] else y-16
-                    screen.blit(legend, legend.get_rect(center=(rect.centerx,cy)))
+                    caption_ink = ink if ink != WHITE else color if focus == i else MUTED
+                    legend = fonts[20].render(caption, True, caption_ink)
+                    screen.blit(legend, legend.get_rect(center=(rect.centerx,rect.centery+13)))
                     continue
                 label(KEYS[i].upper() if i < len(KEYS) else '',x+13,y+11,ink,34)
                 if i in (bank.key_slot, bank.layer_slot):

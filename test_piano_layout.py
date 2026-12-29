@@ -320,17 +320,37 @@ class Piano(unittest.TestCase):
                             self.assertTrue(all(x < px < right and y < py < bottom
                                                 for px, py in call.args[0]))
 
-    def test_lcd_and_oled_pad_proportions_and_spacing(self):
-        grid = pad_layout.grid(self.b)
-        for color, width, height, aspect in ((True,240,156,1.4),(False,128,44,1)):
-            boxes = [graphic_display.piano_box(grid,i,color) for i in range(19)]
-            for i,(x,y,right,bottom) in enumerate(boxes):
-                self.assertTrue(0 <= x < right < width and 0 <= y < bottom < height)
-                self.assertAlmostEqual((right-x+1)/(bottom-y+1),aspect,delta=.05)
-                for x2,y2,right2,bottom2 in boxes[:i]:
-                    self.assertTrue(right < x2 or right2 < x or bottom < y2 or bottom2 < y)
-            self.assertAlmostEqual(boxes[1][0], (boxes[0][0]+boxes[2][0])/2, delta=1)
-            self.assertLess(boxes[1][3],boxes[0][1])
+    def test_lcd_and_oled_use_the_full_keyboard_area_at_all_roots(self):
+        for start in range(12):
+            grid = pad_layout.piano_pads(start)
+            for color, width, height in ((True,240,156), (True,240,172), (False,128,44)):
+                with self.subTest(start=start, color=color, height=height):
+                    boxes = [graphic_display.piano_box(grid,i,color,height=height) for i in range(19)]
+                    self.assertEqual(min(box[1] for box in boxes), 4 if color else 0)
+                    self.assertEqual(max(box[3] for box in boxes), height-(7 if color else 2))
+                    for i,(x,y,right,bottom) in enumerate(boxes):
+                        self.assertTrue(0 <= x < right < width and 0 <= y < bottom < height)
+                        self.assertGreaterEqual(bottom-y+1, 72 if color else 20)
+                        for x2,y2,right2,bottom2 in boxes[:i]:
+                            self.assertTrue(right < x2 or right2 < x or bottom < y2 or bottom2 < y)
+                    if start == 0:
+                        self.assertAlmostEqual(boxes[1][0], (boxes[0][0]+boxes[2][0])/2, delta=1)
+                        self.assertLess(boxes[1][3],boxes[0][1])
+
+    def test_lcd_keeps_playback_and_mute_indicators_inside_tall_keys(self):
+        b = self.b
+        b.looping[0] = True
+        b.mute.add(1)
+        b.positions[3] = 0
+        view = rgb_matrix.snapshot(b,0)
+        canvas = Mock()
+        with patch.object(graphic_display,'font_at',return_value=None):
+            graphic_display.draw_matrix(canvas,view,True)
+        labels = {call.args[1]: call.args[0] for call in canvas.text.call_args_list}
+        for slot, tag in ((0,'L'), (1,'M'), (3,'>')):
+            x,y,right,bottom = graphic_display.piano_box(view.grid,slot,True)
+            tx,ty = labels[tag]
+            self.assertTrue(x < tx < right and y < ty < labels[f'{slot+1:02}'][1] < bottom)
 
     def test_narrow_key_mode_keeps_accidentals_separate(self):
         self.c.press('C')
@@ -346,7 +366,7 @@ class Piano(unittest.TestCase):
             win = Screen(width,height)
             draw(win,self.c,48000,(0,0),'',False)
             offset = 2 if width < 60 else 4 if height < 36 else 10
-            stride = 1 if width < 59 else 2 if width < 60 else 4
+            stride = (1 if width < 59 else 2) if width < 60 else {16:4,24:6,36:8}[height]
             labels = [[2,4,7,9,11,14,16], [1,3,5,6,8,10,12,13,15]]
             if width < 28:
                 labels.append([17,18,19])

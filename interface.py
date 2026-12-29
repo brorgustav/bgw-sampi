@@ -470,8 +470,12 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
     focus, playing = grid.sounding(b) if grid.pitched else (selected, ())
     step = (width-1) / grid.span
     space = max(2, int(step) - int(step >= 4))
-    if space < 4:
+    if space < 4 and width < 60:
         stride = 1
+    # Match the tall pad grid and leave a separator on taller screens.
+    rows = stride - int(stride >= 4)
+    middle = max(1, (rows-1)//2)
+    body = range(1, rows-1 if stride >= 4 else rows)
     studio = 'card' in c.colors
     # Reserve one separator per label, working back from the right edge.
     # A B-start keyboard has an extra natural to fit on the lower row.
@@ -512,8 +516,9 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
                 legend = marker + legend
             line(y, x, legend.center(space), attr)
             continue
-        heading = f'[{number}]' if chosen else number
-        line(y, x, heading.center(space), attr)
+        heading = number
+        if chosen:
+            heading = f'[{number}]' if space >= 4 else '>'+number
         desc = b.pads[i].name or (b.names[i] if b.names else '') or f'{size/b.sample_rate:.2f}s'
         if grid.pitched:
             detail = grid.notes[i]
@@ -526,7 +531,11 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
         else:
             detail = state
         style = 'selected' if chosen else 'empty' if state == 'EMPTY' else 'card'
-        line(y+1, x, detail[:space].center(space), c.colors.get(style, attr))
+        fill = c.colors.get(style, attr)
+        line(y, x, heading.center(space), attr)
+        for offset in body:
+            text = detail if offset == middle else ''
+            line(y+offset, x, text[:space].center(space), fill)
         if stride >= 4:
             extra = ''
             fallback = 'selected_detail' if chosen else 'empty' if state == 'EMPTY' else 'card_detail'
@@ -539,7 +548,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
                 extra = desc
             elif c.show_notes:
                 extra = str(b.first_play_note(b.last_note_channel)+i)
-            line(y+2, x, extra[:space].center(space), ink)
+            line(y+rows-1, x, extra[:space].center(space), ink)
     return grid.rows * stride + int(wrap)
 
 

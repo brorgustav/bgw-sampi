@@ -27,22 +27,22 @@ def validate(pirate, oled, matrix, stick, pins):
         raise ValueError('OLED requires GPIO 2 and 3 for I2C.')
 
 
-def piano_box(grid, slot, colour):
+def piano_box(grid, slot, colour, *, height=156):
     if colour:
-        x, y, w, h = grid.pad_rect(slot, 232, 156, 2, 1.4)
+        # Match the outer padding of the rectangular grid. The standalone
+        # player reserves a heading above the keys, the simple mirror doesn't.
+        x, y, w, h = grid.pad_rect(slot, 232, height-10, 2)
         x += 4
+        y += 4
     else:
-        # A B-start keyboard has twelve naturals. Keep seven pixels for
-        # two glyphs between the outlines by trimming the inter-key gap.
+        # Reserve the last scan line for the selection underline. A B-start
+        # keyboard has twelve naturals, so give the digits an extra pixel.
         gap = 1 if grid.cols == 12 else 2
-        x, y, w, h = grid.pad_rect(slot, 128, 44, gap, 1)
+        x, y, w, h = grid.pad_rect(slot, 128, 43, gap)
     return x, y, x+w-1, y+h-1
 
 
-PIANO_STATUS = {'>':'>', 'L':'LOOP', 'Q':'WAIT', 'M':'MUTE', 'S':'SOLO'}
-
-
-# A 9x9 OLED pad has just seven pixels between the outlines. At this
+# The narrowest OLED pad has just seven pixels between the outlines. At this
 # size a system font merges digits with each other or the empty pad border.
 TINY_GLYPHS = {
     '0': (7,5,5,5,7), '1': (2,6,2,2,7), '2': (7,1,7,4,7), '3': (7,1,7,1,7),
@@ -62,7 +62,7 @@ def oled_label(draw, label, center, middle, ink):
 
 
 def piano_label(draw, view, slot, state, box, ink, colour):
-    """Center the pad number or pitched note, with live status outside the pad."""
+    """Keep the label and live state inside each key, clear of the readout."""
     grid = view.grid
     x, y, right, bottom = box
     center = (x + right + 1)//2
@@ -77,16 +77,14 @@ def piano_label(draw, view, slot, state, box, ink, colour):
         return
     if state in ('M', 'S'):
         mark = view.pixels[grid.leds(slot)[-1]]
-        draw.rectangle((right-6,bottom-4,right-3,bottom-3), fill=f'#{mark:06x}')
-    tag = 'KEY' if view.is_key_pad(slot) else PIANO_STATUS.get(state)
-    if tag:
-        upper = grid.cell(slot)[0] == 0
-        accent = f'#{view.accent or 0xffffff:06x}'
-        draw.text((center,y-11 if upper else bottom+11), tag, font=font_at(8),
-                  fill=accent if slot == view.selected else '#b3c2d2', anchor='mm')
+        draw.rectangle((right-7,bottom-9,right-4,bottom-8), fill=f'#{mark:06x}')
+    tag = 'KEY' if view.is_key_pad(slot) else state
+    if tag not in ('+', '-'):
+        draw.text((center,y+11), tag, font=font_at(7 if tag == 'KEY' else 11),
+                  fill=ink, anchor='mm')
 
 
-def draw_matrix(draw, view, colour):
+def draw_matrix(draw, view, colour, *, piano_height=156):
     """Use logical pad coordinates, or the exact 8x8 matrix for animated views."""
     width, height = (232, 164) if colour else (64, 64)
     inset = 4 if colour else 0
@@ -103,7 +101,7 @@ def draw_matrix(draw, view, colour):
     radius = 4 if grid.piano else 6
     for slot, state in view.pads:
         if grid.piano:
-            x, y, right, bottom = piano_box(grid, slot, colour)
+            x, y, right, bottom = piano_box(grid, slot, colour, height=piano_height)
         else:
             row, col = grid.cell(slot)
             x = inset + col*width//grid.cols
@@ -186,7 +184,7 @@ def frame(lines, colour, view=None, theme='Mint'):
         font = fitting_font(draw, text, height, w-4)
         draw.text((w//2, y), text, font=font, anchor='mm', fill=ink)
     if view is not None:
-        draw_matrix(draw, view, colour)
+        draw_matrix(draw, view, colour, piano_height=172)
         if colour:
             draw.line((6,172,233,172), fill='#354252')
             label(lines[0], 190, 18, white)

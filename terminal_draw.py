@@ -381,10 +381,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     footer_y = strip_y - 1
     reserve = 2 if not performing and height_left >= 18 else 0
     stride = max(2, (footer_y - 4 - reserve)//layout.rows)
-    if layout.piano:
-        stride = min(4, stride)
-    elif not performing:
-        stride = min(5 if layout.rows == 2 else 4, stride)
+    if not performing:
+        if layout.piano:
+            # Two long keys share the space that normally holds four pad rows.
+            stride = min(8, stride)
+        else:
+            stride = min(5 if layout.rows == 2 else 4, stride)
     grid_end = 4 + layout.rows*stride
     overview = bool(footer_y-grid_end >= 2 and not performing)
     if layout.piano:

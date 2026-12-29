@@ -6,6 +6,10 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Piano display
+
+- `PianoLayout.pad_rect` splits the pad area vertically, independent of start note and key width. `graphic_display.piano_box` also positions playback progress. Desktop input and drawing share `pad_rects`. Full terminal keys use the available rows above the waveform and strip. See `test_piano_layout` and `test_desktop`.
+
 ### Project recall
 
 - The existing ZIP keeps its 16 or 19 WAV entries. The first WAV's `Sampi-v2` comment now accepts an optional `project` object (version 1). Existing tempo, sequencer, effects, levels and sample data stay in their original fields. `storage.prepare_bank` validates the whole candidate before `install_bank` changes the playing project. Legacy files fall back to launch defaults captured before the first load.

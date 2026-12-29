@@ -131,14 +131,14 @@ class PianoLayout(Layout):
     def span(self):
         return self.position(self.size - 1)[1] + 1
 
-    def pad_rect(self, slot, width, height, gap, aspect):
-        """Center the two rows, keeping the pad proportions of this display."""
+    def pad_rect(self, slot, width, height, gap):
+        """Stagger horizontally and share the full pad area between the two rows."""
         row, col = self.position(slot)
         step = (width + gap) / self.span
         w = int(step) - gap
-        h = round(w / aspect)
+        h = (height - gap) // 2
         x = round(col * step)
-        y = (height - 2*h - gap)//2 + row * (h + gap)
+        y = row * (height - h)
         return x, y, w, h
 
     def sounding(self, bank):

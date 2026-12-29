@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Piano keys now fill the pad area on the Pirate Audio LCD, OLED, desktop and full terminal grid. All 19 pads keep their existing notes and staggered positions.
+
 - Korg starts with both white and black keys at 0 semitones. Existing saved offsets remain adjustable in Chord settings.
 
 - **Pad → Sample tools → Detect pitch** offers **Hear fine** and **Tune cents only**. Correct detuning by up to 50 cents while keeping the sample in its recorded octave. This edit is optional and undoable.
