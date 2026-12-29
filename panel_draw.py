@@ -8,8 +8,10 @@ import panel_strip
 def grid_image(matrix, colour):
     from PIL import Image, ImageDraw
     from graphic_display import draw_matrix
-    im = Image.new('RGB' if colour else '1',(240,172) if colour else (64,64),
-                   '#101720' if colour else 0)
+    size = (240,172) if colour else (64,64)
+    if matrix.pads and matrix.grid.piano:
+        size = (240,156) if colour else (128,44)
+    im = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
     draw_matrix(ImageDraw.Draw(im),matrix,colour)
     return im
 
@@ -322,7 +324,14 @@ def render(lines, view, colour, theme='Mint'):
     if view.matrix:
         height = 156 if colour else 64
         source = grid_image(view.matrix,colour)
-        if colour:
+        piano = view.matrix.pads and view.matrix.grid.piano
+        if piano:
+            im.paste(source, (0,27 if colour else 0))
+            if not colour:
+                label(49, lines[0])
+                label(59, lines[1])
+                return im
+        elif colour:
             im.paste(source.resize((240,height)),(0,27))
         else:
             im.paste(source,(0,0))
@@ -343,6 +352,12 @@ def render(lines, view, colour, theme='Mint'):
         for slot,state in v.pads:
             pct = view.progress[slot]
             if pct < 0:
+                continue
+            if piano:
+                if not v.grid.pitched:
+                    from graphic_display import piano_box
+                    x,_,right,bottom = piano_box(v.grid,slot,colour)
+                    bar(x,27+bottom+2,right-x+1,2,pct/100,white)
                 continue
             r,c = v.grid.cell(slot)
             width = (232 if colour else 64)/v.grid.cols

@@ -167,9 +167,15 @@ class PadSpace(unittest.TestCase):
                     win.getmaxyx.return_value = (height, width)
                     draw(win, ui, 48000, (0, 0), '', False)
                     rows = [call.args for call in win.addnstr.call_args_list]
-                    headings = [row[2].split()[0].strip('[]') for row in rows
-                                if re.fullmatch(r'\s*(?:\[\d{2}\]|\d{2})\s*(?:Key F1[0-2]|F1[0-2]→)?\s*', row[2])]
-                    self.assertEqual(headings, [f'{i+1:02}' for i in pad_layout.grid(b).slots(0)])
+                    if layout == pad_layout.PIANO:
+                        headings = [row[2].strip() for row in rows
+                                    if re.fullmatch(r'\s*(?:\[Z\]|[A-Z,]) \d{2}\s*', row[2])]
+                        self.assertEqual(headings, ['[Z] 01'] +
+                                         [f'{key} {n:02}' for n,key in enumerate('SXDCVGBHNJM,',2)])
+                    else:
+                        headings = [row[2].split()[0].strip('[]') for row in rows
+                                    if re.fullmatch(r'\s*(?:\[\d{2}\]|\d{2})\s*(?:Key F1[0-2]|F1[0-2]→)?\s*', row[2])]
+                        self.assertEqual(headings, [f'{i+1:02}' for i in pad_layout.grid(b).slots(0)])
                     self.assertFalse(any('READY' in row[2] for row in rows))
                     self.assertTrue(any('Sample #1' in row[2] for row in rows))
                     self.assertTrue(any('Q quit' in row[2][:row[3]] for row in rows))
@@ -188,8 +194,9 @@ class PadSpace(unittest.TestCase):
                 b.lengths[0] = b.positions[0] = 32 if loaded else 0
                 win.reset_mock()
                 draw(win, ui, 48000, (0, 0), '', False)
+                selected = '[Z] 01' if layout == pad_layout.PIANO else '[01]'
                 positions.append(next(call.args[0:2] for call in win.addnstr.call_args_list
-                                      if '[01]' in call.args[2]))
+                                      if selected in call.args[2]))
             self.assertEqual(*positions, msg=layout)
 
     def test_offline_devices_are_visible_on_main_screen(self):

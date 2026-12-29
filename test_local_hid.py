@@ -628,6 +628,57 @@ class PhysicalInputs(TestCase):
         reader = next(p for p, config, _ in hub.queue if not config.get('gamepad'))
         self.assertIsNone(reader.device)
 
+    def test_piano_hid_gate_survives_menu_and_layout_change(self):
+        from dataclasses import replace
+        b = self.bank
+        keyboard = self.attach(3, ['Key Z', 'Key S', 'Comma'])
+        self.scan.scan()
+        r = self.router()
+        self.assertIsNone(r.hub.poll())
+        b.pad_layout = 'Piano'
+        b.pads[0] = replace(b.pads[0], mode='gate')
+        self.send(keyboard, ('Key Z', 1), ('Key Z', 2))
+        r.handle(r.hub.poll(), 0)
+        self.assertEqual(b.gates[0], ('pad:/dev/input/event3','Key Z'))
+        self.assertIsNone(r.hub.poll())
+        r.c.mode = 'help'
+        self.send(keyboard, ('Key Z', 0), ('Key S', 1))
+        r.handle(r.hub.poll(), .1)
+        self.assertIsNone(b.gates[0])
+        self.assertIsNone(r.hub.poll())
+        self.assertEqual(b.trigger_count, 1)
+        r.c.mode = ''
+        self.send(keyboard, ('Key Z', 1), ('Key Z', 0))
+        r.handle(r.hub.poll(), .2)
+        self.assertTrue(b.gates[0])
+        b.pad_layout = '3x3'
+        r.handle(r.hub.poll(), .3)
+        self.assertIsNone(b.gates[0])
+        self.assertIsNone(r.hub.poll())
+        self.assertEqual(b.trigger_count, 2)
+
+    def test_piano_respects_learned_keys_modifiers_and_local_echo(self):
+        keyboard = self.attach(4, ['Key Z', 'Key S', 'Left shift', 'Left Ctrl', 'Comma'])
+        self.bank.pad_layout = 'Piano'
+        self.scan.scan()
+        c = terminal_ui.Controls(self.bank, NS(level=50), True, calculator.DEFAULTS | {'Key Z':'Play slot 9'})
+        hub = Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {})
+        self.send(keyboard, ('Key Z',1), ('Key Z',0), ('Key S',1), ('Key S',0), ('Comma',1), ('Comma',0))
+        for key, slot in (('z',8), ('s',1), (',',12)):
+            router.handle(hub.poll(), 0)
+            self.assertEqual(c.selected, slot)
+            self.assertTrue(hub.terminal_echo(terminal_ui.hid_keys(key)))
+            router.handle(hub.poll(), .1)
+        self.assertEqual(self.bank.trigger_count, 3)
+        for mod in ('Left shift','Left Ctrl'):
+            self.send(keyboard, (mod,1), ('Key S',1), ('Key S',0), (mod,0))
+            self.assertIsNone(hub.poll())
+            self.assertFalse(hub.terminal_echo(('Key S',)))
+        self.assertEqual(self.bank.trigger_count, 3)
+        keyboard.grab.assert_not_called()
+
     def test_learning_and_performance_filter(self):
         keyboard = self.attach(1,['Key A','Row 1','Key Z','F12'])
         self.scan.scan()

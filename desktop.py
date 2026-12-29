@@ -15,8 +15,52 @@ PLAY, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
 def pad_rects(bank):
     grid = pad_layout.grid(bank)
     for i in grid.slots(bank.selected):
-        row, col = grid.cell(i)
-        yield i, pg.Rect(28 + (4-grid.cols)*82 + col*164, 220 + (4-grid.rows)*44 + row*88, 154, 78)
+        row, col = grid.position(i)
+        if grid.piano:
+            yield i, pg.Rect(30 + round(col*81), 272 + row*113, 74, 78)
+        else:
+            yield i, pg.Rect(28 + (4-grid.cols)*82 + col*164, 220 + (4-grid.rows)*44 + row*88, 154, 78)
+
+
+PIANO_KEYS = {ord(key): i for i, key in enumerate(pad_layout.PIANO_KEYS)}
+
+
+def draw_piano(screen, bank, grid, fonts, accent, target, lengths, positions, queued, loops):
+    focus, playing = grid.sounding(bank) if grid.pitched else (bank.selected, ())
+
+    def center(text, y, color, size=20):
+        image = fonts[size].render(text, True, color)
+        screen.blit(image, image.get_rect(center=(rect.centerx, y)))
+
+    for i, rect in pad_rects(bank):
+        offset = i % grid.size
+        white = grid.cell(i)[0] == 1
+        down = i in playing if grid.pitched else positions[i] < lengths[i]
+        bg, ink = ('#dce6ee', '#11161c') if white else ('#263342', WHITE)
+        tag = ''
+        if not grid.pitched:
+            tag = f'PAD {i+1:02}'
+            if not lengths[i]:
+                bg = '#8291a1' if white else '#1b2530'
+            if queued[i]:
+                bg, ink, tag = '#f6c26c', '#11161c', 'WAIT'
+            elif loops[i]:
+                tag = 'LOOP'
+            elif i == bank.key_slot:
+                tag = 'KEY'
+            if i == target:
+                bg, ink, tag = RED, '#11161c', 'REC'
+        if down and (grid.pitched or i != target):
+            bg, ink = PLAY, '#11161c'
+        pg.draw.rect(screen, bg, rect, border_radius=8)
+        if focus == i:
+            pg.draw.rect(screen, accent, rect.inflate(6,6), 2, border_radius=10)
+        center(pad_layout.PIANO_KEYS[offset].upper(), rect.y+26, ink, 34)
+        center(grid.notes[offset], rect.y+55, ink, 25)
+        if tag:
+            center(tag, rect.bottom+16, accent if i==focus else MUTED)
+        if not grid.pitched and down:
+            pg.draw.rect(screen, ink, (rect.x+7,rect.bottom-6,int(60*positions[i]/lengths[i]),2))
 
 
 MENU_BUTTON = pg.Rect(515, 199, 157, 21)
@@ -62,7 +106,7 @@ def draw_menu(screen, panel, fonts, accent):
 HID_KEYS = {pg.K_RETURN: 'Return', pg.K_KP_ENTER: 'Enter', pg.K_TAB: 'Tab',
             pg.K_ESCAPE: 'Escape', pg.K_SPACE: 'Space', pg.K_LSHIFT: 'Left shift',
             pg.K_RSHIFT: 'Right shift', pg.K_UP: 'Up', pg.K_DOWN: 'Down',
-            pg.K_LEFT: 'Left', pg.K_RIGHT: 'Right'}
+            pg.K_LEFT: 'Left', pg.K_RIGHT: 'Right', pg.K_COMMA:'Comma'}
 HID_KEYS.update({ord(str(n)): f'Row {n}' for n in range(10)})
 HID_KEYS.update({ord(ch): 'Key ' + ch.upper() for ch in 'abcdefghijklmnopqrstuvwxyz'})
 HID_KEYS.update({pg.K_F1 + n: f'F{n+1}' for n in range(12)})
@@ -92,7 +136,10 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
         screen.blit(fonts[size].render(str(value), True, color), (x,y))
 
     def press(i, key):
-        bank.trigger(i, key=('desktop', key))
+        with bank.lock:
+            if bank.pad_layout == pad_layout.PIANO and pad_layout.key_target(bank) is not None:
+                i += (len(pad_layout.PIANO_KEYS) if bank.slice_count else 12)*bank.key_octave
+            bank.trigger(i, key=('desktop', key))
 
     try:
         while active():
@@ -182,9 +229,18 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                             until = pg.time.get_ticks() + 1800
                     elif pg.K_F1 <= e.key <= pg.K_F12:
                         press(e.key-pg.K_F1, e.key)
-                    elif e.key == pg.K_0 and bank.chromatic is None:
+                    elif e.key == pg.K_0:
                         with bank.lock:
-                            bank.select_slot(pad_layout.grid(bank).turn(bank.selected))
+                            if bank.chromatic is None:
+                                bank.select_slot(pad_layout.grid(bank).turn(bank.selected))
+                            elif bank.pad_layout == pad_layout.PIANO:
+                                bank.key_octave ^= 1
+                    elif bank.pad_layout == pad_layout.PIANO and e.key in PIANO_KEYS:
+                        if not command:
+                            slots = pad_layout.grid(bank).slots(bank.selected)
+                            offset = PIANO_KEYS[e.key]
+                            if offset < len(slots):
+                                press(slots[offset], e.key)
                     elif e.key == pg.K_ESCAPE:
                         bank.stop()
                     elif e.key == pg.K_SPACE:
@@ -303,13 +359,20 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 label(text, 28, 202, RED)
                 if take.state != 'WAIT':
                     pg.draw.rect(screen, RED, (44,192,614*take.percent//100,3))
+            elif bank.pad_layout == pad_layout.PIANO:
+                page = bank.selected // len(pad_layout.PIANO_KEYS) + 1
+                label('PIANO    /    0  Octave' if bank.chromatic is not None else
+                      f'PIANO    /    Page {page}/2    /    0  Switch page', 28, 202, MUTED)
             elif bank.pad_layout != '4x4':
                 label('0   Switch page', 28, 202, MUTED)
             if warning:
                 label(warning, 298, 202, RED)
             elif reduction := bank.gain_label():
                 label(reduction, 570, 202, accent)
-            for i, rect in pad_rects(bank):
+            grid = pad_layout.grid(bank)
+            if grid.piano:
+                draw_piano(screen, bank, grid, fonts, accent, target, lengths, positions, queued, loops)
+            for i, rect in (() if grid.piano else pad_rects(bank)):
                 playing = positions[i]<lengths[i]
                 bg = RED if i == target else PLAY if playing else '#253e3b' if lengths[i] else '#232b34'
                 if queued[i]:
@@ -336,7 +399,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 label(f"Play only    /    MIDI {first}–{first+15}    /    Recording and saving disabled",28,611,MUTED)
             else:
                 label('K   Keys   /   SHIFT + PAD   Record   /   PAD   Play   /   L   Loop   /   SPACE   Replay   /   ESC   Stop',28,583)
-                label(f'Cmd/Ctrl + S   Save bank   /    Z   Undo    /    U   Raw take    /    Audio warnings  {sum(glitches)}',28,611,MUTED)
+                label(f'Ctrl/Cmd + S   Save   /   Ctrl/Cmd + Z   Undo   /   Ctrl/Cmd + U   Raw take   /   Warnings  {sum(glitches)}',28,611,MUTED)
             pg.display.flip()
             clock.tick(90)
         raise RuntimeError('Audio stream stopped')

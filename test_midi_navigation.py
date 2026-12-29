@@ -453,8 +453,10 @@ class Navigation(unittest.TestCase):
         self.tap(99)
         self.knob(0)
         self.tap(99)
-        self.knob(127)
+        self.knob(100)
         self.assertEqual(self.bank.pad_layout,'4x4')
+        self.knob(127)
+        self.assertEqual(self.bank.pad_layout,'Piano')
 
     def test_knob_wave_and_confirmation(self):
         p,b = self.panel,self.bank

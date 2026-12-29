@@ -311,6 +311,10 @@ class TestPanelTools(unittest.TestCase):
         self.open('style')
         self.b.pad_layout, self.b.pad_origin = '4x4', 'Top left'
         self.keys('BX')
+        self.assertEqual(self.b.pad_layout, 'Piano')
+        self.assertEqual(pad_layout.grid(self.b).cell(0), (1, 0))
+        self.assertEqual(self.b.pad_origin, 'Top left')
+        self.keys('X')
         grid = pad_layout.grid(self.b)
         self.assertEqual(grid.cell(0), (2, 0))
         self.assertEqual(grid.cell(3), (1, 0))

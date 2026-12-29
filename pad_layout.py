@@ -1,5 +1,15 @@
 """Pad identity stays fixed. Screen coordinates begin at the top left."""
 from dataclasses import dataclass
+from functools import lru_cache
+
+
+PIANO = 'Piano'
+# Ascending semitones, with the C at both ends of a single octave.
+PIANO_KEYS = 'zsxdcvgbhnjm,'
+PIANO_NOTES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', 'C')
+PIANO_ROWS = ('sd ghj  ', 'zxcvbnm,')
+PIANO_CELLS = tuple((row, keys.index(k)) for k in PIANO_KEYS
+                    for row, keys in enumerate(PIANO_ROWS) if k in keys)
 
 
 def cell(slot):
@@ -26,6 +36,8 @@ class Layout:
     cols: int
     rows: int
     origin: str = "Bottom left"
+    piano = False
+    pitched = False
 
     @property
     def size(self):
@@ -62,20 +74,78 @@ class Layout:
         candidate = slot + row_step*self.cols + dx
         return candidate if candidate < 16 else slot
 
+    def position(self, slot):
+        return self.cell(slot)
+
+    def leds(self, slot):
+        start = self.pixel(slot)
+        return start, start+1, start+8, start+9
+
     def pixel(self, slot):
         row, col = self.cell(slot)
         y = 1+4*row if self.rows == 2 else row*(3 if self.rows == 3 else 2)
         return 8*y + col*(3 if self.cols == 3 else 2)
 
 
+@dataclass(frozen=True)
+class PianoLayout(Layout):
+    piano = True
+    notes: tuple = PIANO_NOTES
+    pitched: bool = False
+
+    def slots(self, slot):
+        # A sample on the short second page still has a full octave in Key Mode.
+        return range(self.size) if self.pitched else super().slots(slot)
+
+    def sounding(self, bank):
+        with bank.lock:
+            name = bank.key_note
+            held = {env.key_name for slot, _, _, env in bank.voices.values()
+                    if slot == bank.chromatic and env.release_at is None}
+        # Include the brief note flash for takes shorter than one display frame.
+        return (self.notes.index(name) if name in self.notes else -1,
+                {i for i,n in enumerate(self.notes) if n in held or n == name})
+
+    @property
+    def size(self):
+        return len(PIANO_KEYS)
+
+    def cell(self, slot):
+        return PIANO_CELLS[slot % self.size]
+
+    def position(self, slot):
+        row, col = self.cell(slot)
+        return row, col + .5 if row == 0 else col
+
+    def move(self, slot, dy, dx):
+        row, col = self.position(slot)
+        # Skip the E/F and B/C gaps. At the edge stay on this key.
+        candidates = []
+        for other in self.slots(slot):
+            y, x = self.position(other)
+            if y == row + dy and (not dx or (x-col)*dx > 0):
+                candidates.append((abs(x-col), other))
+        return min(candidates)[1] if candidates else slot
+
+    def pixel(self, slot):
+        row, col = self.cell(slot)
+        return 32 * row + col + (row == 0)
+
+    def leds(self, slot):
+        # The 8x8 matrix has room for eight one-column natural keys.
+        start = self.pixel(slot)
+        return start, start+8, start+16, start+24
+
+
 LAYOUTS = {
     '3x3': Layout(3, 3), '4x2': Layout(4, 2),
     '4x3': Layout(4, 3), '3x4': Layout(3, 4), '4x4': Layout(4, 4),
+    PIANO: PianoLayout(8, 2),
 }
 MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values() if layout.size < 16)
 
 ORIGINS = ('Bottom left', 'Top left')
-GRIDS = {(name, origin): Layout(layout.cols, layout.rows, origin)
+GRIDS = {(name, origin): layout if layout.piano else Layout(layout.cols, layout.rows, origin)
          for name, layout in LAYOUTS.items() for origin in ORIGINS}
 
 
@@ -83,5 +153,26 @@ def should_reset_origin(previous, layout):
     return previous != layout and layout in ('3x3', '4x3', '3x4')
 
 
+@lru_cache(maxsize=32)
+def octave(root):
+    from midi_settings import note_name
+    return PianoLayout(8, 2, notes=tuple(note_name(root+i) for i in range(len(PIANO_KEYS))),
+                       pitched=True)
+
+
+def key_target(bank):
+    # The armed Piano shows actual sample slots. Never apply the octave
+    # offset to a recording destination, even when Key Mode is still on.
+    slot = getattr(bank, 'chromatic', None)
+    if slot is not None and bank.pad_layout == PIANO and bank.record_button.source is not None:
+        return None
+    return slot
+
+
 def grid(bank):
-    return GRIDS[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]
+    layout = GRIDS[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]
+    if layout.piano:
+        slot = key_target(bank)
+        if slot is not None and not bank.slice_count:
+            return octave(bank.mapping['root'] + bank.pads[slot].transpose + 12 * bank.key_octave)
+    return layout

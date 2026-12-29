@@ -6,6 +6,24 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Piano layout
+
+- `pad_layout.PianoLayout` defines a 13-position page and a short page
+  for pads 14–16. `position` supplies half-column offsets for the TUI,
+  desktop and graphic displays. `cell` and `leds` return integer positions
+  for character displays and the 8×8 matrix. Other layouts keep 2×2 LEDs.
+- `pad_layout.grid` returns the complete pitched octave in Key Mode even
+  when the source pad is on page two. Note labels follow the MIDI root,
+  pad transpose and octave. The same voice names drive chord highlights.
+- `Controls.piano_key` uses page actions for playing and recording. The
+  layout overlays unshifted terminal letters only on the grid. The HID
+  reader tracks held keys across menu and layout changes, lets modifiers
+  through, and gives explicit mappings priority. SDL handles desktop keys.
+- `test_piano_layout` covers keyboard input, paging, display sizes, chord
+  feedback and recording. See `test_local_hid` for release and echo cases,
+  `test_desktop` for mouse and keyboard events and `test_panel_settings`
+  for live settings and persistence.
+
 ### Headless audio recovery
 
 - `standalone.Panel` exposes the offline shortcut while the idle output

@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose **Interface → Pad layout → Piano** to play pads 1–13 on two
+  staggered rows, or play one sample across an octave in Key Mode.
+  **0** changes page or octave. The terminal keeps letter shortcuts on Shift.
+
 - **Navigate Right** opens the menu at **Settings** on the headless
   **Audio offline** screen. Retrying audio leaves active controls visible.
 

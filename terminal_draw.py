@@ -272,6 +272,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     visible = layout.slots(selected)
     keys, switch = grid_keys.visible_keys(controls, visible)
     page = f'Page {selected//layout.size+1}/2' if layout.size < 16 else 'All pads'
+    if layout.piano:
+        page = 'Piano  ' + (f'{layout.notes[0]}–{layout.notes[-1]}' if layout.pitched else page)
     route = title
     if detailed or controls.view in ('beginner','performance'):
         route += f'  |  {loaded}/16 pads'
@@ -346,6 +348,8 @@ def draw(win, controls, rate, glitches, midi, saving):
         if performing:
             status += '   ' + '  '.join(f'{i} {label}' for i, label in enumerate(b.mute_labels(), 1))
         line(3, 0, status, colors.get('section', 0))
+    elif layout.piano and not (b.last_midi_note or controls.show_notes):
+        line(3, 0, 'Shift + letter for shortcuts   ' + grid_keys.hints(controls, 'C Key Mode'), colors.get('section',0))
     elif b.last_midi_note or controls.show_notes or detailed:
         line(3, 0, f'MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop',
              colors.get('section',0))
@@ -362,7 +366,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         stride = min(5 if layout.rows == 2 else 4, stride)
     grid_end = 4 + layout.rows*stride
     overview = bool(footer_y-grid_end >= 2 and not performing)
-    for i in visible:
+    if layout.piano:
+        interface.piano_grid(line, controls, layout, pads, selected, width, 4, stride)
+    for i in (() if layout.piano else visible):
         state, size = pads[i]
         row, col = layout.cell(i)
         y, x = 4+stride*row, cell*col
@@ -474,8 +480,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         if overview:
             import input_view
             summary = f'{name[:20]}    {metadata}'
-            if len(summary)+10 < width:
-                summary = summary.ljust(width-9) + grid_keys.hints(controls,'Z trim')
+            trim = grid_keys.hints(controls, 'Z trim')
+            if len(summary)+len(trim)+4 < width:
+                summary = summary.ljust(width-len(trim)-3) + trim
             line(grid_end, 0, summary, colors.get('section',0) | curses.A_BOLD)
             input_view.waveform(controls, line, grid_end, width, rate, caption=False)
         else:
@@ -533,6 +540,9 @@ def draw(win, controls, rate, glitches, midi, saving):
     if performing:
         footer = grid_keys.hints(controls, 'Ctrl+F return  R rec  Tab menu  H help  G banks  Esc stop  Q quit'
                                  if width >= 68 else 'Ctrl+F return  R rec  Tab menu  H help  Esc stop')
+    if len(footer) >= width:
+        # The shifted Piano shortcuts use six more columns per letter.
+        footer = ' '.join(footer.split())
     hub = getattr(b, 'pad_hub', None)
     if hub and (group := hub.gamepad_label()):
         prefix = f'Gamepad {group}  |  '

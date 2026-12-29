@@ -26,6 +26,25 @@ On either layout, use **1–9** and **F10–F12** on page one. Tap **0** and
 use **1–4** for pads **13–16**. Tap **0** again to return. The page switch
 moves the highlight without triggering audio.
 
+### Piano keyboard
+
+Choose **Interface → Pad layout → Piano** for two staggered rows.
+
+```text
+   S   D       G   H   J
+ Z   X   C   V   B   N   M   ,
+```
+
+Play unshifted keys. From left to right, **Z S X D C V G B H N J M ,**
+play pads **1–13**. Press **0** for **Z S X** on pads **14–16**.
+In the terminal, use **Shift+H** for Help and **Shift+V** for Settings.
+Text entry, menus and other layouts keep their regular controls.
+
+For a melody, play a recorded sample, then use **Shift+C** in the terminal,
+**K** on the desktop or a mapped **Key Mode** button. The keys now play
+one octave of that sample. **0** changes octaves. Note labels follow the
+root and transpose settings. Press the same Key Mode control to exit.
+
 ## Read the grid
 
 **Interface → Display → Color theme** starts with Studio. On 256-color

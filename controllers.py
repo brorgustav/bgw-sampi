@@ -86,6 +86,10 @@ class Hub:
         is_gamepad = config.get('gamepad')
         mapping = config['keys'] if is_gamepad else self.controls.keymap | config['keys']
         pad.allowed = {key for key,action in mapping.items() if action != 'Disabled'}
+        if not is_gamepad and (not self.desktop or config['isolated']):
+            # SDL already reports real key releases. On the console and
+            # headless Pi use evdev, with learned assignments taking priority.
+            pad.piano_keys = calculator.PIANO_HID.keys() - pad.allowed - config['keys'].keys()
         options = self.controls.nav_options
         if config['isolated'] and options.get('nav_enabled'):
             pad.allowed.add(options.get('nav_hold', '0'))
@@ -148,7 +152,10 @@ class Hub:
             raw = learn or (learning_key and not config.get('gamepad'))
             # A composite HID can advertise a second interface containing
             # only unmapped buttons. Open it only while learning an assignment.
-            if self.discovery and pad.hid and not raw and pad.hid.keys.isdisjoint(pad.allowed):
+            pad.piano_enabled = bool(pad.piano_keys and self.controls.piano_active)
+            if (self.discovery and pad.hid and not raw and not pad.pending and not pad.piano_down
+                    and pad.hid.keys.isdisjoint(pad.allowed)
+                    and (not pad.piano_enabled or pad.hid.keys.isdisjoint(pad.piano_keys))):
                 if pad.device is not None:
                     pad.close()
                 continue
@@ -195,7 +202,7 @@ class Hub:
         for pad, config, source in self.queue:
             if pad.device is None or pad.grabbed or config.get('gamepad'):
                 continue
-            possible = [k for k in keys if k in pad.allowed and
+            possible = [k for k in keys if (k in pad.allowed or (pad.piano_enabled and k in pad.piano_keys)) and
                         (self.menu_direction(config, k) if editor else
                          config['keys'].get(k, self.controls.keymap.get(k)) != 'Escape')]
             if not possible:

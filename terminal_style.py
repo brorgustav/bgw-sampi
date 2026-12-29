@@ -9,6 +9,7 @@ INK = {
     'card': (255, 236), 'card_detail': (250, 236),
     'selected': (231, 24), 'selected_detail': (195, 24),
     'empty': (245, 235), 'rule': (241, 234), 'good': (120, 234),
+    'piano_white': (234, 253), 'piano_black': (253, 232),
     'meter': (86, 234), 'armed': (16, 222), 'slot': (231, 236),
 }
 HUES = {'Blue':117, 'Green':120, 'Purple':183, 'Red':210, 'Yellow':222,

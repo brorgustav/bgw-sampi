@@ -278,6 +278,8 @@ def editor_field(key, values):
 
 
 def visible(key, v):
+    if key == 'pad_origin':
+        return v['pad_layout'] != pad_layout.PIANO
     if key in ('pad_channel', 'keyboard_channel'):
         return v['channel_split']
     if key == 'bluetooth_audio':

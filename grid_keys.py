@@ -33,16 +33,22 @@ ACTION_NAMES = {'Live settings': 'Settings', 'Quick recording': 'Session adjustm
 ACTION_LABELS = tuple(ACTION_NAMES.get(action, action) for action in ACTIONS)
 
 
+def shortcut_label(c, letter):
+    if c.bank.pad_layout == pad_layout.PIANO and letter in pad_layout.PIANO_KEYS:
+        return 'Shift+' + letter.upper()
+    return letter.upper()
+
+
 def letter_tag(c, original):
     action = LETTERS.get(original.lower())
     if not action:
         return original
-    return next((k.upper() for k,v in c.letters.items() if v == action), '–')
+    return next((shortcut_label(c, k) for k,v in c.letters.items() if v == action), '–')
 
 
 def hints(c, text):
     # Only for grid command labels. Never rewrite a bank name or text input.
-    if c.letters == LETTERS:
+    if c.letters == LETTERS and c.bank.pad_layout != pad_layout.PIANO:
         return text
     import re
     return re.sub(r'(?<![\w+])([A-Z])(?!\w)', lambda m:letter_tag(c,m[1]), text)
@@ -66,7 +72,7 @@ def assign_letter(values, key, action):
 
 def visible_keys(c, slots):
     """Resolve labels from the same mappings as the controller on this page."""
-    if c.bank.chromatic is not None:
+    if pad_layout.key_target(c.bank) is not None:
         return {}, ''
     actions = c.keymap if c.calculator else c.shortcuts
     keys = {}
@@ -86,11 +92,15 @@ def visible_keys(c, slots):
         # F10–F12 play absolute slots beyond the nine page digits.
         for slot in slots[9:12]:
             keys.setdefault(slot, f'F{slot+1}')
+    if c.bank.pad_layout == pad_layout.PIANO:
+        keys = dict(zip(slots, pad_layout.PIANO_KEYS.upper()))
     return keys, turn
 
 
 def play_hint(keys, slots):
     digits = [keys[i] for i in slots if i in keys]
+    if ''.join(digits) in (pad_layout.PIANO_KEYS.upper(), 'ZSX'):
+        return 'Piano keys'
     if digits == [*'123456789', 'F10', 'F11', 'F12']:
         return '1–9 F10–F12 play'
     if digits == [str(i) for i in range(1, len(digits)+1)] and len(digits) > 1:
@@ -121,7 +131,7 @@ def run(c, action, *, terminal_digit=False):
         return c.pad('0') if c.calculator and c.keymap.get('0') == action else c.turn_page()
     if action.startswith('Page slot '):
         index = int(action.split()[-1])-1
-        if c.bank.chromatic is not None:
+        if pad_layout.key_target(c.bank) is not None:
             return c.play_key(index + (pad_layout.grid(c.bank).size if c.bank.slice_count else 12)*c.bank.key_octave, ('digit', index))
         slots = pad_layout.grid(c.bank).slots(c.selected)
         if index >= len(slots):
@@ -370,7 +380,10 @@ def draw_help(c, line, height, width):
                 if c.bank.pedal_action == 'Record' else '')
         rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair) for row in rows]
     elif title == 'Grid letters':
-        rows = [f'{k.upper():6}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
+        rows = [f'{shortcut_label(c,k):7}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
+        if c.bank.pad_layout == pad_layout.PIANO:
+            rows[:0] = ['Piano · Z X C V B N M ,  /  S D G H J',
+                        'Use Shift for the letter shortcuts below.']
     elif title == 'Gamepad':
         import gamepad
         settings = getattr(c.bank, 'gamepad_settings', {})
@@ -392,8 +405,14 @@ def draw_help(c, line, height, width):
         title += ' (active)' if calc == c.calculator or (calc and automatic) else ' (inactive)'
     elif title in ('Settings', 'Play and record', 'Sound and input', 'Sample editing'):
         translated = []
+        piano = c.bank.pad_layout == pad_layout.PIANO
+        if piano and title == 'Play and record':
+            translated += ['Piano   Z X C V B N M ,   /   S D G H J',
+                           '0       Pads 14–16 on Z S X or next octave in Key Mode']
         grid = True
         for row in rows:
+            if piano and row.startswith(', / .'):
+                row = 'O       Inputs, then choose Gain'
             if '{key_mode}' in row:
                 row = row.format(key_mode=c.bank.mapping['key_mode'])
             if row == 'Inside V settings':

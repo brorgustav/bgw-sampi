@@ -180,7 +180,8 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(self.pixels()[start+1], rgb.COLORS['Mint'])
         for grid in pad_layout.LAYOUTS.values():
             for page in range(0, 16, grid.size):
-                leds = [grid.pixel(i)+d for i in grid.slots(page) for d in (0,1,8,9)]
+                leds = [point for i in grid.slots(page) for point in grid.leds(i)]
+                self.assertEqual(len(leds), 4 * len(grid.slots(page)))
                 self.assertEqual(len(set(leds)), len(leds))
                 self.assertTrue(all(0 <= n < 64 for n in leds))
 

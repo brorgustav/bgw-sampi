@@ -234,8 +234,25 @@ class Controls:
             panel.midi_menu(True)
             panel.poll()
 
+    @property
+    def piano_active(self):
+        return (self.bank.pad_layout == pad_layout.PIANO and not
+                (self.mode not in ('', 'delete', 'quit') or self.context_help or
+                 self.menu.open or self.monitor or self.bank.dialog_open or
+                 getattr(getattr(self.bank, 'panel', None), 'modal', False)))
+
+    def piano_key(self, offset):
+        # Reuse the normal page actions for gate releases, armed takes, slices
+        # and Key Mode. A terminal without key-up uses tap again to release.
+        if self.mode in ('delete', 'quit'):
+            # Plain piano keys must never confirm a shifted destructive action.
+            self.mode = ''
+        return grid_keys.run(self, f'Page slot {offset+1}', terminal_digit=self.physical_key is None)
+
     def pad(self, key, *, fine=False):
         action = self.keymap[key]
+        if action == 'Disabled' and key in calculator.PIANO_HID and self.piano_active:
+            return self.piano_key(calculator.PIANO_HID[key])
         if action in calculator.CLIPBOARD_ACTIONS:
             if not (self.mode or self.menu.open or self.monitor or
                     getattr(getattr(self.bank, 'panel', None), 'modal', False)):
@@ -269,7 +286,7 @@ class Controls:
                     self.bank.key_octave ^= 1
                     self.say(self.bank.key_status(note=''))
                 return
-            if action.startswith(('Page pad ', 'Play slot ')):
+            if action.startswith(('Page pad ', 'Play slot ')) and pad_layout.key_target(self.bank) is not None:
                 offset = int(action.split()[-1]) - 1 + (pad_layout.grid(self.bank).size if self.bank.slice_count else 12)*self.bank.key_octave
                 return self.play_key(offset, ('numpad', key))
         if action == 'Switch page':
@@ -384,6 +401,9 @@ class Controls:
                 self.command('s')
                 self.mode = editor
             return
+        if (keyboard and isinstance(key, str) and len(key) == 1
+                and key in pad_layout.PIANO_KEYS and self.piano_active):
+            return self.piano_key(pad_layout.PIANO_KEYS.index(key))
         if (keyboard and isinstance(key, str) and key.lower() in self.letters and
                 self.mode in ('', 'delete', 'quit') and not (self.monitor or self.menu.open or
                 getattr(getattr(self.bank, 'panel', None), 'modal', False))):

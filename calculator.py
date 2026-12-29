@@ -11,6 +11,9 @@ import pad_layout
 import sequence_controls as sq
 
 KeyUp = namedtuple("KeyUp", "key")
+PIANO_HID = {('Comma' if key == ',' else 'Key ' + key.upper()): n
+             for n, key in enumerate(pad_layout.PIANO_KEYS)}
+MODIFIERS = {side+' '+mod for side in ('Left', 'Right') for mod in ('shift','Ctrl','Alt','Meta')}
 
 
 DEFAULTS = {str(n): f'Page pad {n}' for n in range(1, 10)}
@@ -233,6 +236,12 @@ class LocalPad:
         self.decoder = None
         self.allowed = None  # The mapping editor explicitly reads one unassigned key.
         self.isolate_mapped = False
+        # The temporary Piano layer must not alter the saved map or the
+        # passthrough device's capabilities when opening an editor.
+        self.piano_keys = frozenset()
+        self.piano_enabled = False
+        self.piano_down = set()
+        self.modifiers = set()
         self.passthrough = None
         self.exclusive = exclusive
         self.grabbed = False
@@ -294,6 +303,8 @@ class LocalPad:
             self.passthrough = None
         self.pending.clear()
         self.echoes.clear()
+        self.piano_down.clear()
+        self.modifiers.clear()
 
     def consume_echo(self, keys):
         # A burst of repeated taps must consume one local copy per press.
@@ -327,6 +338,8 @@ class LocalPad:
     def discard(self):
         """Ignore menu-time presses while retaining the exclusive descriptor."""
         self.pending.clear()
+        self.piano_down.clear()
+        self.modifiers.clear()
         if self.decoder is not None:
             self.decoder.held.clear()
         if self.device is not None:
@@ -413,7 +426,20 @@ class LocalPad:
                 if event.type != 1:
                     continue
                 key = self.keys.get(event.code)
-                if self.allowed is not None and key not in self.allowed:
+                if self.piano_keys and key in MODIFIERS:
+                    if event.value:
+                        self.modifiers.add(key)
+                    else:
+                        self.modifiers.discard(key)
+                if (event.value == 1 and self.piano_enabled and key in self.piano_keys
+                        and not self.modifiers and not learn):
+                    self.piano_down.add(key)
+                # Release through the same route even if the performer has
+                # since opened a menu, changed layout or pressed Shift.
+                piano = key in self.piano_down
+                if piano and event.value == 0:
+                    self.piano_down.discard(key)
+                if not piano and self.allowed is not None and key not in self.allowed:
                     if self.passthrough is not None:
                         self.passthrough.write_event(event)
                         self.passthrough.syn()

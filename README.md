@@ -446,11 +446,13 @@ sample slots and controller assignments intact. Pad 1 is at bottom left.
 | 4×3 (4 across) | 1–12 | 13–16 |
 | 3×4 (3 across) | 1–12 | 13–16 |
 | 4×4 | 1–16 | All visible on one page |
+| [Piano](#piano-keyboard-layout) | 1–13 | 14–16 |
 
 Use **0** to change pages. In **4×3** and **3×4**, play **1–9** and **F10–F12** on
 page one, then **1–4** on page two. In 4×4, use function keys, mapped Play slot
 actions, MIDI or the button matrix for pads above 9. Desktop also supports
 clicking a pad. **J** toggles calculator mappings independently of layout.
+On the Piano grid, use **Shift** with any shortcut letter that plays a pad.
 
 1. Press **R**, press a pad number, make a sound and press **R** again to finish.
 2. Tap **P** or **Space** to play. Pick another pad and record another take.
@@ -1174,6 +1176,35 @@ Page 1        Page 2
  4  5  6      16  -  -
  1  2  3      13 14 15
 ```
+
+#### Piano keyboard layout
+
+Open **Settings → Interface → Pad layout → Piano** in Sampi, or select it
+in `sampi-config` and save. This puts 13 computer-sized keys in two rows,
+with the black notes between the white notes.
+
+```text
+   S   D       G   H   J         02  04      07  09  11
+ Z   X   C   V   B   N   M   ,  01  03  05  06  08  10  12  13
+```
+
+- **Pad mode** plays the 13 samples in bank order. **0** switches pages
+  without playing anything. On page two, **Z S X** play pads 14, 15 and 16.
+- **Key Mode** plays one sample across an octave. Play a recorded pad and
+  press **Shift+C** in the terminal, **K** on the desktop, or your mapped
+  **Key Mode** button. With the default root, **Z** plays C4 and **comma**
+  plays C5. **0** changes octaves. Toggle Key Mode again to return to pads.
+- In the terminal, use unshifted letters to play. Use **Shift+H** for Help,
+  **Shift+G** for Banks and **Shift+V** for Settings. To change input gain
+  use **O → Input gain**. Text entry and editor keys work as usual.
+- On a headless Pi, enable **MIDI & Controllers → Numpad → Setup →
+  Auto-connect local HIDs**. A learned key assignment takes priority over
+  its Piano note. Physical keyboards report releases for gates. In an SSH
+  terminal, tap the same key again to release a gate.
+
+Piano keeps the white keys on the lower row. The saved first pad corner
+still applies when you switch back to a rectangular grid. MIDI notes and
+bank data stay unchanged.
 
 #### Map your own keypad
 

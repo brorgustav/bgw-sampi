@@ -105,7 +105,7 @@ HINTS = {
     'encoder_press': 'Click to switch browse/adjust or accept a choice. Hold 0.6 s for menu or Back.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Save to check the GPIO 12 RGB helper and its service.',
-    'pad_layout': 'Columns x rows. 3x4 starts with pads 1-3 along the bottom. Press 0 to turn pages. 4x4 shows all pads.',
+    'pad_layout': 'Columns x rows or Piano. Piano uses Z X C V B N M , below S D G H J. Shift + letter for shortcuts. 0 turns pages.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'clock_output': 'Send Start, 24 ticks per beat and Stop with the internal sequencer. Blank disables.',

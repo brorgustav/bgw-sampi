@@ -105,6 +105,10 @@ def snapshot(bank, now, *, leds=False):
         colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()
         mode, brightness = bank.rgb_mode, bank.rgb_brightness
+        if grid.pitched and mode != 4:
+            # Only the keys use note indices. Sequencer hits use the real pad.
+            selected, sounding = grid.sounding(bank)
+            key_slot, muted, solo = None, (), ()
         seq = bank.seq
         if mode == 4:
             bar = seq.bars[seq.pattern if seq.running else seq.edit]
@@ -150,7 +154,10 @@ def snapshot(bank, now, *, leds=False):
     else:
         kind = 'pads'
         for i in grid.slots(selected):
-            if loops[i]:
+            if grid.pitched:
+                state = '>' if i in sounding else '+'
+                color = colors.get('playing', GREEN) if i in sounding else colors.get('loaded', BLUE)
+            elif loops[i]:
                 queued = starts[i] is not None and starts[i] > clock
                 state = 'Q' if queued else 'L'
                 color = colors.get('queued', CYAN) if queued else colors.get('loop', PURPLE)
@@ -169,23 +176,19 @@ def snapshot(bank, now, *, leds=False):
                     color = color or 0x303030
                 else:
                     color = dim(color)
-            start = grid.pixel(i)
-            for offset in (0, 1, 8, 9):
-                pixels[start+offset] = color
+            points = grid.leds(i)
+            fill = (color >> 2) & 0x3f3f3f if solo and i not in muted and i not in solo else color
+            for point in points:
+                pixels[point] = fill
             if i in muted:
-                pixels[start+9] = colors.get('muted', 0xff5000)
+                pixels[points[3]] = colors.get('muted', 0xff5000)
             elif i in solo:
-                pixels[start+9] = colors.get('solo', 0xffffff)
-            elif solo:
-                for offset in (0, 1, 8, 9):
-                    pixels[start+offset] = (color >> 2) & 0x3f3f3f
+                pixels[points[3]] = colors.get('solo', 0xffffff)
             if leds and i == selected and highlight:
-                # A 2x2 pad has no room for an outline. Reserve the opposite
-                # corner from the mute/solo marker for the selection accent.
-                pixels[start+1] = highlight
+                pixels[points[1]] = highlight
             if leds and i == key_slot:
-                # Leave selection and mute/solo corners intact.
-                pixels[start+8] = 0xffffff if color != 0xffffff else 0x00ffff
+                # Leave selection and mute/solo markers intact.
+                pixels[points[2]] = 0xffffff if color != 0xffffff else 0x00ffff
             pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
     return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot, names, note)
 

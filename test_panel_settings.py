@@ -126,6 +126,18 @@ class Editor(unittest.TestCase):
         install.assert_called_once_with(plan, background=True)
         self.assertEqual(preferences.read_all(), before)
 
+    def test_piano_layout_is_live_and_preserves_grid_orientation(self):
+        self.s.assign('pad_origin', 'Top left')
+        self.open('Interface', 'Pad layout', 'Pad layout', 'Piano')
+        self.assertEqual(self.p.b.pad_layout, 'Piano')
+        self.assertFalse(schema.visible('pad_origin', self.s.values))
+        self.assertFalse(self.s.restart_pending)
+        saved = preferences.load()
+        self.assertEqual((saved['pad_layout'], saved['pad_origin']), ('Piano','Top left'))
+        self.open('Pad layout', '4x4')
+        self.assertTrue(schema.visible('pad_origin', self.s.values))
+        self.assertEqual(self.p.b.pad_origin, 'Top left')
+
     def test_four_by_three_applies_and_saves_from_display(self):
         self.open('Interface', 'Pad layout', 'Pad layout', '4x3')
         self.assertEqual(self.p.b.pad_layout, '4x3')

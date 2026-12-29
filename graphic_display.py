@@ -21,6 +21,60 @@ def validate(pirate, oled, matrix, stick, pins):
         raise ValueError('OLED requires GPIO 2 and 3 for I2C.')
 
 
+def piano_box(grid, slot, colour):
+    row, col = grid.position(slot)
+    if colour:
+        left = 5 + round(29*col)
+        top = 23 + row*75
+        return left, top, left+25, top+43
+    left = 1 + round(16*col)
+    top = 1 + row*22
+    return left, top, left+13, top+18
+
+
+def draw_piano(draw, view, colour):
+    from pad_layout import PIANO_KEYS
+    grid = view.grid
+    for i, state in view.pads:
+        x, y, right, bottom = piano_box(grid, i, colour)
+        center = (x+right)//2
+        white = grid.cell(i)[0] == 1
+        cap = PIANO_KEYS[i % grid.size].upper()
+        chosen = i == view.selected
+        number = f'{i+1:02}'
+        if colour:
+            ink = '#101720' if white else '#f7fbff'
+            fill = ('#e4edf3' if white else '#222f40') if state != '-' else (
+                    '#8794a2' if white else '#18212b')
+            if state == '>':
+                fill, ink = '#71edbe', '#0d1920'
+            edge = f'#{view.accent or 0x5ff1c0:06x}' if chosen else '#465768'
+            draw.rounded_rectangle((x,y,right,bottom), radius=4, fill=fill, outline=edge, width=2 if chosen else 1)
+            if chosen:
+                draw.rounded_rectangle((x+2,y+2,right-2,bottom-2), radius=3, outline=ink)
+            draw.text((center,y+12), cap, font=font_at(16), fill=ink, anchor='mm')
+            note = grid.notes[i % grid.size]
+            draw.text((center,y+26), note, font=font_at(8 if len(note)>3 else 10), fill=ink, anchor='mm')
+            if state != '-':
+                rgb = view.pixels[grid.leds(i)[3]]
+                draw.rounded_rectangle((x+5,bottom-9,right-5,bottom-6),radius=1,fill=f'#{rgb:06x}')
+            tag = 'KEY' if i == view.key_slot else number if not grid.pitched else ''
+            if state not in ('+', '-', '>'):
+                tag += state
+            draw.text((center,y-10), tag, font=font_at(10),
+                      fill=edge if chosen else '#d3deeb', anchor='mm')
+        else:
+            lit = white != (state == '>')
+            draw.rectangle((x,y,right,bottom), fill=int(lit), outline=1)
+            draw.text((center,y+5), cap, font=font_at(9), fill=int(not lit), anchor='mm')
+            tag = grid.notes[i] if grid.pitched else number
+            if state not in ('+', '-'):
+                tag = state
+            draw.text((center,y+13), tag, font=font_at(6), fill=int(not lit), anchor='mm')
+            if chosen:
+                draw.line((x,bottom+2,right,bottom+2),fill=1)
+
+
 def draw_matrix(draw, view, colour):
     """Use logical pad coordinates, or the exact 8x8 matrix for animated views."""
     width, height = (232, 164) if colour else (64, 64)
@@ -35,6 +89,8 @@ def draw_matrix(draw, view, colour):
             draw.rectangle((left, top, left+step-2, top+step-2), fill=ink)
         return
     grid = view.grid
+    if grid.piano:
+        return draw_piano(draw, view, colour)
     for slot, state in view.pads:
         row, col = grid.cell(slot)
         x = inset + col*width//grid.cols
@@ -61,7 +117,7 @@ def draw_matrix(draw, view, colour):
             if state not in ('+', '-'):
                 draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
             if state in ('M','S'):
-                mark = view.pixels[grid.pixel(slot)+9]
+                mark = view.pixels[grid.leds(slot)[3]]
                 draw.rectangle((right-11,bottom-7,right-4,bottom-4), fill=f'#{mark:06x}')
         else:
             filled = state != '-'
@@ -115,6 +171,9 @@ def frame(lines, colour, view=None, theme='Mint'):
             draw.line((6,172,233,172), fill='#354252')
             label(lines[0], 190, 18, white)
             label(lines[1], 219, 23, accent)
+        elif view.pads and view.grid.piano:
+            label(lines[0], 49, 9, white)
+            label(lines[1], 59, 9, white)
         else:
             for n, line in enumerate(lines):
                 split = line.rfind(' ', max(0,len(line)-8), 9) if len(line)>8 else 8

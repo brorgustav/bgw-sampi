@@ -230,7 +230,8 @@ def crowpi_lcd():
 def character_lines(lines, view):
     """One status character per pad in visual row order, then the active control."""
     if view.pads:
-        row = [' '] * view.grid.size
+        # A piano page includes three gaps in the row of accidentals.
+        row = [' '] * (view.grid.rows * view.grid.cols)
         for slot, state in view.pads:
             y, x = view.grid.cell(slot)
             row[y * view.grid.cols + x] = 'K' if slot == view.key_slot else state
