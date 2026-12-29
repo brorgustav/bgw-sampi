@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold **Copy pad** or **Paste pad** and tap a pad on the same controller.
+  The tap edits that slot silently. Over SSH, use **Tab → Pad** for clipboard
+  actions. A highlighted WAV still copies with one press in the library.
+
 - Use **Navigate Up/Down** to start and stop **Loop** without jumping to Level.
   A custom Loop position controls **Key loop** in Key Mode. Turning it on
   replays held notes. The display also explains blocked edits on a numpad.

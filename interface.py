@@ -160,6 +160,8 @@ class Menu:
             tag = 'Esc' if key == chr(27) else grid_keys.letter_tag(controls,key.upper()) if len(key) == 1 else ''
             if len(key) == 1 and ord(key) < 27:
                 tag = 'Ctrl+' + chr(64+ord(key))
+            if controls.ssh and key in grid_keys.CLIPBOARD_KEYS:
+                tag = ''
             if key == 'r' and controls.bank.record_button.source:
                 name = 'Finish take' if controls.bank.recording else 'Arm / cancel'
             if key == 'mix_wave' and getattr(controls.bank, 'mix_writer', None) and controls.bank.mix_writer.active:
@@ -215,7 +217,7 @@ class Menu:
         self.open = self.parent = self.back.selected = False
         choice = ROOT[index]
         self.group = None
-        if choice == 'Pad' and not c.bank.lengths[c.selected]:
+        if choice == 'Pad' and not c.bank.lengths[c.selected] and not c.bank.clipboard:
             if c.command('e') == 'sample':
                 return 'empty_pad'
         elif choice in GROUPS:
@@ -248,13 +250,13 @@ class Menu:
         return self.row, len(self.entries())
 
     def press(self, c, key):
+        import grid_keys
         code = ord(key) if isinstance(key, str) and len(key) == 1 else key
         if not (self.open == 'general' and self.edit_general):
             code = self.back.handle(code, *self.position(c))
             if code is None:
                 return
         if self.open == 'general' and code != 9:
-            import grid_keys
             keys = grid_keys.GENERAL_SETTINGS
             if code in CANCEL or code == curses.KEY_LEFT:
                 if self.edit_general:
@@ -288,7 +290,6 @@ class Menu:
                 self.history_row = navigate(c.win, code, self.history_row, self.history_size)
             return
         if self.open == 'strip':
-            import grid_keys
             bank = c.bank
             keys = grid_keys.strip_items(bank)
             current = grid_keys.strip_key(bank)
@@ -351,6 +352,8 @@ class Menu:
             c.say('Redone' if c.bank.redo() else 'No available redo')
         elif action == 'lock':
             self.toggle_lock(c)
+        elif action in grid_keys.CLIPBOARD_KEYS:
+            return c.shortcut(action)
         elif action == 'mix_wave':
             from performance_wave import toggle
             toggle(c.bank, c)

@@ -2,6 +2,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+
+import interface
 
 import numpy as np
 from bank import Bank
@@ -22,6 +25,7 @@ class Workflow(unittest.TestCase):
 
     def test_strip_and_copy(self):
         b, c = self.b, self.c
+        c.ssh = False
         for key in grid_keys.STRIP:
             self.assertTrue(grid_keys.strip_text(c))
             grid_keys.move_strip(c, 1, 0)
@@ -47,6 +51,38 @@ class Workflow(unittest.TestCase):
         self.assertEqual(b.pads[1].choke, 2)
         grid_keys.adjust_strip(c, 1, fine=True, key='input_gain')
         self.assertEqual(b.input_gain, 101)
+
+    def test_ssh_pad_clipboard_is_menu_only_including_empty_destinations(self):
+        b = self.b
+        with patch('local_hid.via_ssh', return_value=True):
+            c = Controls(b, None)
+        def menu(action):
+            c.menu.choose(c, interface.ROOT.index('Pad'))
+            self.assertTrue(c.menu.open)
+            c.menu.row = next(i for i, (_, key) in enumerate(c.menu.entries()) if key == action)
+            c.press(chr(10))
+            self.assertFalse(c.menu.open)
+
+        c.letters['x'] = 'Copy pad'
+        c.shortcuts['2'] = 'Copy pad'
+        for key in (chr(25), 'x', '2'):
+            c.press(key)
+            self.assertIsNone(b.clipboard)
+            self.assertIn('Tab > Pad', c.notice)
+        menu(chr(25))
+        self.assertEqual(b.clipboard[0], 0)
+        c.select(1)
+        c.calculator = True
+        c.keymap['+'] = 'Paste pad'
+        for key in (chr(16), chr(1), '+'):
+            c.press(key)
+            self.assertEqual(b.lengths[1], 0)
+        c.calculator = False
+        menu(chr(16))
+        self.assertEqual((b.lengths[1], b.pads[1].choke), (16, 1))
+        samples.edit(b, 1, 'settings', {'choke': 2})
+        menu(chr(1))
+        self.assertEqual((b.lengths[1], b.pads[1].choke), (16, 2))
 
     def test_resample_and_record_next(self):
         b,c = self.b,self.c

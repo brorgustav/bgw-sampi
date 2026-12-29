@@ -677,6 +677,44 @@ class PhysicalInputs(TestCase):
         adjust(replacement, 'Left Ctrl', 95)
         adjust(replacement, 'Left shift', 100)
 
+    def test_copy_and_paste_require_overlapping_keys_on_the_same_hid(self):
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.isolate_mapped_keys = True
+        b.audio[0, :32] = 1200
+        b.audio[1, :32] = 700
+        b.audio[2, :32] = 0
+        first = self.attach(3, ['Row 2', 'Row 3', 'Key Z', 'Key S', 'Key X', 'F9', 'Left Ctrl'])
+        other = self.attach(4, ['Row 2', 'Row 3', 'Key S', 'Key X'])
+        self.scan.scan()
+        r = self.router(**{'Row 2':'Copy pad', 'Row 3':'Paste pad'})
+        def packet(device, *events):
+            self.send(device, *events)
+            for _ in events:
+                r.handle(r.hub.poll(), time.monotonic())
+
+        # Each pair can be down and up by the time the HID is polled.
+        packet(first, ('Row 2', 1), ('Row 2', 0), ('Key S', 1), ('Key S', 0))
+        self.assertIsNone(b.clipboard)
+        self.assertEqual(b.trigger_count, 1)
+        packet(first, ('Row 2', 1), ('Key Z', 1), ('Row 2', 0), ('Key Z', 0))
+        self.assertEqual(b.clipboard[0], 0)
+        packet(first, ('Row 3', 1))
+        packet(other, ('Key S', 1), ('Key S', 0))
+        self.assertEqual(b.audio[1, 0], 700)
+        self.assertEqual(b.trigger_count, 2)
+        packet(first, ('Key S', 1), ('Key S', 0), ('F9', 1), ('F9', 0), ('Row 3', 0))
+        self.assertEqual((b.audio[1, 0], b.audio[8, 0]), (1200, 1200))
+        self.assertEqual(b.trigger_count, 2)
+        packet(first, ('Key X', 1), ('Key X', 0))
+        self.assertEqual(b.trigger_count, 3)
+        self.assertEqual(b.audio[2, 0], 0)
+        r.hub.remap({'Left Ctrl':'Paste pad'})
+        packet(first, ('Left Ctrl', 1), ('Key X', 1), ('Key X', 0), ('Left Ctrl', 0))
+        self.assertEqual(b.audio[2, 0], 1200)
+        self.assertEqual(b.trigger_count, 3)
+        self.evdev.UInput.return_value.write_event.assert_not_called()
+
     def test_live_remap_keeps_forwarded_release_and_device_overrides(self):
         self.bank.isolate_mapped_keys = True
         keyboard = self.attach(1, ['Row 1', 'Left Ctrl', 'Key Z'])

@@ -86,6 +86,7 @@ class Hub:
     def remap(self, changes):
         # dispatch() temporarily overlays per-device overrides on controls.keymap.
         # Always edit the underlying map, keeping each device's own overrides.
+        self.controls.bank.clipboard_holds.clear()
         self.shared_keys.update(changes)
         for pad, config, _ in self.queue:
             if not config.get('gamepad'):
@@ -99,6 +100,8 @@ class Hub:
             # SDL already reports real key releases. On the console and
             # headless Pi use evdev, with learned assignments taking priority.
             pad.piano_keys = calculator.PIANO_HID.keys() - allowed - config['keys'].keys()
+            pad.clipboard_keys = {key for key, action in mapping.items()
+                                  if action in calculator.CLIPBOARD_ACTIONS}
         options = self.controls.nav_options
         if config['isolated'] and options.get('nav_enabled'):
             allowed.add(options.get('nav_hold', '0'))
@@ -275,11 +278,31 @@ class Hub:
         count = sum(p.device is not None for p, _, _ in self.queue)
         return f'Pads {count}/{len(self.queue)}'
 
+    def clipboard_actions(self, source):
+        # Check outside the audio lock. A lost key-up must never turn a later
+        # hit into a paste. LocalPad also recognizes a release queued after it.
+        held = self.controls.bank.clipboard_holds
+        if not held:
+            return ()
+        if not self.controls.on_grid:
+            held.clear()
+            return ()
+        actions = []
+        for button, action in tuple(held.items()):
+            if button[0] != source:
+                continue
+            if self.key_held(*button):
+                actions.append(action)
+            else:
+                held.pop(button, None)
+        return tuple(actions)
+
     def dispatch(self, event, *, fine=False):
         key, config, source = event
         c = self.controls
         if isinstance(key, calculator.KeyUp):
             button = (source, key.key)
+            c.bank.clipboard_holds.pop(button, None)
             notice = c.bank.key_mode_button(button, False)
             if c.bank.tempo_holds:
                 notice = c.bank.tempo_button(button, False) or notice
@@ -293,6 +316,7 @@ class Hub:
         c.source = source
         c.keymap = old_map | config['keys']
         try:
+            c.clipboard_actions = self.clipboard_actions(source)
             if config['independent']:
                 c.private_slot = self.slots.get(source, 0)
             if config.get('gamepad'):
@@ -311,6 +335,7 @@ class Hub:
                 self.slots[source] = c.selected
             c.private_slot = None
             c.physical_key = None
+            c.clipboard_actions = ()
             c.source = 'terminal'
             c.keymap = old_map
 

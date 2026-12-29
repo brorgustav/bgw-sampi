@@ -19,6 +19,7 @@ COMMANDS = {
     'Normalize takes': 'n', 'Input settings': 'o', 'Quit': 'q', 'Effects': 'y',
     'Input monitoring': "'", 'Quick recording': ':', 'Main menu': chr(9),
 }
+CLIPBOARD_KEYS = tuple(COMMANDS[action] for action in ('Copy pad', 'Paste pad', 'Paste sound'))
 LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.isalpha()))
 MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
@@ -221,7 +222,10 @@ def search(c, key):
         if rows:
             c.help_return = c.mode = ''
             c.menu.parent = False
-            return run(c, rows[c.result])
+            action = rows[c.result]
+            if COMMANDS.get(action) in CLIPBOARD_KEYS:
+                return c.shortcut(COMMANDS[action])
+            return run(c, action)
     elif key in (curses.KEY_UP, curses.KEY_DOWN):
         c.result = (c.result + (1 if key == curses.KEY_DOWN else -1)) % (1+len(matches(c)))
     elif key in ('\x7f', '\b'):
@@ -246,6 +250,8 @@ def draw_search(win, c):
             keys.append(pad_layout.PIANO_KEYS[int(action.split()[-1])-1].upper())
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
+        if code in CLIPBOARD_KEYS:
+            keys = ['Tab > Pad'] if c.ssh else ['Ctrl+' + chr(64+ord(code))]
         rows.append(f'{ACTION_NAMES.get(action, action):22} {" / ".join(keys)}')
     screen(win, 'Find action > '+c.query+'_', rows + ['Back'], c.result,
            footer='Type to search  Up/Down  Enter run  Esc back')
@@ -423,6 +429,7 @@ def draw_help(c, line, height, width):
         rows = [hints(c,'J toggles terminal numpad mode')]
         if calc:
             rows.append('Menus   Up/Down move  Right OK  Left back')
+            rows.append('Hold Copy or Paste + press a pad on that keypad')
             if automatic:
                 rows.append(c.pad_status or 'Searching for local HIDs')
         rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items() if not calc or v != 'Disabled')
@@ -435,6 +442,10 @@ def draw_help(c, line, height, width):
                            'All 16 pads visible. 0 changes octave in Key Mode.']
         grid = True
         for row in rows:
+            if c.ssh and row.startswith('Ctrl+Y '):
+                row = 'Tab > Pad    Copy pad or Paste pad'
+            if c.ssh and row.startswith('Ctrl+A '):
+                row = 'Tab > Pad    Paste sound only   U undo'
             if piano and row.startswith('; '):
                 row = 'Ctrl+E   Step sequencer'
             if piano and row.startswith(', / .'):

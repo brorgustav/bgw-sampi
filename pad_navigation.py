@@ -194,6 +194,8 @@ class Router:
             panel.tool.capture_key(key)
             return
         in_menu = self.menu_active(nested)
+        if in_menu:
+            self.c.bank.clipboard_holds.clear()
         if self.owner and not in_menu:
             # Another controller can leave the menu between two HID events.
             self.reset()
@@ -330,7 +332,7 @@ class Router:
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
-                and config['keys'].get(key, self.c.keymap.get(key)) in ('Record / finish', 'Key Mode', 'Tap tempo', sq.PLAY)):
+                and mapped in ('Record / finish', 'Key Mode', 'Tap tempo', sq.PLAY, *calculator.CLIPBOARD_ACTIONS)):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)

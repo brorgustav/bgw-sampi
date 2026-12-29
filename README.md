@@ -944,8 +944,10 @@ keeps its playback color and gains a highlighted background.
 
 ### Fast sampling and pad editing
 
-On the main grid, use the following shortcuts. The first five actions also
-appear under **Tab**. Press **H** for the shortcut list.
+Use these shortcuts on the local grid. Over SSH, open **Tab → Pad** for
+**Copy pad**, **Paste pad** and **Paste sound only**. SSH terminals do
+not report ordinary key releases, so these edits are menu-only over SSH.
+A keypad plugged into the Pi still supports held keys. **H** lists shortcuts.
 
 | Keys | Action |
 |---|---|
@@ -957,9 +959,10 @@ appear under **Tab**. Press **H** for the shortcut list.
 | { / } | Open the previous or next bank ZIP in this folder. Save with K first |
 | < / > | Fine decrease or increase on the control strip. Shift+Down/Up also works in supported terminals |
 
-To duplicate a sound, hit its pad, press **Ctrl+Y**, hit an empty pad, then
-press **Ctrl+P**. An occupied destination requires Enter to replace it.
-Esc cancels and **U** undoes a paste. Copy works across bank switches.
+On a local terminal, hit the source pad, press **Ctrl+Y**, hit the destination
+pad and press **Ctrl+P**. Paste is immediate by default. If confirmation is
+enabled, press Enter to replace an occupied pad or Esc to cancel. **U** undoes
+a paste. The clipboard survives bank switches.
 Resampling captures mono after master effects and before metronome, monitoring
 and output volume. It ignores the mic and input trigger threshold. Finish
 recording and leave Key Mode before starting either next-empty action.
@@ -1244,16 +1247,20 @@ stay unchanged. The 8×8 RGB matrix uses its 4×4 pattern to fit all 16 pads.
    if your keyboard sends those keys to the Pi.
 
 To duplicate a sample, learn **Copy pad** and **Paste pad** on two spare
-keys. Play the source pad, press Copy, choose the destination pad and press
-Paste. Pasting and **Duplicate** are immediate. **Undo** restores the
-previous pad. Locked pads stay protected. To bring back the confirmation,
-enable **Sampler → Playback → Confirm paste & duplicate**.
+keys. On the grid, use the same keyboard or keypad for both parts of each gesture.
 
-You can also learn **Sample library**. Press it, highlight a WAV and use
-**Copy pad**. Or open the WAV and choose **Copy sound**. Sampi returns
-to the pads. Play your destination and press **Paste pad**. You can paste
-the same sound onto several pads. In the terminal WAV browser, press **C**
-or **Ctrl+Y** to copy the preview and **Ctrl+P** on the grid to paste.
+1. Hold **Copy pad**, tap the source pad, then release Copy.
+2. Hold **Paste pad**, tap one or more destination pads, then release Paste.
+
+Tapping either key alone changes nothing. The pad taps stay silent, including
+in Key Mode. **Undo** restores the previous pad. Locked pads stay protected.
+Enable **Sampler → Playback → Confirm paste & duplicate** to ask before
+replacing a sound.
+
+You can also learn **Sample library**. Highlight a WAV and press **Copy pad**
+once, or open the WAV and choose **Copy sound**. Back on the grid, hold
+**Paste pad** and tap the destination. In the terminal WAV browser, **C** or
+**Ctrl+Y** copies the preview. Paste via **Tab → Pad → Paste pad**.
 
 The learned key joins any other keys for that action. **Disabled** unmaps a
 key. The shared map leaves MIDI assignments and device overrides intact.
@@ -1803,7 +1810,7 @@ Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
 #### Copy slots and build a WAV library
 
 1. Select the source slot and press **E → C** to copy it. Press **Esc**.
-2. Select a destination and press **E → V**. Type `yes` to replace an occupied slot.
+2. Select a destination and press **E → V**. Confirm replacement if prompted.
    The clipboard holds a snapshot of the audio, level, tuning and pad settings.
    Paste repeatedly until you copy another slot or quit.
 3. For just the trimmed audio, use **E → L → Paste audio only**. This keeps

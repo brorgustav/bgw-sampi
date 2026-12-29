@@ -6,6 +6,21 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Hold Copy or Paste and tap a pad
+
+- `controllers.Hub` checks the source and physical key before routing a pad.
+  `calculator.LocalPad` accepts an ordered release already queued behind the
+  hit. A missing release, device removal, remap or menu transition must never
+  leave Paste armed. Keep this check outside the render lock.
+- `terminal_ui.Controls.hit_slot` resolves the addressed slot before playback,
+  Key Mode and recording. Editing uses the normal clipboard, lock, undo and
+  optional confirmation paths. The library still copies a highlighted WAV.
+  Over SSH use the Pad menu, including for empty destinations. A local HID
+  retains its physical key handling even if the TUI runs over SSH.
+- Regression coverage lives in `test_local_hid`, `test_navigation_devices`,
+  `test_sample_library` and `test_workflow`. The full 1,332-test suite passed
+  on the Mac. Physical controller testing on the Pi remains separate.
+
 ### Loop on the four-way control strip
 
 - `grid_keys.control_items` resolves custom Loop to Key loop in explicit

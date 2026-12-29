@@ -414,7 +414,9 @@ class Settings(Form):
 
     def learn_rows(self):
         for action, label in zip(keypad_config.LEARN_ACTIONS, keypad_config.learn_rows(self.values)):
-            yield Item(label, partial(self.start_learn, action), 'B Learn a shared key')
+            hint = ('Hold key + pad' if action in calculator.CLIPBOARD_ACTIONS
+                    else 'B Learn a shared key')
+            yield Item(label, partial(self.start_learn, action), hint)
 
     def start_learn(self, action):
         self.learn_action = action

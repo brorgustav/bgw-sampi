@@ -80,6 +80,9 @@ class Controls:
         self.source = 'terminal'
         self.private_slot = None
         self.physical_key = None
+        self.clipboard_actions = ()
+        from local_hid import via_ssh
+        self.ssh = via_ssh()
         self.menu = interface.Menu()
         self.terminal_options = {}
         self.fit_terminal = False
@@ -208,8 +211,30 @@ class Controls:
         else:
             self.select(pad_layout.grid(self.bank).turn(self.selected))
 
+    @property
+    def on_grid(self):
+        return not (self.mode or self.menu.open or self.monitor or self.context_help or
+                    self.bank.dialog_open or getattr(getattr(self.bank, 'panel', None), 'modal', False))
+
+    def clipboard_hint(self, message):
+        self.say(message)
+        panel = getattr(self.bank, 'panel', None)
+        if panel and not panel.modal:
+            panel.touch()
+            panel.notice(message)
+            panel.poll()
+
     def hit_slot(self, index, *, terminal_digit=False):
         b = self.bank
+        if self.clipboard_actions:
+            # Resolve the address first. Never send an edit through trigger(),
+            # even for an empty slot, a recording pad or a pitched piano key.
+            if len(self.clipboard_actions) != 1:
+                return self.clipboard_hint('Hold just one')
+            if b.record_button.source is not None or b.recording:
+                return self.clipboard_hint('Exit Record')
+            action = self.clipboard_actions[0]
+            return self.shortcut(grid_keys.COMMANDS[action], slot=index)
         with b.lock:
             if b.key_mode_holds and b.record_button.source is None:
                 return self.say(b.choose_layer(index))
@@ -262,6 +287,8 @@ class Controls:
                  getattr(getattr(self.bank, 'panel', None), 'modal', False)))
 
     def piano_key(self, offset):
+        if self.clipboard_actions:
+            return self.hit_slot(offset)
         # Reuse the normal page actions for gate releases, armed takes, slices
         # and Key Mode. A terminal without key-up uses tap again to release.
         if self.mode in ('delete', 'quit'):
@@ -279,9 +306,11 @@ class Controls:
             panel = getattr(self.bank, 'panel', None)
             if action == 'Copy pad' and getattr(panel, 'library_open', False):
                 return panel.action('Copy')
-            if not (self.mode or self.menu.open or self.monitor or
-                    getattr(getattr(self.bank, 'panel', None), 'modal', False)):
-                self.shortcut(grid_keys.COMMANDS[action], mapped=True)
+            if self.on_grid:
+                if self.physical_key is None:
+                    return self.say('Use Tab > Pad to copy or paste')
+                self.bank.clipboard_holds[self.source, self.physical_key] = action
+                return self.clipboard_hint('Hold ' + action.split()[0] + ' + pad')
             return
         if action == 'Tap tempo' and self.physical_key is not None:
             self.bank.tempo_button((self.source, self.physical_key), True)
@@ -316,7 +345,8 @@ class Controls:
                     self.bank.key_octave ^= 1
                     self.say(self.bank.key_status(note=''))
                 return
-            if action.startswith(('Page pad ', 'Play slot ')) and pad_layout.key_target(self.bank) is not None:
+            if (not self.clipboard_actions and action.startswith(('Page pad ', 'Play slot '))
+                    and pad_layout.key_target(self.bank) is not None):
                 offset = int(action.split()[-1]) - 1 + (pad_layout.grid(self.bank).size if self.bank.slice_count else 12)*self.bank.key_octave
                 return self.play_key(offset, ('numpad', key))
         if action == 'Switch page':
@@ -365,19 +395,20 @@ class Controls:
         except ValueError as exc:
             self.say(str(exc))
 
-    def shortcut(self, key, *, mapped=False):
+    def shortcut(self, key, *, slot=None):
         import samples
-        b, i = self.bank, self.selected
+        mapped = slot is not None
+        b, i = self.bank, slot if mapped else self.selected
         panel = getattr(b, 'panel', None) if mapped else None
         if panel:
             panel.touch()
         try:
             if key == chr(25):
                 samples.copy_slot(b, i)
-                self.say(f'Copied pad {i+1:02}' + ('' if mapped else '. Ctrl+P pad / Ctrl+A sound'))
+                self.say(f'Copied pad {i+1:02}' + ('' if mapped or self.ssh else '. Ctrl+P pad / Ctrl+A sound'))
             elif key in (chr(16), chr(1)):
                 if not b.clipboard:
-                    raise ValueError('Copy a pad first' if mapped else 'Copy a pad with Ctrl+Y first')
+                    raise ValueError('Copy a pad first' if mapped or self.ssh else 'Copy a pad with Ctrl+Y first')
                 kind = 'paste' if key == chr(16) else 'paste_audio'
                 with b.lock:
                     occupied, version = bool(b.lengths[i]), b.version
@@ -412,6 +443,9 @@ class Controls:
         # text editors must retain their canonical keys even with a custom map.
         if keyboard is None:
             keyboard = physical and self.source == 'terminal'
+        # Only a literal local Ctrl shortcut may edit directly. SSH, a mapped
+        # letter or a digit cannot demonstrate a physical button overlap.
+        local_clipboard = keyboard and not self.ssh and key in grid_keys.CLIPBOARD_KEYS
         store_mutes, self.store_mutes = self.store_mutes, None
         if key == chr(12) and terminal_size.size(self.terminal_options):
             self.fit_terminal = not self.fit_terminal
@@ -503,7 +537,9 @@ class Controls:
                 return self.say('Bank changed. Paste again.')
             return self.paste(dest, kind, version)
         if not (self.mode or self.menu.open or self.monitor) and key in (
-                chr(25), chr(16), chr(1), chr(14), chr(18), '{', '}'):
+                *grid_keys.CLIPBOARD_KEYS, chr(14), chr(18), '{', '}'):
+            if key in grid_keys.CLIPBOARD_KEYS and not local_clipboard:
+                return self.say('Use Tab > Pad to copy or paste')
             return self.shortcut(key)
         if key == curses.KEY_MOUSE:
             try:

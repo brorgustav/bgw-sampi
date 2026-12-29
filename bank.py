@@ -27,6 +27,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.library_preview = None
         self.library_position = 0
         self.clipboard = None
+        self.clipboard_holds = {}  # (HID source, physical key) -> Copy pad or Paste pad
         self.resample_buffer = np.empty(block, np.int16)
         self.sample_dir = DEFAULT_LIBRARY
         self.confirm_paste = False
@@ -1069,6 +1070,7 @@ class Bank(MidiRouting, Capture, Renderer):
             self.program_request = None
             self.held_cc.clear()
             self.key_mode_holds.clear()
+            self.clipboard_holds.clear()
             self.layer_selection.clear()
             self.layer_notice = None
             self.tempo_holds.clear()
@@ -1158,7 +1160,7 @@ class Bank(MidiRouting, Capture, Renderer):
 
     def cancel_modifiers(self, source):
         with self.lock:
-            for held in (self.key_mode_holds, self.tempo_holds):
+            for held in (self.key_mode_holds, self.tempo_holds, self.clipboard_holds):
                 for button in tuple(held):
                     if button[0] == source:
                         del held[button]

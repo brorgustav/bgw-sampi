@@ -29,8 +29,11 @@ def learn_by_action(win, values, choose, on_change=None):
     row, message = 0, ''
     footer = 'Enter learn  Esc back  ' + ('Auto-save' if on_change else 'S save')
     while True:
+        hint = ('Hold this key and press a pad on the same controller.'
+                if LEARN_ACTIONS[row] in calculator.CLIPBOARD_ACTIONS
+                else 'Choose a function. [Keys] show the shared bindings.')
         code = menu_key(win, 'Numpad / Learn by action', learn_rows(values), row,
-                        message or 'Choose a function. [Keys] show the shared bindings.',
+                        message or hint,
                         footer=footer, browse=True)
         if code in CANCEL:
             return

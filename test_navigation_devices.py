@@ -561,7 +561,40 @@ class Devices(unittest.TestCase):
         prefs.update(nav_enabled=True, nav_keypad_8='Disabled')
         preferences.validate(prefs)
 
-    def test_copy_and_paste_use_the_selected_pad_and_confirm_before_replacing(self):
+    def test_clipboard_holds_expire_and_use_the_visible_page(self):
+        b = self.b
+        self.c.ssh = True  # A local HID still has real releases over SSH.
+        self.pad['keys'].update({'0':'Copy pad', '-':'Paste pad', '1':'Page pad 1',
+                                 '7':'Page pad 7', '8':'Page pad 8'})
+        b.select_slot(9)
+        b.positions[9] = b.lengths[9] = 8
+        b.audio[9, :8] = 1500
+        self.send('0', 0)
+        self.send('1', .01)
+        self.assertEqual(b.clipboard[0], 9)
+        self.send(calculator.KeyUp('1'), .02)
+        self.send('-', .03)
+        self.send('7', .04)
+        self.assertEqual(b.lengths[15], 0)
+        self.send(calculator.KeyUp('7'), .05)
+        self.send(calculator.KeyUp('0'), .06)
+        self.send('8', .07)
+        self.assertEqual(b.trigger_count, 0)
+        self.send('7', .08)
+        self.assertEqual(b.audio[15, 0], 1500)
+        self.send(calculator.KeyUp('7'), .09)
+        self.hub.key_held = MagicMock(return_value=False)
+        self.send('7', .10)
+        self.assertEqual(b.trigger_count, 1)
+        self.assertFalse(b.clipboard_holds)
+        self.send('-', .11)
+        b.cancel_modifiers('pad:a')
+        self.assertFalse(b.clipboard_holds)
+        self.send('-', .12)
+        self.hub.remap({'-':'Disabled'})
+        self.assertFalse(b.clipboard_holds)
+
+    def test_copy_and_paste_target_held_chords_and_confirm_before_replacing(self):
         from test_standalone import fixture
         import samples
         import numpy as np
@@ -579,12 +612,24 @@ class Devices(unittest.TestCase):
                 router.handle((event, self.pad, 'pad:a'), 1)
                 p.poll()
 
-        tap('-')
-        self.assertIn('Copy a pad first', c.notice)
-        tap('1')
+        def chord(modifier, key):
+            router.handle((modifier, self.pad, 'pad:a'), 1)
+            tap(key)
+            router.handle((calculator.KeyUp(modifier), self.pad, 'pad:a'), 1)
+            p.poll()
+
         tap('+')
-        tap('8')
+        self.assertIsNone(b.clipboard)
+        chord('-', '8')
+        self.assertIn('Copy a pad first', c.notice)
+        b.select_slot(4)
+        chord('+', '1')
+        self.assertEqual(b.clipboard[0], 0)
         tap('-')
+        self.assertFalse(b.audio[4,:12000].any())
+        self.assertEqual(b.trigger_count, 0)
+        chord('-', '8')
+        self.assertFalse(b.trigger_count)
         self.assertFalse(p.modal)
         self.assertEqual(p.display[0], 'Pasted pad 08')
         self.assertEqual(b.bounds(7), b.bounds(0))
@@ -592,26 +637,24 @@ class Devices(unittest.TestCase):
         tap('*')
         self.assertEqual(b.lengths[7], 0)
         b.confirm_paste = True
-        tap('2')
         version = b.version
         for key in ('Left', 'Escape'):
-            tap('-')
+            chord('-', '2')
             self.assertEqual(p.confirm, ('paste', 1, version))
             tap(key)
             self.assertEqual(c.notice, 'Paste cancelled')
             self.assertFalse(p.modal)
             self.assertEqual(b.version, version)
-        tap('-')
+        chord('-', '2')
         tap('Enter')
         self.assertIsNone(b.record_button.source)
         self.assertEqual(b.bounds(1), b.bounds(0))
         self.assertFalse(p.modal)
-        tap('3')
-        tap('-')
+        chord('-', '3')
         samples.edit(b, 2, 'settings', {'locked':True})
         tap('Right')
         self.assertIn('Bank changed', c.notice)
-        tap('-')
+        chord('-', '3')
         tap('Right')
         self.assertIn('Unlock', c.notice)
         self.assertFalse(p.modal)
