@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Keep fast Korg melody and chord taps audible on hardware keyboards.
+  Releasing a second chord restores the missing notes of a held chord
+  when layers or extensions filled the voice limit.
+
 - Hit a looping pad to stop it, then hit it again to restart. Temporary
   loops remember this state without changing the saved playback mode.
 - Changing pad Level previews the sound, including held Key Mode notes.

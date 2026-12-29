@@ -931,6 +931,88 @@ class PhysicalInputs(TestCase):
                 self.nodes.clear()
                 r.hub.close()
 
+    def korg_player(self, *, layers=True, release=0, bus=3):
+        from samples import Pad, put
+        import numpy as np
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.piano_start = 57
+        b.max_voices = 8 if layers else 4
+        for i in range(2):
+            put(b, i, np.full(120, (i+1)*300, 'i2'),
+                Pad(mode='gate', key_loop=True, attack=5, release=release), 100)
+        b.set_key_layers(0, 1 if layers else None)
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg'))
+        device = self.attach(3, ['Key E', 'Key D', 'Key F'], bus=bus)
+        self.scan.scan()
+        router = self.router(**{'Key E':'Play slot 2', 'Key D':'Play slot 7',
+                                'Key F':'Play slot 1'})
+        def packet(*events):
+            self.send(device, *events)
+            for _ in events:
+                router.handle(router.hub.poll(), time.monotonic())
+            self.assertIsNone(router.hub.poll())
+        return packet
+
+    def test_korg_full_layers_resume_a_held_chord_without_restarting_shared_tones(self):
+        from test_bgwxchords import pitches, render
+        b = self.bank
+        packet = self.korg_player()
+        packet(('Key E', 1))
+        render(b, 512)
+        first = pitches(b)
+        self.assertEqual(len(first), 4)
+        packet(('Key D', 1))
+        render(b, 300)
+        self.assertEqual(len(b.voices), b.max_voices)
+        self.assertNotEqual(pitches(b), first)
+        playing = {k:v[3] for k,v in b.voices.items()}
+        packet(('Key D', 0))
+        for layer in (0, 1):
+            self.assertEqual(pitches(b, layer), first)
+        shared = playing.keys() & b.voices.keys()
+        self.assertTrue(shared)
+        for key in shared:
+            self.assertIs(b.voices[key][3], playing[key])
+        self.assertTrue(render(b, 256).any())
+        packet(('Key E', 0))
+        self.assertFalse(b.voices or b.chords.held or b.key_group.down)
+
+    def test_korg_fast_hid_tap_after_chord_audible_even_in_one_read(self):
+        from test_bgwxchords import render
+        b = self.bank
+        packet = self.korg_player(layers=False, bus=5)
+        for key in ('Key F', 'Key D', 'Key E'):
+            packet(('Key E', 1))
+            self.assertTrue(render(b, 256).any())
+            packet(('Key E', 0), (key, 1), (key, 2), (key, 0))
+            self.assertFalse(b.chords.held or b.chords.owners or b.key_group.down)
+            self.assertTrue(render(b, 512).any(), key)
+            self.assertFalse(b.voices)
+            self.assertFalse(render(b, 100).any())
+        # Panic and unplug must still silence a short tap immediately.
+        for stop in (b.stop, lambda: b.disconnect('pad:/dev/input/event3')):
+            packet(('Key D', 1), ('Key D', 0))
+            stop()
+            self.assertFalse(b.voices)
+            self.assertFalse(render(b, 512).any())
+
+    def test_korg_release_and_next_hid_hit_keep_new_attacks_over_old_tails(self):
+        from test_bgwxchords import pitches, render
+        b = self.bank
+        packet = self.korg_player(release=120)
+        for key, size in (('Key F',1), ('Key D',4), ('Key E',4)):
+            packet(('Key E', 1))
+            render(b, 256)
+            packet(('Key E', 0), (key, 1))
+            for layer in (0, 1):
+                self.assertEqual(len(pitches(b, layer)), size)
+            self.assertLessEqual(len(b.voices), b.max_voices)
+            self.assertTrue(render(b, 256).any())
+            packet((key, 0))
+        render(b, 6000)
+        self.assertFalse(b.voices or b.chords.held or b.key_group.down)
+
     def test_hid_chord_recovers_only_the_lost_release_and_preserves_a_held_note(self):
         import numpy as np
         b = self.bank

@@ -114,8 +114,10 @@ class ChordPlayer:
     def release(self, bank, key):
         if self.held.pop(key, None) is None:
             return
-        if self.preset not in bgw.TRIGGERED and self.playing.pop(key, None) is not None:
-            self._sync(bank)
+        if self.preset not in bgw.TRIGGERED:
+            root = self.playing.pop(key, None)
+            if root is not None:
+                self._sync(bank, released=root if self.preset == 'Korg' else None)
 
     def sustain(self, bank, key):
         """A sustained root can ring, but cannot retrigger on a trim edit."""
@@ -181,7 +183,7 @@ class ChordPlayer:
             self.cache[key] = bgw.harmony(root.note, self.settings, root.shapes, root.extensions)
         return self.cache[key]
 
-    def _plan(self, bank, attack, edit):
+    def _plan(self, bank, attack, edit, released):
         """Reserve low notes of the newest roots first, keeping layers together."""
         wanted, owners = {}, {}
         limit = bank.max_voices
@@ -192,6 +194,11 @@ class ChordPlayer:
             chord = self._harmony(root)
             if not chord.notes:
                 continue
+            # A full Korg chord can displace an entire held chord. Restore
+            # its missing gated pitches only on this instrument's own key-up.
+            resume = (released is not None and root.key[:-1] == released.key[:-1]
+                      and root.slot == released.slot and root.layer == released.layer
+                      and root.key not in bank.deferred_off)
             slots = (root.slot,) if root.layer is None or limit < 2 else (root.slot, root.layer)
             for n, note in enumerate(chord.notes):
                 # Respect each pad's mono/legato setting even in a mixed layer.
@@ -215,7 +222,8 @@ class ChordPlayer:
                         # Do not reattack a stolen poly voice on someone else's
                         # Note Off. Chord mono deliberately recalls older roots.
                         if (not edit and not mono and root.key not in attack
-                                and key not in self.owners and pad.key_voice == 'poly'):
+                                and key not in self.owners and pad.key_voice == 'poly'
+                                and not (resume and pad.key_gate)):
                             break
                         label = ''
                         if chord.suffix and pad.key_voice == 'poly':
@@ -225,9 +233,11 @@ class ChordPlayer:
                     primary = key
         return wanted, owners
 
-    def _sync(self, bank, *, attack=(), edit=False, discard=False):
+    def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None):
         """Diff note ownership. A shared pitch stops only on the last release."""
-        wanted, owners = self._plan(bank, attack, edit)
+        wanted, owners = self._plan(bank, attack, edit, released)
+        hid_up = (released is not None and len(released.key) == 2
+                  and str(released.key[0]).startswith('pad:'))
         for key, old in self.owners.items():
             if key not in owners:
                 stolen = (not edit and bool(attack) and not old.isdisjoint(self.playing)
@@ -236,7 +246,8 @@ class ChordPlayer:
                     bank.key_voice_steals += 1
                 bank.seq.release(key)
                 bank.key_group.release(key, bank.pads, bank.sample_rate,
-                                       immediate=edit or stolen or discard)
+                                       immediate=edit or stolen or discard,
+                                       guard_tap=hid_up and released.key in old)
 
         # A released one-shot may still be playing. Retain its identity only
         # while a voice remains, independently of the physical key lifetime.

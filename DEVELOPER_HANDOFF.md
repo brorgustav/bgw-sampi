@@ -6,6 +6,16 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Korg keyboard transitions
+
+- `ChordPlayer._plan` allows displaced gated voices back on key-up from the
+  same controller, channel and instrument. Shared pitches continue from their
+  existing playheads. Disconnect, one-shot and ordinary poly rules still apply.
+- For a Korg HID tap released before its first render, `Group.release` gives
+  the envelope 10 ms before release. Physical ownership ends immediately.
+  `test_local_hid` covers batched input, old release tails, overlapping
+  layers, panic and disconnect. `test_bgwxchords` also checks source isolation.
+
 ### Pad toggles and level preview
 
 - `Bank.trigger` toggles saved and live loops alike. `loop_ready`

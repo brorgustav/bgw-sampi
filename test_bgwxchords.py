@@ -199,6 +199,24 @@ class Player(unittest.TestCase):
         note(b, 62, 0)
         self.silent()
 
+    def test_korg_release_does_not_recall_another_device_or_a_finished_one_shot(self):
+        b = self.b
+        self.set(chord_preset='Korg')
+        b.max_voices = 4
+        note(b, 61, 110, 'first')
+        note(b, 63, 110, 'other')
+        note(b, 63, 0, 'other')
+        self.assertFalse(b.voices)
+        note(b, 61, 0, 'first')
+        b.apply_pad_settings(0, replace(b.pads[0], mode='one-shot', key_loop=False))
+        note(b, 61, 110)
+        render(b, b.lengths[0]+1)
+        self.assertFalse(b.voices)
+        note(b, 63, 110)
+        note(b, 63, 0)
+        self.assertFalse(b.chords.owners or b.key_group.down)
+        note(b, 61, 0)
+
     def test_presets_and_panic_cancel_sounding_notes(self):
         b = self.b
         for change in (lambda: self.set(chord_preset='Korg'), lambda: b.key_mode(False),

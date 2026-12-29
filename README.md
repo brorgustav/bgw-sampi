@@ -2024,6 +2024,11 @@ pads **2, 5, 7, 10, 12, 14, 17 and 19** play chords. Layer transpose
 changes the sound while the row assignments stay put. **White keys (st)**
 defaults to +12. Set it to 0 for A3 on pad 1 in C major.
 
+On a USB or Bluetooth keyboard, a Korg tap that starts and ends before
+the next audio block gets a 10 ms gate plus the pad release. Attacks still
+start on the next block. If a new chord used all available voices, letting
+go of it brings back missing pitches of the gated chord you still hold.
+
 **CC Gate** and **CC Hold** remember the last root after release. For a
 continuously sounding chord, use a gated pad with **Key loop** on. A
 one-shot still ends at the end of the sample. In a terminal, tap a gated

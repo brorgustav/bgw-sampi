@@ -62,7 +62,7 @@ class Group:
         voices[key] = (slot, pos, speed, env)
         return stolen
 
-    def release(self, key, pad, rate, *, immediate=False):
+    def release(self, key, pad, rate, *, immediate=False, guard_tap=False):
         self.held.pop(key, None)
         voice = self.voices.get(key)
         if not voice:
@@ -73,10 +73,13 @@ class Group:
             self.press(slot, pad, fallback, *self.held[fallback], rate, 1)
         else:
             env.key_down = False
-            if immediate or (pad.key_gate and not pad.release):
+            # A short HID tap can arrive entirely between audio callbacks.
+            # Let it sound for 10 ms without delaying the attack or key-up.
+            hold = round(rate * .010) if guard_tap and not env.age else 0
+            if immediate or (pad.key_gate and not pad.release and not hold):
                 del self.voices[key]
             elif pad.key_gate and env.release_at is None:
-                env.release_at = env.age
+                env.release_at = env.age + hold
 
     def disconnect(self, source, pad, rate):
         for key in tuple(self.held):
@@ -202,11 +205,12 @@ class LiveKeys:
                                        rate, limit, restart=True)
         return True
 
-    def release(self, key, pads, rate, *, except_slot=None, immediate=False):
+    def release(self, key, pads, rate, *, except_slot=None, immediate=False, guard_tap=False):
         self.down.pop(key, None)
         for slot, group in self.active:
             if slot != except_slot and (key in group.voices or key in group.held):
-                group.release(key, pads[slot], rate, immediate=immediate or except_slot is not None)
+                group.release(key, pads[slot], rate, immediate=immediate or except_slot is not None,
+                              guard_tap=guard_tap)
                 if not group.voices:
                     self.retire(slot)
                 return
