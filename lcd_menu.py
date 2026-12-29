@@ -254,8 +254,8 @@ class Menu:
         if k in grid_keys.KEY_CONTROLS:
             return grid_keys.adjust_strip(self, d, key=k)
         if k == 'volume':
-            from audio_settings import adjust
-            self.gain.level = adjust('+' if d > 0 else '-')
+            from audio_settings import adjust_master
+            self.gain.level = adjust_master(self.gain, '+' if d > 0 else '-')
             return
         if k in ('input', 'monitor'):
             r = getattr(b, 'inputs', None)

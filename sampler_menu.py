@@ -9,6 +9,7 @@ import zipfile
 from effects import FX
 import samples
 import storage
+import project_settings
 
 
 ENTER = (10, 13, curses.KEY_ENTER)
@@ -679,6 +680,7 @@ def edit_menu(win, controls, master=False):
 def confirm_bank_switch(win, bank, controls, rate):
     """Ask before discarding and guard against edits made during the prompt."""
     with bank.lock:
+        project_settings.observe(bank)
         if bank.recording or any(bank.pending_take):
             raise ValueError('Finish recording before switching banks')
         version = bank.version

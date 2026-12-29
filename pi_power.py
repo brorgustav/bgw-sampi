@@ -7,6 +7,7 @@ import subprocess
 import hardware
 import session_restore
 import storage
+import project_settings
 
 
 def busy(bank):
@@ -37,6 +38,7 @@ class Save:
     @classmethod
     def capture(cls, bank):
         with bank.lock:
+            project_settings.observe(bank)
             if reason := busy(bank):
                 raise ValueError(reason)
             return cls(bank, bank.project, bank.version)
@@ -44,6 +46,7 @@ class Save:
     def verify(self, *, saved=True):
         b = self.bank
         with b.lock:
+            project_settings.observe(b)
             if reason := busy(b):
                 raise ValueError(reason)
             if b.project != self.project or b.version != self.version:

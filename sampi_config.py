@@ -619,11 +619,14 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             hint = 'Switch inputs live. Entering or leaving playback only restarts Sampi.'
         elif key == 'bluetooth_enabled':
             hint = 'Changing Bluetooth power affects the whole Pi, including keyboards.'
-        hint = f'[{schema.scope(key, original, values, running)}] {hint}'
+        bank = getattr(getattr(win, 'performance', None), 'bank', None)
+        scope = schema.scope(key, original, values, running, bank)
+        hint = f'[{scope}] {hint}'
         title = section + (' > '+page.title if page else extra)
         footer = 'S save settings  Esc back  D default  R revert  H help  Q exit'
         if on_change:
-            footer = ('S retry  R revert' if changed else 'Auto-save')+'  Esc back  Q done  D default  H help'
+            status = 'Save project to keep' if scope == 'Project' and not bank.autosave else 'Auto-save'
+            footer = ('S retry  R revert' if changed else status)+'  Esc back  Q done  D default  H help'
         code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
                footer=extra.strip()+'  '+footer,
                dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=settings_key)

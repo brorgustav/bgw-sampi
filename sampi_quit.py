@@ -136,8 +136,10 @@ def replace_session(virtual=False):
 def recover_interrupted(bank, rate):
     """Keep interrupted edits separate from the user's saved bank."""
     import storage
+    import project_settings
     try:
         bank.stop()
+        project_settings.observe(bank)
         if bank.version == bank.saved_version:
             return
         path = Path.home() / 'Sampi' / f'Recovered-{time.time_ns()}.zip'

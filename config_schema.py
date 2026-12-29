@@ -20,6 +20,7 @@ DISPLAY_KEYS = frozenset((*prefs.SECTIONS['Screen pages'], 'screen_light', 'scre
                           'screen_sleep', 'sleep_play', 'wake_midi'))
 SPLIT_KEYS = tuple(prefs.SECTIONS[SPLIT_TITLE])
 CHORD_KEYS = tuple(bgwxchords.OPTIONS)
+PROJECT_KEYS = frozenset((*CHORD_KEYS, 'volume', 'sync', 'muted_choke', 'chromatic'))
 KEYPAD_BINDINGS = {calculator.field(key): key for key in calculator.DEFAULTS}
 SPLIT_HELP = {
     'channel_split': 'Pads pick the sound. Keys play its pitches.',
@@ -237,7 +238,14 @@ CATEGORY_HELP = {
 }
 
 
-def scope(key, original, values, running):
+def project_keys(bank, keys):
+    if (getattr(bank, 'project', None) and hasattr(bank, 'project_defaults')
+            and not bank.readonly):
+        return PROJECT_KEYS.intersection(keys)
+    return frozenset()
+
+
+def scope(key, original, values, running, bank=None):
     """When this setting takes effect, independent of other pending edits."""
     if key == 'bluetooth_enabled':
         return 'System'
@@ -245,6 +253,8 @@ def scope(key, original, values, running):
         return 'Session'
     if not running:
         return 'Next launch'
+    if project_keys(bank, (key,)):
+        return 'Project'
     if key == 'input_mode' or key in INPUT_KEYS:
         return 'Restart' if original.get('play_only') or values['play_only'] else 'Live'
     return 'Live' if key in LIVE else 'Restart'

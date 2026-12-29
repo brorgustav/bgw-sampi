@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Projects recall the master level, effect chain, tempo, sequencer, metronome, loop sync, mute and solo, Key Mode layers, layer balance and Chord Mode. The same ZIPs still open. Audio devices, controller assignments and system settings stay local.
+
 - Pressing Record with no input shows a short error and a source-specific hint on the sampler display. It clears on reconnection. Keypad, terminal, GPIO and MIDI controls share the same feedback.
 
 - Slot presets move a single pad, its full audio and Chord Mode between projects. Load them from the Pad menu and undo a replacement like a paste.

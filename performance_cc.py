@@ -75,9 +75,9 @@ def flush(bank, gain, *, persist_volume=True):
             if not persist_volume:
                 gain.level = value
                 continue
-            from audio_settings import adjust
+            from audio_settings import adjust_master
             try:
-                gain.level = adjust(f'v {value}')
+                gain.level = adjust_master(gain, f'v {value}')
             except OSError as exc:
                 bank.live_notice = str(exc)
         elif key in ('monitor','monitor_mode'):

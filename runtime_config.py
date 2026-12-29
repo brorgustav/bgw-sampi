@@ -12,6 +12,7 @@ import input_modes
 import live_controls as live
 import storage
 import preferences
+import project_settings
 
 
 MIDI_ROUTE = {'route', 'port', 'usb_filter', 'ble'}
@@ -105,6 +106,7 @@ def busy(bank):
 
 def ready_to_restart(bank):
     with bank.lock:
+        project_settings.observe(bank)
         return not busy(bank) and (bank.readonly or bank.version == bank.saved_version)
 
 
@@ -125,11 +127,19 @@ def draft_settings(saved, pending, values):
     return draft
 
 
+def project_keys(runtime, changes):
+    return schema.project_keys(runtime.bank if runtime else None, changes)
+
+
 def persist(runtime, saved, original, values, pending, confirm, write, preflight=None):
     draft = draft_settings(saved, pending, values)
     request = runtime.prepare(pending, draft, confirm) if runtime else None
+    local = project_keys(runtime, pending)
+    for key in local:
+        draft[key] = saved[key]
+    need_write = bool(saved_keys(pending) - local)
     # A new source may need PipeWire or BlueZ before even the first live switch.
-    if preflight and pending != ['monitoring']:
+    if preflight and need_write:
         preflight(draft, saved)
     # An imported profile or a previously invalid pair of fields may contain
     # both live and restart-only edits. Apply the live part after one write.
@@ -138,7 +148,7 @@ def persist(runtime, saved, original, values, pending, confirm, write, preflight
     if switch:
         runtime.switch(draft)
     try:
-        if pending != ['monitoring'] and not write(draft, saved):
+        if need_write and not write(draft, saved):
             raise ValueError('Setup cancelled.' if confirm is None else 'Setup cancelled. Changes are still pending.')
     except Exception:
         if switch:
@@ -200,7 +210,8 @@ class AutoSave:
         changes = schema.pending(self.original, values)
         if not changes:
             return ''
-        keys = saved_keys(changes)
+        local = project_keys(self.runtime, changes)
+        keys = saved_keys(changes) - local
         session_only = not keys
         current = self.current(keys, values) if keys else self.saved
         # Validate restart settings now, but leave playback and the current
@@ -221,6 +232,8 @@ class AutoSave:
                 self.restart.pop(key, None)
         self.original.clear()
         self.original.update(deepcopy(values))
+        if session_only and local:
+            return 'Project updated.' if self.runtime.bank.autosave else 'Applied. Save project to keep.'
         if session_only:
             return 'Session only. Monitoring applied.'
         return 'Saved. Restart needed.' if self.offer_restart else 'Saved.'
@@ -268,6 +281,8 @@ class Runtime:
             for key in ('sample_dir','sample_autosave','sample_preview','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke','confirm_paste',*schema.SPLIT_KEYS):
                 values[key] = getattr(b, key)
             values.update(b.chords.settings)
+            if project_keys(self, ('chromatic',)):
+                values['chromatic'] = b.chromatic + 1 if b.chromatic is not None else 0
             values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, piano_start=b.piano_start,
                           gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
@@ -292,7 +307,7 @@ class Runtime:
         return bool(getattr(self.bank, 'inputs', None)) and not values['play_only']
 
     def restart_keys(self, changes, values):
-        restart = set(changes) - schema.LIVE
+        restart = set(changes) - schema.LIVE - project_keys(self, changes)
         if self.can_switch(values):
             restart.difference_update(schema.INPUT_KEYS)
         return restart
@@ -312,6 +327,12 @@ class Runtime:
             raise ValueError('Set session monitoring after opening the new input.')
         if 'sync' in changes and any(b.looping):
             raise ValueError('Stop loops before changing sync.')
+        if 'chromatic' in project_keys(self, changes):
+            slot = values['chromatic'] - 1
+            if b.recording or b.record_button.source is not None:
+                raise ValueError('Finish recording before changing Key Mode.')
+            if slot >= 0 and (slot >= b.slot_count or not b.lengths[slot]):
+                raise ValueError('Choose a recorded pad for Key Mode.')
         if not restart or confirm is None:
             if {'sample_autosave', 'sample_dir'}.intersection(changes) and b.recording:
                 raise ValueError('Finish recording before changing library settings.')
@@ -345,6 +366,7 @@ class Runtime:
                                 raise ValueError('Seconds per pad is too short for this bank.')
             except (KeyError, wave.Error, EOFError, zipfile.BadZipFile) as exc:
                 raise ValueError('Check the selected bank before restarting.') from exc
+        project_settings.observe(b)
         dirty = not b.readonly and b.version != b.saved_version
         if dirty and not b.project:
             raise ValueError('Choose a path and save your bank before restarting.')
@@ -390,6 +412,13 @@ class Runtime:
         if display and getattr(b, 'panel', None):
             b.panel.apply_display({k: values[k] for k in display})
         with b.lock:
+            if 'chromatic' in project_keys(self, changes):
+                slot = values['chromatic']
+                if slot:
+                    b.set_key_layers(slot-1)
+                else:
+                    b.key_mode(False)
+                b.version += 1
             chord_changes = set(changes).intersection(schema.CHORD_KEYS)
             if chord_changes:
                 b.chords.configure(b, {k: values[k] for k in chord_changes})
@@ -406,7 +435,7 @@ class Runtime:
                 b.panel.set_quick(values)
             for key in changes:
                 value = values[key]
-                if key in schema.KEYPAD_BINDINGS or key in chord_changes:
+                if key in schema.KEYPAD_BINDINGS or key in chord_changes or key == 'chromatic':
                     continue
                 if key == 'volume':
                     c.gain.level = value
@@ -444,6 +473,7 @@ class Runtime:
                 elif key != 'monitoring' and key not in schema.INPUT_KEYS and not key.startswith('midi_'):
                     live.apply(b, 'input_gain' if key == 'gain' else key,
                                live.MODES.index(value) if key == 'rgb_mode' else value)
+            project_settings.observe(b)
         if ('theme' in changes or 'screen_theme' in changes) and getattr(c, 'win', None) is not None:
             import interface
             c.colors = interface.palette(values['theme'], values['screen_theme'])

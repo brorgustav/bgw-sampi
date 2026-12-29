@@ -156,6 +156,20 @@ def adjust(line, *, step=5):
     return level
 
 
+def adjust_master(gain, line, *, step=5):
+    """Keep live project movements local. The shell can still set a new default."""
+    if getattr(gain, 'project_active', False) is not True:
+        return adjust(line, step=step)
+    if line in ('+', '-'):
+        return max(0, min(100, gain.level + (step if line == '+' else -step)))
+    if line == 'v':
+        return gain.level
+    value = int(line.split(maxsplit=1)[1])
+    if not 0 <= value <= 100:
+        raise ValueError('Volume must be 0 to 100')
+    return value
+
+
 def scale(block, level):
     if level != 100:
         import numpy as np
@@ -191,16 +205,38 @@ def playback_bytes(data):
 class OutputLevel:
     hardware_active = False
     link_status = ''
+    project_active = False
 
     def __init__(self):
         import numpy  # Load before starting the audio callback.
+        self._volume_file = self.volume_file()
         self.level = volume()
         self.done = threading.Event()
+
+    @staticmethod
+    def volume_file():
+        try:
+            stat = (ROOT / 'volume').stat()
+            return stat.st_ino, stat.st_mtime_ns
+        except FileNotFoundError:
+            return None
+
+    def poll_volume(self):
+        # A project may have its own master. Reapply the global file only
+        # after a genuine external write, even if it repeated the same value.
+        previous = self.level
+        token = self.volume_file()
+        if self.project_active and token == self._volume_file:
+            return
+        latest = volume()
+        self._volume_file = token
+        if self.level == previous:
+            self.level = latest
 
     def watch(self):
         while not self.done.wait(.25):
             try:
-                self.level = volume()
+                self.poll_volume()
             except (OSError, ValueError):
                 continue
 

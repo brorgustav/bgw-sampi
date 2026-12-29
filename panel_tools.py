@@ -15,6 +15,7 @@ import preferences
 import rgb_matrix
 import samples
 import storage
+import project_settings
 import sequence_controls as sq
 from sequence_notes import PAGE, LENGTHS
 from ui_errors import ERRORS, explain
@@ -195,6 +196,7 @@ class Tools:
     def prepare_new(self):
         b = self.b
         with b.lock:
+            project_settings.observe(b)
             if b.readonly or not self.project:
                 raise ValueError('Choose a writable bank first')
             if b.recording or any(b.pending_take):
@@ -605,6 +607,8 @@ class Tools:
                 self.stack[-1] = ('library', min(len(self.files), self.stack[-1][1]))
             elif j:
                 self.silence()
+                if self.is_bank:
+                    project_settings.observe(b)
                 if self.is_bank and b.version != b.saved_version:
                     with b.lock:
                         if b.recording or any(b.pending_take):

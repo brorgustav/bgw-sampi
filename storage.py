@@ -6,6 +6,7 @@ from samples import Pad, read_pcm
 from sequencer import Sequencer
 from pad_layout import BANK_SIZES, STANDARD_SLOTS, MAX_SLOTS, PIANO
 import sequence_notes
+import project_settings
 from effects import FX, Bus
 import threading
 import sys
@@ -41,6 +42,7 @@ def _saved_slots(bank, sequence):
         return bank.slot_count
     if (any(bank.lengths[n:]) or any(v != 100 for v in bank.levels[n:])
             or any(p != bank.default_pad for p in bank.pads[n:])
+            or any(slot >= n for group in project_settings.mix(bank) for slot in group)
             or any(event[2] >= n for event in sequence['events'])
             or any(slot >= n for group in sequence.get('mute_groups', ()) if group
                    for slots in group for slot in slots)):
@@ -109,8 +111,9 @@ def save_current(bank, rate, expected):
         return _save(bank, rate, Path(expected))
 
 
-def _save(bank, rate, path, *, mark_saved=True):
+def _save(bank, rate, path, *, mark_saved=True, include_project=True):
     with bank.lock:
+        project_settings.observe(bank)
         if bank.recording:
             raise ValueError('Finish recording before saving')
         if any(bank.pending_take):
@@ -118,6 +121,7 @@ def _save(bank, rate, path, *, mark_saved=True):
         version = bank.version
         sequence = bank.seq.snapshot(bank.tempo)
         count = _saved_slots(bank, sequence)
+        settings = project_settings.snapshot(bank) if include_project else None
         lengths = bank.lengths[:count]
         levels = bytes(bank.levels[:count])
         pads, fx = bank.pads[:count], bank.bus.fx
@@ -166,11 +170,14 @@ def _save(bank, rate, path, *, mark_saved=True):
                 metadata['sample_roots'] = roots
             if any(slot_chords):
                 metadata['slot_chords'] = slot_chords
+            if settings is not None:
+                metadata['project'] = project_settings.validate(settings, lengths)
             comment = b'Sampi-v2:' + json.dumps(metadata, separators=(',', ':')).encode()
             if len(comment) > 65535:
                 raise ValueError('Project settings exceed the file limit')
             archive.getinfo(name(0)).comment = comment
         with bank.lock:
+            project_settings.observe(bank)
             if bank.version != version or bank.recording or any(bank.pending_take):
                 raise ValueError('Bank changed during save. Try again')
         previous, expired = backup(path)
@@ -195,6 +202,8 @@ def _save(bank, rate, path, *, mark_saved=True):
                 # Edits during replacement remain dirty for the next save.
                 bank.saved_version = version
                 bank.save_error = ''
+                if not hasattr(bank, 'project_signature'):
+                    project_settings.baseline(bank)
         return version
     finally:
         temp.unlink(missing_ok=True)
@@ -219,6 +228,7 @@ def rescale_ranges(pad, rate, source_rate, size):
 
 def _load(bank, rate, path, switching=False, discard_version=None):
     with bank.lock:
+        project_settings.observe(bank)
         version = bank.version
         if discard_version is not None and version != discard_version:
             raise ValueError('Bank changed since confirmation. Review changes again.')
@@ -234,6 +244,7 @@ def prepare_bank(path, rate, capacity, block):
     """Read and validate a complete replacement without holding the audio lock."""
     from recording import Rows
     lengths = []
+    project = None
     with zipfile.ZipFile(path) as archive:
         slots = archive_slots(archive)
         audio = Rows(capacity, slots)
@@ -260,6 +271,12 @@ def prepare_bank(path, rate, capacity, block):
         if metadata.startswith(b'Sampi-v2:'):
             try:
                 obj = json.loads(metadata[len(b'Sampi-v2:'):])
+                if not isinstance(obj, dict):
+                    raise ValueError('Invalid project metadata')
+                if 'project' in obj:
+                    if not isinstance(obj['project'], dict):
+                        raise ValueError('Invalid project settings')
+                    project = obj['project']
                 loops = obj.get('loop_ranges', [[0, 0]]*slots)
                 tuning = obj.get('tuning', [[0, 0]]*slots)
                 slot_pitch = obj.get('slot_pitch', [[0, 0]]*slots)
@@ -321,15 +338,20 @@ def prepare_bank(path, rate, capacity, block):
                 elif n:
                     audio[i, :n] = np.frombuffer(wav.readframes(n), dtype='<i2').reshape(n)
                 lengths.append(size)
-    return audio, lengths, levels, pads, Bus(fx, rate, block), seq, tempo
+    if project is not None:
+        project = project_settings.validate(project, lengths)
+    return audio, lengths, levels, pads, Bus(fx, rate, block), seq, tempo, project
 
 
 def install_bank(bank, rate, path, prepared, version, switching=True):
     """Caller owns storage_lock. Recheck the edit version at publication."""
-    audio, lengths, levels, pads, bus, seq, tempo = prepared
+    audio, lengths, levels, pads, bus, seq, tempo, project = prepared
     with bank.lock:
+        project_settings.observe(bank)
         if version != bank.version or bank.recording or any(bank.pending_take):
             raise ValueError('Bank changed during load')
+        if not hasattr(bank, 'project_defaults'):
+            project_settings.initialize(bank)
         bank.stop(replacement_bus=bus)
         bank.undo_stack.clear()
         bank.redo_stack.clear()
@@ -349,19 +371,16 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.variation = [1.0]*bank.file_slots
         bank.sample_rate = rate
         bank.pads = pads
-        bank.selected = 0
         bank.last_played_slot = None
-        bank.mute.clear()
-        bank.solo.clear()
         bank.save_error = ''
         if switching:
             bank.project = Path(path)
-            bank.key_mode(False)
         bank.levels = levels
         bank.lengths = lengths
         bank.positions = lengths.copy()
         bank.resize_slots(MAX_SLOTS if bank.pad_layout == PIANO else bank.file_slots)
-        bank.chords.follow(bank)
+        bank.has_project_settings = project is not None
+        project_settings.install(bank, project)
         bank.version += 1
         bank.saved_version = bank.version
         if switching:
@@ -378,6 +397,7 @@ class Autosave:
 
     def flush(self):
         b = self.bank
+        project_settings.observe(b)
         if not b.recording and not any(b.pending_take) and b.saved_version != b.version:
             try:
                 with b.storage_lock:
@@ -446,14 +466,19 @@ def new_bank_path(project, title=None):
     return path
 
 
-def create_empty(path, rate):
+def create_empty(path, rate, defaults=None):
     """Publish all 16 empty pads atomically, never replacing an existing file."""
     from bank import Bank
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as temp:
         empty = Path(temp) / 'empty.zip'
-        save(Bank(1, 1, rate), rate, empty)
+        blank = Bank(1, 1, rate)
+        if defaults is not None:
+            blank.project_defaults = defaults
+            project_settings.install(blank, defaults)
+        # Offline creation defers the defaults to the first actual launch.
+        _save(blank, rate, empty, include_project=defaults is not None)
         return publish_new(empty, path)
 
 
@@ -532,13 +557,14 @@ def switch(bank, rate, path, create=False, discard_version=None, *, expected=Non
             raise ValueError('Bank changed. Check the current bank and retry.')
         if create:
             with bank.lock:
+                project_settings.observe(bank)
                 if bank.recording or any(bank.pending_take):
                     raise ValueError('Finish recording before switching banks')
                 if discard_version is not None and bank.version != discard_version:
                     raise ValueError('Bank changed since confirmation. Review changes again.')
                 if bank.version != bank.saved_version and bank.version != discard_version:
                     raise ValueError('Finish recording and save with K first')
-            identity = create_empty(path, rate)
+            identity = create_empty(path, rate, getattr(bank, 'project_defaults', None))
             try:
                 _load(bank, rate, path, switching=True, discard_version=discard_version)
             except BaseException:

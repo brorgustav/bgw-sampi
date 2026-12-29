@@ -219,12 +219,17 @@ class DeviceVolume(audio_settings.OutputLevel):
                 limit = startup_level(self.settings) if self.startup else current
                 if self.level == output.initial and self.level > limit:
                     # An external sampi-volume command may have arrived during probing.
-                    latest = audio_settings.volume()
-                    if latest == self.level:
-                        audio_settings.save('volume', limit)
-                        self.level = limit
+                    if self.project_active:
+                        self.poll_volume()
+                        if self.level == output.initial:
+                            self.level = limit
                     else:
-                        self.level = latest
+                        latest = audio_settings.volume()
+                        if latest == self.level:
+                            audio_settings.save('volume', limit)
+                            self.level = limit
+                        else:
+                            self.level = latest
                 if current == self.level:
                     self.startup = False
                     output.applied = current
@@ -253,10 +258,7 @@ class DeviceVolume(audio_settings.OutputLevel):
             if time.monotonic() >= poll:
                 poll = time.monotonic() + .25
                 try:
-                    previous = self.level
-                    latest = audio_settings.volume()
-                    if self.level == previous:
-                        self.level = latest
+                    self.poll_volume()
                 except (OSError, ValueError):
                     pass
             output = self.output

@@ -36,6 +36,27 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_launch_project_recall_before_cli_overrides(self):
+        from bank import Bank
+        import storage
+        b = Bank(256, 64, 48000)
+        b.lengths[:2] = [100, 100]
+        b.set_key_layers(1, 0)
+        b.chords.configure(b, dict(chord_enabled=True, chord_roll=47))
+        b.sync = True
+        b.output_gain = audio_settings.OutputLevel()
+        b.output_gain.level = 32
+        path = self.root/'Show.zip'
+        storage.save(b, 48000, path)
+        self.save(volume=65, chromatic=1)
+        live = self.launch('--project', str(path), '--no-midi')[0]
+        self.assertEqual((live.chromatic, live.layer_slot, live.output_gain.level), (1, 0, 32))
+        self.assertTrue(live.chords.enabled and live.sync)
+        live = self.launch('--project', str(path), '--no-sync', '--no-chords', '--key-mode', '1')[0]
+        self.assertFalse(live.sync or live.chords.enabled)
+        self.assertEqual((live.chromatic, live.layer_slot), (0, None))
+        self.assertEqual((live.output_gain.level, audio_settings.volume()), (32, 65))
+
     def test_mix_wav_folder_is_separate_from_samples_and_can_be_reset(self):
         default = self.root / 'Sampi' / 'Performances'
         self.assertEqual(self.launch()[0].mix_writer.directory, default)

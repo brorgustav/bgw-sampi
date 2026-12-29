@@ -6,6 +6,16 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Project recall
+
+- The existing ZIP keeps its 16 or 19 WAV entries. The first WAV's `Sampi-v2` comment now accepts an optional `project` object (version 1). Existing tempo, sequencer, effects, levels and sample data stay in their original fields. `storage.prepare_bank` validates the whole candidate before `install_bank` changes the playing project. Legacy files fall back to launch defaults captured before the first load.
+- `project_settings` owns the musical snapshot and its dirty signature. The control loop observes mixer-only changes at 10 Hz. Storage checks again at publication. Song sections save the pre-song mix. A single-keyboard audition can be saved but does not stop Program Change. Explicit startup flags have final precedence.
+- `OutputLevel.poll_volume` accepts shell volume commands on file changes. The active project can otherwise keep its own master. Device-linked mode retains the existing startup safety limit. `config_schema.project_keys` separates project controls from persistent hardware preferences in both live menus. See `test_project_settings`, `test_config` and `test_hardware_volume`.
+
+### Missing recording input
+
+- `Bank.no_record_input` publishes a short-lived source hint even if a controller ignores the button's return string. Reconnecting clears it. A sequencer overdub and internal resampling still work offline. Test the screen with `test_standalone` and the transport chord with `test_record_play`.
+
 ### Slot presets
 
 - `slot_presets` snapshots the complete WAV and validates a bounded two-entry archive outside the audio lock. Version and project-generation checks protect the destination. `samples.edit` uses normal undo history. `preset_menu.SlotPresets` provides the terminal and four-button views.

@@ -9,7 +9,7 @@ import time
 import audio_settings
 import session_restore
 from pad_layout import MAX_SLOTS
-from audio_settings import OutputLevel, adjust, output_device, prepare_audio, scale
+from audio_settings import OutputLevel, adjust_master, output_device, prepare_audio, scale
 
 
 class Sampler:
@@ -211,6 +211,7 @@ def main(boot_marker=None, startup_ui=None):
         run(['r', '1', 'r', '1', 'right', 'up'])
         return
     import preferences
+    requested_sync, requested_keys = args.sync, args.chromatic
     try:
         preferences.apply(args)
         if args.diagnostic:
@@ -399,18 +400,6 @@ def main(boot_marker=None, startup_ui=None):
         sampler = Bank(args.rate * args.seconds, args.block, 0 if args.raw else args.rate,
                        preroll_ms=args.preroll_ms, trim_db=args.trim_db, trigger_db=args.trigger_db,
                        silence_ms=args.silence_ms)
-        if args.project:
-            import storage
-            if args.project.exists():
-                try:
-                    storage.load(sampler, args.rate, args.project)
-                except Exception as error:
-                    parser.error(f'Cannot load {args.project}: {error}')
-                print('Restored', args.project)
-            elif args.play_only or not (service_bank or physical_keys or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
-                parser.error(f'Bank missing: {args.project}')
-            else:
-                print('New bank', args.project)
     else:
         sampler = Sampler(args.rate * args.seconds)
     if args.bank:
@@ -459,10 +448,6 @@ def main(boot_marker=None, startup_ui=None):
             sampler.mapping = midi_settings.DEFAULTS.copy() if settings.safe_mode else midi_settings.load()
         except ValueError as exc:
             parser.error(f'{exc}. Run sampi --midi-config to repair the mapping.')
-        if args.chromatic:
-            if args.chromatic > sampler.slot_count:
-                sampler.resize_slots(MAX_SLOTS)
-            sampler.selected = sampler.chromatic = args.chromatic-1
         sampler.edge_frames = args.rate // 1000
         sampler.set_sync(args.sync)
         sampler.muted_choke = args.muted_choke
@@ -490,7 +475,25 @@ def main(boot_marker=None, startup_ui=None):
     else:
         gain = OutputLevel()
     if args.bank:
+        import project_settings
         sampler.output_gain = gain
+        # Set up the mixer, launch defaults and MIDI mapping before opening a
+        # project. Otherwise startup would overwrite its sound after loading.
+        project_settings.initialize(sampler)
+        if args.project and not args.demo:
+            import storage
+            if args.project.exists():
+                try:
+                    storage.load(sampler, args.rate, args.project)
+                except Exception as error:
+                    parser.error(f'Cannot load {args.project}: {error}')
+                print('Restored', args.project)
+            elif args.play_only or not (service_bank or physical_keys or standalone or headless_pads or hat_keys or args.button_matrix or args.joystick or args.gui or args.tui or args.autosave):
+                parser.error(f'Project missing: {args.project}')
+            else:
+                print('New project', args.project)
+        keys = requested_keys if getattr(sampler, 'has_project_settings', False) else args.chromatic
+        project_settings.launch(sampler, keys, requested_sync, args.chord_enabled)
 
     from startup_status import Status
     sampler.safe_mode = settings.safe_mode
@@ -790,8 +793,9 @@ def main(boot_marker=None, startup_ui=None):
             sampler.power = startup.attempt('Power monitor', lambda: stack.enter_context(
                 Monitor(args.power_mode, args.battery_low)))
 
+        next_mix_check = 0.
         def active():
-            nonlocal last_menu, output
+            nonlocal last_menu, output, next_mix_check
             if mix_writer.worker and not mix_writer.active:
                 result = mix_writer.poll(sampler)
                 if result and args.headless:
@@ -808,6 +812,9 @@ def main(boot_marker=None, startup_ui=None):
                 inputs.mic = audio.streams['input'][1]
             if args.bank:
                 audio_status.refresh(sampler, glitches, save_status)
+                if sampler.project and time.monotonic() >= next_mix_check:
+                    project_settings.observe(sampler)
+                    next_mix_check = time.monotonic() + .1
             if programs:
                 programs.poll()
             if accessories:
@@ -1007,7 +1014,7 @@ def main(boot_marker=None, startup_ui=None):
                 cmd = line.strip()
                 if cmd in ('+', '-', 'v') or cmd.startswith('v '):
                     try:
-                        gain.level = adjust(cmd)
+                        gain.level = adjust_master(gain, cmd)
                         print(f'Volume {gain.level}%')
                     except ValueError:
                         print('Use v followed by 0 to 100')

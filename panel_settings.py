@@ -342,7 +342,8 @@ class Settings(Form):
             field = schema.FIELDS[key]
             value = schema.read(self.values, key)
             mark = '* ' if schema.dirty((key,),changes) else ''
-            hint = 'Auto-save / ' + schema.scope(key, self.original, self.values, True)
+            scope = schema.scope(key, self.original, self.values, True, self.panel.b)
+            hint = 'Auto-save / ' + scope
             if key == 'monitoring':
                 hint = 'Session only'
             elif key in schema.SPLIT_HELP:
@@ -365,6 +366,8 @@ class Settings(Form):
                 hint = 'Restart for playback only'
             elif key == 'bluetooth_enabled':
                 hint = 'Whole Pi, including keyboards'
+            if scope == 'Project':
+                hint = ('Project / Auto-save' if self.panel.b.autosave else 'Project / Save to keep')
             yield Item(f'{mark}{field.title}  {show(field.label(value))}', partial(self.edit,key),
                        'Not saved' if mark else hint)
         if not page.visible(self.values):

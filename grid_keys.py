@@ -937,9 +937,9 @@ def adjust_strip(c, direction, fine=False, key=None):
             c.say(str(exc))
         return
     if key == 'master':
-        from audio_settings import adjust
+        from audio_settings import adjust_master
         try:
-            c.gain.level = adjust('+' if direction > 0 else '-', step=1)
+            c.gain.level = adjust_master(c.gain, '+' if direction > 0 else '-', step=1)
         except (ValueError, OSError) as exc:
             c.say(str(exc))
         return

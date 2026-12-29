@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import curses
 import time
 
-from audio_settings import adjust
+from audio_settings import adjust_master
 import storage
 import interface
 from terminal_draw import draw, draw_trim, LOGO
@@ -959,6 +959,8 @@ class Controls:
             self.help_page = self.help_top = 0
             self.mode = '' if prior == 'help' else 'help'
         elif key == 'q':
+            import project_settings
+            project_settings.observe(bank)
             if bank.version == self.saved or bank.autosave or prior == 'quit':
                 return 'quit'
             self.mode = 'quit'
@@ -1007,7 +1009,7 @@ class Controls:
                 self.say('Stop loops before switching sync')
         elif key in ('+', '=', '-'):
             try:
-                self.gain.level = adjust('-' if key == '-' else '+', step=1)
+                self.gain.level = adjust_master(self.gain, '-' if key == '-' else '+', step=1)
                 self.say(f'Master volume {self.gain.level}%')
             except OSError as error:
                 self.say(str(error))
