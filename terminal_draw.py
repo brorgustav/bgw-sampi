@@ -560,6 +560,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         if len(prefix + guide) >= width and not controls.calculator:
             guide = '← →  Browse     ↑ ↓  Adjust'
         guide = prefix + guide
+    if performing:
+        import live_dashboard
+        guide = live_dashboard.snapshot(b, glitches, now).summary(width-1)
     line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
     line(strip_y+2, 0, footer.ljust(width-1), curses.A_BOLD | colors.get('footer',0))
     win.refresh()

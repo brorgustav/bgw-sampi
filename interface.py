@@ -760,6 +760,10 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     elif c.mode == 'delete':
         info = grid_keys.hints(c, f'D again deletes pad {selected+1}')
     room = height >= grid_rows + 5
+    if (room and c.view == 'performance' and not (c.mode or take or take_text
+            or connection_notice or c.until > time.monotonic())):
+        import live_dashboard
+        info = live_dashboard.snapshot(b,glitches,time.monotonic()).summary(width-1)
     if room:
         if page_hint and len(info) + len(page_hint) + 2 < width:
             info = info.ljust(width-1-len(page_hint)) + page_hint

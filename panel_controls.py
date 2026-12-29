@@ -3,7 +3,7 @@ import time
 import sequence_controls as sq
 import bgwxchords
 
-PAGES = ('Pads', 'Waveform', 'Mixer', 'Sequence', 'Recording')
+PAGES = ('Pads', 'Waveform', 'Mixer', 'Sequence', 'Recording', 'Dashboard')
 TAPS = dict(A='Previous', B='Next', X='Increase', Y='Decrease')
 HOLDS = dict(A='Shift', B='Menu', X='Repeat', Y='Repeat')
 DOUBLES = dict(A='Previous page', B='Next page', X='Loop', Y='Monitor')

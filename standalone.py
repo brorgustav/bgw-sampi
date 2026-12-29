@@ -136,6 +136,8 @@ class Panel(lcd_menu.Menu):
             self.select_page(self.pages[(self.pages.index(self.base)+direction) % len(self.pages)])
 
     def follow(self, page, now):
+        if self.base == 'Dashboard' and page != 'Recording':
+            return  # Do not hide the dashboard on the first note.
         if self.options['auto_screen'] and not self.locked and page in self.pages:
             self.temporary = page
             self.expires = now+self.options['page_delay']

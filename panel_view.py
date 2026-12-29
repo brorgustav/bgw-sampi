@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import waveform
 import grid_keys
 import panel_strip
+import live_dashboard
 import rgb_matrix
 from sequence_notes import PAGE
 
@@ -29,6 +30,7 @@ class Screen:
     bounds: tuple = ()
     focus: int = -1
     step_offset: int = 0
+    dashboard: live_dashboard.Dashboard | None = None
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -84,6 +86,8 @@ def snapshot(panel, now):
         if not (following and (devices.get('pirate_audio') or devices.get('oled'))):
             return Screen('Text',light)
     editor = panel.editor
+    if not show_strip and page == 'Dashboard' and editor is None:
+        return Screen(page,light,dashboard=live_dashboard.snapshot(b,panel.monitor,now))
     if not show_strip and page == 'Mixer' and getattr(panel,'meter_count',0):
         samples = panel.meter_block[:panel.meter_count]
         panel.levels = tuple(max(int(ch.max()),-int(ch.min())) for ch in
@@ -276,6 +280,8 @@ def strip_lines(view):
 def compact(view,lines):
     # Preserve the arm/finish prompt if the character display changed
     # state between reading its lines and taking the waveform snapshot.
+    if view.dashboard:
+        return view.dashboard.character()
     if view.strip and view.wave and not lines[0].startswith(('ARM ', 'LATCH ')):
         return strip_lines(view)
     if view.page == 'Strip' or (view.page == 'Text' and lines[0].startswith('Sample #')):

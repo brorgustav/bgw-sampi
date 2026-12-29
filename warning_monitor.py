@@ -285,13 +285,16 @@ class WarningMonitor:
                         continue
                     self.peaks[i] = max(self.loads[i], self.peaks[i])
 
+    def sample_vitals(self, now):
+        if now >= self.next_vitals:
+            from performance import vitals
+            self.next_vitals = now+3
+            self.vitals = vitals()
+
     def lines(self, now=None):
         now = time.monotonic() if now is None else now
         self.sample_load(now)
-        if now >= self.next_vitals:
-            from performance import vitals
-            self.vitals = vitals()
-            self.next_vitals = now+3
+        self.sample_vitals(now)
         a, b = self.stats
         summary = []
         if a.counts[0]:

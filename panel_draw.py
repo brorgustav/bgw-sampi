@@ -238,6 +238,43 @@ def render(lines, view, colour, theme='Mint'):
                                    fill=accent if active else dark)
             label((y0+y1)//2, name, 15, bg if active else white, (left+right)//2)
 
+    if view.dashboard:
+        from live_dashboard import fit
+        data = view.dashboard
+        recording = data.status.startswith(('REC','ARM','DUB','WAV'))
+        if colour:
+            muted = '#a1b5c9'
+            # Dense numeric row above two full-width meters. Keep positions
+            # fixed as the voice count and pitch labels change.
+            draw.rounded_rectangle((7,6,232,33),radius=6,fill=dark)
+            label(19,data.status,16,red if recording else accent)
+            for x, name, value in ((40,'VOICES',str(data.voices)),(120,'CPU',data.cpu),
+                                   (200,'AUDIO',data.audio)):
+                label(51,name,12,muted,x,75)
+                label(76,value,25,white,x,75)
+            draw.line((10,97,229,97),fill=dark)
+            label(114,'NOTES     /     '+str(data.held)+' HELD',12,muted)
+            label(141,fit(data.notes,20) if data.notes else 'No notes',21,
+                  accent if data.notes else muted)
+        else:
+            label(6,f'{data.voices}v  CPU {data.cpu}  A {data.audio}')
+            label(20,fit(data.notes,20) if data.notes else data.status)
+        for i, level in enumerate(data.levels):
+            y = (180+33*i) if colour else (37+16*i)
+            name = ('IN','OUT')[i]
+            warning = data.clips[i] and level >= 0
+            ink = red if warning else gold if level >= 29204 else accent
+            x, span = (44,146) if colour else (24,75)
+            label(y,name,13,white,23 if colour else 11)
+            if colour:
+                bar(x,y-5,span,11,level/32768,ink)
+            else:
+                draw.rectangle((x,y-3,x+span-1,y+3),outline=white)
+                bar(x+1,y-2,span-2,5,level/32768,ink)
+            amount = 'Off' if level < 0 else 'CLIP' if warning else f'{level/32768:.0%}'
+            label(y,amount,13,ink,w-(25 if colour else 14))
+        return im
+
     if view.strip:
         item = view.strip
         rec = bool(view.levels)
