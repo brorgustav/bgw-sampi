@@ -34,7 +34,7 @@ SHORT_TITLES = {
 class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
-        'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
+        'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
                 'sample_tools', 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
                 'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
@@ -48,7 +48,7 @@ class Panel(lcd_menu.Menu):
                   shutdown='Shut down Pi', connections='Connections', sample_tools='Sample tools', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save bank', save_defaults='Save rec prefs',
-                  page='Screen page', page_lock='Page lock', screen_light='Brightness',
+                  slot_presets='Slot presets', page='Screen page', page_lock='Page lock', screen_light='Brightness',
                   record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone')
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Hear join','Undo trim','Clear loop','Done')
 
@@ -759,7 +759,7 @@ class Panel(lcd_menu.Menu):
         if k == 'monitor':
             router = getattr(b, 'inputs', None)
             return router.monitor_mode if router else 'Disabled'
-        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools'):
+        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools','slot_presets'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -789,7 +789,7 @@ class Panel(lcd_menu.Menu):
             return type(self).groups['Pad']
         paste = ('paste',) if self.b.clipboard else ()
         unlock = ('sample_lock',) if self.b.pads[self.b.control_slot].locked else ()
-        return ('arm_record', 'record_pad', 'library', 'usb_files', *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
+        return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files', *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
 
     def press(self,pad):
         b = self.b
@@ -846,6 +846,9 @@ class Panel(lcd_menu.Menu):
             self.missing_options = False
         elif key == 'sample_lock':
             b.toggle_sample_lock(b.control_slot)
+        elif key == 'slot_presets':
+            from preset_menu import SlotPresets
+            self.open_tool(SlotPresets(b, b.control_slot))
         elif key == 'sample_tools':
             from sample_tools import SampleTools
             self.open_tool(SampleTools(b, b.control_slot))

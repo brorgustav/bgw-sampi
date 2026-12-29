@@ -982,6 +982,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         with self.lock:
             if self.chromatic is None:
                 self.selected = slot
+                self.chords.follow(self)
 
     def play(self, pad=0, velocity=127, key=None):
         with self.lock:
@@ -1114,6 +1115,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.key_flash = None
             self.seq.forget(i)
         self.pads[i] = pad
+        if i == self.control_slot and previous.chord_setup != pad.chord_setup:
+            self.chords.follow(self)
         if change_key_loop and pad.key_loop:
             if restart is None:
                 self._restart_held({i: terminal})
@@ -1475,6 +1478,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.key_flash = None
                 self.chromatic = self.layer_slot = None
                 self.layer_balance = 50
+                self.chords.follow(self)
                 return self.key_status(note='') or 'Pad mode'
             if not self.lengths[self.selected] or self.selected == self.target:
                 return 'Select a finished sample for Key Mode'
@@ -1482,6 +1486,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.key_octave = 0
             self.stop_pad_loop(self.selected)
             self.chromatic = self.selected
+            self.chords.follow(self)
             return self.key_status(note='')
 
     @property

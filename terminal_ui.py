@@ -1320,7 +1320,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                 local.close()
                 next_draw = 0
                 settings = action in ('settings','audio','record_settings','chord_settings','session_setting')
-                menu = settings or action in ('midi','layer','sample','empty_pad','effects','banks','routes',
+                menu = settings or action in ('midi','layer','sample','empty_pad','slot_presets','effects','banks','routes',
                                               'detect_keypad')
                 if menu:
                     bindings = controls.keymap if physical and controls.calculator else None
@@ -1393,7 +1393,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             controls.monitor_notice = f'Report failed: {exc}'
                     elif action == 'midi':
                         configure(dialog, action, bank, controls)
-                    elif action in ('sample', 'empty_pad', 'effects', 'banks', 'layer'):
+                    elif action in ('sample', 'empty_pad', 'slot_presets', 'effects', 'banks', 'layer'):
                         import sampler_menu
                         if pending:
                             controls.say('Waiting for save')
@@ -1405,6 +1405,14 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                 controls.say(sampler_menu.pick_layer(dialog, bank))
                             elif action == 'empty_pad':
                                 sampler_menu.empty_sample(dialog, bank, controls.selected, from_menu=True)
+                            elif action == 'slot_presets':
+                                from preset_menu import SlotPresets, terminal
+                                form = SlotPresets(bank, controls.selected)
+                                result = terminal(dialog, form)
+                                if result:
+                                    controls.say(result)
+                                if form.direct:
+                                    from_menu = False
                             elif action == 'sample':
                                 if sampler_menu.edit_menu(dialog, controls) == 'waveform':
                                     controls.menu.parent = from_menu or controls.menu.parent

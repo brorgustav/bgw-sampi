@@ -34,6 +34,8 @@ class Root:
 class ChordPlayer:
     def __init__(self):
         self.settings = bgw.DEFAULTS.copy()
+        self.shared = None
+        self.bound = None
         self.timing_seed = 0x4D35
         self.reset()
 
@@ -63,7 +65,37 @@ class ChordPlayer:
             return f"{self.preset} {self.settings['chord_tonic']} {self.settings['chord_scale']}"
         return f"{self.preset} {self.settings['chord_shape']}"
 
+    @property
+    def project_settings(self):
+        return self.settings if self.shared is None else self.shared
+
+    def follow(self, bank):
+        """Switch the chord generator only when the controlling sample changes."""
+        slot = bank.control_slot
+        setup = bank.pads[slot].chord_setup
+        if not setup and self.bound is None:
+            return
+        if setup and self.bound == (slot, setup):
+            return
+        if setup and self.shared is None:
+            self.shared = self.settings.copy()
+        values = dict(setup) if setup else self.shared
+        self.bound = (slot, setup) if setup else None
+        if not setup:
+            self.shared = None
+        self._apply(bank, values)
+
     def configure(self, bank, changes):
+        self._apply(bank, changes)
+        if self.bound is not None and not bank.readonly:
+            slot, setup = self.bound
+            current = tuple(self.settings.items())
+            if current != setup:
+                bank.pads[slot] = replace(bank.pads[slot], chord_setup=current)
+                self.bound = (slot, current)
+                bank.version += 1
+
+    def _apply(self, bank, changes):
         changes = {k: v for k, v in changes.items() if v != self.settings[k]}
         if not changes:
             return

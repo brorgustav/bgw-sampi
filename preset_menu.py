@@ -46,6 +46,62 @@ class Presets(Form):
                                     'Remove preset file'))
 
 
+class SlotPresets(Presets):
+    def __init__(self, bank, slot):
+        super().__init__()
+        import slot_presets
+        self.files = slot_presets.FILES
+        self.bank, self.slot = bank, slot
+        self.generation = bank.load_generation
+        self.push(f'Pad {slot+1:02} presets', self.rows)
+
+    def suggestion(self):
+        return self.files.suggest(self.bank.pads[self.slot].name or f'Pad {self.slot+1:02}')
+
+    def save(self, name, replace=False):
+        import slot_presets
+        slot_presets.save(self.bank, self.slot, name, replace=replace, generation=self.generation)
+
+    def rows(self):
+        if self.bank.lengths[self.slot]:
+            yield Item('Save current', self.save_as, 'Full WAV, pad settings and chords')
+        if self.bank.pads[self.slot].chord_setup:
+            yield Item('Use project chords', self.detach, 'Clear this pad’s chord override')
+        names = self.files.names()
+        if not names:
+            yield Item('No presets yet', self.back, 'Save from a recorded pad')
+        for name in names:
+            yield Item(name, partial(self.push, name, partial(self.actions, name)),
+                       f'Load on pad {self.slot+1:02}')
+
+    def actions(self, name):
+        yield Item(f'Load to pad {self.slot+1:02}', partial(self.load, name),
+                   'Replace audio and settings. Undo available.')
+        yield from self.manage(name)
+
+    def detach(self):
+        import samples
+        with self.bank.lock:
+            if self.generation != self.bank.load_generation:
+                raise ValueError('Project changed. Reopen Slot presets.')
+            samples.edit(self.bank, self.slot, 'settings', dict(chord_setup=()))
+        return 'Using project chords'
+
+    def load(self, name):
+        import slot_presets
+        version = self.bank.version
+
+        def apply():
+            slot_presets.load(self.bank, self.slot, name, generation=self.generation,
+                              expected_version=version)
+            self.direct = True
+            return f'Loaded {name} on pad {self.slot+1:02}'
+
+        if self.bank.confirm_paste and self.bank.lengths[self.slot]:
+            return self.confirm(f'Replace pad {self.slot+1:02}?', 'Load', apply, name)
+        return apply()
+
+
 class ChordPresets(Presets):
     files = chords
 

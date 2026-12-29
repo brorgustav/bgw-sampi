@@ -11,7 +11,7 @@ GROUPS = {
     'Pad': (
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
-        ('Sample tools', 'sample_tools'),
+        ('Sample tools', 'sample_tools'), ('Slot presets', 'slot_presets'),
         ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
         ('Key Mode', 'c'), ('Chords', 'chord_settings'), (quick_settings.LABELS['sample_lock'], 'lock'),
         ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
@@ -371,7 +371,7 @@ class Menu:
             c.slot_page, c.mode = True, 'live'
             c.live_row = 0
             self.parent = True
-        elif action in ('record_settings', 'chord_settings'):
+        elif action in ('record_settings', 'chord_settings', 'slot_presets'):
             return action
         else:
             result = c.press(action, physical=False)

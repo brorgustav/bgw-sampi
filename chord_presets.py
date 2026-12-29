@@ -35,6 +35,13 @@ def snapshot(values):
     return result
 
 
+def freeze(values):
+    """Validate embedded settings before a project or preset can go live."""
+    if not isinstance(values, dict) or values.keys() != chords.OPTIONS.keys():
+        raise ValueError('Invalid chord settings')
+    return tuple(snapshot(values).items())
+
+
 def current(bank):
     # MIDI and the control strip can change values after opening Settings.
     with bank.lock:

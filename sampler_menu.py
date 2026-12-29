@@ -374,6 +374,9 @@ def confirm_sample(win, bank, i, preview, *, play=False):
 
 def sample_action(win, bank, i, key):
     pad = bank.pads[i]
+    if key == 'slot_presets':
+        from preset_menu import SlotPresets, terminal
+        return terminal(win, SlotPresets(bank, i))
     if key == 'slices':
         value = prompt(win, 'Slices (4, 8 or 16)', bank.slice_count or 8)
         if value is None:
@@ -454,7 +457,7 @@ def sample_action(win, bank, i, key):
 
 SAMPLE = dict(stretch='Time stretch', random_pitch='Random pitch ± cents (0–100)',
               random_velocity='Random velocity reduction % (0–100)', slices='Play as slices', clipboard='Copy slot to clipboard (C)', paste='Paste slot from clipboard (V)', paste_audio='Paste audio only',
-              save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
+              slot_presets='Slot presets', save_sample='Save sample to library', load_sample='Load sample from library', name='Name', mode='Mode', velocity='MIDI velocity',
               pitch='Slot pitch (-24 to 24)', fine='Slot cents (-100 to 100)',
               key_voice='Key voice', glide='Glide ms (0–2000)', key_loop='Loop while held',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
@@ -468,7 +471,7 @@ TABS = {
     'Pitch': ('pitch', 'fine', 'transpose', 'cents', 'random_pitch', 'random_velocity'),
     'Key Mode': ('key_voice', 'glide', 'key_loop'),
     'Tools': ('trim','stretch','slices','copy','move','import','export'),
-    'Library': ('clipboard','paste','paste_audio','save_sample','load_sample'),
+    'Library': ('clipboard','paste','paste_audio','slot_presets','save_sample','load_sample'),
 }
 MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (10–2000)',
               feedback='Feedback % (0–90)', highpass='High-pass Hz (0–20000)',
@@ -479,7 +482,7 @@ MASTER = dict(reverb='Reverb send %', delay='Delay send %', delay_ms='Delay ms (
 def empty_sample(win, bank, slot, *, from_menu=False):
     """Keep the library and paste paths available on an unrecorded pad."""
     choices = [('Back', None), ('Record a sample', 'record'),
-               ('Load from library', 'load_sample'), ('Import WAV', 'import')]
+               ('Load from library', 'load_sample'), ('Slot presets', 'slot_presets'), ('Import WAV', 'import')]
     if bank.clipboard:
         choices.extend([('Paste sample', 'paste'), ('Paste audio only', 'paste_audio')])
     if from_menu:
@@ -558,6 +561,7 @@ def edit_menu(win, controls, master=False):
             'paste_audio': 'Use copied trim. Keep destination settings and reset ranges.',
             'paste': 'Includes audio and slot settings. U on grid undoes.',
             'save_sample': 'Saves trimmed audio only. K saves settings in the bank.',
+            'slot_presets': 'Save or load the full WAV, pad settings and Chord Mode.',
             'load_sample': 'Loads WAV audio into this slot. U on grid undoes.',
             'choke': 'A hit stops other pads in the same group. 0 disables it.',
             'crossfade': 'Blend loop edges without changing duration. Try 5 ms.',

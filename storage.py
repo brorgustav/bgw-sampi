@@ -148,6 +148,7 @@ def _save(bank, rate, path, *, mark_saved=True):
             archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
                 sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
+            slot_chords = [dict(p.pop('chord_setup')) or None for p in pad_data]
             key_settings = [[p.pop('key_voice'), p.pop('glide'), p.pop('key_loop')] for p in pad_data]
             roots = [[p.pop('root_note'), p.pop('root_cents')] for p in pad_data]
             free_loops = [p.pop('free_loop') for p in pad_data]
@@ -163,7 +164,12 @@ def _save(bank, rate, path, *, mark_saved=True):
                             fx=master, loop_ranges=loops, tuning=tuning, variation=variation, color=color)
             if any(note >= 0 for note, _ in roots):
                 metadata['sample_roots'] = roots
-            archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
+            if any(slot_chords):
+                metadata['slot_chords'] = slot_chords
+            comment = b'Sampi-v2:' + json.dumps(metadata, separators=(',', ':')).encode()
+            if len(comment) > 65535:
+                raise ValueError('Project settings exceed the file limit')
+            archive.getinfo(name(0)).comment = comment
         with bank.lock:
             if bank.version != version or bank.recording or any(bank.pending_take):
                 raise ValueError('Bank changed during save. Try again')
@@ -283,6 +289,13 @@ def prepare_bank(path, rate, capacity, block):
                         any(not isinstance(r, list) or len(r) != 2 for r in roots)):
                     raise ValueError('Invalid sample roots')
                 pads = [replace(pad, root_note=n, root_cents=c) for pad, (n, c) in zip(pads, roots)]
+                if 'slot_chords' in obj:
+                    import chord_presets
+                    setups = obj['slot_chords']
+                    if not isinstance(setups, list) or len(setups) != slots:
+                        raise ValueError('Invalid slot chords')
+                    pads = [replace(pad, chord_setup=chord_presets.freeze(setup)) if setup is not None else pad
+                            for pad, setup in zip(pads, setups)]
                 fx = FX(**obj['fx'], **obj.get('color', {}))
                 if len(pads) != slots:
                     raise ValueError(f'Expected {slots} pad settings')
@@ -348,6 +361,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.lengths = lengths
         bank.positions = lengths.copy()
         bank.resize_slots(MAX_SLOTS if bank.pad_layout == PIANO else bank.file_slots)
+        bank.chords.follow(bank)
         bank.version += 1
         bank.saved_version = bank.version
         if switching:

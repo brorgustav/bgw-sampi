@@ -2214,6 +2214,23 @@ conflicting numbers.
    the destination settings and resets its trim and loop points.
 4. **U** on the grid undoes the last paste or import. **K** saves the bank.
 
+#### Save a pad as a reusable instrument
+
+1. Play the source pad. Open **Menu → Pad → Slot presets → Save current**.
+   Choose the suggested name or enter your own.
+2. Select a destination pad in any project, including an empty pad. Open
+   **Slot presets**, choose the name and select **Load to pad**.
+3. Use **Undo** to recover the previous sound. Unlock a protected pad first.
+   Enable **Confirm paste** if you want to review replacements.
+
+Each `.sampislot` file in `~/.config/sampi/slot-presets/` contains the full
+untrimmed WAV, level, playback and Key Mode settings, trim and loop points,
+envelope, lock and current Chord Mode. Edits to those chords follow the pad.
+Choose **Use project chords** to return it to the shared settings. Master
+volume, effects, tempo and the other pads stay with the destination project.
+
+#### Browse WAV files
+
 Set **Storage → Sample library → Sample library folder** in **V** or
 **sampi-config**. Use an absolute path or a path starting with `~/`.
 Blank uses `~/Sampi/Samples`. Changing folders leaves existing files in place.

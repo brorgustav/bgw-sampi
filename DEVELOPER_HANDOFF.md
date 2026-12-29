@@ -6,6 +6,11 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Slot presets
+
+- `slot_presets` snapshots the complete WAV and validates a bounded two-entry archive outside the audio lock. Version and project-generation checks protect the destination. `samples.edit` uses normal undo history. `preset_menu.SlotPresets` provides the terminal and four-button views.
+- `Pad.chord_setup` travels with a sample on copy, undo, project save and reload. `ChordPlayer.follow` switches between a pad override and the shared project values. Only changes to an attached pad edit its override. The optional `slot_chords` list sits outside legacy pad fields in the ZIP comment. See `test_slot_presets`.
+
 ### Named chord presets
 
 - `preset_menu.ChordPresets` shares four-button and terminal actions. The strip opens it before acquiring the audio lock. The in-app load updates the live snapshot while standalone configuration loads into a draft. `chord_presets` writes only validated generator fields. Version 1 percentage files load in memory. New files use version 2.

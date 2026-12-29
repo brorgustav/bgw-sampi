@@ -39,6 +39,9 @@ class Pad:
     key_loop: bool = False
     root_note: int = -1  # Use the controller's root until pitch analysis is accepted.
     root_cents: int = 0
+    # Empty pads and ordinary samples follow the project's Chord Mode. A
+    # loaded slot preset owns an immutable snapshot, including hidden values.
+    chord_setup: tuple = ()
 
     @property
     def key_gate(self):
@@ -54,6 +57,8 @@ class Pad:
         return 2**((self.pitch + self.fine/100)/12) if self.pitch or self.fine else 1
 
     def __post_init__(self):
+        if not isinstance(self.chord_setup, tuple):
+            raise ValueError('Invalid slot chords')
         if (type(self.root_note) is not int or not -1 <= self.root_note <= 127 or
                 type(self.root_cents) is not int or abs(self.root_cents) > 50 or
                 (self.root_note < 0 and self.root_cents)):
@@ -285,6 +290,8 @@ def put(bank, i, data, pad, level):
     bank.lengths[i] = bank.positions[i] = len(data)
     bank.variation[i] = 1.0
     bank.pads[i], bank.levels[i] = pad, level
+    if i == bank.control_slot:
+        bank.chords.follow(bank)
 
 
 def time_stretch(data, rate, length):
@@ -373,6 +380,11 @@ def edit(bank, i, action, value, expected_version=None):
                 bank._remove_loop(i)
                 bank.positions[i] = bank.lengths[i]
             bank.apply_pad_settings(i, pad)
+        elif action == 'slot_preset':
+            if bank.pending_take[i] is not None:
+                raise ValueError('Wait for the recording to finish')
+            bank.remember_edit([snapshot(bank, i)], 'Slot preset')
+            put(bank, i, *value)
         elif action == 'import':
             data, pad, level = wav_slot(bank, wav)
             bank.remember_edit([snapshot(bank, i)], action.capitalize())

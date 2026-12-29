@@ -241,6 +241,12 @@ WAV** in **Numpad → Learn by action**.
 
 ## Banks and samples
 
+**Pad → Slot presets → Save current** saves the full audio, pad controls and
+current chord setup together. Choose a preset on another pad to load it.
+Switching pads recalls the attached chords. Choose **Use project chords**
+to remove that override. The project mix stays intact. The terminal pad
+editor also has **Library → Slot presets**.
+
 Choose **Banks → New bank** on the display. Confirm the next free number
 or cancel to stay in the current bank. In the terminal, choose **G → + New
 empty bank** and type a name. Both interfaces also offer **Settings → Storage
