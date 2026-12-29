@@ -119,6 +119,7 @@ class Installer(unittest.TestCase):
                 self.launch()
                 self.assertFalse(any('apt-get' in cmd for cmd in self.commands()))
                 self.assertIn(('sh', 'install-commands.sh'), self.commands())
+                self.assertIn((pi_setup.PYTHON, 'launch_flags.py'), self.commands())
                 self.run.reset_mock()
                 query.return_value.returncode = 1
                 query.return_value.stdout = 'git installed\n'

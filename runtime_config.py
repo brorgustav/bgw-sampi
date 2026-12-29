@@ -14,6 +14,9 @@ import storage
 import preferences
 
 
+MIDI_ROUTE = {'route', 'port', 'usb_filter', 'ble'}
+
+
 @dataclass(frozen=True)
 class Restart:
     changed: frozenset
@@ -33,13 +36,15 @@ def launch_args(argv, request):
         changed.update(('voices','block'))
     if 'keypad_device' in changed:
         changed.add('exclusive_numpad')
-    for group in (set(schema.INPUT_KEYS) | {'input'}, {'route','port','usb_filter'}):
-        if changed & group:
-            changed.update(group)
+    inputs = set(schema.INPUT_KEYS) | {'input'}
+    if changed & inputs:
+        changed.update(inputs)
     if 'play_only' in request.changed:
         changed.add('autosave')
-    if 'route' in changed:
-        changed.update(('midi','usb_midi'))
+    if changed & MIDI_ROUTE:
+        # Any explicit input route bypasses the whole saved MIDI selection.
+        # An address edit alone can keep the current BLE name and MIDI ports.
+        changed.update(MIDI_ROUTE, ('midi','usb_midi','reconnect'))
     if 'keypad_device' in changed:
         changed.add('numpad')
     if 'chromatic' in changed:
@@ -82,6 +87,8 @@ def relaunch(request):
             keys.update(('auto_rate', 'rate'))
         if keys.intersection(schema.INPUT_KEYS):
             keys.update(schema.INPUT_KEYS)
+        if keys.intersection(MIDI_ROUTE):
+            keys.update(MIDI_ROUTE, ('reconnect',))
         if keys & preferences.OPTIONS:
             args.append('--resume-settings=' + ','.join(sorted(keys & preferences.OPTIONS)))
     if os.environ.get('ALSA_CONFIG_PATH') == str(Path(__file__).resolve().with_name('sampi-alsa.conf')):

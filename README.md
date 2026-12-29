@@ -437,8 +437,18 @@ keep private copies of the previous settings in a `backup-*` directory there. Wh
 volume updates live and other edits apply on the next launch. Explicit launch flags, including those in `sampi.env`,
 take precedence. For example, `sampi --no-sync` temporarily disables saved
 loop sync. An explicit MIDI selection replaces the saved controller route.
-The startup script keeps existing service options, so remove conflicting
-flags in `sampi.env` if you want the menu defaults to apply there.
+Headless startup now uses `OPTIONS="--bank"` so Sync loops (off by default)
+and MIDI follow your saved choices across banks. Tap tempo can still turn
+sync on for the current session. In System, open Overview or Connections to
+see the sync state and launch overrides. Standalone `sampi-config` shows
+the saved setting and service options, while the running sampler shows
+its own flags. Device names and paths are omitted from this list.
+
+Setup and updates back up the two original generated options files with
+`--bank --sync` or `--bank --sync --midi auto` in `~/.config/sampi/backup-startup-*/`
+before replacing those exact templates. Custom files, including files
+with comments, stay intact. Remove conflicting flags from `sampi.env`
+to let the service follow the menus.
 
 - `sampi-config --show` prints settings including device names, paths and
   any saved reconnect address. Redact those details before sharing output.
@@ -2343,7 +2353,7 @@ Connect your MIDI controller. Try the built-in sounds first. This command leaves
 Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sampler.
 
 ```bash
-.venv/bin/python sampler.py --bank --sync --headless --midi auto
+.venv/bin/python sampler.py --bank --headless
 ```
 
 1. Tap the sustain pedal, then hold MIDI note 48.
@@ -2676,7 +2686,8 @@ connect to **Sampi** in its Bluetooth MIDI device picker. Select the Pi's audio
 receiver separately in the phone's sound output picker. On the Pi,
 `aconnect -i` should list **Sampi BLE**. Stop advertising with Ctrl+C.
 
-For standalone use, set `OPTIONS="--ble nanoKEY --sync"` in sampi.env.
+For standalone use, save your BLE device in MIDI settings. Use
+`OPTIONS="--bank --ble nanoKEY"` in `sampi.env` only to override that route.
 
 ### 6. Start automatically at boot (optional)
 
@@ -2687,7 +2698,7 @@ The same choices are available from `~/bgw-sampi`.
 | Choice | Command | What happens |
 |---|---|---|
 | Terminal UI | `bash enable-startup.sh tui` | Stops and disables headless Sampi. Opens the interactive sampler on the next local tty1 login. Q returns to the shell. |
-| Headless MIDI host | `bash enable-startup.sh headless` | Starts the user service now and at boot. Preserves `sampi.env`. No login required. |
+| Headless MIDI host | `bash enable-startup.sh headless` | Starts the user service now and at boot. Keeps custom service options. No login required. |
 | Normal console | `bash enable-startup.sh console` | Stops and disables the service and turns off TUI startup. Launch manually with `sampi`. |
 
 Check the configured mode with `bash enable-startup.sh status`. Running the
@@ -3318,7 +3329,7 @@ nano sampi.env
 Example file with explicit device numbers, using the same sample numbers as above.
 
 ```ini
-OPTIONS="--bank --sync --midi auto --input 2 --output 4"
+OPTIONS="--bank --input 2 --output 4"
 ```
 
 Save with **Ctrl+O**, **Enter**, then **Ctrl+X**. For an already installed service, restart it and check the log.

@@ -338,8 +338,9 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
     audio_settings.save('install-drivers', p['drivers'])
     run('sh', 'diagnose.sh')
     if p['startup'] != 'keep':
-        env = dict(os.environ, SAMPI_MIDI_ROUTE=p['route'])
-        run('bash', 'enable-startup.sh', p['startup'], env=env)
+        run('bash', 'enable-startup.sh', p['startup'])
+    elif os.getenv('SAMPI_UPDATE') or Path('sampi.env').is_file():
+        run(PYTHON, 'launch_flags.py')
     print('Setup complete. Run sampi-config for detailed settings.')
 
 

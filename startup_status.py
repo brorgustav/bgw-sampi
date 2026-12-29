@@ -25,6 +25,12 @@ class Status:
             print(result, flush=True)
             self.checks.append(result)
             self.pending.append('USB reset OK' if result.startswith('USB reset OK') else 'USB reset failed')
+        flags = getattr(bank, 'launch_flags', ())
+        if flags:
+            self.checks.extend('Launch override ' + flag for flag in flags)
+            first = next((flag for flag in flags if flag != '--project'), None)
+            if first and os.environ.get('SAMPI_SERVICE') == '1':
+                self.pending.append('Launch override ' + first)
 
     def progress(self, step, name):
         if self.quiet:

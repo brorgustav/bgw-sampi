@@ -36,12 +36,12 @@ def panel_runtime(panel):
     return Runtime(panel.controls, panel.monitor)
 
 
-def startup(mode, route):
+def startup(mode):
     args = ['bash', str(Path(__file__).with_name('enable-startup.sh')), mode]
     if mode != 'status':
         args.append('--next-boot')
     result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                            timeout=15, env=dict(os.environ,SAMPI_MIDI_ROUTE=route,SYSTEMD_PAGER='cat'))
+                            timeout=15, env=dict(os.environ,SYSTEMD_PAGER='cat'))
     if result.returncode:
         raise ValueError(result.stderr.strip() or 'Could not change startup mode')
     return result.stdout.strip()
@@ -84,7 +84,9 @@ class Status(Form):
     def connections(self):
         from plug_detect import connections
         from version import VERSION
-        return (*connections(self.panel.b, self.panel.monitor), f'Sampi {VERSION}')
+        b = self.panel.b
+        return (*connections(b, self.panel.monitor), f'Sync loops  {"On" if b.sync else "Off"}',
+                *('Override '+flag for flag in getattr(b, 'launch_flags', ())), f'Sampi {VERSION}')
 
     def notes(self):
         b = self.panel.b
@@ -259,7 +261,7 @@ class Settings(Form):
     def startup(self,mode):
         if self.changes:
             raise ValueError('Save or revert your edits before changing startup.')
-        self.worker('Startup mode', partial(startup, mode, self.saved['route']),
+        self.worker('Startup mode', partial(startup, mode),
                     partial(self.finish_startup, mode))
 
     def finish_startup(self, mode, status):

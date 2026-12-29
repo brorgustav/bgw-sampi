@@ -6,6 +6,12 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Headless launch options
+
+- The service supplies `--headless` and `launch_flags.setup` creates only `OPTIONS="--bank"`. The old installer forced loop sync and sometimes selected the first MIDI input. Only byte-identical installer files are migrated, with a private backup. A link or custom file stays intact. The saved sync default is off and the bank format is unchanged.
+- System shows the running flags in the sampler and reads the service file as data in standalone configuration. Argument values stay out of the list apart from the two generic MIDI routes. Relaunching after a MIDI route edit clears conflicting MIDI flags. A reconnect address alone retains the selected ports.
+- `test_startup`, `test_shared_config` and `test_loop_timing` cover migration, CLI precedence and muting active pitched and synchronized loops.
+
 ### Wi-Fi wizard
 
 - `wifi_menu` drives the same four-button flow on the hardware and in `system_tools.Terminal`. Scans and activation run on a worker. Cancel is selected first, including on the character LCD. The SSH session can still disconnect on a successful switch.

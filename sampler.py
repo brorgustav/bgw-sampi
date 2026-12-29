@@ -416,6 +416,8 @@ def main(boot_marker=None, startup_ui=None):
     if args.bank:
         if args.play_only:
             sampler.readonly = True
+        import launch_flags
+        sampler.launch_flags = launch_flags.active()
         # Display effective CLI values without writing them back on unrelated saves.
         sampler.launch_settings = {k:getattr(args, k) for k in (
             'auto_rate','rate','seconds','in_channels','out_channels','raw','autosave','lcd','rgb',

@@ -356,6 +356,8 @@ def system_overview(values, runtime=None):
     if runtime:
         from plug_detect import connections
         rows.extend(connections(runtime.bank, runtime.glitches))
+        rows.append('Sync loops: ' + ('On' if runtime.bank.sync else 'Off'))
+        rows.extend('Launch override: ' + flag for flag in getattr(runtime.bank, 'launch_flags', ()))
         clock = getattr(runtime.bank, 'clock_out', None)
         if clock:
             rows.append(f'MIDI clock: {clock.target} / {clock.status}')
@@ -365,6 +367,9 @@ def system_overview(values, runtime=None):
         from version import VERSION
         rows.extend((f"Engine: {runtime.bank.sample_rate} Hz", f"Sampi {VERSION}"))
     else:
+        import launch_flags
+        rows.append('Saved loop sync: ' + ('On' if values['sync'] else 'Off'))
+        rows.extend('sampi.env override: ' + flag for flag in launch_flags.service_flags())
         rows.append('Connections: open Sampi for live status')
     return rows
 

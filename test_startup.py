@@ -17,6 +17,7 @@ class Startup(unittest.TestCase):
         self.root = self.home / 'bgw-sampi'
         self.root.mkdir()
         shutil.copy(Path(__file__).with_name('enable-startup.sh'), self.root)
+        shutil.copy(Path(__file__).with_name('launch_flags.py'), self.root)
         self.env = dict(HOME=str(self.home), SHELL='/bin/bash',
                         PATH=f"{self.home}:{os.environ['PATH']}")
         self.profile = self.home / '.profile'
@@ -64,10 +65,29 @@ if [ "$#" -gt 2 ]; then exec "$3"; fi
         self.env['SAMPI_MIDI_ROUTE'] = 'usb'
         self.switch('headless')
         options = self.root / 'sampi.env'
-        self.assertEqual(options.read_text().strip(), 'OPTIONS="--bank --sync"')
+        self.assertEqual(options.read_text().strip(), 'OPTIONS="--bank"')
         options.write_text('OPTIONS="--usb-midi --play-only"')
         self.switch('headless')
         self.assertEqual(options.read_text(), 'OPTIONS="--usb-midi --play-only"')
+
+    def test_headless_uses_saved_sync_and_midi_and_backs_up_only_exact_templates(self):
+        options = self.root/'sampi.env'
+        self.switch('headless', '--next-boot')
+        self.assertEqual(options.read_text(), 'OPTIONS="--bank"\n')
+        for n, tail in enumerate(('', ' --midi auto'), 1):
+            old = f'OPTIONS="--bank --sync{tail}"\n'
+            options.write_text(old)
+            self.switch('headless', '--next-boot')
+            self.switch('headless', '--next-boot')
+            self.assertEqual(options.read_text(), 'OPTIONS="--bank"\n')
+            saved = list((self.home/'.config/sampi').glob('backup-startup-*/sampi.env'))
+            self.assertEqual(len(saved), n)
+            self.assertIn(old, [f.read_text() for f in saved])
+        custom = '# intentional\nOPTIONS="--bank --sync --midi auto"\n'
+        options.write_text(custom)
+        output = self.switch('headless', '--next-boot')
+        self.assertIn('--sync, --midi auto', output)
+        self.assertEqual(options.read_text(), custom)
 
     def test_changes_for_next_boot_leave_session_running(self):
         service = self.home/'systemctl'

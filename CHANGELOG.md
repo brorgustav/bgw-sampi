@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Headless startup follows saved loop sync and MIDI settings. Setup backs up and replaces the two old generated overrides. System now lists explicit launch options.
+
 - **System → Restart Sampi** now works without pending edits. Choose a clean restart or reset one USB sound card between shutdown and relaunch. The panel does not need a terminal prompt.
 
 - Added **System → Wi-Fi** to the terminal and small displays. Join saved, scanned or hidden networks through NetworkManager with an explicit switch warning and masked password entry.

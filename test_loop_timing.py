@@ -27,6 +27,24 @@ def render(bank, count):
 
 
 class Timing(unittest.TestCase):
+    def test_strip_mute_silences_a_running_loop_without_stopping_its_clock(self):
+        for sync in (False, True):
+            for pitch in (0, -5):
+                with self.subTest(sync=sync, pitch=pitch):
+                    b = fixture(mode='loop', pitch=pitch)
+                    b.set_sync(sync)
+                    c = Controls(b, SimpleNamespace(level=90))
+                    b.trigger(1, key=('hid', 1))
+                    b.strip_index = grid_keys.strip_items(b).index('mute')
+                    self.assertTrue(render(b, 8192).any())
+                    grid_keys.adjust_strip(c, 1)
+                    before = b.clock if sync else b.positions[1]
+                    self.assertFalse(render(b, 100000).any())
+                    self.assertTrue(b.looping[1])
+                    self.assertNotEqual(b.clock if sync else b.positions[1], before)
+                    grid_keys.adjust_strip(c, -1)
+                    self.assertTrue(render(b, 8192).any())
+
     def test_pitch_and_trim_rest_free_override(self):
         for size in (128, 512, 1024, 2048):
             b = fixture(size, crossfade=2)

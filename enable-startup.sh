@@ -96,16 +96,7 @@ if ! $defer && ! flock -n 9; then
     exit 1
 fi
 
-if [[ ! -e sampi.env ]]; then
-    if [[ ${SAMPI_MIDI_ROUTE:-default} == default ]]; then
-        printf '%s\n' 'OPTIONS="--bank --sync --midi auto"' > sampi.env
-    else
-        # The sampler reads the selected route from saved user settings.
-        printf '%s\n' 'OPTIONS="--bank --sync"' > sampi.env
-    fi
-else
-    echo "Keeping existing settings in sampi.env"
-fi
+python3 launch_flags.py --create
 
 unit="$HOME/.config/systemd/user/sampi.service"
 if [[ -f $unit && ! -e $unit.before-sampi ]] && ! cmp -s sampi.service "$unit"; then

@@ -1040,6 +1040,24 @@ class SharedMenu(unittest.TestCase):
             runtime_config.relaunch(request)
         self.assertEqual(launch.call_args.args[1][2:], ['--tui','--output=HDMI'])
 
+    def test_startup_override_inventory_and_saved_route_take_precedence_on_restart(self):
+        import launch_flags
+        args = ['--headless','--bank','--no-sync','--midi','auto','--ble=MyDevice',
+                '--reconnect','private','--rate=44100','--output','private']
+        self.assertEqual(launch_flags.overrides(args),
+                         ('--no-sync', '--midi auto', '--ble', '--reconnect', '--rate', '--output'))
+        self.b.launch_flags = launch_flags.overrides(args)
+        self.runtime.glitches.reconnecting = ''
+        overview = sampi_config.system_overview(preferences.defaults(), self.runtime)
+        self.assertIn('Launch override: --midi auto', overview)
+        file = self.root/'sampi.env'
+        file.write_text('OPTIONS="--bank --midi auto --sync --output=private"\n')
+        self.assertEqual(launch_flags.service_flags(file), ('--midi auto', '--sync', '--output'))
+        for setting in ('route','usb_filter','ble','port'):
+            request = runtime_config.Restart(frozenset({setting}),None)
+            self.assertEqual(runtime_config.launch_args(args, request),
+                             ['--headless','--bank','--no-sync','--rate=44100','--output','private'])
+
     def test_tui_returns_restart_after_closing_audio(self):
         import sampler
         sd = MagicMock()

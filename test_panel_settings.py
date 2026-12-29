@@ -1169,12 +1169,12 @@ class Editor(unittest.TestCase):
                 self.s.operation[1].result(timeout=2)
                 self.p.poll()
             self.open('Headless MIDI')
-            run.assert_called_once_with('status','default')
+            run.assert_called_once_with('status')
             self.open('Headless MIDI')
             if self.s.operation:
                 self.s.operation[1].result(timeout=2)
                 self.p.poll()
-            run.assert_called_with('headless','default')
+            run.assert_called_with('headless')
             self.assertEqual(self.s.page.title,'Next startup')
             self.assertFalse(self.p.restart_request)
 
