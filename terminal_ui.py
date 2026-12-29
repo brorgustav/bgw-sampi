@@ -242,6 +242,42 @@ class Controls:
             return False
         return True
 
+    @property
+    def menu_performance(self):
+        """A menu may keep its cursor while the keyboard plays the selected sound."""
+        b = self.bank
+        panel = getattr(b, 'panel', None)
+        return (not self.context_help and self.mode not in ('delete', 'quit', 'duplicate', 'paste', 'search')
+                and not b.recording and b.record_button.source is None
+                and getattr(panel, 'allow_performance', True))
+
+    @property
+    def menu_notes(self):
+        b = self.bank
+        return (self.menu_performance and not b.slice_count
+                and (b.chromatic is not None or bool(b.key_mode_holds)))
+
+    def menu_keyboard(self, key, *, settings=False):
+        """Offer unclaimed terminal keys to Key Mode, without running grid commands."""
+        if not self.menu_performance:
+            return False
+        if self.calculator and self.keymap.get(key) in calculator.NAVIGATE:
+            return False
+        piano = self.bank.pad_layout == pad_layout.PIANO
+        if ((not settings and self.calculator and self.keymap.get(key) == 'Key Mode')
+                or (isinstance(key, str) and self.letters.get(key.lower()) == 'Key Mode'
+                    and not (piano and key in pad_layout.PIANO_KEYS))):
+            self.command('c')
+            return True
+        if not self.menu_notes:
+            return False
+        # Keep e.g. D for Default, S for Save and F for Favorite in menus.
+        if settings and key not in FUNCTIONS:
+            return False
+        if key in ('f','F') and self.menu.open and (self.menu.group or self.menu.open == 'strip'):
+            return False
+        return self.preview_note(key)
+
     def turn_page(self):
         if self.bank.key_mode_holds:
             with self.bank.lock:
@@ -345,10 +381,10 @@ class Controls:
     def pad(self, key, *, fine=False):
         action = self.keymap[key]
         if (action == 'Disabled' and key in calculator.PIANO_HID
-                and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO and self.envelope_preview))
+                and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO and self.menu_notes))
                 and key in calculator.piano_shortcuts(self.keymap)):
             return self.piano_key(calculator.PIANO_HID[key])
-        if action == 'Play selected' and self.envelope_preview:
+        if action == 'Play selected' and self.menu_notes:
             return self.play_key(0, 'play')
         if action in ('Record mix to WAV', 'Sample library', 'Undo latest', 'Redo latest'):
             return grid_keys.run(self, action)
@@ -590,6 +626,9 @@ class Controls:
             code = menu_code(self.keymap, key)
             if code is not None:
                 return self.press(chr(code) if code < 256 else code, physical=False)
+        if (keyboard and (self.menu.open or (panel and panel.modal))
+                and self.menu_keyboard(key)):
+            return
         if physical and self.calculator and key in (chr(8), chr(127)) and self.keymap.get('Backspace') == 'Escape' and self.mode != 'trim':
             return self.pad('Backspace')
         if physical and self.calculator and self.keymap.get(key) == 'Escape':
@@ -1287,6 +1326,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     bindings = controls.keymap if physical and controls.calculator else None
                     dialog = (Window(win, router, active, bindings) if reading_pads
                               else PollingWindow(win, active, bindings))
+                    dialog.performance = controls
                     bank.dialog_open = True
                 try:
                     if action == 'detect_keypad':

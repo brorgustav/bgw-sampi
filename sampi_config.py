@@ -164,6 +164,16 @@ def next_key(win):
             return key
 
 
+def settings_key(win):
+    """Keep number shortcuts and editing commands in Settings. C and Fn play live."""
+    from pad_navigation import PollingWindow, terminal_button
+    controls = getattr(win, 'performance', None) if isinstance(win, PollingWindow) else None
+    while True:
+        key = next_key(win)
+        if not controls or not controls.menu_keyboard(terminal_button(key), settings=True):
+            return key
+
+
 def help_page(win, title, text):
     import textwrap
     rows = textwrap.wrap(text, max(10, win.getmaxyx()[1]-4))
@@ -616,7 +626,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             footer = ('S retry  R revert' if changed else 'Auto-save')+'  Esc back  Q done  D default  H help'
         code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
                footer=extra.strip()+'  '+footer,
-               dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=next_key)
+               dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=settings_key)
         warning = ''
         if code == 27:
             return
@@ -1399,7 +1409,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                    browse=(not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS
                            or pages[row].action in schema.READ_ONLY
                            or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'Restart Sampi')),
-                   footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=next_key)
+                   footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=settings_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))

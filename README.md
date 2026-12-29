@@ -2024,6 +2024,13 @@ release the modifier to layer them. The first is A and the second is B.
 The strip knob and display buttons use the same controls. Custom pad strips
 keep their order and get any missing Key controls during Key Mode.
 
+You can keep playing while browsing a menu. Tap the mapped **Key Mode**
+button, then use your note keys on the same controller. The four Navigate
+buttons still move the menu. In the terminal, use **C** (Shift+C on Piano)
+and **F1–F12** in Settings. Desktop uses **K**. Key learning, text fields
+and confirmation prompts keep their own controls. In the sample library,
+pressing a pad still chooses where to load the WAV.
+
 - **Layer balance** appears for a pair. **50:50** keeps the original
   levels. **100:0** plays A alone, **0:100** plays B alone. Moving onto
   this control or changing the mix plays both pads at the new balance.

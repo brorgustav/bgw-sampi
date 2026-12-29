@@ -6,6 +6,10 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Key Mode in menus
+
+- `Router.handle` passes Key Mode and playable notes from the navigating device through `Hub.dispatch` before the menu consumes its keys. Releases use their original device and key. The terminal reserves its Settings shortcuts and the desktop accepts K and notes while browsing. Check `test_local_hid`, `test_strip_preview` and `test_desktop`.
+
 ### Sample library previews
 
 - The panel debounces row changes for 80 ms. Its worker only decodes WAVs. The control thread checks the current highlight and bank token before handing audio to `Bank.audition_library`. New pad hits, stop, exit and bank changes win over stale reads. Automatic and manual library previews stop existing voices, loops, sequencer playback and FX tails. They refuse active takes.

@@ -223,6 +223,11 @@ class Panel(lcd_menu.Menu):
         return bool(self.open and self.tool and self.tool.kind == 'learn_key')
 
     @property
+    def allow_performance(self):
+        return (not (self.confirm or self.pairing or self.missing_sample)
+                and getattr(self.tool, 'kind', '') not in ('learn_key', 'confirm', 'text', 'working'))
+
+    @property
     def editing_fade(self):
         return (self.open and self.inside and self.edit and not self.back_selected
                 and not (self.tool or self.confirm or self.pairing or self.missing_sample)

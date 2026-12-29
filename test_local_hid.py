@@ -844,6 +844,38 @@ class PhysicalInputs(TestCase):
         panel.tool = Settings(panel)
         return panel, Router(hub, {}, headless=True)
 
+    def test_key_mode_and_chords_stay_playable_on_the_navigating_keyboard(self):
+        from test_bgwxchords import pitches
+        kb = self.attach(1, ['Down', 'Row 9', 'Key A', 'Key Z', 'Key S'])
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        b = panel.b
+        b.pad_layout = 'Piano'
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0)
+        b.piano_start = 60
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Keys', chord_shape='Major'))
+        router.hub.remap({'Row 9':'Key Mode', 'Key A':'Play slot 2'})
+
+        def press(*keys):
+            self.send(kb, *keys)
+            for _ in keys:
+                router.handle(router.hub.poll(), time.monotonic())
+        press(('Down',1), ('Down',0))
+        self.assertTrue(router.owner)
+        screen = panel.tool.screen()
+        press(('Row 9',1), ('Row 9',0))
+        self.assertEqual(b.chromatic, 0)
+        press(('Key A',1))
+        self.assertEqual(pitches(b), [61,65,68])
+        press(('Key A',0), ('Key Z',1))
+        self.assertEqual(pitches(b), [60,64,67])
+        press(('Key Z',0))
+        self.assertFalse(pitches(b))
+        self.assertEqual(panel.tool.screen(), screen)
+        press(('Row 9',1), ('Row 9',0))
+        self.assertIsNone(b.chromatic)
+        self.assertEqual(panel.tool.screen(), screen)
+
     def test_panel_learn_takes_first_new_press_after_release_without_playing(self):
         keyboard = self.attach(1, ['Right', 'Key Z', 'Key A', 'Row 1'])
         self.scan.scan()

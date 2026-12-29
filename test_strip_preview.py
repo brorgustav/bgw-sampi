@@ -298,7 +298,8 @@ class StripPreview(unittest.TestCase):
         p.row = p.groups['Pad'].index('release')
         router.owner = 'pad:test'
         self.key('2')
-        self.assertEqual(b.trigger_count, 0)
+        self.assertEqual(b.trigger_count, 1)
+        self.assertFalse(pitches(b))
         self.key('*')
         self.assertTrue(p.editing_fade)
         self.key('+')
@@ -315,6 +316,48 @@ class StripPreview(unittest.TestCase):
         render(b,128)
         self.assertFalse(b.voices)
         self.assertEqual(router.owner, 'pad:test')
+
+    def test_terminal_and_nested_settings_keep_key_mode_and_their_cursor(self):
+        from test_bgwxchords import pitches
+        from pad_navigation import PollingWindow
+        from sampi_config import settings_key
+        b, c = self.b, self.c
+        c.calculator = False
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0)
+        b.pad_layout, b.piano_start = 'Piano', 60
+        c.menu.open = True
+        c.menu.group_row = 2
+        c.press('C')
+        c.press('c')  # The lowercase key is a piano note on this layout.
+        self.assertEqual(pitches(b), [64])
+        c.press('c')
+        self.assertFalse(pitches(b))
+        self.assertTrue(c.menu.open)
+        self.assertEqual(c.menu.group_row, 2)
+        c.menu.open = False
+        b.dialog_open = True
+        raw = iter([curses.KEY_F1, ord('4'), curses.KEY_F1, ord('C'), 27])
+        win = PollingWindow(SimpleNamespace(getch=lambda:next(raw)), lambda:True)
+        win.performance = c
+        self.assertEqual(settings_key(win), ord('4'))
+        self.assertEqual(pitches(b), [60])
+        self.assertEqual(settings_key(win), 27)
+        self.assertFalse(pitches(b))
+        self.assertIsNone(b.chromatic)
+
+    def test_key_mode_does_not_consume_menu_confirmations_or_typing(self):
+        p, b, router = self.p, self.b, self.router
+        self.pad['keys']['Row 9'] = 'Key Mode'
+        p.enter()
+        router.owner = 'pad:test'
+        p.confirm = ('paste', 0, None)
+        self.key('Row 9')
+        self.assertIsNone(b.chromatic)
+        p.confirm = None
+        b.key_mode(True)
+        self.assertEqual(router.handle(('1', self.pad, 'pad:test'), time.monotonic(),
+                                       nested=True, typing=True), ord('1'))
+        self.assertEqual(b.trigger_count, 0)
 
     def test_terminal_envelope_and_mixer_play_piano_keys_without_leaving(self):
         import live_controls

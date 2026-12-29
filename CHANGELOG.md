@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The same keypad can navigate and play Key Mode notes while a menu is open. The terminal and desktop keep the menu cursor in place during auditions.
+
 - The Pi display and terminal preview highlighted library WAVs for up to two seconds. Previews stop playing samples and the sequencer. Turn off automatic playback in **System → Sample library**. Reopening the library returns to the last file loaded or pasted onto a pad.
 
 - **Layer balance** previews the pair when selected or adjusted. Hold notes or a chord to replay those pitches. The preview adds no sequencer steps and ends automatically with Key loop on.

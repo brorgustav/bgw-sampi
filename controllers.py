@@ -158,18 +158,20 @@ class Hub:
         # already clear their timers in disconnect().
         return not self.queue
 
-    def envelope_note(self, config, key):
+    def menu_performance(self, config, key):
         c = self.controls
-        if not c.envelope_preview:
-            return False
         action = config['keys'].get(key, c.keymap.get(key, ''))
+        if action == 'Key Mode':
+            return c.menu_performance
+        if not c.menu_notes:
+            return False
         return (action.startswith(('Page pad ', 'Play slot ')) or action == 'Play selected'
                 or (action == 'Disabled' and c.bank.pad_layout == 'Piano'
                     and key in calculator.piano_shortcuts(c.keymap, config['keys']))
                 or (config.get('gamepad') and action in gamepad.GROUP))
 
     def menu_direction(self, config, key):
-        if self.envelope_note(config, key):
+        if self.menu_performance(config, key):
             return True
         action = config['keys'].get(key, self.controls.keymap.get(key))
         b = self.controls.bank
@@ -202,7 +204,9 @@ class Hub:
             raw = learn or (learning_key and not config.get('gamepad'))
             # A composite HID can advertise a second interface containing
             # only unmapped buttons. Open it only while learning an assignment.
-            pad.piano_enabled = bool(pad.piano_keys and self.controls.piano_active)
+            pad.piano_enabled = bool(pad.piano_keys and not typing and not raw and
+                                     (self.controls.piano_active or
+                                      (self.controls.bank.pad_layout == 'Piano' and self.controls.menu_notes)))
             if (self.discovery and not raw and not pad.pending and not self.in_use(pad)
                     and not any(pad.key_routes.values())):
                 if pad.device is not None:

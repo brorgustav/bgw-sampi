@@ -132,6 +132,36 @@ class DesktopTest(unittest.TestCase):
             storage.load(restored, 48000, path)
             self.assertEqual(restored.lengths[15], 1024)
 
+    def test_key_mode_in_the_open_panel(self):
+        from test_standalone import fixture
+        from test_bgwxchords import pitches
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
+            import desktop
+            pg = desktop.pg
+            panel = fixture()
+            self.addCleanup(panel.close)
+            b = panel.b
+            panel.enter()
+            frames = iter(range(3))
+            def active():
+                frame = next(frames)
+                if frame == 0:
+                    for kind, key in [(pg.KEYDOWN, pg.K_k), (pg.KEYUP, pg.K_k), (pg.KEYDOWN, pg.K_F1)]:
+                        pg.event.post(pg.event.Event(kind, key=key))
+                elif frame == 1:
+                    self.assertTrue(panel.open)
+                    self.assertEqual(b.chromatic, 0)
+                    self.assertTrue(pitches(b))
+                    pg.event.post(pg.event.Event(pg.KEYUP, key=pg.K_F1))
+                    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_k))
+                    pg.event.post(pg.event.Event(pg.KEYUP, key=pg.K_k))
+                else:
+                    self.assertTrue(panel.open)
+                    self.assertIsNone(b.chromatic)
+                    pg.event.post(pg.event.Event(pg.QUIT))
+                return True
+            desktop.run(b, b.sample_rate, active, [0,0])
+
     def test_key_mode_arrow_chord_and_tap(self):
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
             import desktop

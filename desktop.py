@@ -171,6 +171,18 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     if panel and panel.modal:
                         if e.key in MENU_KEYS:
                             panel.navigate(panel_controls.BUTTON[MENU_KEYS[e.key]])
+                        elif (not command and panel.allow_performance and not bank.recording
+                              and bank.record_button.source is None):
+                            if e.key == pg.K_k:
+                                bank.key_mode_button(('desktop', e.key), True)
+                            elif ((bank.chromatic is not None or bank.key_mode_holds)
+                                  and not bank.slice_count and not panel.library_open):
+                                if pg.K_F1 <= e.key <= pg.K_F12:
+                                    press(e.key-pg.K_F1, e.key)
+                                elif bank.pad_layout == pad_layout.PIANO and e.key in PIANO_KEYS:
+                                    press(PIANO_KEYS[e.key], e.key)
+                                elif e.key in map(ord, KEYS):
+                                    press(KEYS.index(chr(e.key)), e.key)
                         continue
                     if e.key in (pg.K_LSHIFT, pg.K_RSHIFT):
                         bank.record_button.press(bank, ('desktop', e.key))

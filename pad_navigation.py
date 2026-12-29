@@ -249,10 +249,10 @@ class Router:
                 face = 'Back'
             elif key in ('Enter', 'Return') and mapped in ('Record / finish', 'Disabled'):
                 face = 'OK'
-        # The keypad navigating a menu normally owns all its keys. During
-        # envelope edits let its note buttons use the regular voice path.
+        # Even the keypad that owns navigation can play Key Mode notes.
+        # Keep all gates, layer selection and releases on the normal HID path.
         if (in_menu and not typing and not face and not isinstance(key, calculator.KeyUp)
-                and self.hub.envelope_note(config, key)):
+                and self.hub.menu_performance(config, key)):
             self.last, self.repeat = now, None
             if panel:
                 panel.touch()
