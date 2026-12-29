@@ -7,6 +7,10 @@ export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
 
 usage() {
     echo 'Usage: sampi-update [dev|stable] [--rollback] [--check] [--force] [--reboot]'
+    echo '       sampi-update dev [--background|--foreground] [--force] [--reboot]'
+    echo '       sampi-update --status | --follow'
+    echo 'Over SSH, dev runs on the Pi. Ctrl+C leaves it running.'
+    echo '--background returns after launch. --foreground runs in this terminal.'
     echo 'Development installs automatically. Main asks for confirmation. --check only previews.'
     echo '--reboot runs sudo reboot after a successful installation without asking.'
     echo '--force backs up local edits and untracked files in a Git stash before updating.'
@@ -17,10 +21,13 @@ usage() {
 update_sampi() {
     local rollback=false journal previous_branch previous_commit
     local target='' check=false current old new changes remote active=false
-    local backup reply pending force=false reboot=false stash_id
+    local backup reply pending force=false reboot=false stash_id mode=auto
     for option in "$@"; do
         case "$option" in
             -h|--help) usage; return ;;
+            --status|--follow|--background|--foreground)
+                if [[ $mode != auto ]]; then usage >&2; return 2; fi
+                mode=${option#--} ;;
             --rollback) rollback=true ;;
             --force) force=true ;;
             --reboot) reboot=true ;;
@@ -36,9 +43,42 @@ update_sampi() {
     done
 
     cd "$(dirname "$(readlink -f "$0")")"
+    if [[ $mode == status || $mode == follow ]]; then
+        if [[ $target == main ]] || $check || $rollback || $force || $reboot; then
+            usage >&2
+            return 2
+        fi
+        exec python3 -B update_task.py "$mode"
+    fi
+    if [[ $mode == background ]] && { [[ $target != development ]] || $check || $rollback; }; then
+        usage >&2
+        return 2
+    fi
     if [[ ! -e .git ]]; then
         echo 'No Git checkout. Follow the README section on switching from SFTP.' >&2
         return 1
+    fi
+    # Submit before Git repair or checkout. A preview, rollback or in-app
+    # installation already has its own lifecycle. The worker uses --foreground.
+    if [[ $target == development ]] && ! $check && ! $rollback &&
+       { [[ $mode == background ]] ||
+         [[ $mode == auto && -n ${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-} &&
+            -z ${SAMPI_LIVE_UPDATE:-} ]]; }; then
+        local pass=("$mode")
+        if $force; then pass+=(--force); fi
+        if $reboot; then pass+=(--reboot); fi
+        exec python3 -B update_task.py "${pass[@]}"
+    fi
+    # Keep terminal, local task and menu runs from changing the same checkout
+    # at once. Recursive recovery holds the original descriptor throughout.
+    if [[ -z ${sampi_update_lock:-} ]] && command -v flock >/dev/null; then
+        local sampi_update_lock
+        sampi_update_lock=$(git rev-parse --git-path sampi-update.lock)
+        exec 9>>"$sampi_update_lock"
+        if ! flock -n 9; then
+            echo 'Another update is using this checkout. Try sampi-update --status.' >&2
+            return 1
+        fi
     fi
     if ! $check && [[ -f repair_git.py ]]; then
         python3 repair_git.py

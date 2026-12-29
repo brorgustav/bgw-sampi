@@ -3013,9 +3013,29 @@ edits, switching branches, installing or rebooting. This also applies to
 | `sampi-update` | Update the current branch and offer to reboot (Enter skips) |
 | `sampi-update --reboot` | Run `sudo reboot` after successful installation without a reboot prompt. SSH disconnects. Preview, failed and already-current runs skip reboot. |
 | `sampi-update dev --check` | Preview switching to development |
-| `sampi-update dev` | Install the latest development branch |
+| `sampi-update dev` | Install development. Over SSH, run on the Pi and follow the output |
+| `sampi-update dev --background` | Start on the Pi and return to the prompt |
+| `sampi-update --status` | Show the last local run, its result and recent output |
+| `sampi-update --follow` | Follow that run after reconnecting |
+| `sampi-update dev --foreground` | Run in this terminal for interactive setup |
 | `sampi-update dev --force` | Back up uncommitted changes and update development |
 | `sampi-update stable` | Return to the latest main branch |
+
+**Updating over SSH** — Once the Pi has this version, run `sampi-update dev`
+and wait for **Update started on the Pi**. You can close SSH after that
+message. Ctrl+C stops the viewer. Reconnect and use `sampi-update --status`
+or `sampi-update --follow` to see whether setup and service checks finished.
+Wait for completion before rebooting. Losing network access on the Pi itself
+can still stop a download. A power cut interrupts the job.
+
+The updater starts a [transient systemd service](https://manpages.debian.org/trixie/systemd/systemd-run.1.en.html).
+It uses the user manager when [lingering](https://manpages.debian.org/trixie/systemd/loginctl.1.en.html)
+is enabled. Otherwise sudo may ask to start the one-time service under your
+own account. Sampi leaves the login policy unchanged. The last job's output
+is stored in `~/.local/state/sampi/update/last.log`. Detached setup has no
+password prompt. If installation needs a password, use the foreground
+option from the Pi console. Background tasks never ask to reboot. Only
+an explicit `--reboot` requests one.
 
 Development updates skip `apt-get update` and only run APT to install missing
 dependencies using cached package lists. If the cache is stale, run

@@ -18,6 +18,12 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 - `pi_power.Save` snapshots the path and version. The HID and small display use a save worker, then the active UI checks the original bank and writers again before requesting systemd poweroff or reboot. External `sampi-config` checks same-install sampler processes and never attempts to save another process's bank. No privilege or service changes.
 - `test_local_hid`, `test_panel_settings`, `test_standalone` and `test_shared_config` simulate device events and stub systemctl. Test four-key rollover and the local systemd policy on hardware before relying on power controls.
 
+### Local development updates
+
+- The SSH path in `sampi-update` dispatches explicit dev installs to `update_task.py` before Git repair. A transient service runs the ordinary updater with `--foreground`. The user manager needs lingering to survive the last logout. Otherwise the system manager runs this single job as the calling UID.
+- The worker writes a private log and atomic result in the user's local state folder. A lock distinguishes an interrupted job from a running one. Checkout locking covers concurrent terminal installs and is retained through recursive rollback. The SSH client can go away while the service continues.
+- `test_update_task` uses local Git, a fake service manager and a simulated SSH hangup during setup. Actual sudo and systemd policy still require Pi verification. No login policy changes.
+
 ### BGWxChords timing and recorded attacks
 
 - `bgwxchords.edit` and `timing` mirror the library's amount controls
