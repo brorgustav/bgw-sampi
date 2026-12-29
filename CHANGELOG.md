@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Record → Record mix to WAV** now works on standalone displays and
+  assignable buttons. Choose **Storage → Mix recordings** to change the
+  destination. Finishing the file runs in the background.
+
 - Hold **Key Mode** and tap **Up/Down** to transpose the current pad by
   octaves or **Left/Right** by semitones. Tap Key Mode alone to toggle it.
 

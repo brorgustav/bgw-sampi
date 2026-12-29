@@ -471,7 +471,7 @@ def main(boot_marker=None, startup_ui=None):
             from performance import recommended
             glitches.performance = recommended(hardware.model()) + ' (Auto)'
     from performance_wave import PerformanceWave
-    mix_writer = PerformanceWave(args.rate, args.out_channels)
+    mix_writer = PerformanceWave(args.rate, args.out_channels, args.mix_dir)
     if args.bank:
         sampler.mix_writer = mix_writer
     linked = args.alsa_settings.get('alsa_link', False) and not (args.diagnostic or settings.safe_mode)
@@ -778,6 +778,10 @@ def main(boot_marker=None, startup_ui=None):
 
         def active():
             nonlocal last_menu, output
+            if mix_writer.worker and not mix_writer.active:
+                result = mix_writer.poll(sampler)
+                if result and args.headless:
+                    print('Mix WAV | ' + result, flush=True)
             playing = 'output' in audio.streams and getattr(sampler, 'active_voices', 0)
             audio.poll(allow_refresh=not (sampler.recording or mix_writer.active or playing))
             if not args.diagnostic:
@@ -945,6 +949,8 @@ def main(boot_marker=None, startup_ui=None):
                 state = ('Recording' if sampler.recording else
                      'Playing' if sampler.position < sampler.length else
                      'Ready' if sampler.length else 'Empty')
+            if mix_writer.active:
+                state += ' | WAV REC'
             if glitches.speaker_issue:
                 state += ' | ' + glitches.speaker_issue.message
             elif glitches.reconnecting:

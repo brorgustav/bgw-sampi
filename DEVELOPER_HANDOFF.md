@@ -6,6 +6,20 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Full-mix WAV recording
+
+- `performance_wave.toggle` handles terminal, panel and mapped controls.
+  `sampler.render` supplies the final PCM and linked hardware level. The
+  writer copies each block into its bounded queue with the channel count
+  used for that block. File work stays on the writer thread.
+- `mix_dir` is a user setting in Storage. The filename is fixed at start.
+  `PerformanceWave.poll` reports completion from the control loop after
+  the WAV header and file are finished. Normal shutdown joins the writer.
+  Audio-only diagnostic mode ignores the file recording binding.
+- `test_plug_play` compares the exported samples to the simulated output
+  callback. `test_performance_tools` checks mono, mixer gain, delayed disk
+  access, failed writes, retry and changing folders while recording.
+
 ### Piano layout
 
 - `pad_layout.PianoLayout` defines a single page of 16 keys from C to D♯.

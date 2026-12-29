@@ -358,6 +358,9 @@ class Runtime:
         c.saved_launch_keys = getattr(c, 'saved_launch_keys', set()).union(changes)
         if 'sample_autosave' in changes:
             b.set_sample_autosave(values['sample_autosave'])
+        if 'mix_dir' in changes and getattr(b, 'mix_writer', None):
+            from performance_wave import folder
+            b.mix_writer.directory = folder(values['mix_dir'])
         display = schema.DISPLAY_KEYS.intersection(changes)
         if display and getattr(b, 'panel', None):
             b.panel.apply_display({k: values[k] for k in display})
@@ -402,7 +405,7 @@ class Runtime:
                     c.letters[key[7:]] = value
                 elif key in preferences.SECTIONS['Sequencer keys']:
                     c.sequence.keys[key] = value
-                elif key in schema.SPLIT_KEYS or key in display or key == 'sample_autosave' or key.startswith('quick_'):
+                elif key in schema.SPLIT_KEYS or key in display or key in ('sample_autosave', 'mix_dir') or key.startswith('quick_'):
                     continue
                 elif key == 'sync':
                     b.set_sync(value)

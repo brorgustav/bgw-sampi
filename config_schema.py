@@ -23,7 +23,7 @@ SPLIT_HELP = {
     'keyboard_channel': 'Play the last pad on one channel or all other channels.',
 }
 LIVE = frozenset((*SPLIT_KEYS, *DISPLAY_KEYS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
-                  'rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
+                  'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
@@ -120,7 +120,7 @@ MENU = {
         section(quick_settings.TITLE, quick_settings.TITLE)),
     'Storage': (Page('Bank and autosave', ('project','autosave')), Page('Sample library', ('sample_dir','sample_autosave')),
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles'),
-                Page('New bank', action='New bank')),
+                Page('New bank', action='New bank'), Page('Mix recordings', ('mix_dir',))),
     'Bluetooth': (Page('Devices', action='Bluetooth devices'),
                   tool('Pair device'),
                   Page('MIDI options', ('ble','reconnect','auto_controllers')),
@@ -178,7 +178,6 @@ def menu_for(panel):
                     'Power readings': 'power', 'New bank': 'new_bank'}
     additions = {
         'Hardware': ('sleep',),
-        'Storage': ('save_bank', 'previous_bank', 'next_bank'),
         'Bluetooth': ('bt_input', 'bt_live'),
         'System': ('recovery', 'stop_all', 'shutdown'),
     }
@@ -193,6 +192,9 @@ def menu_for(panel):
             elif page.action == 'System overview':
                 page = Page('Connections', action=page.action)
             items.append(page)
+            if page.action == 'new_bank':
+                # Keep the existing bank number shortcuts together.
+                items.extend(action(k) for k in ('save_bank', 'previous_bank', 'next_bank'))
         items.extend(action(key) for key in additions.get(title, ()))
         menu[title] = tuple(items)
     return menu

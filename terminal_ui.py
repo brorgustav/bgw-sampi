@@ -253,6 +253,8 @@ class Controls:
         action = self.keymap[key]
         if action == 'Disabled' and key in calculator.PIANO_HID and self.piano_active:
             return self.piano_key(calculator.PIANO_HID[key])
+        if action == 'Record mix to WAV':
+            return grid_keys.run(self, action)
         if action in calculator.CLIPBOARD_ACTIONS:
             if not (self.mode or self.menu.open or self.monitor or
                     getattr(getattr(self.bank, 'panel', None), 'modal', False)):

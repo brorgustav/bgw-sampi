@@ -3016,10 +3016,21 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 - **U** undoes a take or sample edit. **Tab → Pad → Redo** reapplies it.
   The last eight edits are kept in memory until a bank change. Live mixer
   adjustments are outside this history.
-- **Tab → Record → Record mix to WAV** starts a stereo WAV in
-  `~/Sampi/Performances`. Choose the same item to finish. This captures the
-  output including monitoring, click and volume. Mono output duplicates
-  the channel. The writer stops if storage falls behind.
+- **Record → Record mix to WAV** starts a stereo recording of Sampi's
+  complete output. Open the menu with **Tab** in the terminal or **Menu**
+  on the display. Play as usual while **WAV REC** is visible. Choose
+  **Stop mix WAV** to finish. Wait for the saved message before removing
+  storage. No pad is used.
+- Files go to `~/Sampi/Performances/mix-YYYYMMDD-HHMMSS-ffffff.wav`.
+  Set **Settings → Storage → Mix recordings → Mix WAV folder** to another
+  absolute path, or clear it for the default. Changes affect the next file.
+- Map **Record mix to WAV** under **MIDI & Controllers → Numpad → Learn by
+  action** for one-button start and stop. It's also available for Pirate
+  buttons, gamepads and terminal shortcuts. The mix includes samples,
+  sequencer, FX, metronome, output volume and any monitored inputs.
+  Enable live monitoring to include a mic or Bluetooth stream between
+  takes. Mono playback is duplicated to stereo. The recorder stops and
+  reports an error if storage falls behind or the WAV size limit is reached.
 - **Y** opens master FX including bitcrusher and saturation. Zero bypasses each.
 - **E → Pitch** sets per-trigger random pitch in cents and velocity reduction
   in percent. Both default to zero.

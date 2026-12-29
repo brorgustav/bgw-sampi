@@ -504,7 +504,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         info = grid_keys.hints(controls, 'Q again to discard changes. K saves. Esc cancels.')
     writer = getattr(b, 'mix_writer', None)
     if writer and writer.worker:
-        info = (writer.error or 'WAV REC') + ' | ' + info
+        info = (writer.error or ('WAV REC' if writer.active else 'Saving WAV')) + ' | ' + info
     if b.pads[selected].locked:
         info = 'LOCK | ' + info
     line(footer_y, 0, info, curses.A_BOLD)

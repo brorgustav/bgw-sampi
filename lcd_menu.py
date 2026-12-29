@@ -64,6 +64,8 @@ class Menu:
             note = self.bank.key_note
             if note:
                 status = (note + ' ' + status).rstrip()
+        if getattr(getattr(self.bank, 'mix_writer', None), 'active', False):
+            status = ('WAV REC ' + status).rstrip()
         heading = f'Sample #{slot} {status}'.rstrip()
         if len(heading) > 16:
             heading = f'#{slot} {status}'

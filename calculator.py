@@ -33,7 +33,7 @@ NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
 CLIPBOARD_ACTIONS = ('Copy pad', 'Paste pad')
 ACTIONS = ('Disabled', 'Escape', 'Open menu', *NAVIGATE, 'Switch page', 'Next slot', 'Previous slot',
-           *CLIPBOARD_ACTIONS, *COMMANDS, *sq.ACTIONS,
+           *CLIPBOARD_ACTIONS, 'Record mix to WAV', *COMMANDS, *sq.ACTIONS,
            *(f'Page pad {n}' for n in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            *(f'Play slot {n}' for n in range(1, 17)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}

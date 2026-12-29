@@ -63,6 +63,62 @@ class PlugPlay(unittest.TestCase):
             sampler.main()
         self.assertEqual(audio_settings.read('working-output',''), 'USB DAC')
 
+    def test_record_mix_exports_the_actual_output_and_does_not_change_pads(self):
+        import wave
+        import numpy as np
+        import samples
+        from terminal_ui import Controls
+        sd = MagicMock(PortAudioError=OSError)
+        sd.default.device = [0, 1]
+        devices = [dict(name='Mic', max_input_channels=1, max_output_channels=0, default_samplerate=48000),
+                   dict(name='DAC', max_input_channels=0, max_output_channels=2, default_samplerate=48000)]
+        sd.query_devices.side_effect = lambda i=None: devices if i is None else devices[i]
+        for i, factory in enumerate((sd.RawInputStream, sd.RawOutputStream)):
+            factory.return_value.__enter__.return_value = SimpleNamespace(device=i, active=True, latency=.01)
+        target = self.root / 'Export' / 'Mix WAV'
+        old = preferences.read_all()
+        preferences.save(dict(old, mix_dir=str(target), volume=78), old)
+        expected = bytearray()
+
+        def run(bank, rate, active, monitor, project, gain, *args, **kw):
+            panel = bank.panel
+            c = panel.controls = Controls(bank, gain, True, {'+':'Record mix to WAV'})
+            out = sd.RawOutputStream.call_args.kwargs
+            self.assertEqual(out['channels'], 2)
+            samples.put(bank, 0, np.full(1200, 8000, np.int16), samples.Pad(), 100)
+            generation = bank.version
+            c.pad('+')
+            self.assertTrue(bank.mix_writer.active)
+            self.assertFalse(bank.recording)
+            bank.trigger(0)
+            for _ in range(4):
+                data = bytearray(256*4)
+                out['callback'](data, 256, None, None)
+                expected.extend(data)
+            self.assertTrue(any(expected))
+            panel.enter()
+            panel.group = tuple(panel.groups).index('Record')
+            panel.navigate('B')
+            panel.row = panel.groups['Record'].index('mix_wave')
+            self.assertEqual(panel.title(panel.key), 'Stop mix WAV')
+            panel.navigate('B')
+            self.assertFalse(panel.modal or bank.mix_writer.active)
+            bank.mix_writer.worker.join(3)
+            active()
+            self.assertIn('Saved ', c.notice)
+            self.assertEqual(bank.version, generation)
+
+        with patch.dict('sys.modules', sounddevice=sd), patch('terminal_ui.run', side_effect=run), \
+                patch('sys.argv', ['sampler.py', '--tui', '--no-midi', '--block', '256']):
+            sampler.main()
+        files = list(target.glob('*.wav'))
+        self.assertEqual(len(files), 1)
+        self.assertFalse(list(target.glob('*.part')))
+        with wave.open(str(files[0])) as output:
+            self.assertEqual(output.getnchannels(), 2)
+            self.assertEqual(output.getframerate(), 48000)
+            self.assertEqual(output.readframes(output.getnframes()), expected)
+
     def test_headless_missing_saved_card_navigate_and_reconnect_inside_output_settings(self):
         import time
         import calculator

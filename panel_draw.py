@@ -320,7 +320,7 @@ def render(lines, view, colour, theme='Mint'):
             label(y,part,14,accent)
         return im
 
-    label(14 if colour else 5,view.title,15,red if view.title.startswith('REC') else accent)
+    label(14 if colour else 5,view.title,15,red if view.title.startswith(('REC','WAV REC')) else accent)
     if view.matrix:
         height = 156 if colour else 64
         source = grid_image(view.matrix,colour)

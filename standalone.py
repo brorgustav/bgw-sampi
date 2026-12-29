@@ -24,7 +24,7 @@ SHORT_TITLES = {
     'record_pad': 'Take', 'recovery': 'Recovery', 'save_defaults': 'Save prefs',
     'shutdown': 'Shut down', 'slices': 'Slice pads', 'startup_checks': 'Checks',
     'style': 'Pad style', 'usb_files': 'USB files', 'volume': 'Master vol',
-    'wave_editor': 'Wave edit',
+    'wave_editor': 'Wave edit', 'mix_wave': 'Mix WAV',
 }
 
 
@@ -35,7 +35,7 @@ class Panel(lcd_menu.Menu):
                 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
                 'mute_groups', 'sample_lock', 'loop', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
-                   'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults'),
+                   'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
         'Banks': ('browse',),
         'Sequencer': ('steps',),
         'Effects': lcd_menu.GROUPS['Effects'],
@@ -369,6 +369,9 @@ class Panel(lcd_menu.Menu):
                     self.notice(sq.perform(b, action, not b.seq.running))
             elif action in sq.ACTIONS:
                 self.notice(sq.perform(b, action, button='hat-sequence'))
+            elif action == 'Record mix to WAV':
+                from performance_wave import toggle
+                toggle(b, self.controls)
             elif action == 'Copy':
                 import samples
                 samples.copy_slot(b,i)
@@ -694,6 +697,9 @@ class Panel(lcd_menu.Menu):
             return str(self.options[k])+'%'
         if k == 'audio_status':
             return f'{b.sample_rate} Hz'
+        if k == 'mix_wave':
+            writer = getattr(b, 'mix_writer', None)
+            return 'B Stop and save' if writer and writer.active else 'B Record output'
         if k == 'save_defaults':
             return 'Confirm?' if self.edit else 'Select'
         if k in ('preview','copy','paste','wave_editor','arm_record','record_pad','save_bank',
@@ -768,6 +774,9 @@ class Panel(lcd_menu.Menu):
             self.missing_options = False
         elif key == 'sample_lock':
             b.toggle_sample_lock(b.control_slot)
+        elif key == 'mix_wave':
+            self.midi_menu(False)
+            self.action('Record mix to WAV')
         elif key == 'record_settings':
             from panel_settings import Settings
             self.tool = Settings(self, entry_key='seconds')
@@ -850,6 +859,9 @@ class Panel(lcd_menu.Menu):
             raise ValueError('Unknown sampler action')
 
     def title(self,key):
+        if key == 'mix_wave':
+            writer = getattr(self.b, 'mix_writer', None)
+            return 'Stop mix WAV' if writer and writer.active else 'Record mix to WAV'
         if key == 'arm_record' and self.b.record_button.source:
             return 'Finish take' if self.b.recording else 'Cancel arm'
         if key == 'monitor':

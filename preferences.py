@@ -93,6 +93,7 @@ SECTIONS = {
         'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
         'sample_dir': Field('Sample library folder', ''),
         'sample_autosave': Field('Auto-save recordings', False),
+        'mix_dir': Field('Mix WAV folder', ''),
         'project': Field('Bank ZIP path', ''),
         'autosave': Field('Autosave', False),
         'play_only': Field('Playback only', False),
@@ -363,10 +364,11 @@ def validate(values):
     midi_settings.validate_channels(values['pad_channel'], values['keyboard_channel'])
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')
-    if values['sample_dir']:
-        folder = Path(values['sample_dir']).expanduser()
-        if not folder.is_absolute() or (folder.exists() and not folder.is_dir()):
-            raise ValueError('Choose a folder starting with / or ~/')
+    for key in ('sample_dir', 'mix_dir'):
+        if values[key]:
+            folder = Path(values[key]).expanduser()
+            if not folder.is_absolute() or (folder.exists() and not folder.is_dir()):
+                raise ValueError('Choose a folder starting with / or ~/')
     if values['project'] and Path(values['project']).suffix.lower() != '.zip':
         raise ValueError('Choose a .zip bank path')
     if values['route'] == 'named' and not values['port']:
@@ -513,6 +515,7 @@ def apply(args):
     args.monitor_default = v['monitor_default']
     args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']
+    args.mix_dir = v['mix_dir']
     if getattr(args, 'sample_autosave', None) is None:
         args.sample_autosave = v['sample_autosave']
     if args.demo or args.play_only or args.latency or args.optimize:

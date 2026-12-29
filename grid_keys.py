@@ -24,7 +24,7 @@ MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            'Switch page', *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
-           'Duplicate', 'Performance view', 'Slot mixer', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
+           'Duplicate', 'Performance view', 'Slot mixer', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
 
 
 # Preserve existing shortcut values in saved controller profiles.
@@ -114,6 +114,9 @@ def run(c, action, *, terminal_digit=False):
         return c.say(sq.perform(c.bank, action))
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
+    if action == 'Record mix to WAV':
+        from performance_wave import toggle
+        return toggle(c.bank, c)
     if action == 'Controller status':
         c.menu.device_row = 0
         c.menu.back.selected = c.menu.parent = False

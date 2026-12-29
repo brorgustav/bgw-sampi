@@ -117,12 +117,15 @@ def snapshot(panel, now):
             title = ('ARM ' if b.armed else 'REC ') + title
         if panel.locked:
             title = '* '+title
+        wav = 'WAV REC ' if getattr(getattr(b, 'mix_writer', None), 'active', False) else ''
+        if wav:
+            title = wav + title.replace('   ', ' ')
         if page == 'Sequence':
             pattern = seq.pattern if seq.running else seq.edit
             steps = tuple((bool(row),i in row,seq.running and seq.step==j)
                           for j,row in enumerate(seq.bars[pattern]))
             transport = 'SQ REC' if seq.overdub else 'RUN' if seq.running else 'STOP'
-            title = f'P{pattern+1}   {tempo or "--"} BPM   {transport}'
+            title = wav + f'P{pattern+1}   {tempo or "--"} BPM   {transport}'
             info = ('SQ REC  ' if seq.overdub else '') + f'Pad {i+1:02}'
             return Screen(page, light, title, steps=steps, info=info)
         if page == 'Mixer':
@@ -169,6 +172,8 @@ def snapshot(panel, now):
                 title = f'{state} {i+1:02}  {n/rate:.1f}s  {(capacity-n)/rate:.1f}s left'
                 if not feedback and b.record_button.source is not None:
                     title = state
+                elif wav:
+                    title = state + '  WAV REC' + f'  {n/rate:.1f}s'
                 import input_modes
                 source_info = (input_modes.label(router.mode, compact=True)+'  Mon '+router.monitor_label) if router else 'No input'
                 action = record_feedback.instruction(b, getattr(panel, 'controls', None))
@@ -191,7 +196,7 @@ def snapshot(panel, now):
                     status_text = f'{mode} {seconds:.2f}s'
                 if strip and getattr(panel, 'strip_reset', None) == (i, b.record_button.strip, strip.key):
                     status_text = 'RESET'
-                title = f'PAD {i+1:02}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
+                title = wav + f'PAD {i+1:02}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
                 if window.zoomed:
                     if editor is not None:
@@ -199,6 +204,8 @@ def snapshot(panel, now):
                         info = f'{name}   {window.first}-{window.stop-1} fr'
                     else:
                         info = f'{window.label}  {a/rate:.3f}-{z/rate:.3f}s'
+    if strip and wav:
+        status_text = ('WAV ' + status_text).strip()
     if page == 'Pads':
         return Screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),progress=tuple(progress))
     if page == 'Recording':
@@ -271,7 +278,10 @@ def compact(view,lines):
         return lines
     if view.matrix:
         from hardware import character_lines
-        return character_lines(lines,view.matrix)
+        top, bottom = character_lines(lines,view.matrix)
+        if view.title.startswith('WAV REC'):
+            bottom = 'WAV REC ' + bottom[:8]
+        return top, bottom
     if view.page == 'Sequence':
         top = ''.join('>' if cur else 'X' if hit else '+' if used else '.' for used,hit,cur in view.steps)
     elif view.page == 'Mixer':

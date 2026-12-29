@@ -36,6 +36,20 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_mix_wav_folder_is_separate_from_samples_and_can_be_reset(self):
+        default = self.root / 'Sampi' / 'Performances'
+        self.assertEqual(self.launch()[0].mix_writer.directory, default)
+        self.save(mix_dir=str(self.root/'shows'), sample_dir=str(self.root/'clips'))
+        b = self.launch()[0]
+        self.assertEqual(b.mix_writer.directory, self.root/'shows')
+        self.assertEqual(b.sample_dir, str(self.root/'clips'))
+        self.assertFalse((self.root/'shows').exists())
+        self.save(mix_dir='')
+        self.assertEqual(self.launch()[0].mix_writer.directory, default)
+        for path in ('relative', str(Path(__file__).absolute())):
+            with self.assertRaisesRegex(ValueError, 'folder'):
+                preferences.validate(dict(preferences.defaults(), mix_dir=path))
+
     def test_channel_split_saved_defaults_cli_and_invalid_channels(self):
         def routing(*argv):
             bank = self.launch(*argv)[0]

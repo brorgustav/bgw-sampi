@@ -77,6 +77,91 @@ class PerformanceTools(unittest.TestCase):
                 self.assertEqual(np.frombuffer(output.readframes(4), np.int16).tolist(),
                                  [300,300,-400,-400,600,600,-800,-800])
 
+    def test_mix_writer_keeps_destination_and_drains_in_background(self):
+        from threading import Event
+        import performance_wave as mix
+        from terminal_ui import Controls
+        from runtime_config import Runtime
+        import preferences
+        import panel_view
+        from test_standalone import fixture
+        panel = fixture()
+        self.addCleanup(panel.close)
+        b = panel.b
+        c = panel.controls = Controls(b, panel.gain)
+        runtime = Runtime(c, None)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            other = root / 'different'
+            w = b.mix_writer = PerformanceWave(12000, 2, root / 'first')
+            gate = Event()
+            try:
+                with patch.object(mix, 'recover', side_effect=lambda path: gate.wait(3)):
+                    c.menu.open, c.menu.group = True, 'Record'
+                    c.menu.row = len(c.menu.entries())-1
+                    c.press(chr(10))
+                    self.assertTrue(w.active)
+                    panel.until = 0
+                    panel.poll()
+                    frame = panel_view.snapshot(panel, panel.activity)
+                    self.assertIn('WAV REC', frame.title)
+                    self.assertIn('WAV REC', panel_view.compact(frame, panel.display)[1])
+                    draft = dict(preferences.defaults(), mix_dir=str(other))
+                    self.assertFalse(runtime.needs_restart(['mix_dir'], draft))
+                    runtime.apply(['mix_dir'], draft)
+                    self.assertEqual(w.directory, other)
+                    self.assertEqual(w.path.parent, root / 'first')
+                    w.capture(b'1234'*20)
+                    panel.action('Record mix to WAV')
+                    self.assertFalse(w.active)
+                    self.assertTrue(w.worker.is_alive())
+                    self.assertIsNone(w.poll(b))
+                    mix.toggle(b)
+                    self.assertEqual(c.notice, 'Saving mix WAV')
+                    gate.set()
+                    w.worker.join(3)
+                    self.assertIn('Saved ', w.poll(b))
+                    self.assertIsNone(w.poll(b))
+                    self.assertTrue(w.path.is_file())
+                    with wave.open(str(w.path)) as output:
+                        self.assertEqual(output.readframes(20), b'1234'*20)
+                panel.action('Record mix to WAV')
+                w.capture(b'4321')
+                w.close()
+                self.assertTrue(w.path.is_file())
+                self.assertEqual(w.path.parent, other)
+            finally:
+                gate.set()
+                w.close()
+
+    def test_mix_error_retry_no_empty_or_overwritten_file(self):
+        import performance_wave as mix
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            taken = root/'existing.wav'
+            taken.write_bytes(b'keep')
+            b = Bank(128, 16)
+            w = b.mix_writer = PerformanceWave(48000, 1, taken)
+            self.addCleanup(w.close)
+            mix.toggle(b)
+            w.worker.join(3)
+            self.assertTrue(w.poll(b))
+            self.assertTrue(w.error)
+            self.assertEqual(taken.read_bytes(), b'keep')
+            w.directory = root
+            mix.toggle(b)
+            mix.toggle(b)
+            w.worker.join(3)
+            self.assertIn('No audio', w.poll(b))
+            self.assertFalse(w.path.exists())
+            self.assertFalse(list(root.glob('*.part')))
+            mix.toggle(b)
+            w.capture(b'12')
+            w.close()
+            self.assertFalse(w.error)
+            with wave.open(str(w.path)) as output:
+                self.assertEqual(output.readframes(1), b'1212')
+
     def test_variation_and_fx(self):
         bank = Bank(128, 16)
         samples.put(bank, 0, [1000]*64, samples.Pad(random_pitch=100, random_velocity=50), 100)

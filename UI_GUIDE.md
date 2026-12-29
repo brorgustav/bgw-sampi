@@ -212,7 +212,13 @@ quitting. A previously empty pad keeps the partial sound directly.
 
 Under **Tab → Record**, choose **Arm a pad** for a normal take.
 **Resample mix to pad** puts the sampler output on an empty pad.
-**Record mix to WAV** writes the complete output to a separate stereo file.
+**Record mix to WAV** captures the final stereo mix without occupying a pad.
+On the display use **Menu → Record → Record mix to WAV**. Choose **Stop mix
+WAV** or press the same mapped button to finish. Wait for **Mix WAV saved**.
+Use **Settings → Storage → Mix recordings → Mix WAV folder** to change
+`~/Sampi/Performances` for the next recording. The click and monitored
+inputs are audible in the file. To use one button, assign **Record mix to
+WAV** in **Numpad → Learn by action**.
 
 ## Banks and samples
 

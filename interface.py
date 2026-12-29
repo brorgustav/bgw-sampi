@@ -351,16 +351,8 @@ class Menu:
         elif action == 'lock':
             self.toggle_lock(c)
         elif action == 'mix_wave':
-            writer = c.bank.mix_writer
-            if writer.worker:
-                writer.close()
-                c.say(writer.error or f'Saved {writer.path}')
-            else:
-                try:
-                    writer.start()
-                    c.say('Recording performance to WAV')
-                except OSError as exc:
-                    c.say(str(exc))
+            from performance_wave import toggle
+            toggle(c.bank, c)
         elif action == 'strip':
             self.open = 'strip'
         elif action == 'mixer':
