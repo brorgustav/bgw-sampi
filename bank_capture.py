@@ -25,6 +25,11 @@ class Capture:
             with self.lock:
                 if self.owner == 'resample':
                     return None
+                if self.loop_pass is not None:
+                    self.loop_pass.feed(self, chunk)
+                    if level >= 32767:
+                        self.input_clip_until = time.monotonic()+1.5
+                    continue
                 if self.armed and level >= self.trigger_level:
                     first = int(self._threshold_hits(chunk, self.trigger_level).argmax())
                     self._remember(chunk[:first])
@@ -43,6 +48,8 @@ class Capture:
                     self._remember(chunk)
                 captured_take = self.take_id
         self.peak = peak
+        if self.loop_pass is not None:
+            return self.take_id
         return captured_take if self.recording else None
 
     def _capture_take(self, data, level=None):

@@ -26,7 +26,7 @@ MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            'Switch page', *(f'Play slot {i}' for i in range(1, pad_layout.MAX_SLOTS + 1)),
            'Mute', 'Solo', 'Playback mode', 'Undo latest', 'Redo latest',
-           'Duplicate', 'Performance view', 'Slot mixer', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS,
+           'Duplicate', 'Sample tools', 'Performance view', 'Slot mixer', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS,
            'Chord settings', *bgwxchords.TAPS, 'Off')
 
 
@@ -123,6 +123,9 @@ def run(c, action, *, terminal_digit=False):
         return c.say(c.bank.chords.tap(c.bank, action))
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
+    if action == 'Sample tools':
+        c.open_tools()
+        return
     if action == 'Sample library':
         panel = getattr(c.bank, 'panel', None)
         if panel and not (c.mode or c.menu.open or c.monitor or c.bank.dialog_open):
@@ -354,6 +357,7 @@ HELP = {
         'W H      Warning monitor help',
     ),
     'Sample editing': (
+        'Tab Pad Sample tools   Chop, loop, pitch, overdub',
         'E Tab   Next settings tab',
         'E C     Copy slot',
         'E V     Paste slot',

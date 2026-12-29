@@ -790,7 +790,7 @@ def main(boot_marker=None, startup_ui=None):
                 if result and args.headless:
                     print('Mix WAV | ' + result, flush=True)
             playing = 'output' in audio.streams and getattr(sampler, 'active_voices', 0)
-            audio.poll(allow_refresh=not (sampler.recording or mix_writer.active or playing))
+            audio.poll(allow_refresh=not (sampler.recording or getattr(sampler, 'loop_pass', None) or mix_writer.active or playing))
             if not args.diagnostic:
                 startup.poll(audio)
             if output is None and 'output' in audio.streams:

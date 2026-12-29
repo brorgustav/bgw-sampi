@@ -237,7 +237,10 @@ class Renderer:
                     start, end = self.loop_bounds(i)
                 if pos != full and not start <= pos < end:
                     pos = start
-                source = self.audio[i, start:end]
+                review = self.loop_review
+                alternate = (review[2] if review and review[0] == i and self.looping[i]
+                             and review[1] is self.audio.clips[i] else None)
+                source = self.audio[i, start:end] if alternate is None else alternate[start:end]
                 size = end-start
                 pos = size if pos == full else pos-start
                 pad = self.pads[i]
@@ -273,7 +276,8 @@ class Renderer:
                 mix.fill(0)
                 if self.starts[i] is not None:
                     a, b = self.loop_bounds(i)
-                    waiting = self._mix_synced(i, self.audio[i, a:b], mix)
+                    loop = self.audio[i, a:b] if alternate is None else alternate[a:b]
+                    waiting = self._mix_synced(i, loop, mix)
                     if waiting and pos == size:
                         rests |= 1 << i
                 if (width or not whole) and pos < size:

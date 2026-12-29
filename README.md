@@ -1997,6 +1997,41 @@ use **E → L → Save sample to library** or save the bank with **K**. Let
 Sampi finish exiting before removing a drive. At 48 kHz, a minute of mono
 audio uses about 5.8 MB. Old recordings stay until you remove them.
 
+#### Sample tools
+
+Select a recorded pad and open **Tab → Pad → Sample tools**. The standalone
+menu has the same four tools under **Pad**. Up and Down move, Enter opens
+an item or starts adjusting it, and Back leaves a preview without writing.
+Analysis uses the trimmed sound. Nothing is written until you choose a
+write, pin, set, clear or keep action.
+
+- **Auto chop** detects attacks. Set Hits to Strong, Normal or Soft.
+  Choose the slice count and use Listen to audition each slice. Check
+  the numbered destinations, then choose **Write pads**. Sampi uses empty
+  unlocked pads in numerical order, skips the original and keeps it intact.
+  At least two free pads and two detectable attacks are required.
+- **Find loop** ranks up to three similar waveform joins. Choose a match
+  and **Hear join** before **Pin loop**. Pinning saves the start and end
+  within the trim. Turn Loop on separately when ready to play it.
+- **Detect pitch** estimates one steady note relative to A4 at 440 Hz.
+  Try an isolated sound. Review the frequency, root and cents, adjust
+  the note if necessary, then **Hear as C4** or **Set root**. This tunes
+  Key Mode for this pad, including the measured cents. Ordinary pad hits
+  keep their speed. **Clear root** returns to the shared mapping.
+- **Overdub loop** uses the current recording input. Exit Key Mode, then
+  choose **Record one loop**. Sampi starts a stopped loop or waits for its
+  next wrap. Play one pass. The preview alternates between the original
+  and the mix with **Hear original** and **Hear mix**. Adjust Layer and
+  Advance, then choose **Preview changes**. Positive Advance moves late
+  input earlier. Lower Layer if clipping is reported. **Keep overdub**
+  replaces only the loop region and leaves playback running. **Discard**
+  drops the new take and stops a loop started just for the preview.
+  Synced rests are excluded. The pitched pass must fit in recording memory.
+
+Use **Pad → Edit history** to undo or redo a write, including a whole
+chop in one action. Save the bank to keep accepted changes. Analysis
+can decline a noisy, very short or changing sound.
+
 #### Edit a sample with E
 
 Press a slot number and then **E**. Use **↑/↓** to select a row,

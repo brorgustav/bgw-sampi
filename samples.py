@@ -36,6 +36,8 @@ class Pad:
     key_voice: str = 'poly'
     glide: int = 0
     key_loop: bool = False
+    root_note: int = -1  # Use the controller's root until pitch analysis is accepted.
+    root_cents: int = 0
 
     @property
     def key_gate(self):
@@ -49,6 +51,10 @@ class Pad:
         return 2**((self.pitch + self.fine/100)/12) if self.pitch or self.fine else 1
 
     def __post_init__(self):
+        if (type(self.root_note) is not int or not -1 <= self.root_note <= 127 or
+                type(self.root_cents) is not int or abs(self.root_cents) > 50 or
+                (self.root_note < 0 and self.root_cents)):
+            raise ValueError('Invalid sample root note')
         if self.key_voice not in KEY_VOICES or type(self.key_loop) is not bool:
             raise ValueError('Invalid Key Mode setting')
         if type(self.glide) is not int or not 0 <= self.glide <= MAX_GLIDE:

@@ -149,6 +149,7 @@ def _save(bank, rate, path, *, mark_saved=True):
                 sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
             key_settings = [[p.pop('key_voice'), p.pop('glide'), p.pop('key_loop')] for p in pad_data]
+            roots = [[p.pop('root_note'), p.pop('root_cents')] for p in pad_data]
             free_loops = [p.pop('free_loop') for p in pad_data]
             loops = [[p.pop('loop_start'), p.pop('loop_end')] for p in pad_data]
             tuning = [[p.pop('transpose'), p.pop('cents')] for p in pad_data]
@@ -160,6 +161,8 @@ def _save(bank, rate, path, *, mark_saved=True):
             color = {key: master.pop(key) for key in ('crusher', 'saturation')}
             metadata = dict(key_settings=key_settings, performance=performance, slot_pitch=slot_pitch, pads=pad_data, free_loops=free_loops,
                             fx=master, loop_ranges=loops, tuning=tuning, variation=variation, color=color)
+            if any(note >= 0 for note, _ in roots):
+                metadata['sample_roots'] = roots
             archive.getinfo(name(0)).comment = b'Sampi-v2:' + json.dumps(metadata).encode()
         with bank.lock:
             if bank.version != version or bank.recording or any(bank.pending_take):
@@ -275,6 +278,11 @@ def prepare_bank(path, rate, capacity, block):
                     raise ValueError(f'Expected {slots} Key Mode settings')
                 pads = [replace(pad, key_voice=voice, glide=glide, key_loop=loop)
                         for pad, (voice, glide, loop) in zip(pads, keys)]
+                roots = obj.get('sample_roots', [[-1, 0]]*slots)
+                if (not isinstance(roots, list) or len(roots) != slots or
+                        any(not isinstance(r, list) or len(r) != 2 for r in roots)):
+                    raise ValueError('Invalid sample roots')
+                pads = [replace(pad, root_note=n, root_cents=c) for pad, (n, c) in zip(pads, roots)]
                 fx = FX(**obj['fx'], **obj.get('color', {}))
                 if len(pads) != slots:
                     raise ValueError(f'Expected {slots} pad settings')

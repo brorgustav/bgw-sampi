@@ -33,7 +33,7 @@ class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
-                'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
+                'sample_tools', 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
                 'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
@@ -43,7 +43,7 @@ class Panel(lcd_menu.Menu):
         'Settings': (),
     }
     titles = dict(lcd_menu.LABELS, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
-                  shutdown='Shut down Pi', connections='Connections', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
+                  shutdown='Shut down Pi', connections='Connections', sample_tools='Sample tools', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save bank', save_defaults='Save rec prefs',
                   page='Screen page', page_lock='Page lock', screen_light='Brightness',
@@ -730,7 +730,7 @@ class Panel(lcd_menu.Menu):
         if k == 'monitor':
             router = getattr(b, 'inputs', None)
             return router.monitor_mode if router else 'Disabled'
-        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings'):
+        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -817,6 +817,9 @@ class Panel(lcd_menu.Menu):
             self.missing_options = False
         elif key == 'sample_lock':
             b.toggle_sample_lock(b.control_slot)
+        elif key == 'sample_tools':
+            from sample_tools import SampleTools
+            self.open_tool(SampleTools(b, b.control_slot))
         elif key == 'mix_wave':
             self.midi_menu(False)
             self.action('Record mix to WAV')

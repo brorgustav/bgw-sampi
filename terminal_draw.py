@@ -99,6 +99,10 @@ def draw(win, controls, rate, glitches, midi, saving):
         screen(win, 'ERROR 404', ['Back'], message='SAMPLE NOT FOUND',
                footer='Enter Back   E load sample')
         return
+    if controls.mode == 'sample_tools':
+        controls.sample_tools.draw(line, height, width)
+        win.refresh()
+        return
     if controls.mode == 'seq':
         controls.sequence.draw(controls, line, height, width)
         win.refresh()

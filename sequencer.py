@@ -531,7 +531,7 @@ class Sequencer:
                 self.bar_take = (slot, length, False)
             else:
                 self.bar_take = None
-                if not bank.recording and not bank.input_offline and not bank.lengths[slot]:
+                if not bank.recording and not bank.loop_pass and not bank.input_offline and not bank.lengths[slot]:
                     bank.available = 0
                     bank.record(slot, ('bar-take', length))
                     if bank.armed:

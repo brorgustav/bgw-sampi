@@ -10,6 +10,7 @@ GROUPS = {
     'Pad': (
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
+        ('Sample tools', 'sample_tools'),
         ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
         ('Key Mode', 'c'), ('Chords', 'chord_settings'), (quick_settings.LABELS['sample_lock'], 'lock'),
         ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
@@ -345,7 +346,10 @@ class Menu:
         if code not in ENTER:
             return
         self.open = False
-        if action == 'history':
+        if action == 'sample_tools':
+            if c.open_tools():
+                self.parent = True
+        elif action == 'history':
             self.history_row, self.history_size = 0, 1
             self.open = 'history'
         elif action == 'redo':

@@ -65,6 +65,8 @@ class RecordButton:
 
     def press(self, bank, source, release_events=True):
         with bank.lock:
+            if bank.loop_pass:
+                return 'Finish loop overdub first'
             if bank.readonly:
                 return 'Recording input unavailable'
             if self.consumed_record == source:

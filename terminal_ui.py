@@ -105,6 +105,7 @@ class Controls:
         self.virtual = None
         from sequence_ui import Editor
         self.sequence = Editor()
+        self.sample_tools = None
         self.clip = clip_editor.Editor()
         self.live_row = 0
         self.slot_page = False
@@ -140,6 +141,9 @@ class Controls:
         if value == 'trim' or getattr(self, '_mode', '') == 'trim':
             self.bank.trim_flash = None
             self.bank.trim_zoom = self.clip.zoom
+        if value != 'sample_tools' and self.sample_tools is not None:
+            self.sample_tools.close()
+            self.sample_tools = None
         self._mode = value
         if value != 'live':
             self.store_mutes = None
@@ -384,6 +388,16 @@ class Controls:
         elif action in calculator.COMMANDS:
             return self.command(calculator.COMMANDS[action])
 
+    def open_tools(self):
+        from sample_tools import SampleTools
+        try:
+            self.sample_tools = SampleTools(self.bank, self.selected)
+        except ValueError as exc:
+            self.say(str(exc))
+            return False
+        self.mode = 'sample_tools'
+        return True
+
     def trim_key(self, key):
         bank = self.bank
         if key in ('j', 'J'):
@@ -585,6 +599,15 @@ class Controls:
             return grid_keys.confirm_copy(self, key)
         if self.mode == 'search':
             return grid_keys.search(self, key)
+        if self.mode == 'sample_tools':
+            result = self.sample_tools.press(key)
+            if result is not None:
+                self.mode = ''
+                if self.menu.parent:
+                    self.menu.resume(self)
+                if result:
+                    self.say(result)
+            return
         if self.mode == 'seq':
             if key in FUNCTIONS and self.bank.record_button.source is None:
                 self.hit_slot(FUNCTIONS[key])

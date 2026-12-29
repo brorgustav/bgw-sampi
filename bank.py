@@ -59,6 +59,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.blocked_record = None
         self.gate_ms = 1000
         self.take_id = 0
+        self.loop_pass = self.loop_review = None
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.cut_preview = None
         self.cut_mix = np.empty_like(self.mix)
@@ -266,6 +267,12 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if not self.lengths[i] or i == self.target:
                 return
             start, end = (0, 0) if clear else self.bounds(i)
+            self.set_loop_bounds(i, start, end)
+
+    def set_loop_bounds(self, i, start, end):
+        with self.lock:
+            if (start, end) != (0, 0) and not 0 <= start < end <= self.lengths[i]:
+                raise ValueError('Loop outside sample')
             if (self.pads[i].loop_start, self.pads[i].loop_end) == (start, end):
                 return
             self.remember_pad(i, 'loop_points', merge=False)
@@ -464,12 +471,13 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             pad = self.pads[i]
             incoming = velocity
             variation, velocity = self.vary(i, velocity)
-            speed = pad.key_speed(offset)*variation
+            note = self.mapping['root'] + offset if midi_note is None else midi_note
+            relative = note-pad.root_note-pad.root_cents/100 if pad.root_note >= 0 else offset
+            speed = pad.key_speed(relative)*variation
             if self.seq.overdub:
                 bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) else 1.
                 self.seq.capture(self, i, incoming, offset, key=key, factor=speed*bend/pad.speed,
                                  amount=velocity if pad.velocity or pad.random_velocity else 127)
-            note = self.mapping['root'] + offset if midi_note is None else midi_note
             name = note_name(note + pad.transpose)
             self.transpose_notice = None
             stolen = self.key_group.press(i, self.pads, key, speed,
@@ -709,7 +717,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def record_empty(self, owner, after):
         with self.lock:
-            if self.readonly or self.recording or self.chromatic is not None:
+            if self.readonly or self.recording or self.loop_pass or self.chromatic is not None:
                 raise ValueError('Use a writable bank, finish recording and exit Key Mode')
             for offset in range(1, self.slot_count+1):
                 i = (after + offset) % self.slot_count
@@ -728,7 +736,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def record(self, pad=0, owner='manual'):
         with self.lock:
-            if self.readonly or self.recording or self.input_offline:
+            if self.readonly or self.recording or self.input_offline or self.loop_pass:
                 return
             if self.pads[pad].locked:
                 now = time.monotonic()
@@ -758,7 +766,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.pending_take[pad] = None
         self._retain_row(pad)
         self.trim_history[pad].clear()
-        self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
+        self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0, loop_start=0, loop_end=0,
+                                 root_note=-1, root_cents=0)
         self.raw = None
         self.take_threshold = self.threshold
         self.silence_frames = 0
@@ -875,6 +884,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
     def input_changed(self, online):
         with self.lock:
             self.input_offline = not online
+            if not online and self.loop_pass:
+                self.loop_pass.cancel(self, 'Input lost')
             if not online:
                 self.record_button.reset()
             self.available = self.peak = 0
@@ -949,6 +960,10 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             return True
 
     def _remove_loop(self, i):
+        if self.loop_pass and self.loop_pass.source.slot == i:
+            self.loop_pass.cancel(self, 'Loop stopped')
+        if self.loop_review and self.loop_review[0] == i:
+            self.loop_review = None
         self.looping[i] = False
         self._leave_grid(i)
 
@@ -1064,6 +1079,9 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def stop(self, *, replacement_bus=None):
         with self.lock:
+            if self.loop_pass:
+                self.loop_pass.cancel(self, 'Stopped')
+            self.loop_review = None
             if self.recording:
                 self.release(self.owner)
             self.library_preview = self.cut_preview = None

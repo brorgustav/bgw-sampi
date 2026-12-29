@@ -106,7 +106,7 @@ class Inputs:
         try:
             if self.virtual and self.virtual.active:
                 # A suspended source can be idle. Only interrupt an actual take.
-                if (not self.stale or not self.bank.recording or self.bank.armed
+                if (not self.stale or not (self.bank.recording or self.bank.loop_pass) or self.bank.armed
                         or self.bank.owner == 'resample'):
                     return
                 reason = 'No PCM from virtual input'
@@ -135,7 +135,7 @@ class Inputs:
         if mode not in self.modes:
             raise ValueError('Unknown input')
         with b.lock:
-            if b.recording or b.pedal:
+            if b.recording or b.pedal or b.loop_pass:
                 raise ValueError('Finish recording and release the pedal first')
         if mode in ('Mic', *MIXED) and self.mic is None:
             self.mic = self.open_mic()
@@ -149,7 +149,7 @@ class Inputs:
                 if not self.virtual.active:
                     raise RuntimeError('Virtual input stopped')
         with self.lock, b.lock:
-            if b.recording or b.pedal:
+            if b.recording or b.pedal or b.loop_pass:
                 raise ValueError('Finish recording and release the pedal first')
             if self.virtual is not None:
                 self.virtual.set_bluetooth(bluetooth)
@@ -162,7 +162,7 @@ class Inputs:
 
     @property
     def monitoring(self):
-        return self.level and (not self.record_only or
+        return self.level and (not self.record_only or self.bank.loop_pass is not None or
                                (self.bank.recording and not self.bank.armed))
 
     @property

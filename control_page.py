@@ -38,10 +38,13 @@ class Page:
     def knob(self, raw):
         if self.origin is not self.b.seq:
             return
-        if self.editing:
-            self.adjust(0, raw)
-        else:
-            self.index = raw*len(self.rows()[1])//128
+        try:
+            if self.editing:
+                self.adjust(0, raw)
+            else:
+                self.index = raw*len(self.rows()[1])//128
+        except ERRORS as exc:
+            self.say(explain(exc))
 
     @staticmethod
     def value(current, low, high, delta, raw=None):

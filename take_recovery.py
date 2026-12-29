@@ -52,7 +52,8 @@ class InterruptedTake:
             if (bank.interrupted is not self or self.version != bank.version or bank.readonly
                     or bank.recording or bank.pads[i].locked or any(bank.pending_take)):
                 raise ValueError('Bank changed or busy. Check Recovered in the library.')
-            pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
+            pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0,
+                          root_note=-1, root_cents=0)
             if bank.gate_ms:
                 mode = 'gate' if len(self.audio)*1000 >= self.rate*bank.gate_ms else 'one-shot'
                 pad = replace(pad, mode=mode)
