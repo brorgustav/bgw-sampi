@@ -79,6 +79,10 @@ class Display:
     key_slot: int | None = None
     names: tuple = ()
     key_note: str = ''
+    layer_slot: int | None = None
+
+    def is_key_pad(self, slot):
+        return slot == self.key_slot or slot == self.layer_slot
 
 
 def draw(bank, now):
@@ -97,8 +101,8 @@ def snapshot(bank, now, *, leds=False):
     if wave is not None:
         return Display(tuple(waveform(wave)), bank.rgb_brightness, 'trim')
     with bank.lock:
-        selected = bank.control_slot
-        key_slot = bank.key_slot
+        selected = bank.grid_slot
+        key_slot, layer_slot = bank.key_slot, bank.layer_slot
         note = '' if leds else bank.key_note
         names = tuple(p.name if bank.lengths[i] else '' for i, p in enumerate(bank.pads)) if not leds else ()
         grid = pad_layout.grid(bank)
@@ -108,7 +112,7 @@ def snapshot(bank, now, *, leds=False):
         if grid.pitched and mode != 4:
             # Only the keys use note indices. Sequencer hits use the real pad.
             selected, sounding = grid.sounding(bank)
-            key_slot, muted, solo = None, (), ()
+            key_slot, layer_slot, muted, solo = None, None, (), ()
         seq = bank.seq
         if mode == 4:
             bar = seq.bars[seq.pattern if seq.running else seq.edit]
@@ -186,11 +190,11 @@ def snapshot(bank, now, *, leds=False):
                 pixels[points[3]] = colors.get('solo', 0xffffff)
             if leds and i == selected and highlight:
                 pixels[points[1]] = highlight
-            if leds and i == key_slot:
+            if leds and i in (key_slot, layer_slot):
                 # Leave selection and mute/solo markers intact.
                 pixels[points[2]] = 0xffffff if color != 0xffffff else 0x00ffff
             pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
-    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot, names, note)
+    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot, names, note, layer_slot)
 
 
 def connect():

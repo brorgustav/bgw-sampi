@@ -2,6 +2,19 @@
 from effects import Envelope
 
 
+# Preserve the controller and MIDI channel prefix for disconnects and bends.
+# The audio renderer still receives ordinary per-pad voices.
+_LAYER = object()
+
+
+def layer_key(key):
+    return (*key, _LAYER)
+
+
+def source_key(key):
+    return key[:-1] if isinstance(key, tuple) and key and key[-1] is _LAYER else key
+
+
 class Group:
     def __init__(self):
         self.voices = {}
@@ -172,7 +185,7 @@ class LiveKeys:
             if not group.voices:
                 self.retire(slot)
 
-    def press(self, slot, pads, key, speed, velocity, name, rate, limit):
+    def press(self, slot, pads, key, speed, velocity, name, rate, limit, *, protect=None):
         # A second Note On for the same source/channel/note takes ownership
         # even if sustain kept the first sample alive across a pad change.
         if len(self.groups) > 1 or slot not in self.groups:
@@ -188,7 +201,8 @@ class LiveKeys:
                 i, k = candidate
                 env = self.groups[i].voices[k][3]
                 return env.release_at is None, -env.age
-            candidates = ((i, k) for i, g in self.groups.items() for k in g.voices if k != key)
+            candidates = ((i, k) for i, g in self.groups.items() for k in g.voices
+                          if k != key and k != protect)
             i, stolen = min(candidates, key=priority)
             group = self.groups[i]
             del group.voices[stolen]

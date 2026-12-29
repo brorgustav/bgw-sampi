@@ -50,7 +50,7 @@ def piano_label(draw, view, slot, state, box, ink, colour):
     if state in ('M', 'S'):
         mark = view.pixels[grid.leds(slot)[3]]
         draw.rectangle((right-6,bottom-4,right-3,bottom-3), fill=f'#{mark:06x}')
-    tag = 'KEY' if slot == view.key_slot else PIANO_STATUS.get(state)
+    tag = 'KEY' if view.is_key_pad(slot) else PIANO_STATUS.get(state)
     if tag:
         upper = grid.cell(slot)[0] == 0
         accent = f'#{view.accent or 0xffffff:06x}'
@@ -108,8 +108,9 @@ def draw_matrix(draw, view, colour):
             continue
         if colour:
             text = f'{slot+1:02}'
-            if slot == view.key_slot:
-                text = view.key_note or text
+            if view.is_key_pad(slot):
+                if slot == view.key_slot:
+                    text = view.key_note or text
                 draw.text((x+9,y+9), 'K', font=font_at(12), anchor='mm', fill=ink)
             if state not in ('+', '-'):
                 draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
@@ -118,7 +119,7 @@ def draw_matrix(draw, view, colour):
                 draw.rectangle((right-11,bottom-7,right-4,bottom-4), fill=f'#{mark:06x}')
         else:
             text = f'{slot+1:02}' if state in ('+', '-') else state
-            if slot == view.key_slot:
+            if view.is_key_pad(slot):
                 text = 'K'
         named = colour and bool(view.names) and bool(view.names[slot]) and bottom-y >= 35
         note = colour and slot == view.key_slot and view.key_note

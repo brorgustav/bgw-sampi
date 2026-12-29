@@ -176,6 +176,8 @@ def key_target(bank):
     # The armed Piano shows actual sample slots. Never apply the octave
     # offset to a recording destination, even when Key Mode is still on.
     slot = getattr(bank, 'chromatic', None)
+    if getattr(bank, 'key_mode_holds', None):
+        return None  # The modifier selects real sample pads, even on a high octave.
     if slot is not None and bank.pad_layout == PIANO and bank.record_button.source is not None:
         return None
     return slot

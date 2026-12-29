@@ -87,7 +87,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
     clock = pg.time.Clock()
     preview = None
     held = set()
-    transpose_notice = None
+    transpose_notice = layer_notice = None
     worker = ThreadPoolExecutor(max_workers=1)
     pending = None
     panel = getattr(bank, 'panel', None)
@@ -124,6 +124,11 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 if transpose_notice:
                     _, slot, text = transpose_notice
                     notice = f'{slot+1:02} {text}'
+                    until = pg.time.get_ticks() + 1800
+            if bank.layer_notice is not layer_notice:
+                layer_notice = bank.layer_notice
+                if layer_notice:
+                    notice = layer_notice[1]
                     until = pg.time.get_ticks() + 1800
             event = bank.library_notice
             if event and event is not library_notice and not bank.recording:
@@ -354,7 +359,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     if not grid.pitched:
                         if target == i:
                             caption = 'REC'
-                        elif i == bank.key_slot:
+                        elif i in (bank.key_slot, bank.layer_slot):
                             caption = 'KEY'
                         elif loops[i]:
                             caption = 'WAIT' if waiting else 'LOOP'
@@ -372,7 +377,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     screen.blit(legend, legend.get_rect(center=(rect.centerx,cy)))
                     continue
                 label(KEYS[i].upper(),x+13,y+11,ink,34)
-                if i == bank.key_slot:
+                if i in (bank.key_slot, bank.layer_slot):
                     label('KEY',x+60,y+13,ink)
                 if loops[i]:
                     label('WAIT' if queued[i] else 'LOOP',x+60,y+13,ink)

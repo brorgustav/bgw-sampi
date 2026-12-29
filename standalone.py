@@ -144,7 +144,7 @@ class Panel(lcd_menu.Menu):
         state = (b.trigger_count, b.target, b.seq.running, key, self.gain.level,
                  b.control_slot, b.bounds(b.control_slot), getattr(b,'midi_activity',0),
                  b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub,
-                 b.key_note)
+                 b.key_note, b.layer_slot, b.grid_slot, bool(b.key_mode_holds))
         old, self.last = self.last, state
         # A pad hit after an edit wins immediately, including a retrigger.
         # A newer edit in the same control tick still gets its own preview.
@@ -951,6 +951,15 @@ class Panel(lcd_menu.Menu):
             if blocked and not self.modal and now - blocked[0] < 2:
                 self.touch()
                 self.record_blocked(blocked[1])
+        event = self.b.layer_notice
+        if event is not getattr(self, 'layer_notice', None):
+            self.layer_notice = event
+            if event and not self.modal and now - event[0] < 2:
+                self.touch()
+                self.strip_until = 0
+                self.notice(event[1])
+            elif not event:
+                self.until = 0
         event = self.b.tempo_notice
         if event and event is not getattr(self, 'tempo_notice', None):
             self.tempo_notice = event

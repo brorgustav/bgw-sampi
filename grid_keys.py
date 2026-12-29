@@ -308,6 +308,8 @@ HELP = {
         'S        Stop selected pad',
         'L        Toggle loop',
         'C        Toggle Key Mode',
+        'Ctrl+K   Layer the selected pad with a second pad',
+        'Hold Key Mode, press two pads, then release',
         'Hold Key Mode (CC{key_mode} or HID) and tap an arrow',
         'Up/Down  1 octave    Left/Right  1 semitone',
         'B        Tap tempo',

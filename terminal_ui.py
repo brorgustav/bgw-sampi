@@ -147,6 +147,8 @@ class Controls:
 
     @property
     def selected(self):
+        if self.bank.key_mode_holds:
+            return self.bank.grid_slot
         if self.bank.chromatic is not None:
             return self.bank.chromatic
         if self.private_slot is not None:
@@ -182,6 +184,13 @@ class Controls:
             if b.record_button.source is not None and 0 <= offset < 16:
                 return b.trigger(offset, key=gate)
             voice = b.voices.get(gate)
+            if self.physical_key is None and b.layer_slot is not None:
+                from key_voices import layer_key
+                other = layer_key(gate)
+                second = b.voices.get(other)
+                if b.pads[b.layer_slot].key_gate and (
+                        other in b.key_group.held or (second and second[3].release_at is None)):
+                    return b.release_gate(gate)
             if (self.physical_key is None and b.pads[b.control_slot].key_gate
                     and (gate in b.key_group.held or (voice and voice[3].release_at is None))):
                 b.release_gate(gate)
@@ -189,6 +198,10 @@ class Controls:
                 b.trigger(offset, key=gate)
 
     def turn_page(self):
+        if self.bank.key_mode_holds:
+            with self.bank.lock:
+                self.bank.layer_cursor = pad_layout.grid(self.bank).turn(self.selected)
+            return
         if self.bank.chromatic is not None:
             self.bank.key_octave ^= 1
             self.say(self.bank.key_status(note=''))
@@ -198,6 +211,8 @@ class Controls:
     def hit_slot(self, index, *, terminal_digit=False):
         b = self.bank
         with b.lock:
+            if b.key_mode_holds and b.record_button.source is None:
+                return self.say(b.choose_layer(index))
             if b.chromatic is not None:
                 return self.play_key(index, ('pad', index))
             self.select(index)
@@ -288,6 +303,8 @@ class Controls:
                 return self.press(chr(27), physical=False)
             return
         i = self.selected
+        if action == 'Switch page' and self.bank.key_mode_holds:
+            return self.turn_page()
         if self.bank.chromatic is not None:
             if action == 'Switch page':
                 with self.bank.lock:
@@ -641,6 +658,8 @@ class Controls:
             if key not in ('p', 'P', ' ', 's', 'S', 'l', 'L', 'r', 'R', '+', '-',
                            chr(27)) and not (self.calculator and key in self.keymap):
                 self.monitor = False
+        if not self.mode and not self.monitor and key == chr(11):
+            return 'layer'
         if not self.mode and not self.monitor and key == chr(6):
             return grid_keys.run(self, 'Performance view')
         if not self.mode and not self.monitor and key == curses.KEY_HOME:
@@ -1106,7 +1125,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                 local.close()
                 next_draw = 0
                 settings = action in ('settings','audio','record_settings','session_setting')
-                menu = settings or action in ('midi','sample','empty_pad','effects','banks','routes',
+                menu = settings or action in ('midi','layer','sample','empty_pad','effects','banks','routes',
                                               'detect_keypad')
                 if menu:
                     bindings = controls.keymap if physical and controls.calculator else None
@@ -1177,7 +1196,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             controls.monitor_notice = f'Report failed: {exc}'
                     elif action == 'midi':
                         configure(dialog, action, bank, controls)
-                    elif action in ('sample', 'empty_pad', 'effects', 'banks'):
+                    elif action in ('sample', 'empty_pad', 'effects', 'banks', 'layer'):
                         import sampler_menu
                         if pending:
                             controls.say('Waiting for save')
@@ -1185,6 +1204,8 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         try:
                             if action == 'effects':
                                 sampler_menu.edit_menu(dialog, controls, master=True)
+                            elif action == 'layer':
+                                controls.say(sampler_menu.pick_layer(dialog, bank))
                             elif action == 'empty_pad':
                                 sampler_menu.empty_sample(dialog, bank, controls.selected, from_menu=True)
                             elif action == 'sample':

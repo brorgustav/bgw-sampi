@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold **Key Mode** and press two pads to layer them. **Ctrl+K** pairs
+  the selected pad with a second sound in the terminal. Sequencer overdubs
+  include both pads and their individual gate lengths.
+
 - **Mute** is on the default pad, loop and Key Mode strips. Up mutes the
   pad and Down unmutes it. Custom strip orders stay unchanged.
 

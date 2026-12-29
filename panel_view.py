@@ -103,7 +103,8 @@ def snapshot(panel, now):
         peak = int(b.peak)
         seq = b.seq
         tempo = b.tempo
-        title = f'{i+1:02}   {tempo or "--"} BPM   {panel.gain.level}%'
+        tag = b.key_pad_label() if b.layer_slot is not None and i == b.key_slot else f'{i+1:02}'
+        title = f'{tag}   {tempo or "--"} BPM   {panel.gain.level}%'
         midi = getattr(panel, 'midi_host', None)
         source = getattr(getattr(b, 'inputs', None), 'virtual', getattr(panel, 'virtual_source', None))
         flags = ('M' if getattr(midi, 'ports', None) else '') + (
@@ -135,7 +136,7 @@ def snapshot(panel, now):
             for slot in range(16):
                 pos = playhead(b,slot)
                 start,end = b.loop_bounds(slot) if b.looping[slot] else b.bounds(slot)
-                if slot == b.key_slot:
+                if slot in (b.key_slot, b.layer_slot):
                     start,end = b.key_bounds(slot)
                 progress.append(-1 if pos < 0 else min(100,max(0,int(100*(pos-start)/max(1,end-start)))))
         else:

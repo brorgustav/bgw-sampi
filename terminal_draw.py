@@ -387,7 +387,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         elif state in ('PLAY', 'LOOP') and not tail:
             tail = interface.bar(interface.progress(b,i),max(1,cell-12))
         status = state
-        if i == b.key_slot:
+        if i == b.layer_slot:
+            status = 'KEY'
+        elif i == b.key_slot:
             status = 'KEY ' + key_note if key_note else 'KEY>' if state == 'PLAY' else 'KEY'
         key = keys.get(i)
         if key and key != str(i+1):

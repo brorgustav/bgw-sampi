@@ -345,6 +345,16 @@ on, a held key repeats the pinned region or the current trim. The normal pad
 loop stays off in Key Mode. A terminal without key-up events uses a second
 tap to release. Press **K** on the grid to save these per-pad choices.
 
+### Layer two samples
+
+Hold **Key Mode** on the controller or **K** on the desktop, press two
+loaded pads and release the modifier. **01+04** means pads 1 and 4 play
+together. The control strip adjusts the first one. Each sound keeps its
+own pitch, mute, attack, release and loop settings. Tap Key Mode to exit.
+
+In the terminal, play the first pad, press **Ctrl+K**, then choose the
+second sound. **Esc** cancels. Plain **K** still saves the bank.
+
 ### Read the note in Key Mode
 
 Play a key. The active pad on the color LCD shows its note, and the OLED

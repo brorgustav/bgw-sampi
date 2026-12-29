@@ -69,6 +69,8 @@ class Menu:
         heading = f'Sample #{slot} {status}'.rstrip()
         if len(heading) > 16:
             heading = f'#{slot} {status}'
+        if self.bank.layer_slot is not None:
+            heading = f'K {self.bank.key_pad_label()} {status}'.rstrip()
         if button.source is not None and not button.used:
             heading = status + '  Choose pad' if status == 'ARM' else 'LATCH  Tap pad'
         if (button.source is not None and getattr(self.bank, 'lcd_view', 'text') == 'text'

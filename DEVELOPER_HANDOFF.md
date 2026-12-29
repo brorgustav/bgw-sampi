@@ -6,6 +6,19 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Two-sample Key Mode
+
+- `Bank.key_mode_button` collects up to two pad numbers while held.
+  `Bank.set_key_layers` also handles the terminal Ctrl+K picker. This is
+  session state. The first pad stays the editing target.
+- Each note uses two existing per-pad groups. `key_voices.layer_key`
+  preserves the controller and channel prefix and gives the second voice
+  independent gate and sequencer ownership. A split channel can hold a
+  layer across a target change, so release uses the original key identity.
+- `test_layers` covers sustain, disconnect, voice stealing, the two-pad
+  display, terminal gating, recording, trim preview, Undo and sample output.
+
+
 ### Full-mix WAV recording
 
 - `performance_wave.toggle` handles terminal, panel and mapped controls.

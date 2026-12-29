@@ -6,6 +6,7 @@ import live_controls as live
 import performance_cc
 import sequence_controls as sq
 import midi_pickup
+from key_voices import layer_key
 from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX
 from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN, PAD_CHANNEL, validate_channels
 
@@ -231,9 +232,11 @@ class MidiRouting:
                 # Sustain can keep the voice sounding, but a trim preview
                 # should only retrigger keys the performer is still holding.
                 self.key_group.down.pop(key, None)
+                second = layer_key(key)
+                self.key_group.down.pop(second, None)
                 # The record pad must always end a held take immediately.
                 if (channel_key in self.sustain and key != self.record_button.pad_key
-                        and (self.key_group.owns(key) or key in self.gates)):
+                        and (self.key_group.owns(key) or self.key_group.owns(second) or key in self.gates)):
                     self.deferred_off.add(key)
                 else:
                     self.release_gate(key)
@@ -286,6 +289,12 @@ class MidiRouting:
                     return
                 key = (*channel_key, msg.note)
                 self.deferred_off.discard(key)
+                first = self.first_play_note(self.last_note_channel, mapping)
+                if (self.key_mode_holds and self.record_button.source is None
+                        and (not self.channel_split or route == 'pads')
+                        and first <= msg.note < first + len(KEYS)):
+                    self.choose_layer(msg.note - first)
+                    return
                 if route == 'keys':
                     offset = msg.note - mapping['root']
                     if not self.channel_split:
@@ -295,7 +304,6 @@ class MidiRouting:
                     if self.lengths[slot] and self.record_button.source is None:
                         self.record_button.strip = False
                     return self._pitch(offset, msg.velocity, key, msg.note, slot=slot)
-                first = self.first_play_note(self.last_note_channel, mapping)
                 if self.chromatic is not None and (first <= msg.note < first + len(KEYS)
                         or mapping['loop'] <= msg.note < mapping['loop'] + len(KEYS)):
                     # A split pad hit exits a local Key/Slice lock. Held notes

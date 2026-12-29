@@ -487,7 +487,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
         desc = b.pads[i].name or (b.names[i] if b.names else '') or f'{size/b.sample_rate:.2f}s'
         if grid.pitched:
             detail = grid.notes[i]
-        elif i == b.key_slot:
+        elif i in (b.key_slot, b.layer_slot):
             detail = 'KEY'
         elif i in b.mute or i in b.solo:
             detail = 'MUTE' if i in b.mute else 'SOLO'
@@ -683,7 +683,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         row, col = grid.cell(i)
         state = pads[i][0]
         cell = (width-1)//grid.cols
-        role = 'KEY' if i == b.key_slot else state
+        role = 'KEY' if i in (b.key_slot, b.layer_slot) else state
         key = keys.get(i, '')
         tag = '>' if i == selected else ' '
         # Ready pads use their sound name. Keep a distinct empty marker in mono.

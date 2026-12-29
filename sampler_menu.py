@@ -222,6 +222,26 @@ def trim(win, bank, i):
             samples.edit(bank, i, 'trim', (start, end))
 
 
+def pick_layer(win, bank):
+    # SSH terminals have no reliable key-up. Offer the same selection with
+    # a real cancel path instead of trying to infer a held modifier.
+    from sampi_config import choose
+    with bank.lock:
+        first = bank.control_slot
+        generation = bank.load_generation
+        slots = [i for i, size in enumerate(bank.lengths) if size and i != first]
+        if not bank.lengths[first] or not slots:
+            return 'Select a pad in a bank with two sounds'
+        labels = [f'{i+1:02}  {bank.pads[i].name or "Sample"}' for i in slots]
+    choice = choose(win, f'Layer with pad {first+1:02}', labels)
+    if choice is None:
+        return 'Layer cancelled'
+    with bank.lock:
+        if bank.load_generation != generation:
+            return 'Bank changed. Select again.'
+        return bank.set_key_layers(first, slots[choice])
+
+
 def pick_sample(win, bank):
     from sample_library import Library
     library = Library(bank)

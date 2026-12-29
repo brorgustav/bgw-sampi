@@ -1682,6 +1682,18 @@ Clock mode and transport reset when loading a bank.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
    Arrows and **CC77** cannot change the instrument while locked.
 
+**Layer two sounds.** Hold the mapped **Key Mode** button, press two
+loaded pads, then release the button. On the desktop hold **K**. For a MIDI
+button use the momentary press/release mapping in toggle mode. In a terminal
+or over SSH, play the first pad, press **Ctrl+K** and choose the second.
+The screen shows both numbers, for example **01+04**. Tap Key Mode again
+to exit. The layer selection lasts for the session.
+
+Each note plays both pads with their own tuning, level, envelope and voice
+mode. The first pad is the control strip target. Two polyphonic sounds use
+two voices per note. The sequencer records both parts on their own lanes,
+so they play back even after you leave Key Mode.
+
 **Choose a voice.** Open **E → Key Mode** or **Pad → Key voice** on the
 standalone display. **Poly** plays chords. **Mono** restarts the sample on
 each note. **Legato** keeps the playhead and envelope when notes overlap.
