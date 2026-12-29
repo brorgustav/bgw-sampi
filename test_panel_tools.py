@@ -320,6 +320,13 @@ class TestPanelTools(unittest.TestCase):
         self.assertEqual(grid.cell(3), (1, 0))
         self.assertEqual(grid.cell(9), (2, 0))
 
+    def test_pad_appearance_selects_piano_start_in_place_of_corner(self):
+        self.b.pad_layout = 'Piano'
+        self.open('style')
+        self.keys('YBYYYB')
+        self.assertEqual(self.b.piano_root, 57)
+        self.assertEqual(self.b.pad_origin, 'Bottom left')
+
     def test_four_by_three_starts_at_bottom_and_keeps_manual_flip(self):
         import config_schema
         import pad_layout

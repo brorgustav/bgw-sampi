@@ -437,7 +437,7 @@ See the [screen guide](UI_GUIDE.md#read-the-grid) for status messages.
 
 Try `sampi --demo` without a microphone. Use **Interface → Pad layout**
 in `sampi-config` or press **V** in Sampi. The rectangular grids start with
-16 slots. Piano opens 19. Pad 1 starts at the lower left.
+16 slots. Piano opens 19. Pad 1 starts at the lower left by default.
 
 | Layout | Page 1 | Page 2 |
 |---|---|---|
@@ -1237,6 +1237,14 @@ Choose **Settings → Interface → Pad layout → Piano** in Sampi or
 one screen. The upper row sits halfway between the lower pads, with gaps
 where a piano has no black key. Colors and selection follow the other grids.
 
+Set **Pad 1 note** on the same page. **Auto** follows the Key Mode root
+(C4 by default). Choose **A3** to start three semitones lower. Now pad 1
+plays A3, pad 4 plays C4 at the original pitch and pad 19 plays D♯5 with
+default tuning. The two rows move to match. Numbered pads, learned keys,
+recording destinations and incoming MIDI notes keep their assignments.
+
+With the default C4 start the grid looks like this.
+
 ```text
    02  04      07  09  11      14  16      19
  01  03  05  06  08  10  12  13  15  17  18
@@ -1262,7 +1270,8 @@ where a piano has no black key. Colors and selection follow the other grids.
   its Piano note. Physical keyboards report releases for gates. In an SSH
   terminal, tap the same key again to release a gate.
 
-Piano keeps pad 1 at the lower left. Your first pad corner still applies
+Piano places pad 1 at the left of the lower row for a natural note or
+the upper row for a sharp. Your first pad corner still applies
 when you switch back to a rectangular grid. The 8×8 RGB matrix keeps its
 first 12 blocks and uses two LEDs per sample for slots 13–19.
 
@@ -1985,6 +1994,11 @@ apply to that session.
 | Korg | White keys play a melody and black keys play chords. The two rows move through the scale independently. In C major, C4 plays C5 and C♯4 plays Cmaj7. |
 | CC Gate | Play a root silently, then hold a chord type or extension button on a local controller or MIDI device. Release the last button to stop. |
 | CC Hold | Play a root and tap a chord button to latch it. Use **Stop chords** to end it. |
+
+On the Piano layout, **Pad 1 note** sets the Korg input rows. With A3,
+pads **2, 5, 7, 10, 12, 14, 17 and 19** play chords. Layer transpose
+changes the sound while the row assignments stay put. **White keys (st)**
+defaults to +12. Set it to 0 for A3 on pad 1 in C major.
 
 **CC Gate** and **CC Hold** remember the last root after release. For a
 continuously sounding chord, use a gated pad with **Key loop** on. A

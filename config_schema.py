@@ -29,7 +29,7 @@ SPLIT_HELP = {
 LIVE = frozenset((*CHORD_KEYS, *SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
-                  'monitoring','sync','muted_choke','confirm_paste','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
+                  'monitoring','sync','muted_choke','confirm_paste','pad_layout','pad_origin','piano_start', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
                   *prefs.SECTIONS[quick_settings.TITLE], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -115,7 +115,7 @@ MENU = {
         tool('Check hardware support')),
     'Interface': (
         Page('Display', ('view','startup_view','theme','screen_theme','show_notes')),
-        Page('Pad layout', ('pad_layout','pad_origin')),
+        Page('Pad layout', ('pad_layout','pad_origin','piano_start')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
         section('Control strip','Settings strip'),
@@ -291,6 +291,8 @@ def visible(key, v):
         return bgwxchords.visible(key, v)
     if key == 'pad_origin':
         return v['pad_layout'] != pad_layout.PIANO
+    if key == 'piano_start':
+        return v['pad_layout'] == pad_layout.PIANO
     if key in ('pad_channel', 'keyboard_channel'):
         return v['channel_split']
     if key == 'bluetooth_audio':

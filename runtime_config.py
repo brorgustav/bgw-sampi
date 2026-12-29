@@ -255,7 +255,8 @@ class Runtime:
             for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke','confirm_paste',*schema.SPLIT_KEYS):
                 values[key] = getattr(b, key)
             values.update(b.chords.settings)
-            values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
+            values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, piano_start=b.piano_start,
+                          gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
             values['lcd_view'] = getattr(b, 'lcd_view', values['lcd_view'])
             if values['rgb'] or values['lcd'] or values['pirate_audio'] or values['oled']:
@@ -402,7 +403,7 @@ class Runtime:
                     b.strip = grid_keys.strip_order(values)
                     items = grid_keys.control_items(b)
                     b.strip_index = grid_keys.strip_position(items, current)
-                elif key in ('pad_layout', 'pad_origin', 'lcd_view'):
+                elif key in ('pad_layout', 'pad_origin', 'piano_start', 'lcd_view'):
                     setattr(b, key, value)
                 elif key.startswith('color_'):
                     b.pad_colors = preferences.palette(values)

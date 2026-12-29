@@ -29,7 +29,10 @@ moves the highlight without triggering audio.
 ### Piano keyboard
 
 Choose **Interface → Pad layout → Piano** for all 19 pads on one page.
-The same pad colors and selection highlight follow the two staggered rows.
+Set **Pad 1 note** here to move the first key. **Auto** follows the Key
+Mode root. At **A3** the fourth key plays middle C with default tuning.
+In Korg, the upper row always plays chords. Each physical key keeps its
+sample number. The default C4 layout appears below.
 
 ```text
    02  04      07  09  11      14  16      19

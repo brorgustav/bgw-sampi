@@ -2,19 +2,40 @@
 from dataclasses import dataclass
 from functools import lru_cache
 
+from bgwxchords import TONICS, melody_key
+
 
 STANDARD_SLOTS = 16
 PIANO = 'Piano'
 # Preserve the original C–D# bindings. The last three keys play E, F and F#.
 PIANO_KEYS = "zsxdcvgbhnjm,l.;/'\\"
-PIANO_NOTES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B',
-               'C', 'C#', 'D', 'D#', 'E', 'F', 'F#')
-PIANO_ROWS = ("sd ghj l; \\", "zxcvbnm,./'")
 MAX_SLOTS = len(PIANO_KEYS)
 BANK_SIZES = (STANDARD_SLOTS, MAX_SLOTS)
-PIANO_HINT = "Piano   Z X C V B N M , . / '   |   S D G H J L ; \\"
-PIANO_CELLS = tuple((row, keys.index(k)) for k in PIANO_KEYS
-                    for row, keys in enumerate(PIANO_ROWS) if k in keys)
+PIANO_HINT = 'Pads 1-19   ' + ' '.join(PIANO_KEYS.upper())
+PIANO_NOTES = tuple(TONICS[n % 12] for n in range(MAX_SLOTS))
+AUTO_NOTE = -1
+# Place Auto next to middle C. Keep both 19-key octaves within MIDI 0–127.
+PIANO_STARTS = (*range(60), AUTO_NOTE, *range(60, 128 - (MAX_SLOTS - 1) - 12))
+
+
+def first_note(start, root):
+    """The first local key can differ from the note that plays unity pitch."""
+    return root if start == AUTO_NOTE else start
+
+
+def _cells(start):
+    # A leading sharp occupies the first half-column, before the first
+    # natural. The two rows use the same classification as Korg playback.
+    cells = []
+    naturals = 0
+    sharp_first = not melody_key(start)
+    for n in range(start, start + MAX_SLOTS):
+        if melody_key(n):
+            cells.append((1, naturals))
+            naturals += 1
+        else:
+            cells.append((0, naturals - 1 + sharp_first))
+    return tuple(cells)
 
 
 def cell(slot):
@@ -100,6 +121,7 @@ class PianoLayout(Layout):
     piano = True
     notes: tuple = PIANO_NOTES
     pitched: bool = False
+    cells: tuple = _cells(0)
 
     def slots(self, slot):
         # Piano always has one page, even when no note is highlighted (-1).
@@ -107,8 +129,7 @@ class PianoLayout(Layout):
 
     @property
     def span(self):
-        # The last accidental extends half a pad beyond the last natural.
-        return self.cols + .5
+        return self.position(self.size - 1)[1] + 1
 
     def pad_rect(self, slot, width, height, gap, aspect):
         """Center the two rows, keeping the pad proportions of this display."""
@@ -130,7 +151,10 @@ class PianoLayout(Layout):
             root = bank.chords.focus(bank.key_group.groups.get(bank.chromatic)) if bank.chords.enabled else None
             if root is not None:
                 from midi_settings import note_name
-                name = note_name(root + bank.pads[bank.chromatic].transpose)
+                # Korg uses the physical input row even when the generated
+                # pitches are shifted by the pad or white-key transpose.
+                shift = 0 if bank.chords.preset == 'Korg' else bank.pads[bank.chromatic].transpose
+                name = note_name(root + shift)
             else:
                 held.add(name)  # Brief flash for clips shorter than one display frame.
         return (self.notes.index(name) if name in self.notes else -1,
@@ -141,11 +165,11 @@ class PianoLayout(Layout):
         return len(PIANO_KEYS)
 
     def cell(self, slot):
-        return PIANO_CELLS[slot % self.size]
+        return self.cells[slot % self.size]
 
     def position(self, slot):
         row, col = self.cell(slot)
-        return row, col + .5 if row == 0 else col
+        return row, col + .5 if row != self.cells[0][0] else col
 
     def move(self, slot, dy, dx):
         row, col = self.position(slot)
@@ -171,10 +195,17 @@ class PianoLayout(Layout):
         return first, first + 1
 
 
+@lru_cache(maxsize=12)
+def piano_pads(first):
+    cells = _cells(first)
+    notes = tuple(TONICS[(first+i) % 12] for i in range(MAX_SLOTS))
+    return PianoLayout(sum(row for row,_ in cells), 2, notes=notes, cells=cells)
+
+
 LAYOUTS = {
     '3x3': Layout(3, 3), '4x2': Layout(4, 2),
     '4x3': Layout(4, 3), '3x4': Layout(3, 4), '4x4': Layout(4, 4),
-    PIANO: PianoLayout(len(PIANO_ROWS[1]), 2),
+    PIANO: piano_pads(0),
 }
 MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values())
 
@@ -203,9 +234,9 @@ def should_reset_origin(previous, layout):
 @lru_cache(maxsize=32)
 def octave(root):
     from midi_settings import note_name
-    grid = LAYOUTS[PIANO]
+    grid = piano_pads(root % 12)
     return PianoLayout(grid.cols, grid.rows, notes=tuple(note_name(root+i) for i in range(grid.size)),
-                       pitched=True)
+                       pitched=True, cells=grid.cells)
 
 
 def key_target(bank):
@@ -223,7 +254,11 @@ def grid(bank):
     grids = EXTENDED_GRIDS if getattr(bank, 'slot_count', STANDARD_SLOTS) == MAX_SLOTS else GRIDS
     layout = grids[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]
     if layout.piano:
+        first = bank.piano_root
         slot = key_target(bank)
         if slot is not None and not bank.slice_count:
-            return octave(bank.mapping['root'] + bank.pads[slot].transpose + 12 * bank.key_octave)
+            korg = bank.chords.enabled and bank.chords.preset == 'Korg'
+            shift = 0 if korg else bank.pads[slot].transpose
+            return octave(first + shift + 12 * bank.key_octave)
+        return piano_pads(first % 12)
     return layout

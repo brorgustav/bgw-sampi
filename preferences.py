@@ -20,7 +20,7 @@ import power_monitor
 import quick_settings
 from screen_colors import ACCENTS
 from rgb_matrix import MODES, COLORS, STATES, palette
-from pad_layout import LAYOUTS, ORIGINS, MAX_SLOTS
+from pad_layout import AUTO_NOTE, LAYOUTS, ORIGINS, MAX_SLOTS, PIANO_STARTS
 import bgwxchords
 
 
@@ -247,6 +247,9 @@ SECTIONS['Settings strip'] = {
 }
 SECTIONS['Interface'] = {
     'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
+    'piano_start': Field('Pad 1 note', AUTO_NOTE, PIANO_STARTS,
+                         labels=tuple('Auto' if n == AUTO_NOTE else midi_settings.note_name(n)
+                                      for n in PIANO_STARTS)),
     'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS),
                         labels=tuple(f'{name} ({grid.cols} across)' if grid.size == 12 else name
                                      for name, grid in LAYOUTS.items())),

@@ -151,6 +151,17 @@ class Editor(unittest.TestCase):
         self.assertTrue(schema.visible('pad_origin', self.s.values))
         self.assertEqual(self.p.b.pad_origin, 'Top left')
 
+    def test_first_piano_key_is_live_and_saves_separately_from_midi(self):
+        root = self.p.b.mapping['root']
+        self.open('Interface', 'Pad layout', 'Pad layout', 'Piano', 'Pad 1 note')
+        self.send('X','X','X','B')
+        self.assertEqual(self.p.b.piano_root, 57)
+        self.assertEqual(preferences.load()['piano_start'], 57)
+        self.assertEqual(self.p.b.mapping['root'], root)
+        self.assertFalse(self.s.restart_pending)
+        self.open('Pad layout', '4x4')
+        self.assertFalse(schema.visible('piano_start', self.s.values))
+
     def test_four_by_three_applies_and_saves_from_display(self):
         self.open('Interface', 'Pad layout', 'Pad layout', '4x3')
         self.assertEqual(self.p.b.pad_layout, '4x3')

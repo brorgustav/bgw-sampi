@@ -239,8 +239,15 @@ class Tools:
                     f'Listen {self.part+1:02} / {self.count:02}',
                     f'Write {self.first+1:02}-{self.first+self.count:02}']
         name = next((n for n,c in rgb_matrix.COLORS.items() if c==b.pad_colors.get(f'pad_{i+1}')),'Default')
-        corner = '19 pads C to F#' if b.pad_layout == pad_layout.PIANO else b.pad_origin
-        return 'Pad appearance', [f'Layout {b.pad_layout}', corner, f'Pad {i+1:02} {name}', 'Save defaults']
+        first = b.pad_origin
+        if b.pad_layout == pad_layout.PIANO:
+            first = 'Pad 1 note ' + preferences.FIELDS['piano_start'].label(b.piano_start)
+        return 'Pad appearance', [f'Layout {b.pad_layout}', first, f'Pad {i+1:02} {name}', 'Save defaults']
+
+    def layout_key(self):
+        if self.field == 0:
+            return 'pad_layout'
+        return 'piano_start' if self.b.pad_layout == pad_layout.PIANO else 'pad_origin'
 
     def screen(self):
         if self.job:
@@ -301,8 +308,9 @@ class Tools:
             current = colors.index(self.b.pad_colors.get(f'pad_{self.slot+1}'))
             count = len(colors)
         else:
-            choices = tuple(pad_layout.LAYOUTS if self.field == 0 else pad_layout.ORIGINS)
-            current = choices.index(self.b.pad_layout if self.field == 0 else self.b.pad_origin)
+            key = self.layout_key()
+            choices = preferences.FIELDS[key].choices
+            current = choices.index(getattr(self.b, key))
             count = len(choices)
         delta = raw*count//128-current
         if delta:
@@ -337,7 +345,7 @@ class Tools:
                 self.first = max(0,self.first+d)
             self.first = min(b.slot_count-self.count,self.first)
             return
-        key = ('pad_layout','pad_origin',f'color_pad_{i+1}')[self.field]
+        key = f'color_pad_{i+1}' if self.field == 2 else self.layout_key()
         with b.lock:
             if self.field==2:
                 names = ('Default',*rgb_matrix.COLORS)
@@ -350,7 +358,7 @@ class Tools:
                     colors[key[6:]] = rgb_matrix.COLORS[value]
                 b.pad_colors = colors
             else:
-                choices = tuple(pad_layout.LAYOUTS if self.field==0 else pad_layout.ORIGINS)
+                choices = preferences.FIELDS[key].choices
                 value = choices[(choices.index(getattr(b,key))+d)%len(choices)]
                 if key == 'pad_layout' and pad_layout.should_reset_origin(b.pad_layout, value):
                     b.pad_origin = 'Bottom left'
@@ -469,13 +477,11 @@ class Tools:
                 self.step = j
                 b.seq.toggle_hit(b, b.seq.page*PAGE + j, i)
         elif k=='style':
-            if j == 1 and b.pad_layout == pad_layout.PIANO:
-                return 'Piano, 19 pads  ' + '01 bottom left'
             if j<3:
                 self.field = j
             else:
                 old = preferences.read_all()
-                changes = dict(pad_layout=b.pad_layout,pad_origin=b.pad_origin)
+                changes = dict(pad_layout=b.pad_layout, pad_origin=b.pad_origin, piano_start=b.piano_start)
                 names = {code:name for name,code in rgb_matrix.COLORS.items()}
                 for n in range(1,b.slot_count+1):
                     changes[f'color_pad_{n}'] = names.get(b.pad_colors.get(f'pad_{n}'),'Default')

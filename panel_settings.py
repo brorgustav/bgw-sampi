@@ -316,6 +316,8 @@ class Settings(Form):
                 hint = 'Restart / ALSA or software'
             elif key == 'led_output':
                 hint = 'LED port only / no synth'
+            elif key == 'piano_start':
+                hint = 'Auto follows Key Mode root'
             elif key == 'led_base':
                 hint = '-1 first pad note or CC0'
             elif key == 'input_mode':

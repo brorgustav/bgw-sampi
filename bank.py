@@ -2,7 +2,7 @@ from dataclasses import replace
 from collections import deque
 from copy import copy
 from recording import Rows, Interpolator
-from pad_layout import MAX_SLOTS, PIANO, STANDARD_SLOTS
+from pad_layout import AUTO_NOTE, MAX_SLOTS, PIANO, STANDARD_SLOTS, first_note
 from math import ceil
 import random
 import threading
@@ -102,6 +102,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.strip_index = 0
         self._pad_layout = '3x3'
         self.pad_origin = 'Bottom left'
+        self.piano_start = AUTO_NOTE
         self.pad_colors = {}
         self.trim_lock = None
         self.trim_edge = 0
@@ -208,6 +209,10 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
     @property
     def slot_count(self):
         return len(self.pads)
+
+    @property
+    def piano_root(self):
+        return first_note(self.piano_start, self.mapping['root'])
 
     @property
     def pad_layout(self):
@@ -533,7 +538,12 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if self.lengths[self.control_slot if self.chromatic is not None else i]:
                 self.record_button.strip = False
             if self.chromatic is not None:
-                return self._pitch(i, velocity, key or ('internal', i), midi_note)
+                # Shift only local pitches, after choosing a sample, layer or
+                # recording destination. External MIDI notes are absolute.
+                offset = i
+                if self.pad_layout == PIANO and midi_note is None and not self.slice_count:
+                    offset += self.piano_root - self.mapping['root']
+                return self._pitch(offset, velocity, key or ('internal', i), midi_note)
             if self.lengths[i] or not self.follow_trim:
                 self.select_slot(i)
             stopping = self.pads[i].mode == 'loop' and self.looping[i] and not replay_loop

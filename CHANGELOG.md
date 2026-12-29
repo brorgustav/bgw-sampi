@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose **Interface → Pad layout → Piano → Pad 1 note** to set the first
+  local key, including A3. The lower and upper rows follow the selected
+  note in Korg. Auto keeps your current Key Mode root and MIDI mappings.
+
 - In Key Mode, combine two sounds and adjust **Layer balance**,
   **Transpose A**, **Transpose B** or **Transpose both**. The strip also
   includes **Chord mode**. **Key loop** repeats both layers while held,

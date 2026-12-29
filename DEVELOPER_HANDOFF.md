@@ -6,6 +6,17 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### First Piano note
+
+- `piano_start` is a live Interface preference. Auto (-1) follows the
+  Key Mode root. Explicit starts leave room for both 19-key octaves.
+  `Bank.trigger` offsets local pitched presses after resolving the target
+  pad. MIDI notes and sequencer pitches remain absolute.
+- `pad_layout.grid` shares `bgwxchords.melody_key` with Korg. In Korg,
+  draw the input keys before transpose and the separate sounding pitches.
+  `test_piano_layout` covers A3, Korg with transpose, MIDI, learning,
+  recording and all twelve keyboard shapes on small screens.
+
 ### Key Mode and mapped controllers
 
 - `grid_keys.control_items` and `key_strip` build the active Key strip.

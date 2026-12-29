@@ -4,6 +4,7 @@ from queue import SimpleQueue
 import time
 
 import live_controls as live
+import pad_layout
 import grid_keys
 import performance_cc
 import sequence_controls as sq
@@ -64,6 +65,9 @@ class Menu:
             note = self.bank.key_note
             if note:
                 status = (note + ' ' + status).rstrip()
+            elif (not status and self.bank.pad_layout == pad_layout.PIANO
+                  and self.bank.chromatic is None):
+                status = pad_layout.octave(self.bank.piano_root).notes[slot-1]
         if getattr(getattr(self.bank, 'mix_writer', None), 'active', False):
             status = ('WAV REC ' + status).rstrip()
         heading = f'Sample #{slot} {status}'.rstrip()

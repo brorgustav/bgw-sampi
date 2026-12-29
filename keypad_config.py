@@ -155,7 +155,10 @@ class SlotLearner:
     """One draft for the terminal and panel. Only Apply writes to the shared map."""
 
     def __init__(self, values, bank=None):
-        self.piano = values['pad_layout'] == pad_layout.PIANO
+        self.notes = ()
+        if values['pad_layout'] == pad_layout.PIANO:
+            first = pad_layout.first_note(values['piano_start'], values['midi_root'])
+            self.notes = pad_layout.octave(first).notes
         self.keys = [None] * pad_layout.configured_count(values, bank)
         self.index = 0
         self.state = 'press'
@@ -166,7 +169,7 @@ class SlotLearner:
     def title(self):
         if self.state == 'review':
             return 'Review keys'
-        note = ' ' + pad_layout.PIANO_NOTES[self.index] if self.piano else ''
+        note = ' ' + self.notes[self.index] if self.notes else ''
         return f'Slot {self.index+1:02}/{len(self.keys)}{note}'
 
     @property

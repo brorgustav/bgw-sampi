@@ -475,7 +475,9 @@ def draw_help(c, line, height, width):
         piano = c.bank.pad_layout == pad_layout.PIANO
         if piano and title == 'Play and record':
             translated += [pad_layout.PIANO_HINT,
-                           '19 pads. 0 changes octave in Key Mode.']
+                           '19 pads. 0 changes octave in Key Mode.',
+                           'Interface > Pad layout > Pad 1 note sets the first key.',
+                           'Korg uses the upper row for chords and the lower row for melody.']
         grid = True
         for row in rows:
             if c.ssh and row.startswith('Ctrl+Y '):

@@ -463,8 +463,8 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
         stride = 1
     studio = 'card' in c.colors
     # Reserve one separator per label, working back from the right edge.
-    # Below 28 columns the last three pad numbers need their own line.
-    wrap = width < 28 and not grid.pitched
+    # A B-start keyboard has an extra natural to fit on the lower row.
+    wrap = width < (30 if grid.cols == 12 else 28) and not grid.pitched
     limits = {}
     next_x = [0, 0, 0]
     if space == 2:
@@ -476,7 +476,8 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             ends[row] -= len(text)+1
     for i in grid.slots(selected):
         row, col = grid.position(i)
-        x, y = round(col*step), top+row*stride
+        # Round half-cells consistently to keep consecutive sharps apart.
+        x, y = int(col*step + .5), top+row*stride
         number = f'{i+1:02}'
         state, size = pads[i]
         if grid.pitched:
@@ -748,7 +749,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         if len(take_text) + len(auto) < width:
             take_text += auto
     page_hint = ''
-    if grid.pages > 1 and switch:
+    if grid.piano and not grid.pitched:
+        page_hint = 'Pad 1 ' + pad_layout.octave(b.piano_root).notes[0]
+    elif grid.pages > 1 and switch:
         page_hint = f'{switch} Page  {selected//grid.size+1}/{grid.pages}'
     info = (take_text or connection_notice or
             (c.notice if c.until > time.monotonic() else '') or

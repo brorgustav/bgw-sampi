@@ -331,7 +331,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     pg.draw.rect(screen, RED, (44,192,614*take.percent//100,3))
             elif bank.pad_layout == pad_layout.PIANO:
                 label('PIANO    /    0  Octave' if bank.chromatic is not None else
-                      'PIANO    /    All 19 pads', 28, 202, MUTED)
+                      f'PIANO    /    Pad 1 {pad_layout.octave(bank.piano_root).notes[0]}', 28, 202, MUTED)
             elif pad_layout.grid(bank).pages > 1:
                 label('0   Switch page', 28, 202, MUTED)
             if warning:

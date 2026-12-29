@@ -24,6 +24,83 @@ class Piano(unittest.TestCase):
         b.lengths[:] = b.positions[:] = [64]*b.slot_count
         self.c = Controls(b, SimpleNamespace(level=70))
 
+    def test_first_key_tunes_local_notes_without_renumbering_slots_or_midi(self):
+        from test_bgwxchords import pitches
+        from test_sequence_notes import note
+        b, c = self.b, self.c
+        b.piano_start = 57
+        c.press('d')
+        self.assertEqual(c.selected, 3)
+        b.stop()
+        c.select(0)
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0)
+        c.press('C')
+        for key, n in [('z',57), ('d',60), (chr(92),75)]:
+            c.press(key)
+            self.assertEqual(pitches(b), [n])
+            c.press(key)
+            self.assertFalse(pitches(b))
+        c.press('0')
+        c.press('z')
+        self.assertEqual(pitches(b), [69])
+        b.piano_start = 58
+        c.press('z')
+        self.assertFalse(pitches(b))
+        note(b,60,100)
+        self.assertEqual(pitches(b), [60])
+        note(b,60,0)
+        c.press('r')
+        c.press('z')
+        self.assertEqual(b.target, 0)
+
+    def test_korg_classifies_each_input_before_pad_transpose(self):
+        import bgwxchords
+        from test_bgwxchords import pitches
+        b, c = self.b, self.c
+        b.piano_start = 57
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0, transpose=1)
+        c.press('C')
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg'))
+        g = pad_layout.grid(b)
+        self.assertEqual((g.notes[0],g.notes[3],g.notes[-1]), ('A3','C4','D#5'))
+        self.assertEqual([i+1 for i in range(19) if g.cell(i)[0] == 0],
+                         [2,5,7,10,12,14,17,19])
+        for i,key in enumerate(pad_layout.PIANO_KEYS):
+            c.press(key)
+            expected = bgwxchords.harmony(57+i, b.chords.settings).notes
+            self.assertEqual(pitches(b), sorted(n+1 for n in expected))
+            self.assertEqual(g.sounding(b)[0], i)
+            c.press(key)
+            self.assertFalse(pitches(b))
+
+    def test_learn_uses_first_note_and_auto_follows_key_root(self):
+        import keypad_config
+        import preferences
+        values = preferences.defaults()
+        values.update(pad_layout='Piano', midi_root=65)
+        self.assertEqual(keypad_config.SlotLearner(values).title, 'Slot 01/19 F4')
+        values['piano_start'] = 57
+        wizard = keypad_config.SlotLearner(values)
+        self.assertEqual(wizard.title, 'Slot 01/19 A3')
+        wizard.index = 18
+        self.assertEqual(wizard.title, 'Slot 19/19 D#5')
+
+    def test_all_twelve_starts_fit_narrow_screens_even_with_leading_sharp(self):
+        for start in range(54,66):
+            self.b.piano_start = start
+            g = pad_layout.grid(self.b)
+            self.assertEqual(g.position(0)[1], 0)
+            for i in range(19):
+                left,_,right,_ = graphic_display.piano_box(g,i,False)
+                self.assertTrue(0 <= left <= right < 128)
+                self.assertGreaterEqual(right-left+1, 9)
+            for width in (25,28,29,30,40):
+                win = Screen(width,9)
+                draw(win,self.c,48000,(0,0),'',False)
+                rows = 3 if width < (30 if g.cols == 12 else 28) else 2
+                numbers = [int(n) for row in win.rows[2:2+rows] for n in re.findall(r'\d+',row)]
+                self.assertEqual(sorted(numbers), list(range(1,20)), (start,width))
+
     def test_white_keys_and_staggered_accidentals(self):
         for origin in pad_layout.ORIGINS:
             self.b.pad_origin = origin

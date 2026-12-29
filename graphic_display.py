@@ -32,7 +32,10 @@ def piano_box(grid, slot, colour):
         x, y, w, h = grid.pad_rect(slot, 232, 156, 2, 1.4)
         x += 4
     else:
-        x, y, w, h = grid.pad_rect(slot, 128, 44, 2, 1)
+        # A B-start keyboard has twelve naturals. Keep seven pixels for
+        # two glyphs between the outlines by trimming the inter-key gap.
+        gap = 1 if grid.cols == 12 else 2
+        x, y, w, h = grid.pad_rect(slot, 128, 44, gap, 1)
     return x, y, x+w-1, y+h-1
 
 

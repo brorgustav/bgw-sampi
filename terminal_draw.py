@@ -278,7 +278,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     keys, switch = grid_keys.visible_keys(controls, visible)
     page = f'Page {selected//layout.size+1}/{layout.pages}' if layout.pages > 1 else 'All pads'
     if layout.piano:
-        page = 'Piano  ' + (f'{layout.notes[0]}–{layout.notes[-1]}' if layout.pitched else page)
+        notes = layout.notes if layout.pitched else pad_layout.octave(b.piano_root).notes
+        page = f'Piano  {notes[0]}–{notes[-1]}'
     route = title
     if detailed or controls.view in ('beginner','performance'):
         route += f'  |  {loaded}/{b.slot_count} pads'
