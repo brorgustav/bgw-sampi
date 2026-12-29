@@ -12,6 +12,12 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 - `wifi_setup.Client` uses the existing python3-dbus dependency and a private system-bus connection. It lists managed adapters, gets saved profiles without secrets, deduplicates APs by SSID and protection, and activates existing profiles by UUID. New profiles use AddAndActivateConnection2 with volatile persistence, then Save after activation. Identity is rechecked before a switch. Recovery only cancels our failed attempt and requests the previous profile if appropriate.
 - `test_wifi_setup` models the D-Bus service. `test_panel_settings` and `test_shared_config` test both entry paths, cancellation and masking. Pi verification still needs a local user with NetworkManager permission, an AP, and a reconnect after reboot.
 
+### Hardware settings navigation
+
+- `config_schema.Page.children` defines the same submenus for the terminal and four-button editor. `branches` indexes each breadcrumb. `leaf_groups` visits a shared editor once so the Pirate shortcut never duplicates search results. `all_keys` propagates draft markers to parent rows.
+- External hardware contains screens, RGB, display options, speaker hardware, LEDs and battery monitoring. Buttons and GPIO contains Pirate mappings with the button mode first, CrowPi2 controls, pins, encoders and the footswitch. The previous Pirate shortcut remains. Terminal size lives in Interface.
+- The preference keys, command-line flags and hardware setup checks are unchanged. `test_shared_config` and `test_panel_settings` cover navigation, Back, search, setup, saving and named audio output priority.
+
 ### Save and power controls
 
 - `pad_navigation.Router` polls `hid_shutdown.Hold` for a single physical HID and rechecks the kernel's held-key state through the three-second countdown. A release, loss of focus or disconnect cancels. No new audio callback work. On-screen status takes priority over the grid, including a separate RGB matrix countdown.

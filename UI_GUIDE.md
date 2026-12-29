@@ -53,14 +53,14 @@ Mode control to exit.
 
 ## Read the grid
 
-**Interface → Display → Color theme** starts with Studio. On 256-color
+**Hardware → External hardware → Display options → Color theme** starts with Studio. On 256-color
 terminals the blue tile follows your active pad, the high-contrast control
 in the strip is the one you can change, and amber marks Record settings.
 Play, loop, clip and offline indicators also use text. Simpler terminals
 fall back to basic colors or monochrome. Choose classic, bright or mono
 to set the look explicitly.
 
-**Interface → Display → Screen accent** controls highlights in Studio,
+**Hardware → External hardware → Display options → Screen accent** controls highlights in Studio,
 the desktop and the Pirate Audio color display. Choose Mint, Amber, White
 or Pink. Inside Sampi the choice saves and applies immediately. Monochrome screens
 keep their existing contrast. Pad state colors and red recording warnings
@@ -75,8 +75,8 @@ and physical screens. Set entries to zero to hide them.
 The header shows the bank and save state. The last pad you play becomes the
 active pad. The grid keeps loaded pads quiet until they play, loop or record.
 At 80×24 the selected sound has one summary with mode, level, pitch, duration
-and waveform. To see the extra information on each pad, select **Interface →
-Display → Grid view → detailed**. The large logo appears at 36 rows or more
+and waveform. To see the extra information on each pad, select **Hardware → External hardware →
+Display options → Grid view → detailed**. The large logo appears at 36 rows or more
 when it fits. The color display shows loaded sample names on its grid.
 
 Press **Ctrl+F** on the grid to switch to the live view. It keeps the pad
@@ -84,7 +84,7 @@ names, playing states, level meters and warnings visible with fewer hints.
 Watch the live count of voices, pitches and CPU use. Wider terminals
 show held keys and audio load. Two voices for one held key is normal
 with two layers. Press **Ctrl+F** again to return to your previous layout.
-On the LCD or OLED, choose **Hardware → Screen pages → Default page →
+On the LCD or OLED, choose **Hardware → External hardware → Screen pages → Default page →
 Dashboard** for meters and playing notes. Set LCD view to **matrix**
 if you previously selected the two-line text home screen.
 
@@ -138,8 +138,8 @@ scale. For recording level, use the input meter and **CLIP** warning.
 
 Play a pad to return to the grid immediately. If the LCD only shows
 **S A M P I** and two lines, press **A+B** on the Pirate Audio HAT.
-For a permanent change, set **Hardware → LCD display → LCD view** to
-**matrix** and **Hardware → Screen pages → Default page** to **Pads**.
+For a permanent change, set **Hardware → External hardware → LCD display → LCD view** to
+**matrix** and **Hardware → External hardware → Screen pages → Default page** to **Pads**.
 
 | Selected control | What to look for |
 |---|---|
@@ -540,7 +540,7 @@ Press **A** on the grid and choose **Output → Audio output**. Pick a device
 by name to keep playback on that device, even with a speaker HAT installed.
 If the device disappears, Sampi waits for it to reconnect.
 
-Choose **Default** to follow **Hardware → External hardware**. Select a speaker
+Choose **Default** to follow **Hardware → External hardware → Speaker / DAC**. Select a speaker
 board there to enable its driver at boot. Save and reboot if requested.
 To check the Bonnet’s two channels, close Sampi and run `sampi-demo --stereo-test`.
 See the [External hardware table](README.md#external-hardware-and-audio-output).
@@ -706,9 +706,13 @@ MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision
 | Trigger, gate, normalization and trim | Sampler → Recording, also under Record → Recording settings |
 | Last MIDI note, source and first pad note | MIDI & Controllers → MIDI activity |
 | CC button behavior | MIDI & Controllers → MIDI input |
-| Page order, default page, lock and follow | Hardware → Screen pages |
-| Brightness, dimming and sleep | Hardware → Display power |
-| Matrix mode and brightness | Hardware → RGB matrix |
+| Page order, default page, lock and follow | Hardware → External hardware → Screen pages |
+| Brightness, dimming and sleep | Hardware → External hardware → Display power |
+| Matrix mode, brightness, rotation and wiring | Hardware → External hardware → RGB matrix |
+| LCD, Pirate and OLED setup, rotation and refresh rate | Hardware → External hardware → LCD display |
+| Grid view, theme and screen accent | Hardware → External hardware → Display options |
+| Pirate button mode, tap, hold and combinations | Hardware → Buttons and GPIO → Pirate mappings |
+| Fixed SSH window size | Interface → Terminal size |
 | Layout and colors | Interface → Pad layout, Pad state colors or Loaded pad colors |
 | Save or switch banks | Storage |
 | Pair a phone or check its route | Bluetooth → Pair phone or Bluetooth status |

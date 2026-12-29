@@ -39,6 +39,13 @@ class Page:
     title: str
     keys: tuple = ()
     action: str = ''
+    children: tuple = ()
+
+    @property
+    def all_keys(self):
+        if not self.children:
+            return self.keys
+        return tuple(key for page in self.children for key in page.all_keys)
 
     def visible(self, values):
         return [k for k in self.keys if visible(k, values)]
@@ -76,6 +83,30 @@ CALCULATOR = (
     tool('Devices and pairing'),
 )
 
+PIRATE = Page('Pirate mappings', ('pirate_buttons', *prefs.SECTIONS['Pirate mappings']))
+SPEAKER = Page('Speaker / DAC', ('audio',))
+EXTERNAL = Page('External hardware', children=(
+    Page('LCD display', ('lcd','pirate_audio','oled','lcd_view','screen_rotate','oled_rotate',
+                         'oled_address','lcd_fps','oled_fps')),
+    Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag','rgb_fps')),
+    Page('Display options', ('view','startup_view','theme','screen_theme','show_notes','tui_fps')),
+    section('Screen pages', 'Screen pages'),
+    Page('Display power', ('screen_light','screen_dim','screen_sleep','sleep_play','wake_midi')),
+    SPEAKER,
+    tool('Speaker setup'),
+    Page('External LEDs', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('led'))),
+    section('Battery and power','Battery and power'),
+    tool('Install RGB matrix helper (sudo)'),
+))
+BUTTONS = Page('Buttons and GPIO', children=(
+    PIRATE,
+    Page('CrowPi2 controls', ('button_matrix','lcd_hold_ms','joystick','joystick_threshold')),
+    Page('GPIO pins', ('gpio',)),
+    Page('Rotary encoders', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('encoder'))),
+    Page('Footswitch', ('footswitch','foot_action')),
+))
+
+
 MENU = {
     'Audio': (
         Page('Input', ('input_mode','bluetooth_audio','input','gain','in_channels','monitor_default','monitor_level','monitoring')),
@@ -99,22 +130,9 @@ MENU = {
         section(SPLIT_TITLE, SPLIT_TITLE),
         section('MIDI pad lights', 'MIDI pad lights')),
     'Hardware': (
-        Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
-        section('Screen pages', 'Screen pages'),
-        Page('Display power', ('screen_light','screen_dim','screen_sleep','sleep_play','wake_midi')),
-        section('Pirate mappings', 'Pirate mappings'),
-        Page('Buttons and GPIO', ('button_matrix','joystick','joystick_threshold','gpio')),
-        Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness')),
-        Page(prefs.FIELDS['audio'].title, ('audio',)), tool('Speaker setup'),
-        tool('Install RGB matrix helper (sudo)'),
-        Page('Rotary encoders', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('encoder'))),
-        Page('External LEDs', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('led'))),
-        Page('Footswitch', ('footswitch','foot_action')),
-        section('Battery and power','Battery and power'),
-        tool('Power readings'),
-        tool('Check hardware support')),
+        EXTERNAL, BUTTONS, PIRATE, tool('Power readings'), tool('Check hardware support')),
     'Interface': (
-        Page('Display', ('view','startup_view','theme','screen_theme','show_notes')),
+        Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
         Page('Pad layout', ('pad_layout','pad_origin','piano_start')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
@@ -139,9 +157,6 @@ MENU = {
                tool('Review changes'), tool('Wi-Fi'), tool('Reboot Pi')),
     'Advanced settings': (
         Page('Audio engine', ('auto_rate','rate','audio_report')),
-        Page('Display timing', ('tui_fps','lcd_fps','oled_fps','rgb_fps','lcd_hold_ms')),
-        Page('Display wiring', ('screen_rotate','oled_rotate','oled_address','rgb_rotation','rgb_zigzag')),
-        Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
         tool('Hardware tests'), tool('Calibration'), tool('Audio tools'),
         tool('System diagnostics'), tool('Reset settings to defaults')),
 }
@@ -209,13 +224,13 @@ CATEGORY_HELP = {
     'Audio': 'Choose input, speakers, volume and monitoring.',
     'Sampler': 'Set recording and playback defaults.',
     'MIDI & Controllers': 'Connect MIDI devices, numpads and gamepads.',
-    'Hardware': 'Configure external audio hardware, displays, buttons, joystick and LEDs.',
-    'Interface': 'Change pad layout, colors and screen behavior.',
+    'Hardware': 'Set up displays, speakers, LEDs, buttons, GPIO and power.',
+    'Interface': 'Change terminal size, pad layout, colors and shortcuts.',
     'Storage': 'Manage banks and the sample library.',
     'Bluetooth': 'Connect phones, MIDI controllers, numpads and gamepads.',
     'Performance': 'Choose performance profile and inspect audio.',
     'System': 'Check connections, startup and system tools.',
-    'Advanced settings': 'Audio engine, wiring, timing and diagnostics.',
+    'Advanced settings': 'Audio engine, hardware tests, calibration and diagnostics.',
 }
 
 
@@ -330,10 +345,10 @@ def visible(key, v):
         return v['rgb']
     if key == 'joystick_threshold':
         return v['joystick']
-    if key == 'pirate_buttons':
-        return v['pirate_audio']
-    if key == 'oled_address':
+    if key in ('oled_address', 'oled_rotate', 'oled_fps'):
         return v['oled']
+    if key == 'screen_rotate':
+        return v['pirate_audio']
     if key == 'lcd_hold_ms':
         return (v['lcd'] or v['oled']) and v['button_matrix']
     if key == 'lcd_fps':
@@ -345,8 +360,28 @@ def visible(key, v):
     return True
 
 
+def branches(tree):
+    """Walk children before their parents so search prefers full paths."""
+    def walk(path, pages):
+        for page in pages:
+            if page.children:
+                yield from walk(path + ' > ' + page.title, page.children)
+        yield path, pages
+    for name, pages in tree.items():
+        yield from walk(name, pages)
+
+
+def leaf_groups(tree):
+    """List each editor once, including the shared Pirate shortcut."""
+    seen = set()
+    for path, pages in branches(tree):
+        leaves = tuple(p for p in pages if not p.children and p not in seen)
+        seen.update(leaves)
+        yield path, leaves
+
+
 def path_for(key):
-    return next((category, page) for category, pages in MENU.items() for page in pages if key in page.keys)
+    return next((path, page) for path, pages in leaf_groups(MENU) for page in pages if key in page.keys)
 
 
 def pending(original, values):

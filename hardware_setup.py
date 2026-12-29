@@ -400,7 +400,7 @@ def speaker_features(values):
     """Repair the selected DAC only, including an unchanged saved priority."""
     profile = values['audio']
     if profile not in audio_settings.SPEAKER_PROFILES:
-        raise ValueError('Select Pirate or Adafruit in Hardware > External hardware first.')
+        raise ValueError('Select Pirate or Adafruit in Hardware > External hardware > Speaker / DAC first.')
     return {profile}
 
 

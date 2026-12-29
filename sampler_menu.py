@@ -76,6 +76,12 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
     heading_space = width-len(counter)-1
     if len(title) > heading_space and title.startswith(('SAMPI CONFIG > ', '* SAMPI CONFIG > ')):
         title = title.replace('SAMPI CONFIG > ', '', 1)
+        if len(title) > heading_space and title.count(' > ') >= 2:
+            # Keep the active hardware page readable on narrow SSH screens.
+            mark = '* ' if title.startswith('* ') else ''
+            parent, _, name = title.rpartition(' > ')
+            available = heading_space - len(mark + ' > ' + name)
+            title = mark + (shorten(parent.split(' > ')[-1], available) + ' > ' if available >= 5 else '') + name
     header = shorten(title, heading_space)
     line(0, header.ljust(width-len(counter)) + counter, curses.A_BOLD | style.menu('header'))
     hints = textwrap.wrap(message, width)[:2 if height >= 8 else 1]

@@ -142,7 +142,7 @@ class Settings(Form):
     def root(self):
         changes = self.changes
         for title, pages in self.menu.items():
-            keys = {k for page in pages for k in page.keys}
+            keys = {k for page in pages for k in page.all_keys}
             if 'calculator' in keys:
                 keys.update(('extra_pads','midi_devices'))
             mark = '* ' if schema.dirty(keys, changes) else ''
@@ -269,7 +269,15 @@ class Settings(Form):
 
     def category(self, pages, title=None):
         for page in pages:
-            if page.action in schema.SESSION_ACTIONS:
+            if page.children:
+                mark = '* ' if schema.dirty(page.all_keys, self.changes) else ''
+                hint = ', '.join(child.title for child in page.children[:2])
+                yield Item(mark+page.title, partial(self.push, page.title, partial(self.category, page.children)), hint)
+            elif page is schema.SPEAKER:
+                mark = '* ' if schema.dirty(page.keys, self.changes) else ''
+                label = f'{mark}{page.title}  {audio_settings.speaker_label(self.values)}'
+                yield Item(label, partial(self.edit, 'audio'), audio_settings.route_hint('audio', self.values))
+            elif page.action in schema.SESSION_ACTIONS:
                 hint = schema.SESSION_ACTIONS[page.action][1]
                 yield Item(page.title, partial(self.action, page.action), hint)
             elif page.action == 'Audio status':
@@ -338,6 +346,8 @@ class Settings(Form):
                 hint = 'LED port only / no synth'
             elif key == 'piano_start':
                 hint = 'Auto follows Key Mode root'
+            elif key == 'pirate_buttons' and not self.values['pirate_audio']:
+                hint = 'Enable Pirate LCD to use'
             elif key == 'led_base':
                 hint = '-1 first pad note or CC0'
             elif key == 'input_mode':
@@ -356,7 +366,8 @@ class Settings(Form):
         if key in DEVICES:
             self.device(key,field.title,value,apply)
         elif field.choices:
-            self.choices(field.title,field.choices,value,apply,labels=field.labels)
+            title = schema.SPEAKER.title if key == 'audio' else field.title
+            self.choices(title,field.choices,value,apply,labels=field.labels)
         elif type(value) is bool:
             self.choices(field.title,(False,True),value,apply)
         elif field.limits:

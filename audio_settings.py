@@ -72,10 +72,16 @@ def output_label(values):
     return values.get('output') or PROFILE_NAMES.get(profile, profile)
 
 
+def speaker_label(values):
+    """Short label for the row that opens the full device priority choices."""
+    profile = values['audio']
+    return 'HDMI' if profile == 'hdmi' else PROFILE_NAMES[profile].split()[0]
+
+
 def route_hint(key, values):
     profile = values['audio']
     if key == 'output':
-        return 'This choice wins. Default follows Hardware > External hardware.'
+        return 'This choice wins. Default follows Hardware > External hardware > Speaker / DAC.'
     if profile in SPEAKER_PROFILES:
         route = ('Audio output still selects ' + values['output'] + '.'
                  if values.get('output') else 'Default output uses this board.')

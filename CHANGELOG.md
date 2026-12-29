@@ -10,6 +10,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - `sampi-update dev` survives SSH disconnects using a local job. Reconnect with `sampi-update --status` or `sampi-update --follow`.
 
+- Group LCD, OLED, RGB and display settings under **Hardware → External hardware**. The Pirate button mode now sits with the gestures under **Hardware → Buttons and GPIO → Pirate mappings**.
+
 - Hold Copy pad, Paste pad and Undo together for three seconds on one keyboard to save the bank and reboot the Pi. Release any key during the countdown to cancel.
 
 - Add Roll, Humanize and optional timed releases to Chord settings.

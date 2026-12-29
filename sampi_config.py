@@ -138,7 +138,7 @@ HINTS = {
     'joystick_threshold': 'Higher requires more travel on either axis. Range 50-95%.',
     'joystick': 'Control strip only. Left/right browse, up/down adjust.',
     'button_matrix': 'Save to check and install SPI support. Reboot if needed. Test with sampi-buttons-test.',
-    'pirate_buttons': 'A/B browse, X/Y increase/decrease. Legacy uses GPIO 20 for Y instead of 24.',
+    'pirate_buttons': 'Enable the Pirate LCD under External hardware. Standard uses GPIO 24 for Y, legacy uses GPIO 20.',
     'pirate_audio': 'Save to set up the LCD and SPI0. GPIO 9 replaces SPI readback.',
     'oled': 'Save to set up the SSD1306 driver and I2C.',
     'lcd': 'Save to set up the LCD driver and I2C.',
@@ -234,7 +234,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
             return None
         matches = []
         words = query.casefold().split()
-        for category, pages in (tree or schema.MENU).items():
+        for category, pages in schema.leaf_groups(tree or schema.MENU):
             for page in pages:
                 name = category + ' > ' + page.title
                 if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New bank', 'Reboot Pi', 'Wi-Fi'):
@@ -253,6 +253,11 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
                     text = f'{label} {key} {name} {HINTS.get(key, "")}'.casefold()
                     if all(word in text for word in words):
                         matches.append((category, page, key, label + ' / ' + name))
+        # A full label such as Pirate buttons can also match every item
+        # under Buttons and GPIO > Pirate mappings. Prefer the setting itself.
+        exact = [hit for hit in matches if hit[2] and
+                 schema.FIELDS[hit[2]].title.casefold() == ' '.join(words)]
+        matches = exact or matches
         if not matches:
             choose(win, 'Search results', ['No matching settings'])
             continue
@@ -1297,15 +1302,25 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
     message = setup_ui.guided(win, values, choose) if setup else ''
     panel = getattr(runtime.bank, 'panel', None) if session else None
     tree = schema.menu_for(panel)
+    branches = dict(schema.branches(tree))
     positions = {None: list(tree).index(category) if category else 0}
+
+    def locate(path, target):
+        # Direct entries, search and Overview use the same path as browsing.
+        positions[path] = branches[path].index(target)
+        while ' > ' in path:
+            path, _, child = path.rpartition(' > ')
+            positions[path] = next(i for i, p in enumerate(branches[path]) if p.title == child)
+        positions[None] = list(tree).index(path)
+
     if entry_key:
         # A shortcut owns just this page. Back should return to its caller,
         # while failed writes and deferred restarts use the normal exit flow.
         category, target = schema.path_for(entry_key)
-        positions[category] = tree[category].index(target)
+        locate(category, target)
     while True:
         pending = schema.pending(original, values)
-        pages = tree.get(category)
+        pages = branches.get(category)
         if category == 'System' and session and session.restart and not reboot:
             # Keep the existing System shortcut and preserve the external
             # sampi-config command for restarting the headless service.
@@ -1316,7 +1331,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         rows = []
         for n, label in enumerate(names):
             items = [pages[n]] if pages else tree[label]
-            keys = {k for page in items for k in page.keys}
+            keys = {k for page in items for k in page.all_keys}
             if any(page.action == 'Controllers' for page in items):
                 keys.add('midi_devices')
             if 'calculator' in keys:
@@ -1327,17 +1342,23 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             kind = ' •' if pages and pages[n].action and pages[n].action not in schema.TOOL_GROUPS else ' >'
             if pages and pages[n].keys == ('bluetooth_enabled',):
                 label += '  On' if values['bluetooth_enabled'] else '  Off'
+            elif pages and pages[n] is schema.SPEAKER:
+                label += '  ' + audio_settings.speaker_label(values)
             rows.append(f'{mark}{shortcut}{label}{kind}')
         title = ('* ' if pending else '')+'SAMPI CONFIG'+(' > '+category if category else '')
         hint = ('Enter runs ' if pages and pages[row].action else 'Enter opens ') + names[row]
         if not pages:
             hint = schema.CATEGORY_HELP.get(names[row], ', '.join(p.title for p in tree[names[row]]))
-        if pages and pages[row].action in schema.SESSION_ACTIONS:
+        if pages and pages[row].children:
+            hint = ', '.join(child.title for child in pages[row].children)
+        elif pages and pages[row].action in schema.SESSION_ACTIONS:
             hint = schema.SESSION_ACTIONS[pages[row].action][1]
         elif pages and pages[row].action == 'Check hardware support':
             hint = 'Check saved hardware. Review missing support before installing.'
         elif pages and pages[row].action == 'Restart Sampi':
             hint = 'Apply saved settings. You can cancel before playback stops.'
+        elif pages and pages[row] is schema.SPEAKER:
+            hint = audio_settings.route_hint('audio', values)
         elif pages and pages[row].action == 'Speaker setup':
             hint = 'Check the Pirate or Adafruit driver. Review changes before installing.'
         elif pages and pages[row].action == 'Reset USB audio':
@@ -1380,11 +1401,11 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             positions[category] = navigate(win, code, row, len(names))
             continue
         if code in (27, curses.KEY_LEFT) and category:
-            category = None
+            category = category.rpartition(' > ')[0] or None
             continue
         if code in (ord('h'), ord('H')):
-            items = [pages[row]] if pages else tree[names[row]]
-            text = ', '.join(schema.FIELDS[k].title for k in items[0].keys) if pages else ', '.join(p.title for p in items)
+            items = pages[row].children if pages else tree[names[row]]
+            text = ', '.join(p.title for p in items) if items else ', '.join(schema.FIELDS[k].title for k in pages[row].keys)
             if pages and pages[row].action in schema.SESSION_ACTIONS:
                 text = schema.SESSION_ACTIONS[pages[row].action][1]
             help_page(win, names[row], text or 'Enter opens the tool. System actions are separate from settings.')
@@ -1401,8 +1422,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             action = find_setting(win, values, original, running, on_change, tree=tree)
             if isinstance(action, tuple):
                 category, target = action
-                positions[None] = list(tree).index(category)
-                positions[category] = tree[category].index(target)
+                locate(category, target)
                 continue
         elif code in ENTER or ord('1') <= code <= ord('9') or (not pages and code == ord('0')):
             if code not in ENTER:
@@ -1414,6 +1434,9 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 category = names[row]
                 continue
             group, page = category, pages[row]
+            if page.children:
+                category = group + ' > ' + page.title
+                continue
         elif code in CANCEL:
             action = 'exit'
         elif code in (ord('s'), ord('S')):
@@ -1424,9 +1447,19 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             continue
         if page:
             if page.action == 'Speaker setup' and values['audio'] not in audio_settings.SPEAKER_PROFILES:
-                _, page = schema.path_for('audio')
+                group, page = schema.path_for('audio')
                 focus = 'audio'
-            if page.keys:
+            if page is schema.SPEAKER:
+                field = schema.FIELDS['audio']
+                pick = choose(win, page.title, list(field.labels), field.choices.index(values['audio']),
+                              'Save to install support. Audio output takes priority.', keep_on_back=True)
+                if pick is not None and field.choices[pick] != values['audio']:
+                    schema.set_value(values, 'audio', field.choices[pick])
+                    message = commit() if session else 'Press S to save.'
+                if not entry_key:
+                    continue
+                action = 'exit'
+            elif page.keys:
                 action = edit(win, 'SAMPI CONFIG > '+group, values, focus, original, running, page, on_change)
                 if entry_key and not action:
                     action = 'exit'
@@ -1476,11 +1509,14 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                           message='Select a setting to open its category. Live status is read only.')
             targets = (('Storage', 'Bank and autosave'), ('Audio', 'Input'),
                        ('Audio', 'Output'), ('MIDI & Controllers', 'MIDI input'),
-                       ('MIDI & Controllers', 'Numpad'), ('Hardware', 'LCD display'))
+                       ('MIDI & Controllers', 'Numpad'))
             if pick is not None and pick < len(targets):
                 category, title = targets[pick]
-                positions[category] = next(i for i, item in enumerate(tree[category])
-                                           if item.title == title)
+                locate(category, next(p for p in branches[category] if p.title == title))
+            elif pick == len(targets):
+                matrix_only = values['rgb'] and not any(values[k] for k in ('lcd','pirate_audio','oled'))
+                category, target = schema.path_for('rgb' if matrix_only else 'lcd')
+                locate(category, target)
             continue
         if action == 'Review changes':
             message = review(win, original, values, pending)

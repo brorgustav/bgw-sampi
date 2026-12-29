@@ -167,7 +167,7 @@ class Editor(unittest.TestCase):
 
     def test_external_hardware_does_not_replace_selected_usb_output(self):
         self.s.assign('output', 'USB')
-        self.open('Hardware', 'External hardware', 'External hardware', 'Pirate Speaker HAT')
+        self.open('Hardware', 'External hardware', 'Speaker / DAC', 'Pirate Speaker HAT')
         saved = preferences.read_all()
         self.assertEqual((saved['audio'], saved['output']), ('pirate-dac', 'USB'))
 
@@ -178,7 +178,7 @@ class Editor(unittest.TestCase):
         with patch('hardware_setup.inspect', return_value=plan) as inspect, patch(
                 'hardware_setup.execute') as install:
             self.s.values['audio'] = self.s.original['audio'] = self.s.saved['audio'] = 'pirate-dac'
-            self.open('Hardware', 'Speaker setup')
+            self.open('Hardware', 'External hardware', 'Speaker setup')
             self.finish_work()
             inspect.assert_called_once_with({'pirate-dac'})
             install.assert_not_called()
@@ -445,9 +445,43 @@ class Editor(unittest.TestCase):
         self.open('a', 'Replace', 'Replace')
         self.assertFalse(numpad_maps.differences('a', self.s.values))
 
+    def test_pirate_button_mode_and_gestures_share_one_editor_and_return_to_parent(self):
+        self.open('Hardware', 'Buttons and GPIO', 'Pirate mappings')
+        self.assertTrue(self.p.detail[1][0].startswith('Pirate buttons'))
+        self.open('Pirate buttons', 'legacy', 'Enable double tap', 'Off')
+        self.assertEqual(self.s.values['pirate_buttons'], 'legacy')
+        self.assertFalse(preferences.load()['hat_double_tap'])
+        self.send('A')
+        self.assertEqual(self.s.page.title, 'Buttons and GPIO')
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Pirate mappings')
+        self.send('A')
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Buttons and GPIO')
+        self.open('Pirate mappings')
+        self.assertIn('legacy', self.p.detail[1][0])
+        self.assertFalse(self.s.values['pirate_audio'])
+        self.assertEqual(preferences.load()['pirate_buttons'], 'legacy')
+        self.assertFalse(self.s.changes)
+
+    def test_hardware_display_editors_keep_their_parent_selection_and_autosave(self):
+        self.open('Hardware','External hardware','LCD display','Pirate Audio Speaker LCD','On')
+        self.assertTrue(preferences.read_all()['pirate_audio'])
+        self.assertIn('Pirate rotation', str(self.p.detail[1]))
+        self.assertNotIn('Pirate buttons', str(self.p.detail[1]))
+        self.send('A')
+        self.open('RGB matrix')
+        self.assertIn('RGB mode', str(self.p.detail[1]))
+        self.assertNotIn('RGB rotation', str(self.p.detail[1]))
+        self.open('CrowPi2 RGB matrix','On','RGB rotation','90')
+        self.assertEqual(preferences.read_all()['rgb_rotation'],90)
+        self.send('A')
+        self.assertEqual(self.s.page.title, 'External hardware')
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'RGB matrix')
+        self.send('A')
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'External hardware')
+
     def test_display_preferences_take_effect_without_a_restart(self):
         p = self.p
-        self.open('Hardware', 'Display power', 'Brightness')
+        self.open('Hardware', 'External hardware', 'Display power', 'Brightness')
         self.send('Y', 'A')
         self.assertEqual(p.light, 99)
         self.send('A')
@@ -593,10 +627,11 @@ class Editor(unittest.TestCase):
 
     def test_schema_reaches_each_saved_setting(self):
         seen = set(schema.INPUT_KEYS)
-        for group, pages in schema.MENU.items():
+        for group, pages in schema.leaf_groups(schema.MENU):
             if group == 'System':
                 continue
-            self.open(group)
+            path = group.split(' > ')
+            self.open(*path)
             for page in pages:
                 if page.action == 'Controllers':
                     self.open('MIDI profiles')
@@ -612,7 +647,7 @@ class Editor(unittest.TestCase):
                 else:
                     continue
                 self.send('A')
-            self.send('A')
+            self.send(*('A' * len(path)))
         self.assertLessEqual(set(preferences.FIELDS),seen)
 
     def test_pad_chord_shortcut_and_pirate_buttons(self):
@@ -676,15 +711,15 @@ class Editor(unittest.TestCase):
         self.assertEqual(preferences.read_all()['trim_db'],-42)
 
     def test_shared_accent_applies_without_restart(self):
-        self.open('Interface', 'Display', 'Screen accent', 'Pink')
+        self.open('Hardware', 'External hardware', 'Display options', 'Screen accent', 'Pink')
         self.assertFalse(self.s.changes)
-        self.assertEqual(self.s.page.title, 'Display')
+        self.assertEqual(self.s.page.title, 'Display options')
         self.assertFalse(self.p.restart_request)
         self.assertEqual(self.p.options['screen_theme'], 'Pink')
         self.assertEqual(preferences.read_all()['screen_theme'], 'Pink')
 
     def test_midi_close_after_live_edit_needs_no_save(self):
-        self.open('Interface','Display','Color theme','mono')
+        self.open('Hardware','External hardware','Display options','Color theme','mono')
         self.p.midi_menu(False)
         self.assertIsNone(self.p.tool)
         self.assertEqual(preferences.read_all()['theme'], 'mono')

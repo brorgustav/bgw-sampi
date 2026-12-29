@@ -111,7 +111,7 @@ do not trigger a backup.
 ### Add hardware after installation
 
 1. On the Pi, run `sampi-config` as your normal user. Enable the device under
-   **Hardware**. For a speaker board, use **Hardware → External hardware**.
+   **Hardware**. For a speaker board, use **Hardware → External hardware → Speaker / DAC**.
 2. Press **S**. If anything is missing, choose **Review details** to see
    the packages, services and boot changes, then **Install and save**.
    Enter your sudo password if asked. A working setup saves immediately.
@@ -150,9 +150,9 @@ alone. On a Mac the settings editor skips Pi-specific installation.
 
 ### External hardware and audio output
 
-1. In **sampi-config → Hardware → External hardware**, choose a speaker board
+1. In **sampi-config → Hardware → External hardware → Speaker / DAC**, choose a speaker board
    to enable at boot or leave **Auto** for most setups. Save and review any
-   driver changes. Reboot if requested. **Hardware → Speaker setup** can
+   driver changes. Reboot if requested. **Hardware → External hardware → Speaker setup** can
    check a board you already selected.
 2. In **Audio → Output → Audio output**, choose where you want sound.
    **Default** follows External hardware. Choosing a device by name always
@@ -195,7 +195,7 @@ after saving your work. Restarting only the sampler leaves the old driver
 loaded. A board without a readable HAT ID needs an explicit selection.
 The LCD and buttons have separate settings.
 
-If the correct speaker is already selected, **Settings → Hardware →
+If the correct speaker is already selected, **Settings → Hardware → External hardware →
 Speaker setup** checks its driver without changing your other hardware.
 You can also repeat the speaker command. With an older build, use
 `sampi-config --install-hardware` and review all proposed changes.
@@ -308,12 +308,33 @@ exits. In text fields use **Ctrl+U** to clear the value.
 | 2 | Sampler | Recording, trim, trigger, playback, sync, Key Mode and Chords |
 | 3 | MIDI & Controllers | MIDI input, channel split, Learn, profiles, numpads and gamepads |
 | 4 | Hardware | External hardware, speaker setup, screens, Pirate buttons, GPIO and RGB |
-| 5 | Interface | Terminal view, pad layout, colours, strip and grid shortcuts |
+| 5 | Interface | Terminal size, pad layout, colours, strip and grid shortcuts |
 | 6 | Storage | Banks, autosave, sample library and configuration profiles |
 | 7 | Bluetooth | Paired devices, audio receiver, BLE MIDI, numpads and gamepads |
 | 8 | Performance | Profile, voice limit, buffer size and live diagnostics |
 | 9 | System | Startup, restart, updates and pending changes |
-| 0 | Advanced settings | Audio engine, display timing and wiring, terminal size, hardware tests, calibration, benchmarks, diagnostics and reset |
+| 0 | Advanced settings | Audio engine, hardware tests, calibration, benchmarks, diagnostics and reset |
+
+### Find hardware settings
+
+Use the same paths in `sampi-config`, **V** on the grid and the standalone **Settings** menu.
+
+| To change | Open under Hardware |
+|---|---|
+| Pirate LCD, CrowPi2 LCD, OLED, address or rotation | External hardware → LCD display |
+| RGB mode, brightness, rotation or zigzag wiring | External hardware → RGB matrix |
+| Grid view, opening screen, colors or terminal FPS | External hardware → Display options |
+| Default screen or page order | External hardware → Screen pages |
+| Brightness, dimming or sleep | External hardware → Display power |
+| Speaker board or driver check | External hardware → Speaker / DAC or Speaker setup |
+| Pirate button wiring and gestures | Buttons and GPIO → Pirate mappings |
+| CrowPi2 buttons and joystick | Buttons and GPIO → CrowPi2 controls |
+
+**Pirate buttons** is the first row in **Pirate mappings**. Choose **standard**,
+**legacy** or **off**. You can prepare bindings before enabling the Pirate LCD.
+The direct **Hardware → Pirate mappings** shortcut opens the same settings.
+
+### When settings take effect
 
 **Audio → Input** offers Microphone, Application, Bluetooth + apps, Mixed and
 Disabled (playback only, requires a saved bank and autosave off). Choose
@@ -328,7 +349,9 @@ immediately. **Restart** saves now and takes effect on relaunch. **Session**
 lasts until exit.
 **System** indicates a Pi-wide change, including Bluetooth radio power.
 
-Select Custom in **Performance** to edit buffer size and voice count. Adjust refresh rates under **Advanced settings → Display timing**.
+Select Custom in **Performance** to edit buffer size and voice count.
+Under **Hardware → External hardware**, adjust refresh rates for LCD and OLED
+in **LCD display**, LEDs in **RGB matrix** and the terminal in **Display options**.
 The FPS settings control background animation. The panel requests a fresh
 frame as soon as it processes a control change. Rapid inputs can share one
 frame while the screen is busy. Hold and double-tap detection still apply.
@@ -969,7 +992,7 @@ test. Larger buffers can reduce dropouts at the cost of more latency.
 
 ### Terminal colors
 
-**Interface → Display → Color theme** offers Studio, classic, bright and
+**Hardware → External hardware → Display options → Color theme** offers Studio, classic, bright and
 mono. Studio uses colored pad tiles, a highlighted live value and a
 separate armed state on 256-color terminals. It falls back to basic colors
 when needed. You can still identify states by their labels. The active pad
@@ -1030,7 +1053,7 @@ can choke other pads** in `sampi-config`. For audible loop seams, start with a 5
 two edges without changing loop length and is limited to half the clip.
 Both options start off and are stored in the bank.
 
-**Hardware → RGB matrix → RGB mode → sequencer** shows one 16-step page
+**Hardware → External hardware → RGB matrix → RGB mode → sequencer** shows one 16-step page
 from the bottom left. It follows the playhead during playback and shows
 the selected editor page when stopped. Green marks the active pad, blue marks other hits and the cursor
 is cyan or yellow on an active hit. Recording temporarily shows the meter.
@@ -1837,8 +1860,8 @@ in **sampi-config** or **V**.
   Choosing an occupied key swaps the bindings.
 - **Interface → Letter shortcuts** or **Grid shortcuts** puts a sequencer
   action on the main pad grid. **?** also finds these actions by name.
-- **MIDI & Controllers → Numpad → Performance keys**, **Hardware → Pirate
-  mappings** and **Hardware → Footswitch** offer the same actions.
+- **MIDI & Controllers → Numpad → Performance keys**, **Hardware → Buttons and GPIO → Pirate mappings**
+  and **Hardware → Buttons and GPIO → Footswitch** offer the same actions.
 - **MIDI & Controllers → MIDI assignments** or **M** on the grid supports
   MIDI Learn. If a custom mapping already uses CC24, Sampi assigns undo
   a free CC and leaves the existing binding in place. Undo fires once
@@ -2307,7 +2330,9 @@ Play MIDI notes **48–63**. Press **Ctrl+C** to exit. Now start the live sample
 
 ### External controls and power
 
-Under **Hardware**, enter BCM numbers for the controls you have wired. A value
+Open **Hardware → Buttons and GPIO** for GPIO pins, rotary encoders and the
+footswitch. Use **Hardware → External hardware** for external LEDs and
+battery monitoring. Enter BCM numbers for the controls you have wired. A value
 of **0** disables a pin. Press **S** to install GPIO Zero if needed and
 restart Sampi. Check your board pinout
 and other attached peripherals before wiring. Sampi checks for conflicts with
@@ -2342,8 +2367,8 @@ Run `sampi --devices` to choose or clear saved input and output devices even
 if the grid cannot start. `sampi-audio usb` looks for USB audio devices.
 `sampi-audio i2s` selects an already enabled DAC. Enable the DAC driver per
 its board instructions first. These commands leave boot configuration alone.
-Choose `sampi-audio auto` to restore automatic routing. Saved device choices
-take precedence except for the dedicated Pirate and Adafruit speaker outputs.
+Choose `sampi-audio auto` to restore automatic routing. A named audio output takes precedence
+even with the Pirate or Adafruit speaker driver enabled.
 USB MIDI works with any **External hardware** setting.
 
 * `sampi --optimize` tests five buffer sizes with silent output and saves the
@@ -2351,7 +2376,7 @@ USB MIDI works with any **External hardware** setting.
 * `sampi --latency` plays a short noise pulse. Start with low speaker volume
   and place the microphone nearby. This estimates acoustic round-trip latency.
 * For the CrowPi2 display, open `sampi-config`, turn on
-  **Hardware → LCD display → CrowPi2 LCD** and press **S**. Accept I²C setup if requested. Launch `sampi`
+  **Hardware → External hardware → LCD display → CrowPi2 LCD** and press **S**. Accept I²C setup if requested. Launch `sampi`
   normally. The setting also applies to `sampi --demo` and the startup service
   on their next launch. Save any recordings before restarting a running service
   with `systemctl --user restart sampi.service`. Remove any explicit `--no-lcd`
@@ -2376,7 +2401,7 @@ sampi-buttons-test
 Setup installs the SPI driver and enables SPI0. Reboot if the device
 `/dev/spidev0.1` is missing. Keep GPIO 7–11 free of record/play buttons.
 The RGB matrix and LCD have separate settings. You can also turn on **CrowPi2 4x4 buttons** in
-**sampi-config → Hardware → Buttons and GPIO**. Press **S**.
+**sampi-config → Hardware → Buttons and GPIO → CrowPi2 controls**. Press **S**.
 If the SPI driver or interface is missing, choose **Install and save**.
 This may ask for your sudo password. Reboot if the SPI device is still missing.
 Use `sampi --no-button-matrix` to bypass the hardware for one session.
@@ -2387,12 +2412,12 @@ with `--audio-report` or `--no-audio-report`.
 
 #### CrowPi2 joystick
 
-Enable **Hardware → Buttons and GPIO → CrowPi2 joystick** in `sampi-config`.
+Enable **Hardware → Buttons and GPIO → CrowPi2 controls → CrowPi2 joystick** in `sampi-config`.
 Save and restart Sampi. The installer also supports `bash setup-pi.sh --joystick`.
 The joystick shares SPI0 CE1 with the button matrix, using channels 1 and 0
 for X and Y per [Elecrow's pinout](https://github.com/Elecrow-RD/CrowPi2).
 Center it during startup and return to center between gestures.
-In **Hardware → Buttons and GPIO → Stick threshold %**, set how far you
+In **Hardware → Buttons and GPIO → CrowPi2 controls → Stick threshold %**, set how far you
 must move either axis (default 82%, range 50–95%). Save and restart.
 Hold a direction for at least 18 ms. Brief spikes and diagonals are ignored.
 Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshold.
@@ -2408,9 +2433,9 @@ does nothing on this item.
 Desktop shows the strip in its title bar. Without an LCD, headless and line
 modes print changes to the console.
 
-In `sampi-config`, open **Hardware** to test or calibrate the joystick and
+In `sampi-config`, open **Advanced settings** to test or calibrate the joystick and
 4×4 buttons, or reset joystick calibration. Stop Sampi before using these tools.
-With the matrix and LCD enabled, **LCD display → Button 16 hold (ms)** sets
+With the matrix and LCD enabled, **Hardware → Buttons and GPIO → CrowPi2 controls → Button 16 hold (ms)** sets
 the delay for the separate matrix menu. The joystick pauses in that menu.
 
 - **Terminal** — Run `sampi --lcd --joystick` or `sampi --no-lcd --joystick`.
@@ -2429,8 +2454,8 @@ the delay for the separate matrix menu. The joystick pauses in that menu.
 
 #### Additional LCD actions with the button matrix
 
-Enable **Hardware → LCD display** and **Hardware → Buttons and GPIO → CrowPi2
-4x4 buttons** in `sampi-config`. Save and restart Sampi. For a one-session
+Enable **Hardware → External hardware → LCD display** and **Hardware → Buttons and GPIO →
+CrowPi2 controls → CrowPi2 4x4 buttons** in `sampi-config`. Save and restart Sampi. For a one-session
 test with both drivers installed, run `sampi --lcd --button-matrix`.
 To test standalone operation in the foreground, run `sampi --headless`.
 This uses your usual bank and saved controls without changing startup.
@@ -2491,7 +2516,7 @@ Close the sampler and any standalone LED test first. The onboard 8×8 matrix
 uses BCM GPIO 12, PWM channel 0 and DMA 10. Use the same HDMI or USB audio
 setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 
-1. In `sampi-config` turn on **Hardware → RGB matrix**, press **S** and
+1. In `sampi-config` turn on **Hardware → External hardware → RGB matrix**, press **S** and
    accept installation if prompted. You can also use **CrowPi2 and GPIO**
    in `bash setup-pi.sh`.
    Alternatively run `bash install-rgb.sh` in the project directory as your
@@ -2503,7 +2528,7 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 2. Run `sampi-rgb-test`. A green square should move from the bottom left across
    each row of four pads, moving up after each row. If rows alternate directions, enable **RGB zigzag
    wiring**. Adjust **RGB rotation** in 90° steps. Save and repeat the test.
-3. In **Hardware → RGB matrix** enable **CrowPi2 RGB matrix**, select **pads**, and
+3. In **Hardware → External hardware → RGB matrix** enable **CrowPi2 RGB matrix**, select **pads**, and
    press **S**. The LCD has its own switch and can stay off. Start `sampi`
    or restart the headless service after saving recordings.
 
@@ -2844,7 +2869,7 @@ layers or chords. The note list counts each pitch once. A trailing +N
 means more pitches are sounding than fit. CPU shows -- while Sampi waits
 for a second reading or when the host does not provide CPU information.
 
-For a standalone screen choose **Hardware → Screen pages → Default page →
+For a standalone screen choose **Hardware → External hardware → Screen pages → Default page →
 Dashboard** or cycle to **Dashboard**. A pad press leaves this page visible.
 The recording view, active edits, warnings and menus still take priority.
 On the character LCD, V counts voices, C shows CPU use and I shows input
@@ -3308,7 +3333,7 @@ for this session. Use **G**, **;**, **Y** and **V** for Banks, Sequencer,
 Effects and Settings. On Piano use **Shift+G**, **Ctrl+E**, **Y** and **Shift+V**.
 
 The automatic view keeps the selected sound’s details above the strip.
-Choose **Interface → Display → Grid view → detailed** for more per-pad
+Choose **Hardware → External hardware → Display options → Grid view → detailed** for more per-pad
 information. The compact grid fits 25×8. Below 60×16, Trim, session adjustments
 and audio warnings pause so an unseen command cannot modify a sound or reset
 the counters. Enlarge the window or press **Esc**. Playback continues.
@@ -3602,7 +3627,7 @@ folders. Opening the USB browser also asks UDisks to mount unmounted FAT,
 exFAT and NTFS USB media read-only without prompting for permissions.
 If access is denied, mount the drive manually. Select a WAV to preview or confirm loading it into the current pad.
 
-In Pirate mappings, assign **Shutdown** to a two-button combination. Press
+In **Hardware → Buttons and GPIO → Pirate mappings**, assign **Shutdown** to a two-button combination. Press
 the combination, then confirm with B or cancel with A. Finish recording and
 save the bank first. Shutdown requires local system permission.
 
@@ -3629,7 +3654,7 @@ tunnel with Ctrl+C when finished.
 
 ### Reconnection and recovery
 
-- Run **`sampi --startup`** once or choose **Interface → Display → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **Settings → System → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
+- Run **`sampi --startup`** once or choose **Hardware → External hardware → Display options → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **Settings → System → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
 - In headless mode, when **Audio offline** appears, press **Navigate Right**
   on the numpad to open the menu at **Settings**. Press Right again and go
   to **Audio → Output → Audio output** to choose a different device.
@@ -3752,7 +3777,7 @@ with the Pi powered off. Connect one speaker per channel. Fit one I²S speaker
 board at a time. Sampi keeps the left and right channels separate.
 
 1. Close Sampi. In `sampi-config` choose **Hardware → External hardware →
-   Adafruit Speaker Bonnet**, press **S** and accept installation. Reboot if
+   Speaker / DAC → Adafruit Speaker Bonnet**, press **S** and accept installation. Reboot if
    requested. Alternatively, preview and install from the checkout.
    If you removed a Pirate Audio HAT, add `--no-pirate-audio` to disable its LCD
    and buttons. Leave that flag out to keep the current display settings.
@@ -3806,7 +3831,7 @@ and reboot. Use the printed backup to check the original lines.
 
 The [Pimoroni Speaker HAT](https://shop.pimoroni.com/products/pirate-audio-mini-speaker)
 has a mono MAX98357A amplifier. Enable the speaker independently of the display,
-buttons and OLED. Choose **Hardware → External hardware → Pirate Speaker HAT**
+buttons and OLED. Choose **Hardware → External hardware → Speaker / DAC → Pirate Speaker HAT**
 in `sampi-config` and save. Alternatively close Sampi and run the following
 commands from the checkout on the Pi.
 
@@ -3815,7 +3840,7 @@ bash setup-pi.sh --pirate-dac
 sudo reboot
 ```
 
-The installer sets **External hardware** to `pirate-dac` and backs up the firmware config
+The installer sets **Speaker / DAC** to `pirate-dac` and backs up the firmware config
 before adding missing `dtoverlay=hifiberry-dac` and `gpio=25=op,dh` lines.
 Reserve GPIO 18–21 and 25. Check for other I²S boards before installing.
 After reboot, check `aplay -l` for HiFiBerry DAC, start at low volume with
@@ -3834,22 +3859,23 @@ and reboot. Keep the separate SPI display overlay if using the LCD.
 
 ### Pirate Audio Speaker LCD and SSD1306 OLED
 
-**Hardware → LCD display → LCD view** defaults to **matrix**. Choose **text**
+**Hardware → External hardware → LCD display → LCD view** defaults to **matrix**. Choose **text**
 for a two-line home screen. The Pirate Audio LCD and OLED show the active
 control or recording strip alongside the grid, including in headless mode.
 
 **Only seeing S A M P I and a value?** Press **A+B** (Next page) on the
 Pirate Audio HAT to return to Pads. For a single launch, run
 `sampi --lcd-view matrix`. To keep the grid after a restart, save **matrix**
-in **sampi-config → Hardware → LCD display → LCD view**. In **Hardware →
-Screen pages**, keep **Pads** enabled and choose it as the default page.
+in **sampi-config → Hardware → External hardware → LCD display → LCD view**. In **Hardware →
+External hardware → Screen pages**, keep **Pads** enabled and choose it as
+the default page.
 
 Play a pad to dismiss the control strip preview immediately. Otherwise it
 closes after 1.5 seconds. With **Follow activity** on and **Page lock** off,
 a pad hit shows the grid temporarily even from the text home screen.
 
 The pad layout, page, first corner and pad states follow the RGB matrix.
-Set **Hardware → RGB matrix → RGB mode** even without the physical LED board.
+Set **Hardware → External hardware → RGB matrix → RGB mode** even without the physical LED board.
 Recording temporarily shows the level meter. Trim, beat and sequencer views
 use the same 8×8 pattern as the LEDs. LED brightness and wiring rotation
 only apply to the physical matrix.
@@ -3868,7 +3894,7 @@ When removing the display, disable it and enable the CrowPi2 joystick or
 button matrix in `sampi-config`. Saving offers to restore SPI readback if the
 overlay block belongs to Sampi. Reboot to apply it.
 
-1. In `sampi-config` turn on your screen under **Hardware → LCD display** and
+1. In `sampi-config` turn on your screen under **Hardware → External hardware → LCD display** and
    press **S**. Alternatively use the installer below. Omit either flag
    if you only have one display. Disable CrowPi2 joystick and button matrix
    before enabling Pirate Audio because they share SPI pins.
@@ -3877,7 +3903,7 @@ overlay block belongs to Sampi. Reboot to apply it.
    bash setup-pi.sh --pirate-audio --oled
    ```
 
-2. Reboot when asked. In **sampi-config → Advanced settings → Display wiring**
+2. Reboot when asked. In **sampi-config → Hardware → External hardware → LCD display**
    select the OLED address (default 0x3c, alternative 0x3d). Leave CrowPi2 LCD
    off unless that separate display is installed.
 3. With Sampi stopped, test the installed screens for five seconds. Use only
@@ -3897,7 +3923,7 @@ If the display fails, Sampi reports the error and keeps audio running.
 
 ### Standalone screens and Pirate Audio buttons
 
-Enable your display in **sampi-config → Hardware → LCD display** and run
+Enable your display in **sampi-config → Hardware → External hardware → LCD display** and run
 `sampi --headless` or `sampi`. Release all buttons once after startup.
 
 | Gesture | Action |
@@ -3912,9 +3938,9 @@ Enable your display in **sampi-config → Hardware → LCD display** and run
 | X+Y | Stop |
 | B+X / B+Y | Copy / paste pad |
 
-In **sampi-config → Hardware → Pirate mappings**, turn **Enable double tap**
+In **sampi-config → Hardware → Buttons and GPIO → Pirate mappings**, turn **Enable double tap**
 off to process each single tap on release without waiting for another tap.
-Your double-tap assignments are retained. **Advanced settings → Display wiring
+Your double-tap assignments are retained. **Hardware → External hardware → LCD display
 → Pirate rotation** rotates directional actions and menu navigation with the LCD.
 The table uses the default 90° orientation. Hold B and chords stay on the
 labeled buttons. Save and restart Sampi to apply changes.
@@ -3929,20 +3955,22 @@ With an external controller, hold **A+Y** and trigger the target pad.
 In **Pad → Wave editor**, B cycles fields, X/Y adjust and A exits.
 Use Fine for single frames and Snap for zero crossings during coarse edits.
 
-Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence,
+Under **Hardware → External hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence,
 Recording and Dashboard by rank. Zero hides a page. Keep the default page enabled.
 Default page, Page lock, Follow activity and brightness take effect as you
 save them. To turn the page temporarily, add **Screen page** to **Sample settings**.
-Choose **Interface → Display → Screen accent** for Mint, Amber, White
+Choose **Hardware → External hardware → Display options → Screen accent** for Mint, Amber, White
 or Pink. Saving inside Sampi updates the Pirate display, desktop and
 Studio terminal theme together. Studio uses the closest available
 256-color accents. Custom pad colors, warnings and monochrome displays
 keep their own appearance.
 
-Lock the page to prevent automatic switching. **Display power** controls dimming and sleep. For rotation open **Advanced settings → Display wiring**. **Pirate mappings** changes the gestures.
+Lock the page to prevent automatic switching. Set dimming and sleep in
+**Hardware → External hardware → Display power**. To rotate the LCD,
+open **LCD display** in the same menu.
 
 For older boards choose
-**Hardware → LCD display → Pirate buttons → legacy** (Y on GPIO 20 instead
+**Hardware → Buttons and GPIO → Pirate mappings → Pirate buttons → legacy** (Y on GPIO 20 instead
 of 24) or pass `--pirate-buttons legacy`. Use `--pirate-buttons off` for display only.
 With Sampi stopped, run `.venv/bin/python pirate_buttons.py` to check presses
 (add `--legacy` for older boards). Ctrl+C exits.
@@ -3985,7 +4013,7 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
 
 ### Fixed terminal resolution over SSH
 
-In `sampi-config` choose **Advanced settings → Terminal size → Terminal resolution**.
+In `sampi-config` choose **Interface → Terminal size → Terminal resolution**.
 Select **80x24**, **60x20**, **100x32**, **120x40**, or **custom** and save with
 **S**. Custom dimensions use character columns and rows. You can also change
 the size from the running sampler's settings. **auto** follows the terminal

@@ -124,7 +124,7 @@ class SharedMenu(unittest.TestCase):
         plan = support.Plan(frozenset({'lcd'}), pip=('RPLCD',))
         install = self.simulated_setup(plan)
         with patch('sampler_menu.screen') as screen:
-            self.menu('4', '1', 10, 's', curses.KEY_DOWN, curses.KEY_DOWN, 10, 27,
+            self.menu('4', '1', '1', 10, 's', curses.KEY_DOWN, curses.KEY_DOWN, 10, 27,
                       curses.KEY_DOWN, 10, 'q', running=False)
         self.assertIn('Hardware setup / Changes', [c.args[1] for c in screen.call_args_list])
         install.assert_called_once_with(plan)
@@ -133,7 +133,7 @@ class SharedMenu(unittest.TestCase):
     def test_declined_setup_keeps_offline_draft_for_retry(self):
         plan = support.Plan(frozenset({'lcd'}), pip=('RPLCD',))
         install = self.simulated_setup(plan)
-        self.menu('4', '1', 10, 's', 27, 's', curses.KEY_DOWN, 10, 'q', running=False)
+        self.menu('4', '1', '1', 10, 's', 27, 's', curses.KEY_DOWN, 10, 'q', running=False)
         install.assert_called_once_with(plan)
         self.assertTrue(preferences.read_all()['lcd'])
 
@@ -380,7 +380,7 @@ class SharedMenu(unittest.TestCase):
         covered = set(schema.INPUT_KEYS) | {'midi_devices','extra_pads'}
         for pages in schema.MENU.values():
             for page in pages:
-                covered.update(page.keys)
+                covered.update(page.all_keys)
         self.assertFalse(set(preferences.FIELDS)-covered)
         roots = []
         for running in (True,False):
@@ -390,21 +390,21 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(roots[0], roots[1])
 
     def test_grouped_fields_and_tools(self):
-        keys = [k for pages in schema.MENU.values() for page in pages for k in page.keys]
+        keys = [k for _, pages in schema.leaf_groups(schema.MENU) for page in pages for k in page.keys]
         self.assertEqual(len(keys),len(set(keys)))
         self.assertEqual(schema.path_for('pad_layout')[0],'Interface')
         self.assertEqual(schema.path_for('calculator')[0],'MIDI & Controllers')
         self.assertEqual(schema.path_for('rate')[0],'Advanced settings')
-        actions = {p.action for pages in schema.MENU.values() for p in pages}
+        actions = {p.action for _, pages in schema.leaf_groups(schema.MENU) for p in pages}
         actions.update(t for group in schema.TOOL_GROUPS.values() for t in group)
         self.assertFalse(set(sampi_config.TOOLS)-actions)
 
     def test_numbers_appear_only_on_reachable_shortcuts(self):
         with patch('sampler_menu.screen') as screen:
-            self.menu('4','0',27,'7',27,'q')
+            self.menu('4','1','0',27,27,'7',27,'q')
         pages = {call.args[1]: call.args[2] for call in screen.call_args_list}
         self.assertIn('0. Advanced settings',pages['SAMPI CONFIG'][9])
-        hardware = pages['SAMPI CONFIG > Hardware']
+        hardware = pages['SAMPI CONFIG > Hardware > External hardware']
         self.assertGreater(len(hardware), 10)
         for i, line in enumerate(hardware[:-1]):
             if i < 9:
@@ -429,10 +429,10 @@ class SharedMenu(unittest.TestCase):
 
     def test_back_one_level(self):
         with patch('sampler_menu.screen') as screen:
-            self.menu('0','4',10,27,27,27,'q',running=False)
+            self.menu('5','1',10,27,27,27,'q',running=False)
         history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
-        self.assertEqual(history[-3:], [('SAMPI CONFIG > Advanced settings > Terminal size',0),
-                                       ('SAMPI CONFIG > Advanced settings',3),('SAMPI CONFIG',9)])
+        self.assertEqual(history[-3:], [('SAMPI CONFIG > Interface > Terminal size',0),
+                                       ('SAMPI CONFIG > Interface',0),('SAMPI CONFIG',4)])
 
     def test_back_from_device_and_confirmation(self):
         with patch('bluetooth_audio.paired_devices',return_value={'AB':'Phone'}), \
@@ -463,9 +463,109 @@ class SharedMenu(unittest.TestCase):
         self.assertTrue(any(row.startswith('Engine:') for row in rows))
         self.assertEqual(set(schema.CATEGORY_HELP), set(schema.MENU))
 
+    def test_hardware_submenus_and_visible_display_controls(self):
+        external = 'Hardware > External hardware'
+        buttons = 'Hardware > Buttons and GPIO'
+        expected = {
+            'lcd': (external, 'LCD display'), 'oled_address': (external, 'LCD display'),
+            'screen_rotate': (external, 'LCD display'), 'oled_fps': (external, 'LCD display'),
+            'rgb_rotation': (external, 'RGB matrix'), 'rgb_fps': (external, 'RGB matrix'),
+            'screen_theme': (external, 'Display options'), 'first_screen': (external, 'Screen pages'),
+            'screen_sleep': (external, 'Display power'), 'audio': (external, 'Speaker / DAC'),
+            'pirate_buttons': (buttons, 'Pirate mappings'), 'hat_A': (buttons, 'Pirate mappings'),
+            'lcd_hold_ms': (buttons, 'CrowPi2 controls'), 'gpio': (buttons, 'GPIO pins'),
+        }
+        for key, path in expected.items():
+            parent, page = schema.path_for(key)
+            self.assertEqual((parent, page.title), path)
+        lcd = schema.path_for('lcd')[1]
+        rgb = schema.path_for('rgb')[1]
+        values = preferences.defaults()
+        self.assertNotIn('screen_rotate', lcd.visible(values))
+        self.assertNotIn('oled_address', lcd.visible(values))
+        values.update(pirate_audio=True, oled=True, performance='custom')
+        self.assertIn('screen_rotate', lcd.visible(values))
+        self.assertIn('oled_address', lcd.visible(values))
+        self.assertIn('rgb_mode', rgb.visible(values))  # LCD grid without physical RGB board
+        self.assertNotIn('rgb_rotation', rgb.visible(values))
+        values['rgb'] = True
+        self.assertIn('rgb_rotation', rgb.visible(values))
+        self.assertIn('rgb_fps', rgb.visible(values))
+
+    def test_narrow_terminal_keeps_the_active_editor_and_speaker_selection_readable(self):
+        from sampler_menu import screen
+        from test_ui_simplicity import Screen
+        win = Screen(32, 10)
+        for name in ('Pirate mappings', 'Display options', 'LCD display', 'RGB matrix'):
+            parent = 'Buttons and GPIO' if name == 'Pirate mappings' else 'External hardware'
+            screen(win, f'* SAMPI CONFIG > Hardware > {parent} > {name}', ['One','Two','Back'])
+            self.assertIn(name, win.rows[0])
+            self.assertTrue(win.rows[0].startswith('* '))
+        with patch('sampler_menu.screen') as frames:
+            self.menu('4','1','q', running=False)
+        self.assertIn('6. Speaker / DAC  Auto >', frames.call_args.args[2])
+
+    def test_live_speaker_choice_keeps_selection_on_back(self):
+        self.attach_panel()
+        self.menu('4', '1', '6', curses.KEY_DOWN, 27, 'q', 27)
+        self.assertEqual(preferences.read_all()['audio'], 'system')
+        self.assertFalse(getattr(self.b, 'hardware_reboot', False))
+
+    def test_pirate_buttons_and_mappings_share_one_draft_and_breadcrumb(self):
+        before = preferences.read_all()
+        with patch('sampler_menu.screen') as screen:
+            self.menu('4','2','1',curses.KEY_RIGHT,27,27,'3',curses.KEY_DOWN,
+                      curses.KEY_DOWN,10,27,'s','q', running=False)
+        history = [c.args for c in screen.call_args_list]
+        branch = 'SAMPI CONFIG > Hardware > Buttons and GPIO'
+        self.assertIn(branch + ' > Pirate mappings', [row[1] for row in history])
+        parent = next(row for row in history if row[1] == '* ' + branch)
+        self.assertIn('* 1. Pirate mappings', parent[2][parent[3]])
+        hardware = next(row for row in history if row[1] == '* SAMPI CONFIG > Hardware')
+        self.assertIn('* 2. Buttons and GPIO', hardware[2][hardware[3]])
+        alias = next(row for row in history if row[1] == '* SAMPI CONFIG > Hardware > Pirate mappings')
+        self.assertIn('legacy', alias[2][0])
+        after = preferences.read_all()
+        self.assertEqual(after, dict(before, pirate_buttons='legacy', hat_double_tap=False))
+        self.assertFalse(support.requested(after, before))
+
+    def test_search_nested_settings_once_and_never_run_a_tool(self):
+        with patch('sampi_config.prompt',side_effect=['pirate buttons',None]), \
+                patch('sampler_menu.screen') as screen:
+            self.menu('/',10,27,27,'q',running=False)
+        results = next(c.args[2] for c in screen.call_args_list if c.args[1] == 'Search results')
+        self.assertEqual(results, ['Pirate buttons / Hardware > Buttons and GPIO > Pirate mappings','Back'])
+        with patch('sampi_config.prompt',return_value='speaker setup'), \
+                patch('sampler_menu.screen') as screen, patch('hardware_setup.inspect') as inspect:
+            self.menu('/',10,27,27,'q',running=False)
+        inspect.assert_not_called()
+        history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
+        self.assertEqual(history[-3:], [('SAMPI CONFIG > Hardware > External hardware',6),
+                                       ('SAMPI CONFIG > Hardware',0),('SAMPI CONFIG',3)])
+
+    def test_overview_display_routes_to_current_device_and_back_to_hardware(self):
+        for matrix in (False,True):
+            old = preferences.read_all()
+            preferences.save(dict(old, rgb=matrix),old)
+            with patch('sampi_config.choose',return_value=5), patch('sampler_menu.screen') as screen:
+                self.menu('9','1',10,27,27,27,'q',running=False)
+            path = 'SAMPI CONFIG > Hardware > External hardware'
+            leaf = 'RGB matrix' if matrix else 'LCD display'
+            history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
+            self.assertEqual(history[-4:], [(path+' > '+leaf,0), (path,int(matrix)),
+                                           ('SAMPI CONFIG > Hardware',0),('SAMPI CONFIG',3)])
+
+    def test_entry_key_directly_opens_nested_rgb_editor_and_keeps_back_local(self):
+        self.attach_panel()
+        self.win.getch.side_effect = [27]
+        with patch('sampler_menu.screen') as screen, patch('curses.curs_set'):
+            sampi_config.menu(self.win, True, runtime=self.runtime, entry_key='rgb')
+        screen.assert_called_once()
+        self.assertEqual(screen.call_args.args[1], 'SAMPI CONFIG > Hardware > External hardware > RGB matrix')
+
     def test_enable_external_hardware_keeps_named_output(self):
         audio_settings.save('output', 'Realtek USB2.0 Audio (hw:2,0)')
-        self.menu('4', '7', 10, curses.KEY_END, curses.KEY_UP, 10, 's', 27, 27, 'q', running=False)
+        self.menu('4', '1', '6', curses.KEY_END, curses.KEY_UP, 10, 's', 27, 27, 'q', running=False)
         saved = preferences.read_all()
         self.assertEqual((saved['audio'], saved['output']), ('pirate-dac', 'Realtek USB2.0 Audio (hw:2,0)'))
 
@@ -476,7 +576,7 @@ class SharedMenu(unittest.TestCase):
                 support, 'inspect', return_value=plan) as inspect, patch(
                 'sampi_config.install_support', return_value=False) as review, patch(
                 'preferences.save') as save:
-            self.menu('4', '8', 27, 'q', running=False)
+            self.menu('4', '1', '7', 27, 'q', running=False)
         inspect.assert_called_once_with({'pirate-dac'})
         review.assert_called_once_with(self.win, plan)
         save.assert_not_called()

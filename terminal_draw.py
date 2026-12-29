@@ -200,12 +200,13 @@ def draw(win, controls, rate, glitches, midi, saving):
             if field:
                 import config_schema
                 category, page = config_schema.path_for(field)
-                line(1, 0, f'Enter opens Settings / {category} / {page.title}')
+                path = category.replace(' > ', ' / ')
+                line(1, 0, f'Enter opens Settings / {path} / {page.title}')
             elif controls.live_row < len(live.SESSION):
                 line(1, 0, grid_keys.hints(controls, 'Tempo belongs to the bank. K on the grid saves it.'))
             if field in ('rgb_mode', 'rgb_brightness'):
                 line(12, 0, ('RGB: ' + b.rgb_status).ljust(width-1))
-                line(13, 0, 'Enable the matrix in Hardware / RGB matrix.'.ljust(width-1)
+                line(13, 0, 'Enable Hardware / External hardware / RGB matrix.'.ljust(width-1)
                      if b.rgb_status == 'off' else ' '*(width-1))
         line(14, 0, controls.notice if controls.until > now else warning, curses.A_BOLD)
         win.refresh()
