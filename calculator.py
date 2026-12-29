@@ -31,10 +31,13 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-HOLD_HINT = 'Up + Down resets the strip value. Hold to repeat. Hold Page 550 ms for menu. Hold all 4 directions on one HID for 3s to save and shut down.'
+HOLD_HINT = ('Up + Down resets. Hold to repeat. Hold Page 550 ms for menu. '
+             'Hold 3s on one HID to save and reboot (Copy + Paste + Undo) '
+             'or shut down (all 4 directions).')
 NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
 CLIPBOARD_ACTIONS = ('Copy pad', 'Paste pad')
+REBOOT_ACTIONS = (*CLIPBOARD_ACTIONS, 'Undo')
 ACTIONS = ('Disabled', 'Escape', 'Open menu', *NAVIGATE, 'Switch page', 'Next slot', 'Previous slot',
            *CLIPBOARD_ACTIONS, 'Undo latest', 'Redo latest', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, *bgwxchords.ACTIONS,
            *(f'Page pad {n}' for n in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
@@ -247,6 +250,7 @@ class LocalPad:
         # passthrough device's capabilities when opening an editor.
         self.piano_keys = frozenset()
         self.clipboard_keys = frozenset()
+        self.reboot_keys = {}
         self.piano_enabled = False
         self.piano_down = set()
         self.modifiers = set()

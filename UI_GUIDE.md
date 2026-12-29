@@ -462,6 +462,11 @@ Choose **One per action**, check the key to keep in each row, then choose
 **Unassign** and confirm. Use **Keep all** on rows with intentional aliases.
 This changes only the shared keypad map.
 
+From the grid, hold **Copy pad + Paste pad + Undo** on one mapped keyboard
+for three seconds to save and reboot the Pi. **Undo latest** also works.
+Release any key during the countdown to cancel. All four **Navigate** keys
+together still save and shut down.
+
 Hold a modifier to see its available combinations. Key Mode shows pitch
 steps, Tap tempo shows fine adjustment, and Copy and Paste identify the pad
 to press. The Pirate Audio Shift button shows the other HAT buttons.

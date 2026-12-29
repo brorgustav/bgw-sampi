@@ -76,6 +76,13 @@ def current(b, controls=None):
             target = 'Source' if verb == 'Copy' else 'Destination'
             return Hint(verb, (('Pad', target), ('Release', 'Cancel')),
                         (verb+' + pad', target+' pad'))
+        if len(actions) == 2 and set(actions) == set(calculator.CLIPBOARD_ACTIONS):
+            sources = {src for src, _ in b.clipboard_holds}
+            hub = getattr(b, 'pad_hub', None)
+            if any(sources == {src} and getattr(pad, 'reboot_keys', None)
+                   for pad, _, src in tuple(getattr(hub, 'queue', ()))):
+                return Hint('Save & reboot', (('Add Undo', 'Hold for 3s'),),
+                            ('Save & reboot', 'Add Undo for 3s'))
         return Hint('Clipboard', (('Hold', 'Only one key'),), ('Copy or paste', 'Hold one key'))
     if b.key_mode_holds or b.tempo_holds:
         with b.lock:

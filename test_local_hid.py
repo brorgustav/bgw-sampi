@@ -110,6 +110,166 @@ class PhysicalInputs(TestCase):
         self.assertEqual(self.bank.power_notice.seconds, 3)
         return r, d
 
+    def reboot_pad(self, undo='Undo', *, bus=3):
+        self.start(patch('hardware.model', return_value='Raspberry Pi Zero 2 W'))
+        self.power = self.start(patch('pi_power.subprocess.run'))
+        self.bank.project = self.root/'kit.zip'
+        self.bank.version += 1
+        self.bank.select_slot(4)
+        self.bank.restore = Mock()
+        self.bank.latest_edit = Mock()
+        self.bindings = {'Left Ctrl':'Copy pad', 'Left shift':'Paste pad', 'Key U':undo}
+        d = self.attach(2, [*self.bindings,'1'], bus=bus)
+        self.scan.scan()
+        r = self.router(**self.bindings)
+        self.assertIsNone(r.hub.poll())
+        d.active_keys = Mock(return_value=[])
+        return r, d
+
+    def packet(self, r, d, now, *events):
+        codes = d.active_keys.return_value
+        for key, value in events:
+            code = getattr(self.codes, calculator.KEYS[key])
+            if value == 1:
+                codes.append(code)
+            elif value == 0:
+                codes.remove(code)
+        self.send(d, *events)
+        for _,value in events:
+            if value != 2:
+                r.handle(r.hub.poll(), now)
+
+    def test_copy_paste_undo_save_then_reboot_once(self):
+        import controller_hints
+        import json
+        r, d = self.reboot_pad(bus=5)
+        b = self.bank
+        self.packet(r, d, 100, ('Left Ctrl',1), ('Left shift',1))
+        self.assertIn('Add Undo', controller_hints.current(b).short[1])
+        self.assertIsNone(b.power_notice)
+        self.packet(r, d, 101, ('Key U',1))
+        self.assertEqual(b.power_notice.title, 'Save & reboot')
+        self.assertFalse(b.clipboard_holds)
+        r.handle(None, 103.99)
+        self.assertEqual(b.power_notice.seconds, 1)
+        self.assertIsNone(r.power.job)
+        r.handle(None, 104)
+        self.assertEqual(b.power_notice.title, 'Saving bank')
+        r.power.job.result(timeout=3)
+        self.power.assert_not_called()
+        self.assertTrue(b.project.is_file())
+        self.assertEqual(json.loads((self.root/'last-session').read_text())['slot'],4)
+        r.handle(None, 104.4)
+        r.handle(None, 108)
+        self.power.assert_called_once()
+        self.assertEqual(self.power.call_args.args[0][-1], 'reboot')
+        self.assertEqual(b.power_notice.detail, 'Rebooting Pi')
+        b.restore.assert_not_called()
+        self.assertIsNone(b.clipboard)
+
+    def test_each_press_order_cancels_without_undo_and_ordinary_taps_still_work(self):
+        from itertools import permutations
+        r, d = self.reboot_pad('Undo latest')
+        for n, keys in enumerate(permutations(self.bindings)):
+            with self.subTest(order=keys):
+                now = 100 + 10*n
+                for i,k in enumerate(keys):
+                    self.packet(r, d, now + i*.2, (k,1))
+                self.assertEqual(self.bank.power_notice.seconds,3)
+                self.packet(r, d, now+3.3, *((k,0) for k in keys))
+                self.assertEqual(self.bank.power_notice.detail, 'Pi stays on')
+                r.handle(None, now+6)
+                self.assertFalse(self.bank.clipboard_holds)
+                self.assertIsNone(self.bank.power_notice)
+                self.assertIsNone(r.power.job)
+                self.bank.latest_edit.assert_not_called()
+        self.packet(r, d, 200, ('Key U',1), ('Key U',0))
+        self.bank.latest_edit.assert_called_once_with(False)
+        self.power.assert_not_called()
+
+    def test_reboot_short_taps_disconnect_and_busy_bank(self):
+        r, d = self.reboot_pad()
+        downs = [(k,1) for k in reversed(self.bindings)]
+        self.packet(r, d, 100, *downs, *((k,0) for k in self.bindings))
+        self.assertIsNone(self.bank.power_notice)
+        self.packet(r, d, 102, *downs)
+        src = r.power.source
+        self.assertIsNotNone(src)
+        r.disconnect(src)
+        self.assertEqual(self.bank.power_notice.title, 'HID disconnected')
+        self.packet(r, d, 103, *((k,0) for k in self.bindings))
+        self.packet(r, d, 104, *downs)
+        self.bank.record(1)
+        r.handle(None, 108)
+        self.assertEqual(self.bank.power_notice.title, 'Finish recording')
+        self.assertIsNone(r.power.job)
+        self.bank.restore.assert_not_called()
+        self.power.assert_not_called()
+
+    def test_reboot_respects_live_remap_and_detects_a_missing_release(self):
+        r, d = self.reboot_pad()
+        r.hub.remap({'Key U':'Disabled', '1':'Undo'})
+        self.packet(r,d,100, ('Left Ctrl',1), ('Left shift',1), ('1',1))
+        self.assertEqual(self.bank.power_notice.seconds,3)
+        d.active_keys.return_value.pop()
+        r.handle(None, 103)
+        self.assertEqual(self.bank.power_notice.detail, 'Pi stays on')
+        self.assertFalse(self.bank.voices or self.bank.clipboard_holds)
+        self.bank.restore.assert_not_called()
+        self.power.assert_not_called()
+
+    def test_reboot_save_or_request_failure_stays_on(self):
+        r, d = self.reboot_pad()
+        self.packet(r,d,100, *((k,1) for k in self.bindings))
+        with patch('storage.save_current', side_effect=OSError('full')):
+            r.handle(None,103)
+            self.assertIsInstance(r.power.job.exception(timeout=3), OSError)
+            r.handle(None,104)
+        self.assertEqual(self.bank.power_notice.title, 'Save failed')
+        self.power.assert_not_called()
+        self.packet(r,d,105, *((k,0) for k in self.bindings))
+        self.packet(r,d,106, *((k,1) for k in self.bindings))
+        self.power.side_effect = PermissionError()
+        r.handle(None,109)
+        r.power.job.result(timeout=3)
+        r.handle(None,110)
+        self.assertEqual(self.bank.power_notice.title, 'Reboot failed')
+        self.assertFalse(r.power.requested)
+        self.assertEqual(self.power.call_args.args[0][-1], 'reboot')
+
+    def test_reboot_undo_tap_only_on_same_grid_and_same_bank(self):
+        r, d = self.reboot_pad()
+        self.packet(r,d,100, ('Key U',1))
+        self.bank.restore.assert_not_called()
+        self.packet(r,d,101, ('Key U',0))
+        self.bank.restore.assert_called_once_with(raw=False)
+        self.packet(r,d,102, ('Key U',1))
+        self.bank.version += 1
+        self.packet(r,d,103, ('Key U',0))
+        self.packet(r,d,104, ('Key U',1))
+        r.handle(None,105,nested=True)
+        self.packet(r,d,106, ('Key U',0))
+        self.packet(r,d,107, ('Key U',1))
+        r.disconnect(r.hub.queue[0][2])
+        self.packet(r,d,108, ('Key U',0))
+        self.assertEqual(self.bank.restore.call_count,1)
+        self.power.assert_not_called()
+
+    def test_reboot_requires_one_physical_keyboard_with_mapped_pad_undo(self):
+        keys = {'Key A':'Copy pad','Key D':'Paste pad','Key U':'Undo'}
+        a, b = self.attach(1, ('Key A','Key D')), self.attach(2, ('Key U',))
+        self.scan.scan()
+        r = self.router(**keys)
+        self.assertIsNone(r.hub.poll())
+        self.bank.restore = Mock()
+        a.active_keys = Mock(return_value=[])
+        b.active_keys = Mock(return_value=[])
+        self.packet(r,a,100, ('Key A',1), ('Key D',1))
+        self.packet(r,b,100, ('Key U',1))
+        self.bank.restore.assert_called_once_with(raw=False)
+        self.assertIsNone(r.power.source)
+        self.assertIsNone(self.bank.power_notice)
+
     def test_four_directions_save_session_then_power_off_once(self):
         import json
         import storage

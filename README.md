@@ -3516,6 +3516,14 @@ down. Release any key to cancel. The keyboard or numpad must report all
 four mapped keys together. USB and Bluetooth HID both work. Terminal
 keystrokes over SSH, separate devices, MIDI and gamepads cannot start it.
 
+**Save and reboot with one keyboard** — Assign **Copy pad**, **Paste pad**
+and **Undo** (or **Undo latest**) to three keys under **MIDI & Controllers →
+Numpad → Learn by action**. Hold all three on the grid for three seconds
+on one USB or Bluetooth keyboard. Release any one during the countdown to
+cancel. Sampi saves the bank and resume position before rebooting the Pi.
+SSH disconnects. On that keyboard a solo Undo takes effect on release so
+you can start the shortcut with any key. Sequencer undo stays separate.
+
 **System → Reboot Pi** starts with Cancel selected. **Save & reboot** in the
 running sampler saves the current bank and resume position before requesting
 a full reboot. Close other apps first. SSH will disconnect. From a separate

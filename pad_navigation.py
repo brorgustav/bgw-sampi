@@ -177,10 +177,10 @@ class Router:
                 getattr(getattr(self.c.bank, 'panel', None), 'modal', False))
 
     def handle(self, event, now, nested=False, typing=False):
-        if event or self.power.source or self.power.job or self.power.until or self.power.requested:
+        if event or self.power.active:
             panel = getattr(self.c.bank, 'panel', None)
-            blocked = (nested or typing or self.c.mode or self.c.monitor or self.c.menu.open or
-                       getattr(panel, 'modal', False) or self.c.bank.arrow_modifier)
+            blocked = (nested or typing or not self.c.on_grid or getattr(panel, 'learning_key', False)
+                       or self.c.bank.arrow_modifier)
             if self.power.poll(event, now, blocked=blocked):
                 self.strip_press = self.strip_repeat = self.repeat = None
                 self.menu_hold = self.held = self.last_tap = None

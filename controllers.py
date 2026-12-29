@@ -102,6 +102,12 @@ class Hub:
             pad.piano_keys = calculator.PIANO_HID.keys() - allowed - config['keys'].keys()
             pad.clipboard_keys = {key for key, action in mapping.items()
                                   if action in calculator.CLIPBOARD_ACTIONS}
+        if not is_gamepad:
+            # Defer Undo only on keyboards that can report all three actions.
+            keys = {k: 'Undo' if a == 'Undo latest' else a for k, a in mapping.items()
+                    if a in (*calculator.REBOOT_ACTIONS, 'Undo latest')
+                    and (not pad.hid or k in pad.hid.keys)}
+            pad.reboot_keys = keys if set(keys.values()) == set(calculator.REBOOT_ACTIONS) else {}
         options = self.controls.nav_options
         if config['isolated'] and options.get('nav_enabled'):
             allowed.add(options.get('nav_hold', '0'))
