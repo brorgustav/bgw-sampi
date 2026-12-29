@@ -115,9 +115,9 @@ def snapshot(bank, now, *, leds=False):
             key_slot, layer_slot, muted, solo = None, None, (), ()
         seq = bank.seq
         if mode == 4:
-            bar = seq.bars[seq.pattern if seq.running else seq.edit]
+            _, first, bar = seq.display_window()
             steps = [(bool(row), selected in row) for row in bar]
-            cursor = seq.step if seq.running else -1
+            cursor = seq.step-first if seq.running else -1
         target, armed = bank.target, bank.armed
         lengths, pos = bank.lengths[:], bank.positions[:]
         loops, starts = bank.looping[:], bank.starts[:]

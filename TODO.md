@@ -133,7 +133,7 @@ excluded from the user's current plug-and-play request.
 - 38 · Per-sample effects
 - 39 · Master effects
 - 40 · Live input monitoring
-- 41 · 16-step sequencer
+- 41 · Sequencer with 16, 32, 48 or 64 steps per pattern
 - 42 · Multiple patterns
 - 43 · Pattern chaining
 - 44 · Swing adjustment

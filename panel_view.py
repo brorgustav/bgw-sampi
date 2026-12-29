@@ -4,6 +4,7 @@ import waveform
 import grid_keys
 import panel_strip
 import rgb_matrix
+from sequence_notes import PAGE
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Screen:
     window: waveform.Window | None = None
     bounds: tuple = ()
     focus: int = -1
+    step_offset: int = 0
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -122,13 +124,15 @@ def snapshot(panel, now):
         if wav:
             title = wav + title.replace('   ', ' ')
         if page == 'Sequence':
-            pattern = seq.pattern if seq.running else seq.edit
-            steps = tuple((bool(row),i in row,seq.running and seq.step==j)
-                          for j,row in enumerate(seq.bars[pattern]))
+            pattern, first, bar = seq.display_window()
+            steps = tuple((bool(row),i in row,seq.running and seq.step==first+j)
+                          for j,row in enumerate(bar))
             transport = 'SQ REC' if seq.overdub else 'RUN' if seq.running else 'STOP'
-            title = wav + f'P{pattern+1}   {tempo or "--"} BPM   {transport}'
+            pages = seq.lengths[pattern]//PAGE
+            location = f' Pg{first//PAGE+1}/{pages}' if pages > 1 else ''
+            title = wav + f'P{pattern+1}{location}  {tempo or "--"} BPM  {transport}'
             info = ('SQ REC  ' if seq.overdub else '') + f'Pad {i+1:02}'
-            return Screen(page, light, title, steps=steps, info=info)
+            return Screen(page, light, title, steps=steps, info=info, step_offset=first)
         if page == 'Mixer':
             return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {i+1:02}   {b.levels[i]}%')
         if page == 'Pads':

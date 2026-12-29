@@ -994,8 +994,9 @@ can choke other pads** in `sampi-config`. For audible loop seams, start with a 5
 two edges without changing loop length and is limited to half the clip.
 Both options start off and are stored in the bank.
 
-**Hardware → RGB matrix → RGB mode → sequencer** shows 16 steps from the
-bottom left. Green marks the active pad, blue marks other hits and the cursor
+**Hardware → RGB matrix → RGB mode → sequencer** shows one 16-step page
+from the bottom left. It follows the playhead during playback and shows
+the selected editor page when stopped. Green marks the active pad, blue marks other hits and the cursor
 is cyan or yellow on an active hit. Recording temporarily shows the meter.
 MIDI CC74 keeps its previous four-mode mapping.
 
@@ -1585,21 +1586,36 @@ Load a drum sample on pad 1, move to its row and toggle steps 1, 5, 9 and
 13 with Enter. Press Space.
 Each column is a sixteenth note. Esc returns to the pads while playback continues.
 
+Each of the four patterns starts at **16 steps**. Press **.** once for 32,
+twice for 48 or three times for **64 steps**. Press **,** to shorten it.
+The grid shows one bar at a time. Use **Page Down** to reach steps 17–32
+and **Page Up** to return. You can also move across the boundary with the
+arrows. The editor stays on the page you chose while the playback displays
+follow the beat. Shortening a pattern keeps the hidden notes, even after
+saving and reloading. Extend the pattern again to hear them.
+
+On a standalone display, open **Sequencer** and scroll below the 16 hits.
+Adjust **Length** with Up/Down, then choose **Page** to edit another bar.
+Each page shows absolute step numbers. The **N** shortcut in the terminal
+still sets the duration of a microphone or input take independently.
+
 | Key | Action |
 |---|---|
-| Arrows / Enter | Move through 16 pads × 16 steps / toggle a hit |
+| Arrows / Enter | Move across pads and steps / toggle a hit |
+| , / . | Shorten or extend this pattern in 16-step increments |
+| Page Up / Page Down or **<** / **>** | Previous or next page |
 | Space / CC96 | Start or stop the sequencer. Stopping also ends overdub. |
 | R / CC97 | Start recording pad hits. Press again to leave playback running. |
-| U / CC24 | Undo the last step edit, overdub, swing or chain change. |
+| U / CC24 | Undo the last step, overdub, pattern length, swing or chain change. |
 | F1–F16 | Play pads without leaving the step editor. |
 | + / - | Tempo, default 120 BPM. Stop synced loops before changing it |
 | T | Tap twice or more to set internal tempo and enable loop sync. Stop loops first. After a pause longer than two seconds, the first tap keeps the current BPM. |
 | s / S | Decrease / increase swing (0–50%) |
 | v / V and c / C | Lower / raise hit velocity and chance |
 | p / P and b / B | Lower / raise pitch in semitones and pan for this hit |
-| [ / ] | Choose pattern 1–4. Without a chain it switches at the next bar |
+| [ / ] | Choose pattern 1–4. Without a chain it switches when the current pattern ends |
 | A / Backspace | Append the displayed pattern to the chain (max 16) / remove last entry |
-| G / CC116 | Toggle the metronome for this session. It clicks on steps 1, 5, 9 and 13 and accents step 1. It follows internal or MIDI clock and bypasses FX and input capture. |
+| G / CC116 | Toggle the metronome for this session. It clicks on each beat and accents the first step of every 16-step bar. It follows internal or MIDI clock and bypasses FX and input capture. |
 | M | Stop and switch between internal and incoming MIDI clock |
 | K | Save patterns, chain, tempo and swing in the bank |
 
@@ -1617,8 +1633,10 @@ by the step. Press **Enter** to remove a step and **U** to restore its notes.
 Overdubbing the same pitch replaces that pitch while keeping the others.
 Live keys have priority under the Key Mode voice limit. Only the wheel
 position at note-on is captured, so later pitch bends are not automated.
-Use **K** to save. Older Sampi versions see one representative hit per
-step. Editing and saving with an older build discards the extra notes.\n
+Use **K** to save. Update Sampi on each device before sharing a longer
+pattern. Older 16-step builds only read the first page. Saving from an
+older build discards the later pages and may also discard chord details.
+
 **Record + Sequencer play/stop** starts recording pad hits from the grid.
 Hold **Record**, press **Sequencer play/stop**, then release both. Look for
 **SQ REC** and play your pads. Their audio stays intact. If a pattern is
@@ -1642,8 +1660,9 @@ plays the selected sample. Stop all sounds also stops SQ.
 counts as one change, even if you played through several patterns. Undo
 restores the original hits and their velocity, chance, pitch and pan.
 Undo during recording keeps the transport running and starts a fresh
-pass on the next hit. Editing a step, swing or the chain also ends the
-current undo group. Loading a bank clears this history. Grid **U** keeps
+pass on the next hit. To keep separate takes, turn recording off and on
+again between them. Editing a step, pattern length, swing or the chain
+also ends the current undo group. Loading a bank clears this history. Grid **U** keeps
 its separate sample history.
 
 Press **H** in the editor for the current keys and global CCs. Remap them
@@ -3486,9 +3505,10 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
   parts. Set the first destination and use Listen to audition each part.
   Write requires consecutive empty, unlocked pads. The original stays in
   place. One **U** in the main TUI undoes the entire split.
-- **Sequencer** opens the current pad’s 16 steps. **B** toggles a hit.
-  Continue past step 16 for tempo, click, sync, overdub, undo, pad and pattern.
-  Press **X** twice from step 1 to reach Start or Stop.
+- **Sequencer** opens one bar of the current pad. **B** toggles a hit.
+  Continue below the 16 hits for tempo, click, sync, overdub, **Length**,
+  **Page**, undo, pad and pattern. Press **X** twice from the first row
+  to reach Start or Stop.
 - **Sample settings → Bluetooth devices** shows paired devices with the last two address
   bytes. Reconnect audio requests A2DP. Disconnect and Forget affect the
   whole device, including MIDI, and require confirmation. Leaving a running

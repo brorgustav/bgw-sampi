@@ -1,5 +1,7 @@
 """Extra performance data for recorded steps. Manually entered hits stay unchanged."""
 import json
+from struct import Struct, error as StructError
+from zlib import crc32
 from math import isfinite
 from typing import NamedTuple, Optional
 
@@ -8,6 +10,9 @@ from typing import NamedTuple, Optional
 UNITS = 1_000_000
 MAX_LENGTH = 4096 * UNITS
 MAX_CHORD = 16
+PAGE = 16
+LENGTHS = (16, 32, 48, 64)
+MAX_STEPS = LENGTHS[-1]
 # MIDI offsets can span 127 semitones, plus 24 each for tuning and bend,
 # a semitone of fine tuning and another of variation.
 MAX_FACTOR = 2 ** 15
@@ -26,7 +31,7 @@ def integer(value, lo, hi):
 
 
 def validate(rows, bars):
-    if not isinstance(rows, list) or len(rows) > 1024:
+    if not isinstance(rows, list) or len(rows) > 4*MAX_STEPS*16:
         raise ValueError('Invalid recorded steps')
     result = {}
     for entry in rows:
@@ -34,7 +39,7 @@ def validate(rows, bars):
             raise ValueError('Invalid recorded step')
         pattern, step, slot, raw = entry
         pos = pattern, step, slot
-        if not (integer(pattern, 0, 3) and integer(step, 0, 15) and integer(slot, 0, 15)
+        if not (integer(pattern, 0, 3) and integer(step, 0, MAX_STEPS-1) and integer(slot, 0, 15)
                 and pos not in result and slot in bars[pattern][step]
                 and isinstance(raw, list) and 1 <= len(raw) <= MAX_CHORD):
             raise ValueError('Invalid recorded step position or note count')
@@ -92,3 +97,81 @@ def read_comments(archive, name):
         return rows
     except (ValueError, RecursionError) as exc:
         raise ValueError('Invalid recorded notes') from exc
+
+
+# Steps 17–64 use a versioned ZIP extra field. Keep all 16 WAVs and the
+# original first-page comments intact. Even 16 notes on every extra step of
+# every pad fit (3072 * (8 + 16 * 15) bytes), without relying on compression.
+_FIELD = Struct('<2sH')
+_HIT = Struct('<BBBBBbbB')  # pattern, step, pad, velocity, chance, pitch, pan, count
+_NOTE = Struct('<bBBdI')    # signed pitch, velocity, amount, factor, length
+_ABSENT = -128              # outside both the pitch and pan ranges
+_EXTRA = b'Sq'
+
+
+def separate_pages(sequence):
+    """Split a private snapshot into first-page JSON and bounded ZIP fields."""
+    if 'lengths' not in sequence:
+        return ()
+    notes = sequence.get('notes', ())
+    chords = {(p,s,i): chord for p,s,i,chord in notes if s >= PAGE}
+    raw = bytearray()
+    for p, s, i, v, chance, pitch, pan in sequence['events']:
+        if s < PAGE:
+            continue
+        chord = chords.get((p,s,i), ())
+        raw.extend(_HIT.pack(p,s,i,v,chance,pitch,_ABSENT if pan is None else pan,len(chord)))
+        for key, velocity, amount, factor, length in chord:
+            raw.extend(_NOTE.pack(_ABSENT if key is None else key,velocity,amount,factor,length))
+    if not raw:
+        return ()
+    if len(raw) > 16*CHUNK:
+        raise ValueError('Pattern data exceeds bank capacity')
+    sequence['extra_pages_v1'] = [len(raw), crc32(raw)]
+    sequence['events'] = [row for row in sequence['events'] if row[1] < PAGE]
+    sequence['notes'] = [row for row in notes if row[1] < PAGE]
+    return [_FIELD.pack(_EXTRA, len(part)) + part
+            for part in (raw[j:j+CHUNK] for j in range(0,len(raw),CHUNK))]
+
+
+def read_pages(archive, name, sequence):
+    """Reassemble before Sequencer.load validates every hit and note."""
+    if not isinstance(sequence, dict) or 'extra_pages_v1' not in sequence:
+        return
+    info = sequence['extra_pages_v1']
+    if (not isinstance(info, list) or len(info) != 2 or not integer(info[0], 1, 16*CHUNK)
+            or not integer(info[1], 0, 0xffffffff) or 'lengths' not in sequence
+            or not isinstance(sequence.get('events'), list)
+            or not isinstance(sequence.setdefault('notes', []), list)):
+        raise ValueError('Invalid pattern page metadata')
+    size, checksum = info
+    raw = bytearray()
+    for i in range((size+CHUNK-1)//CHUNK):
+        extra = archive.getinfo(name(i)).extra
+        offset = 0
+        while offset+_FIELD.size <= len(extra):
+            tag, n = _FIELD.unpack_from(extra, offset)
+            offset += _FIELD.size
+            if tag == _EXTRA:
+                raw.extend(extra[offset:offset+n])
+                break
+            offset += n
+    if len(raw) != size or crc32(raw) != checksum:
+        raise ValueError('Missing or damaged pattern pages')
+    offset = 0
+    try:
+        while offset < size:
+            p, s, i, v, chance, pitch, pan, count = _HIT.unpack_from(raw, offset)
+            offset += _HIT.size
+            if s < PAGE or count > MAX_CHORD or len(sequence['events']) >= 4*MAX_STEPS*16:
+                raise ValueError('Invalid pattern page')
+            sequence['events'].append([p,s,i,v,chance,pitch,None if pan == _ABSENT else pan])
+            if count:
+                chord = []
+                for _ in range(count):
+                    key, vel, amount, factor, length = _NOTE.unpack_from(raw, offset)
+                    offset += _NOTE.size
+                    chord.append([None if key == _ABSENT else key,vel,amount,factor,length])
+                sequence['notes'].append([p,s,i,chord])
+    except StructError as exc:
+        raise ValueError('Incomplete pattern page') from exc

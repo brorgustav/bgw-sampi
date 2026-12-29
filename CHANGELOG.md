@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose 16, 32, 48 or 64 steps per pattern. Use **,** and **.** for
+  length and **Page Up/Down** to browse bars, or **Length** and **Page**
+  on the standalone display. Shortening a pattern keeps later steps.
+
 - Hold **Key Mode** and press two pads to layer them. **Ctrl+K** pairs
   the selected pad with a second sound in the terminal. Sequencer overdubs
   include both pads and their individual gate lengths.

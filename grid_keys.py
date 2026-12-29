@@ -349,7 +349,9 @@ HELP = {
         'K       Save bank',
     ),
     'Sequencer (;)': (
-        'Arrows   Move cursor',
+        'Arrows   Move cursor across all steps',
+        ', / .    Shorten / extend pattern by 16 (16–64)',
+        '< / >    Previous / next page (also PgUp/PgDn)',
         'Enter    Toggle hit or remove a chord',
         'Key Mode records chords and individual gates',
         '{seq_key_play:8} Play / stop  (CC{seq_play})',

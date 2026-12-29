@@ -337,7 +337,9 @@ def draw(win, controls, rate, glitches, midi, saving):
     elif take:
         line(3, 0, f'WAIT {target+1:02}  Threshold {b.trigger_db} dBFS  |  Listening', curses.A_BOLD)
     elif b.seq.bar_take:
-        line(3, 0, f'Count-in  {4 - b.seq.step//4} beats to recording')
+        step = max(0, b.seq.step)
+        beats = 4 - (step % 16)//4 + (4 if b.seq.bar_take[2] and b.seq.step >= 0 else 0)
+        line(3, 0, f'Count-in  {beats} beats to recording')
     elif b.record_button.source is not None:
         line(3, 0, interface.take_hint(controls, width), curses.A_BOLD | colors.get('armed',0))
     elif key_status and (b.chromatic is not None or not (b.seq.running or performing)):

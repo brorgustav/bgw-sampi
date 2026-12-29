@@ -1,7 +1,8 @@
-"""Nonblocking 16-step grid."""
+"""Nonblocking pattern editor with sixteen steps per page."""
 import curses
 import time
 import sequence_controls as sq
+from sequence_notes import PAGE, MAX_STEPS
 
 FIELDS = {'v': ('velocity', 1, 127, 5), 'c': ('chance', 0, 100, 5),
           'p': ('pitch', -127, 127, 1), 'b': ('balance', -100, 100, 10)}
@@ -15,10 +16,14 @@ class Editor:
         self.record_press = None
         self.keys = {name: default for name, (_, default) in sq.EDITOR.items()}
 
+    def sync_cursor(self, q):
+        self.step = q.page*PAGE + self.step%PAGE
+
     def key(self, c, key):
         b = c.bank
         with b.lock:
             q = b.seq
+            self.sync_cursor(q)
             recorded, self.record_press = self.record_press, None
             if isinstance(key, str):
                 symbol = 'Space' if key == ' ' else key.upper()
@@ -32,7 +37,9 @@ class Editor:
                             return c.say('SQ recording')
                         if action == sq.RECORD:
                             self.record_press = time.monotonic()
-                        return c.say(sq.perform(b, action))
+                        result = sq.perform(b, action)
+                        self.sync_cursor(q)
+                        return c.say(result)
             if self.back:
                 if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER, ';', 'q', 'Q', chr(27)):
                     self.back = False
@@ -53,7 +60,22 @@ class Editor:
                 if c.menu.parent:
                     c.menu.resume(c)
             elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
-                self.step = (self.step + (1 if key == curses.KEY_RIGHT else -1)) % 16
+                self.step = (self.step + (1 if key == curses.KEY_RIGHT else -1)) % q.length
+                q.page = self.step // PAGE
+            elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE, '<', '>'):
+                q.page += 1 if key in (curses.KEY_NPAGE, '>') else -1
+                self.sync_cursor(q)
+            elif key in (',', '.'):
+                if b.readonly:
+                    return c.say('Read-only bank')
+                q.set_length(b, min(MAX_STEPS, max(PAGE, q.length + (PAGE if key == '.' else -PAGE))))
+                self.sync_cursor(q)
+                c.say(f'P{q.edit+1} {q.length} steps  Page {q.page+1}/{q.length//PAGE}')
+            elif key in ('[', ']'):
+                q.edit = (q.edit + (1 if key == ']' else -1)) % 4
+                self.sync_cursor(q)
+                if not b.readonly:
+                    b.version += 1
             elif key in (curses.KEY_UP, curses.KEY_DOWN):
                 lane = self.lane + (1 if key == curses.KEY_DOWN else -1)
                 if 0 <= lane < 16:
@@ -84,8 +106,7 @@ class Editor:
             elif key in ('k', 'K'):
                 return c.command('k')
             elif b.readonly:
-                if key in ('[', ']'):
-                    q.edit = (q.edit + (1 if key == ']' else -1)) % 4
+                return
             elif key in ('t', 'T'):
                 if not q.external:
                     b.tap()
@@ -94,9 +115,6 @@ class Editor:
                 i = self.lane
                 if key in ('Enter', '\r', '\n', curses.KEY_ENTER):
                     q.toggle_hit(b, self.step, i)
-                elif key in ('[', ']'):
-                    q.edit = (q.edit + (1 if key == ']' else -1)) % 4
-                    b.version += 1
                 elif key in ('a', 'A') and len(q.chain) < 16:
                     q.set_chain(b, q.chain + (q.edit,))
                 elif key in (chr(127), chr(8), curses.KEY_BACKSPACE):
@@ -124,29 +142,43 @@ class Editor:
         message = c.notice if c.until > time.monotonic() else ''
         with b.lock:
             q = b.seq
-            bar = [row.copy() for row in q.bars[q.edit]]
+            self.sync_cursor(q)
+            base = q.page*PAGE
+            page = f'{q.page+1}/{q.length//PAGE}'
+            bar = [row.copy() for row in q.bars[q.edit][base:base+PAGE]]
             state = 'REC' if q.overdub else 'PLAY' if q.running else 'STOP'
             clock = 'MIDI' if q.external else f'{b.tempo or 120:g} BPM'
             chain = ''.join(str(p+1) for p in q.chain) or '-'
-            head = f'SQ {q.edit+1}  {state}  {click_key} Click {"ON" if q.metronome else "off"}  {clock}  Swing {q.swing}%  Chain {chain}'
-            play = q.step if q.running and q.edit == q.pattern else -1
+            play = q.step-base if q.running and q.edit == q.pattern else -1
+            if q.running and q.step >= 0 and not 0 <= play < PAGE:
+                state += f' {q.pattern+1}:{q.step+1:02}'
+            head = f'SQ {q.edit+1}  Page {page}  {state}  {clock}  {click_key} Click {"ON" if q.metronome else "off"}  Swing {q.swing}%  Chain {chain}'
             name = b.pads[self.lane].name
             recorded = q.notes.get((q.edit, self.step, self.lane), ())
         compact = width < 64 or height < 12
         if compact:
-            head = f'SQ {q.edit+1}  {state}  {clock}'
+            head = f'P{q.edit+1} {page} {state} {clock}'
+            if len(head) >= width:
+                head = head.removesuffix(' BPM')
         line(0, 0, head, curses.A_BOLD)
-        line(1, 0, '   01 02 03 04 | 05 06 07 08 | 09 10 11 12 | 13 14 15 16' if width >= 62 else '   1... 5... 9... 13..')
+        if width >= 62:
+            labels = ' | '.join(' '.join(f'{base+j+1:02}' for j in range(k,k+4)) for k in range(0,PAGE,4))
+        else:
+            labels = ' '.join(f'{base+j+1:02}..' for j in range(0,PAGE,4))
+        line(1, 0, '   ' + labels)
         count = min(16, max(1, height-(6 if compact else 7)))
         first = max(0, min(16-count, self.lane-count//2))
         for y in range(count):
             i = first+y
             line(y+2, 0, f'{i+1:02}', curses.A_BOLD if i == self.lane else 0)
             for x, row in enumerate(bar):
-                attr = curses.A_REVERSE if not self.back and (i, x) == (self.lane, self.step) else 0
+                attr = curses.A_REVERSE if not self.back and (i, base+x) == (self.lane, self.step) else 0
                 line(y+2, 3+x*3+(x//4)*2 if width >= 62 else x+3+x//4, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
-        hit = bar[self.step].get(self.lane)
-        detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {hit.balance}' if hit else 'Empty'
+        hit = bar[self.step-base].get(self.lane)
+        detail = 'Empty'
+        if hit:
+            balance = 'pad' if hit.balance is None else hit.balance
+            detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {balance}'
         summary = ''
         if len(recorded) > 1:
             summary = f'{len(recorded)} notes'
@@ -167,5 +199,6 @@ class Editor:
             return
         line(count+2, 0, f'{self.lane+1:02}/{self.step+1:02} {detail}  {name}')
         line(count+3, 0, 'Back  |  Enter to return' if self.back else f'Enter hit  {play_key} play/stop  {record_key} record  {undo_key} undo  H help', curses.A_REVERSE if self.back else 0)
-        line(count+4, 0, '[] pattern  A append  Backspace pop  +/- tempo  T tap  M clock')
-        line(count+5, 0, f'N length {str(self.bars) + " bars" if self.bars else "manual"}  Y count-in/record  ' + ('Count-in armed' if q.bar_take else message or 'K save'))
+        line(count+4, 0, '[] pattern  ,/. length  <> page  A chain  +/- tempo  T tap  M clock')
+        take = 'manual' if not self.bars else '1 bar' if self.bars == 1 else f'{self.bars} bars'
+        line(count+5, 0, f'N take {take}  Y count-in/record  ' + ('Count-in armed' if q.bar_take else message or 'K save'))

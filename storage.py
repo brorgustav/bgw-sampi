@@ -103,6 +103,7 @@ def _save(bank, rate, path, *, mark_saved=True):
         with zipfile.ZipFile(temp, 'w') as archive:
             # Keep all 16 WAV files compatible with older releases.
             archive.comment = b'Sampi-levels-1:' + levels
+            pages = sequence_notes.separate_pages(sequence)
             for i, size in enumerate(lengths):
                 # Any edit invalidates this snapshot before publication.
                 raw = bank.audio[i, :size].astype('<i2', copy=False).tobytes()
@@ -110,7 +111,12 @@ def _save(bank, rate, path, *, mark_saved=True):
                 with wave.open(buffer, 'wb') as wav:
                     wav.setparams((1, 2, rate, size, 'NONE', ''))
                     wav.writeframes(raw)
-                archive.writestr(name(i), buffer.getvalue())
+                if i < len(pages):
+                    entry = zipfile.ZipInfo(name(i), datetime.now().timetuple()[:6])
+                    entry.extra = pages[i]
+                    archive.writestr(entry, buffer.getvalue())
+                else:
+                    archive.writestr(name(i), buffer.getvalue())
             # Older builds still see their 16 WAV files and original level comment.
             notes = sequence.pop('notes', ())
             if notes:
@@ -216,6 +222,7 @@ def prepare_bank(path, rate, capacity, block):
             if not isinstance(sequence, dict):
                 raise ValueError('Missing sequencer steps')
             sequence['notes'] = notes
+        sequence_notes.read_pages(archive, name, sequence)
         seq, tempo = Sequencer.load(sequence)
         metadata = archive.getinfo(name(0)).comment
         pads, fx = [Pad() for _ in range(16)], FX()

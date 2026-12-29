@@ -1,4 +1,4 @@
-"""Four bars of independent step data. All mutations run under Bank.lock."""
+"""Four independent patterns of one to four bars. Mutate under Bank.lock."""
 from collections import deque
 from dataclasses import replace
 import time
@@ -8,7 +8,7 @@ from random import random
 from effects import Envelope, pan
 from key_voices import Group
 import sequence_notes as recorded
-from sequence_notes import Note, UNITS
+from sequence_notes import Note, UNITS, PAGE, MAX_STEPS, LENGTHS
 
 
 class Hit(NamedTuple):
@@ -26,7 +26,11 @@ def number(value, lo, hi):
 
 class Sequencer:
     def __init__(self):
-        self.bars = [[{} for _ in range(16)] for _ in range(4)]
+        # Shortening a pattern only changes its playback boundary. Preserve
+        # later hits, note lengths and step locks for Undo and re-expansion.
+        self.bars = [[{} for _ in range(MAX_STEPS)] for _ in range(4)]
+        self.lengths = [PAGE]*4
+        self.pages = [0]*4  # Edit cursors are local to the session.
         self.edit = self.pattern = self.swing = self.link = 0
         self.chain = ()
         self.mute_groups = [None] * 4
@@ -56,6 +60,8 @@ class Sequencer:
                   for s, row in enumerate(bar) for i, hit in row.items()]
         data = dict(events=events, swing=self.swing, chain=self.chain,
                     edit=self.edit, bpm=tempo)
+        if any(n != PAGE for n in self.lengths) or any(row[1] >= PAGE for row in events):
+            data['lengths'] = self.lengths.copy()
         if self.notes:
             data['notes'] = [[*pos, chord] for pos, chord in self.notes.items()]
         if any(self.mute_groups):
@@ -71,7 +77,15 @@ class Sequencer:
         if not isinstance(data, dict):
             raise ValueError('Invalid sequencer data')
         events, chain = data.get('events'), data.get('chain')
-        if not isinstance(events, list) or len(events) > 1024 or not isinstance(chain, list) or len(chain) > 16:
+        limit = PAGE
+        if 'lengths' in data:
+            lengths = data['lengths']
+            if (not isinstance(lengths, list) or len(lengths) != 4
+                    or any(type(n) is not int or n not in LENGTHS for n in lengths)):
+                raise ValueError('Invalid pattern lengths')
+            seq.lengths = lengths.copy()
+            limit = MAX_STEPS  # A shortened pattern may have hidden pages.
+        if not isinstance(events, list) or len(events) > 4*limit*16 or not isinstance(chain, list) or len(chain) > 16:
             raise ValueError('Invalid pattern length')
         groups = data.get('mute_groups', [None] * 4)
         if not isinstance(groups, list) or len(groups) != 4:
@@ -94,7 +108,7 @@ class Sequencer:
             if not isinstance(event, list) or len(event) != 7:
                 raise ValueError('Invalid step')
             p, s, i, v, chance, pitch, balance = event
-            row = seq.bars[number(p, 0, 3)][number(s, 0, 15)]
+            row = seq.bars[number(p, 0, 3)][number(s, 0, limit-1)]
             if number(i, 0, 15) in row:
                 raise ValueError('Duplicate step')
             row[i] = Hit(number(v, 1, 127), number(chance, 0, 100),
@@ -151,6 +165,37 @@ class Sequencer:
         hit = None if slot in self.bars[self.edit][step] else Hit()
         self.set_hit(bank, self.edit, step, slot, hit)
 
+    @property
+    def length(self):
+        return self.lengths[self.edit]
+
+    @property
+    def page(self):
+        return self.pages[self.edit]
+
+    @page.setter
+    def page(self, value):
+        self.pages[self.edit] = value % (self.length // PAGE)
+
+    def display_window(self):
+        # The playback screens follow the clock. The editors stay put.
+        pattern = self.pattern if self.running else self.edit
+        first = (max(0, self.step)//PAGE if self.running else self.page)*PAGE
+        return pattern, first, self.bars[pattern][first:first+PAGE]
+
+    def _resize(self, pattern, length):
+        self.lengths[pattern] = length
+        self.pages[pattern] = min(self.pages[pattern], length//PAGE-1)
+
+    def set_length(self, bank, length):
+        if type(length) is not int or length not in LENGTHS:
+            raise ValueError('Choose 16, 32, 48 or 64 steps')
+        if bank.readonly or length == self.length:
+            return
+        self._remember('length', (self.edit, self.length))
+        self._resize(self.edit, length)
+        bank.version += 1
+
     def set_chain(self, bank, chain):
         if not bank.readonly and chain != self.chain:
             self._remember('chain', self.chain)
@@ -176,7 +221,9 @@ class Sequencer:
             return 'SQ nothing to undo'
         self._pass = self._swing_move = None
         kind, before = self._undo.pop()
-        if kind == 'chain':
+        if kind == 'length':
+            self._resize(*before)
+        elif kind == 'chain':
             self.chain = before
         elif kind == 'swing':
             self.swing = before
@@ -248,9 +295,12 @@ class Sequencer:
         if s < 0 or self.left * 2 <= self.period:
             s += 1
             self.monitored.add((slot, pitch))
-        p = self.next_bar() if s == 16 else self.pattern
-        position = (p, s % 16, slot)
-        row = self.bars[p][s % 16]
+        p = self.pattern
+        if s >= self.lengths[p]:
+            p, s = self.next_bar(), 0
+            self.monitored.add((slot, pitch))
+        position = (p, s, slot)
+        row = self.bars[p][s]
         hit = row.get(slot, Hit())._replace(velocity=velocity, pitch=pitch or 0)
         chord = ()
         if pitch is not None:
@@ -325,12 +375,15 @@ class Sequencer:
         return None
 
     def advance(self, bank):
-        if self.step == 15:
+        if self.step+1 >= self.lengths[self.pattern]:
             self.pattern = self.next_bar()
             if self.chain:
                 self.link = (self.link+1) % len(self.chain)
-        self.step = (self.step+1) % 16
-        if self.step == 0 and self.bar_take:
+            self.step = 0
+        else:
+            self.step += 1
+        # Count-in and accents use musical bars, independent of pattern length.
+        if self.step % PAGE == 0 and self.bar_take:
             slot, length, counting = self.bar_take
             if counting:
                 self.bar_take = (slot, length, False)
@@ -344,7 +397,7 @@ class Sequencer:
                     bank.take_threshold = 0
         if (self.metronome or self.bar_take) and self.step % 4 == 0:
             self.click_pos = 0
-            self.accent = self.step == 0
+            self.accent = self.step % PAGE == 0
         for i, hit in self.bars[self.pattern][self.step].items():
             if not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
                 continue

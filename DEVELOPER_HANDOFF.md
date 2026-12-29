@@ -6,6 +6,23 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Longer sequencer patterns
+
+- `Sequencer.lengths` contains four playback lengths, each 16–64 steps
+  in whole bars. `bars` retains the backing steps when hidden. Length changes
+  use the existing undo stack. An overdub stays one group across page wraps.
+- `sequence_ui.Editor` and the standalone `steps` tool share a per-pattern
+  edit page. Playback screens use `display_window` independently. Accents
+  and count-in still use one bar. Internal and external clocks share `advance`.
+- `sequence_notes.separate_pages` stores later hits as bounded ZIP extra
+  fields. The sequence comment holds the length list, payload byte count
+  and CRC. Existing WAVs, comments and first-page notes retain their format.
+  Older builds read only the first page and drop the extra data on resave.
+  `read_pages` validates the payload before the normal sequencer checks.
+- `test_sequence_pages` covers boundaries, chain changes, MIDI clock,
+  recording, count-in, undo, page selection, dense banks and corrupt data.
+
+
 ### Two-sample Key Mode
 
 - `Bank.key_mode_button` collects up to two pad numbers while held.

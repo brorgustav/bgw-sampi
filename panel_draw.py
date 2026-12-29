@@ -370,15 +370,22 @@ def render(lines, view, colour, theme='Mint'):
         for i,(used,hit,current) in enumerate(view.steps):
             x = (i%4)*(57 if colour else 31)+5
             y = (i//4)*(36 if colour else 9)+(34 if colour else 11)
-            fill = accent if hit else '#386392' if used and colour else dark
-            if current:
-                fill = gold
-            draw.rectangle((x,y,x+(52 if colour else 26),y+(30 if colour else 7)),
-                           fill=fill,outline=white if current or not colour else dark)
+            number = str(view.step_offset+i+1)
             if colour:
-                label(y+15,str(i+1),14,bg if hit or current else white,x+26)
-            elif current or used:
-                draw.point((x+3,y+3),fill=bg if current or hit else white)
+                fill = gold if current else accent if hit else '#386392' if used else dark
+                draw.rectangle((x,y,x+52,y+30), fill=fill, outline=white if current else dark)
+                label(y+15,number,14,bg if hit or current else white,x+26)
+            else:
+                # A filled number is a hit on this pad. The playhead arrow
+                # stays legible even when it coincides with a hit.
+                if hit:
+                    draw.rectangle((x,y,x+26,y+7),fill=white)
+                ink = bg if hit else white
+                draw.text((x+14,y+4), number, font=font_at(8), fill=ink, anchor='mm')
+                if current:
+                    draw.polygon(((x+2,y+1),(x+6,y+4),(x+2,y+6)),fill=ink)
+                if used and not hit:
+                    draw.rectangle((x+22,y+3,x+23,y+4),fill=ink)
     elif view.page=='Mixer':
         for j,(name,level) in enumerate(zip(('L','R','IN'),view.levels)):
             y = 52+j*43 if colour else 17+j*11

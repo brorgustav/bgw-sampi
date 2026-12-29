@@ -585,8 +585,16 @@ overdub. Release both, check for **SQ REC** and play your pads. This records
 the notes and leaves the samples intact. The default MIDI pair is **CC64 +
 CC96**. On a numpad, use **Enter** and a key mapped to **Sequencer play/stop**.
 
+Each pattern can hold **16, 32, 48 or 64 steps**. In the step editor, **.**
+adds a bar and **,** shortens the pattern by one bar. Press **Page Down**
+or **Page Up** to jump between bars, or keep moving with the arrow keys.
+On standalone screens, scroll below the hits to **Length** and **Page**.
+Shortening only hides the later steps. **K** saves the lengths with the bank.
+
 Inside the step editor press **R**, play **F1–F16**, then press **R** again
-to listen to the loop. Press **U** to remove that pass. For the same controls
+to listen to the loop. **U** removes the entire continuous pass, including
+hits added across several loops. Stop and restart overdubbing between parts
+to undo them separately. Manual step edits undo individually. For the same controls
 on a MIDI device, start with **CC97** for recording, **CC96** for playback and
 **CC24** for undo. **H** shows the current global assignments.
 See [Step sequencer](README.md#step-sequencer) for remapping.

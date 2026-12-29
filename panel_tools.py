@@ -16,6 +16,7 @@ import rgb_matrix
 import samples
 import storage
 import sequence_controls as sq
+from sequence_notes import PAGE, LENGTHS
 from ui_errors import ERRORS, explain
 
 TOOLS = {'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'new_bank': 'New bank', 'slices': 'Slice to pads',
@@ -79,7 +80,9 @@ def device_action(action, address):
 
 # Keep the transport at the end so two Up presses from step 1 still reach it.
 STEP_CONTROLS = ('tempo', 'click', 'sync', 'overdub')
-UNDO_ROW = 16 + len(STEP_CONTROLS)
+LENGTH_ROW = PAGE + len(STEP_CONTROLS)
+PAGE_ROW = LENGTH_ROW + 1
+UNDO_ROW = PAGE_ROW + 1
 PAD_ROW = UNDO_ROW + 1
 PATTERN_ROW = PAD_ROW + 1
 TRANSPORT_ROW = PATTERN_ROW + 1
@@ -204,18 +207,21 @@ class Tools:
         if k == 'steps':
             q = b.seq
             with b.lock:
-                bar = q.bars[q.edit]
+                base = q.page*PAGE
+                bar = q.bars[q.edit][base:base+PAGE]
+                page = f'{q.page+1}/{q.length//PAGE}'
                 def hit_label(j, row):
                     count = len(q.notes.get((q.edit, j, i), ()))
                     if count > 1:
                         return f'{count} notes'
                     return 'HIT' if i in row else '---'
-                return f'P{q.edit+1} Pad {i+1:02}', [
+                return f'P{q.edit+1} Pad {i+1:02} {page}', [
                     f'{j+1:02}  {hit_label(j, row)}'+
                     ('  >' if q.running and q.pattern==q.edit and q.step==j else '')
-                    for j,row in enumerate(bar)] + [
+                    for j,row in enumerate(bar, base)] + [
                     f'{b.panel.title(key)}  {b.panel.value(key)}' for key in STEP_CONTROLS
-                ] + ['Sequencer undo', f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
+                ] + [f'Length  {q.length} steps', f'Page  {page}', 'Sequencer undo',
+                     f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
         if k == 'slices':
             return f'Slice pad {i+1:02}', [f'Slices   {self.count}',f'First pad  {self.first+1:02}',
                     f'Listen {self.part+1:02} / {self.count:02}',
@@ -249,7 +255,7 @@ class Tools:
             lines = textwrap.wrap(self.result,16) or ['Failed']
             return self.job_title,tuple(lines)+('Back',),self.index,'A Back'
         title,rows = self.rows()
-        hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<16 else 'A Back  B Open'
+        hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<PAGE else 'A Back  B Open'
         return title,tuple(rows)+('Back',),self.index,hint
 
     def ask(self,question,fn):
@@ -261,14 +267,20 @@ class Tools:
         if self.job:
             return
         if self.field is None:
-            count = 16 if self.kind == 'steps' else len(self.screen()[1])-1
+            count = PAGE if self.kind == 'steps' else len(self.screen()[1])-1
             self.index = min(count-1, raw*count//128)
             return
         if self.kind == 'steps':
-            if self.field < UNDO_ROW:
-                self.b.panel.edit_knob(STEP_CONTROLS[self.field-16], raw)
+            if self.field < LENGTH_ROW:
+                self.b.panel.edit_knob(STEP_CONTROLS[self.field-PAGE], raw)
                 return
-            current, count = (self.slot,16) if self.field == PAD_ROW else (self.b.seq.edit,4)
+            q = self.b.seq
+            if self.field == LENGTH_ROW:
+                current, count = LENGTHS.index(q.length), len(LENGTHS)
+            elif self.field == PAGE_ROW:
+                current, count = q.page, q.length//PAGE
+            else:
+                current, count = (self.slot,16) if self.field == PAD_ROW else (q.edit,4)
         elif self.kind == 'slices':
             current, count = ((self.count-2,14), (self.first,17-self.count),
                               (self.part,self.count))[self.field]
@@ -287,11 +299,16 @@ class Tools:
     def adjust(self,d):
         b,i = self.b,self.slot
         if self.kind=='steps':
-            if self.field < UNDO_ROW:
-                b.panel.adjust(STEP_CONTROLS[self.field-16], d)
+            if self.field < LENGTH_ROW:
+                b.panel.adjust(STEP_CONTROLS[self.field-PAGE], d)
                 return
             with b.lock:
-                if self.field == PAD_ROW:
+                if self.field == LENGTH_ROW:
+                    index = min(len(LENGTHS)-1, max(0, LENGTHS.index(b.seq.length)+d))
+                    b.seq.set_length(b, LENGTHS[index])
+                elif self.field == PAGE_ROW:
+                    b.seq.page += d
+                elif self.field == PAD_ROW:
                     self.slot = (self.slot+d)%16
                 elif not b.readonly:
                     b.seq.edit = (b.seq.edit+d)%4
@@ -416,7 +433,9 @@ class Tools:
                 if j == UNDO_ROW:
                     b.panel.notice(sq.perform(b, sq.UNDO))
                     return
-                if 16 <= j <= PAD_ROW:
+                if PAGE <= j <= PAD_ROW:
+                    if j == LENGTH_ROW and b.readonly:
+                        raise ValueError('Read-only bank')
                     self.field = j
                     return
                 if b.readonly or b.project != self.project:
@@ -424,7 +443,7 @@ class Tools:
                 if j == PATTERN_ROW:
                     self.field = j
                     return
-                b.seq.toggle_hit(b, j, i)
+                b.seq.toggle_hit(b, b.seq.page*PAGE + j, i)
         elif k=='style':
             if j == 1 and b.pad_layout == pad_layout.PIANO:
                 return 'Piano, 16 pads  ' + '01 bottom left'
