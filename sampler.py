@@ -803,12 +803,14 @@ def main(boot_marker=None, startup_ui=None):
                     hat_poll(lcd_menu.move)
                 if stick and not sampler.dialog_open:
                     stick.lcd(lcd_menu)
-                lcd_menu.poll()
-                if not (graphics or args.lcd or args.gui or args.tui) and lcd_menu.display != last_menu:
-                    last_menu = lcd_menu.display
-                    print(' | '.join(last_menu), flush=True)
-            elif panel:
+            if panel:
                 panel.poll()
+                # A foreground headless test can have just a USB numpad,
+                # with no GPIO buttons or physical display attached.
+                if ((lcd_menu or (standalone and headless_pads)) and
+                        not (graphics or args.lcd or args.gui or args.tui) and panel.display != last_menu):
+                    last_menu = panel.display
+                    print(' | '.join(last_menu), flush=True)
             if calibration:
                 calibration.poll(glitches)
             if report:

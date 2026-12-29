@@ -63,6 +63,60 @@ class PlugPlay(unittest.TestCase):
             sampler.main()
         self.assertEqual(audio_settings.read('working-output',''), 'USB DAC')
 
+    def test_headless_missing_saved_card_navigate_and_reconnect_inside_output_settings(self):
+        import time
+        import calculator
+        import controllers
+        from panel_view import snapshot
+        sd = MagicMock(PortAudioError=OSError)
+        sd.default.device = [-1, -1]
+        devices = []
+        sd.query_devices.side_effect = lambda i=None: devices if i is None else devices[i]
+        for factory in (sd.RawInputStream, sd.RawOutputStream):
+            factory.return_value.__enter__.return_value = SimpleNamespace(device=0, active=True, latency=.01)
+        saved = preferences.read_all()
+        card = 'USB DAC (hw:1,0)'
+        preferences.save(dict(saved, input=card, output=card, audio='usb', calculator=True,
+                              all_keyboards=True, keypad_0='Key Mode', keypad_plus='Navigate Right',
+                              keypad_minus='Navigate Down', keypad_decimal='Navigate Left'), saved)
+        device = controllers.profile('usb', True)
+        events = iter(event for key in '+++-+' for event in (key, calculator.KeyUp(key)))
+        pages = []
+        connected = False
+        deadline = time.monotonic() + 4
+
+        def read(hub, **kw):
+            nonlocal connected
+            panel = hub.controls.bank.panel
+            pages.append(snapshot(panel, time.monotonic()).menu[0])
+            event = next(events, None)
+            if event is not None:
+                if len(pages) == 1:
+                    self.assertEqual(panel.display, ('Audio offline', 'Right opens menu'))
+                return event, device, 'pad:a'
+            self.assertEqual(panel.detail[0], 'Output')
+            self.assertIn('Audio output', panel.detail[1][0])
+            if not devices:
+                devices.append(dict(name='USB DAC (hw:2,0)', max_input_channels=2, max_output_channels=2))
+            if panel.monitor.reconnecting:
+                self.assertLess(time.monotonic(), deadline)
+                panel.b.hardware_status.audio.retry_now()
+                return
+            self.assertEqual([s.device for s in panel.monitor.streams], [0, 0])
+            self.assertEqual(panel.tool.page.title, 'Output')
+            self.assertTrue(panel.modal)
+            connected = True
+            raise KeyboardInterrupt
+
+        with patch.dict('sys.modules', sounddevice=sd), patch('sys.argv',
+                ['sampler.py', '--tui', '--headless', '--no-midi']), patch('controller_discovery.start'), \
+                patch('controller_discovery.start_pads'), patch.object(controllers.Hub, 'poll', read):
+            with self.assertRaises(KeyboardInterrupt):
+                sampler.main()
+        self.assertTrue(connected)
+        self.assertEqual(pages[:11:2], ['Audio offline', 'Sampi menu', 'Settings', 'Audio', 'Audio', 'Output'])
+        self.assertEqual(preferences.read_all()['output'], card)
+
     def test_tui_fallback(self):
         import sys
         with patch.dict('os.environ', SAMPI_TTY_BOOT='1', XDG_RUNTIME_DIR=str(self.root)), patch.object(

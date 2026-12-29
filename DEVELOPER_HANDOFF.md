@@ -6,6 +6,16 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Headless audio recovery
+
+- `standalone.Panel` exposes the offline shortcut while the idle output
+  warning is visible. `pad_navigation.Router` handles Navigate Right on
+  press. Menu ownership and the audio worker keep their usual lifetimes.
+  Active strips and mirrored keypad dialogs take priority over status messages.
+- `test_plug_play` drives the headless sampler with a missing saved USB card
+  and a remapped numpad, then reconnects the card under a different ALSA
+  index while the Output page is open. The test uses simulated audio and HID.
+
 ### Mapped pad clipboard
 
 - The shared action list in `calculator.py` exposes Copy pad and Paste pad

@@ -63,16 +63,16 @@ def snapshot(panel, now):
     b = panel.b
     page,light,menu = panel.page,panel.light,panel.detail
     keypad = getattr(b, 'keypad_menu', None)
-    if keypad and light and not panel.modal and not panel.monitor.reconnecting:
+    if keypad and light and not panel.modal:
         return Screen('Keypad', light, menu=keypad)
+    show_strip = not panel.modal and now < getattr(panel, 'strip_until', 0)
     status = getattr(b, 'hardware_status', None)
-    if status and light and not panel.modal and not menu and not b.record_button.source:
+    if status and light and not panel.modal and not menu and not show_strip and not b.record_button.source:
         lines = status.lines(now)
         if lines:
             return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
         return Screen('Menu',light,menu=menu)
-    show_strip = not panel.modal and now < getattr(panel, 'strip_until', 0)
     if not show_strip and b.lcd_view == 'text' and panel.editor is None:
         # Keep the text home screen. A pad hit with Follow activity enabled
         # can still reveal the grid on a graphic display until its timeout.

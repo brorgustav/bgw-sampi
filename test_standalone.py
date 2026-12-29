@@ -55,6 +55,34 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertFalse(p.detail)
 
+    def test_retries_and_connection_messages_never_cover_active_controls(self):
+        from startup_status import Status
+        p = self.p
+        p.monitor.reconnecting = 'output'
+        p.controls = SimpleNamespace(headless=True)
+        status = Status(p.b)
+        status.message, status.until = 'Output offline', time.monotonic()+2
+        p.poll()
+        self.assertTrue(p.offline_menu)
+        p.move(-1, 0)
+        self.assertFalse(p.offline_menu)
+        self.assertEqual(snapshot(p, time.monotonic()).strip.key, 'menu')
+        p.move(0, -1)
+        self.assertEqual(p.detail[0], 'Sampi menu')
+        p.navigate('A')
+        p.notice('Copied pad 01')
+        p.poll()
+        self.assertEqual(p.detail[0], 'Sampi')
+        p.b.keypad_menu = ('Keypad', ('Audio',), 0, 'Open')
+        self.assertEqual(snapshot(p, time.monotonic()).page, 'Keypad')
+        p.b.keypad_menu = None
+        p.until = 0
+        p.poll()
+        self.assertTrue(p.offline_menu)
+        p.monitor.reconnecting = 'input'
+        p.poll()
+        self.assertFalse(p.offline_menu)
+
     def test_quick_input_label_only_uses_the_draft_while_editing_input(self):
         from input_router import Inputs
         p, b = self.p, self.b

@@ -545,6 +545,11 @@ On the desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the bank
 | Open or apply | Enter | OK | B |
 | Go back one level | Esc or Left | Back | A |
 
+When headless Sampi shows **Audio offline**, press your **Navigate Right**
+key to jump to **Settings** in the main menu. Press Right to open Settings,
+then go to **Audio → Output → Audio output**. You can browse the strip with
+Left while Sampi retries. A missing microphone alone leaves navigation unchanged.
+
 The desktop also has four clickable controls. In the terminal, **Right** opens a category and **Enter** confirms a prompt. In the full terminal settings editor, Left/Right still change field values. Held numpad arrows scroll through the panel. Release before selecting a row.
 
 ### Change settings without SSH

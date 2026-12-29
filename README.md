@@ -3082,6 +3082,11 @@ tunnel with Ctrl+C when finished.
 ### Reconnection and recovery
 
 - Run **`sampi --startup`** once or choose **Interface → Display → Opening screen → startup** for every session. Use **Continue to pads**, **Device checks**, **Retry audio**, **All settings** or **Restart Sampi**. Reopen this screen from the panel under **Settings → System → Startup & recovery**. Retrying targets missing streams. Save any bank edits before restarting.
+- In headless mode, when **Audio offline** appears, press **Navigate Right**
+  on the numpad to open the menu at **Settings**. Press Right again and go
+  to **Audio → Output → Audio output** to choose a different device.
+  Automatic retries continue while you edit. A reconnected card leaves the
+  menu where you were. On the active strip, Right still browses controls.
 - On the terminal or desktop a missing audio device or failed driver opens recovery automatically. Headless MIDI sessions keep playing without waiting for input. A configured display and controller can use **`sampi --headless --startup`**.
 - If startup fails before the grid, open **`sampi --recovery`** from a terminal. You can choose another ZIP from `~/Sampi`, repair preferences with sampi-config, retry, or start a temporary safe session. Opening the recovery menu leaves a running sampler alone until you choose to launch.
 - **`sampi --safemode`** runs the [screen-free audio diagnostic](#diagnose-audio-without-displays) with your normal bank and MIDI/HID controls.

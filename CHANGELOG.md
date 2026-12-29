@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Navigate Right** opens the menu at **Settings** on the headless
+  **Audio offline** screen. Retrying audio leaves active controls visible.
+
 - Assign **Copy pad** and **Paste pad** to spare keys under **Numpad →
   Learn by action**. An occupied destination asks before replacing its sound.
 

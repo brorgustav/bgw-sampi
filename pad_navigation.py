@@ -133,7 +133,7 @@ class Router:
             return None
         return (b.control_slot, b.record_button.strip, grid_keys.strip_key(b))
 
-    def open_from_hold(self, event, now):
+    def open_from_event(self, event, now):
         _, config, src = event
         self.open(src, now)
         self.device_keys = config['keys']
@@ -144,7 +144,7 @@ class Router:
             self.menu_hold = None
         elif now >= deadline:
             if released or self.hub.key_held(event[2], event[0]):
-                self.open_from_hold(event, now)
+                self.open_from_event(event, now)
             else:
                 self.menu_hold = None
         elif released:
@@ -226,6 +226,11 @@ class Router:
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
                 direction = calculator.NAVIGATE[mapped]
+                if direction == 'Right' and not in_menu and getattr(panel, 'offline_menu', False):
+                    # Only a fresh press on the idle offline screen opens the
+                    # menu. A held key must never repeat into Settings.
+                    self.open_from_event(event, now)
+                    return
                 transposing = bool(self.c.bank.key_mode_holds) and direction in ('Up', 'Down')
                 if direction in ('Up', 'Down') and not in_menu and not transposing:
                     b = self.c.bank
@@ -260,8 +265,7 @@ class Router:
                     return
                 return self.perform(event, nested)
             if not self.owner and not in_menu and mapped == 'Open menu':
-                self.open(src, now)
-                self.device_keys = config['keys']
+                self.open_from_event(event, now)
                 return
         if self.owner != src and (not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
@@ -273,10 +277,10 @@ class Router:
                 _, down, started = self.held
                 self.held = None
                 if now-started >= HOLD_SECONDS:
-                    self.open_from_hold(down, now)
+                    self.open_from_event(down, now)
                 elif self.options.get('nav_double'):
                     if self.last_tap and self.last_tap[0] == src and now-self.last_tap[2] <= .28:
-                        self.open_from_hold(down, now)
+                        self.open_from_event(down, now)
                     else:
                         self.last_tap = (src, down, now)
                 elif not self.plays_sample(down):
@@ -357,7 +361,7 @@ class Router:
             self.check_menu_hold(now)
         if self.held and now-self.held[2] >= HOLD_SECONDS:
             if self.hub.key_held(self.held[0], self.held[1][0]):
-                self.open_from_hold(self.held[1], now)
+                self.open_from_event(self.held[1], now)
             else:
                 self.held = None
         if self.last_tap and now-self.last_tap[2] > .28:

@@ -81,6 +81,7 @@ class Panel(lcd_menu.Menu):
         self.forced_sleep = False
         self.sleeping = False
         self.detail = ()
+        self.offline_menu = False
         self.levels = (0,0)
         self.last = None
         self.disarms = bank.record_button.disarms
@@ -297,6 +298,8 @@ class Panel(lcd_menu.Menu):
             self.events.get_nowait()
         if opened:
             self.enter()
+            if self.offline_menu:
+                self.group = tuple(self.groups).index('Settings')
         else:
             self.home()
 
@@ -892,6 +895,7 @@ class Panel(lcd_menu.Menu):
                     wake.set()
 
     def _update(self):
+        self.offline_menu = False
         now = time.monotonic()
         self.update_page(now)
         blocked = self.b.blocked_record
@@ -1013,11 +1017,20 @@ class Panel(lcd_menu.Menu):
             self.detail = (title, items + ('Back',), index, hint)
         else:
             self.detail = ()
-        if self.monitor.reconnecting and not self.modal and 'output' in self.monitor.reconnecting:
+        # Reconnection is background work. Only cover an idle home screen.
+        # Keep a visible route to Settings even when Page has been remapped.
+        if ('output' in self.monitor.reconnecting and not self.modal and not self.detail
+                and now >= self.strip_until and not self.b.record_button.source
+                and not self.b.recording and not getattr(self.b, 'keypad_menu', None)):
             issue = getattr(self.monitor, 'speaker_issue', None)
-            label = issue.title if issue else str(self.monitor.reconnecting)
-            hint = issue.hint if issue else 'Retrying'
-            self.detail = ('Audio offline', (label,), 0, hint)
+            self.offline_menu = bool(getattr(self.controls, 'headless', False))
+            if self.offline_menu:
+                rows = (issue.title, issue.hint) if issue else ('Retrying ' + self.monitor.reconnecting,)
+                hint = 'Right opens menu'
+            else:
+                rows = (issue.title if issue else self.monitor.reconnecting,)
+                hint = issue.hint if issue else 'Retrying'
+            self.detail = ('Audio offline', rows, 0, hint)
             self.display = (issue.title if issue else 'Audio offline', hint)
 
     def close(self):
