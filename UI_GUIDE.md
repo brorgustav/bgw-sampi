@@ -406,6 +406,9 @@ to play it alone. Tap Key Mode to exit. Normal pad controls still edit A.
   short replay of the last note or chord. The first preview uses the root.
 - **Key loop** repeats the held pitches on both pads using their own
   loop points. **A only** or **B only** means the pad settings differ.
+- Under **Chord settings → Chord voices**, **Poly-chords** lets chords
+  overlap and **Mono-chords** plays the newest chord. Korg white keys
+  still play independently.
   Press Up to loop both or Down to turn both off. The terminal uses
   tap again to stop when it cannot read key releases.
 - Save the project with **K** to keep both pads' tuning and loop settings.

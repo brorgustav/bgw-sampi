@@ -42,6 +42,9 @@ BLACK = (1, 3, 6, 8, 10)
 DIVISIONS = {'1/64': 1/16, '1/32T': 1/12, '1/32': 1/8, '1/16T': 1/6,
              '1/16': 1/4, '1/8T': 1/3, '1/8': 1/2, '1/4T': 2/3, '1/4': 1}
 
+# Keep the stored switch and CC polarity. Each label names the resulting sound.
+CHORD_VOICES = ('Poly-chords', 'Mono-chords')
+
 # Choices, bounds and descriptions are shared by the terminal and LCD.
 OPTIONS = {
     'chord_enabled': ('Enable chords', False, (), 'Play a sample in Key Mode or use the keyboard split.'),
@@ -50,7 +53,7 @@ OPTIONS = {
     'chord_tonic': ('Tonic', 'C', TONICS, 'Home note of the scale.'),
     'chord_scale': ('Scale', 'Major', tuple(SCALES), 'Choose one of the 17 BGW scales.'),
     'chord_shape': ('Chord type', 'Major', tuple(SHAPES), 'Starting chord for each root.'),
-    'chord_mono': ('One chord at a time', False, (), 'Last root wins. Korg white keys stay polyphonic.'),
+    'chord_mono': ('Chord voices', False, (), 'Poly lets chords overlap. Mono plays the newest chord. Korg white keys stay polyphonic.'),
     'chord_melody': ('White keys (st)', 0, (-24, 24), 'Transpose only the Korg melody. 0 keeps the original octave.'),
     'chord_black': ('Black keys (st)', 0, (-24, 24), 'Transpose the entire Korg chord without changing the melody or chord type.'),
     'chord_timing': ('Timing', 'Off', ('Off', 'Roll', 'Humanize'), 'Off plays together. Pre-roll spaces the notes evenly. Humanize varies the gaps.'),
@@ -82,6 +85,7 @@ PRESET_HELP = {
 
 def fields(field, number):
     return {key: (number(title, default, *values) if type(default) is int
+                  else field(title, default, (False, True), labels=CHORD_VOICES) if key == 'chord_mono'
                   else field(title, default, values, labels=('Off', 'Pre-roll', 'Humanize')) if key == 'chord_timing'
                   else field(title, default, values))
             for key, (title, default, values, _) in OPTIONS.items()}

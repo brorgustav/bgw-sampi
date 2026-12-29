@@ -67,6 +67,8 @@ def guide(bank, slot, key, frames):
     if key.startswith('chord_') and key in bank.chords.settings:
         import bgwxchords
         value = bank.chords.settings[key]
+        if key == 'chord_mono':
+            return Choices(bgwxchords.CHORD_VOICES, int(value))
         if type(value) is bool:
             return Choices(('Off', 'On'), int(value))
         options = bgwxchords.OPTIONS[key][2]
@@ -138,5 +140,7 @@ def character_guide(visual, width):
             labels = ('1x', 'Gate', 'Lp')
         elif labels == ('Poly', 'Mono', 'Legato'):
             labels = ('Pl', 'Mo', 'Lg')
+        elif labels == ('Poly-chords', 'Mono-chords') and width < 25:
+            return labels[visual.selected].center(width)
         return ' '.join(f'[{s}]' if j == visual.selected else s
                         for j,s in enumerate(labels)).center(width)

@@ -389,6 +389,28 @@ class Layers(unittest.TestCase):
         b.key_mode(False)
         self.assertFalse('transpose_both' in grid_keys.control_items(b))
 
+    def test_chord_voices_use_the_same_two_names_on_strip_settings_display_and_cc(self):
+        import config_schema
+        import key_strip
+        import panel_strip
+        b = self.b
+        self.choose()
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg'))
+        b.chord_strip = True
+        b.strip_index = grid_keys.control_items(b).index('chord_mono')
+        field = config_schema.FIELDS['chord_mono']
+        self.assertEqual(field.choices, (False, True))
+        for value, label in ((False,'Poly-chords'), (True,'Mono-chords')):
+            self.tap('Up' if value else 'Down')
+            self.assertIs(b.chords.settings['chord_mono'], value)
+            self.assertEqual(field.label(value), label)
+            self.assertEqual(key_strip.display(b, 'chord_mono'), label)
+            guide = panel_strip.guide(b, 0, 'chord_mono', 12000)
+            self.assertEqual(guide.labels[guide.selected], label)
+            self.assertEqual(panel_strip.character_guide(guide, 16).strip(), label)
+        self.cc('chord_mono', 127)
+        self.assertEqual(b.live_notice, 'Poly-chords')
+
     def test_chord_controls_follow_preset_and_four_way_navigation(self):
         b,c = self.b,self.c
         self.choose()

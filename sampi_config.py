@@ -743,7 +743,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         old = schema.read(values, key)
         keep_on_back = page is not None or bool(on_change)
         try:
-            if type(old) is bool:
+            if type(old) is bool and not field.choices:
                 new = not old
             elif field.choices and (code in ENTER or key.startswith('letter_')):
                 prompt_hint = ('Save to install support. Audio output always takes priority.'

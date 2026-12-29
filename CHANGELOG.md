@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Chord voices** now shows **Poly-chords** or **Mono-chords** in settings and on the strip. Existing presets and CC47 keep their meaning.
+
 - Transpose A, B or both to audition the pair in tune. Transpose and Layer balance replay held notes first, then the last note or chord when no keys are down. Before the first note they play the root.
 
 - While playing one sound in Key Mode, hold **Key Mode** and press a different pad to layer it with the current sound. Picking two pads still selects a new pair.

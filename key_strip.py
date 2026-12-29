@@ -13,7 +13,7 @@ LABELS = {k: chords.OPTIONS[k][0] for k in CHORDS}
 LABELS.update(transpose_a='Transpose A', transpose_b='Transpose B', transpose_both='Transpose both',
               layer_balance='Layer balance', chord_enabled='Chord mode',
               chord_preset='Play mode', chord_voicing='Voicing',
-              chord_melody='White keys', chord_black='Black keys', chord_mono='Mono chords',
+              chord_melody='White keys', chord_black='Black keys',
               chord_settings='Chord settings', chord_presets='Chord presets', chord_back='Back',
               chord_roll='Pre-roll', chord_humanize='Variation', chord_humanize_timing='Humanize timing',
               chord_release_percent='Release time')
@@ -66,6 +66,8 @@ def display(bank, key):
     if key == BALANCE:
         return f'{100-bank.layer_balance}:{bank.layer_balance}'
     value = bank.chords.settings[key]
+    if key == 'chord_mono':
+        return chords.CHORD_VOICES[value]
     if type(value) is bool:
         return 'On' if value else 'Off'
     if key == 'chord_timing' and value == 'Roll':

@@ -403,6 +403,8 @@ class ChordPlayer:
         if action in bgw.SWITCHES:
             self.configure(bank, {action: not self.settings[action]})
             self.buttons[button] = action
+            if action == 'chord_mono':
+                return bgw.CHORD_VOICES[self.settings[action]]
             return self.status()
         if action == 'chord_next':
             self.configure(bank, {'chord_preset': bgw.PRESETS[(bgw.PRESETS.index(self.preset)+1)
@@ -454,8 +456,12 @@ class ChordPlayer:
             if value is None or value == self.settings[key]:
                 return
             self.configure(bank, {key: value})
-            notice = self.status() if key in ('chord_enabled', 'chord_preset') else (
-                f'{bgw.OPTIONS[key][0]} {value}')
+            if key == 'chord_mono':
+                notice = bgw.CHORD_VOICES[value]
+            elif key in ('chord_enabled', 'chord_preset'):
+                notice = self.status()
+            else:
+                notice = f'{bgw.OPTIONS[key][0]} {value}'
         if notice:
             bank.live_notice = notice
             bank.last_adjustment = (time.monotonic(), notice)

@@ -2145,9 +2145,9 @@ continuously sounding chord, use a gated pad with **Key loop** on. A
 one-shot still ends at the end of the sample. In a terminal, tap a gated
 key again to release it.
 
-Both scale presets offer 17 scales. **One chord at a time** limits the
-number of roots while keeping the notes in a chord together. It leaves
-Korg melody keys independent. A pad set to **Mono** or **Legato** plays
+Both scale presets offer 17 scales. Under **Chord voices**, choose
+**Poly-chords** to overlap chords or **Mono-chords** for the most recent
+chord only. Korg melody keys stay independent. A pad set to **Mono** or **Legato** plays
 only the mapped root. Each generated pitch uses a voice per polyphonic
 layer. If you run out, try switching off **Two octaves**. The sequencer
 records the generated pitches, so playback works with the generator off.
