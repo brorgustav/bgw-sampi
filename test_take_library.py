@@ -84,6 +84,7 @@ class RecordingLibrary(unittest.TestCase):
         path, = samples.library_files(b)
         self.assertEqual(path.parent, self.root / 'Recordings')
         self.assertIn('Pad 05', path.name)
+        self.assertEqual(b.pads[4].library_file, f'Recordings/{path.name}')
         self.assertEqual(b.lengths[4], 144+1000+960)
         self.assertAlmostEqual(int(b.audio[4].max()), 29204, delta=1)
         np.testing.assert_array_equal(read(path), b.audio[4])
@@ -143,6 +144,7 @@ class RecordingLibrary(unittest.TestCase):
                 ready.set()
         b.close_library()
         first, second = samples.library_files(b)
+        self.assertEqual(b.pads[0].library_file, f'Recordings/{second.name}')
         self.assertEqual(read(first)[100], 29204)
         self.assertEqual(read(second)[100], -29204)
         np.testing.assert_array_equal(read(second), b.audio[0])
@@ -183,6 +185,7 @@ class RecordingLibrary(unittest.TestCase):
         self.assertFalse(writer.worker.is_alive())
         self.assertEqual(len(writer.free), capacity)
         self.assertEqual(b.library_notice[2], 'Storage busy')
+        self.assertEqual(b.pads[0].library_file, '')
         self.assertEqual(sorted(read(p)[0] for p in samples.library_files(b)),
                          list(range(1, capacity + 1)))
 

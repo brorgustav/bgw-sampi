@@ -242,6 +242,29 @@ class Controls:
             return False
         return True
 
+    def library_key(self, key, keymap=None):
+        """Return to the grid on a note or the shortcut that opened the library."""
+        if key == ' ':
+            self.command(' ')
+            return True
+        if key in FUNCTIONS or (self.bank.pad_layout == pad_layout.PIANO
+                                and isinstance(key, str) and key in pad_layout.PIANO_KEYS):
+            return self.preview_note(key)
+        if not isinstance(key, str):
+            return False
+        mapped = calculator.terminal_button(key)
+        action = self.letters.get(key.lower()) or (
+            keymap.get(mapped) if keymap else self.shortcuts.get(key))
+        if action == 'Sample library':
+            return True
+        if action == 'Play selected' or (action and action.startswith(('Page pad ', 'Page slot ', 'Play slot '))):
+            if keymap and action == keymap.get(mapped):
+                self.pad(mapped)
+            else:
+                grid_keys.run(self, action, terminal_digit=True)
+            return True
+        return False
+
     @property
     def menu_performance(self):
         """A menu may keep its cursor while the keyboard plays the selected sound."""
@@ -381,7 +404,8 @@ class Controls:
     def pad(self, key, *, fine=False):
         action = self.keymap[key]
         if (action == 'Disabled' and key in calculator.PIANO_HID
-                and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO and self.menu_notes))
+                and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO
+                                          and (self.menu_notes or self.bank.browsing_wavs)))
                 and key in calculator.piano_shortcuts(self.keymap)):
             return self.piano_key(calculator.PIANO_HID[key])
         if action == 'Play selected' and self.menu_notes and self.bank.chromatic is not None:
@@ -613,18 +637,16 @@ class Controls:
                 return grid_keys.adjust_strip(self, 1)
         panel = getattr(self.bank, 'panel', None)
         if getattr(panel, 'library_open', False):
-            from sample_library import next_page, play_pad, terminal_slot
+            from sample_library import next_page
             keymap = self.keymap if physical and self.calculator else None
+            if keyboard and self.library_key(key, keymap):
+                panel.midi_menu(False)
+                return
             if keymap and keymap.get(key) in ('Copy pad', 'Paste pad'):
                 return self.pad(key)
             if keyboard and (keymap or self.shortcuts).get(key) == 'Switch page':
                 panel.touch()
                 return next_page(self.bank)
-            slot = terminal_slot(self.bank, key, keymap, self.shortcuts) if keyboard else None
-            if slot is not None:
-                panel.until = 0
-                panel.touch()
-                return play_pad(self.bank, slot)
             if key in ('c', 'C', chr(25)):
                 return panel.action('Copy')
             if key in ('v', 'V', chr(22)):
@@ -1227,6 +1249,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
         if hasattr(curses, 'set_escdelay'):
             curses.set_escdelay(25)
         from pad_navigation import Router, Window, PollingWindow, NavigationLost
+        from sample_library import LibraryClosed
         router = Router(local, opts) if local else None
         screen = win
         current_size = None
@@ -1441,6 +1464,12 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             pending = worker.submit(storage.save_current, bank, rate, bank.project)
                         else:
                             controls.say('Temporary project. Choose a project file first.')
+                except LibraryClosed:
+                    controls.menu.open = controls.menu.parent = False
+                    controls.mode = ''
+                    if router:
+                        router.reset()
+                    continue
                 except NavigationLost:
                     router.lost = False
                     continue

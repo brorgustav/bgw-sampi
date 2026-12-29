@@ -334,14 +334,14 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 return False
             self.check_library_preview()
             self._stop_playback()
-            self.start_preview(audio, slot=slot)
+            self.start_preview(audio, slot=self.control_slot if slot is None else slot)
             return True
 
     def stop_preview(self, audio):
         """A closing editor must never cancel another controller's newer preview."""
         with self.lock:
             if audio is not None and self.library_preview is audio:
-                self.library_preview = None
+                self.library_preview = self.library_preview_slot = None
                 return True
             return False
 
@@ -853,7 +853,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self._retain_row(pad)
         self.trim_history[pad].clear()
         self.pads[pad] = replace(self.pads[pad], trim_start=0, trim_end=0, loop_start=0, loop_end=0,
-                                 root_note=-1, root_cents=0)
+                                 root_note=-1, root_cents=0, library_file='')
         self.raw = None
         self.take_threshold = self.threshold
         self.silence_frames = 0

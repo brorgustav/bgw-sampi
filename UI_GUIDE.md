@@ -314,7 +314,11 @@ Turn off **System → Sample library → Auto-preview WAVs** to preview manually
 **F** adds or removes a favorite. **Tab** cycles through all sounds, favorites
 and category folders. Use **P** to replay or **S** to stop. **Enter** loads
 the whole file immediately onto the selected unlocked pad. **Esc** cancels.
-The browser remembers the last WAV loaded or pasted onto a pad.
+The browser opens on the selected pad's WAV. A marker such as **[04]**
+identifies that file even when you scroll away from it. If the pad has
+no matching file, the browser uses the last successful load or paste.
+Press **Sample library** again to exit, or play a pad or MIDI note to
+stop the preview and return to the grid with that first note sounding.
 
 Save a sound as `Drums/Kick` to create `Drums/Kick.wav` in the sample
 library. The browser reads one folder level. Favorites remember the path

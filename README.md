@@ -1443,8 +1443,10 @@ it and tap **Navigate Up** for the next WAV or **Navigate Down** for the
 previous WAV. This immediately **replaces the selected pad** and previews it.
 **Undo** brings its previous sound back.
 
-While browsing, hit a pad to hear
-it and choose the destination. Press **Paste pad** once to put the
+Play the destination pad first, then tap **Sample library**. Its current
+WAV is marked with the pad number, such as **[04]**. Playing a note or
+tapping **Sample library** again stops the preview and closes the browser.
+Press **Paste pad** once while browsing to put the
 highlighted WAV there immediately and return to the pad grid.
 This leaves the clipboard intact. To take a sound back to the grid instead,
 press **Copy pad** once or open the WAV and choose **Copy sound**. Back on the grid, hold
@@ -2047,7 +2049,7 @@ button, then use your note keys on the same controller. The four Navigate
 buttons still move the menu. In the terminal, use **C** (Shift+C on Piano)
 and **F1–F12** in Settings. Desktop uses **K**. Key learning, text fields
 and confirmation prompts keep their own controls. In the sample library,
-pressing a pad still chooses where to load the WAV.
+playing a note closes the browser and sounds that note in the current mode.
 
 - **Layer balance** appears for a pair. **50:50** keeps the original
   levels. **100:0** plays A alone, **0:100** plays B alone. Browse the
@@ -2283,15 +2285,17 @@ To browse silently, turn **System → Sample library → Auto-preview WAVs** off
 You can still choose **Preview** on the display or press **P** in the terminal.
 
 Previews play up to two seconds. Loading or copying uses the full file and
-respects **Seconds per pad**. After a successful load or paste, the browser
-reopens at that WAV, including its folder or Favorites view, even after a
-restart. Scrolling and copying alone leave your place unchanged.
+respects **Seconds per pad**. Sampi remembers the source WAV for each pad
+when you save the project. Its **[pad number]** stays visible next to the
+file as you scroll. A pad with no matching file starts at the last WAV
+loaded or pasted, when available. Scrolling and copying alone leave that
+bookmark unchanged.
 
 **Switch sounds from the grid.** Hold the mapped **Sample library** button
 and tap **Navigate Up (+)** or **Navigate Down (−)**. Each press loads a
 full WAV into the selected pad, using the same defaults as a library load.
 You'll hear the preview even with automatic browsing previews off. Release
-the button to stay on the grid. The list wraps within the last folder,
+the button to stay on the grid. The list wraps within the current folder,
 Favorites or All samples. A locked pad or a recording blocks replacement.
 Each successful replacement supports **Undo** and normal project autosave.
 
@@ -2310,10 +2314,11 @@ Over SSH alone, use the WAV browser because ordinary keys have no release events
   to cycle between all sounds, favorites and category folders. **P** replays,
   **S** stops, **Enter** loads and **Esc** closes. Stars are per user
   and follow file paths.
-- Trigger a pad to hear its current sound and choose the destination, even
-  if the pad is empty. Press **0** for the next pad page. On Piano, use
-  **Shift+V** to paste and **Shift+C** to copy. The lowercase letters
-  play numbered pads. Choosing a pad this way leaves Key Mode.
+- Choose a destination before opening the library. Press **0** for the next
+  pad page. On Piano, use **Shift+V** to paste and **Shift+C** to copy.
+  Playing a pad or MIDI note interrupts the preview and returns you to
+  the grid. Key Mode stays active. Tap **Sample library** again to close
+  the browser silently.
 - **V**, **Paste pad**, **Enter** and **Load to pad** load the highlighted
   WAV and return to the grid with the destination pad selected.
   These replace an unlocked pad immediately, even when the ordinary pad

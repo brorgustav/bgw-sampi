@@ -131,6 +131,9 @@ class Gestures:
                 continue
             if panel.modal:
                 self.used.add(key)
+                if panel.library_open and self.binding(key) == 'Sample library':
+                    panel.action('Sample library')
+                    continue
                 panel.navigate(self.directions[key])
                 if self.directions[key] in 'XY' and panel.modal:
                     if panel.editor is None or panel.wave_index < 5:

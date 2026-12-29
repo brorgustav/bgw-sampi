@@ -251,22 +251,28 @@ def pick_layer(win, bank):
 
 
 def pick_sample(win, bank, slot=None):
-    from sample_library import Library, next_page, play_pad, terminal_slot
-    from pad_navigation import PollingWindow, Window
+    from sample_library import Library, LibraryClosed, next_page, play_pad, terminal_slot
+    from pad_navigation import PollingWindow
+    if slot is not None:
+        bank.select_slot(slot)
     library = Library(bank)
     keymap = win.keymap if isinstance(win, PollingWindow) else None
-    shortcuts = win.router.c.shortcuts if isinstance(win, Window) else None
+    controls = win.performance if isinstance(win, PollingWindow) else None
+    shortcuts = controls.shortcuts if controls else None
     if not library.paths:
         raise ValueError(f'No WAV files in {library.root}. Save a pad or change the folder in Settings > Storage.')
     index = library.cursor or 0
     preview = previous = None
     error = ''
-    if slot is not None:
-        bank.select_slot(slot)
     bank.browsing_wavs = True
     message = ''
     try:
         while True:
+            if library.interrupted:
+                if controls:
+                    raise LibraryClosed()
+                return
+            library.follow_pad()
             files = library.files
             path = files[index] if files else None
             if path != previous:
@@ -290,19 +296,24 @@ def pick_sample(win, bank, slot=None):
             target = bank.control_slot
             def read(screen):
                 code = screen.getch()
-                # Redraw the destination after MIDI and physical pad presses.
+                key = chr(code) if 0 <= code < 128 else code
+                if controls and (library.interrupted or controls.library_key(key, keymap)):
+                    raise LibraryClosed()
+                if library.interrupted:
+                    return 27
+                # Redraw when the destination page changes.
                 return curses.KEY_RESIZE if code == -1 and bank.control_slot != target else code
             title = f'Pad {target+1:02}  |  {library.filters[library.index]}'
             code = menu_key(win, title, library.labels or ['No favorites'], index, message or hint,
-                            read=read, footer='Pad selects  V paste  Enter load  C copy  F star  Tab filter  P play  S stop  Esc back')
+                            read=read, footer='Play exits  V paste  Enter load  C copy  F star  Tab filter  P play  S stop  Esc back')
             message = ''
             if 0 <= code < 128 and (keymap or shortcuts or {'0':'Switch page'}).get(chr(code)) == 'Switch page':
                 next_page(bank)
                 continue
-            pad = terminal_slot(bank, code, keymap, shortcuts)
+            pad = None if controls else terminal_slot(bank, code, keymap, shortcuts)
             if pad is not None:
                 play_pad(bank, pad)
-                continue
+                return
             if (code in (ord('v'),ord('V'),22) or code in ENTER) and preview is not None:
                 try:
                     if slot is None and code in ENTER:

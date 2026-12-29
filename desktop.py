@@ -168,6 +168,11 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     if panel and e.key == pg.K_TAB:
                         panel.action('Menu')
                         continue
+                    if (panel and panel.library_open and not command and
+                            (pg.K_F1 <= e.key <= pg.K_F12 or e.key == pg.K_SPACE
+                             or e.key in map(ord, KEYS)
+                             or (bank.pad_layout == pad_layout.PIANO and e.key in PIANO_KEYS))):
+                        panel.midi_menu(False)
                     if panel and panel.modal:
                         if e.key in MENU_KEYS:
                             panel.navigate(panel_controls.BUTTON[MENU_KEYS[e.key]])

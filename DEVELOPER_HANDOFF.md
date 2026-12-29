@@ -59,7 +59,8 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 - The panel debounces row changes for 80 ms. Its worker only decodes WAVs. The control thread checks the current highlight and bank token before handing audio to `Bank.audition_library`. New pad hits, stop, exit and bank changes win over stale reads. Automatic and manual library previews stop existing voices, loops, sequencer playback and FX tails. They refuse active takes.
 - `WavPreview.browse` reads up to two seconds at the session rate. Short WAVs stay in memory. Load and Copy recheck the file identity and pad capacity before reading a full-length replacement for a long preview. The pad never receives a truncated preview.
-- `sample_preview` defaults on and can change live. The user file `last-sample.json` tracks a successful library load or clipboard paste. It is matched against indexed files. Check `test_sample_library` and `test_panel_settings` before verifying on the Pi with a real keypad.
+- `sample_preview` defaults on and can change live. Projects store optional relative WAV paths in `library_files`. Presets carry the same reference on each layer. `Library` matches only indexed paths. Older pads can match by name and trimmed duration. A fresh take clears its old reference and can link to its successful export. The user file `last-sample.json` supplies the fallback for pads without a match.
+- A second library press closes the browser. Physical note events use normal grid dispatch and release identities. The panel and nested terminal picker also observe the trigger count for MIDI and GPIO. `LibraryClosed` unwinds the terminal editor and the audition token prevents delayed WAV reads from replacing a note. Check `test_sample_library`, `test_library_steps` and `test_take_library`.
 
 ### Headless launch options
 

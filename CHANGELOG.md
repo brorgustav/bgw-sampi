@@ -35,7 +35,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - The same keypad can navigate and play Key Mode notes while a menu is open. The terminal and desktop keep the menu cursor in place during auditions.
 
-- The Pi display and terminal preview highlighted library WAVs for up to two seconds. Previews stop playing samples and the sequencer. Turn off automatic playback in **System → Sample library**. Reopening the library returns to the last file loaded or pasted onto a pad.
+- The Pi display and terminal open the library at the selected pad's WAV and mark it with the pad number. Play a note to return to the grid or tap **Sample library** again to close it. Previews last up to two seconds and stop playing samples and the sequencer. Turn off automatic playback in **System → Sample library**.
 
 - **Layer balance** previews the pair only when its value changes. Browsing the strip leaves held notes and chords playing uninterrupted. The preview adds no sequencer steps and ends automatically with Key loop on.
 
@@ -71,7 +71,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   loops remember this state without changing the saved playback mode.
 - Changing pad Level previews the sound, including held Key Mode notes.
 
-- Choose a destination by playing a pad in the sample library. Paste
+- Choose a destination before opening the sample library. Paste
   loads the highlighted WAV immediately and returns to the grid. Library Load
   also skips confirmation. Locks, Undo and the pad clipboard still work.
 

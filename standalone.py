@@ -275,10 +275,13 @@ class Panel(lcd_menu.Menu):
 
     @property
     def library_open(self):
-        return bool(self.tool and self.tool.kind in ('library', 'file') and
+        return bool(self.tool and self.tool.kind in ('library', 'file', 'filters') and
                     getattr(self.tool, 'library', None))
 
     def open_library(self):
+        if self.library_open:
+            self.midi_menu(False)
+            return
         if self.modal:
             return
         tool = Tools(self.b, 'library')
@@ -977,6 +980,10 @@ class Panel(lcd_menu.Menu):
         # Publish only after the control loop has applied the input and rebuilt
         # the menu. A single event covers a burst of MIDI or button changes.
         before = self.page, self.light, self.detail, self.shortcut
+        # MIDI and GPIO can play between UI polls. Close the browser here,
+        # never from their callbacks or the WAV reader.
+        if self.library_open and self.tool.library.interrupted:
+            self.midi_menu(False)
         steps = self.b.library_steps
         if steps.button or steps.pending or steps.job:
             if self.modal or self.b.dialog_open or (self.controls and not self.controls.on_grid):

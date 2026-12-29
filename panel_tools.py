@@ -160,6 +160,7 @@ class Tools:
 
     def poll_library(self, now):
         """Only the current highlight can publish audio. Workers just read WAVs."""
+        self.library.follow_pad()
         path = None
         if self.kind == 'library' and 1 <= self.index <= len(self.files):
             path = self.files[self.index-1]
@@ -326,7 +327,7 @@ class Tools:
         title,rows = self.rows()
         hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<PAGE else 'A Back  B Open'
         if self.library and self.kind in ('library','file'):
-            hint = 'Pad selects  Paste loads'
+            hint = 'Play exits  Paste loads'
             if self.preview_error:
                 title, hint = 'Preview failed', self.preview_error
         return title,tuple(rows)+('Back',),self.index,hint

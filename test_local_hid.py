@@ -1103,6 +1103,35 @@ class PhysicalInputs(TestCase):
         self.assertNotIn('Left Ctrl', router.hub.queue[0][0].allowed)
         self.assertFalse(panel.tool.restart_pending)
 
+    def test_piano_hid_in_library_plays_once_and_releases_after_return_to_grid(self):
+        from dataclasses import replace
+        from pad_navigation import Window
+        from sample_library import LibraryClosed
+        import sampler_menu
+        import samples
+        b = self.bank
+        b.sample_dir = str(self.root / 'Samples')
+        b.pad_layout = 'Piano'
+        b.pads[0] = replace(b.pads[0], mode='gate')
+        samples.save_sample(b, 0, 'Example')
+        keyboard = self.attach(3, ['Key Z', 'Key S'])
+        self.scan.scan()
+        r = self.router()
+        win = Mock()
+        win.getmaxyx.return_value = (24, 80)
+        win.getch.return_value = 27
+        b.dialog_open = True
+        self.send(keyboard, ('Key Z', 1), ('Key Z', 0))
+        with self.assertRaises(LibraryClosed):
+            sampler_menu.pick_sample(Window(win, r, lambda: True), b)
+        b.dialog_open = False
+        self.assertEqual(b.gates[0], ('pad:/dev/input/event3','Key Z'))
+        self.assertFalse(b.browsing_wavs)
+        self.assertIsNone(b.library_preview)
+        r.handle(r.hub.poll(), 1)
+        self.assertIsNone(b.gates[0])
+        self.assertEqual(b.trigger_count, 1)
+
     def test_piano_hid_gate_survives_menu_and_layout_change(self):
         from dataclasses import replace
         b = self.bank

@@ -136,6 +136,29 @@ class DesktopTest(unittest.TestCase):
             storage.load(restored, 48000, path)
             self.assertEqual(restored.lengths[15], 1024)
 
+    def test_first_piano_note_closes_the_library_and_plays(self):
+        from test_standalone import fixture
+        import desktop
+        import samples
+        pg = desktop.pg
+        panel = fixture()
+        self.addCleanup(panel.close)
+        b = panel.b
+        b.pad_layout = 'Piano'
+        b.key_mode(True)
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, SDL_VIDEODRIVER='dummy'):
+            b.sample_dir = folder
+            samples.save_sample(b, 0, 'Test')
+            panel.open_library()
+            self.assertTrue(panel.library_open)
+            events = [[pg.event.Event(pg.KEYDOWN, key=pg.K_z)],
+                      [pg.event.Event(pg.KEYUP, key=pg.K_z), pg.event.Event(pg.QUIT)]]
+            with patch.object(pg.event, 'get', side_effect=events):
+                desktop.run(b, b.sample_rate, lambda: True, [0,0])
+        self.assertFalse(panel.modal)
+        self.assertEqual((b.trigger_count, b.chromatic), (1, 0))
+        self.assertIsNone(b.library_preview)
+
     def test_key_mode_in_the_open_panel(self):
         from test_standalone import fixture
         from test_bgwxchords import pitches

@@ -115,6 +115,87 @@ class LibraryShortcut(unittest.TestCase):
         self.assertFalse(self.p.modal)
         self.assertEqual(Library(b).cursor, 0)
 
+    def test_tap_again_closes_the_file_menu_and_cuts_the_preview(self):
+        self.tap('0')
+        self.p.navigate('B')
+        self.assertEqual(self.p.tool.kind, 'file')
+        self.p.navigate('B')
+        self.assertIsNotNone(self.b.library_preview)
+        self.tap('0')
+        self.assertFalse(self.p.modal)
+        self.assertIsNone(self.b.library_preview)
+        self.assertFalse(self.steps.button or self.router.owner or self.b.trigger_count)
+
+    def test_first_hid_key_closes_and_keeps_real_note_release_in_key_mode(self):
+        b = self.b
+        samples.put(b, 0, np.full(1200, 4000, 'i2'), samples.Pad(mode='gate'), 100)
+        b.key_mode(True)
+        b.key_octave = 1
+        self.tap('0')
+        self.tap('-')  # Navigation owner and cursor should both be released.
+        self.assertTrue(self.p.library_open)
+        self.send('2')
+        self.assertFalse(self.p.modal)
+        self.assertIsNone(self.router.owner)
+        self.assertIsNone(b.library_preview)
+        self.assertEqual((b.trigger_count, b.chromatic), (1, 0))
+        self.assertAlmostEqual(b.voices['pad:a', '2'][2], 2**(13/12))
+        self.assertTrue(render(b, 32).any())
+        self.send(calculator.KeyUp('2'))
+        self.assertFalse(b.voices or b.key_group.down)
+
+    def test_midi_note_on_stops_preview_before_panel_poll_and_note_off_does_not_close(self):
+        from test_sequence_notes import note
+        b = self.b
+        self.tap('0')
+        self.p.tool.preview_due = 0
+        self.p.poll()
+        if self.p.tool.preview_job:
+            self.p.tool.preview_job.result(timeout=2)
+        self.p.poll()
+        self.assertIsNotNone(b.library_preview)
+        note(b, b.mapping['play'], 0)
+        self.p.poll()
+        self.assertTrue(self.p.library_open)
+        note(b, b.mapping['play'], 90)
+        self.assertIsNone(b.library_preview)
+        self.assertEqual(b.trigger_count, 1)
+        self.p.poll()
+        self.assertFalse(self.p.modal)
+        self.assertTrue(render(b, 32).any())
+
+    def test_terminal_toggle_and_piano_press_do_not_replace_the_pad(self):
+        b, c = self.b, self.c
+        b.pad_layout = 'Piano'
+        c.letters['q'] = 'Sample library'
+        c.press('q')
+        self.assertTrue(self.p.library_open)
+        c.press('q')
+        self.assertFalse(self.p.modal)
+        before = b.version
+        c.press('q')
+        c.press('c')  # A lower-case Piano note, not Copy.
+        self.assertFalse(self.p.modal)
+        self.assertIsNone(b.clipboard)
+        self.assertEqual((b.control_slot, b.trigger_count, b.version), (4, 1, before))
+
+    def test_holding_steps_from_that_pads_file_even_after_another_load(self):
+        b = self.b
+        for i, name in enumerate(('A', 'C')):
+            b.select_slot(i)
+            path = Path(b.sample_dir)/(name+'.wav')
+            Library(b).load(i, samples.WavPreview.read(b, path))
+        b.select_slot(0)
+        self.tap('0')
+        self.assertEqual(self.p.tool.highlight.stem, 'A')
+        self.assertEqual(self.p.tool.rows()[1][self.p.tool.index], '[01] A')
+        self.tap('0')
+        self.send('0')
+        self.tap('+')
+        self.settle()
+        self.send(calculator.KeyUp('0'))
+        self.assertEqual([p.name for p in b.pads[:2]], ['B', 'C'])
+
     def test_favorites_stay_filtered(self):
         b = self.b
         self.wav('Sub/F', 6000)
@@ -289,6 +370,10 @@ class LibraryShortcut(unittest.TestCase):
         gestures.update(set(), 4.2)
         gestures.update(set(), 4.6)
         self.assertTrue(p.library_open)
+        gestures.update({'A'}, 5)
+        gestures.update(set(), 5.1)
+        gestures.update(set(), 5.6)
+        self.assertFalse(p.modal)
 
     def test_lost_release_and_disconnect_cannot_overwrite_a_pad(self):
         self.send('0')

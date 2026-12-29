@@ -202,6 +202,7 @@ class Browser(unittest.TestCase):
 
     def test_resume_follows_successful_pastes_and_survives_restart(self):
         b = self.b
+        b.select_slot(1)  # No pad source, use the library-wide bookmark.
         other = samples.save_sample(b, 0, 'Another')
         lib = Library(b)
         lib.toggle(self.path)
@@ -241,6 +242,104 @@ class Browser(unittest.TestCase):
         self.win.getch.side_effect = [10]
         sampler_menu.sample_action(self.win, b, 1, 'load_sample')
         self.assertEqual(b.pads[1].name, 'Kick')
+
+    def test_pad_source_beats_last_browse_and_follows_project_clipboard_and_presets(self):
+        import storage
+        import slot_presets
+        b = self.b
+        other = samples.save_sample(b, 0, 'Other/Kick')
+        samples.save_sample(b, 0, 'Drums/A')
+        for i, path in enumerate((self.path, other)):
+            b.select_slot(i)
+            Library(b).load(i, samples.WavPreview.read(b, path))
+        samples.edit(b, 0, 'settings', {'name': 'My renamed sample'})
+        samples.copy_slot(b, 0)
+        samples.edit(b, 2, 'paste', None)
+        samples.edit(b, 1, 'paste_audio', None)
+        self.assertEqual(b.pads[1].library_file, 'Drums/Kick.wav')
+        self.assertTrue(b.restore())
+        self.assertEqual(b.pads[1].library_file, 'Other/Kick.wav')
+        slot_presets.save(b, 0, 'Kick settings')
+        slot_presets.load(b, 3, 'Kick settings')
+        project = self.root/'Kit.zip'
+        storage.save(b, b.sample_rate, project)
+        fresh = Bank(128, 16, 48000)
+        fresh.sample_dir = str(self.root/'relocated')
+        Path(b.sample_dir).rename(fresh.sample_dir)
+        storage.load(fresh, fresh.sample_rate, project)
+        for i, folder in enumerate(('Drums', 'Other', 'Drums', 'Drums')):
+            fresh.select_slot(i)
+            lib = Library(fresh)
+            self.assertEqual(lib.files[lib.cursor], Path(fresh.sample_dir)/folder/'Kick.wav')
+            self.assertTrue(lib.labels[lib.cursor].startswith(f'[{i+1:02}] '))
+            lib.select(0)
+            self.assertEqual([x for x in lib.labels if '[' in x], [f'[{i+1:02}] {folder}/Kick'])
+        self.win.getch.return_value = 27
+        with patch.object(sampler_menu, 'screen') as draw:
+            sampler_menu.pick_sample(self.win, fresh, 0)
+        _, title, rows, cursor, _ = draw.call_args.args
+        self.assertIn('Pad 01', title)
+        self.assertEqual(rows[cursor], '[01] Kick')
+
+    def test_legacy_versions_prefer_exact_trim_then_full_and_never_guess_a_tie(self):
+        b = self.b
+        def version(label, count):
+            samples.put(b, 1, np.arange(count, dtype='i2'), samples.Pad(), 100)
+            return samples.save_sample(b, 1, f'Set/Guitar ({label})')
+        original = version('Original', 60)
+        low = version('Low C', 61)
+        data = np.arange(61, dtype='i2')
+        samples.put(b, 0, data, samples.Pad(name='Gtr', trim_start=1), 100)
+        self.assertEqual(Library(b).source, original)
+        samples.put(b, 0, data, samples.Pad(name='Guitar'), 100)
+        self.assertEqual(Library(b).source, low)
+        version('Another', 61)
+        self.assertIsNone(Library(b).source)
+
+    def test_missing_and_replaced_sources_never_mark_an_unrelated_file(self):
+        b = self.b
+        for value in ('../Kick.wav', '/Kick.wav', 'one/two/Kick.wav', 42):
+            with self.assertRaises(ValueError):
+                samples.Pad(library_file=value)
+        other = samples.save_sample(b, 0, 'Other/Kick')
+        Library(b).load(0, samples.WavPreview.read(b, other))
+        other.unlink()
+        self.assertIsNone(Library(b).source)
+        samples.edit(b, 0, 'import', self.path)
+        b.record(0)
+        b.capture(np.full(32, 8000, 'i2'), 1)
+        b.release()
+        self.assertIsNone(Library(b).source)
+        self.assertEqual(b.pads[0].name, 'Kick')
+        saved = samples.save_sample(b, 0, 'Takes/Today')
+        self.assertEqual(Library(b).source, saved)
+        self.assertTrue(b.restore())
+        self.assertEqual(Library(b).source, self.path)
+
+    def test_nested_picker_closes_on_shortcut_piano_and_external_midi(self):
+        from pad_navigation import PollingWindow
+        from sample_library import LibraryClosed
+        from terminal_ui import Controls
+        from test_sequence_notes import note
+        b = self.b
+        win = PollingWindow(self.win, lambda: True)
+        c = win.performance = Controls(b, None)
+        c.letters['q'] = 'Sample library'
+        b.pad_layout = 'Piano'
+        b.dialog_open = True
+        b.key_mode(True)
+        def interrupt():
+            note(b, b.mapping['root'], 88)
+            self.assertIsNone(b.library_preview)
+            return -1
+        for keys, hits in (([curses.KEY_UP, ord('q')], 0), ([ord('z')], 1), (interrupt, 2)):
+            self.win.getch.side_effect = keys
+            with self.assertRaises(LibraryClosed):
+                sampler_menu.pick_sample(win, b, 0)
+            self.assertEqual(b.trigger_count, hits)
+            self.assertEqual(b.chromatic, 0)
+            self.assertFalse(b.browsing_wavs)
+            self.assertIsNone(b.library_preview)
 
     def test_terminal_copies_preview_without_replacing_current_pad(self):
         def choose():
@@ -332,7 +431,7 @@ class Browser(unittest.TestCase):
         b.browsing_wavs = True
         self.assertEqual(router.handle(('+', pad, 'pad:a'), 2, nested=True), 25)
 
-    def test_library_owner_retargets_and_returns_to_grid_after_each_paste(self):
+    def test_library_owner_can_play_then_reopen_to_paste_on_that_pad(self):
         from test_standalone import fixture
         from terminal_ui import Controls
         import calculator
@@ -363,6 +462,9 @@ class Browser(unittest.TestCase):
         tap('4')
         self.assertEqual(b.control_slot, 3)
         self.assertEqual(b.trigger_count, 1)
+        self.assertFalse(p.modal)
+        self.assertIsNone(router.owner)
+        tap('/')
         self.assertEqual(p.tool.index, 1)
         self.assertIn('Pad 04', p.tool.rows()[0])
         tap('-')
@@ -374,10 +476,14 @@ class Browser(unittest.TestCase):
         tap('0')
         tap('1')
         self.assertEqual(b.control_slot, 9)
+        self.assertFalse(p.modal)
+        tap('/')
         tap('-')
         self.assertFalse(p.modal)
         tap('/')
         tap('8')
+        self.assertFalse(p.modal)
+        tap('/')
         tap('-')
         self.assertEqual(b.control_slot, 15)
         self.assertEqual(b.pads[9].name, 'Kick')
@@ -388,7 +494,7 @@ class Browser(unittest.TestCase):
         # The panel fixture resamples our four 48 kHz frames to one at 12 kHz.
         self.assertEqual(b.lengths[9], 1)
 
-    def test_terminal_paste_and_enter_exit_and_piano_keys_choose_pads(self):
+    def test_terminal_piano_and_function_keys_exit_before_reopening_to_paste(self):
         b = self.b
         b.pad_layout = 'Piano'
         b.key_mode(True)
@@ -397,6 +503,13 @@ class Browser(unittest.TestCase):
         self.win.getch.side_effect = [ord('z'), ord('V'), ord('v'), ord('V'), curses.KEY_F1+18, 10]
         with patch.object(sampler_menu,'confirm_sample') as confirm:
             for expected in [0,5,18]:
+                sampler_menu.sample_action(self.win, b, b.control_slot, 'load_sample')
+                self.assertFalse(b.browsing_wavs)
+                self.assertIsNone(b.library_preview)
+                self.assertEqual(b.control_slot, expected)
+                if expected == 0:
+                    self.assertEqual(b.chromatic, 0)
+                    self.assertEqual(b.trigger_count, 1)
                 result = sampler_menu.sample_action(self.win, b, b.control_slot, 'load_sample')
                 self.assertEqual(b.control_slot, expected)
                 self.assertFalse(b.browsing_wavs)
@@ -488,6 +601,7 @@ class Browser(unittest.TestCase):
         self.assertEqual(audio_settings.read(STARS, ''), 'damaged')
 
     def test_filter_empty_favorites_and_cancel(self):
+        self.b.select_slot(1)  # Start in All samples instead of a named pad's folder.
         self.win.getch.side_effect = [9, 9, ord('f'), 9, 9, ord('f'), 27]
         self.assertIsNone(sampler_menu.pick_sample(self.win, self.b))
         self.assertFalse(Library(self.b).favorites)

@@ -220,7 +220,7 @@ class Router:
         mapped = config['keys'].get(key, self.c.keymap.get(key))
         library = self.c.bank.browsing_wavs if nested else getattr(panel, 'library_open', False)
         if library and not typing and not isinstance(key, calculator.KeyUp):
-            from sample_library import play_pad, slot_for_key
+            from sample_library import LibraryClosed, slot_for_key
             self.last, self.repeat = now, None
             if mapped in ('Copy pad', 'Paste pad'):
                 if nested:
@@ -235,16 +235,20 @@ class Router:
                 if panel:
                     panel.touch()
                 return
-            if not face:
-                slot = slot_for_key(self.c.bank, key, mapped, self.c.keymap, config['keys'])
-                if config.get('gamepad') and mapped in gamepad.GROUP:
-                    slot = config['offset'] + gamepad.GROUP.index(mapped)
-                if slot is not None:
-                    play_pad(self.c.bank, slot, (src,key))
-                    if panel:
-                        panel.until = 0
-                        panel.touch()
-                    return
+            plays = not face and ((config.get('gamepad') and mapped in gamepad.GROUP) or
+                                  slot_for_key(self.c.bank, key, mapped, self.c.keymap,
+                                               config['keys']) is not None)
+            if mapped == 'Sample library' or plays:
+                # Dispatch the original event once with its real key-up identity.
+                # This keeps Key Mode, chords, octave and gates on the grid path.
+                if not nested:
+                    panel.midi_menu(False)
+                self.reset()
+                if plays:
+                    self.perform(event, nested)
+                if nested:
+                    raise LibraryClosed()
+                return
         if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] == 'paste':
             # Enter normally arms recording. In this prompt it confirms, just
             # like the TUI. Keep explicitly learned navigation keys intact.
@@ -469,6 +473,7 @@ class PollingWindow:
     def __init__(self, win, active, keymap=None):
         self.win, self.active = win, active
         self.keymap = keymap
+        self.performance = None
         self.typing = False
 
     def __getattr__(self, name):
@@ -502,6 +507,7 @@ class Window(PollingWindow):
     def __init__(self, win, router, active, keymap=None):
         super().__init__(win, active, keymap)
         self.router = router
+        self.performance = router.c
         router.lost = False
 
     def read(self):

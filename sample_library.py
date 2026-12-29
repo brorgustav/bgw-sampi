@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 from threading import Lock
+import wave
 
 import audio_settings
 import samples
@@ -13,6 +14,10 @@ from ui_errors import ERRORS, explain
 STARS = 'sample-favorites.json'
 LAST_SAMPLE = 'last-sample.json'
 _star_lock = Lock()
+
+
+class LibraryClosed(Exception):
+    """Unwind a nested terminal editor to the grid after a performance key."""
 
 
 def remember(bank, location):
@@ -90,16 +95,16 @@ def next_page(bank):
 
 
 def play_pad(bank, slot, gate=None):
-    """An explicit library pad hit addresses a slot even on a pitched grid."""
+    """Play from a plain terminal picker without changing the Key Mode instrument."""
     with bank.lock:
         if (bank.recording or bank.record_button.source is not None or bank.key_mode_holds
                 or not 0 <= slot < bank.slot_count):
             return
-        if bank.chromatic is not None:
-            bank.key_mode(False)
         bank.preview_generation += 1  # Including a silent hit on an empty destination.
         if bank.library_preview is not None:
             bank.stop_preview(bank.library_preview)
+        if bank.chromatic is not None:
+            return bank.trigger(slot, key=gate or ('terminal', slot))
         bank.select_slot(slot)
         if bank.lengths[slot]:
             # SSH has no key-up. A second press releases a gate as on the grid.
@@ -110,10 +115,18 @@ def play_pad(bank, slot, gate=None):
                 bank.trigger(slot, key=button)
 
 
+def _instrument(stem):
+    """Compare older abbreviated pad names with exported, versioned WAVs."""
+    words = stem.casefold().partition(' (')[0].split()
+    return tuple('guitar' if word == 'gtr' else word for word in words)
+
+
 class Library:
     def __init__(self, bank):
         self.bank = bank
-        self.project, self.version = bank.project, bank.version
+        with bank.lock:
+            self.project, self.version = bank.project, bank.version
+            self.triggers = bank.trigger_count
         self.root = samples.library_path(bank)
         self.paths = samples.library_files(bank)
         folders = {p.parent.name for p in self.paths if p.parent != self.root}
@@ -123,8 +136,63 @@ class Library:
         except (OSError, ValueError):
             # Leave damaged settings untouched. Toggling reports the error.
             self.favorites = set()
+        self.slot = None
+        self.follow_pad()
         self.select(0)
         self.cursor = self._restore()
+
+    @property
+    def interrupted(self):
+        return self.bank.trigger_count != self.triggers
+
+    def follow_pad(self):
+        """A page change retargets the marker without moving the browse cursor."""
+        if self.bank.control_slot == self.slot:
+            return
+        with self.bank.lock:
+            self.slot = self.bank.control_slot
+            pad = self.bank.pads[self.slot]
+            length = self.bank.lengths[self.slot]
+        self.source = self._source(pad, length) if length else None
+        if hasattr(self, 'files'):
+            self.labels = [self.label(p) for p in self.files]
+
+    def _source(self, pad, length):
+        # A project may come from another machine. Only match the current
+        # index, never open a path taken from project metadata.
+        if pad.library_file:
+            return next((p for p in self.paths
+                         if p.relative_to(self.root).as_posix() == pad.library_file), None)
+        if pad.library_file == '' or not pad.name:
+            return None
+        # Older projects only stored the first 32 characters of the stem.
+        exact = [p for p in self.paths if p.stem[:32] == pad.name]
+        if len(exact) == 1:
+            return exact[0]
+        # An exported clip may include a version suffix, e.g. "(Original)".
+        # Compare WAV headers only for competing takes of this sound.
+        target = _instrument(pad.name)
+        candidates = exact or [p for p in self.paths if _instrument(p.stem) == target]
+        trimmed = (pad.trim_end or length) - pad.trim_start
+        matches = {}
+        for path in candidates:
+            try:
+                with wave.open(str(path), 'rb') as wav:
+                    if not wav.getframerate():
+                        continue
+                    frames = round(wav.getnframes()*self.bank.sample_rate/wav.getframerate())
+            except ERRORS:
+                continue
+            # Library exports use the trimmed audio. Prefer an exact match
+            # before allowing one frame of sample-rate conversion rounding.
+            score = min((abs(size-frames), rank) for rank, size in enumerate((trimmed, length)))
+            if score[0] <= 1:
+                matches.setdefault(score, []).append(path)
+        if matches:
+            best = matches[min(matches)]
+            if len(best) == 1:
+                return best[0]
+        return None
 
     def _restore(self):
         state = self.bank.library_resume
@@ -132,14 +200,16 @@ class Library:
             try:
                 state = json.loads(audio_settings.read(LAST_SAMPLE, '{}'))
             except (OSError, ValueError):
-                return None
+                state = {}
         if not isinstance(state, dict) or state.get('root') != str(self.root.absolute()):
-            return None
+            state = {}
         # Match only indexed files. A saved path is never opened directly.
         name = state.get('file')
-        path = next((p for p in self.paths if str(p.relative_to(self.root)) == name), None)
+        path = self.source or next((p for p in self.paths if str(p.relative_to(self.root)) == name), None)
         if path is None:
             return None
+        if str(path.relative_to(self.root)) != name:
+            state = {'category': path.parent.name}
         if state.get('favorites') and self.starred(path):
             self.select(1)
         elif path.parent != self.root and state.get('category') == path.parent.name:
@@ -196,7 +266,8 @@ class Library:
         label = path.stem
         if self.category is None and path.parent != self.root:
             label = path.parent.name + '/' + label
-        return ('* ' if self.starred(path) else '') + label
+        source = f'[{self.slot+1:02}] ' if path == self.source else ''
+        return source + ('* ' if self.starred(path) else '') + label
 
     def toggle(self, path):
         with _star_lock:
@@ -214,7 +285,6 @@ class _Step:
     button: tuple
     offset: int
     start: int
-    pad_name: str
 
 
 def _read_step(bank, request, library):
@@ -223,10 +293,6 @@ def _read_step(bank, request, library):
         library = Library(bank)
         if not library.files:
             raise ValueError('No WAV files')
-        if library.cursor is None and request.pad_name:
-            matches = [i for i, p in enumerate(library.files) if p.stem == request.pad_name]
-            if len(matches) == 1:
-                library.cursor = matches[0]
     start = library.cursor if library.cursor is not None else request.start
     index = (start + request.offset) % len(library.files)
     path = library.files[index]
@@ -292,7 +358,7 @@ class LibrarySteps:
         if prior and prior.target == target and prior.button == self.button:
             start = prior.start
             delta += prior.offset
-        self.pending = _Step(target, self.button, delta, start, bank.pads[slot].name)
+        self.pending = _Step(target, self.button, delta, start)
 
     def poll(self, bank):
         """The control loop owns the single reader and commits only its latest result."""

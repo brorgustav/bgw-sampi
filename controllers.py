@@ -178,7 +178,7 @@ class Hub:
         b = self.controls.bank
         if b.browsing_wavs or getattr(getattr(b, 'panel', None), 'library_open', False):
             from sample_library import slot_for_key
-            if action in ('Copy pad', 'Paste pad', 'Switch page') or slot_for_key(
+            if action in ('Sample library', 'Copy pad', 'Paste pad', 'Switch page') or slot_for_key(
                     b, key, action, self.controls.keymap, config['keys']) is not None:
                 return True
         # Leave ordinary terminal arrows to curses outside numpad mode.
@@ -207,7 +207,9 @@ class Hub:
             # only unmapped buttons. Open it only while learning an assignment.
             pad.piano_enabled = bool(pad.piano_keys and not typing and not raw and
                                      (self.controls.piano_active or
-                                      (self.controls.bank.pad_layout == 'Piano' and self.controls.menu_notes)))
+                                      (self.controls.bank.pad_layout == 'Piano' and
+                                       (self.controls.menu_notes or self.controls.bank.browsing_wavs or
+                                        getattr(panel, 'library_open', False)))))
             if (self.discovery and not raw and not pad.pending and not self.in_use(pad)
                     and not any(pad.key_routes.values())):
                 if pad.device is not None:

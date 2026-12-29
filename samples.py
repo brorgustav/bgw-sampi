@@ -42,6 +42,9 @@ class Pad:
     # Empty pads and ordinary samples follow the project's Chord Mode. A
     # loaded slot preset owns an immutable snapshot, including hidden values.
     chord_setup: tuple = ()
+    # Relative to the user's library. None allows legacy name matching, while
+    # an empty string explicitly unlinks a replaced recording or outside WAV.
+    library_file: str | None = None
 
     @property
     def key_gate(self):
@@ -57,6 +60,8 @@ class Pad:
         return 2**((self.pitch + self.fine/100)/12) if self.pitch or self.fine else 1
 
     def __post_init__(self):
+        if self.library_file is not None and not valid_library_file(self.library_file):
+            raise ValueError('Invalid sample library reference')
         if not isinstance(self.chord_setup, tuple):
             raise ValueError('Invalid slot chords')
         if (type(self.root_note) is not int or not -1 <= self.root_note <= 127 or
@@ -96,6 +101,38 @@ def library_path(bank):
     return Path(bank.sample_dir or DEFAULT_LIBRARY).expanduser()
 
 
+def valid_library_file(name):
+    if not isinstance(name, str):
+        return False
+    if not name:
+        return True
+    parts = name.split('/')
+    return (len(parts) <= 2 and name.lower().endswith('.wav') and
+            all(p and p.isprintable() and not p.startswith('.') and chr(92) not in p
+                for p in parts))
+
+
+def library_file(bank, path):
+    """Keep only an indexed-style WAV name, never an absolute import path."""
+    try:
+        name = path.absolute().relative_to(library_path(bank).absolute()).as_posix()
+    except ValueError:
+        return ''
+    return name if valid_library_file(name) else ''
+
+
+def link_recording(bank, i, pad, path):
+    """Only attach a finished export to the take that actually produced it."""
+    with bank.lock:
+        if (bank.readonly or i >= bank.slot_count or bank.pads[i] is not pad
+                or pad.library_file != '' or not path):
+            return
+        ref = library_file(bank, path)
+        if ref:
+            bank.pads[i] = replace(pad, library_file=ref)
+            bank.version += 1
+
+
 def library_files(bank):
     """Include the library root and one level of category folders."""
     root = library_path(bank)
@@ -131,7 +168,8 @@ def save_sample(bank, i, name, *, category=None):
             raise ValueError('Choose a folder inside the sample library')
     root.mkdir(parents=True, exist_ok=True)
     path = root / (name + '.wav')
-    export_wav(bank, i, path)
+    pad = export_wav(bank, i, path)
+    link_recording(bank, i, pad, path)
     return path
 
 
@@ -213,7 +251,8 @@ def _identity(stat):
 def wav_slot(bank, wav):
     if wav.full_frames or wav.rate != bank.sample_rate or not 0 < len(wav.audio) <= bank.audio.shape[1]:
         raise ValueError('Sample format changed. Preview the file again.')
-    return wav.audio, replace(bank.default_pad, name=wav.path.stem[:32]), 100
+    pad = replace(bank.default_pad, name=wav.path.stem[:32], library_file=library_file(bank, wav.path))
+    return wav.audio, pad, 100
 
 
 def copy_wav(bank, wav, *, location=None):
@@ -275,12 +314,14 @@ def export_wav(bank, i, path):
     with bank.lock:
         if bank.target == i or not bank.lengths[i]:
             raise ValueError('Choose a finished sample')
+        pad = bank.pads[i]
         start, end = bank.bounds(i)
         data = bank.audio[i, start:end].astype('<i2', copy=False).tobytes()
     with Path(path).expanduser().open('xb') as output:
         with wave.open(output, 'wb') as f:
             f.setparams((1, 2, bank.sample_rate, 0, 'NONE', ''))
             f.writeframes(data)
+    return pad
 
 
 def snapshot(bank, i):
@@ -377,7 +418,8 @@ def edit(bank, i, action, value, expected_version=None):
             if action == 'paste_audio':
                 end = pad.trim_end or len(data)
                 data = data[pad.trim_start:end]
-                pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0)
+                pad = replace(bank.pads[i], trim_start=0, trim_end=0, loop_start=0, loop_end=0,
+                              library_file=pad.library_file)
                 level = bank.levels[i]
             bank.remember_edit([snapshot(bank, i)], action.capitalize())
             put(bank, i, data, replace(pad, locked=False), level)

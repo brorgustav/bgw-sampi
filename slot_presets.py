@@ -12,7 +12,7 @@ from storage import rescale_ranges
 
 
 FILES = PresetFiles('slot-presets', '.sampislot')
-PAD_FIELDS = {f.name for f in fields(samples.Pad)} - {'chord_setup'}
+PAD_FIELDS = {f.name for f in fields(samples.Pad)} - {'chord_setup', 'library_file'}
 MAX_SETTINGS = 16384
 WAVS = ('sample.wav', 'layer-b.wav')
 
@@ -36,7 +36,11 @@ def _snapshot(bank, slot):
 def _settings(pad, level, chords):
     settings = asdict(pad)
     del settings['chord_setup']
-    return dict(pad=settings, level=level, chords=chord_presets.snapshot(chords))
+    source = settings.pop('library_file')
+    result = dict(pad=settings, level=level, chords=chord_presets.snapshot(chords))
+    if source is not None:
+        result['library_file'] = source
+    return result
 
 
 def save(bank, slot, name, *, second=None, replace=False, generation=None):
@@ -105,7 +109,8 @@ def _decode(archive, filename, obj, rate, capacity):
             or obj['pad'].keys() != PAD_FIELDS or type(obj.get('level')) is not int
             or not 0 <= obj['level'] <= 150):
         raise ValueError('Invalid slot preset settings')
-    pad = samples.Pad(**obj['pad'], chord_setup=chord_presets.freeze(obj.get('chords')))
+    pad = samples.Pad(**obj['pad'], chord_setup=chord_presets.freeze(obj.get('chords')),
+                      library_file=obj.get('library_file'))
     entry = archive.getinfo(filename)
     with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
         hz, n = wav.getframerate(), wav.getnframes()

@@ -152,6 +152,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
             archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
                 sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
+            library_files = [p.pop('library_file') for p in pad_data]
             slot_chords = [dict(p.pop('chord_setup')) or None for p in pad_data]
             key_settings = [[p.pop('key_voice'), p.pop('glide'), p.pop('key_loop')] for p in pad_data]
             roots = [[p.pop('root_note'), p.pop('root_cents')] for p in pad_data]
@@ -170,6 +171,8 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
                 metadata['sample_roots'] = roots
             if any(slot_chords):
                 metadata['slot_chords'] = slot_chords
+            if any(ref is not None for ref in library_files):
+                metadata['library_files'] = library_files
             if settings is not None:
                 metadata['project'] = project_settings.validate(settings, lengths)
             comment = b'Sampi-v2:' + json.dumps(metadata, separators=(',', ':')).encode()
@@ -306,6 +309,11 @@ def prepare_bank(path, rate, capacity, block):
                         any(not isinstance(r, list) or len(r) != 2 for r in roots)):
                     raise ValueError('Invalid sample roots')
                 pads = [replace(pad, root_note=n, root_cents=c) for pad, (n, c) in zip(pads, roots)]
+                if 'library_files' in obj:
+                    references = obj['library_files']
+                    if not isinstance(references, list) or len(references) != slots:
+                        raise ValueError('Invalid sample library references')
+                    pads = [replace(pad, library_file=ref) for pad, ref in zip(pads, references)]
                 if 'slot_chords' in obj:
                     import chord_presets
                     setups = obj['slot_chords']

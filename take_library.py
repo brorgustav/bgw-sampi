@@ -10,7 +10,7 @@ import time
 import numpy as np
 
 from durable import publish_wav
-from samples import DEFAULT_LIBRARY
+from samples import DEFAULT_LIBRARY, Pad, link_recording
 
 
 @dataclass(eq=False)
@@ -22,6 +22,7 @@ class Draft:
     rate: int
     timestamp: int
     audio: np.ndarray
+    pad: Pad
 
     def queue(self):
         self.writer.jobs.put(self)
@@ -69,7 +70,7 @@ class LibraryWriter:
             audio[:fade] = b.audio[slot, :fade]
             audio[-fade:] = b.audio[slot, n-fade:n]
         return Draft(self, b.take_id, slot, b.sample_dir or DEFAULT_LIBRARY,
-                     b.sample_rate, time.time_ns(), audio)
+                     b.sample_rate, time.time_ns(), audio, b.pads[slot])
 
     def _report(self, take_id, slot, error=''):
         b = self.bank
@@ -84,7 +85,8 @@ class LibraryWriter:
     def _run(self):
         while (job := self.jobs.get()) is not None:
             try:
-                job.save()
+                path = job.save()
+                link_recording(self.bank, job.slot, job.pad, path)
                 error = ''
             except Exception as exc:
                 # A failed drive must not kill the worker or leak a buffer.
