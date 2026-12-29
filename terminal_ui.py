@@ -290,7 +290,7 @@ class Controls:
                 if terminal_digit and b.record_button.source is None and b.pads[index].mode == 'gate' and b.gates[index] == gate:
                     b.release_gate(gate)
                 else:
-                    b.trigger(index, key=gate, replay_loop=not terminal_digit)
+                    b.trigger(index, key=gate)
 
     def pad_key(self, index):
         if index >= self.bank.slot_count:
@@ -942,6 +942,10 @@ class Controls:
             gate = (self.source, self.selected if self.physical_key is None else self.physical_key)
             if self.physical_key is None and bank.gates[self.selected] == gate:
                 bank.release_gate(gate)
+            elif (bank.looping[self.selected] and bank.pads[self.selected].mode != 'loop'
+                  and bank.record_button.source is None):
+                # P/Space is an explicit audition, separate from hitting a pad.
+                bank.preview(self.selected, key=gate)
             else:
                 bank.trigger(self.selected, key=gate)
         elif key == 's':

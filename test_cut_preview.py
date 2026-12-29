@@ -36,6 +36,50 @@ class CutPreviewTests(unittest.TestCase):
     def cc(self, key, value):
         self.b.midi(SimpleNamespace(type='control_change', control=self.b.mapping[key], value=value))
 
+    def test_level_previews_current_cut_once_without_trigger_or_sequence_event(self):
+        b = self.b
+        b.trim(0,'trim_start',5)
+        b.trim(0,'trim_end',13)
+        b.audio[0,5:13] = np.arange(1,9)*100
+        self.strip('level', curses.KEY_DOWN)
+        self.assertEqual(self.render(3), [95,190,285])
+        self.ui.press(']')
+        self.assertEqual(self.render(10), [100*k for k in range(1,9)]+[0,0])
+        self.assertIsNone(b.cut_preview)
+        b.change_level(0,0)
+        self.assertIsNone(b.cut_preview)
+        b.change_level(0,50)
+        self.render(3)
+        age = b.cut_preview.age
+        b.change_level(0,1)
+        self.assertEqual(b.cut_preview.age, age)
+        self.assertEqual(b.trigger_count, 0)
+        b.mute.add(0)
+        self.render(8)
+        b.change_level(0,-5)
+        self.assertIsNone(b.cut_preview)
+
+    def test_level_restarts_held_keys_and_keeps_loop_clock(self):
+        b = self.b
+        b.key_mode(True)
+        b.trigger(0, key=('pad','1'))
+        self.render(3)
+        b.change_level(0,-10)
+        self.assertEqual(b.voices['pad','1'][1],0)
+        self.assertIsNone(b.cut_preview)
+        b.key_mode(False)
+        b.set_sync(True)
+        b.toggle_loop(0)
+        self.render(5)
+        clock = b.clock
+        b.change_level(0,10)
+        self.assertIsNotNone(b.cut_preview)
+        self.render(4)
+        self.assertEqual(b.clock, clock+4)
+        b.trigger(0)
+        self.assertIsNone(b.cut_preview)
+        self.assertFalse(any(self.render(10)))
+
     def test_tuning_replays_the_whole_cut_and_replaces_a_playing_cue(self):
         b = self.b
         b.trim(0, 'trim_start', 6)

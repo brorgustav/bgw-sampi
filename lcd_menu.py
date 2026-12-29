@@ -295,8 +295,10 @@ class Menu:
             elif k == 'keys':
                 if (b.chromatic is not None) != (d > 0):
                     self.notice(b.key_mode(d > 0))
-            elif k == 'loop' and b.looping[i] != (d > 0):
-                if not b.toggle_loop(i):
+            elif k == 'loop':
+                if d < 0:
+                    b.loop_ready.discard(i)
+                if b.looping[i] != (d > 0) and not b.toggle_loop(i):
                     raise ValueError('Loop unavailable')
             elif k == 'sync' and not b.set_sync(d > 0):
                 raise ValueError('Stop loops first')

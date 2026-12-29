@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hit a looping pad to stop it, then hit it again to restart. Temporary
+  loops remember this state without changing the saved playback mode.
+- Changing pad Level previews the sound, including held Key Mode notes.
+
 - Choose a destination by playing a pad in the sample library. Paste
   loads the highlighted WAV immediately and returns to the grid. Library Load
   also skips confirmation. Locks, Undo and the pad clipboard still work.

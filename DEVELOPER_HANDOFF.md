@@ -6,6 +6,15 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Pad toggles and level preview
+
+- `Bank.trigger` toggles saved and live loops alike. `loop_ready`
+  remembers a paused live loop until restart, explicit stop, mode change
+  or sample replacement. The Key Mode branch still runs first.
+- `Bank.change_level` uses the same held-key and cut-preview paths as
+  trim edits. Tests cover sync, level changes, key releases, replacement
+  and pinned starts in `test_loops`, `test_cut_preview` and `test_key_mode`.
+
 ### Sample library destinations
 
 - `sample_library.Library.load` commits the decoded preview against the

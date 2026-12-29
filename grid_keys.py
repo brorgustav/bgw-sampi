@@ -596,6 +596,7 @@ def reset_strip(c, *, slot=None):
                 elif key == 'key_loop' and b.layer_slot is not None:
                     b.edit_layers('key_loop', (False, False))
                 elif key == 'loop':
+                    b.loop_ready.discard(i)
                     if b.looping[i]:
                         b.toggle_loop(i)
                 elif key in ('input_gain', 'trigger_db'):
@@ -661,7 +662,7 @@ def strip_parts(c, key=None):
             value = f'{getattr(pad, key):+d}' + (' st' if key == 'transpose' else ' ct')
         elif key == 'loop':
             timing = b.loop_label(i, compact=True)
-            value = 'On ' + timing if timing else 'Off'
+            value = 'On ' + timing if timing else 'Ready' if i in b.loop_ready else 'Off'
         elif key in ('mute', 'solo'):
             value = 'On' if i in getattr(b, key) else 'Off'
         elif key in ('trim_start', 'trim_end'):
@@ -706,7 +707,7 @@ def strip_context(bank):
         return 'Key'
     if getattr(bank, 'strip', STRIP) == STRIP:
         i = bank.control_slot
-        if bank.looping[i] or bank.pads[i].mode == 'loop':
+        if bank.looping[i] or i in bank.loop_ready or bank.pads[i].mode == 'loop':
             return 'Loop'
     return 'Control'
 
@@ -946,6 +947,8 @@ def adjust_strip(c, direction, fine=False, key=None):
                 return c.say('Exit Slices' if b.slice_count else 'Exit Key Mode to loop')
             if not b.lengths[i] or i == b.target:
                 return c.say('Finish recording' if i == b.target else 'Empty sample')
+            if direction < 0:
+                b.loop_ready.discard(i)
             if b.looping[i] != (direction > 0):
                 b.toggle_loop(i)
         elif key == 'level':

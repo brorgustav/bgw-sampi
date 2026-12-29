@@ -88,7 +88,7 @@ def play_pad(bank, slot, gate=None):
             if gate is None and bank.gates[slot] == button:
                 bank.release_gate(button)
             else:
-                bank.trigger(slot, key=button, replay_loop=True)
+                bank.trigger(slot, key=button)
 
 
 class Library:

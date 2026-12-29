@@ -264,7 +264,12 @@ class KeyMode(unittest.TestCase):
                     b.key_mode(True)
                 for offset in (1, 17, 127, 255, 256, 511, 512, 1093, 3711):
                     b.render(bytearray(2*offset), 1)
-                    self.note('BLE', 60 if mode == 'keys' else 48)
+                    if mode == 'sync':
+                        # An explicit editor preview still restarts a synced
+                        # sound. A pad note now turns the loop off.
+                        b.preview(0)
+                    else:
+                        self.note('BLE', 60 if mode == 'keys' else 48)
                     out = np.empty(block, 'i2')
                     b.render(out, 1)
                     # A large retrigger jump blends for 24 frames at 48 kHz.
@@ -304,4 +309,7 @@ class KeyMode(unittest.TestCase):
         b.toggle_loop(0)
         b.render(bytearray(10), 1)
         self.note('USB', 48)
+        self.assertFalse(b.looping[0])
+        self.note('USB', 48)
+        self.assertTrue(b.looping[0])
         self.assertEqual(b.positions[0], 2)

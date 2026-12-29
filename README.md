@@ -1105,12 +1105,21 @@ On the default 3×3 grid, **0** switches between **Pg1** (1–9 play slots 1–9
 and **Pg2** (1–7 play slots 10–16, 8 and 9 are inactive).
 Changing pages moves the highlight silently.
 **F1–F12** select and immediately play slots 1–12, including in calculator mode. Terminals supporting **F13–F16** can play the remaining slots. An empty slot is ready for **R**.
-On the terminal number row, **1–9** restart One Shots, start/release Gates on successive taps, and toggle Loops. Function keys retrigger playing pads. **L** stops a selected loop.
-Synced replays rejoin the grid after the clip.
+On the terminal number row, **1–9** restart One Shots and start/release
+Gates on successive taps. **Hit any looping pad to stop it. Hit it again
+to restart it.** This includes temporary loops started with **L**, even
+on a Gate or One Shot. Lifting a key leaves the loop running. Function
+keys, mapped pads and MIDI pad notes use the same toggle.
+**Ready** on the Loop strip means a temporary loop is paused. Use
+**Loop → Down** or **S** to clear it. **P** auditions an active temporary
+loop and rejoins its clock. Key Mode’s **Key loop** follows held notes.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
 Press **Home** to reset just that value in the terminal, including over SSH.
 The default order is Level, Pitch, Start, End, Playback, Pan, **Attack**, **Release**, **Mute** and Menu.
+Changing **Level** replays the trimmed sample at the new volume. In Key
+Mode, held notes retrigger at their own pitches. The preview leaves the
+sequencer and loop clock alone. Master volume changes stay silent.
 On **Mute**, press **↑** to silence the pad and **↓** to bring it back.
 This works for loops and Key Mode too. A custom strip keeps its saved order.
 **Attack** fades the selected pad in. **Release** fades it out at the end of

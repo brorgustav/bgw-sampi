@@ -65,6 +65,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.cut_preview = None
         self.cut_mix = np.empty_like(self.mix)
         self.looping = []
+        self.loop_ready = set()  # Temporary loops paused by a pad hit.
         self.sync = False
         self.muted_choke = False
         self.cycle = self.clock = 0
@@ -390,10 +391,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.starts[i] = self.period(self.clock + self.duration(i, end - self.positions[i]))
             if i in self.key_group.groups and not (self.pads[i].key_loop and self.pads[i].loop_end):
                 self.key_group.groups[i].rebase(old, start, end)
-            restart = {i: ()}
-            if i == self.chromatic and self.layer_slot is not None:
-                restart[self.layer_slot] = ()
-            if preview and self._restart_held(restart):
+            if preview and self._restart_layers(i):
                 self.library_preview = None
             elif preview:
                 at_end = end != old_end and (start == old or self.trim_edge == 1)
@@ -529,7 +527,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self._remove_loop(other)
                 self.positions[other] = self.lengths[other]
 
-    def trigger(self, i, velocity=127, key=None, *, replay_loop=False, midi_note=None):
+    def trigger(self, i, velocity=127, key=None, *, midi_note=None):
         with self.lock:
             if 0 <= i < self.slot_count and self.record_button.slot(self, i, key):
                 return
@@ -546,13 +544,17 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 return self._pitch(offset, velocity, key or ('internal', i), midi_note)
             if self.lengths[i] or not self.follow_trim:
                 self.select_slot(i)
-            stopping = self.pads[i].mode == 'loop' and self.looping[i] and not replay_loop
+            stopping = self.looping[i]
             self._count_trigger(i, stopping=stopping)
             if key:
                 self.last_source = str(key[0])
             pad = self.pads[i]
-            if pad.mode == 'loop' and not (replay_loop and self.looping[i]):
-                self.toggle_loop(i, velocity)
+            if stopping or pad.mode == 'loop' or i in self.loop_ready:
+                if self.toggle_loop(i, velocity) and stopping and pad.mode != 'loop':
+                    # The pad can restart a live loop without changing its
+                    # saved playback mode. Stop, replacement or Loop Off
+                    # returns it to ordinary one-shot or gate behavior.
+                    self.loop_ready.add(i)
             else:
                 self.preview(i, velocity, key)
             if self.seq.overdub and not stopping:
@@ -681,6 +683,14 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 return value
             self.remember_pad(i, 'level')
             self.levels[i] = value
+            if (value and self.lengths[i] and self.audible(i) and self.pending_take[i] is None
+                    and not self.recording and self.record_button.source is None):
+                # As for a trim edit, revoice the keys still held at their
+                # pitches. Otherwise replace the last cue without a pad event.
+                if i == self.chromatic and not self.slice_count and self._restart_layers(i):
+                    self.library_preview = None
+                else:
+                    self.cue_cut(i, *self.bounds(i), envelope=Envelope())
             if not self.readonly:
                 self.version += 1
             return self.levels[i]
@@ -976,6 +986,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             return True
 
     def _remove_loop(self, i):
+        self.loop_ready.discard(i)
         if self.loop_pass and self.loop_pass.source.slot == i:
             self.loop_pass.cancel(self, 'Loop stopped')
         if self.loop_review and self.loop_review[0] == i:
@@ -1002,6 +1013,12 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             a, z = self.loop_bounds(i)
             period = self.period(self.duration(i, z-a))
             self.starts[i] = self.clock - (self.clock-start) % period
+
+    def _restart_layers(self, i):
+        restart = {i: ()}
+        if i == self.chromatic and self.layer_slot is not None:
+            restart[self.layer_slot] = ()
+        return self._restart_held(restart)
 
     def _restart_held(self, slots):
         if not slots or not self.key_group.retrigger(slots, self.pads, self.sample_rate, self.max_voices):
@@ -1091,6 +1108,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if i == self.chromatic or i == self.target or not self.lengths[i]:
                 return False
             self.select_slot(i)
+            self.loop_ready.discard(i)
             self._cancel_cut(i)
             if self.looping[i]:
                 self._remove_loop(i)
@@ -1119,6 +1137,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.release(self.owner)
             self.library_preview = self.cut_preview = None
             self.auditions[:] = [None]*self.slot_count
+            self.loop_ready.clear()
             self.looping[:] = [False]*self.slot_count
             self.starts[:] = [None]*self.slot_count
             self.clock = self.cycle = 0
