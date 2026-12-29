@@ -22,6 +22,8 @@ from ui_errors import ERRORS, explain
 TOOLS = {'edit_history': 'Edit history', 'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Bank files', 'new_bank': 'New bank', 'slices': 'Slice to pads',
          'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'power': 'Battery & power', 'style': 'Pad appearance'}
 
+PREVIEW_DELAY = .08
+
 
 def bank_preview(path, rate):
     """Audition up to two seconds of the first occupied slot without switching."""
@@ -99,6 +101,8 @@ class Tools:
         self.index = 0
         self.job = self.pool = None
         self.preview = self.wav = self.library = None
+        self.highlight = self.preview_job = self.preview_token = None
+        self.preview_error = ''
         self.direct = self.copied = False
         self.field = None
         self.kind = kind
@@ -126,13 +130,18 @@ class Tools:
             from sample_library import Library
             self.library = Library(bank)
             self.files = self.library.files
+            if self.library.cursor is not None:
+                self.index = self.library.cursor + 1  # Save is row zero.
         if kind == 'devices':
             self.run(bt.paired_devices)
 
-    def run(self, fn, *args):
+    def submit(self, fn, *args):
         if not self.pool:
             self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='Panel tools')
-        self.job = self.pool.submit(fn,*args)
+        return self.pool.submit(fn,*args)
+
+    def run(self, fn, *args):
+        self.job = self.submit(fn, *args)
 
     def close(self):
         self.silence()
@@ -140,9 +149,44 @@ class Tools:
             self.pool.shutdown(wait=False,cancel_futures=True)
 
     def silence(self):
+        self.preview_token = None
+        if self.preview_job is not None:
+            self.preview_job.cancel()
+            self.preview_job = None
         if self.preview is not None:
             self.b.stop_preview(self.preview)
             self.preview = None
+
+    def poll_library(self, now):
+        """Only the current highlight can publish audio. Workers just read WAVs."""
+        path = None
+        if self.kind == 'library' and 1 <= self.index <= len(self.files):
+            path = self.files[self.index-1]
+        elif self.kind == 'file':
+            path = self.path
+        if path != self.highlight:
+            self.silence()
+            self.highlight, self.wav, self.preview_error = path, None, ''
+            if path and self.b.sample_preview:
+                self.preview_due = now + PREVIEW_DELAY
+                self.preview_token = self.b.preview_token()
+        if self.preview_token is None or now < self.preview_due:
+            return
+        if not self.b.sample_preview or self.b.preview_token() != self.preview_token:
+            self.silence()
+            return
+        if self.preview_job is None:
+            self.preview_job = self.submit(samples.WavPreview.browse, self.b, path)
+        if not self.preview_job.done():
+            return
+        job, token = self.preview_job, self.preview_token
+        self.preview_job = self.preview_token = None
+        try:
+            wav = job.result()
+            if self.b.audition_library(wav.audio, token):
+                self.wav, self.preview = wav, wav.audio
+        except ERRORS as error:
+            self.preview_error = explain(error)
 
     def push(self, kind):
         self.stack.append((self.kind,self.index))
@@ -252,6 +296,8 @@ class Tools:
         return 'piano_start' if self.b.pad_layout == pad_layout.PIANO else 'pad_origin'
 
     def screen(self):
+        if self.library:
+            self.poll_library(time.monotonic())
         if self.job:
             if not self.job.done():
                 return self.job_title,('Working...',),0,'A Back'
@@ -279,6 +325,8 @@ class Tools:
         hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<PAGE else 'A Back  B Open'
         if self.library and self.kind in ('library','file'):
             hint = 'Pad selects  Paste loads'
+            if self.preview_error:
+                title, hint = 'Preview failed', self.preview_error
         return title,tuple(rows)+('Back',),self.index,hint
 
     def ask(self,question,fn):
@@ -290,7 +338,11 @@ class Tools:
         if self.job:
             return
         if self.field is None:
-            count = PAGE if self.kind == 'steps' else len(self.screen()[1])-1
+            # Do not publish a completed audition for the previous knob position.
+            if self.library:
+                count = len(self.rows()[1])
+            else:
+                count = PAGE if self.kind == 'steps' else len(self.screen()[1])-1
             self.index = min(count-1, raw*count//128)
             return
         if self.kind == 'steps':
@@ -401,7 +453,7 @@ class Tools:
             return
         if key=='A' or (key=='B' and j==len(self.rows()[1])):
             self.silence()
-            if k == 'file':
+            if k == 'file' and not self.library:
                 self.wav = None
             if not self.stack:
                 return ''
@@ -537,9 +589,10 @@ class Tools:
                                                category=self.library.category)
                     return path.name
             else:
-                self.wav = None
                 self.is_bank = k=='browse'
                 self.path = self.files[j - (2 if self.is_bank else 1)]
+                if self.wav is not None and self.wav.path != self.path:
+                    self.wav = None
                 self.push('file')
         elif k=='file':
             if j == 1 and self.library:
@@ -563,6 +616,14 @@ class Tools:
             else:
                 if self.is_bank:
                     self.preview = bank_preview(self.path, b.sample_rate)
+                elif self.library:
+                    # Explicit replay also works when auto-preview is off.
+                    self.silence()
+                    self.highlight = self.path
+                    self.wav = self.wav or samples.WavPreview.browse(b, self.path)
+                    b.audition_library(self.wav.audio)
+                    self.preview, self.preview_error = self.wav.audio, ''
+                    return
                 else:
                     if self.wav is None:
                         self.wav = samples.WavPreview.read(b, self.path)
@@ -571,10 +632,14 @@ class Tools:
 
     def highlighted_wav(self):
         if self.kind == 'file' and self.library:
-            return self.wav or samples.WavPreview.read(self.b, self.path)
-        if self.kind == 'library' and 1 <= self.index <= len(self.files):
-            return samples.WavPreview.read(self.b, self.files[self.index-1])
-        raise ValueError('Choose a WAV first')
+            path = self.path
+        elif self.kind == 'library' and 1 <= self.index <= len(self.files):
+            path = self.files[self.index-1]
+        else:
+            raise ValueError('Choose a WAV first')
+        if self.wav is not None and self.wav.path == path:
+            return self.wav
+        return samples.WavPreview.read(self.b, path)
 
     def paste_sound(self):
         slot = self.b.control_slot
@@ -583,7 +648,7 @@ class Tools:
         return message
 
     def copy_sound(self):
-        message = samples.copy_wav(self.b, self.highlighted_wav())
+        message = self.library.copy(self.highlighted_wav())
         self.silence()
         self.copied = True
         return message

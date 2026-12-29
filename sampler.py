@@ -454,6 +454,7 @@ def main(boot_marker=None, startup_ui=None):
         sampler.sample_rate = args.rate
         sampler.gate_ms = args.gate_ms
         sampler.sample_dir = args.sample_dir
+        sampler.sample_preview = args.sample_preview
         try:
             sampler.mapping = midi_settings.DEFAULTS.copy() if settings.safe_mode else midi_settings.load()
         except ValueError as exc:

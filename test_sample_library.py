@@ -8,7 +8,7 @@ import numpy as np
 import audio_settings
 from bank import Bank
 import panel_tools
-from sample_library import Library, STARS
+from sample_library import Library, STARS, LAST_SAMPLE
 import sampler_menu
 import samples
 
@@ -28,6 +28,219 @@ class Browser(unittest.TestCase):
         self.path = samples.save_sample(self.b, 0, 'Drums/Kick')
         self.win = Mock()
         self.win.getmaxyx.return_value = (16, 60)
+
+    def panel(self, auto=True):
+        from test_standalone import fixture
+        p = fixture()
+        self.addCleanup(p.close)
+        p.b.sample_dir = self.b.sample_dir
+        p.b.sample_preview = auto
+        p.action('Sample library')
+        return p
+
+    def settle(self, p):
+        # Advance only the debounce timer. Exercise the real control-thread
+        # poll and WAV worker without relying on wall-clock sleeps.
+        p.poll()
+        p.tool.preview_due = 0
+        p.poll()
+        if p.tool.preview_job:
+            p.tool.preview_job.result(timeout=2)
+            p.poll()
+
+    def test_scrolling_the_display_previews_only_the_current_row_once(self):
+        extra = samples.save_sample(self.b, 0, 'First')
+        p = self.panel()
+        self.assertTrue(p.b.looping[1])
+        self.assertEqual(p.tool.highlight, extra)
+        self.settle(p)
+        self.assertFalse(any(p.b.looping))
+        self.assertIs(p.b.library_preview, p.tool.wav.audio)
+        p.navigate('Y')
+        p.poll()
+        self.assertIsNone(p.b.library_preview)
+        self.settle(p)
+        self.assertEqual(p.tool.wav.path, self.path)
+        from test_sequence_notes import render
+        self.assertEqual(render(p.b, 16)[0, 0], self.original[0])
+        p.poll()
+        self.assertIsNone(p.b.library_preview)
+        p.navigate('B')
+        p.navigate('B')
+        self.assertIs(p.b.library_preview, p.tool.wav.audio)
+        p.navigate('A')
+        p.poll()
+        self.assertIsNone(p.b.library_preview)
+        self.assertIsNone(Library(p.b).cursor)
+
+    def test_disable_automatic_preview_but_keep_manual_play_on_both_displays(self):
+        p = self.panel(auto=False)
+        self.settle(p)
+        self.assertTrue(p.b.looping[1])
+        self.assertIsNone(p.b.library_preview)
+        p.navigate('B')
+        p.navigate('B')
+        self.assertFalse(any(p.b.looping))
+        self.assertIsNotNone(p.b.library_preview)
+        b = self.b
+        b.sample_preview = False
+        b.seq.start()
+        calls = []
+        def replay():
+            calls.append((b.seq.running, b.library_preview is not None))
+            return ord('p') if len(calls) == 1 else 27
+        self.win.getch.side_effect = replay
+        self.assertIsNone(sampler_menu.pick_sample(self.win, b))
+        self.assertEqual(calls, [(True, False), (False, True)])
+
+    def test_delayed_wav_never_interrupts_pad_or_new_selection(self):
+        from concurrent.futures import Future
+        from sample_library import play_pad
+        samples.save_sample(self.b, 0, 'First')
+        for action in ('pad', 'knob', 'back', 'stop', 'empty'):
+            with self.subTest(action=action):
+                p = self.panel()
+                tool = p.tool
+                job = Future()
+                job.set_running_or_notify_cancel()
+                with patch.object(tool, 'submit', return_value=job):
+                    tool.preview_due = 0
+                    p.poll()
+                    self.assertIs(tool.preview_job, job)
+                    job.set_result(samples.WavPreview.browse(p.b, tool.highlight))
+                    if action == 'pad':
+                        p.b.trigger(0)
+                    elif action == 'empty':
+                        play_pad(p.b, 8)
+                    elif action == 'knob':
+                        tool.knob(0)
+                    elif action == 'back':
+                        p.navigate('A')
+                    else:
+                        p.b.stop()
+                    p.poll()
+                    self.assertIsNone(p.b.library_preview)
+                    self.assertIsNone(tool.preview_job)
+                    if action != 'stop':
+                        self.assertTrue(p.b.looping[1])
+
+    def test_invalid_file_and_active_takes_do_not_stop_playback(self):
+        self.path.write_bytes(b'bad wav')
+        p = self.panel()
+        tool = p.tool
+        tool.preview_due = 0
+        p.poll()
+        if tool.preview_job:
+            tool.preview_job.exception(timeout=2)
+            p.poll()
+        self.assertIn('Preview failed', p.detail)
+        self.assertTrue(p.b.looping[1])
+        b = self.b
+        b.seq.record(True)
+        with self.assertRaisesRegex(ValueError, 'recording'):
+            b.audition_library(self.original)
+        self.assertTrue(b.seq.overdub)
+        b.seq.stop()
+        b.record(1)
+        with self.assertRaisesRegex(ValueError, 'recording'):
+            b.audition_library(self.original)
+        self.assertTrue(b.recording)
+
+    def test_exclusive_preview_clears_all_voices_and_keeps_settings(self):
+        from test_sequence_notes import render
+        b = self.b
+        data = np.full(120, 4000, dtype=np.int16)
+        for i in range(3):
+            samples.put(b, i, data, samples.Pad(mode='gate'), 100)
+        b.trigger(0, key='pad')
+        b.toggle_loop(1)
+        b.select_slot(2)
+        b.key_mode(True)
+        b.trigger(0, key=('hid',1))
+        b.trigger(4, key=('hid',2))
+        b.seq.start()
+        self.assertTrue(b.key_group.groups)
+        self.assertTrue(render(b,16).any())
+        version = b.version
+        b.arrow_holds['down'] = 1
+        b.audition_library(self.original)
+        self.assertFalse(b.seq.running or b.key_group.groups or any(b.looping) or any(b.gates))
+        self.assertEqual(b.positions, b.lengths)
+        self.assertEqual(b.chromatic, 2)
+        self.assertEqual(b.version, version)
+        self.assertEqual(b.arrow_holds['down'], 1)
+        expected = np.pad(self.original, (0, 12))
+        for channel in render(b, 16, 2).T:
+            np.testing.assert_array_equal(channel, expected)
+        self.assertFalse(render(b, 16).any())
+
+    def test_long_audition_is_bounded_and_only_the_complete_file_can_be_loaded(self):
+        b = Bank(48000, 127, 12000)
+        b.sample_dir = self.b.sample_dir
+        whole = np.full(36000, 1500, dtype=np.int16)
+        samples.put(b, 0, whole, samples.Pad(), 100)
+        path = samples.save_sample(b, 0, 'Long')
+        cue = samples.WavPreview.browse(b, path)
+        self.assertEqual((len(cue.audio), cue.full_frames), (24000, 36000))
+        self.assertEqual(cue.audio[-1], 0)
+        with self.assertRaises(ValueError):
+            samples.wav_slot(b, cue)
+        lib = Library(b)
+        lib.copy(cue)
+        np.testing.assert_array_equal(b.clipboard[1], whole)
+        b.select_slot(1)
+        lib.load(1, cue)
+        np.testing.assert_array_equal(b.audio[1,:36000], whole)
+        small = samples.WavPreview.browse(self.b, path)
+        self.assertEqual(len(small.audio), 96000)
+        with self.assertRaisesRegex(ValueError, 'too long'):
+            Library(self.b).load(0, small)
+        self.assertEqual(self.b.version, 0)
+        path.write_bytes(b'replaced')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            Library(b).copy(cue)
+
+    def test_resume_follows_successful_pastes_and_survives_restart(self):
+        b = self.b
+        other = samples.save_sample(b, 0, 'Another')
+        lib = Library(b)
+        lib.toggle(self.path)
+        lib.select(1)
+        lib.copy(samples.WavPreview.browse(b, self.path))
+        self.assertIsNone(Library(b).cursor)
+        samples.edit(b, 2, 'paste', None)
+        fresh = Bank(128, 16, 48000)
+        fresh.sample_dir = b.sample_dir
+        restored = Library(fresh)
+        self.assertEqual(restored.index, 1)
+        self.assertEqual(restored.files[restored.cursor], self.path)
+        restored.select(0)
+        restored.copy(samples.WavPreview.browse(fresh, other))
+        samples.copy_slot(b, 0)
+        samples.edit(b, 3, 'paste', None)
+        self.assertEqual(Library(fresh).index, 1)
+        restored.load(0, samples.WavPreview.browse(fresh, other))
+        p = self.panel()
+        self.assertEqual(p.tool.highlight, other)
+        other.unlink()
+        self.assertIsNone(Library(fresh).cursor)
+        audio_settings.save(LAST_SAMPLE, 'invalid')
+        self.assertIsNone(Library(p.b).cursor)
+
+    def test_category_restored_by_path_and_failed_edit_keeps_last_choice(self):
+        b = self.b
+        lib = Library(b)
+        lib.select(2)
+        lib.load(0, samples.WavPreview.read(b, self.path))
+        another = samples.save_sample(b, 0, 'Drums/A')
+        samples.edit(b, 0, 'settings', {'locked':True})
+        with self.assertRaisesRegex(ValueError, 'Unlock'):
+            Library(b).load(0, samples.WavPreview.read(b, another))
+        restored = Library(b)
+        self.assertEqual((restored.category, restored.cursor), ('Drums', 1))
+        self.win.getch.side_effect = [10]
+        sampler_menu.sample_action(self.win, b, 1, 'load_sample')
+        self.assertEqual(b.pads[1].name, 'Kick')
 
     def test_terminal_copies_preview_without_replacing_current_pad(self):
         def choose():

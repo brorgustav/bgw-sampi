@@ -1,5 +1,6 @@
 """Pad editing, bank metadata and PCM interchange."""
 from dataclasses import dataclass, replace
+import os
 from pathlib import Path
 import wave
 
@@ -83,6 +84,7 @@ class Pad:
 
 
 DEFAULT_LIBRARY = '~/Sampi/Samples'
+PREVIEW_SECONDS = 2
 
 
 def library_path(bank):
@@ -133,6 +135,7 @@ def copy_slot(bank, i):
         if not 0 <= i < len(bank.lengths) or bank.target == i or not bank.lengths[i]:
             raise ValueError('Choose a finished sample')
         bank.clipboard = snapshot(bank, i)
+        bank.clipboard_location = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -141,6 +144,9 @@ class WavPreview:
     path: Path
     audio: np.ndarray
     rate: int
+    # Only an excerpt needs a later disk read for Load or Copy.
+    full_frames: int = 0
+    source_id: tuple = ()
 
     @classmethod
     def read(cls, bank, path):
@@ -150,18 +156,54 @@ class WavPreview:
         audio.flags.writeable = False
         return cls(path, audio, rate)
 
+    @classmethod
+    def browse(cls, bank, path):
+        """Bound decoding, even for files much longer than a pad can hold."""
+        path = Path(path).expanduser()
+        rate = bank.sample_rate
+        with path.open('rb') as stream, wave.open(stream, 'rb') as wav:
+            stamp = _identity(os.fstat(stream.fileno()))
+            audio = read_pcm(wav, rate, rate * PREVIEW_SECONDS, excerpt=True)
+            frames = max(1, round(wav.getnframes() * rate / wav.getframerate()))
+        if frames > len(audio):
+            # Fade only the cut end, keeping the attack and the full file intact.
+            n = max(1, rate // 200)
+            audio[-n:] = np.rint(audio[-n:] * np.linspace(1., 0., n))
+        audio.flags.writeable = False
+        return (cls(path, audio, rate, frames, stamp) if frames > len(audio)
+                else cls(path, audio, rate))
+
+    def complete(self, bank):
+        """Never put a shortened audition, or a replacement file, on a pad."""
+        if (self.full_frames or len(self.audio)) > bank.audio.shape[1]:
+            raise ValueError('WAV too long for this bank. Increase Seconds per pad.')
+        if not self.full_frames:
+            return self
+        changed = 'WAV changed. Select it again.'
+        if self.source_id != _identity(self.path.stat()) or self.rate != bank.sample_rate:
+            raise ValueError(changed)
+        wav = WavPreview.read(bank, self.path)
+        if len(wav.audio) != self.full_frames or self.source_id != _identity(self.path.stat()):
+            raise ValueError(changed)
+        return wav
+
+
+def _identity(stat):
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
 
 def wav_slot(bank, wav):
-    if wav.rate != bank.sample_rate or not 0 < len(wav.audio) <= bank.audio.shape[1]:
+    if wav.full_frames or wav.rate != bank.sample_rate or not 0 < len(wav.audio) <= bank.audio.shape[1]:
         raise ValueError('Sample format changed. Preview the file again.')
     return wav.audio, replace(bank.default_pad, name=wav.path.stem[:32]), 100
 
 
-def copy_wav(bank, wav):
+def copy_wav(bank, wav, *, location=None):
     # WavPreview owns immutable PCM. Retain the sound that was auditioned,
     # even if the library file is later edited or removed.
     with bank.lock:
         bank.clipboard = (None, *wav_slot(bank, wav))
+        bank.clipboard_location = location
     return 'Copied ' + wav.path.stem
 
 
@@ -170,13 +212,15 @@ def read_wav(path, rate, capacity):
         return read_pcm(f, rate, capacity)
 
 
-def read_pcm(f, rate, capacity):
+def read_pcm(f, rate, capacity, *, excerpt=False):
     n, hz, width, channels = f.getnframes(), f.getframerate(), f.getsampwidth(), f.getnchannels()
     if channels not in (1, 2) or width not in (1, 2, 3, 4) or not 1 <= hz <= 384000:
         raise ValueError('Use mono or stereo integer PCM WAV')
     size = max(1, round(n * rate / hz))
-    if not n or size > capacity or n > capacity * 24:
+    if not n or (not excerpt and (size > capacity or n > capacity * 24)):
         raise ValueError('Empty or too long for this bank')
+    if excerpt:
+        size = min(size, capacity)
     # Decode only the input window needed for each output chunk. Use
     # absolute frame coordinates and one look-ahead frame at the join.
     result = np.empty(size, dtype=np.int16)
@@ -272,6 +316,7 @@ def time_stretch(data, rate, length):
 
 def edit(bank, i, action, value, expected_version=None):
     """Destructive operations retain undo history, including both ends of a move."""
+    location = None
     if not 0 <= i < bank.slot_count:
         raise ValueError('Invalid slot')
     with bank.lock:
@@ -308,6 +353,7 @@ def edit(bank, i, action, value, expected_version=None):
             if bank.clipboard is None:
                 raise ValueError('Copy a slot first')
             _, data, pad, level = bank.clipboard
+            location = bank.clipboard_location
             if action == 'paste_audio':
                 end = pad.trim_end or len(data)
                 data = data[pad.trim_start:end]
@@ -356,3 +402,6 @@ def edit(bank, i, action, value, expected_version=None):
         if action != 'settings':
             bank.raw = None
         bank.version += 1
+    if location:
+        from sample_library import remember
+        remember(bank, location)

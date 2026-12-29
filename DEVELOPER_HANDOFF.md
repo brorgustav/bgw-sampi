@@ -6,6 +6,12 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Sample library previews
+
+- The panel debounces row changes for 80 ms. Its worker only decodes WAVs. The control thread checks the current highlight and bank token before handing audio to `Bank.audition_library`. New pad hits, stop, exit and bank changes win over stale reads. Automatic and manual library previews stop existing voices, loops, sequencer playback and FX tails. They refuse active takes.
+- `WavPreview.browse` reads up to two seconds at the session rate. Short WAVs stay in memory. Load and Copy recheck the file identity and pad capacity before reading a full-length replacement for a long preview. The pad never receives a truncated preview.
+- `sample_preview` defaults on and can change live. The user file `last-sample.json` tracks a successful library load or clipboard paste. It is matched against indexed files. Check `test_sample_library` and `test_panel_settings` before verifying on the Pi with a real keypad.
+
 ### Headless launch options
 
 - The service supplies `--headless` and `launch_flags.setup` creates only `OPTIONS="--bank"`. The old installer forced loop sync and sometimes selected the first MIDI input. Only byte-identical installer files are migrated, with a private backup. A link or custom file stays intact. The saved sync default is off and the bank format is unchanged.

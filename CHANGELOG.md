@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The Pi display and terminal preview highlighted library WAVs for up to two seconds. Previews stop playing samples and the sequencer. Turn off automatic playback in **System → Sample library**. Reopening the library returns to the last file loaded or pasted onto a pad.
+
 - **Layer balance** previews the pair when selected or adjusted. Hold notes or a chord to replay those pitches. The preview adds no sequencer steps and ends automatically with Key loop on.
 
 - Headless startup follows saved loop sync and MIDI settings. Setup backs up and replaces the two old generated overrides. System now lists explicit launch options.

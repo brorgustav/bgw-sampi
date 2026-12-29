@@ -257,7 +257,7 @@ def pick_sample(win, bank, slot=None):
     shortcuts = win.router.c.shortcuts if isinstance(win, Window) else None
     if not library.paths:
         raise ValueError(f'No WAV files in {library.root}. Save a pad or change the folder in Settings > Storage.')
-    index = 0
+    index = library.cursor or 0
     preview = previous = None
     error = ''
     if slot is not None:
@@ -275,13 +275,17 @@ def pick_sample(win, bank, slot=None):
                 error = ''
                 if path:
                     try:
-                        preview = samples.WavPreview.read(bank, path)
-                        bank.start_preview(preview.audio)
+                        token = bank.preview_token()
+                        preview = samples.WavPreview.browse(bank, path)
+                        if bank.sample_preview:
+                            bank.audition_library(preview.audio, token)
                     except ERRORS as exc:
                         error = explain(exc)
                 previous = path
             hint = error or ('No favorites yet. Press Tab, then F on a sample.' if not path else
-                             f'{path.name}  {len(preview.audio)/preview.rate:.2f}s')
+                             f'{path.name}  {(preview.full_frames or len(preview.audio))/preview.rate:.2f}s')
+            if not error and preview is not None and preview.full_frames:
+                hint += f'  {samples.PREVIEW_SECONDS}s preview'
             target = bank.control_slot
             def read(screen):
                 code = screen.getch()
@@ -299,9 +303,9 @@ def pick_sample(win, bank, slot=None):
                 play_pad(bank, pad)
                 continue
             if (code in (ord('v'),ord('V'),22) or code in ENTER) and preview is not None:
-                if slot is None and code in ENTER:
-                    return preview
                 try:
+                    if slot is None and code in ENTER:
+                        return preview.complete(bank)
                     return library.load(target, preview) + '. U on grid undoes. K saves bank.'
                 except ERRORS as exc:
                     if library.version != bank.version or library.project != bank.project:
@@ -309,7 +313,11 @@ def pick_sample(win, bank, slot=None):
                     message = explain(exc)
                 continue
             if code in (ord('c'), ord('C'), 25) and preview is not None:
-                return samples.copy_wav(bank, preview)
+                try:
+                    return library.copy(preview)
+                except ERRORS as exc:
+                    message = explain(exc)
+                    continue
             if code in CANCEL:
                 return None
             if code == 9:
@@ -320,7 +328,11 @@ def pick_sample(win, bank, slot=None):
                 index = max(0, min(index, len(library.files)-1))
             elif code in (ord('p'), ord('P')):
                 if preview is not None:
-                    bank.start_preview(preview.audio)
+                    try:
+                        bank.audition_library(preview.audio)
+                        error = ''
+                    except ERRORS as exc:
+                        message = explain(exc)
                 else:
                     previous = None
             elif code in (ord('s'), ord('S')) and preview is not None:

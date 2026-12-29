@@ -8,7 +8,20 @@ import samples
 
 
 STARS = 'sample-favorites.json'
+LAST_SAMPLE = 'last-sample.json'
 _star_lock = Lock()
+
+
+def remember(bank, location):
+    """Only a successful pad edit moves the bookmark. Never write on scrolling."""
+    if location == bank.library_resume:
+        return
+    bank.library_resume = location
+    try:
+        audio_settings.save(LAST_SAMPLE, json.dumps(location))
+    except OSError as exc:
+        # A failed preference write must not report a successful pad edit as failed.
+        bank.library_notice = (bank.take_id, 'Position not saved', str(exc))
 
 
 def portable_stars(text, root):
@@ -79,6 +92,7 @@ def play_pad(bank, slot, gate=None):
             return
         if bank.chromatic is not None:
             bank.key_mode(False)
+        bank.preview_generation += 1  # Including a silent hit on an empty destination.
         if bank.library_preview is not None:
             bank.stop_preview(bank.library_preview)
         bank.select_slot(slot)
@@ -105,22 +119,54 @@ class Library:
             # Leave damaged settings untouched. Toggling reports the error.
             self.favorites = set()
         self.select(0)
+        self.cursor = self._restore()
+
+    def _restore(self):
+        state = self.bank.library_resume
+        if state is None:
+            try:
+                state = json.loads(audio_settings.read(LAST_SAMPLE, '{}'))
+            except (OSError, ValueError):
+                return None
+        if not isinstance(state, dict) or state.get('root') != str(self.root.absolute()):
+            return None
+        # Match only indexed files. A saved path is never opened directly.
+        name = state.get('file')
+        path = next((p for p in self.paths if str(p.relative_to(self.root)) == name), None)
+        if path is None:
+            return None
+        if state.get('favorites') and self.starred(path):
+            self.select(1)
+        elif path.parent != self.root and state.get('category') == path.parent.name:
+            self.select(self.filters.index(path.parent.name, 2))
+        return self.files.index(path)
+
+    def location(self, path):
+        return dict(root=str(self.root.absolute()), file=str(path.relative_to(self.root)),
+                    favorites=self.index == 1, category=self.category)
+
+    def copy(self, preview):
+        return samples.copy_wav(self.bank, preview.complete(self.bank),
+                                location=self.location(preview.path))
 
     def load(self, slot, preview):
         """Use the WAV we heard. A library paste never replaces the pad clipboard."""
         bank = self.bank
+        wav = preview.complete(bank)
+        location = self.location(wav.path)
         with bank.lock:
             if bank.project != self.project or bank.control_slot != slot:
                 raise ValueError('Bank or pad changed. Try again.')
             if bank.record_button.source is not None or bank.pending_take[slot] is not None:
                 raise ValueError('Finish recording first')
-            samples.edit(bank, slot, 'import', preview, expected_version=self.version)
+            samples.edit(bank, slot, 'import', wav, expected_version=self.version)
             if bank.chromatic is not None:
                 bank.key_mode(False)
             bank.select_slot(slot)
             # Share the bank-load screen transition. This dismisses parent
             # menus on both displays without touching other pads or history.
             bank.load_generation += 1
+        remember(bank, location)
         return f'Loaded pad {slot+1:02}'
 
     @property

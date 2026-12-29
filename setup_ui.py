@@ -348,6 +348,7 @@ def profile_file(win, values, choose, action, text, *, auto=False):
     shortcuts = preferences.SECTIONS['Grid shortcuts']
     if isinstance(data, dict):
         data.setdefault('sample_dir', '')
+        data.setdefault('sample_preview', preferences.FIELDS['sample_preview'].default)
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
         preferences.upgrade_pad_actions(data)
         preferences.upgrade_gamepad(data)

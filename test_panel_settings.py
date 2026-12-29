@@ -198,6 +198,17 @@ class Editor(unittest.TestCase):
         install.assert_called_once_with(plan, background=True)
         self.assertEqual(preferences.read_all(), before)
 
+    def test_library_preview_switch_is_live_and_saved_in_both_menus(self):
+        self.assertTrue(self.p.b.sample_preview)
+        self.open('System', 'Sample library', 'Auto-preview WAVs', 'Off')
+        self.assertFalse(self.p.b.sample_preview)
+        self.assertFalse(preferences.load()['sample_preview'])
+        self.send('A', 'A')
+        self.open('Storage', 'Sample library', 'Auto-preview WAVs', 'On')
+        self.assertTrue(self.p.b.sample_preview)
+        self.assertTrue(preferences.load()['sample_preview'])
+        self.assertFalse(self.s.restart_pending)
+
     def test_chord_settings_on_four_buttons_save_live_without_touching_the_bank(self):
         b = self.p.b
         before = b.version

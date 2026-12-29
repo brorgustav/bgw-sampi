@@ -271,11 +271,14 @@ settings and edits. [See the recording guide](README.md#auto-save-recordings).
 
 ### Find a sound and hear it first
 
-Open **E → L → Load sample from library**. The arrows preview each WAV.
+Open **E → L → Load sample from library**. The arrows preview up to two
+seconds of each WAV. The same happens when you pause on a WAV on the Pi
+display. Each preview stops playing samples, loops and the sequencer.
+Turn off **System → Sample library → Auto-preview WAVs** to preview manually.
 **F** adds or removes a favorite. **Tab** cycles through all sounds, favorites
-and category folders. Use **P** to replay or **S** to stop. **Enter** loads an
-empty pad. On a used pad the first choice keeps your original sound. Choose
-**Replace** explicitly to use the preview. **Esc** cancels.
+and category folders. Use **P** to replay or **S** to stop. **Enter** loads
+the whole file immediately onto the selected unlocked pad. **Esc** cancels.
+The browser remembers the last WAV loaded or pasted onto a pad.
 
 Save a sound as `Drums/Kick` to create `Drums/Kick.wav` in the sample
 library. The browser reads one folder level. Favorites remember the path

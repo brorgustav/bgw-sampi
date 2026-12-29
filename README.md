@@ -2176,6 +2176,18 @@ Set **Storage → Sample library → Sample library folder** in **V** or
 **sampi-config**. Use an absolute path or a path starting with `~/`.
 Blank uses `~/Sampi/Samples`. Changing folders leaves existing files in place.
 
+On the Pi display, open **Pad → Sample files** or use a mapped **Sample library**
+button. Pause on a WAV to hear it. The terminal browser previews the highlighted
+file too. Each preview stops sounding pads, loops, Key Mode notes and sequencer
+playback. They stay stopped when you leave. Recording takes priority over previews.
+To browse silently, turn **System → Sample library → Auto-preview WAVs** off.
+You can still choose **Preview** on the display or press **P** in the terminal.
+
+Previews play up to two seconds. Loading or copying uses the full file and
+respects **Seconds per pad**. After a successful load or paste, the browser
+reopens at that WAV, including its folder or Favorites view, even after a
+restart. Scrolling and copying alone leave your place unchanged.
+
 - **E → L → Save sample to library** accepts a plain name or a single
   category, such as `Drums/Kick`. Sampi creates missing folders and never
   overwrites an existing WAV.

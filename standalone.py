@@ -277,7 +277,8 @@ class Panel(lcd_menu.Menu):
         if self.modal:
             return
         tool = Tools(self.b, 'library')
-        tool.index = 1 if tool.files else 0
+        if tool.files and not tool.index:
+            tool.index = 1
         tool.direct = True
         self.midi_menu(True)
         self.tool = tool

@@ -360,6 +360,7 @@ class Renderer:
                 if not playing:
                     self.balance_preview.clear()
             if self.library_preview is not None:
+                active += 1
                 pos = self.library_position
                 chunk = self.library_preview[pos:pos+len(out)]
                 total[:len(chunk)] += chunk[:, None]

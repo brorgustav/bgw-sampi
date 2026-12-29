@@ -29,6 +29,9 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.slice_count = 0
         self.library_preview = None
         self.library_position = 0
+        self.preview_generation = 0
+        self.sample_preview = True
+        self.library_resume = self.clipboard_location = None
         self.clipboard = None
         self.clipboard_holds = {}  # (HID source, physical key) -> Copy pad or Paste pad
         self.resample_buffer = np.empty(block, np.int16)
@@ -301,10 +304,29 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
     def start_preview(self, audio):
         """Hand off prepared mono audio without disturbing any pad playheads."""
         with self.lock:
+            self.preview_generation += 1
             self.cut_preview = None
             self.balance_preview.clear()
             self.library_position = 0
             self.library_preview = audio
+
+    def preview_token(self):
+        """A pad hit, stop or newer preview wins over an unfinished disk read."""
+        with self.lock:
+            return (self.load_generation, self.control_slot, self.take_id,
+                    self.trigger_count, self.preview_generation)
+
+    def audition_library(self, audio, token=None):
+        """Start an exclusive library cue, leaving controller and menu state intact."""
+        with self.lock:
+            if token is not None and (not self.sample_preview or token != self.preview_token()):
+                return False
+            if (self.recording or self.record_button.source is not None or self.loop_pass
+                    or self.loop_review or self.seq.overdub or self.seq.bar_take):
+                raise ValueError('Finish recording before previewing samples')
+            self._stop_playback()
+            self.start_preview(audio)
+            return True
 
     def stop_preview(self, audio):
         """A closing editor must never cancel another controller's newer preview."""
@@ -1164,6 +1186,29 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 self.positions[i] = start
             return True
 
+    def _stop_playback(self, replacement_bus=None):
+        """Silence all voices and old effects under the lock, retaining pad settings."""
+        self.preview_generation += 1
+        self.library_preview = self.cut_preview = None
+        self.balance_preview.clear()
+        self.auditions[:] = [None]*self.slot_count
+        self.looping[:] = [False]*self.slot_count
+        self.starts[:] = [None]*self.slot_count
+        self.clock = self.cycle = 0
+        self.positions[:] = self.lengths
+        self.sustain.clear()
+        self.deferred_off.clear()
+        self.seq.stop()
+        self.chords.reset()
+        self.key_group.clear()
+        self.reset_output = True
+        self.key_flash = None
+        if self.led_hits is not None:
+            self.led_hits = 0
+        self.gates[:] = [None]*self.slot_count
+        self.bus = (replacement_bus if replacement_bus is not None
+                    else Bus(self.bus.fx, self.sample_rate, len(self.mix)))
+
     def stop(self, *, replacement_bus=None):
         with self.lock:
             if self.loop_pass:
@@ -1171,19 +1216,11 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.loop_review = None
             if self.recording:
                 self.release(self.owner)
-            self.library_preview = self.cut_preview = None
-            self.balance_preview.clear()
-            self.auditions[:] = [None]*self.slot_count
+            self._stop_playback(replacement_bus)
             self.loop_ready.clear()
-            self.looping[:] = [False]*self.slot_count
-            self.starts[:] = [None]*self.slot_count
-            self.clock = self.cycle = 0
-            self.positions[:] = self.lengths
             self.owner = self.target = None
             self.record_button.reset()
             self.pedals.clear()
-            self.sustain.clear()
-            self.deferred_off.clear()
             self.bends.clear()
             self.pickup_state.clear()
             self.pending_cc.clear()
@@ -1198,16 +1235,6 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.transpose_notice = None
             self.arrow_holds.clear()
             self.strip_moves.clear()
-            self.seq.stop()
-            self.chords.reset()
-            self.key_group.clear()
-            self.reset_output = True
-            self.key_flash = None
-            if self.led_hits is not None:
-                self.led_hits = 0
-            self.gates[:] = [None]*self.slot_count
-            self.bus = (replacement_bus if replacement_bus is not None
-                        else Bus(self.bus.fx, self.sample_rate, len(self.mix)))
 
     @property
     def pedal(self):

@@ -96,6 +96,7 @@ SECTIONS = {
         'chromatic': number('Key Mode slot (0 off)', 0, 0, MAX_SLOTS),
         'sample_dir': Field('Sample library folder', ''),
         'sample_autosave': Field('Auto-save recordings', False),
+        'sample_preview': Field('Auto-preview WAVs', True),
         'mix_dir': Field('Mix WAV folder', ''),
         'project': Field('Bank ZIP path', ''),
         'autosave': Field('Autosave', False),
@@ -537,6 +538,7 @@ def apply(args):
     args.monitor_default = v['monitor_default']
     args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']
+    args.sample_preview = v['sample_preview']
     args.mix_dir = v['mix_dir']
     if getattr(args, 'sample_autosave', None) is None:
         args.sample_autosave = v['sample_autosave']

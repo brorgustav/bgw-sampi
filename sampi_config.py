@@ -151,6 +151,7 @@ HINTS = {
     'play_only': 'Requires a saved bank. Microphone stays closed.',
     'autosave': 'Saves completed bank edits automatically. Off by default.',
     'sample_autosave': 'Save each finished audio take as a WAV in Recordings. Independent of bank autosave.',
+    'sample_preview': 'Preview a highlighted WAV for up to two seconds. Each preview stops pads, loops and sequencer playback. Turn off to preview manually.',
 }
 
 
