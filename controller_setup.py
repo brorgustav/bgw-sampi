@@ -4,6 +4,7 @@ import subprocess
 from collections import Counter
 import calculator
 import midi_settings
+import pad_layout
 
 ROLES = ('Normal', 'Controls only', 'Notes only', 'Disabled')
 
@@ -144,7 +145,8 @@ def edit_profile(win, values, choose, name, ids, ports, profiles, on_change=None
                     break
                 try:
                     result = midi_learn.learn(win, choose, fields[choice], mapping,
-                                              ports[ids.index(name)], item['channel'])
+                                              ports[ids.index(name)], item['channel'],
+                                              slot_count=pad_layout.configured_count(values))
                 except (ValueError, RuntimeError, OSError, EOFError) as exc:
                     message = str(exc)
                     break

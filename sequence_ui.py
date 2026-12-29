@@ -45,7 +45,7 @@ class Editor:
                     self.back = False
                     key = chr(27)
                 elif key in (curses.KEY_DOWN, curses.KEY_UP):
-                    self.lane = 0 if key == curses.KEY_DOWN else 15
+                    self.lane = 0 if key == curses.KEY_DOWN else b.slot_count-1
                     self.back = False
                     return
                 else:
@@ -78,7 +78,7 @@ class Editor:
                     b.version += 1
             elif key in (curses.KEY_UP, curses.KEY_DOWN):
                 lane = self.lane + (1 if key == curses.KEY_DOWN else -1)
-                if 0 <= lane < 16:
+                if 0 <= lane < b.slot_count:
                     self.lane = lane
                 else:
                     self.back = True
@@ -166,8 +166,8 @@ class Editor:
         else:
             labels = ' '.join(f'{base+j+1:02}..' for j in range(0,PAGE,4))
         line(1, 0, '   ' + labels)
-        count = min(16, max(1, height-(6 if compact else 7)))
-        first = max(0, min(16-count, self.lane-count//2))
+        count = min(b.slot_count, max(1, height-(6 if compact else 7)))
+        first = max(0, min(b.slot_count-count, self.lane-count//2))
         for y in range(count):
             i = first+y
             line(y+2, 0, f'{i+1:02}', curses.A_BOLD if i == self.lane else 0)

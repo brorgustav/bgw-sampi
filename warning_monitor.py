@@ -87,7 +87,7 @@ class StreamStats:
 
 
 def pad_numbers(mask):
-    return ','.join(str(i+1) for i in range(16) if mask & (1 << i)) or 'none'
+    return ','.join(str(i+1) for i in range(mask.bit_length()) if mask & (1 << i)) or 'none'
 
 
 def reasons(bank):

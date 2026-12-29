@@ -5,6 +5,7 @@ import grid_keys
 import interface
 import live_controls as live
 import pad_layout
+from midi_settings import note_ranges
 import waveform
 import terminal_size
 from version import VERSION
@@ -271,12 +272,12 @@ def draw(win, controls, rate, glitches, midi, saving):
     layout = pad_layout.grid(b)
     visible = layout.slots(selected)
     keys, switch = grid_keys.visible_keys(controls, visible)
-    page = f'Page {selected//layout.size+1}/2' if layout.size < 16 else 'All pads'
+    page = f'Page {selected//layout.size+1}/{layout.pages}' if layout.pages > 1 else 'All pads'
     if layout.piano:
         page = 'Piano  ' + (f'{layout.notes[0]}–{layout.notes[-1]}' if layout.pitched else page)
     route = title
     if detailed or controls.view in ('beginner','performance'):
-        route += f'  |  {loaded}/16 pads'
+        route += f'  |  {loaded}/{b.slot_count} pads'
     if pedal:
         route += '  [REC]'
     # Keep errors and meters visible on stage, without scrolling device names.
@@ -322,7 +323,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     line(2, 0, meter, (curses.A_BOLD | colors.get('record',colors.get('REC',0))) if warning else colors.get(meter_style,0))
     mapping = b.last_device_map or b.mapping
     channel = b.last_note_channel
-    first = b.first_play_note(channel, mapping)
+    first, loop = note_ranges(mapping, b.slot_count)
     key_note = b.key_note
     key_status = b.key_status(note=key_note)
     if take and take.state != 'WAIT':
@@ -353,7 +354,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     elif layout.piano and not (b.last_midi_note or controls.show_notes):
         line(3, 0, 'Shift + letter for shortcuts   ' + grid_keys.hints(controls, 'C Key Mode'), colors.get('section',0))
     elif b.last_midi_note or controls.show_notes or detailed:
-        line(3, 0, f'MIDI ch{channel+1} {first+selected} play / {mapping["loop"]+selected} loop',
+        line(3, 0, f'MIDI ch{channel+1} {first+selected} play / {loop+selected} loop',
              colors.get('section',0))
     elif controls.view == 'beginner':
         line(3, 0, grid_keys.hints(controls, 'Play a pad to edit it. R arms a take. H lists shortcuts.'), colors.get('muted',0))
@@ -523,13 +524,13 @@ def draw(win, controls, rate, glitches, midi, saving):
         if all(action in assigned for action in calculator.NAVIGATE):
             left, right, up, down = (assigned[a] for a in calculator.NAVIGATE)
             guide = f'{left}/{right} browse  {up}/{down} adjust'
-        turn = f'  {switch} page' if switch and layout.size < 16 else ''
+        turn = f'  {switch} page' if switch and layout.pages > 1 else ''
         label = f'   NUMPAD {page}{turn}'
         if len(guide) + len(label) >= width:
             label = f'  {page}{turn}'
         guide += f'{label}  {controls.pad_status}'
     shortcuts = [grid_keys.play_hint(keys, visible)]
-    if switch and layout.size < 16:
+    if switch and layout.pages > 1:
         shortcuts.append(f'{switch} page')
     shortcuts.extend(grid_keys.hints(controls, 'R rec  Tab menu  H help  G banks  Esc stop  Q quit').split('  '))
     footer = '  '.join(item for item in shortcuts if item)

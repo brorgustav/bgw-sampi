@@ -60,13 +60,101 @@ class CalculatorMenu(TestCase):
 
     def test_single_keymap_in_both_editors(self):
         self.assertEqual([page.title for page in config_schema.CALCULATOR],
-                         ['Setup', 'Performance keys', 'Learn by action', 'Menu access', 'Save keymap',
+                         ['Setup', 'Performance keys', 'Learn by action', 'Learn all sample slots',
+                          'Menu access', 'Save keymap',
                           'Saved keymaps', 'Devices and pairing'])
         self.assertFalse(any(key.startswith('nav_keypad_') for key in config_schema.FIELDS))
         self.run_menu(27)
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('Performance keys', text)
         self.assertNotIn('Menu keys', text)
+
+    def test_guided_slot_mapping_works_with_terminal_input(self):
+        self.values['all_keyboards'] = False
+        sequence = '1234567890/*-+.a'
+        result = self.run_menu(*self.open_page('Learn all sample slots'), *map(ord, sequence),
+                               10, ord('s'))
+        self.assertEqual(result, 'save')
+        for slot, key in enumerate([*sequence[:-1], 'Key A'], 1):
+            self.assertEqual(self.values[calculator.field(key)], f'Play slot {slot}')
+        self.assertEqual(self.values[calculator.field('Enter')], 'Record / finish')
+        text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
+        self.assertIn('Slot 16/16', text)
+        self.assertIn('01  1 / was Page pad 1', text)
+        preferences.validate(self.values)
+
+    def test_typed_piano_wizard_distinguishes_all_punctuation(self):
+        import pad_layout
+        self.values.update(pad_layout='Piano', all_keyboards=False)
+        self.run_menu(*self.open_page('Learn all sample slots'),
+                      *map(ord, pad_layout.PIANO_KEYS), 10, 27)
+        for key, offset in calculator.PIANO_HID.items():
+            self.assertEqual(self.values[calculator.field(key)], f'Play slot {offset+1}')
+        self.assertEqual(self.values[calculator.field('.')], 'Loop')
+        self.assertEqual(self.values[calculator.field('/')], 'Key Mode')
+
+    def test_piano_slot_wizard_uses_one_reader_and_rejects_duplicate_keys(self):
+        self.values.update(pad_layout='Piano', all_keyboards=False,
+                           keypad_device='/dev/input/by-id/usb-Pad-event-kbd')
+        keys_in = list(calculator.PIANO_HID)
+        with patch.object(calculator, 'LocalPad') as pad:
+            pad.return_value.poll.side_effect = [keys_in[0], *keys_in]
+            self.run_menu(*self.open_page('Learn all sample slots'), 10, 27)
+            pad.assert_called_once()
+            pad.return_value.close.assert_called_once()
+        for i, key in enumerate(keys_in, 1):
+            self.assertEqual(self.values[calculator.field(key)], f'Play slot {i}')
+        text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
+        self.assertIn('Key Z used on 01', text)
+        self.assertIn('Slot 19/19 F#', text)
+        preferences.validate(self.values)
+
+    def test_wizard_cancel_at_options_or_review_keeps_every_key(self):
+        for inputs in (['1', 'Escape'], [f'Key {ch}' for ch in 'ABCDEFGHIJKLMNOP']):
+            with self.subTest(count=len(inputs)), patch.object(keys, 'key_reader') as reader:
+                reader.return_value.__enter__.return_value.side_effect = inputs
+                save = MagicMock()
+                status = keys.learn_slots(self.win, self.values, lambda *a, **k: None, save)
+                self.assertIn('cancelled', status)
+                self.assertEqual(self.values, self.original)
+                save.assert_not_called()
+
+    def test_wizard_skip_undo_redo_and_review_early_before_one_save(self):
+        sequence = iter(['4', 'Escape', 'Escape', 'Left Ctrl', 'Escape', 'Left shift'])
+        choices = iter(['Skip', 'Undo', 'Review now', '01  ', 'Apply'])
+        save = MagicMock(return_value='Saved.')
+        def choose(win, title, labels, **kw):
+            self.assertEqual(self.values, self.original)
+            save.assert_not_called()
+            wanted = next(choices)
+            return next(i for i, row in enumerate(labels) if row.startswith(wanted))
+        with patch.object(keys, 'key_reader') as reader:
+            reader.return_value.__enter__.return_value.side_effect = sequence
+            status = keys.learn_slots(self.win, self.values, choose, save)
+        self.assertEqual(status, 'Saved.')
+        save.assert_called_once_with()
+        self.assertEqual(self.values, self.original | {calculator.field('Left shift'): 'Play slot 1',
+                                                     calculator.field('Left Ctrl'): 'Play slot 2'})
+
+    def test_running_slot_wizard_drains_releases_and_discards_terminal_echo(self):
+        router = MagicMock(owner=None)
+        router.hub.controls.bank.slot_count = 19
+        router.hub.poll.side_effect = [
+            ('Row 1', {}, 'usb'), (calculator.KeyUp('Row 1'), {}, 'usb'), None, None,
+            ('Key A', {}, 'usb'), ('Escape', {}, 'usb')]
+        self.win.getch.side_effect = [ord('1')]
+        save = MagicMock(return_value='Saved.')
+        win = nav.Window(self.win, router, lambda: True)
+        def choose(win, title, labels, **kw):
+            if title != 'Review keys':
+                self.assertEqual(title, 'Slot 03/19')
+                return labels.index('Review now')
+            return 0
+        self.assertEqual(keys.learn_slots(win, self.values, choose, save), 'Saved.')
+        router.handle.assert_called_once()
+        save.assert_called_once()
+        self.assertEqual(self.values, self.original | {calculator.field('Row 1'): 'Play slot 1',
+                                                      calculator.field('Key A'): 'Play slot 2'})
 
     def test_learn_by_action_shows_keys_and_confirms_replacement(self):
         self.values['all_keyboards'] = False

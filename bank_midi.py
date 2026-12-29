@@ -8,7 +8,7 @@ import bgwxchords
 import sequence_controls as sq
 import midi_pickup
 from key_voices import layer_key
-from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX
+from midi_settings import ARROW_PRESS_MIN, ARROW_RELEASE_MAX, note_ranges
 from midi_settings import ARROWS, STRIP_ARROWS, CC_PRESS_MIN, PAD_CHANNEL, validate_channels
 
 HOLD_SECONDS = 0.6
@@ -197,7 +197,7 @@ class MidiRouting:
                 menu.move(*ARROWS[move])
 
     def first_play_note(self, channel, mapping=None):
-        return (mapping or self.mapping)['play']
+        return note_ranges(mapping or self.mapping, self.slot_count)[0]
 
     def _cc_switch(self, button, value, current):
         if self.cc_mode == 'value':
@@ -295,10 +295,10 @@ class MidiRouting:
                     return
                 key = (*channel_key, msg.note)
                 self.deferred_off.discard(key)
-                first = self.first_play_note(self.last_note_channel, mapping)
+                first, loop = note_ranges(mapping, self.slot_count)
                 if (self.key_mode_holds and self.record_button.source is None
                         and (not self.channel_split or route == 'pads')
-                        and first <= msg.note < first + len(KEYS)):
+                        and first <= msg.note < first + self.slot_count):
                     self.choose_layer(msg.note - first)
                     return
                 if route == 'keys':
@@ -310,8 +310,8 @@ class MidiRouting:
                     if self.lengths[slot] and self.record_button.source is None:
                         self.record_button.strip = False
                     return self._pitch(offset, msg.velocity, key, msg.note, slot=slot)
-                if self.chromatic is not None and (first <= msg.note < first + len(KEYS)
-                        or mapping['loop'] <= msg.note < mapping['loop'] + len(KEYS)):
+                if self.chromatic is not None and (first <= msg.note < first + self.slot_count
+                        or loop <= msg.note < loop + self.slot_count):
                     # A split pad hit exits a local Key/Slice lock. Held notes
                     # still belong to their original pad until their Note Off.
                     self.key_mode(False)
@@ -404,14 +404,14 @@ class MidiRouting:
                             if value is None:
                                 return
                         else:
-                            value = spec.decode(msg.value)
+                            value = spec.decode(msg.value, slot_count=self.slot_count)
                         self.live_notice = live.apply(self, key, value)
                         if self.meter_enabled:
                             self.last_adjustment = (time.monotonic(), self.live_notice or
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
                         break
-            elif msg.type == 'note_on' and mapping['loop'] <= msg.note < mapping["loop"] + len(KEYS) and msg.velocity:
-                i = msg.note - mapping['loop']
+            elif msg.type == 'note_on' and loop <= msg.note < loop + self.slot_count and msg.velocity:
+                i = msg.note - loop
                 self._count_trigger(i, stopping=self.looping[i])
                 if self.pads[i].velocity:
                     self.toggle_loop(i, msg.velocity)
@@ -419,7 +419,7 @@ class MidiRouting:
                     self.toggle_loop(i)
                 if self.looping[i]:
                     self.envelopes[i].midi_channel = channel_key
-            elif msg.type == 'note_on' and first <= msg.note < first + len(KEYS):
+            elif msg.type == 'note_on' and first <= msg.note < first + self.slot_count:
                 slot = msg.note - first
                 previous = self.envelopes[slot]
                 self.trigger(slot, msg.velocity, key)

@@ -580,6 +580,48 @@ class PhysicalInputs(TestCase):
         self.assertFalse(router.repeat)
         keyboard.grab.assert_not_called()
 
+    def test_wizard_collects_quick_taps_but_never_leaks_into_review(self):
+        names = [*'0123456789', 'Left Ctrl', 'Left shift', 'Key Z', 'Key A',
+                 'Slash', 'Period', 'Key X', 'Quote', 'Backslash']
+        keyboard = self.attach(1, names+['Enter'])
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        panel.b.pad_layout = 'Piano'
+        panel.tool.learn_slots()
+        # One evdev read can contain multiple taps and typematic repeats.
+        # The trailing key must not press Apply or arm recording.
+        packet = [(name, value) for name in names+['Enter'] for value in (1,2,0)]
+        self.send(keyboard, *packet)
+        for _ in range(len(packet)):
+            event = router.hub.poll()
+            if event:
+                self.assertNotEqual(event[0], 'Enter')
+                router.handle(event, time.monotonic())
+        self.assertEqual(panel.tool.screen()[0], 'Review keys')
+        self.assertEqual(panel.tool.learn_action.keys, names)
+        self.assertEqual(panel.b.trigger_count, 0)
+        self.assertFalse(panel.b.recording)
+        self.assertEqual(preferences.load()['keypad_1'], 'Page pad 1')
+        panel.tool.key('B')
+        saved = preferences.load()
+        for i, key in enumerate(names, 1):
+            self.assertEqual(router.hub.controls.keymap[key], f'Play slot {i}')
+            self.assertEqual(saved[calculator.field(key)], f'Play slot {i}')
+
+    def test_wizard_escape_drops_remaining_taps_even_after_resume(self):
+        keyboard = self.attach(1, ['Key A', 'Escape', 'Key B', 'Key C'])
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        panel.tool.learn_slots()
+        self.send(keyboard, ('Key A',1), ('Escape',1), ('Key B',1))
+        for _ in range(2):
+            router.handle(router.hub.poll(), time.monotonic())
+        self.assertEqual(panel.tool.learn_action.state, 'options')
+        panel.tool.key('B')
+        self.send(keyboard, ('Key C', 1))
+        router.handle(router.hub.poll(), time.monotonic())
+        self.assertEqual(panel.tool.learn_action.keys[:3], ['Key A','Key C',None])
+
     def test_learn_consumes_the_local_copy_of_enter_only_once(self):
         keyboard = self.attach(1, ['Return', 'Enter', 'Row 1'])
         self.scan.scan()

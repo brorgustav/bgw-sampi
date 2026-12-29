@@ -1,6 +1,7 @@
 """Linux gamepad controls. Decode input in the HID loop, never in the audio callback."""
 import re
 
+from pad_layout import STANDARD_SLOTS
 import sequence_controls as sq
 
 MODES = ('auto', 'on', 'off')
@@ -70,13 +71,16 @@ def detect(codes, caps):
              bool(caps.get(getattr(codes, 'EV_ABS', None)))))
 
 
-def next_group(offset, action):
-    return (offset + (4 if action == NEXT else -4)) % 16
+def next_group(offset, action, count=STANDARD_SLOTS):
+    groups = (count + 3) // 4
+    current = offset // 4 if offset < count else 0
+    return (current + (1 if action == NEXT else -1)) % groups * 4
 
 
 def change_group(controls, profile, action):
-    profile['offset'] = next_group(profile['offset'], action)
-    text = group_label(profile)
+    count = controls.bank.slot_count
+    profile['offset'] = next_group(profile['offset'], action, count)
+    text = group_label(profile, count)
     controls.say(text)
     panel = getattr(controls.bank, 'panel', None)
     if panel:
@@ -86,9 +90,9 @@ def change_group(controls, profile, action):
             controls.bank.lcd_wake.set()
 
 
-def group_label(profile):
-    base = profile['offset']
-    return f'Pads {base+1}-{base+4}'
+def group_label(profile, count=STANDARD_SLOTS):
+    base = profile['offset'] if profile['offset'] < count else 0
+    return f'Pads {base+1}-{min(base+4, count)}'
 
 
 class Decoder:

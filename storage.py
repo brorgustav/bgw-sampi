@@ -1,9 +1,10 @@
-"""Portable bank format: 16 mono PCM WAV files, including empty pads."""
+"""Portable bank format with one mono PCM WAV per sample slot."""
 import io
 import json
 from dataclasses import asdict, replace
 from samples import Pad, read_pcm
 from sequencer import Sequencer
+from pad_layout import BANK_SIZES, STANDARD_SLOTS, MAX_SLOTS, PIANO
 import sequence_notes
 from effects import FX, Bus
 import threading
@@ -22,6 +23,29 @@ import numpy as np
 
 def name(i):
     return f'pad-{i+1:02}.wav'
+
+
+def archive_slots(archive):
+    """Accept complete legacy or extended banks only, including empty WAVs."""
+    members = archive.namelist()
+    count = len(members)
+    if count not in BANK_SIZES or sorted(members) != [name(i) for i in range(count)]:
+        raise ValueError('Expected 16 or 19 pad files')
+    return count
+
+
+def _saved_slots(bank, sequence):
+    """Merely trying Piano must not turn a legacy bank into a 19-file bank."""
+    n = STANDARD_SLOTS
+    if bank.slot_count == n or bank.file_slots == MAX_SLOTS:
+        return bank.slot_count
+    if (any(bank.lengths[n:]) or any(v != 100 for v in bank.levels[n:])
+            or any(p != bank.default_pad for p in bank.pads[n:])
+            or any(event[2] >= n for event in sequence['events'])
+            or any(slot >= n for group in sequence.get('mute_groups', ()) if group
+                   for slots in group for slot in slots)):
+        return MAX_SLOTS
+    return n
 
 
 def history(path):
@@ -93,15 +117,15 @@ def _save(bank, rate, path, *, mark_saved=True):
             raise ValueError("Finishing recording, retry shortly")
         version = bank.version
         sequence = bank.seq.snapshot(bank.tempo)
-        lengths = bank.lengths.copy()
-        levels = bytes(bank.levels)
-        pads, fx = bank.pads.copy(), bank.bus.fx
+        count = _saved_slots(bank, sequence)
+        lengths = bank.lengths[:count]
+        levels = bytes(bank.levels[:count])
+        pads, fx = bank.pads[:count], bank.bus.fx
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
         temp = Path(tmp.name)
     try:
         with zipfile.ZipFile(temp, 'w') as archive:
-            # Keep all 16 WAV files compatible with older releases.
             archive.comment = b'Sampi-levels-1:' + levels
             pages = sequence_notes.separate_pages(sequence)
             for i, size in enumerate(lengths):
@@ -117,7 +141,6 @@ def _save(bank, rate, path, *, mark_saved=True):
                     archive.writestr(entry, buffer.getvalue())
                 else:
                     archive.writestr(name(i), buffer.getvalue())
-            # Older builds still see their 16 WAV files and original level comment.
             notes = sequence.pop('notes', ())
             if notes:
                 sequence['recorded_steps'] = len(notes)
@@ -201,16 +224,15 @@ def _load(bank, rate, path, switching=False, discard_version=None):
 def prepare_bank(path, rate, capacity, block):
     """Read and validate a complete replacement without holding the audio lock."""
     from recording import Rows
-    audio = Rows(capacity)
     lengths = []
     with zipfile.ZipFile(path) as archive:
-        levels = [100]*16
+        slots = archive_slots(archive)
+        audio = Rows(capacity, slots)
+        levels = [100]*slots
         if archive.comment.startswith(b'Sampi-levels-1:'):
             levels = list(archive.comment.split(b':',1)[1])
-            if len(levels) != 16 or max(levels) > 150:
+            if len(levels) != slots or max(levels) > 150:
                 raise ValueError('Invalid pad levels')
-        if sorted(archive.namelist()) != [name(i) for i in range(16)]:
-            raise ValueError('Expected 16 pad files')
         data = archive.getinfo(name(1)).comment
         sequence = json.loads(data.split(b':', 1)[1]) if data.startswith(b'Sampi-seq-1:') else None
         notes = sequence_notes.read_comments(archive, name)
@@ -223,42 +245,42 @@ def prepare_bank(path, rate, capacity, block):
                 raise ValueError('Missing sequencer steps')
             sequence['notes'] = notes
         sequence_notes.read_pages(archive, name, sequence)
-        seq, tempo = Sequencer.load(sequence)
+        seq, tempo = Sequencer.load(sequence, slots)
         metadata = archive.getinfo(name(0)).comment
-        pads, fx = [Pad() for _ in range(16)], FX()
+        pads, fx = [Pad() for _ in range(slots)], FX()
         if metadata.startswith(b'Sampi-v2:'):
             try:
                 obj = json.loads(metadata[len(b'Sampi-v2:'):])
-                loops = obj.get('loop_ranges', [[0, 0]]*16)
-                tuning = obj.get('tuning', [[0, 0]]*16)
-                slot_pitch = obj.get('slot_pitch', [[0, 0]]*16)
-                if len(slot_pitch) != 16 or len(loops) != 16 or len(obj['pads']) != 16 or len(tuning) != 16:
-                    raise ValueError('Expected 16 loop ranges')
-                performance = obj.get('performance', [[0, 0]]*16)
-                if len(performance) != 16:
-                    raise ValueError('Expected 16 performance settings')
+                loops = obj.get('loop_ranges', [[0, 0]]*slots)
+                tuning = obj.get('tuning', [[0, 0]]*slots)
+                slot_pitch = obj.get('slot_pitch', [[0, 0]]*slots)
+                if len(slot_pitch) != slots or len(loops) != slots or len(obj['pads']) != slots or len(tuning) != slots:
+                    raise ValueError(f'Expected {slots} loop ranges')
+                performance = obj.get('performance', [[0, 0]]*slots)
+                if len(performance) != slots:
+                    raise ValueError(f'Expected {slots} performance settings')
                 pads = [Pad(**item, choke=g, crossfade=w, loop_start=a, loop_end=b, transpose=t, cents=c, pitch=p, fine=f)
                         for item, (a, b), (t, c), (p, f), (g, w) in zip(obj['pads'], loops, tuning, slot_pitch, performance)]
-                variation = obj.get('variation', [[False, 0, 0]]*16)
-                if len(variation) != 16:
-                    raise ValueError('Expected 16 variation settings')
-                free_loops = obj.get('free_loops', [False]*16)
-                if not isinstance(free_loops, list) or len(free_loops) != 16:
-                    raise ValueError('Expected 16 loop timing options')
+                variation = obj.get('variation', [[False, 0, 0]]*slots)
+                if len(variation) != slots:
+                    raise ValueError(f'Expected {slots} variation settings')
+                free_loops = obj.get('free_loops', [False]*slots)
+                if not isinstance(free_loops, list) or len(free_loops) != slots:
+                    raise ValueError(f'Expected {slots} loop timing options')
                 pads = [replace(pad, locked=locked, random_pitch=pitch, random_velocity=velocity, free_loop=free)
                         for pad, (locked, pitch, velocity), free in zip(pads, variation, free_loops)]
-                keys = obj.get('key_settings', [['poly', 0, False]]*16)
-                if (not isinstance(keys, list) or len(keys) != 16
+                keys = obj.get('key_settings', [['poly', 0, False]]*slots)
+                if (not isinstance(keys, list) or len(keys) != slots
                         or any(not isinstance(item, list) or len(item) != 3 for item in keys)):
-                    raise ValueError('Expected 16 Key Mode settings')
+                    raise ValueError(f'Expected {slots} Key Mode settings')
                 pads = [replace(pad, key_voice=voice, glide=glide, key_loop=loop)
                         for pad, (voice, glide, loop) in zip(pads, keys)]
                 fx = FX(**obj['fx'], **obj.get('color', {}))
-                if len(pads) != 16:
-                    raise ValueError('Expected 16 pad settings')
+                if len(pads) != slots:
+                    raise ValueError(f'Expected {slots} pad settings')
             except (TypeError, KeyError, ValueError, RecursionError) as exc:
                 raise ValueError('Invalid sample or effect settings') from exc
-        for i in range(16):
+        for i in range(slots):
             entry = archive.getinfo(name(i))
             with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
                 hz, n = wav.getframerate(), wav.getnframes()
@@ -294,15 +316,16 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.interrupted = bank.capture_notice = None
         bank.blocked_record = None
         bank.available = 0
-        bank.pending_take = [None]*16
+        bank.file_slots = len(lengths)
+        bank.pending_take = [None]*bank.file_slots
         for history in bank.trim_history:
             history.clear()
         bank.wave_cache = {}
-        bank.trim_flash = None
+        bank.trim_flash = bank.trim_lock = None
         bank.seq, bank.tempo = seq, tempo
         bank.taps.clear()
         bank.audio = audio
-        bank.variation = [1.0]*16
+        bank.variation = [1.0]*bank.file_slots
         bank.sample_rate = rate
         bank.pads = pads
         bank.selected = 0
@@ -316,6 +339,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.levels = levels
         bank.lengths = lengths
         bank.positions = lengths.copy()
+        bank.resize_slots(MAX_SLOTS if bank.pad_layout == PIANO else bank.file_slots)
         bank.version += 1
         bank.saved_version = bank.version
         if switching:
@@ -439,8 +463,7 @@ def copy_bank(bank, rate, expected, *, template=False, source=None, title=None):
             else:
                 shutil.copyfile(source, draft)
                 with zipfile.ZipFile(draft) as archive:
-                    if sorted(archive.namelist()) != [name(i) for i in range(16)]:
-                        raise ValueError('Invalid template')
+                    archive_slots(archive)
                 with draft.open('rb') as f:
                     os.fsync(f.fileno())
             # Preserve the same no-overwrite guarantee as Save As.
@@ -516,8 +539,7 @@ def trash_bank(bank, path):
         if path == current or (current.exists() and path.samefile(current)):
             raise ValueError('Open another bank before deleting this one')
         with zipfile.ZipFile(path) as archive:
-            if sorted(archive.namelist()) != [name(i) for i in range(16)]:
-                raise ValueError('Not a Sampi bank')
+            archive_slots(archive)
         trash = current.parent / '.trash'
         if trash.is_symlink():
             raise ValueError('Trash folder cannot be a shortcut')

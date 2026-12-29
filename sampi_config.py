@@ -13,6 +13,7 @@ from ui_errors import ERRORS, explain
 import config_schema as schema
 from copy import deepcopy
 import calculator
+import pad_layout
 import preferences as prefs
 from sampler_menu import menu_key, prompt, ENTER, CANCEL, NAV, navigate, columns
 
@@ -62,7 +63,7 @@ HINTS = {
     'gain': '100% leaves the microphone level unchanged. Reduce if it clips.',
     'normalize': 'Automatically adjust the peak volume of finished takes.',
     'sync': 'Align loops to the first loop or the tapped tempo.',
-    'chromatic': 'Choose a starting Key Mode slot from 1 to 16. Use 0 for normal pads.',
+    'chromatic': 'Choose a starting Key Mode slot from 1 to 19. Use 0 for normal pads.',
     'voices': 'Maximum simultaneous Key Mode notes. Lower to reduce CPU use.',
     'calculator': 'J toggles terminal numpad shortcuts. Auto-connected hardware stays active.',
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
@@ -105,7 +106,7 @@ HINTS = {
     'encoder_press': 'Click to switch browse/adjust or accept a choice. Hold 0.6 s for menu or Back.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Save to check the GPIO 12 RGB helper and its service.',
-    'pad_layout': 'Columns x rows or Piano. Piano shows all 16 numbered pads in two staggered rows. See Help for keyboard controls.',
+    'pad_layout': 'Columns x rows or Piano. Piano shows all 19 numbered pads in two staggered rows. See Help for keyboard controls.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
     'clock_output': 'Send Start, 24 ticks per beat and Stop with the internal sequencer. Blank disables.',
@@ -420,6 +421,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                    message or {'Save keymap':'Save a copy of the current keymap.',
                                'Performance keys':'G learns four Navigate keys for the strip and menus.',
                                'Learn by action':'Choose a function, then press a numpad key.',
+                               'Learn all sample slots':'Press one key per sample, then review the map.',
                                'Saved keymaps':'Load, replace or delete a named copy.'}.get(
                                    pages[row].action or pages[row].title, 'Numpad setup, key mappings and connected devices.'),
                    footer=('Auto-save  Esc back  Q done' if on_change else
@@ -437,13 +439,16 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             if code not in ENTER:
                 continue
         page = pages[row]
-        if page.action == 'Learn by action':
+        if page.action in ('Learn by action', 'Learn all sample slots'):
             try:
                 if (values['all_keyboards'] or values['keypad_device']) and not ensure_features(win, 'hid'):
                     continue
-                result = keypad_config.learn_by_action(win, values, choose, on_change)
-                if result:
-                    return result
+                if page.action == 'Learn all sample slots':
+                    message = keypad_config.learn_slots(win, values, choose, on_change)
+                else:
+                    result = keypad_config.learn_by_action(win, values, choose, on_change)
+                    if result:
+                        return result
             except (ValueError, OSError, ImportError) as exc:
                 message = explain(exc)
             continue
@@ -544,7 +549,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             frames, voices, fps, _, _ = PROFILES[profile]
             hint = f'{profile.title()} uses {frames} frames, {voices} voices, {fps} FPS. Custom unlocks limits.'
         if key == 'seconds':
-            mb = 16 * values['rate'] * values['seconds'] * 2 / 1048576
+            mb = pad_layout.configured_count(values) * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full bank uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
         if 'keypad_1' in fields:
@@ -657,7 +662,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             try:
                 if not ensure_features(win, 'midi'):
                     continue
-                result = midi_learn.learn(win, choose, key[5:], mapping, delay=10 if running else -1)
+                result = midi_learn.learn(win, choose, key[5:], mapping, delay=10 if running else -1,
+                                          slot_count=pad_layout.configured_count(values))
                 if result is not None:
                     values.update({'midi_'+k:v for k,v in result.items()})
                     warning = on_change() if on_change else f'Learned {field.title} {values[key]}. S saves for the next launch.'

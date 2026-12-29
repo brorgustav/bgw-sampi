@@ -1,7 +1,9 @@
 """Shared numpad bindings for performance and four-way menu navigation."""
+from contextlib import contextmanager
 import time
 
 import calculator
+import pad_layout
 import pad_navigation as nav
 from sampler_menu import CANCEL, ENTER, NAV, menu_key, navigate, screen, prompt
 
@@ -69,6 +71,117 @@ def learn_by_action(win, values, choose, on_change=None):
         message = status if status.startswith('Not saved') else f'{key} -> {action}. {status}'
 
 
+class SlotLearner:
+    """One draft for the terminal and panel. Only Apply writes to the shared map."""
+
+    def __init__(self, values, bank=None):
+        self.piano = values['pad_layout'] == pad_layout.PIANO
+        self.keys = [None] * pad_layout.configured_count(values, bank)
+        self.index = 0
+        self.state = 'press'
+        self.redo = False
+        self.notice = ''
+
+    @property
+    def title(self):
+        if self.state == 'review':
+            return 'Review keys'
+        note = ' ' + pad_layout.PIANO_NOTES[self.index] if self.piano else ''
+        return f'Slot {self.index+1:02}/{len(self.keys)}{note}'
+
+    @property
+    def last_key(self):
+        if self.index and not self.redo and self.keys[self.index-1]:
+            return f'{self.index:02}  {self.keys[self.index-1]}'
+        return ''
+
+    def press(self, key):
+        if key in (None, 'Escape'):
+            self.notice = 'No key received' if key is None else ''
+            self.state = 'options'
+        elif key in self.keys and self.keys.index(key) != self.index:
+            self.notice = f'{key} used on {self.keys.index(key)+1:02}'
+        else:
+            self.keys[self.index] = key
+            self.advance()
+
+    def advance(self):
+        self.notice = ''
+        if self.redo or self.index == len(self.keys)-1:
+            self.redo = False
+            self.state = 'review'
+        else:
+            self.index += 1
+            self.state = 'press'
+
+    def choices(self, values):
+        if self.state == 'options':
+            yield 'Continue', 'resume'
+            yield 'Skip this slot' if not self.redo else 'Clear this step', 'skip'
+            if self.index and not self.redo:
+                yield 'Undo last key', 'undo'
+            if any(self.keys):
+                yield 'Review now', 'review'
+            yield 'Cancel setup', 'cancel'
+        elif self.state == 'review':
+            count = len(self.keys) - self.keys.count(None)
+            if count:
+                yield f'Apply {count} key' + ('s' if count > 1 else ''), 'apply'
+            yield 'Cancel setup', 'cancel'
+            for i, key in enumerate(self.keys):
+                old = values[calculator.field(key)] if key else 'Disabled'
+                changed = old not in ('Disabled', f'Play slot {i+1}')
+                was = ' / was ' + old if changed else ''
+                yield f'{i+1:02}  {key or "Skipped"}{was}', i
+
+    def choose(self, action):
+        self.notice = ''
+        self.state = 'press'
+        if type(action) is int:
+            self.index = action
+            self.redo = True
+        elif action == 'undo':
+            self.index -= 1
+            self.keys[self.index] = None
+        elif action == 'skip':
+            self.keys[self.index] = None
+            self.advance()
+        elif action == 'review':
+            self.redo = False
+            self.state = 'review'
+
+    def edits(self):
+        return {calculator.field(key): f'Play slot {i+1}'
+                for i, key in enumerate(self.keys) if key}
+
+
+def learn_slots(win, values, choose, on_change=None):
+    """Learn absolute slots across pages without changing the map mid-session."""
+    bank = win.router.hub.controls.bank if isinstance(win, nav.Window) else None
+    draft = SlotLearner(values, bank)
+    while True:
+        if draft.state == 'press':
+            # Keep the same HID readers until the user pauses or finishes.
+            with key_reader(win, values) as read:
+                while draft.state == 'press':
+                    rows = ['Press a key for this sample']
+                    if draft.last_key:
+                        rows.append('Last slot  ' + draft.last_key)
+                    draft.press(read(draft.title, rows=rows,
+                                     info=draft.notice or 'One key per slot. Review before applying.',
+                                     wizard=True))
+        labels, actions = zip(*draft.choices(values))
+        message = draft.notice or ('Select a slot to redo. Apply replaces the listed keys.'
+                                   if draft.state == 'review' else 'Esc discards this setup.')
+        index = choose(win, draft.title, labels, message=message)
+        if index is None or actions[index] == 'cancel':
+            return 'Learning cancelled. Mappings unchanged.'
+        if actions[index] == 'apply':
+            values.update(draft.edits())
+            return on_change() if on_change else 'Slots learned. Press S to save.'
+        draft.choose(actions[index])
+
+
 def keymaps(win, action, values, choose, on_change=None):
     """Save a named copy immediately. Loading follows the normal settings save path."""
     import numpad_maps as maps
@@ -120,16 +233,24 @@ def keymaps(win, action, values, choose, on_change=None):
 
 def capture(win, values, title, *, device_only=False, rows=None, info=None,
             gamepad_only=False, bluetooth_id=None):
-    """Read the raw key before menu translation, including from a running Hub."""
+    with key_reader(win, values, device_only=device_only, gamepad_only=gamepad_only,
+                    bluetooth_id=bluetooth_id, default_rows=rows) as read:
+        return read(title, info=info)
+
+
+@contextmanager
+def key_reader(win, values, *, device_only=False, gamepad_only=False,
+               bluetooth_id=None, default_rows=None):
+    """Reuse real HID readers across prompts and close them before menu navigation."""
     from terminal_ui import hid_keys, terminal_key
     running = isinstance(win, nav.Window)
     polling = isinstance(win, nav.PollingWindow)
     raw = win.win if polling else win
     path = '' if gamepad_only else values['keypad_device']
     if gamepad_only:
-        rows = rows or ['Press a gamepad button or move the D-pad.', 'Use Bluetooth or USB gamepad mode.']
+        default_rows = default_rows or ['Press a gamepad button or move the D-pad.', 'Use Bluetooth or USB gamepad mode.']
         if not values.get('bluetooth_enabled', True):
-            rows = ['USB only. Bluetooth is off.', 'Enable Bluetooth > Bluetooth power and save.', *rows[:1]]
+            default_rows = ['USB only. Bluetooth is off.', 'Enable Bluetooth > Bluetooth power and save.', *default_rows[:1]]
         if running and not getattr(win.router.hub.discovery, 'gamepads', False):
             raise ValueError('Enable Gamepad input and restart Sampi or test in sampi-config.')
     pad = calculator.LocalPad(path, values['exclusive_numpad']) if path and not running else None
@@ -141,10 +262,15 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
         scan = Discovery([path], values.get('bluetooth_enabled', True),
                          keyboards=not gamepad_only, gamepads=gamepad_only)
     delay = raw.getdelay() if hasattr(raw, 'getdelay') else (-1 if not running else 10)
-    screen(win, title, rows or ['Press a local keyboard, numpad or controller key'],
-           message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.', footer='Esc or Q cancel')
-    raw.timeout(40)
-    try:
+    physical = set()
+    session = object()
+
+    def read(title, *, rows=None, info=None, wizard=False):
+        nonlocal scan, next_scan
+        batch = session if wizard else None
+        screen(win, title, rows or default_rows or ['Press a local keyboard, numpad or controller key'],
+               message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.',
+               footer='Esc options  Skip / undo / finish' if wizard else 'Esc or Q cancel')
         deadline = time.monotonic() + LEARN_TIMEOUT
         typed = None
         while time.monotonic() < deadline:
@@ -154,7 +280,7 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
             if running:
                 router = win.router
                 router.repeat = None
-                event = router.hub.poll(learn=True)
+                event = router.hub.poll(learn=True, batch=batch)
                 if event:
                     if isinstance(event[0], calculator.KeyUp):
                         router.handle(event, time.monotonic(), nested=True)
@@ -163,7 +289,7 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
                         key = event[0]
             else:
                 if pad:
-                    key = pad.poll(learn=True)
+                    key = pad.poll(learn=True, batch=batch)
                 if scan and time.monotonic() >= next_scan:
                     # No sampler thread in standalone sampi-config. Keep existing
                     # readers across scans so a new press cannot fall in a gap.
@@ -187,14 +313,23 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
                 for other in discovered.values():
                     if key is not None:
                         break
-                    key = other.poll(learn=True)
+                    key = other.poll(learn=True, batch=batch)
             if key in calculator.DEFAULTS:
+                if wizard:
+                    physical.add(key)
                 if running and typed is not None and key in hid_keys(typed):
                     router.hub.terminal_echo((key,))
                 return key
             # A local key can wake getch before the next HID poll. Prefer its
             # exact physical name (e.g. Row 4 versus keypad 4) when available.
             if typed is not None and not gamepad_only and not device_only:
+                # A non-isolated keyboard also sends terminal text. Its echo must
+                # never turn a learned Row 1 into a second binding for KP1.
+                if wizard and not physical.isdisjoint(hid_keys(typed)):
+                    typed = None
+                    continue
+                if wizard and values['pad_layout'] == pad_layout.PIANO and typed in calculator.PIANO_PUNCTUATION:
+                    return calculator.PIANO_PUNCTUATION[typed]
                 button = calculator.terminal_button(typed)
                 if button in calculator.DEFAULTS:
                     return button
@@ -202,8 +337,12 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
                 if len(names) == 1 and names[0] in calculator.DEFAULTS:
                     return names[0]
             typed = terminal_key(raw, True)
-            if typed in ('q', 'Q', chr(27)):
+            if typed == chr(27):
+                return 'Escape' if wizard else None
+            if not wizard and typed in ('q', 'Q'):
                 return None
+        if wizard:
+            return None
         if gamepad_only:
             if scan and scan.error:
                 raise ValueError(scan.error)
@@ -211,6 +350,10 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
                 raise ValueError('No USB gamepad input. Enable Bluetooth power and save for wireless play.')
             raise ValueError('No gamepad input. Check Bluetooth, controller mode and input access.')
         raise ValueError('No key received. Check Numpad > Setup or learn in the running sampler.')
+
+    raw.timeout(40)
+    try:
+        yield read
     finally:
         raw.timeout(delay)
         if pad:

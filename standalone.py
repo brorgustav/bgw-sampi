@@ -370,7 +370,7 @@ class Panel(lcd_menu.Menu):
                     self.base = self.page
                 self.locked = not self.locked
             elif action in ('Previous pad','Next pad'):
-                b.select_slot((i+(1 if action == 'Next pad' else -1))%16)
+                b.select_slot((i+(1 if action == 'Next pad' else -1))%b.slot_count)
             elif action == 'Play':
                 b.trigger(i, key=('hat','play'))
             elif action == 'Record':

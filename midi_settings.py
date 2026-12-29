@@ -1,5 +1,6 @@
 import json
 import performance_cc
+from pad_layout import STANDARD_SLOTS
 import bgwxchords
 import audio_settings as settings
 
@@ -46,6 +47,21 @@ def validate_channels(pad_channel, keyboard_channel):
         raise ValueError('Choose different pad and keyboard channels')
 
 
+def note_ranges(mapping, count):
+    """Fit both ranges on MIDI 0–127 without rewriting saved controller maps."""
+    play, loop = mapping['play'], mapping['loop']
+    if count == STANDARD_SLOTS:
+        return play, loop
+    last = 128 - count
+    play, loop = min(play, last), min(loop, last)
+    if abs(play - loop) < count:
+        # Keep play in place. Move loops to the nearest free range on
+        # their original side, or across play if that would exceed 0–127.
+        delta = count if mapping['loop'] > mapping['play'] else -count
+        loop = play + delta if 0 <= play + delta <= last else play - delta
+    return play, loop
+
+
 def validate(mapping):
     if not isinstance(mapping, dict) or set(mapping) != set(DEFAULTS):
         raise ValueError('Missing or unknown MIDI assignment')
@@ -53,7 +69,7 @@ def validate(mapping):
         limit = 112 if key in ('play','loop') else 127
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f'{key} must be 0 to {limit}')
-    if abs(mapping['play']-mapping['loop'])<16 or len({mapping[k] for k in CC_KEYS}) != len(CC_KEYS):
+    if abs(mapping['play']-mapping['loop']) < STANDARD_SLOTS or len({mapping[k] for k in CC_KEYS}) != len(CC_KEYS):
         raise ValueError('Note ranges or CC assignments overlap')
     return mapping
 
@@ -200,15 +216,15 @@ class Editor:
                 label = LABELS[key].removesuffix(' CC')
         else:
             message = f'Note {msg.note} v{msg.velocity}'
-            first = self.bank.first_play_note(getattr(msg, 'channel', 0), mapping)
+            first, loop = note_ranges(mapping, self.bank.slot_count)
             route = self.bank.note_route(getattr(msg, 'channel', 0))
             if route == 'ignore':
                 label = 'Outside split'
             elif route == 'keys':
                 key, label = 'root', f"Key {msg.note - mapping['root']:+d}"
-            elif mapping['loop'] <= msg.note < mapping['loop'] + 16:
-                key, label = 'loop', f"Loop {msg.note - mapping['loop'] + 1:02d}"
-            elif first <= msg.note < first + 16:
+            elif loop <= msg.note < loop + self.bank.slot_count:
+                key, label = 'loop', f"Loop {msg.note - loop + 1:02d}"
+            elif first <= msg.note < first + self.bank.slot_count:
                 key, label = 'play', f'Pad {msg.note - first + 1:02d}'
             elif msg.note == mapping['root']:
                 key, label = 'root', 'Key root'

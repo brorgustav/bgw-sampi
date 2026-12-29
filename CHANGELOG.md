@@ -4,6 +4,14 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Choose **MIDI & Controllers → Numpad → Learn all sample slots**. Press
+  one key per slot, correct any mistakes and apply the map once. Press
+  **Esc** or panel **B** for Skip, Undo or Review now.
+- Piano has 19 slots from C through the next F♯. Existing banks start with
+  three extra empty pads. Using those pads saves a 19-file bank. The
+  extended MIDI defaults play notes 48–66 and loop notes 67–85. The
+  original 16-slot ranges still apply to standard banks outside Piano.
+
 - Turn on **Pad → Chords** for one-finger chords from BGWxChords in Key Mode
   and on the keyboard side of a MIDI split. Choose from 17 scales and five
   presets. Use MIDI or a mapped keypad to change chords while playing.

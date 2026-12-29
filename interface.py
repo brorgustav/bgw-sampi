@@ -4,6 +4,7 @@ import time
 from sampler_menu import BackRow, navigate, NAV, ENTER, CANCEL
 from live_menu import ROOT, labels
 import quick_settings
+import pad_layout
 
 GROUPS = {
     'Pad': (
@@ -422,7 +423,8 @@ def monitor_button(line, c, top=0, compact=False):
     label = router.monitor_label
     if compact:
         label = label.replace('LIVE ', '').replace('REC ', 'R')
-    text = "[' " + ('MON' if compact else 'Monitor') + ' ' + label + ']'
+    shortcut = '"' if c.bank.pad_layout == pad_layout.PIANO else "'"
+    text = '[' + shortcut + ' ' + ('MON' if compact else 'Monitor') + ' ' + label + ']'
     line(1, 0, text, c.colors.get('focus' if getattr(router,'level',0) else 'card_detail',
                                 curses.A_REVERSE) | curses.A_BOLD)
     c.monitor_button = (top+1, 0, len(text))
@@ -457,10 +459,21 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
     focus, playing = grid.sounding(b) if grid.pitched else (selected, ())
     step = (width-1) / grid.span
     space = max(2, int(step) - int(step >= 4))
-    if space < 5:
+    if space < 4:
         stride = 1
     studio = 'card' in c.colors
-    next_x = [0, 0]
+    # Reserve one separator per label, working back from the right edge.
+    # Below 28 columns the last three pad numbers need their own line.
+    wrap = width < 28 and not grid.pitched
+    limits = {}
+    next_x = [0, 0, 0]
+    if space == 2:
+        ends = [width-1] * 3
+        for i in reversed(grid.slots(selected)):
+            row = 2 if wrap and i >= 16 else grid.cell(i)[0]
+            text = grid.notes[i].rstrip('-0123456789') if grid.pitched else str(i+1)
+            limits[i] = (row, text, ends[row]-len(text))
+            ends[row] -= len(text)+1
     for i in grid.slots(selected):
         row, col = grid.position(i)
         x, y = round(col*step), top+row*stride
@@ -479,11 +492,9 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             if grid.pitched and len(legend) >= int(step):
                 legend = legend.rstrip('-0123456789')
             if space == 2:
-                # Reserve a gap after each double-digit number or sharp.
-                if not grid.pitched:
-                    legend = str(i+1)
-                x = max(x, next_x[row])
-                next_x[row] = x + (3 if row == 0 or i >= 9 else 2)
+                row, legend, limit = limits[i]
+                x, y = min(limit, max(x, next_x[row])), top+row
+                next_x[row] = x + len(legend)+1
             elif len(legend) < space:
                 marker = '>' if chosen else '*' if state in ('PLAY', 'LOOP', 'REC') else ' '
                 legend = marker + legend
@@ -517,7 +528,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             elif c.show_notes:
                 extra = str(b.first_play_note(b.last_note_channel)+i)
             line(y+2, x, extra[:space].center(space), ink)
-    return grid.rows * stride
+    return grid.rows * stride + int(wrap)
 
 
 def bar(fraction, width):
@@ -678,7 +689,6 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         line(1, x, warning + '  '+meter(b.peak, 4), curses.A_BOLD | c.colors.get('REC',0))
     else:
         line(1, x, compact_meters(c, width-x-1))
-    import pad_layout
     grid = pad_layout.grid(b)
     import grid_keys
     slots = grid.slots(selected)
@@ -738,8 +748,8 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         if len(take_text) + len(auto) < width:
             take_text += auto
     page_hint = ''
-    if grid.size < 16 and switch:
-        page_hint = f'{switch} Page  {selected//grid.size+1}/2'
+    if grid.pages > 1 and switch:
+        page_hint = f'{switch} Page  {selected//grid.size+1}/{grid.pages}'
     info = (take_text or connection_notice or
             (c.notice if c.until > time.monotonic() else '') or
             b.loop_label(selected, compact=width < 36) or

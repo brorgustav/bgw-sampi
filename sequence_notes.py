@@ -4,6 +4,7 @@ from struct import Struct, error as StructError
 from zlib import crc32
 from math import isfinite
 from typing import NamedTuple, Optional
+from pad_layout import STANDARD_SLOTS, MAX_SLOTS
 
 
 # Microsteps keep a release within a frame even at 192 kHz and 30 BPM.
@@ -30,8 +31,8 @@ def integer(value, lo, hi):
     return type(value) is int and lo <= value <= hi
 
 
-def validate(rows, bars):
-    if not isinstance(rows, list) or len(rows) > 4*MAX_STEPS*16:
+def validate(rows, bars, slot_count=STANDARD_SLOTS):
+    if not isinstance(rows, list) or len(rows) > 4*MAX_STEPS*slot_count:
         raise ValueError('Invalid recorded steps')
     result = {}
     for entry in rows:
@@ -39,7 +40,7 @@ def validate(rows, bars):
             raise ValueError('Invalid recorded step')
         pattern, step, slot, raw = entry
         pos = pattern, step, slot
-        if not (integer(pattern, 0, 3) and integer(step, 0, MAX_STEPS-1) and integer(slot, 0, 15)
+        if not (integer(pattern, 0, 3) and integer(step, 0, MAX_STEPS-1) and integer(slot, 0, slot_count-1)
                 and pos not in result and slot in bars[pattern][step]
                 and isinstance(raw, list) and 1 <= len(raw) <= MAX_CHORD):
             raise ValueError('Invalid recorded step position or note count')
@@ -69,7 +70,7 @@ def write_comments(archive, name, notes):
         return
     data = json.dumps(notes, separators=(',', ':'), allow_nan=False).encode()
     count = (len(data)+CHUNK-1)//CHUNK
-    if count > 14:
+    if count > len(archive.infolist())-2:
         raise ValueError('Recorded notes exceed the bank comment capacity')
     for i in range(count):
         prefix = PREFIX + f'{i+1}/{count}:'.encode()
@@ -82,7 +83,7 @@ def read_comments(archive, name):
         return []
     parts = []
     count = int(first[len(PREFIX):].split(b':',1)[0].split(b'/',1)[-1])
-    if not 1 <= count <= 14:
+    if not 1 <= count <= len(archive.infolist())-2:
         raise ValueError('Invalid recorded note metadata')
     for i in range(count):
         raw = archive.getinfo(name(i+2)).comment
@@ -99,9 +100,9 @@ def read_comments(archive, name):
         raise ValueError('Invalid recorded notes') from exc
 
 
-# Steps 17–64 use a versioned ZIP extra field. Keep all 16 WAVs and the
+# Steps 17–64 use a versioned ZIP extra field. Keep all WAVs and the
 # original first-page comments intact. Even 16 notes on every extra step of
-# every pad fit (3072 * (8 + 16 * 15) bytes), without relying on compression.
+# every pad fit (3648 * (8 + 16 * 15) bytes), without relying on compression.
 _FIELD = Struct('<2sH')
 _HIT = Struct('<BBBBBbbB')  # pattern, step, pad, velocity, chance, pitch, pan, count
 _NOTE = Struct('<bBBdI')    # signed pitch, velocity, amount, factor, length
@@ -125,7 +126,7 @@ def separate_pages(sequence):
             raw.extend(_NOTE.pack(_ABSENT if key is None else key,velocity,amount,factor,length))
     if not raw:
         return ()
-    if len(raw) > 16*CHUNK:
+    if len(raw) > MAX_SLOTS*CHUNK:
         raise ValueError('Pattern data exceeds bank capacity')
     sequence['extra_pages_v1'] = [len(raw), crc32(raw)]
     sequence['events'] = [row for row in sequence['events'] if row[1] < PAGE]
@@ -139,7 +140,7 @@ def read_pages(archive, name, sequence):
     if not isinstance(sequence, dict) or 'extra_pages_v1' not in sequence:
         return
     info = sequence['extra_pages_v1']
-    if (not isinstance(info, list) or len(info) != 2 or not integer(info[0], 1, 16*CHUNK)
+    if (not isinstance(info, list) or len(info) != 2 or not integer(info[0], 1, len(archive.infolist())*CHUNK)
             or not integer(info[1], 0, 0xffffffff) or 'lengths' not in sequence
             or not isinstance(sequence.get('events'), list)
             or not isinstance(sequence.setdefault('notes', []), list)):
@@ -163,7 +164,7 @@ def read_pages(archive, name, sequence):
         while offset < size:
             p, s, i, v, chance, pitch, pan, count = _HIT.unpack_from(raw, offset)
             offset += _HIT.size
-            if s < PAGE or count > MAX_CHORD or len(sequence['events']) >= 4*MAX_STEPS*16:
+            if s < PAGE or count > MAX_CHORD or len(sequence['events']) >= 4*MAX_STEPS*len(archive.infolist()):
                 raise ValueError('Invalid pattern page')
             sequence['events'].append([p,s,i,v,chance,pitch,None if pan == _ABSENT else pan])
             if count:

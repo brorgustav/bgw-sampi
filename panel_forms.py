@@ -117,7 +117,7 @@ class Form:
         if self.kind == 'fields' and '  ' in labels[index]:
             name,value = labels[index].split('  ',1)
             return scroll(name), scroll(value)
-        return scroll(title if self.kind in ('confirm','text','number') else
+        return scroll(title if self.kind in ('confirm','text','number','learn_key') else
                       f'{index+1}/{len(labels)} {title}'), scroll(labels[index])
 
     def key(self, key):

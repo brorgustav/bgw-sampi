@@ -3,6 +3,7 @@ from contextlib import ExitStack
 import time
 
 import midi_settings as midi
+from pad_layout import STANDARD_SLOTS
 from sampler_menu import CANCEL, screen
 
 
@@ -48,7 +49,7 @@ def capture(win, devices, key, channel, current, delay):
         win.timeout(delay)
 
 
-def learn(win, choose, key, mapping, port=None, channel=0, delay=-1):
+def learn(win, choose, key, mapping, port=None, channel=0, delay=-1, *, slot_count=STANDARD_SLOTS):
     import mido
     ports = [port] if port is not None else [
         name for name in mido.get_input_names() if not name.startswith('Midi Through')]
@@ -71,8 +72,9 @@ def learn(win, choose, key, mapping, port=None, channel=0, delay=-1):
     label = midi.LABELS[key]
     if key in ('play', 'loop'):
         if number > 112:
-            raise ValueError('Choose note 0 to 112 to leave room for all 16 pads.')
-        detail = f'Notes {number} to {number+15}'
+            raise ValueError('Choose a first note from 0 to 112.')
+        first, loop = midi.note_ranges({**mapping, key: number}, slot_count)
+        detail = f'Play {first}–{first+slot_count-1}  Loop {loop}–{loop+slot_count-1}'
     elif key in midi.CC_KEYS:
         detail = f'CC {number}'
     else:

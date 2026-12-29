@@ -1,4 +1,4 @@
-"""Sixteen QWERTY pads, shared by the grid and physical displays."""
+"""Nineteen QWERTY pads, shared by the grid and physical displays."""
 from dataclasses import replace
 from types import SimpleNamespace
 import re
@@ -21,43 +21,46 @@ class Piano(unittest.TestCase):
     def setUp(self):
         self.b = b = Bank(128, 16, 48000)
         b.pad_layout = 'Piano'
-        b.lengths[:] = b.positions[:] = [64]*16
+        b.lengths[:] = b.positions[:] = [64]*b.slot_count
         self.c = Controls(b, SimpleNamespace(level=70))
 
     def test_white_keys_and_staggered_accidentals(self):
         for origin in pad_layout.ORIGINS:
             self.b.pad_origin = origin
             g = pad_layout.grid(self.b)
-            self.assertEqual(g.size, 16)
-            self.assertEqual([g.position(i) for i in [0,2,4,5,7,9,11,12,14]],
-                             [(1,col) for col in range(9)])
-            self.assertEqual([g.position(i) for i in [1,3,6,8,10,13,15]],
-                             [(0,col+.5) for col in (0,1,3,4,5,7,8)])
+            self.assertEqual(g.size, 19)
+            self.assertEqual([g.position(i) for i in [0,2,4,5,7,9,11,12,14,16,17]],
+                             [(1,col) for col in range(11)])
+            self.assertEqual([g.position(i) for i in [1,3,6,8,10,13,15,18]],
+                             [(0,col+.5) for col in (0,1,3,4,5,7,8,10)])
             self.assertEqual(g.move(3,0,1), 6)
             self.assertEqual(g.move(0,-1,0), 1)
-            self.assertEqual(g.move(15,0,1), 15)
+            self.assertEqual(g.move(15,0,1), 18)
+            self.assertEqual(g.move(18,0,1), 18)
             self.assertEqual(g.move(10,0,1), 13)
             self.assertEqual(g.move(13,0,1), 15)
-            self.assertEqual(list(g.slots(13)), list(range(16)))
+            self.assertEqual(list(g.slots(13)), list(range(19)))
             self.assertEqual(g.turn(13), 13)
-            for i in range(16):
+            for i in range(12):
                 self.assertEqual(g.leds(i), pad_layout.pixels(i))
+            for i in range(12,19):
+                self.assertEqual(len(g.leds(i)), 2)
 
-    def test_all_sixteen_chromatic_keys_play_in_both_input_modes(self):
+    def test_all_nineteen_chromatic_keys_play_in_both_input_modes(self):
         b, c = self.b, self.c
         for calc in (False, True):
             c.calculator = calc
             c.select(0)
             count = b.trigger_count
-            for i,key in enumerate('zsxdcvgbhnjm,l.;'):
+            for i,key in enumerate("zsxdcvgbhnjm,l.;/'" + chr(92)):
                 c.press(key, physical=calc, keyboard=True)
                 self.assertEqual((c.selected, b.positions[i], c.mode), (i,0,''))
                 self.assertIsNone(b.chromatic)
                 b.stop()
             c.press('0')
-            self.assertEqual((c.selected, b.trigger_count), (15, count+16))
-        self.assertIn('Page pad 16', calculator.ACTIONS)
-        self.assertIn('Page slot 16', grid_keys.ACTIONS)
+            self.assertEqual((c.selected, b.trigger_count), (18, count+19))
+        self.assertIn('Page pad 19', calculator.ACTIONS)
+        self.assertIn('Page slot 19', grid_keys.ACTIONS)
 
     def test_loop_and_sequencer_shortcuts_do_not_play_extra_pads(self):
         b, c = self.b, self.c
@@ -150,7 +153,7 @@ class Piano(unittest.TestCase):
         self.assertEqual(grid.sounding(b), (12, {0,4,6,12}))
         view = rgb_matrix.snapshot(b,0)
         self.assertEqual({i for i,state in view.pads if state == '>'}, {0,4,6,12})
-        self.assertEqual(len(view.pads),16)
+        self.assertEqual(len(view.pads),19)
         b.seq.toggle_hit(b, 0, 15)
         b.rgb_mode = 4
         steps = rgb_matrix.snapshot(b,0)
@@ -161,9 +164,11 @@ class Piano(unittest.TestCase):
         self.assertEqual(b.key_note,'C6')
         c.press(';')
         self.assertEqual(b.key_note,'D#6')
-        self.assertEqual(pad_layout.grid(b).notes[-1], 'D#6')
+        c.press(chr(92))
+        self.assertEqual(b.key_note,'F#6')
+        self.assertEqual(pad_layout.grid(b).notes[-1], 'F#6')
         c.press('C')
-        self.assertEqual(list(pad_layout.grid(b).slots(c.selected)), list(range(16)))
+        self.assertEqual(list(pad_layout.grid(b).slots(c.selected)), list(range(19)))
 
     def test_piano_uses_the_same_pad_colors_and_selection_as_four_by_four(self):
         b, c = self.b, self.c
@@ -180,13 +185,14 @@ class Piano(unittest.TestCase):
                 graphic_display.draw_matrix(draw, rgb_matrix.snapshot(b,0), True)
             calls = draw.rounded_rectangle.call_args_list
             self.assertEqual([call.args[1] for call in draw.text.call_args_list
-                              if call.args[1].isdigit()], [f'{n:02}' for n in range(1,17)])
+                              if call.args[1].isdigit()], [f'{n:02}' for n in range(1,20 if layout == 'Piano' else 17)])
             return [(call.kwargs.get('fill'),call.kwargs.get('outline')) for call in calls]
 
         colors = palette('Piano')
         self.assertIn(('#ff5000',None),colors)
         self.assertIn((None,'#5de0cc'),colors)
-        self.assertEqual(colors,palette('4x4'))
+        four = palette('4x4')
+        self.assertEqual(colors[:-3], four)
 
     def test_lcd_and_oled_show_only_numbers_or_notes_on_idle_pads(self):
         for pitched in (False, True):
@@ -195,22 +201,29 @@ class Piano(unittest.TestCase):
             view = rgb_matrix.snapshot(self.b,0)
             if pitched:
                 self.assertEqual(view.selected, -1)
-                self.assertEqual([i for i,_ in view.pads], list(range(16)))
+                self.assertEqual([i for i,_ in view.pads], list(range(19)))
                 self.assertEqual(len(rgb_matrix.snapshot(self.b,0,leds=True).pixels),64)
             for color in (True,False):
                 with self.subTest(pitched=pitched, color=color):
                     draw = Mock()
-                    with patch.object(graphic_display,'font_at',return_value=None):
+                    with patch.object(graphic_display,'font_at',return_value=None), patch.object(
+                            graphic_display, 'oled_label', wraps=graphic_display.oled_label) as tiny:
                         graphic_display.draw_matrix(draw, view, color)
-                    expected = [f'{n:02}' for n in range(1,17)]
+                    expected = [f'{n:02}' for n in range(1,20)]
                     if pitched:
                         expected = list(view.grid.notes) if color else list(pad_layout.PIANO_NOTES)
-                    self.assertEqual([call.args[1] for call in draw.text.call_args_list], expected)
+                    labels = draw.text if color else tiny
+                    self.assertEqual([call.args[1] for call in labels.call_args_list], expected)
+                    if not color:
+                        for (slot, _), call in zip(view.pads, draw.point.call_args_list):
+                            x, y, right, bottom = graphic_display.piano_box(view.grid, slot, False)
+                            self.assertTrue(all(x < px < right and y < py < bottom
+                                                for px, py in call.args[0]))
 
     def test_lcd_and_oled_pad_proportions_and_spacing(self):
         grid = pad_layout.grid(self.b)
         for color, width, height, aspect in ((True,240,156,1.4),(False,128,44,1)):
-            boxes = [graphic_display.piano_box(grid,i,color) for i in range(16)]
+            boxes = [graphic_display.piano_box(grid,i,color) for i in range(19)]
             for i,(x,y,right,bottom) in enumerate(boxes):
                 self.assertTrue(0 <= x < right < width and 0 <= y < bottom < height)
                 self.assertAlmostEqual((right-x+1)/(bottom-y+1),aspect,delta=.05)
@@ -224,17 +237,23 @@ class Piano(unittest.TestCase):
         for width in range(25,49):
             win = Screen(width,9)
             draw(win,self.c,48000,(0,0),'',False)
-            upper = 'C# D# F# G# A# C# D#' if width < 39 else 'C#4 D#4 F#4 G#4 A#4 C#5 D#5'
+            upper = 'C# D# F# G# A# C# D# F#' if width < 47 else 'C#4 D#4 F#4 G#4 A#4 C#5 D#5 F#5'
             self.assertEqual(win.rows[2].split(), upper.split(), width)
-            self.assertEqual(len(win.rows[3].split()),9,width)
+            self.assertEqual(len(win.rows[3].split()),11,width)
 
     def test_piano_pad_numbers_replace_computer_key_labels_at_all_sizes(self):
-        for width,height in ((25,8),(29,9),(42,12),(58,12),(60,16),(80,24),(120,36)):
+        for width,height in ((25,8),(27,8),(28,8),(29,9),(42,12),(58,12),(59,12),(60,16),(80,24),(120,36)):
             win = Screen(width,height)
             draw(win,self.c,48000,(0,0),'',False)
             offset = 2 if width < 60 else 4 if height < 36 else 10
-            stride = 1 if width < 58 else 2 if width < 60 else 4
-            for row, expected in ((0,[2,4,7,9,11,14,16]),(1,[1,3,5,6,8,10,12,13,15])):
+            stride = 1 if width < 59 else 2 if width < 60 else 4
+            labels = [[2,4,7,9,11,14,16], [1,3,5,6,8,10,12,13,15]]
+            if width < 28:
+                labels.append([17,18,19])
+            else:
+                labels[0].append(19)
+                labels[1].extend([17,18])
+            for row, expected in enumerate(labels):
                 heading = win.rows[offset+row*stride]
                 self.assertRegex(heading, r'^[ 0-9\[\]>]+$', width)
                 self.assertEqual([int(n) for n in re.findall(r'\d+',heading)], expected, width)

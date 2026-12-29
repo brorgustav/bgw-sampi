@@ -168,9 +168,11 @@ class Hub:
         return (not pad.hid or not pad.hid.keys.isdisjoint(pad.allowed)
                 or pad.piano_down or (pad.piano_enabled and not pad.hid.keys.isdisjoint(pad.piano_keys)))
 
-    def poll(self, *, learn=False, typing=False):
+    def poll(self, *, learn=False, typing=False, batch=None):
         panel = getattr(self.controls.bank, 'panel', None)
         learning_key = getattr(panel, 'learning_key', False)
+        if learning_key:
+            batch = getattr(panel.tool, 'learn_batch', None)
         if self.discovery:
             self.sync_devices()
         for _ in range(len(self.queue)):
@@ -188,7 +190,7 @@ class Hub:
             opened = pad.device is not None
             pad.track_echo = bool(not config.get('gamepad') and not typing and self.discovery and not self.remote and
                                   (self.desktop or not getattr(self.controls, 'headless', False)))
-            key = pad.poll(learn=True) if raw else pad.poll()
+            key = pad.poll(learn=True, batch=batch) if raw else pad.poll()
             if opened and pad.device is None:
                 self.disconnect(source)
             if key is not None:
@@ -253,8 +255,8 @@ class Hub:
         for pad, config, source in self.queue:
             if config.get('gamepad') and pad.device is not None:
                 if source == self.last_gamepad:
-                    return gamepad.group_label(config)
-                fallback = gamepad.group_label(config)
+                    return gamepad.group_label(config, self.controls.bank.slot_count)
+                fallback = gamepad.group_label(config, self.controls.bank.slot_count)
         return fallback
 
     def status(self):
@@ -318,9 +320,11 @@ class Hub:
         try:
             c.clipboard_actions = self.clipboard_actions(source)
             if config['independent']:
-                c.private_slot = self.slots.get(source, 0)
+                c.private_slot = min(self.slots.get(source, 0), c.bank.slot_count - 1)
             if config.get('gamepad'):
                 self.last_gamepad = source
+                if config['offset'] >= c.bank.slot_count:
+                    config['offset'] = 0
                 action = config['keys'][key]
                 if action in (gamepad.NEXT, gamepad.PREVIOUS):
                     return gamepad.change_group(c, config, action)

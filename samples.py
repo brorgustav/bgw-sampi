@@ -264,7 +264,7 @@ def time_stretch(data, rate, length):
 
 def edit(bank, i, action, value, expected_version=None):
     """Destructive operations retain undo history, including both ends of a move."""
-    if not 0 <= i < 16:
+    if not 0 <= i < bank.slot_count:
         raise ValueError('Invalid slot')
     with bank.lock:
         version = bank.version
@@ -289,7 +289,7 @@ def edit(bank, i, action, value, expected_version=None):
             raise ValueError('Bank changed. Try again')
         if bank.pads[i].locked and action != 'settings':
             raise ValueError('Unlock in Sample settings')
-        if action in ('copy', 'move') and 0 <= value < 16 and bank.pads[value].locked:
+        if action in ('copy', 'move') and 0 <= value < bank.slot_count and bank.pads[value].locked:
             raise ValueError('Destination pad locked')
         size = bank.lengths[i]
         if action == 'stretch':
@@ -330,7 +330,7 @@ def edit(bank, i, action, value, expected_version=None):
             bank.remember_edit([original])
             put(bank, i, original[1][start:end], replace(original[2], trim_start=0, trim_end=0, loop_start=0, loop_end=0), original[3])
         elif action in ('copy', 'move'):
-            if not 0 <= value < 16 or value == i:
+            if not 0 <= value < bank.slot_count or value == i:
                 raise ValueError('Choose a different destination slot')
             if bank.lengths[value]:
                 raise ValueError('Destination occupied. Choose an empty slot')

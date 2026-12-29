@@ -137,7 +137,7 @@ def snapshot(panel, now):
             return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {i+1:02}   {b.levels[i]}%')
         if page == 'Pads':
             progress = []
-            for slot in range(16):
+            for slot in range(b.slot_count):
                 pos = playhead(b,slot)
                 start,end = b.loop_bounds(slot) if b.looping[slot] else b.bounds(slot)
                 if slot in (b.key_slot, b.layer_slot):

@@ -5,11 +5,13 @@ import time
 import calculator
 import gamepad
 import local_hid
+import pad_layout
 import preferences
 
 
 def monitor(values, *, once=False):
     discovery = local_hid.Discovery(bluetooth=values['bluetooth_enabled'], keyboards=False)
+    count = pad_layout.configured_count(values)
     mapping = gamepad.bindings(values)
     readers, groups, status = {}, {}, {}
     next_scan, waiting = 0, None
@@ -51,10 +53,11 @@ def monitor(values, *, once=False):
                 key = key.key if up else key
                 action = mapping[key]
                 if not up and action in (gamepad.NEXT, gamepad.PREVIOUS):
-                    groups[device] = gamepad.next_group(groups[device], action)
-                    action = f'Pads {groups[device]+1}-{groups[device]+4}'
+                    groups[device] = gamepad.next_group(groups[device], action, count)
+                    action = gamepad.group_label({'offset': groups[device]}, count)
                 elif not up and action in gamepad.GROUP:
-                    action = f'Play slot {groups[device]+gamepad.GROUP.index(action)+1}'
+                    slot = groups[device]+gamepad.GROUP.index(action)+1
+                    action = f'Play slot {slot}' if slot <= count else 'Unused'
                 print(device.path, 'up  ' if up else 'down', gamepad.label(key),
                       '' if up else '-> ' + action, flush=True)
             if once:

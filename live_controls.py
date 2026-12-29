@@ -2,6 +2,7 @@
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, replace
 
+from pad_layout import STANDARD_SLOTS
 from rgb_matrix import MODES
 
 
@@ -14,11 +15,11 @@ class Control:
     unit: str = ''
     curve: tuple = ()
 
-    def decode(self, value):
+    def decode(self, value, *, slot_count=STANDARD_SLOTS):
         if self.curve:
             return self.curve[value]
-        if self.low == 1 and self.high == 16:
-            return 1 + value // 8
+        if self.label == 'Slot':
+            return 1 + value * slot_count // 128
         if self.low == -100:
             return round((value-64)*100/(64 if value < 64 else 63))
         if self.low > 0 and value == 0:
@@ -33,11 +34,11 @@ class Control:
         i = bisect_left(self.curve, value)
         return i-1 if i and value-self.curve[i-1] < self.curve[i]-value else i
 
-    def step(self, current, direction, *, fine=False):
+    def step(self, current, direction, *, fine=False, slot_count=STANDARD_SLOTS):
         if self.label == "RGB mode":
             return max(0, min(len(MODES)-1, current+direction))
-        if self.low == 1 and self.high == 16:
-            return max(1, min(16, current + direction))
+        if self.label == 'Slot':
+            return max(1, min(slot_count, current + direction))
         if self.curve and not fine and direction:
             # Follow the knob's fine end. Keep 10 ms precision on longer fades.
             if direction > 0:
@@ -90,7 +91,7 @@ FADE_MS = (*range(11), *range(12, 51, 2), *range(60, 401, 10),
            *range(450, 2001, 50), *range(2100, 5001, 100))
 
 SLOTS = {
-    'slot': Control('Slot', 77, 1, 16),
+    'slot': Control('Slot', 77, 1, STANDARD_SLOTS),
     'level': Control('Slot level', 78, 0, 150, '%'),
     'pan': Control('Pan', 79, -100, 100),
     'attack': Control('Attack', 80, 0, 5000, ' ms', FADE_MS),

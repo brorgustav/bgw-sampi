@@ -11,6 +11,7 @@ import wave
 import zipfile
 
 import samples
+from pad_layout import STANDARD_SLOTS, MAX_SLOTS
 import storage
 
 
@@ -81,7 +82,7 @@ def tracks(root):
     if not folder.is_dir():
         folder = root
     files = {}
-    numbers = {str(i) for i in range(1, 17)} | {f'{i:02}' for i in range(1, 10)}
+    numbers = {str(i) for i in range(1, MAX_SLOTS+1)} | {f'{i:02}' for i in range(1, 10)}
     for path in folder.iterdir():
         if path.suffix.lower() != '.wav' or path.is_symlink() or not path.is_file():
             continue
@@ -91,10 +92,11 @@ def tracks(root):
         if slot in files:
             raise ValueError(f'Two WAV files for pad {slot}')
         files[slot] = path
-    for i in range(1, 17):
+    count = MAX_SLOTS if any(i > STANDARD_SLOTS for i in files) else STANDARD_SLOTS
+    for i in range(1, count+1):
         if i not in files:
             raise ValueError(f'Missing {i:02}.wav in {folder.name}')
-    return [files[i] for i in range(1, 17)]
+    return [files[i] for i in range(1, count+1)]
 
 
 def import_bank(bank, rate, root, path):

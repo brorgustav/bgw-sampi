@@ -28,21 +28,22 @@ moves the highlight without triggering audio.
 
 ### Piano keyboard
 
-Choose **Interface → Pad layout → Piano** for all 16 pads on one page.
+Choose **Interface → Pad layout → Piano** for all 19 pads on one page.
 The same pad colors and selection highlight follow the two staggered rows.
 
 ```text
-   02  04      07  09  11      14  16
- 01  03  05  06  08  10  12  13  15
+   02  04      07  09  11      14  16      19
+ 01  03  05  06  08  10  12  13  15  17  18
 ```
 
-Play unshifted keys. Use **Shift+H** for the key map, **Shift+V** for Settings,
+The three extra keys are `/`, `'` and `\` for pads 17, 18 and 19.
+Press **Shift+quote** (`"`) for monitoring. Use **Shift+H** for the key map, **Shift+V** for Settings,
 **Shift+L** for Loop and **Ctrl+E** for Sequencer in the terminal.
 The desktop Loop shortcut is **Ctrl+L** or **Cmd+L**. Text entry, menus
 and other layouts keep their regular controls.
 
 For a melody, play a recorded sample, then use **Shift+C** in the terminal,
-**K** on the desktop or a mapped **Key Mode** button. The 16 keys now
+**K** on the desktop or a mapped **Key Mode** button. The 19 keys now
 play that sample in semitone steps. **0** changes octaves in Key Mode.
 Note labels follow the root and transpose settings. Press the same Key
 Mode control to exit.
@@ -227,7 +228,7 @@ WAV** in **Numpad → Learn by action**.
 Choose **Banks → New bank** on the display. Confirm the next free number
 or cancel to stay in the current bank. In the terminal, choose **G → + New
 empty bank** and type a name. Both interfaces also offer **Settings → Storage
-→ New bank**. A new bank opens on pad 1 with all 16 slots empty.
+→ New bank**. A new bank opens on pad 1 with every slot empty.
 
 Open Banks with **G** for these shortcuts.
 
@@ -429,6 +430,13 @@ select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
 cancelled. Connect the display before testing it. Saving offers driver setup.
 
+To map a whole keypad, choose **MIDI & Controllers → Numpad → Learn all
+sample slots**. Press one key for each slot, in order. Piano asks for 19
+keys. On smaller controllers press **Esc** or panel **B** to skip a slot,
+undo a step or review early. Select a row to redo it, then choose **Apply**.
+Each binding follows its slot across pages. Nothing changes until you apply.
+In `sampi-config` press **S** to save. The running sampler saves automatically.
+
 To map a single function, open **MIDI & Controllers → Numpad → Learn by action**.
 Select **Navigate Left**, for example, then press the numpad key within 15
 seconds. **Replace** changes an occupied key. **Cancel** keeps its current
@@ -437,13 +445,14 @@ in `sampi-config` for the next launch. In-app Settings saves and applies
 the new bindings immediately, including separate Left Ctrl and Left Shift
 assignments.
 
-**Copy pad** and **Paste pad** start unassigned. Learn both, play a pad, copy
-it, play the destination pad and paste. The copy includes audio, level and
+**Copy pad** and **Paste pad** start unassigned. Learn both, then hold
+**Copy pad** and tap the source pad. Hold **Paste pad** and tap the destination
+on that same keypad. The copy includes audio, level and
 pad settings. Paste is immediate and **Undo** restores the previous pad.
 Turn on **Sampler → Playback → Confirm paste & duplicate** for a prompt.
 
 Map **Sample library** to browse the WAVs. Highlight a sound, press
-**Copy pad**, play the destination pad and press **Paste pad**. You can
+**Copy pad**, then hold **Paste pad** and tap the destination pad. You can
 also choose **Copy sound** inside a file or press **C** in the terminal
 WAV browser. Copying leaves the bank untouched until you paste.
 

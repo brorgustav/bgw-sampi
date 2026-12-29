@@ -325,7 +325,7 @@ class Runtime:
             seconds = values['seconds'] if 'seconds' in launch else b.audio.shape[1]/b.sample_rate
             try:
                 with zipfile.ZipFile(path) as archive:
-                    for i in range(16):
+                    for i in range(storage.archive_slots(archive)):
                         with archive.open(storage.name(i)) as f, wave.open(f) as wav:
                             if wav.getnframes() > round(seconds * wav.getframerate()):
                                 raise ValueError('Seconds per pad is too short for this bank.')

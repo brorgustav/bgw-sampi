@@ -8,6 +8,7 @@ from random import random
 from effects import Envelope, pan
 from key_voices import Group
 import sequence_notes as recorded
+from pad_layout import STANDARD_SLOTS
 from sequence_notes import Note, UNITS, PAGE, MAX_STEPS, LENGTHS
 
 
@@ -70,7 +71,7 @@ class Sequencer:
         return data
 
     @classmethod
-    def load(cls, data):
+    def load(cls, data, slot_count=STANDARD_SLOTS):
         seq = cls()
         if data is None:
             return seq, 0
@@ -85,7 +86,7 @@ class Sequencer:
                 raise ValueError('Invalid pattern lengths')
             seq.lengths = lengths.copy()
             limit = MAX_STEPS  # A shortened pattern may have hidden pages.
-        if not isinstance(events, list) or len(events) > 4*limit*16 or not isinstance(chain, list) or len(chain) > 16:
+        if not isinstance(events, list) or len(events) > 4*limit*slot_count or not isinstance(chain, list) or len(chain) > 16:
             raise ValueError('Invalid pattern length')
         groups = data.get('mute_groups', [None] * 4)
         if not isinstance(groups, list) or len(groups) != 4:
@@ -94,9 +95,9 @@ class Sequencer:
             if group is None:
                 continue
             if (not isinstance(group, list) or len(group) != 2 or
-                    any(not isinstance(slots, list) or len(slots) > 16 for slots in group)):
+                    any(not isinstance(slots, list) or len(slots) > slot_count for slots in group)):
                 raise ValueError('Invalid mute group')
-            seq.mute_groups[i] = tuple(frozenset(number(slot, 0, 15) for slot in slots)
+            seq.mute_groups[i] = tuple(frozenset(number(slot, 0, slot_count-1) for slot in slots)
                                        for slots in group)
         seq.chain = tuple(number(p, 0, 3) for p in chain)
         seq.swing = number(data.get('swing'), 0, 50)
@@ -109,12 +110,12 @@ class Sequencer:
                 raise ValueError('Invalid step')
             p, s, i, v, chance, pitch, balance = event
             row = seq.bars[number(p, 0, 3)][number(s, 0, limit-1)]
-            if number(i, 0, 15) in row:
+            if number(i, 0, slot_count-1) in row:
                 raise ValueError('Duplicate step')
             row[i] = Hit(number(v, 1, 127), number(chance, 0, 100),
                          number(pitch, -127, 127),
                          None if balance is None else number(balance, -100, 100))
-        seq.notes = recorded.validate(data.get('notes', []), seq.bars)
+        seq.notes = recorded.validate(data.get('notes', []), seq.bars, slot_count)
         return seq, bpm
 
     def _remember(self, kind, before):

@@ -26,7 +26,7 @@ TOOLS = {'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'S
 def bank_preview(path, rate):
     """Audition up to two seconds of the first occupied slot without switching."""
     with zipfile.ZipFile(path) as archive:
-        for i in range(16):
+        for i in range(storage.archive_slots(archive)):
             try:
                 with archive.open(storage.name(i)) as stream, wave.open(stream, 'rb') as wav:
                     if not wav.getnframes():
@@ -44,7 +44,7 @@ def split(bank, source, count, first, version):
     with bank.lock:
         if bank.readonly or bank.recording or bank.version != version:
             raise ValueError('Bank busy or changed')
-        if not (2 <= count <= 16 and 0 <= first <= 16-count):
+        if not (2 <= count < bank.slot_count and 0 <= first <= bank.slot_count-count):
             raise ValueError('Invalid pad range')
         targets = range(first, first+count)
         if source in targets or any(bank.lengths[i] or bank.pads[i].locked for i in targets):
@@ -103,7 +103,7 @@ class Tools:
         self.project = bank.project
         self.part = 0
         self.count = 2
-        self.first = next((i for i in range(15) if not any(bank.lengths[i:i+2])
+        self.first = next((i for i in range(bank.slot_count-1) if not any(bank.lengths[i:i+2])
                            and not any(p.locked for p in bank.pads[i:i+2])),0)
         if kind == 'slices' and not bank.lengths[self.slot]:
             raise ValueError('Select a loaded pad')
@@ -227,7 +227,7 @@ class Tools:
                     f'Listen {self.part+1:02} / {self.count:02}',
                     f'Write {self.first+1:02}-{self.first+self.count:02}']
         name = next((n for n,c in rgb_matrix.COLORS.items() if c==b.pad_colors.get(f'pad_{i+1}')),'Default')
-        corner = '16 pads C to D#' if b.pad_layout == pad_layout.PIANO else b.pad_origin
+        corner = '19 pads C to F#' if b.pad_layout == pad_layout.PIANO else b.pad_origin
         return 'Pad appearance', [f'Layout {b.pad_layout}', corner, f'Pad {i+1:02} {name}', 'Save defaults']
 
     def screen(self):
@@ -280,9 +280,9 @@ class Tools:
             elif self.field == PAGE_ROW:
                 current, count = q.page, q.length//PAGE
             else:
-                current, count = (self.slot,16) if self.field == PAD_ROW else (q.edit,4)
+                current, count = (self.slot,self.b.slot_count) if self.field == PAD_ROW else (q.edit,4)
         elif self.kind == 'slices':
-            current, count = ((self.count-2,14), (self.first,17-self.count),
+            current, count = ((self.count-2,self.b.slot_count-2), (self.first,self.b.slot_count+1-self.count),
                               (self.part,self.count))[self.field]
         elif self.field == 2:
             colors = (None,*rgb_matrix.COLORS.values())
@@ -309,21 +309,21 @@ class Tools:
                 elif self.field == PAGE_ROW:
                     b.seq.page += d
                 elif self.field == PAD_ROW:
-                    self.slot = (self.slot+d)%16
+                    self.slot = (self.slot+d)%b.slot_count
                 elif not b.readonly:
                     b.seq.edit = (b.seq.edit+d)%4
                     b.version += 1
             return
         if self.kind == 'slices':
             if self.field == 0:
-                self.count = max(2,min(15,self.count+d))
+                self.count = max(2,min(b.slot_count-1,self.count+d))
                 self.part = 0
             elif self.field == 2:
                 self.part = (self.part+d)%self.count
                 self.listen()
             else:
                 self.first = max(0,self.first+d)
-            self.first = min(16-self.count,self.first)
+            self.first = min(b.slot_count-self.count,self.first)
             return
         key = ('pad_layout','pad_origin',f'color_pad_{i+1}')[self.field]
         with b.lock:
@@ -446,14 +446,14 @@ class Tools:
                 b.seq.toggle_hit(b, b.seq.page*PAGE + j, i)
         elif k=='style':
             if j == 1 and b.pad_layout == pad_layout.PIANO:
-                return 'Piano, 16 pads  ' + '01 bottom left'
+                return 'Piano, 19 pads  ' + '01 bottom left'
             if j<3:
                 self.field = j
             else:
                 old = preferences.read_all()
                 changes = dict(pad_layout=b.pad_layout,pad_origin=b.pad_origin)
                 names = {code:name for name,code in rgb_matrix.COLORS.items()}
-                for n in range(1,17):
+                for n in range(1,b.slot_count+1):
                     changes[f'color_pad_{n}'] = names.get(b.pad_colors.get(f'pad_{n}'),'Default')
                 preferences.save(dict(old,**changes),old)
                 return 'Appearance saved'

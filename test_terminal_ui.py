@@ -161,7 +161,7 @@ class PadSpace(unittest.TestCase):
                 with self.subTest(layout=layout, height=height, width=width):
                     b = Bank(64, 8, 48000)
                     b.pad_layout = layout
-                    b.lengths[:] = b.positions[:] = [32]*16
+                    b.lengths[:] = b.positions[:] = [32]*b.slot_count
                     ui = Controls(b, SimpleNamespace(level=50))
                     win = MagicMock()
                     win.getmaxyx.return_value = (height, width)

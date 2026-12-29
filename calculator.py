@@ -12,7 +12,9 @@ import sequence_controls as sq
 import bgwxchords
 
 KeyUp = namedtuple("KeyUp", "key")
-PIANO_PUNCTUATION = {',': 'Comma', '.': 'Period', ';': 'Semicolon'}
+_WizardPress = namedtuple("_WizardPress", "batch key")
+PIANO_PUNCTUATION = {',': 'Comma', '.': 'Period', ';': 'Semicolon', '/': 'Slash',
+                     "'": 'Quote', chr(92): 'Backslash'}
 PIANO_HID = {PIANO_PUNCTUATION.get(key, 'Key ' + key.upper()): n
              for n, key in enumerate(pad_layout.PIANO_KEYS)}
 MODIFIERS = {side+' '+mod for side in ('Left', 'Right') for mod in ('shift','Ctrl','Alt','Meta')}
@@ -36,7 +38,7 @@ CLIPBOARD_ACTIONS = ('Copy pad', 'Paste pad')
 ACTIONS = ('Disabled', 'Escape', 'Open menu', *NAVIGATE, 'Switch page', 'Next slot', 'Previous slot',
            *CLIPBOARD_ACTIONS, 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, *bgwxchords.ACTIONS,
            *(f'Page pad {n}' for n in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
-           *(f'Play slot {n}' for n in range(1, 17)))
+           *(f'Play slot {n}' for n in range(1, pad_layout.MAX_SLOTS + 1)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}
 KEYS = {str(n): f'KEY_KP{n}' for n in range(10)}
 KEYS.update({'.': 'KEY_KPDOT', '/': 'KEY_KPSLASH', '*': 'KEY_KPASTERISK',
@@ -419,9 +421,21 @@ class LocalPad:
             except OSError:
                 self.close()
 
-    def poll(self, *, learn=False):
+    def _next_event(self, batch):
+        while self.pending:
+            event = self.pending.popleft()
+            if not isinstance(event, _WizardPress):
+                return event
+            # A quick tap can be in the same read as the previous slot.
+            # Only the original wizard may receive it, never a later menu.
+            if event.batch is batch:
+                return event.key
+
+    def poll(self, *, learn=False, batch=None):
         if self.pending:
-            return self.pending.popleft()
+            event = self._next_event(batch)
+            if event is not None:
+                return event
         if self.device is None and time.monotonic() < self.retry:
             return None
         try:
@@ -522,7 +536,9 @@ class LocalPad:
                 if self.track_echo and not self.grabbed and not learn and event.value in (1, 2):
                     # Only mapped controls need local terminal/SDL deduplication.
                     self.echoes.append((key, time.monotonic()))
-                if event.value == 1 and not learned:
+                if event.value == 1 and learn and batch is not None:
+                    self.pending.append(_WizardPress(batch, key))
+                elif event.value == 1 and not learned:
                     self.pending.append(key)
                     learned = learn
                 elif self.releases and event.value == 0:
@@ -548,4 +564,4 @@ class LocalPad:
                 self.status = self.status.replace('Keypad', 'Gamepad').replace('Pi keypad', 'gamepad')
         if not self.pending:
             self.reconcile_releases()
-        return self.pending.popleft() if self.pending else None
+        return self._next_event(batch) if self.pending else None

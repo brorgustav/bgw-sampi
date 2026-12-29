@@ -8,6 +8,7 @@ import time
 
 import audio_settings
 import session_restore
+from pad_layout import MAX_SLOTS
 from audio_settings import OutputLevel, adjust, output_device, prepare_audio, scale
 
 
@@ -135,7 +136,7 @@ def main(boot_marker=None, startup_ui=None):
                         help='save finished takes as WAVs in the sample library (default off)')
     parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
     parser.add_argument('--key-mode', dest='chromatic', type=int, metavar='SLOT',
-                        help='start Key Mode on slot 1-16 for all controllers')
+                        help='start Key Mode on slot 1-19 for all controllers')
     parser.add_argument('--chromatic', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--chords', dest='chord_enabled', action=argparse.BooleanOptionalAction,
                         help='enable BGWxChords in Key Mode or on the split keyboard for this run')
@@ -166,7 +167,7 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--exclusive-numpad', action=argparse.BooleanOptionalAction,
                         help='isolate the entire primary keypad while in use')
     parser.add_argument('--numpad', metavar='DEVICE', help='use a specific local keypad. Add --auto-hid to follow other devices too')
-    parser.add_argument('--tui', action='store_true', help='interactive 16-pad terminal')
+    parser.add_argument('--tui', action='store_true', help='interactive sampler terminal')
     parser.add_argument('--startup', action='store_true', help='open device checks and recovery on the panel')
     parser.add_argument('--recovery', action='store_true', help='show the terminal recovery menu before starting audio')
     recovery = parser.add_mutually_exclusive_group()
@@ -174,8 +175,8 @@ def main(boot_marker=None, startup_ui=None):
     recovery.add_argument('--safemode', dest='diagnostic', action='store_true',
                           help='diagnose audio with MIDI/HID only, no screens or saves. Ctrl+C prints timing')
     parser.add_argument('--line', action='store_true', help='use the original line prompt')
-    parser.add_argument('--gui', action='store_true', help='16-pad desktop interface')
-    parser.add_argument('--bank', action='store_true', help='16-pad MIDI mode')
+    parser.add_argument('--gui', action='store_true', help='sampler desktop interface')
+    parser.add_argument('--bank', action='store_true', help='multi-pad MIDI mode')
     parser.add_argument('--project', help='Sampi bank ZIP to restore at startup')
     parser.add_argument('--preroll-ms', type=int, help='keep 0-250 ms before recording')
     parser.add_argument('--trigger-db', type=int, help='wait for sound in dBFS (-90 to -1, 0 starts immediately)')
@@ -246,8 +247,8 @@ def main(boot_marker=None, startup_ui=None):
             return midi_settings.configure(mido)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.chromatic is not None and not 1 <= args.chromatic <= 16:
-        parser.error('Choose slot 1 to 16')
+    if args.chromatic is not None and not 1 <= args.chromatic <= MAX_SLOTS:
+        parser.error(f'Choose slot 1 to {MAX_SLOTS}')
     if not 0 <= args.gate_ms <= 60000:
         parser.error('--gate-ms must be 0 to 60000')
     if not 0 <= args.silence_ms <= 10000:
@@ -457,6 +458,8 @@ def main(boot_marker=None, startup_ui=None):
         except ValueError as exc:
             parser.error(f'{exc}. Run sampi --midi-config to repair the mapping.')
         if args.chromatic:
+            if args.chromatic > sampler.slot_count:
+                sampler.resize_slots(MAX_SLOTS)
             sampler.selected = sampler.chromatic = args.chromatic-1
         sampler.edge_frames = args.rate // 1000
         sampler.set_sync(args.sync)

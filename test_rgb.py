@@ -182,7 +182,7 @@ class MatrixTest(unittest.TestCase):
         for grid in pad_layout.LAYOUTS.values():
             for page in range(0, 16, grid.size):
                 leds = [point for i in grid.slots(page) for point in grid.leds(i)]
-                self.assertEqual(len(leds), 4 * len(grid.slots(page)))
+                self.assertEqual(len(leds), 62 if grid.piano else 4 * len(grid.slots(page)))
                 self.assertEqual(len(set(leds)), len(leds))
                 self.assertTrue(all(0 <= n < 64 for n in leds))
 

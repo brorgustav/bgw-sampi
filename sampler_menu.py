@@ -383,7 +383,7 @@ def sample_action(win, bank, i, key):
     elif key == 'trim':
         trim(win, bank, i)
     elif key in ('copy', 'move'):
-        slot = prompt(win, 'Empty destination slot (1–16)')
+        slot = prompt(win, f'Empty destination slot (1–{bank.slot_count})')
         if slot is not None:
             samples.edit(bank, i, key, int(slot)-1)
     elif key == 'export':
@@ -643,7 +643,7 @@ def new_bank(win, controls, rate):
     project = bank.project
     if not project or bank.readonly:
         raise ValueError('Choose a writable bank in Storage first')
-    title = prompt(win, 'New bank name', '', 'Enter creates 16 empty pads. Esc cancels.')
+    title = prompt(win, 'New bank name', '', 'Enter creates an empty bank. Esc cancels.')
     if not title:
         return False
     path = storage.new_bank_path(project, title)
@@ -759,14 +759,14 @@ def banks(win, controls, rate):
             try:
                 drives = usb_bank.volumes()
                 if not drives:
-                    raise ValueError('Mount a USB drive with 01.wav to 16.wav first')
+                    raise ValueError('Mount a USB drive with 16 or 19 numbered WAVs first')
                 drive = 0
                 if len(drives) > 1:
                     from sampi_config import choose
                     drive = choose(win, 'USB drive', list(map(str, drives)))
                     if drive is None:
                         continue
-                name = prompt(win, 'Import 16 WAVs as', 'USB', 'Enter saves and opens a new bank')
+                name = prompt(win, 'Import WAV bank as', 'USB', 'Enter saves and opens a new bank')
                 if not name:
                     continue
                 if '/' in name or name.startswith('.'):

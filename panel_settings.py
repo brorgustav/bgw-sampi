@@ -90,8 +90,8 @@ class Status(Form):
         b = self.panel.b
         with b.lock:
             note = b.last_midi_note
-            first = b.first_play_note(b.last_note_channel, b.last_device_map)
-        rows = [f'Last note {note[2]}' if note else 'No notes yet', f'Pad 1 note {first}']
+            first, loop = midi.note_ranges(b.last_device_map or b.mapping, b.slot_count)
+        rows = [f'Last note {note[2]}' if note else 'No notes yet', f'Pad 1 note {first}', f'Loop 1 note {loop}']
         if note:
             rows.extend((f'Channel {note[1]}', note[0]))
         if b.channel_split:
@@ -275,6 +275,8 @@ class Settings(Form):
             elif page.action == 'Learn by action':
                 yield Item(page.title, partial(self.push, page.title, self.learn_rows, kind='fields'),
                            'Choose function, press key')
+            elif page.action == 'Learn all sample slots':
+                yield Item(page.title, self.learn_slots, 'One key per sample')
             elif page.action == 'Save keymap':
                 yield Item(page.title, self.save_keymap, 'Copy the current keymap')
             elif page.action == 'Saved keymaps':
@@ -420,7 +422,48 @@ class Settings(Form):
                     else 'B Learn a shared key')
             yield Item(label, partial(self.start_learn, action), hint)
 
+    def learn_slots(self):
+        self.learn_batch = object()
+        self.learn_action = keypad_config.SlotLearner(self.values, self.panel.b)
+        self.push(self.learn_action.title, self.slot_rows, kind='learn_key')
+        self.slot_prompt()
+
+    def slot_rows(self):
+        draft = self.learn_action
+        if draft.state == 'press':
+            yield Item(draft.notice or 'Press a key', partial(self.capture_key, 'Escape'),
+                       'B Options / A Cancel')
+            if draft.last_key:
+                yield Item('Undo ' + draft.last_key, partial(self.slot_choice, 'undo'),
+                           'Repeat previous slot')
+        else:
+            for label, action in draft.choices(self.values):
+                hint = 'B Redo this slot' if type(action) is int else ''
+                if action == 'apply':
+                    hint = 'Replace listed keys'
+                yield Item(label, partial(self.slot_choice, action), draft.notice or hint)
+
+    def slot_prompt(self):
+        draft = self.learn_action
+        self.page.title = draft.title
+        self.page.index = 0
+        self.page.kind = 'learn_key' if draft.state == 'press' else 'list'
+        self.learn_deadline = time.monotonic() + keypad_config.LEARN_TIMEOUT
+        self.refresh()
+
+    def slot_choice(self, action):
+        if action == 'cancel':
+            return self.back()
+        if action == 'apply':
+            self.values.update(self.learn_action.edits())
+            self.pop()
+            return self.commit()
+        self.learn_batch = object()  # Ignore queued taps from before pause or review.
+        self.learn_action.choose(action)
+        self.slot_prompt()
+
     def start_learn(self, action):
+        self.learn_batch = None
         self.learn_action = action
         self.learn_deadline = time.monotonic() + keypad_config.LEARN_TIMEOUT
         self.push('Press a key', lambda: [Item(action, self.back, 'Numpad or keyboard / A Cancel')],
@@ -430,8 +473,14 @@ class Settings(Form):
         """The normal HID poll supplies one press. Never wait here for input."""
         if self.kind != 'learn_key':
             return
+        if time.monotonic() >= self.learn_deadline:
+            key = None
+        if isinstance(self.learn_action, keypad_config.SlotLearner):
+            self.learn_action.press(key)
+            self.slot_prompt()
+            return
         self.pop()
-        if key is None or time.monotonic() >= self.learn_deadline:
+        if key is None:
             self.message('No key received', 'Check Numpad > Setup and try again.')
             return
         action = self.learn_action

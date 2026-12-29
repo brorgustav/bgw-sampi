@@ -24,7 +24,7 @@ CLIPBOARD_KEYS = tuple(COMMANDS[action] for action in ('Copy pad', 'Paste pad', 
 LETTERS = dict(sorted((key, action) for action,key in COMMANDS.items() if key.isalpha()))
 MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
-           'Switch page', *(f'Play slot {i}' for i in range(1, 17)),
+           'Switch page', *(f'Play slot {i}' for i in range(1, pad_layout.MAX_SLOTS + 1)),
            'Mute', 'Solo', 'Playback mode',
            'Duplicate', 'Performance view', 'Slot mixer', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS,
            'Chord settings', *bgwxchords.TAPS, 'Off')
@@ -184,7 +184,8 @@ def run(c, action, *, terminal_digit=False):
         elif action == 'Duplicate':
             if b.readonly or b.recording or not b.lengths[i]:
                 return c.say('Choose a recorded pad in a writable bank after recording')
-            dest = next(((i+j)%16 for j in range(1,16) if not b.lengths[(i+j)%16]), None)
+            count = b.slot_count
+            dest = next(((i+j)%count for j in range(1,count) if not b.lengths[(i+j)%count]), None)
             if dest is None:
                 return c.say('No empty pad available')
             c.copy_request = (i, dest, b.version)
@@ -246,8 +247,11 @@ def draw_search(win, c):
     for action in matches(c):
         code = COMMANDS.get(action)
         keys = [shortcut_label(c,k) for k, v in c.letters.items() if v == action]
-        if code == ';' and c.bank.pad_layout == pad_layout.PIANO:
-            code = chr(5)
+        if c.bank.pad_layout == pad_layout.PIANO:
+            if code == ';':
+                code = chr(5)
+            elif code == "'":
+                code = '"'
         if action == 'Performance view':
             keys.append('Ctrl+F')
         if code and code not in LETTERS:
@@ -308,8 +312,8 @@ HELP = {
     ),
     'Play and record': (
         '1-9      Play pads on current page',
-        '0        Switch page on two-page grids',
-        'F1-F16   Select and play any slot',
+        '0        Switch page on paged grids',
+        'F1-F19   Play a slot (17–19 on extended banks)',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
         'R        Arm, then hold a pad. Terminal: R, number, R',
@@ -372,7 +376,7 @@ HELP = {
         'Record + Sequencer play/stop   Start overdub{pair}',
         '{seq_key_undo:8} Undo step or overdub  (CC{seq_undo})',
         '{seq_key_click:8} Metronome  (CC{metronome})',
-        'F1–F16   Play pads while editing',
+        'F1–F19   Play pads while editing',
         'N        Take length in bars',
         'Y        Count in / cancel / finish take',
         'M        MIDI / internal clock',
@@ -426,7 +430,7 @@ def draw_help(c, line, height, width):
     elif title == 'Grid letters':
         rows = [f'{shortcut_label(c,k):7}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
         if c.bank.pad_layout == pad_layout.PIANO:
-            rows[:0] = ['Piano · Z X C V B N M , .  /  S D G H J L ;',
+            rows[:0] = [pad_layout.PIANO_HINT,
                         'Use Shift for the letter shortcuts below.']
     elif title == 'Gamepad':
         import gamepad
@@ -452,8 +456,8 @@ def draw_help(c, line, height, width):
         translated = []
         piano = c.bank.pad_layout == pad_layout.PIANO
         if piano and title == 'Play and record':
-            translated += ['Piano   Z X C V B N M , .  /  S D G H J L ;',
-                           'All 16 pads visible. 0 changes octave in Key Mode.']
+            translated += [pad_layout.PIANO_HINT,
+                           '19 pads. 0 changes octave in Key Mode.']
         grid = True
         for row in rows:
             if c.ssh and row.startswith('Ctrl+Y '):
@@ -462,6 +466,8 @@ def draw_help(c, line, height, width):
                 row = 'Tab > Pad    Paste sound only   U undo'
             if piano and row.startswith('; '):
                 row = 'Ctrl+E   Step sequencer'
+            if piano and row.startswith("' "):
+                row = 'Shift+quote  Toggle live monitoring'
             if piano and row.startswith(', / .'):
                 row = 'O       Inputs, then choose Gain'
             if '{key_mode}' in row:

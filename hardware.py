@@ -240,6 +240,10 @@ def character_lines(lines, view):
                 index = y * view.grid.cols + x
             row[index] = 'K' if view.is_key_pad(slot) else state
         top = ''.join(row)
+        if len(top) > 16:
+            # Follow the selected Piano pad on a 16-character LCD.
+            first = max(0, view.selected - 15)
+            top = top[first:first+16]
         if len(top) < 16:
             top = f'{view.selected+1:02} ' + top
     else:

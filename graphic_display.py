@@ -39,28 +39,47 @@ def piano_box(grid, slot, colour):
 PIANO_STATUS = {'>':'>', 'L':'LOOP', 'Q':'WAIT', 'M':'MUTE', 'S':'SOLO'}
 
 
+# A 9x9 OLED pad has just seven pixels between the outlines. At this
+# size a system font merges digits with each other or the empty pad border.
+TINY_GLYPHS = {
+    '0': (7,5,5,5,7), '1': (2,6,2,2,7), '2': (7,1,7,4,7), '3': (7,1,7,1,7),
+    '4': (5,5,7,1,1), '5': (7,4,7,1,7), '6': (7,4,7,5,7), '7': (7,1,2,2,2),
+    '8': (7,5,7,5,7), '9': (7,5,7,1,7), '#': (5,7,5,7,5),
+    'A': (2,5,7,5,5), 'B': (6,5,6,5,6), 'C': (7,4,4,4,7), 'D': (6,5,5,5,6),
+    'E': (7,4,7,4,7), 'F': (7,4,7,4,4), 'G': (7,4,5,5,7),
+}
+
+
+def oled_label(draw, label, center, middle, ink):
+    left = center - (2*len(label)-1)
+    draw.point([(left+4*i+x, middle-2+y)
+                for i, char in enumerate(label)
+                for y, bits in enumerate(TINY_GLYPHS[char])
+                for x in range(3) if bits & (4 >> x)], fill=ink)
+
+
 def piano_label(draw, view, slot, state, box, ink, colour):
     """Center the pad number or pitched note, with live status outside the pad."""
     grid = view.grid
     x, y, right, bottom = box
     center = (x + right + 1)//2
     label = grid.notes[slot] if grid.pitched else f'{slot+1:02}'
-    if grid.pitched and not colour:
-        label = label.rstrip('-0123456789')  # Octave appears in the readout below the keys.
-    size = 14 if colour else 8
-    if len(label) > 2:
-        size = min(size, (right-x-2 if colour else right-x)*5//(3*len(label)))
+    if not colour:
+        if grid.pitched:
+            label = label.rstrip('-0123456789')  # Octave appears in the readout below the keys.
+        return oled_label(draw, label, center, (y+bottom)//2, ink)
+    size = min(11, (right-x-2)*5//(3*len(label)))
     draw.text((center,(y+bottom+1)//2), label, font=font_at(size), fill=ink, anchor='mm')
-    if not colour or grid.pitched:
+    if grid.pitched:
         return
     if state in ('M', 'S'):
-        mark = view.pixels[grid.leds(slot)[3]]
+        mark = view.pixels[grid.leds(slot)[-1]]
         draw.rectangle((right-6,bottom-4,right-3,bottom-3), fill=f'#{mark:06x}')
     tag = 'KEY' if view.is_key_pad(slot) else PIANO_STATUS.get(state)
     if tag:
         upper = grid.cell(slot)[0] == 0
         accent = f'#{view.accent or 0xffffff:06x}'
-        draw.text((center,y-11 if upper else bottom+11), tag, font=font_at(9),
+        draw.text((center,y-11 if upper else bottom+11), tag, font=font_at(8),
                   fill=accent if slot == view.selected else '#b3c2d2', anchor='mm')
 
 
@@ -105,7 +124,8 @@ def draw_matrix(draw, view, colour):
                                        radius=radius-border, outline=ink)
         else:
             filled = state != '-'
-            draw.rectangle((x,y,right,bottom), outline=1, fill=int(filled))
+            # On the narrow Piano keys an empty outline would touch both digits.
+            draw.rectangle((x,y,right,bottom), outline=int(filled or not grid.piano), fill=int(filled))
             ink = int(not filled)
             if selected:
                 draw.line((x,bottom+1,right,bottom+1),fill=1)
@@ -121,7 +141,7 @@ def draw_matrix(draw, view, colour):
             if state not in ('+', '-'):
                 draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
             if state in ('M','S'):
-                mark = view.pixels[grid.leds(slot)[3]]
+                mark = view.pixels[grid.leds(slot)[-1]]
                 draw.rectangle((right-11,bottom-7,right-4,bottom-4), fill=f'#{mark:06x}')
         else:
             text = f'{slot+1:02}' if state in ('+', '-') else state

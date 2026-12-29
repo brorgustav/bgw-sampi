@@ -21,7 +21,7 @@ ARROWS = {curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0),
           curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1)}
 
 
-FUNCTIONS = {curses.KEY_F1 + i: i for i in range(16)}
+FUNCTIONS = {curses.KEY_F1 + i: i for i in range(pad_layout.MAX_SLOTS)}
 PAD_CODES = {curses.KEY_ENTER: 'Enter', curses.KEY_A1: '7', curses.KEY_A3: '9',
              curses.KEY_B2: '5', curses.KEY_C1: '1', curses.KEY_C3: '3'}
 # Some terminals send application-keypad SS3 sequences instead of digits.
@@ -185,7 +185,7 @@ class Controls:
         with b.lock:
             if b.chromatic is None:
                 return
-            if b.record_button.source is not None and 0 <= offset < 16:
+            if b.record_button.source is not None and 0 <= offset < b.slot_count:
                 return b.trigger(offset, key=gate)
             if self.physical_key is None and b.chords.latched(b, gate):
                 return b.release_gate(gate)
@@ -229,6 +229,8 @@ class Controls:
 
     def hit_slot(self, index, *, terminal_digit=False):
         b = self.bank
+        if not 0 <= index < b.slot_count:
+            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot bank')
         if self.clipboard_actions:
             # Resolve the address first. Never send an edit through trigger(),
             # even for an empty slot, a recording pad or a pitched piano key.
@@ -253,6 +255,8 @@ class Controls:
                     b.trigger(index, key=gate, replay_loop=not terminal_digit)
 
     def pad_key(self, index):
+        if index >= self.bank.slot_count:
+            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot bank')
         if self.bank.chromatic is not None:
             return self.play_key(index, ('pad', index))
         self.select(index)
@@ -367,7 +371,7 @@ class Controls:
         if action == 'Switch page':
             self.select(pad_layout.grid(self.bank).turn(i))
         elif action in ('Next slot', 'Previous slot'):
-            self.select((i + (1 if action == 'Next slot' else -1)) % 16)
+            self.select((i + (1 if action == 'Next slot' else -1)) % self.bank.slot_count)
         elif action.startswith(('Page pad ', 'Play slot ')):
             index = int(action.split()[-1]) - 1
             if action.startswith('Page pad '):
@@ -483,6 +487,8 @@ class Controls:
         if keyboard and isinstance(key, str) and len(key) == 1 and self.piano_active:
             if key == chr(5):  # Ctrl+E opens the sequencer when semicolon is a pad.
                 return self.command(';')
+            if key == '"':  # Shift+quote keeps monitoring one key away.
+                return self.command("'")
             if key in pad_layout.PIANO_KEYS:
                 return self.piano_key(pad_layout.PIANO_KEYS.index(key))
         if (keyboard and isinstance(key, str) and key.lower() in self.letters and
@@ -932,7 +938,12 @@ def _draw_mapping(win, editor, values, fields, row, warning):
             continue
         value = values[k]
         if k in ('play', 'loop'):
-            number = f'N{value}-{value + 15}'
+            size = editor.bank.slot_count
+            first_note, loop_note = midi_settings.note_ranges(values, size)
+            actual = first_note if k == 'play' else loop_note
+            number = f'N{actual}-{actual+size-1}'
+            if actual != value:
+                number += f' ({value})'
         elif k == 'root':
             number = f'N{value}'
         else:
@@ -976,7 +987,7 @@ def _configure(win, action, bank, controls, editor):
                 warning = (f'Learned {number}. Enter saves, Esc cancels.'
                            if assign(field, number) else 'Mapping unchanged.')
             else:
-                warning = 'Choose a first note from 0 to 112 for 16 slots.'
+                warning = 'Choose a first note from 0 to 112.'
         active = _draw_mapping(win, editor, values, fields, row, warning)
         code = win.getch()
         if code in (ord('f'), ord('F')):

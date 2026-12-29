@@ -26,14 +26,14 @@ class DesktopTest(unittest.TestCase):
                 last = dict(desktop.pad_rects(bank))
                 self.assertEqual(last, {i+12:pads[i] for i in range(4)})
 
-    def test_piano_hit_boxes_all_sixteen_pads_and_shortcuts(self):
+    def test_piano_hit_boxes_all_nineteen_pads_and_shortcuts(self):
         import desktop
         pg = desktop.pg
         bank = Bank(128, 16, 48000)
         bank.pad_layout = 'Piano'
-        bank.lengths[:] = bank.positions[:] = [32]*16
+        bank.lengths[:] = bank.positions[:] = [32]*bank.slot_count
         rects = dict(desktop.pad_rects(bank))
-        self.assertEqual(len(rects), 16)
+        self.assertEqual(len(rects), 19)
         self.assertAlmostEqual(rects[0].w/rects[0].h, 154/78, delta=.05)
         self.assertEqual(len({r.size for r in rects.values()}), 1)
         for i, rect in rects.items():
@@ -47,6 +47,8 @@ class DesktopTest(unittest.TestCase):
         events = [[down(pg.K_s), up(pg.K_s)], [down(pg.K_COMMA), up(pg.K_COMMA)],
                   [down(pg.K_0), up(pg.K_0), down(pg.K_z), up(pg.K_z)],
                   [down(pg.K_l), up(pg.K_l)], [down(pg.K_PERIOD), up(pg.K_PERIOD)],
+                  [down(pg.K_SLASH), up(pg.K_SLASH)], [down(pg.K_QUOTE), up(pg.K_QUOTE)],
+                  [down(pg.K_BACKSLASH), up(pg.K_BACKSLASH)],
                   [pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=rects[15].center)],
                   [pg.event.Event(pg.KEYDOWN, key=pg.K_l, mod=pg.KMOD_CTRL), up(pg.K_l)],
                   [down(pg.K_k), up(pg.K_k), down(pg.K_0), up(pg.K_0), down(pg.K_SEMICOLON)],
@@ -55,7 +57,7 @@ class DesktopTest(unittest.TestCase):
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), patch.object(
                 pg.event, 'get', side_effect=events), patch.object(bank, 'trigger', wraps=bank.trigger) as hits:
             desktop.run(bank, 48000, lambda: True, (0,0))
-        self.assertEqual([call.args[0] for call in hits.call_args_list], [1,12,0,13,14,15,27,13])
+        self.assertEqual([call.args[0] for call in hits.call_args_list], [1,12,0,13,14,16,17,18,15,27,13])
         self.assertEqual(bank.target, 13)
 
     def test_piano_pad_text_is_numeric_without_computer_key_labels(self):
@@ -76,7 +78,7 @@ class DesktopTest(unittest.TestCase):
               patch.object(pg.event, 'get', side_effect=([],[pg.event.Event(pg.QUIT)]))):
             desktop.run(bank,48000,lambda:True,(0,0))
         labels = [call.args[0] for font in fonts.values() for call in font.render.call_args_list]
-        self.assertEqual([label for label in labels if label.isdigit()], [f'{n:02}' for n in range(1,17)])
+        self.assertEqual([label for label in labels if label.isdigit()], [f'{n:02}' for n in range(1,20)])
         self.assertTrue(set(labels).isdisjoint('ZSXDCVGBHNJM,L.;'))
 
     def test_quiet_final_frame_reaches_full_height(self):

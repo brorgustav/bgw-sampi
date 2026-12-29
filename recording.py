@@ -1,12 +1,21 @@
 """Fixed-capacity mono rows and reusable Key Mode scratch space."""
 import numpy as np
+from pad_layout import STANDARD_SLOTS
 
 
 class Rows:
-    def __init__(self, capacity):
-        self.shape = (16, capacity)
-        self.rows = [np.zeros(capacity, np.int16) for _ in range(16)]
+    def __init__(self, capacity, count=STANDARD_SLOTS):
+        self.shape = (count, capacity)
+        self.rows = [np.zeros(capacity, np.int16) for _ in range(count)]
         self.clips = self.rows.copy()
+
+    def extend(self, count):
+        """Keep existing clips and any zero-based recording views intact."""
+        if count > self.shape[0]:
+            extra = [np.zeros(self.shape[1], np.int16) for _ in range(count-self.shape[0])]
+            self.rows.extend(extra)
+            self.clips.extend(extra)
+            self.shape = count, self.shape[1]
 
     def publish(self, i, start=0, end=None):
         """Install a zero-based view once, retaining the full allocation for reuse."""
@@ -23,7 +32,7 @@ class Rows:
 
     def __array__(self, dtype=None, copy=None):
         data = np.zeros(self.shape, dtype=dtype or np.int16)
-        for i in range(16):
+        for i in range(self.shape[0]):
             data[i, :len(self[i])] = self[i]
         return data
 

@@ -6,6 +6,44 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Guided keypad learning and 19-slot Piano
+
+- **MIDI & Controllers → Numpad → Learn all sample slots** shares the
+  `keypad_config.SlotLearner` draft between `sampi_config.calculator_menu`
+  and `panel_settings.Settings`. It assigns absolute `Play slot N` actions.
+  One draft covers 16 slots, or 19 for Piano and a running extended bank.
+  The wizard only updates the pressed keys. Named keymaps, per-device
+  overrides and the independent MIDI and terminal shortcut maps stay intact.
+- The terminal keeps `key_reader` open between prompts. It handles raw
+  HID presses before terminal translation and filters local echoes. The
+  panel uses the existing `learn_key` input route without blocking the
+  sampler. Esc, panel B or 15 seconds of inactivity open the options.
+  The review supports individual retries. Apply calls the in-app save path
+  once. Outside Sampi, Apply stages the draft for S to save.
+- `pad_layout` owns the two bank sizes. Use `bank.slot_count` for lanes,
+  `grid.size` for one page and `grid.pages` for paging. Preserve the
+  16-step sequencer page, 16 MIDI channels and the 4×4 hardware matrix.
+  `Bank.resize_slots` extends the existing audio rows and playback state.
+  Changing the layout never removes audio. Loading another bank resets
+  per-slot state and can restore 16 slots outside Piano.
+- `storage.archive_slots` accepts complete 16- or 19-WAV sets. Saving an
+  old bank after only trying Piano retains its original file layout.
+  Extra audio, pad settings, levels, sequencer events or mute groups
+  require the extended bank. Earlier builds cannot load that bank. The
+  read and write limits for recorded notes and steps use the archive size.
+- `midi_settings.note_ranges` fits saved ranges to the active slot count
+  on input and in the UI. With 19 slots, default play spans 48–66 and
+  loop spans 67–85. CC77 spans the active count. The fifth gamepad
+  group stops at pad 19. The final three computer keys are `/`, `'` and
+  `\`. Press `"` for monitoring on Piano.
+- Tests cover staged learning, cancellation, timeout, duplicate keys,
+  releases, gated audio, 19-slot recording and clipboard edits, USB import,
+  MIDI and a dense four-pattern 64-step round trip. See `test_keypad_config`,
+  `test_panel_settings`, `test_piano_bank`, `test_piano_layout` and
+  `test_desktop`. Local checks also exercised a curses pseudo-terminal
+  and a bank round trip through `84884ab`. Physical Pi controllers, SPI
+  LCD, OLED and RGB matrix still need a hardware check.
+
 ### BGWxChords in Key Mode
 
 - The reference is BGW's local `bgwxmidichords` Arduino library, version

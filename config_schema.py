@@ -70,7 +70,7 @@ TOOL_GROUPS = {
 CALCULATOR = (
     Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
     Page('Performance keys', tuple(KEYPAD_BINDINGS)),
-    tool('Learn by action'),
+    tool('Learn by action'), tool('Learn all sample slots'),
     Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
     tool('Save keymap'), tool('Saved keymaps'),
     tool('Devices and pairing'),
@@ -153,7 +153,7 @@ SESSION_ACTIONS = {
     'midi_status': ('MIDI activity', 'Last note received and the first pad note'),
     'power': ('Power readings', 'Battery and power status'),
     'sleep': ('Sleep display', 'Wake with a button'),
-    'new_bank': ('New bank', 'Create and open a bank with 16 empty pads'),
+    'new_bank': ('New bank', 'Create and open an empty bank'),
     'save_bank': ('Save bank', 'Save the current bank, including pad edits'),
     'previous_bank': ('Previous bank', 'Open the previous saved bank'),
     'next_bank': ('Next bank', 'Open the next saved bank'),

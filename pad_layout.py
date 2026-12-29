@@ -3,11 +3,16 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 
+STANDARD_SLOTS = 16
 PIANO = 'Piano'
-# Sixteen chromatic pads from C to D# in two staggered keyboard rows.
-PIANO_KEYS = 'zsxdcvgbhnjm,l.;'
-PIANO_NOTES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', 'C', 'C#', 'D', 'D#')
-PIANO_ROWS = ('sd ghj l;', 'zxcvbnm,.')
+# Preserve the original C–D# bindings. The last three keys play E, F and F#.
+PIANO_KEYS = "zsxdcvgbhnjm,l.;/'\\"
+PIANO_NOTES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B',
+               'C', 'C#', 'D', 'D#', 'E', 'F', 'F#')
+PIANO_ROWS = ("sd ghj l; \\", "zxcvbnm,./'")
+MAX_SLOTS = len(PIANO_KEYS)
+BANK_SIZES = (STANDARD_SLOTS, MAX_SLOTS)
+PIANO_HINT = "Piano   Z X C V B N M , . / '   |   S D G H J L ; \\"
 PIANO_CELLS = tuple((row, keys.index(k)) for k in PIANO_KEYS
                     for row, keys in enumerate(PIANO_ROWS) if k in keys)
 
@@ -36,6 +41,7 @@ class Layout:
     cols: int
     rows: int
     origin: str = "Bottom left"
+    count: int = STANDARD_SLOTS
     piano = False
     pitched = False
 
@@ -43,22 +49,23 @@ class Layout:
     def size(self):
         return self.cols * self.rows
 
+    @property
+    def pages(self):
+        return (self.count + self.size - 1) // self.size
+
     def slots(self, slot):
         start = slot // self.size * self.size
-        return range(start, min(start + self.size, 16))
+        return range(start, min(start + self.size, self.count))
 
     def turn(self, slot):
-        if self.size == 16:
-            return slot
-        if slot >= self.size:
-            return slot - self.size
-        target = self.size + slot
+        page, index = divmod(slot, self.size)
+        target = ((page + 1) % self.pages) * self.size + index
         if self.size == 12:
             # Keep the same cell when possible. Otherwise use the nearest
             # occupied row in this column, including pad 16 above pad 13.
-            while target >= 16:
+            while target >= self.count:
                 target -= self.cols
-        return min(target, 15)
+        return min(target, self.count - 1)
 
     def cell(self, slot):
         row, col = divmod(slot % self.size, self.cols)
@@ -72,7 +79,7 @@ class Layout:
             return slot
         row_step = -dy if self.origin == "Bottom left" else dy
         candidate = slot + row_step*self.cols + dx
-        return candidate if candidate < 16 else slot
+        return candidate if candidate < self.count else slot
 
     def position(self, slot):
         return self.cell(slot)
@@ -89,6 +96,7 @@ class Layout:
 
 @dataclass(frozen=True)
 class PianoLayout(Layout):
+    count: int = MAX_SLOTS
     piano = True
     notes: tuple = PIANO_NOTES
     pitched: bool = False
@@ -150,9 +158,17 @@ class PianoLayout(Layout):
         return min(candidates)[1] if candidates else slot
 
     def pixel(self, slot):
-        # Nine naturals cannot fit across eight LEDs. Keep all 16 pads
-        # addressable with the standard 2x2 LED blocks in sample order.
-        return pixels(slot)[0]
+        # The lower 12 pads retain 2x2 blocks. Share the upper two rows
+        # between pads 13–16 and 17–19, with two distinct LEDs per pad.
+        if slot < 12:
+            return pixels(slot)[0]
+        return (8 if slot < 16 else 0) + slot % 4 * 2
+
+    def leds(self, slot):
+        if slot < 12:
+            return super().leds(slot)
+        first = self.pixel(slot)
+        return first, first + 1
 
 
 LAYOUTS = {
@@ -163,8 +179,21 @@ LAYOUTS = {
 MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values())
 
 ORIGINS = ('Bottom left', 'Top left')
-GRIDS = {(name, origin): layout if layout.piano else Layout(layout.cols, layout.rows, origin)
-         for name, layout in LAYOUTS.items() for origin in ORIGINS}
+
+
+def configured_count(values, bank=None):
+    if values.get('pad_layout') == PIANO or getattr(bank, 'slot_count', None) == MAX_SLOTS:
+        return MAX_SLOTS
+    return STANDARD_SLOTS
+
+
+def _grids(count):
+    return {(name, origin): layout if layout.piano else Layout(layout.cols, layout.rows, origin, count)
+            for name, layout in LAYOUTS.items() for origin in ORIGINS}
+
+
+GRIDS = _grids(STANDARD_SLOTS)
+EXTENDED_GRIDS = _grids(MAX_SLOTS)
 
 
 def should_reset_origin(previous, layout):
@@ -191,7 +220,8 @@ def key_target(bank):
 
 
 def grid(bank):
-    layout = GRIDS[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]
+    grids = EXTENDED_GRIDS if getattr(bank, 'slot_count', STANDARD_SLOTS) == MAX_SLOTS else GRIDS
+    layout = grids[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]
     if layout.piano:
         slot = key_target(bank)
         if slot is not None and not bank.slice_count:

@@ -35,6 +35,14 @@ class UsbBank(unittest.TestCase):
         self.assertEqual([self.bank.audio[i, 0] for i in range(16)], list(range(1,17)))
         self.assertTrue(self.path.exists())
 
+    def test_complete_extended_usb_kit(self):
+        for n in (17,18,19):
+            (self.root/f'{n}.wav').write_bytes((self.root/'01.wav').read_bytes())
+        usb_bank.import_bank(self.bank, 48000, self.root, self.path)
+        self.assertEqual(self.bank.slot_count, 19)
+        self.assertEqual(self.bank.lengths, [4]*19)
+        self.assertEqual(self.bank.audio[18,0], 1)
+
     def test_incomplete_or_invalid(self):
         last = self.root/'16.wav'
         last.unlink()

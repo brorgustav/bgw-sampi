@@ -185,14 +185,14 @@ def snapshot(bank, now, *, leds=False):
             for point in points:
                 pixels[point] = fill
             if i in muted:
-                pixels[points[3]] = colors.get('muted', 0xff5000)
+                pixels[points[-1]] = colors.get('muted', 0xff5000)
             elif i in solo:
-                pixels[points[3]] = colors.get('solo', 0xffffff)
+                pixels[points[-1]] = colors.get('solo', 0xffffff)
             if leds and i == selected and highlight:
                 pixels[points[1]] = highlight
             if leds and i in (key_slot, layer_slot):
                 # Leave selection and mute/solo markers intact.
-                pixels[points[2]] = 0xffffff if color != 0xffffff else 0x00ffff
+                pixels[points[-2]] = 0xffffff if color != 0xffffff else 0x00ffff
             pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
     return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot, names, note, layer_slot)
 

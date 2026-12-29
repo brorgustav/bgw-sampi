@@ -72,7 +72,8 @@ HID_KEYS = {pg.K_RETURN: 'Return', pg.K_KP_ENTER: 'Enter', pg.K_TAB: 'Tab',
             pg.K_ESCAPE: 'Escape', pg.K_SPACE: 'Space', pg.K_LSHIFT: 'Left shift',
             pg.K_RSHIFT: 'Right shift', pg.K_UP: 'Up', pg.K_DOWN: 'Down',
             pg.K_LEFT: 'Left', pg.K_RIGHT: 'Right', pg.K_COMMA:'Comma',
-            pg.K_PERIOD:'Period', pg.K_SEMICOLON:'Semicolon'}
+            pg.K_PERIOD:'Period', pg.K_SEMICOLON:'Semicolon', pg.K_SLASH:'Slash',
+            pg.K_QUOTE:'Quote', pg.K_BACKSLASH:'Backslash'}
 HID_KEYS.update({ord(str(n)): f'Row {n}' for n in range(10)})
 HID_KEYS.update({ord(ch): 'Key ' + ch.upper() for ch in 'abcdefghijklmnopqrstuvwxyz'})
 HID_KEYS.update({pg.K_F1 + n: f'F{n+1}' for n in range(12)})
@@ -287,7 +288,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 recording = target is not None and not bank.armed
                 loops = bank.looping[:]
                 sync, cycle, frame = bank.sync, bank.cycle, bank.clock
-                queued = [False]*16
+                queued = [False]*bank.slot_count
                 for i, start in enumerate(bank.starts):
                     if start is not None:
                         queued[i] = frame < start
@@ -330,8 +331,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     pg.draw.rect(screen, RED, (44,192,614*take.percent//100,3))
             elif bank.pad_layout == pad_layout.PIANO:
                 label('PIANO    /    0  Octave' if bank.chromatic is not None else
-                      'PIANO    /    All 16 pads', 28, 202, MUTED)
-            elif bank.pad_layout != '4x4':
+                      'PIANO    /    All 19 pads', 28, 202, MUTED)
+            elif pad_layout.grid(bank).pages > 1:
                 label('0   Switch page', 28, 202, MUTED)
             if warning:
                 label(warning, 298, 202, RED)
@@ -376,7 +377,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     cy = rect.bottom+16 if grid.cell(i)[0] else y-16
                     screen.blit(legend, legend.get_rect(center=(rect.centerx,cy)))
                     continue
-                label(KEYS[i].upper(),x+13,y+11,ink,34)
+                label(KEYS[i].upper() if i < len(KEYS) else '',x+13,y+11,ink,34)
                 if i in (bank.key_slot, bank.layer_slot):
                     label('KEY',x+60,y+13,ink)
                 if loops[i]:
@@ -391,7 +392,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             elif bank.readonly:
                 label(f'K   Keys   /   PAD   Play   /   {loop_key} or right-click   Loop   /   SPACE   Replay   /   ESC   Stop all', 28, 583)
                 first = bank.first_play_note(bank.last_note_channel)
-                label(f"Play only    /    MIDI {first}–{first+15}    /    Recording and saving disabled",28,611,MUTED)
+                label(f"Play only    /    MIDI {first}–{first+bank.slot_count-1}    /    Recording and saving disabled",28,611,MUTED)
             else:
                 label(f'K  Keys   /   SHIFT + PAD  Record   /   PAD  Play   /   {loop_key}  Loop   /   SPACE  Replay   /   ESC  Stop',28,583)
                 label(f'Ctrl/Cmd + S   Save   /   Ctrl/Cmd + Z   Undo   /   Ctrl/Cmd + U   Raw take   /   Warnings  {sum(glitches)}',28,611,MUTED)

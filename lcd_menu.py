@@ -272,7 +272,7 @@ class Menu:
                     raise ValueError(error)
             elif k in live.CONTROLS:
                 spec = live.CONTROLS[k]
-                value = spec.step(live.read(b, k), d)
+                value = spec.step(live.read(b, k), d, slot_count=b.slot_count)
                 error = live.apply(b, k, value)
                 if error:
                     raise ValueError(error)

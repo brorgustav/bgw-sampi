@@ -19,7 +19,7 @@ import power_monitor
 import quick_settings
 from screen_colors import ACCENTS
 from rgb_matrix import MODES, COLORS, STATES, palette
-from pad_layout import LAYOUTS, ORIGINS
+from pad_layout import LAYOUTS, ORIGINS, MAX_SLOTS
 import bgwxchords
 
 
@@ -92,7 +92,7 @@ SECTIONS = {
         'sync': Field('Sync loops', False),
         'muted_choke': Field('Muted hits can choke other pads', False),
         'confirm_paste': Field('Confirm paste & duplicate', False),
-        'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
+        'chromatic': number('Key Mode slot (0 off)', 0, 0, MAX_SLOTS),
         'sample_dir': Field('Sample library folder', ''),
         'sample_autosave': Field('Auto-save recordings', False),
         'mix_dir': Field('Mix WAV folder', ''),
@@ -229,7 +229,7 @@ SECTIONS['Pad state colors'] = {
 }
 SECTIONS['Loaded pad colors'] = {
     f'color_pad_{slot}': Field(f'Pad {slot:02}', 'Default', ('Default', *COLORS))
-    for slot in range(1, 17)
+    for slot in range(1, MAX_SLOTS+1)
 }
 SECTIONS['Settings strip'] = {
     'strip_'+key: number(key.replace('_',' ').title(),

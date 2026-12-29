@@ -236,6 +236,62 @@ class Editor(unittest.TestCase):
         self.assertFalse(self.s.restart_pending)
         self.assertFalse(self.s.changes)
 
+    def test_slot_wizard_panel_learns_without_playing_and_updates_live_once(self):
+        import calculator
+        import controllers
+        from pad_navigation import Router
+        self.s.assign('pad_layout', 'Piano')
+        self.open('MIDI & Controllers', 'Numpad', 'Learn all sample slots')
+        hub = controllers.Hub(self.p.controls, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {}, headless=True)
+        device = controllers.profile('usb', True)
+        count = self.p.b.trigger_count
+        keys = [f'Key {ch}' for ch in 'ABCDEFGHIJKLMNOPQRS']
+        with patch.object(self.s.autosave, 'commit', wraps=self.s.autosave.commit) as save:
+            for i, key in enumerate(keys):
+                self.assertTrue(self.p.learning_key)
+                self.assertEqual(self.p.display[0], self.s.learn_action.title)
+                self.assertIn(f'Slot {i+1:02}/19', self.p.display[0])
+                router.handle((key, device, 'pad:usb'), i)
+                router.handle((calculator.KeyUp(key), device, 'pad:usb'), i+.01)
+                self.p.poll()
+            self.assertFalse(self.p.learning_key)
+            self.assertEqual(self.p.b.trigger_count, count)
+            save.assert_not_called()
+            self.open('Apply 19')
+            save.assert_called_once()
+        self.assertEqual(self.s.page.title, 'Numpad')
+        self.assertFalse(self.s.restart_pending)
+        self.assertFalse(self.s.changes)
+        for i, key in enumerate(keys, 1):
+            self.assertEqual(self.p.controls.keymap[key], f'Play slot {i}')
+            self.assertEqual(preferences.load()[calculator.field(key)], f'Play slot {i}')
+
+    def test_slot_wizard_panel_timeout_resume_duplicate_and_discard(self):
+        self.open('MIDI & Controllers', 'Numpad', 'Learn all sample slots')
+        before = self.s.values.copy()
+        self.s.capture_key('1')
+        self.s.capture_key('1')
+        self.p.poll()
+        self.assertIn('Slot 02/16', self.p.display[0])
+        self.assertIn('used on 01', self.p.display[1])
+        self.s.learn_deadline = 0
+        self.p.poll()
+        self.assertFalse(self.p.learning_key)
+        self.open('Continue')
+        self.assertTrue(self.p.learning_key)
+        self.s.capture_key('Escape')
+        self.open('Skip this slot')
+        self.s.capture_key('2')
+        self.send('B')
+        self.open('Review now', '01  ')
+        self.s.capture_key('3')
+        self.open('Cancel setup')
+        self.assertEqual(self.s.page.title, 'Numpad')
+        self.assertEqual(self.s.values, before)
+        self.assertFalse(self.s.changes)
+
     def test_save_and_restore_numpad_maps_on_four_buttons(self):
         import calculator
         import numpad_maps
@@ -315,7 +371,7 @@ class Editor(unittest.TestCase):
         p.tool.next_check = 0
         p.poll()
         self.assertEqual(p.detail[1], ('Last note 51', f"Pad 1 note {b.mapping['play']}",
-                                      'Channel 3', 'USB keys', 'Back'))
+                                      f"Loop 1 note {b.mapping['loop']}", 'Channel 3', 'USB keys', 'Back'))
         for direction in ('down', 'left'):
             for value in (127, 0):
                 b.midi(SimpleNamespace(type='control_change', channel=0,
