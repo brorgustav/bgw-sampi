@@ -485,6 +485,61 @@ class Devices(unittest.TestCase):
         prefs.update(nav_enabled=True, nav_keypad_8='Disabled')
         preferences.validate(prefs)
 
+    def test_copy_and_paste_use_the_selected_pad_and_confirm_before_replacing(self):
+        from test_standalone import fixture
+        import samples
+        import numpy as np
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        c = p.controls = Controls(b, p.gain, True)
+        hub = controllers.Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {'nav_enabled':True}, headless=True)
+        self.pad['keys'].update({'+':'Copy pad', '-':'Paste pad', '*':'Undo'})
+
+        def tap(key):
+            for event in (key, calculator.KeyUp(key)):
+                router.handle((event, self.pad, 'pad:a'), 1)
+                p.poll()
+
+        tap('-')
+        self.assertIn('Copy a pad first', c.notice)
+        tap('1')
+        tap('+')
+        tap('8')
+        tap('-')
+        self.assertFalse(p.modal)
+        self.assertEqual(p.display[0], 'Pasted pad 08')
+        self.assertEqual(b.bounds(7), b.bounds(0))
+        np.testing.assert_array_equal(b.audio[7,:12000], b.audio[0,:12000])
+        tap('*')
+        self.assertEqual(b.lengths[7], 0)
+        tap('2')
+        version = b.version
+        for key in ('Left', 'Escape'):
+            tap('-')
+            self.assertEqual(p.confirm, ('paste', 1, version))
+            tap(key)
+            self.assertEqual(c.notice, 'Paste cancelled')
+            self.assertFalse(p.modal)
+            self.assertEqual(b.version, version)
+        tap('-')
+        tap('Enter')
+        self.assertIsNone(b.record_button.source)
+        self.assertEqual(b.bounds(1), b.bounds(0))
+        self.assertFalse(p.modal)
+        tap('3')
+        tap('-')
+        samples.edit(b, 2, 'settings', {'locked':True})
+        tap('Right')
+        self.assertIn('Bank changed', c.notice)
+        tap('-')
+        tap('Right')
+        self.assertIn('Unlock', c.notice)
+        self.assertFalse(p.modal)
+        self.assertFalse(b.audio[2,:12000].any())
+
     def test_four_key_headless_quick_with_reconnecting_input(self):
         from input_router import Inputs
         from test_standalone import fixture

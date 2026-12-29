@@ -448,8 +448,20 @@ class Panel(lcd_menu.Menu):
                 if key not in ('A','B'):
                     return
                 self.confirm = None
-                if key == 'B':
+                if op == 'paste':
                     import samples
+                    message = 'Paste cancelled'
+                    if key == 'B':
+                        try:
+                            samples.edit(self.b, i, 'paste', None, expected_version=version)
+                            message = f'Pasted pad {i+1:02}'
+                        except ERRORS as exc:
+                            message = str(exc)
+                    if self.controls:
+                        self.controls.say(message)
+                    self.notice(message)
+                    return
+                if key == 'B':
                     if op == 'shutdown':
                         import subprocess
                         b = self.b
@@ -472,9 +484,6 @@ class Panel(lcd_menu.Menu):
                         if self.controls:
                             self.controls.saved = saved
                         self.notice('Bank saved')
-                    elif op == 'paste':
-                        samples.edit(self.b,i,'paste',None,expected_version=version)
-                        self.notice(f'Pasted pad {i+1:02}')
                     else:
                         with self.b.lock:
                             if self.b.version != version or self.b.recording or self.b.record_button.source:

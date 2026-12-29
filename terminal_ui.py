@@ -236,6 +236,11 @@ class Controls:
 
     def pad(self, key, *, fine=False):
         action = self.keymap[key]
+        if action in calculator.CLIPBOARD_ACTIONS:
+            if not (self.mode or self.menu.open or self.monitor or
+                    getattr(getattr(self.bank, 'panel', None), 'modal', False)):
+                self.shortcut(grid_keys.COMMANDS[action], mapped=True)
+            return
         if action == 'Key Mode' and self.physical_key is not None:
             self.bank.key_mode_button((self.source, self.physical_key), True)
             return
@@ -305,30 +310,40 @@ class Controls:
                 return 'sample'
             self.clip.key(self, key.lower() if isinstance(key, str) else key)
 
-    def paste(self, dest, kind):
+    def paste(self, dest, kind, version, *, mapped=False):
         import samples
         try:
-            samples.edit(self.bank, dest, kind, None)
-            self.say(f'Pasted to pad {dest+1:02}. U undoes.')
+            samples.edit(self.bank, dest, kind, None, expected_version=version)
+            self.say(f'Pasted pad {dest+1:02}' if mapped else f'Pasted to pad {dest+1:02}. U undoes.')
         except ValueError as exc:
             self.say(str(exc))
 
-    def shortcut(self, key):
+    def shortcut(self, key, *, mapped=False):
         import samples
         b, i = self.bank, self.selected
+        panel = getattr(b, 'panel', None) if mapped else None
+        if panel:
+            panel.touch()
         try:
             if key == chr(25):
                 samples.copy_slot(b, i)
-                self.say(f'Copied pad {i+1:02}. Ctrl+P pad / Ctrl+A sound')
+                self.say(f'Copied pad {i+1:02}' + ('' if mapped else '. Ctrl+P pad / Ctrl+A sound'))
             elif key in (chr(16), chr(1)):
                 if not b.clipboard:
-                    return self.say('Copy a pad with Ctrl+Y first')
+                    raise ValueError('Copy a pad first' if mapped else 'Copy a pad with Ctrl+Y first')
                 kind = 'paste' if key == chr(16) else 'paste_audio'
-                if b.lengths[i]:
-                    self.paste_request = i, kind, b.version
-                    self.mode = 'paste'
-                else:
-                    self.paste(i, kind)
+                with b.lock:
+                    occupied, version = bool(b.lengths[i]), b.version
+                if occupied:
+                    if panel:
+                        # Both the display and the TUI can answer this prompt.
+                        panel.confirm = (kind, i, version)
+                        panel.poll()
+                    else:
+                        self.paste_request = i, kind, version
+                        self.mode = 'paste'
+                    return
+                self.paste(i, kind, version, mapped=mapped)
             elif key in (chr(14), chr(18)):
                 owner = 'resample' if key == chr(18) else 'terminal'
                 if b.recording and b.owner == owner:
@@ -341,6 +356,9 @@ class Controls:
                 return 'next_bank' if key == '}' else 'previous_bank'
         except (ValueError, OSError) as exc:
             self.say(str(exc))
+        if panel:
+            panel.notice(self.notice)
+            panel.poll()
 
     def press(self, key, *, physical=True, keyboard=None):
         # Resolve letter actions once. Menu commands, controller bindings and
@@ -427,7 +445,7 @@ class Controls:
                 return self.say('Paste cancelled')
             if version != self.bank.version:
                 return self.say('Bank changed. Paste again.')
-            return self.paste(dest, kind)
+            return self.paste(dest, kind, version)
         if not (self.mode or self.menu.open or self.monitor) and key in (
                 chr(25), chr(16), chr(1), chr(14), chr(18), '{', '}'):
             return self.shortcut(key)

@@ -380,6 +380,11 @@ action. The other keys for the same action still work. Press **S** to save
 in `sampi-config`. In-app Settings saves automatically. The new bindings
 apply when Sampi restarts.
 
+**Copy pad** and **Paste pad** start unassigned. Learn both, play a pad, copy
+it, play the destination pad and paste. The copy includes audio, level and
+pad settings. An occupied pad asks for confirmation. Use Right to replace
+or Left to cancel. Use **Undo** to reverse the paste.
+
 In **Numpad → Performance keys**, press **G** to learn the four Navigate keys.
 The same keys control the strip and menus. In a menu use Up/Down to
 browse, Right to open or confirm and Left to go back. Press **L** in

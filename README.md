@@ -1187,6 +1187,12 @@ Page 1        Page 2
 4. In `sampi-config`, press **S** to save. In the running sampler, Settings
    saves automatically. Restart Sampi to use the new bindings.
 
+To duplicate a sample, learn **Copy pad** and **Paste pad** on two spare
+keys. Play the source pad, press Copy, choose the destination pad and press
+Paste. An empty pad fills immediately. For an occupied pad, confirm with
+**Navigate Right** or **Enter**, or cancel with **Navigate Left** or
+**Escape**. **Undo** restores the previous pad. Locked pads stay protected.
+
 The learned key joins any other keys for that action. **Disabled** unmaps a
 key. The shared map leaves MIDI assignments and device overrides intact.
 If Sampi has isolated your numpad, use its built-in Settings to learn from

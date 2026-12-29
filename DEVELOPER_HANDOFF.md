@@ -4,6 +4,18 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## December 29 sampler changes
+
+### Mapped pad clipboard
+
+- The shared action list in `calculator.py` exposes Copy pad and Paste pad
+  without assigning keys. `Controls.shortcut` uses the same clipboard as
+  Ctrl+Y and Ctrl+P. An occupied destination captures its slot and bank
+  version in the panel prompt. `samples.edit` enforces locks and undo.
+- `pad_navigation.Router` allows the default Enter to confirm that prompt
+  without starting a recording. Test learn/save in `test_keypad_config`
+  and button input, undo, cancellation and stale edits in `test_navigation_devices`.
+
 ## December 28 sampler changes
 
 The eleven postponed ideas are in [Sampi-Later.txt](Sampi-Later.txt)

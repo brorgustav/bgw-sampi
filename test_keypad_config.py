@@ -83,6 +83,19 @@ class CalculatorMenu(TestCase):
         self.assertEqual(len(keys.LEARN_ACTIONS), len(calculator.ACTIONS))
         preferences.validate(self.values)
 
+    def test_learn_copy_and_paste_are_unassigned_and_save_as_pad_actions(self):
+        down = curses.KEY_DOWN
+        for action in ('Copy pad', 'Paste pad'):
+            self.assertNotIn(action, calculator.DEFAULTS.values())
+        with patch.object(keys, 'capture', side_effect=['Copy', 'Paste']):
+            result = self.run_menu(*self.open_page('Learn by action'),
+                                   *([down] * keys.LEARN_ACTIONS.index('Copy pad')),
+                                   10, down, 10, ord('s'))
+        self.assertEqual(result, 'save')
+        self.assertEqual(self.values, self.original | {calculator.field('Copy'): 'Copy pad',
+                                                      calculator.field('Paste'): 'Paste pad'})
+        preferences.validate(self.values)
+
     def test_learn_by_action_skips_unchanged_cancelled_and_expired_presses(self):
         actions = self.open_page('Learn by action')
         # Back out of capture, learn the already bound arrow, time out, then

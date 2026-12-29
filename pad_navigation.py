@@ -198,8 +198,16 @@ class Router:
             # Another controller can leave the menu between two HID events.
             self.reset()
         face = gamepad.MENU.get(key) if config.get('gamepad') else None
+        mapped = config['keys'].get(key, self.c.keymap.get(key))
+        if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] == 'paste':
+            # Enter normally arms recording. In this prompt it confirms, just
+            # like the TUI. Keep explicitly learned navigation keys intact.
+            if mapped == 'Escape':
+                face = 'Back'
+            elif key in ('Enter', 'Return') and mapped in ('Record / finish', 'Disabled'):
+                face = 'OK'
         if not self.owner and in_menu and not isinstance(key, calculator.KeyUp):
-            if face or (not typing and config['keys'].get(key, self.c.keymap.get(key)) in calculator.NAVIGATE):
+            if face or (not typing and mapped in calculator.NAVIGATE):
                 self.owner, self.last = src, now
                 self.lost = False
         if self.owner == src:
@@ -212,7 +220,6 @@ class Router:
                 self.check_menu_hold(now, released=True)
                 return
         if not nested and not isinstance(key, calculator.KeyUp):
-            mapped = config['keys'].get(key, self.c.keymap.get(key))
             if self.held and not self.hub.key_held(self.held[0], self.held[1][0]):
                 self.held = None
             shift = (config['isolated'] and self.options.get('nav_enabled')
@@ -286,7 +293,7 @@ class Router:
                 if face:
                     return CODES[face]
                 return {'Enter':10, 'Escape':27, 'Backspace':127, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
-            action = face or MENU_ACTIONS.get(config['keys'].get(key, self.c.keymap.get(key)))
+            action = face or MENU_ACTIONS.get(mapped)
             if not action:
                 return
             name = gamepad.label(key) if config.get('gamepad') else key

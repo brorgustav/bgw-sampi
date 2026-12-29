@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Assign **Copy pad** and **Paste pad** to spare keys under **Numpad →
+  Learn by action**. An occupied destination asks before replacing its sound.
+
 - **MIDI & Controllers → Numpad → Learn by action** lets you choose a
   function, then press the key to assign it. The terminal and standalone
   menus show existing bindings and ask before replacing an occupied key.
