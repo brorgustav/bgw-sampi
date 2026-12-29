@@ -42,6 +42,8 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Sample library previews
 
+- On the grid, a physical Sample library press waits for release. Navigate Up/Down consumes the press and queues a replacement. `LibrarySteps` coalesces rapid steps and keeps one reader. `Panel.poll` validates the request against the current pad, project, edits and playback before publishing the full WAV through `Library.install`. The two-second cue is independent of the scrolling preference. `test_library_steps` covers the held shortcut, saved filters, Undo, stale reads and controller releases.
+
 - The panel debounces row changes for 80 ms. Its worker only decodes WAVs. The control thread checks the current highlight and bank token before handing audio to `Bank.audition_library`. New pad hits, stop, exit and bank changes win over stale reads. Automatic and manual library previews stop existing voices, loops, sequencer playback and FX tails. They refuse active takes.
 - `WavPreview.browse` reads up to two seconds at the session rate. Short WAVs stay in memory. Load and Copy recheck the file identity and pad capacity before reading a full-length replacement for a long preview. The pad never receives a truncated preview.
 - `sample_preview` defaults on and can change live. The user file `last-sample.json` tracks a successful library load or clipboard paste. It is matched against indexed files. Check `test_sample_library` and `test_panel_settings` before verifying on the Pi with a real keypad.

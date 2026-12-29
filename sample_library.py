@@ -1,10 +1,13 @@
-"""One library index per browser. Never scan the disk while painting a screen."""
+"""One library index per browser or held shortcut. Never scan while painting."""
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import json
 from pathlib import Path
 from threading import Lock
 
 import audio_settings
 import samples
+from ui_errors import ERRORS, explain
 
 
 STARS = 'sample-favorites.json'
@@ -157,19 +160,23 @@ class Library:
         wav = preview.complete(bank)
         location = self.location(wav.path)
         with bank.lock:
-            if bank.project != self.project or bank.control_slot != slot:
-                raise ValueError('Project or pad changed. Try again.')
-            if bank.record_button.source is not None or bank.pending_take[slot] is not None:
-                raise ValueError('Finish recording first')
-            samples.edit(bank, slot, 'import', wav, expected_version=self.version)
-            if bank.chromatic is not None:
-                bank.key_mode(False)
-            bank.select_slot(slot)
-            # Share the bank-load screen transition. This dismisses parent
-            # menus on both displays without touching other pads or history.
-            bank.load_generation += 1
+            self.install(slot, wav)
         remember(bank, location)
         return f'Loaded pad {slot+1:02}'
+
+    def install(self, slot, wav):
+        """Publish a fully decoded WAV under the caller's bank lock."""
+        bank = self.bank
+        if bank.project != self.project or bank.control_slot != slot:
+            raise ValueError('Project or pad changed. Try again.')
+        if bank.record_button.source is not None or bank.pending_take[slot] is not None:
+            raise ValueError('Finish recording first')
+        samples.edit(bank, slot, 'import', wav, expected_version=self.version)
+        if bank.chromatic is not None:
+            bank.key_mode(False)
+        bank.select_slot(slot)
+        # Return both displays to the grid, preserving the import's Undo entry.
+        bank.load_generation += 1
 
     @property
     def category(self):
@@ -199,3 +206,137 @@ class Library:
             self.favorites = stars
         self.select(self.index)
         return self.starred(path)
+
+
+@dataclass(frozen=True)
+class _Step:
+    target: tuple
+    button: tuple
+    offset: int
+    start: int
+    pad_name: str
+
+
+def _read_step(bank, request, library):
+    """Worker only. A bad file still has a position we can step past."""
+    if library is None:
+        library = Library(bank)
+        if not library.files:
+            raise ValueError('No WAV files')
+        if library.cursor is None and request.pad_name:
+            matches = [i for i, p in enumerate(library.files) if p.stem == request.pad_name]
+            if len(matches) == 1:
+                library.cursor = matches[0]
+    start = library.cursor if library.cursor is not None else request.start
+    index = (start + request.offset) % len(library.files)
+    path = library.files[index]
+    try:
+        wav = samples.WavPreview.read(bank, path)
+        return library, index, wav, wav.cue()
+    except ERRORS as error:
+        return library, index, None, explain(error)
+
+
+class LibrarySteps:
+    """Tap to browse, or hold and step through WAVs without opening the menu."""
+    def __init__(self):
+        self.button = self.pending = self.job = self.pool = None
+        self.library = self.target = None
+        self.used = False
+
+    def press(self, button):
+        if self.button is None:
+            self.button, self.used = button, False
+            self.library = None
+
+    def release(self, button):
+        if self.button != button:
+            return False
+        self.button = self.library = None
+        return not self.used  # A completed chord never opens the browser on release.
+
+    def cancel(self, source=None):
+        if self.button and (source is None or self.button[0] == source):
+            self.button = self.library = None
+        if self.pending and (source is None or self.pending.button[0] == source):
+            self.pending = None
+
+    @staticmethod
+    def token(bank):
+        return bank.preview_token(), bank.project, bank.version, bank.sample_dir, bank.chromatic
+
+    def move(self, bank, delta):
+        """Called under the bank lock, including from MIDI. No disk I/O here."""
+        self.used = True
+        slot = bank.control_slot
+        try:
+            bank.check_library_preview()
+            if bank.pending_take[slot] is not None:
+                raise ValueError('Finishing take')
+            if bank.pads[slot].locked:
+                raise ValueError('Pad locked')
+            if bank.readonly:
+                raise ValueError('Read-only project')
+        except ValueError as error:
+            self.pending = None
+            bank.library_notice = (bank.take_id, f'Pad {slot+1:02} unchanged', str(error))
+            return
+        target = self.token(bank)
+        if self.target != target:
+            self.library = None
+        self.target = target
+        prior = self.pending
+        # Combine quick taps relative to the last installed WAV. A slow read
+        # must neither swallow a tap nor play an intermediate sound afterwards.
+        start = -1 if delta > 0 else 0
+        if prior and prior.target == target and prior.button == self.button:
+            start = prior.start
+            delta += prior.offset
+        self.pending = _Step(target, self.button, delta, start, bank.pads[slot].name)
+
+    def poll(self, bank):
+        """The control loop owns the single reader and commits only its latest result."""
+        if self.job is not None:
+            if not self.job.done():
+                return
+            job, self.job = self.job, None
+            if self.pending is self.reading:
+                self.finish(bank, job)
+        with bank.lock:
+            if self.pending is None:
+                return
+            self.reading, library = self.pending, self.library
+        if self.pool is None:
+            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Library step')
+        self.job = self.pool.submit(_read_step, bank, self.reading, library)
+
+    def finish(self, bank, job):
+        with bank.lock:
+            if self.pending is not self.reading:
+                return
+            self.pending = None
+            if self.reading.target != self.token(bank):
+                return
+            slot = bank.control_slot
+            try:
+                library, index, wav, cue = job.result()
+                if self.button == self.reading.button:
+                    self.library = library
+                    library.cursor = index
+                if wav is None:
+                    raise ValueError(cue)
+                bank.check_library_preview()
+                library.install(slot, wav)
+                bank.audition_library(cue, slot=slot)
+                library.version = bank.version
+                self.target = self.token(bank)
+                bank.library_notice = (bank.take_id, f'Pad {slot+1:02}', wav.path.stem)
+            except ERRORS as error:
+                bank.library_notice = (bank.take_id, f'Pad {slot+1:02} unchanged', explain(error))
+                return
+        remember(bank, library.location(wav.path))
+
+    def close(self):
+        self.cancel()
+        if self.pool is not None:
+            self.pool.shutdown(wait=False, cancel_futures=True)

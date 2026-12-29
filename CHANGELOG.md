@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold **Sample library** on the grid and tap **Navigate Up (+)** or **Navigate Down (−)** to load the next or previous WAV onto the current pad and hear it. Tap the button alone to browse. **Undo** restores the previous pad.
+
 - Projects recall the master level, effect chain, tempo, sequencer, metronome, loop sync, mute and solo, Key Mode layers, layer balance and Chord Mode. The same ZIPs still open. Audio devices, controller assignments and system settings stay local.
 
 - Pressing Record with no input shows a short error and a source-specific hint on the sampler display. It clears on reconnection. Keypad, terminal, GPIO and MIDI controls share the same feedback.

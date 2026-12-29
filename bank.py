@@ -14,6 +14,7 @@ from effects import Bus, Envelope, FX, PeakGuard, WetLevel
 from key_voices import Group, LiveKeys, layer_key, source_key
 from chord_player import ChordPlayer
 from samples import DEFAULT_LIBRARY, Pad, put
+from sample_library import LibrarySteps
 from edit_history import EditHistory
 from sequencer import Sequencer
 
@@ -28,9 +29,11 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                  silence_ms=0):
         self.slice_count = 0
         self.library_preview = None
+        self.library_preview_slot = None
         self.library_position = 0
         self.preview_generation = 0
         self.sample_preview = True
+        self.library_steps = LibrarySteps()
         self.library_resume = self.clipboard_location = None
         self.clipboard = None
         self.clipboard_holds = {}  # (HID source, physical key) -> Copy pad or Paste pad
@@ -302,13 +305,14 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if not self.readonly:
                 self.version += 1
 
-    def start_preview(self, audio):
+    def start_preview(self, audio, *, slot=None):
         """Hand off prepared mono audio without disturbing any pad playheads."""
         with self.lock:
             self.preview_generation += 1
             self.cut_preview = None
             self.balance_preview.clear()
             self.library_position = 0
+            self.library_preview_slot = slot
             self.library_preview = audio
 
     def preview_token(self):
@@ -317,16 +321,19 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             return (self.load_generation, self.control_slot, self.take_id,
                     self.trigger_count, self.preview_generation)
 
-    def audition_library(self, audio, token=None):
+    def check_library_preview(self):
+        if (self.recording or self.record_button.source is not None or self.loop_pass
+                or self.loop_review or self.seq.overdub or self.seq.bar_take):
+            raise ValueError('Finish recording before previewing samples')
+
+    def audition_library(self, audio, token=None, *, slot=None):
         """Start an exclusive library cue, leaving controller and menu state intact."""
         with self.lock:
             if token is not None and (not self.sample_preview or token != self.preview_token()):
                 return False
-            if (self.recording or self.record_button.source is not None or self.loop_pass
-                    or self.loop_review or self.seq.overdub or self.seq.bar_take):
-                raise ValueError('Finish recording before previewing samples')
+            self.check_library_preview()
             self._stop_playback()
-            self.start_preview(audio)
+            self.start_preview(audio, slot=slot)
             return True
 
     def stop_preview(self, audio):
@@ -360,6 +367,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         return cut.position if cut is not None and cut.slot == i else self.positions[i]
 
     def _cancel_cut(self, i):
+        if self.library_preview_slot == i:
+            self.library_preview = self.library_preview_slot = None
         if i in self.balance_preview:
             self.balance_preview.clear()
         if self.cut_preview is not None and self.cut_preview.slot == i:
@@ -435,6 +444,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def _count_trigger(self, slot, *, stopping=False, invalid=False):
         # Event counters run under the bank lock, outside the audio callback.
+        if self.library_preview_slot is not None:
+            self.library_preview = self.library_preview_slot = None
         self.trigger_count += 1
         if invalid or slot == self.target or not self.lengths[slot]:
             self.rejected += 1
@@ -1252,6 +1263,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.held_cc.clear()
             self.key_mode_holds.clear()
             self.clipboard_holds.clear()
+            self.library_steps.cancel()
             self.layer_selection.clear()
             self.layer_notice = None
             self.tempo_holds.clear()
@@ -1372,6 +1384,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def cancel_modifiers(self, source):
         with self.lock:
+            self.library_steps.cancel(source)
             for held in (self.key_mode_holds, self.tempo_holds, self.clipboard_holds):
                 for button in tuple(held):
                     if button[0] == source:
@@ -1399,10 +1412,16 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     @property
     def arrow_modifier(self):
-        return bool(self.key_mode_holds or self.tempo_holds)
+        return bool(self.key_mode_holds or self.tempo_holds or self.library_steps.button)
 
     def modifier_arrow(self, dx, dy):
         """Handle a fresh direction before any strip adjustment or repeat."""
+        if dy and self.library_steps.button:
+            with self.lock:
+                if self.library_steps.button:
+                    self.library_steps.move(self, -dy)
+                    self.live_notice = 'Next WAV' if dy < 0 else 'Previous WAV'
+                    return True
         if self.tempo_holds and dy:
             with self.lock:
                 for button in self.tempo_holds:

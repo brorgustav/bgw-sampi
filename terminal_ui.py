@@ -386,6 +386,14 @@ class Controls:
             return self.piano_key(calculator.PIANO_HID[key])
         if action == 'Play selected' and self.menu_notes and self.bank.chromatic is not None:
             return self.play_key(0, 'play')
+        if action == 'Sample library' and self.physical_key is not None:
+            if self.on_grid:
+                with self.bank.lock:
+                    self.bank.library_steps.press((self.source, self.physical_key))
+                panel = getattr(self.bank, 'panel', None)
+                if panel:
+                    panel.touch()
+            return
         if action in ('Record mix to WAV', 'Sample library', 'Undo latest', 'Redo latest'):
             return grid_keys.run(self, action)
         if action in bgwxchords.ACTIONS:

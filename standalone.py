@@ -977,6 +977,12 @@ class Panel(lcd_menu.Menu):
         # Publish only after the control loop has applied the input and rebuilt
         # the menu. A single event covers a burst of MIDI or button changes.
         before = self.page, self.light, self.detail, self.shortcut
+        steps = self.b.library_steps
+        if steps.button or steps.pending or steps.job:
+            if self.modal or self.b.dialog_open or (self.controls and not self.controls.on_grid):
+                steps.cancel()
+            if steps.pending or steps.job:
+                steps.poll(self.b)
         self.sync_bank()  # Also catch terminal and MIDI Program Change loads.
         self._update()
         self.shortcut = (controller_hints.current(self.b, self.controls)
@@ -1164,6 +1170,7 @@ class Panel(lcd_menu.Menu):
             self.display = (issue.title if issue else 'Audio offline', hint)
 
     def close(self):
+        self.b.library_steps.close()
         if self.closing_pair:
             self.closing_pair.join()
         if self.tool is not None:

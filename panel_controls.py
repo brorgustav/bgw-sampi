@@ -51,6 +51,7 @@ class Gestures:
         self.repeat = {}
         self.pending = {}
         self.releases = {}
+        self.library_key = None
 
     def binding(self, name):
         options = self.panel.options
@@ -103,7 +104,12 @@ class Gestures:
                 continue
             if now-self.up.setdefault(key, now) < .02:
                 continue
-            if now-self.down[key] >= hold and self.binding('hold_'+key) == 'Shift':
+            if key == self.library_key:
+                self.library_key = None
+                with panel.b.lock:
+                    if not panel.b.library_steps.release(('hat', key)):
+                        self.used.add(key)
+            elif now-self.down[key] >= hold and self.binding('hold_'+key) == 'Shift':
                 self.used.add(key)
             del self.down[key], self.up[key]
             self.repeat.pop(key, None)
@@ -131,6 +137,13 @@ class Gestures:
                         self.repeat[key] = now+hold
                 continue
             tap_action = self.binding(key)
+            if tap_action == 'Sample library' and not modified and key not in self.pending:
+                # Keep the tap/double-tap path but reserve the hold for stepping.
+                self.library_key = key
+                with panel.b.lock:
+                    panel.b.library_steps.press(('hat', key))
+                modified = True
+                continue
             if modified and tap_action in TAPS.values():
                 # Resolve on press so a late release cannot open Menu or repeat.
                 self.used.add(key)
@@ -167,7 +180,7 @@ class Gestures:
                 self.fire(tap_action, key)
         shift = None
         for key, start in list(self.down.items()):
-            if key not in pressed:
+            if key not in pressed or key == self.library_key:
                 continue
             # A footswitch or another controller can supply Record. Otherwise
             # preserve the Play key's usual tap, double-tap and hold bindings.

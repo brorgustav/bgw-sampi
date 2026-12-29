@@ -276,6 +276,15 @@ class Router:
         if not nested and not isinstance(key, calculator.KeyUp):
             if self.held and not self.hub.key_held(self.held[0], self.held[1][0]):
                 self.held = None
+            steps = self.c.bank.library_steps
+            if steps.button and not in_menu:
+                # Don't risk a pad overwrite after a missed release. An evdev
+                # packet may contain both the chord and the matching key-up.
+                if steps.button[0] == src and not self.hub.key_held(*steps.button):
+                    steps.cancel(src)
+                elif key in ('+', '-') and mapped == calculator.DEFAULTS[key]:
+                    # Preserve custom assignments and the ordinary tap actions.
+                    return self.c.strip_arrow(CODES['Up' if key == '+' else 'Down'])
             shift = (config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
@@ -374,7 +383,7 @@ class Router:
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
-                and mapped in ('Record / finish', 'Key Mode', 'Tap tempo', sq.PLAY,
+                and mapped in ('Record / finish', 'Key Mode', 'Tap tempo', 'Sample library', sq.PLAY,
                                *calculator.CLIPBOARD_ACTIONS, *bgwxchords.ACTIONS)):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):

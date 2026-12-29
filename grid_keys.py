@@ -368,6 +368,7 @@ HELP = {
         'E C     Copy slot',
         'E V     Paste slot',
         'E L     WAV library / paste audio',
+        'Hold Sample library + Up/Down to load and hear next/prev WAV',
         'E P/S   Preview / stop',
         'Z       Trim waveform',
         'Z H     Waveform help',

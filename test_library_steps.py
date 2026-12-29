@@ -1,0 +1,313 @@
+"""Grid shortcut through real controller routing, WAV loading and rendering."""
+from concurrent.futures import Future
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import wave
+
+import numpy as np
+
+import audio_settings
+import calculator
+import controllers
+from pad_navigation import Router
+from sample_library import Library, LAST_SAMPLE
+import samples
+from terminal_ui import Controls
+from test_sequence_notes import render
+from test_standalone import fixture
+
+
+class LibraryShortcut(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        prefs = patch.object(audio_settings, 'ROOT', self.root/'config')
+        prefs.start()
+        self.addCleanup(prefs.stop)
+        self.p = fixture()
+        self.addCleanup(self.p.close)
+        self.b = self.p.b
+        self.b.sample_dir = str(self.root/'WAVs')
+        self.steps = self.b.library_steps
+        self.c = self.p.controls = Controls(self.b, self.p.gain, True)
+        self.hub = controllers.Hub(self.c, '', False, [])
+        self.addCleanup(self.hub.close)
+        self.router = Router(self.hub, {'nav_enabled': True}, headless=True)
+        self.pad = controllers.profile('test', True)
+        self.pad['keys'].update({'0': 'Sample library', '+': 'Navigate Up', '-': 'Navigate Down'})
+        self.wav('A', 1000)
+        self.wav('B', 2000)
+        self.wav('C', 3000)
+
+    def wav(self, name, value, frames=500):
+        path = Path(self.b.sample_dir)/(name+'.wav')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(path), 'wb') as out:
+            out.setparams((1, 2, self.b.sample_rate, frames, 'NONE', ''))
+            out.writeframes(np.full(frames, value, '<i2').tobytes())
+        return path
+
+    def send(self, key, src='pad:a'):
+        self.router.handle((key, self.pad, src), 1)
+        self.p.poll()
+
+    def tap(self, key):
+        self.send(key)
+        self.send(calculator.KeyUp(key))
+
+    def settle(self):
+        for _ in range(3):
+            self.p.poll()
+            if self.steps.job is None:
+                return
+            self.steps.job.exception(timeout=2)  # Let the panel handle failed reads.
+        self.fail('Library did not settle')
+
+    def test_tap_browses_but_hold_replaces_only_the_selected_pad_and_previews(self):
+        b = self.b
+        b.select_slot(3)
+        b.sample_preview = False  # This command is an explicit audition.
+        original = samples.snapshot(b, 3)
+        samples.copy_slot(b, 0)
+        clipboard = b.clipboard
+        initial = b.version
+        self.send('0')
+        self.assertFalse(self.p.modal)
+        self.assertEqual(self.p.shortcut.title, 'Sample library')
+        self.send('+')
+        self.send(calculator.KeyUp('0'))
+        self.router.tick(5)
+        self.send(calculator.KeyUp('+'))
+        self.settle()
+        self.assertFalse(self.p.modal or self.router.strip_repeat or self.router.held)
+        self.assertEqual((b.control_slot, b.version, b.pads[3].name), (3, initial+1, 'A'))
+        self.assertEqual(b.library_notice[1:], ('Pad 04', 'A'))
+        self.assertIs(b.clipboard, clipboard)
+        self.assertFalse(any(b.looping))
+        np.testing.assert_array_equal(render(b,16), 1000)
+        self.assertTrue(b.restore())
+        self.assertIsNone(b.library_preview)
+        self.assertEqual(b.pads[3], original[2])
+        np.testing.assert_array_equal(b.audio[3,:b.lengths[3]], original[1])
+        self.tap('0')
+        self.assertTrue(self.p.library_open)
+        self.assertEqual(self.p.tool.highlight.name, 'A.wav')
+
+    def test_mapping_both_directions_wrap_and_reuse_one_folder_index(self):
+        b = self.b
+        self.router.headless = self.c.headless = False
+        self.pad['keys'] = {'Row 0':'Sample library', 'Escape':'Navigate Up', 'Tab':'Navigate Down'}
+        self.send('Row 0')
+        with patch.object(samples, 'library_files', wraps=samples.library_files) as scan:
+            for key, name, value in [('Tab','C',3000), ('Escape','A',1000),
+                                     ('Escape','B',2000), ('Tab','A',1000)]:
+                self.tap(key)
+                self.settle()
+                self.assertEqual(b.pads[0].name, name)
+                self.assertEqual(int(render(b, 1)[0,0]), value)
+                self.assertFalse(self.p.modal)
+            self.assertEqual(scan.call_count, 1)
+        self.send(calculator.KeyUp('Row 0'))
+        self.assertFalse(self.p.modal)
+        self.assertEqual(Library(b).cursor, 0)
+
+    def test_favorites_stay_filtered(self):
+        b = self.b
+        self.wav('Sub/F', 6000)
+        self.wav('Sub/G', 7000)
+        lib = Library(b)
+        for path in lib.files[:]:
+            if path.stem in ('C', 'G'):
+                lib.toggle(path)
+        lib.select(1)
+        lib.load(0, samples.WavPreview.read(b, lib.files[0]))
+        self.send('0')
+        self.tap('+')
+        self.settle()
+        self.assertEqual((b.pads[0].name, Library(b).index), ('G', 1))
+        self.tap('+')
+        self.settle()
+        self.assertEqual(b.pads[0].name, 'C')
+
+    def test_long_wav_loads_in_full_and_a_new_hit_cuts_off_the_cue(self):
+        b = self.b
+        b.sample_rate = 8000
+        self.wav('A', 6400, 20000)
+        self.send('0')
+        self.tap('+')
+        self.settle()
+        cue = b.library_preview
+        self.assertEqual((len(cue), cue[-1]), (16000, 0))
+        self.assertEqual(b.lengths[0], 20000)
+        self.assertEqual(b.audio[0,15999], 6400)
+        b.trigger(0)
+        self.assertIsNone(b.library_preview)
+
+    def test_rapid_steps_skip_stale_audio_and_only_commit_the_final_choice(self):
+        from threading import Event
+        b = self.b
+        arrived, proceed = Event(), Event()
+        read = samples.WavPreview.read
+        def delayed(bank, path):
+            arrived.set()
+            self.assertTrue(proceed.wait(2))
+            return read(bank, path)
+        before = b.version
+        with patch.object(samples.WavPreview, 'read', side_effect=delayed):
+            self.send('0')
+            self.tap('+')
+            self.assertTrue(arrived.wait(2))
+            self.tap('+')
+            self.tap('+')
+            self.send(calculator.KeyUp('0'))
+            self.assertIsNone(b.library_preview)
+            proceed.set()
+            self.settle()
+        self.assertEqual((b.pads[0].name, b.version), ('C', before+1))
+        self.assertEqual(int(render(b,1)[0,0]), 3000)
+        self.assertFalse(self.p.modal)
+
+    def test_default_keypad_plus_minus_only_change_wavs_while_held(self):
+        self.pad['keys'] = {'0':'Sample library'}
+        self.send('0')
+        self.tap('+')
+        self.settle()
+        self.assertEqual(self.b.pads[0].name, 'A')
+        self.tap('-')
+        self.settle()
+        self.assertEqual(self.b.pads[0].name, 'C')
+        self.assertFalse(self.b.taps)
+        self.send(calculator.KeyUp('0'))
+        self.tap('+')
+        self.assertEqual(len(self.b.taps), 1)
+
+    def test_stop_disconnect_record_menu_or_new_hit_beat_delayed_read(self):
+        import sample_library
+        for task in ('disconnect', 'stop', 'note', 'menu', 'arm', 'edit', 'lock'):
+            with self.subTest(task=task):
+                b = self.b
+                initial = b.pads[0].name
+                future = Future()
+                with patch('sample_library.ThreadPoolExecutor') as pool:
+                    pool.return_value.submit.return_value = future
+                    self.send('0')
+                    self.tap('+')
+                    args = pool.return_value.submit.call_args.args
+                    if task == 'disconnect':
+                        self.hub.disconnect('pad:a')
+                    elif task == 'stop':
+                        b.stop()
+                    elif task == 'note':
+                        b.trigger(0)
+                    elif task == 'menu':
+                        self.p.enter()
+                    elif task == 'arm':
+                        b.record_button.press(b, 'test')
+                    else:
+                        samples.edit(b, 0, 'settings', {'locked':task=='lock', 'attack':17})
+                    future.set_result(sample_library._read_step(*args[1:]))
+                    self.p.poll()
+                    self.send(calculator.KeyUp('0'))
+                    self.assertEqual(b.pads[0].name, initial)
+                    self.assertIsNone(b.library_preview)
+                    self.assertFalse(self.p.library_open)
+                    self.assertFalse((audio_settings.ROOT/LAST_SAMPLE).exists())
+                    self.steps.pool = None
+                    self.p.midi_menu(False)
+                    b.stop()
+
+    def test_lock_recording_empty_and_invalid_file_preserve_audio_and_bookmark(self):
+        b = self.b
+        self.send('0')
+        for issue in ('locked', 'readonly', 'overdub', 'pending', 'empty', 'invalid'):
+            with self.subTest(issue=issue):
+                if issue == 'locked':
+                    samples.edit(b, 0, 'settings', {'locked': True})
+                elif issue == 'readonly':
+                    b.readonly = True
+                elif issue == 'overdub':
+                    b.seq.overdub = True
+                elif issue == 'pending':
+                    b.pending_take[0] = 123
+                elif issue == 'empty':
+                    b.sample_dir = str(self.root/'missing')
+                elif issue == 'invalid':
+                    b.sample_dir = str(self.root/'WAVs')
+                    (Path(b.sample_dir)/'A.wav').write_bytes(b'bad')
+                initial = b.version
+                self.tap('+')
+                self.settle()
+                self.assertEqual(b.version, initial)
+                self.assertIsNone(b.library_preview)
+                self.assertTrue(b.looping[1])
+                self.assertIn('unchanged', b.library_notice[1])
+                self.assertIsNone(b.library_resume)
+                b.readonly = b.seq.overdub = False
+                b.pending_take[0] = None
+                samples.edit(b, 0, 'settings', {'locked': False})
+        self.tap('+')
+        self.settle()
+        self.assertEqual(b.pads[0].name, 'B')
+
+    def test_midi_direction_after_hid_hold_is_a_single_step(self):
+        b = self.b
+        self.send('0')
+        for value in (127, 126, 0):
+            b.midi(SimpleNamespace(type='control_change', channel=0,
+                                   control=b.mapping['strip_up'], value=value))
+        self.send(calculator.KeyUp('0'))
+        self.settle()
+        self.assertEqual(b.pads[0].name, 'A')
+        self.assertFalse(b.held_cc or b.strip_moves or b.arrow_holds)
+
+    def test_hat_library_plus_minus_consumes_chords_repeat_and_release(self):
+        from panel_controls import Gestures
+        p = self.p
+        p.options.update(hat_A='Sample library', hat_double_tap=True)
+        gestures = Gestures(p)
+        gestures.update(set(), 0)
+        gestures.update({'A'}, .1)
+        gestures.update({'A'}, .9)
+        for t, key, expected in [(1,'X','A'), (2,'Y','C')]:
+            gestures.update({'A',key}, t)
+            gestures.update({'A',key}, t+.6)
+            gestures.update({'A'}, t+.7)
+            gestures.update({'A'}, t+.8)
+            self.settle()
+            self.assertEqual(self.b.pads[0].name, expected)
+            self.assertFalse(p.modal or self.b.record_button.source)
+        gestures.update(set(), 3)
+        gestures.update(set(), 3.1)
+        gestures.update(set(), 3.5)
+        self.assertFalse(p.modal or self.b.arrow_modifier or gestures.pending or gestures.repeat)
+        gestures.update({'A'}, 4)
+        gestures.update(set(), 4.1)
+        gestures.update(set(), 4.2)
+        gestures.update(set(), 4.6)
+        self.assertTrue(p.library_open)
+
+    def test_lost_release_and_disconnect_cannot_overwrite_a_pad(self):
+        self.send('0')
+        with patch.object(self.hub, 'key_held', return_value=False):
+            self.tap('+')
+        self.assertFalse(self.steps.button or self.steps.pending or self.steps.job)
+        self.assertIsNone(self.b.library_resume)
+        self.send('0')
+        self.hub.disconnect('pad:a')
+        self.send(calculator.KeyUp('0'))
+        self.assertFalse(self.p.modal or self.steps.button)
+
+    def test_mapped_gamepad_steps_an_empty_slot_without_opening_a_menu(self):
+        import gamepad
+        self.b.select_slot(6)
+        self.pad.update(gamepad=True, offset=0, keys=gamepad.bindings({'gamepad_tl':'Sample library'}))
+        self.send('Button TL')
+        self.tap('Button DPAD_DOWN')
+        self.send(calculator.KeyUp('Button TL'))
+        self.settle()
+        self.assertEqual((self.b.pads[6].name, self.b.levels[6]), ('C', 100))
+        self.assertFalse(self.p.modal or self.steps.button)

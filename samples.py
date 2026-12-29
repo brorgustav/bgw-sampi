@@ -171,12 +171,20 @@ class WavPreview:
             audio = read_pcm(wav, rate, rate * PREVIEW_SECONDS, excerpt=True)
             frames = max(1, round(wav.getnframes() * rate / wav.getframerate()))
         if frames > len(audio):
-            # Fade only the cut end, keeping the attack and the full file intact.
-            n = max(1, rate // 200)
-            audio[-n:] = np.rint(audio[-n:] * np.linspace(1., 0., n))
+            _fade_excerpt(audio, rate)
         audio.flags.writeable = False
         return (cls(path, audio, rate, frames, stamp) if frames > len(audio)
                 else cls(path, audio, rate))
+
+    def cue(self):
+        """Preview an already decoded WAV without fading the pad's own audio."""
+        limit = self.rate * PREVIEW_SECONDS
+        if len(self.audio) <= limit:
+            return self.audio
+        audio = self.audio[:limit].copy()
+        _fade_excerpt(audio, self.rate)
+        audio.flags.writeable = False
+        return audio
 
     def complete(self, bank):
         """Never put a shortened audition, or a replacement file, on a pad."""
@@ -191,6 +199,11 @@ class WavPreview:
         if len(wav.audio) != self.full_frames or self.source_id != _identity(self.path.stat()):
             raise ValueError(changed)
         return wav
+
+
+def _fade_excerpt(audio, rate):
+    n = max(1, rate // 200)
+    audio[-n:] = np.rint(audio[-n:] * np.linspace(1., 0., n))
 
 
 def _identity(stat):

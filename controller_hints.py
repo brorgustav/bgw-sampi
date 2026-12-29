@@ -69,6 +69,12 @@ def current(b, controls=None):
             return Hint('Record', (('Hold pad', 'Sample'), (play, 'Record sequence')),
                         ('ARM Hold pad', 'Seq play=SQ rec'))
         return None
+    if button := b.library_steps.button:
+        (_, ud), _ = _mapping(b, button, controls)
+        if button[0] == 'hat':
+            ud = '+/-'
+        return Hint('Sample library', ((ud, 'Next/prev WAV'),),
+                    ('Sample library', 'Up next/Dn prev'))
     if b.clipboard_holds:
         actions = tuple(b.clipboard_holds.values())
         if len(actions) == 1:

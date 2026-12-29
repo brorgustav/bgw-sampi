@@ -525,7 +525,13 @@ on that same keypad. The copy includes audio, level and
 pad settings. Paste is immediate and **Undo** restores the previous pad.
 Turn on **Sampler → Playback → Confirm paste & duplicate** for a prompt.
 
-Map **Sample library** to browse the WAVs. Highlight a sound, press
+Map **Sample library** and tap it to browse WAVs. To change a pad from the
+grid, play the pad, hold **Sample library** and tap **Navigate Up (+)** for the
+next WAV or **Navigate Down (−)** for the previous one. You hear up to two
+seconds, and the full WAV replaces the pad. Release to keep playing.
+**Undo** restores the previous sound. A locked pad stays protected.
+
+To keep a file on the clipboard, highlight a sound in the browser, press
 **Copy pad**, then hold **Paste pad** and tap the destination pad. You can
 also choose **Copy sound** inside a file or press **C** in the terminal
 WAV browser. Copying leaves the project untouched until you paste.

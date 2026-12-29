@@ -87,6 +87,7 @@ class Hub:
         # dispatch() temporarily overlays per-device overrides on controls.keymap.
         # Always edit the underlying map, keeping each device's own overrides.
         self.controls.bank.clipboard_holds.clear()
+        self.controls.bank.library_steps.cancel()
         self.shared_keys.update(changes)
         for pad, config, _ in self.queue:
             if not config.get('gamepad'):
@@ -329,6 +330,13 @@ class Hub:
         c = self.controls
         if isinstance(key, calculator.KeyUp):
             button = (source, key.key)
+            if c.bank.library_steps.button == button:
+                with c.bank.lock:
+                    browse = c.bank.library_steps.release(button)
+                if browse and c.on_grid:
+                    import grid_keys
+                    return grid_keys.run(c, 'Sample library')
+                return
             c.bank.clipboard_holds.pop(button, None)
             notice = c.bank.key_mode_button(button, False)
             if c.bank.tempo_holds:

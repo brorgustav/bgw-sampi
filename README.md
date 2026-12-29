@@ -1437,7 +1437,12 @@ in Key Mode. **Undo** restores the previous pad. Locked pads stay protected.
 Enable **Sampler → Playback → Confirm paste & duplicate** to ask before
 replacing a sound.
 
-You can also learn **Sample library**. While browsing, hit a pad to hear
+You can also learn **Sample library**. Tap it to browse. On the grid, hold
+it and tap **Navigate Up** for the next WAV or **Navigate Down** for the
+previous WAV. This immediately **replaces the selected pad** and previews it.
+**Undo** brings its previous sound back.
+
+While browsing, hit a pad to hear
 it and choose the destination. Press **Paste pad** once to put the
 highlighted WAV there immediately and return to the pad grid.
 This leaves the clipboard intact. To take a sound back to the grid instead,
@@ -2255,6 +2260,21 @@ respects **Seconds per pad**. After a successful load or paste, the browser
 reopens at that WAV, including its folder or Favorites view, even after a
 restart. Scrolling and copying alone leave your place unchanged.
 
+**Switch sounds from the grid.** Hold the mapped **Sample library** button
+and tap **Navigate Up (+)** or **Navigate Down (−)**. Each press loads a
+full WAV into the selected pad, using the same defaults as a library load.
+You'll hear the preview even with automatic browsing previews off. Release
+the button to stay on the grid. The list wraps within the last folder,
+Favorites or All samples. A locked pad or a recording blocks replacement.
+Each successful replacement supports **Undo** and normal project autosave.
+
+This works with mapped physical keys on the Pi, including in the terminal
+UI. The stock numpad **+** and **−** keys also work during this hold.
+Your custom mappings still take priority. On a Pirate Audio HAT, assign
+**Sample library** to a tap button and use **Increase** or **Decrease**
+while holding it. That button's hold is reserved for switching samples.
+Over SSH alone, use the WAV browser because ordinary keys have no release events.
+
 - **E → L → Save sample to library** accepts a plain name or a single
   category, such as `Drums/Kick`. Sampi creates missing folders and never
   overwrites an existing WAV.
@@ -3016,7 +3036,7 @@ The recording view, active edits, warnings and menus still take priority.
 On the character LCD, V counts voices, C shows CPU use and I shows input
 level. The second line shows notes or transport status.
 
-Hold **Key Mode**, **Tap tempo**, **Copy pad**, **Paste pad** or a physical
+Hold **Key Mode**, **Tap tempo**, **Sample library**, **Copy pad**, **Paste pad** or a physical
 **Record** button to see available combinations. The hints use the active
 MIDI or keypad mapping. On Pirate Audio, hold the configured **Shift**
 button (A by default) for its button pairs. Let go to clear the hint.
