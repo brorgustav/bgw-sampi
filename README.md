@@ -2328,8 +2328,8 @@ audio uses about 5.8 MB. Old recordings stay until you remove them.
 Select a recorded pad and open **Tab → Pad → Sample tools**. The standalone
 menu has the same four tools under **Pad**. Up and Down move, Enter opens
 an item or starts adjusting it, and Back leaves a preview without writing.
-Analysis uses the trimmed sound. Nothing is written until you choose a
-write, pin, set, clear or keep action.
+Analysis uses the trimmed sound. Listening and changing the suggested
+note leave the pad untouched until you apply an edit.
 
 - **Auto chop** detects attacks. Set Hits to Strong, Normal or Soft.
   Choose the slice count and use Listen to audition each slice. Check
@@ -2339,11 +2339,20 @@ write, pin, set, clear or keep action.
 - **Find loop** ranks up to three similar waveform joins. Choose a match
   and **Hear join** before **Pin loop**. Pinning saves the start and end
   within the trim. Turn Loop on separately when ready to play it.
-- **Detect pitch** estimates one steady note relative to A4 at 440 Hz.
-  Try an isolated sound. Review the frequency, root and cents, adjust
-  the note if necessary, then **Hear as C4** or **Set root**. This tunes
-  Key Mode for this pad, including the measured cents. Ordinary pad hits
-  keep their speed. **Clear root** returns to the shared mapping.
+- **Detect pitch** estimates a steady note relative to A4 at 440 Hz.
+  New recordings and WAV imports play at their original speed by default.
+  In Key Mode, the controller root plays the original pitch and the other
+  keys play relative to it. Try **Listen original**, then choose either path.
+  - **Hear fine** previews the correction to the nearest note. **Tune cents only**
+    sets Fine tune to that correction (up to ±50 cents) and clears the
+    pad's saved root. A sample at 223 Hz stays in its
+    octave, close to 220 Hz. This works for pad hits and Key Mode. Manual
+    semitones and Key Mode offsets stay as you set them. **Undo** restores
+    the previous tuning. The WAV stays untouched.
+  - For an absolute keyboard mapping, adjust the suggested Root if needed.
+    **Hear as C4** previews middle C. **Set root** maps the detected note
+    and cents in Key Mode, which can change octaves. Ordinary pad hits keep
+    their speed. **Clear root** returns to the shared mapping.
 - **Overdub loop** uses the current recording input. Exit Key Mode, then
   choose **Record one loop**. Sampi starts a stopped loop or waits for its
   next wrap. Play one pass. The preview alternates between the original

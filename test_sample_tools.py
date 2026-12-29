@@ -328,6 +328,90 @@ class SamplePages(unittest.TestCase):
         self.assertIsNone(c.sample_tools)
         self.assertEqual(b.pads[0].root_note,-1)
 
+    def test_fine_only_preview_and_key_mode_keep_the_recorded_octave(self):
+        for hz, target in ((223, 220), (875, 880)):
+            with self.subTest(hz=hz), tempfile.TemporaryDirectory() as d:
+                b = Bank(48000, 128, 48000)
+                raw = tone(hz)
+                original = Pad(name='Clip', root_note=48, root_cents=7, fine=12,
+                               trim_start=240, attack=5, release=5)
+                put(b, 0, raw, original, 71)
+                page = SampleTools(b, 0)
+                self.addCleanup(page.close)
+                page.index = 2
+                page.key('B')
+                complete(page)
+                fine = -page.pitch.cents
+                self.assertLessEqual(abs(fine), 50)
+                page.note = 24  # The editable root must not influence fine tuning.
+                page.index = page.rows()[1].index(f'Hear fine {fine:+}c')
+                page.key('B')
+                self.assertAlmostEqual(analysis.pitch(page.preview, 48000).hz, target, delta=.5)
+                self.assertEqual(b.pads[0], original)
+                page.index = page.rows()[1].index('Tune cents only')
+                self.assertEqual(page.key('B'), f'Fine {fine:+}c')
+                page.close()
+                tuned = replace(original, fine=fine, root_note=-1, root_cents=0)
+                self.assertEqual(b.pads[0], tuned)
+                self.assertEqual(b.levels[0], 71)
+                self.assertAlmostEqual(hz*tuned.speed, target, delta=.5)
+                self.assertTrue(b.restore())
+                self.assertEqual(b.pads[0], original)
+                self.assertTrue(b.redo())
+                Source(b, 0).fine_tune(b, page.pitch)
+                self.assertEqual(b.pads[0], tuned)
+                path = Path(d)/'fine.zip'
+                storage.save(b, 48000, path)
+                storage.load(b, 48000, path)
+                self.assertEqual(b.pads[0], tuned)
+                np.testing.assert_array_equal(b.audio[0, :len(raw)], raw)
+                b.key_mode(True)
+                b.trigger(0, key=('K', 0), midi_note=b.mapping['root'])
+                speed = next(iter(b.key_group.groups[0].voices.values()))[2]
+                self.assertAlmostEqual(speed*hz, target, delta=.5)
+
+    def test_fine_only_protects_manual_offsets_and_stale_or_locked_pads(self):
+        b = self.b
+        original = Pad(pitch=3, transpose=-2, cents=4)
+        put(b, 0, tone(446), original, 100)
+        src = Source(b, 0)
+        pitch = analysis.pitch(src.audio, src.rate)
+        src.fine_tune(b, pitch)
+        self.assertEqual(b.pads[0], replace(original, fine=-pitch.cents))
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            src.fine_tune(b, pitch)
+        b.toggle_sample_lock(0)
+        with self.assertRaisesRegex(ValueError, 'unlocked'):
+            Source(b, 0).fine_tune(b, pitch)
+
+    def test_explicit_c4_preview_and_set_root_remain_available(self):
+        page = self.page
+        page.index = 2
+        page.key('B')
+        complete(page)
+        page.index = page.rows()[1].index('Hear as C4')
+        page.key('B')
+        self.assertAlmostEqual(analysis.pitch(page.preview, 48000).hz, 261.63, delta=.5)
+        page.index = page.rows()[1].index('Set root A4')
+        self.assertEqual(page.key('B'), 'Root A4')
+        self.assertEqual(self.b.pads[0].root_note, 69)
+
+    def test_unpitched_sample_offers_no_correction_but_can_clear_old_root(self):
+        b = self.b
+        put(b, 0, attacks(), Pad(root_note=42, root_cents=20), 100)
+        page = SampleTools(b, 0)
+        self.addCleanup(page.close)
+        page.index = 2
+        page.key('B')
+        complete(page)
+        rows = page.rows()[1]
+        self.assertIn('No steady note', rows)
+        self.assertNotIn('Tune cents only', rows)
+        self.assertEqual(b.pads[0].root_note, 42)
+        page.index = next(i for i, row in enumerate(rows) if row.startswith('Clear root'))
+        self.assertEqual(page.key('B'), 'Root cleared')
+        self.assertEqual((b.pads[0].root_note, b.pads[0].root_cents), (-1, 0))
+
     def test_standalone_opens_and_closes(self):
         p = fixture()
         self.addCleanup(p.close)

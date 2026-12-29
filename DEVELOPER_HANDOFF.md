@@ -40,6 +40,10 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 - `Router.handle` passes Key Mode and playable notes from the navigating device through `Hub.dispatch` before the menu consumes its keys. Releases use their original device and key. The terminal reserves its Settings shortcuts and the desktop accepts K and notes while browsing. Check `test_local_hid`, `test_strip_preview` and `test_desktop`.
 
+### Optional fine tuning
+
+- `SampleTools` previews the measured cents correction independently of the editable root. `Source.fine_tune` writes `fine=-pitch.cents` and clears `root_note` and `root_cents` in one undoable settings edit. Reapplying it does not add another correction. Explicit Pitch and Key Mode offsets remain independent. No new fields or load-time analysis. `test_sample_tools` checks the preview, root voice speed after project reload, original PCM and existing absolute mapping.
+
 ### Sample library previews
 
 - On the grid, a physical Sample library press waits for release. Navigate Up/Down consumes the press and queues a replacement. `LibrarySteps` coalesces rapid steps and keeps one reader. `Panel.poll` validates the request against the current pad, project, edits and playback before publishing the full WAV through `Library.install`. The two-second cue is independent of the scrolling preference. `test_library_steps` covers the held shortcut, saved filters, Undo, stale reads and controller releases.

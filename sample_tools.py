@@ -131,6 +131,7 @@ class SampleTools(Page):
             if self.pitch:
                 root = note_name(self.note)
                 rows = [f'{self.pitch.hz:.1f} Hz {self.pitch.cents:+}c', f'Root  {root}', 'Listen original',
+                        f'Hear fine {-self.pitch.cents:+}c', 'Tune cents only',
                         'Hear as C4', f'Set root {root}']
             if old >= 0:
                 rows.append('Clear root '+note_name(old))
@@ -159,10 +160,10 @@ class SampleTools(Page):
         a, z = self.slices()[self.part]
         self._listen(self.src.audio[a:z].copy())
 
-    def hear_pitch(self):
+    def hear_pitch(self, semitones):
         from recording import Interpolator
         n = min(len(self.src.audio), self.src.rate*2)
-        speed = 2**((60-self.note-self.pitch.cents/100)/12)
+        speed = 2**((semitones-self.pitch.cents/100)/12)
         self._listen(Interpolator(n).render(self.src.audio, np.arange(n), 0, speed, False))
 
     def select(self):
@@ -209,8 +210,13 @@ class SampleTools(Page):
                 elif j == 2:
                     self._listen(src.audio[:src.rate*2].copy())
                 elif j == 3:
-                    self.hear_pitch()
+                    self.hear_pitch(0)
                 elif j == 4:
+                    src.fine_tune(self.b, self.pitch)
+                    return f'Fine {-self.pitch.cents:+}c'
+                elif j == 5:
+                    self.hear_pitch(60-self.note)
+                elif j == 6:
                     src.tune(self.b, self.note, self.pitch.cents)
                     return 'Root '+note_name(self.note)
         elif mode in ('mix','dub'):

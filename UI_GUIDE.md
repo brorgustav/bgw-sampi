@@ -676,6 +676,9 @@ CC96**. On a numpad, use **Enter** and a key mapped to **Sequencer play/stop**.
 
 Use **Tab → Pad → Sample tools** for **Auto chop**, **Find loop**,
 **Detect pitch** and **Overdub loop**. Listen before committing an edit.
+In **Detect pitch**, compare **Listen original** and **Hear fine**.
+Choose **Tune cents only** to keep the recorded octave on pads and at
+the Key Mode root. This replaces Fine tune and clears any sample root.
 **Pad → Edit history** gives you **Undo latest** and **Redo latest**
 across pad, mix and sequencer edits. See [Sample tools](README.md#sample-tools).
 

@@ -58,6 +58,13 @@ class Source:
             self.check(bank, write=True)
             samples.edit(bank, self.slot, 'settings', dict(root_note=note, root_cents=cents))
 
+    def fine_tune(self, bank, pitch):
+        """Correct the raw clip once, without imposing its detected octave on Key Mode."""
+        with bank.lock:
+            self.check(bank, write=True)
+            samples.edit(bank, self.slot, 'settings',
+                         dict(fine=-pitch.cents, root_note=-1, root_cents=0))
+
     def pin(self, bank, suggestion):
         with bank.lock:
             self.check(bank, write=True)
