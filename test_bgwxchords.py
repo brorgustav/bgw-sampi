@@ -66,6 +66,20 @@ class PitchSets(unittest.TestCase):
         self.assertEqual(harmony(61, 'Korg', chord_scale='5th Interval'), (60, 67))
         self.assertEqual(harmony(127, 'Korg'), ())
 
+    def test_default_korg_transposes_rows_after_selecting_the_chord(self):
+        self.assertEqual(bgw.DEFAULTS['chord_preset'], 'Korg')
+        self.assertFalse(bgw.DEFAULTS['chord_enabled'])
+        options = dict(bgw.DEFAULTS, chord_bass=True, chord_double=True, chord_inversion=1)
+        shifted = dict(options, chord_melody=-12, chord_black=7)
+        for root in range(57, 76):
+            base, tuned = (bgw.harmony(root, s) for s in (options, shifted))
+            delta = -24 if bgw.melody_key(root) else 7
+            self.assertEqual(tuned.suffix, base.suffix)
+            self.assertEqual(tuned.root, base.root + delta)
+            self.assertEqual(tuned.notes, tuple(n + delta for n in base.notes))
+        for preset in bgw.PRESETS[:-1]:
+            self.assertEqual(harmony(61, preset), harmony(61, preset, chord_melody=-12, chord_black=7))
+
     def test_every_scale_and_tonic_stays_unique_and_in_range(self):
         self.assertEqual(len(bgw.SCALES), 17)
         for preset in bgw.SCALED:
@@ -99,7 +113,7 @@ class Player(unittest.TestCase):
     def setUp(self):
         self.b = instrument()
         self.player = self.b.chords
-        self.set(chord_enabled=True)
+        self.set(chord_enabled=True, chord_preset='Scale Keys')
 
     def set(self, **kw):
         self.player.configure(self.b, kw)
@@ -474,7 +488,7 @@ class Player(unittest.TestCase):
     def test_recorded_notes_play_once_and_survive_a_bank_round_trip(self):
         b = sample(velocity=True, transpose=-12, pitch=3, release=5)
         b.key_mode(True)
-        b.chords.configure(b, dict(chord_enabled=True, chord_seventh=True))
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Scale Keys', chord_seventh=True))
         b.seq.record(True)
         note(b, 62, 92)
         recorded = render(b, 3000, 2)
@@ -593,6 +607,7 @@ class Player(unittest.TestCase):
             self.assertEqual('chord_tonic' in visible, preset in bgw.SCALED)
             self.assertEqual('chord_shape' in visible, preset not in bgw.SCALED)
             self.assertEqual('chord_melody' in visible, preset == 'Korg')
+            self.assertEqual('chord_black' in visible, preset == 'Korg')
             self.assertTrue(all(bgw.hint(k, settings) for k in visible))
             preferences.validate(settings)
         self.assertEqual(shown, set(bgw.OPTIONS))

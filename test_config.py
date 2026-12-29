@@ -55,11 +55,14 @@ class Config(unittest.TestCase):
         self.assertTrue(self.launch('--chords')[0].chords.enabled)
         self.assertFalse(preferences.load()['chord_enabled'])
         self.save(chord_enabled=True, chord_preset='Korg', chord_tonic='D',
-                  chord_scale='Dorian', chord_melody=0, chord_seventh=True)
+                  chord_scale='Dorian', chord_melody=0, chord_black=-7, chord_seventh=True)
         b = self.launch()[0]
         self.assertEqual(b.chords.status(), 'Korg D Dorian')
         self.assertTrue(b.chords.settings['chord_seventh'])
         self.assertEqual(b.chords.settings['chord_melody'], 0)
+        self.assertEqual(b.chords.settings['chord_black'], -7)
+        self.save(chord_preset='Scale Keys')
+        self.assertEqual(self.launch()[0].chords.preset, 'Scale Keys')
         self.assertFalse(self.launch('--no-defaults')[0].chords.enabled)
         self.assertFalse(self.launch('--no-chords')[0].chords.enabled)
         self.assertTrue(preferences.load()['chord_enabled'])

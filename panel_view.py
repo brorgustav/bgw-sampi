@@ -105,7 +105,8 @@ def snapshot(panel, now):
             # The Record strip stays selected after finishing a take. The
             # terminal shows the new sample there as soon as recording ends.
             page = 'Recording' if b.record_button.source is not None or b.recording else 'Waveform'
-            strip_title = grid_keys.strip_heading(b)[0].upper() + ' STRIP'
+            section = grid_keys.strip_heading(b)[0]
+            strip_title = 'CHORD SETTINGS' if section == 'Chord' else section.upper() + ' STRIP'
         i = editor if editor is not None else b.target if b.target is not None else b.control_slot
         if strip and strip.key == 'transpose_b' and b.layer_slot is not None and b.target is None:
             i = b.layer_slot  # Show the waveform and cursor of the pad being tuned.

@@ -101,6 +101,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         from record_button import RecordButton
         self.record_button = RecordButton()
         self.strip_index = 0
+        self.chord_strip = False
         self._pad_layout = '3x3'
         self.pad_origin = 'Bottom left'
         self.piano_start = AUTO_NOTE
@@ -1383,6 +1384,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.slice_count = 0
             self.layer_notice = None
             if not enabled:
+                self.chord_strip = False
                 if self.channel_split:
                     if self.chords.enabled:
                         self.chords.forget(self, lambda r: len(r.key) != 3)

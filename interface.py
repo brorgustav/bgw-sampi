@@ -4,6 +4,7 @@ import time
 from sampler_menu import BackRow, navigate, NAV, ENTER, CANCEL
 from live_menu import ROOT, labels
 import quick_settings
+import key_strip
 import pad_layout
 
 GROUPS = {
@@ -309,6 +310,8 @@ class Menu:
             elif code in ENTER:
                 if current == 'menu':
                     c.open_strip_menu()
+                elif current in key_strip.PAGES:
+                    grid_keys.adjust_strip(c, 1)
                 else:
                     self.open = self.parent = False
             elif code in NAV:

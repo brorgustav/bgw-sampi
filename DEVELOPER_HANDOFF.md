@@ -6,6 +6,16 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Chord settings strip
+
+- `grid_keys.control_items` uses `key_strip.chord_items` to show the same
+  relevant fields as `Sampler → Chords`. Navigation stays in Key Mode, so
+  pads can audition edits. Leaving Key Mode or arming clears the substrip.
+- `bgwxchords.harmony` selects interval quality before black-key transpose.
+  Korg defaults to +12 white and 0 black. Explicit saved presets override
+  the new default. Tests cover live four-way controls, the terminal, panel,
+  pitch sets, settings persistence and the original Scale Keys sequence.
+
 ### Korg keyboard transitions
 
 - `ChordPlayer._plan` allows displaced gated voices back on key-up from the

@@ -55,6 +55,30 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertFalse(p.detail)
 
+    def test_chord_strip_opens_on_pirate_and_follows_auditions_and_back(self):
+        import grid_keys
+        p, b = self.p, self.b
+        b.key_mode(True)
+        b.strip_index = grid_keys.control_items(b).index('chord_settings')
+        p.move(0, -1)
+        self.assertEqual(grid_keys.strip_key(b), 'chord_enabled')
+        self.assertFalse(p.modal)
+        self.assertFalse(p.repeat_allowed())
+        p.move(0, -1)
+        b.strip_index = grid_keys.control_items(b).index('chord_black')
+        p.move(0, 1)
+        b.trigger(1, key=('pad:x', 'Key S'))
+        p.poll()
+        view = snapshot(p, time.monotonic())
+        self.assertEqual(view.strip.label, 'Black keys')
+        self.assertEqual(view.strip.value, '-1 st')
+        self.assertTrue(view.guide)
+        self.assertTrue(p.repeat_allowed())
+        b.strip_index = grid_keys.control_items(b).index('chord_back')
+        p.move(0, -1)
+        self.assertEqual(grid_keys.strip_key(b), 'chord_settings')
+        self.assertFalse(b.chord_strip)
+
     def test_retries_and_connection_messages_never_cover_active_controls(self):
         from startup_status import Status
         p = self.p

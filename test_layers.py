@@ -175,7 +175,13 @@ class Layers(unittest.TestCase):
         b,c = self.b,self.c
         self.choose()
         b.strip = ('pan','menu')
-        b.strip_index = grid_keys.control_items(b).index('chord_enabled')
+        b.strip_index = grid_keys.control_items(b).index('chord_settings')
+        self.assertNotIn('chord_enabled', grid_keys.control_items(b))
+        grid_keys.set_strip_value(c, 127)
+        grid_keys.reset_strip(c)
+        self.assertFalse(b.chord_strip)
+        self.tap('Up')
+        self.assertEqual(grid_keys.control_items(b), ('chord_enabled', 'chord_back'))
         self.assertNotIn('chord_preset',grid_keys.control_items(b))
         self.tap('Up')
         self.assertTrue(b.chords.enabled)
@@ -195,7 +201,7 @@ class Layers(unittest.TestCase):
         for key in grid_keys.control_items(b):
             self.assertTrue(grid_keys.strip_label(key))
             self.assertTrue(grid_keys.strip_group(key))
-            if key.startswith('chord_'):
+            if key in b.chords.settings:
                 b.strip_index = grid_keys.control_items(b).index(key)
                 if key != 'chord_preset':
                     grid_keys.set_strip_value(c,127)
@@ -205,7 +211,14 @@ class Layers(unittest.TestCase):
         b.strip_index = grid_keys.control_items(b).index('chord_enabled')
         grid_keys.reset_strip(c)
         self.assertFalse(b.chords.enabled)
+        self.tap('Left')
+        self.assertEqual(grid_keys.strip_key(b), 'chord_back')
+        self.tap('Up')
+        self.assertEqual(grid_keys.strip_key(b), 'chord_settings')
+        self.tap('Up')
+        self.assertTrue(b.chord_strip)
         b.key_mode(False)
+        self.assertFalse(b.chord_strip)
         self.assertEqual(grid_keys.control_items(b),('pan','menu'))
 
     def test_both_loop_switches_share_one_undo_and_keep_mixed_setting_visible(self):

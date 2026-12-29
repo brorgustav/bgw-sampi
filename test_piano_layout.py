@@ -73,6 +73,29 @@ class Piano(unittest.TestCase):
             c.press(key)
             self.assertFalse(pitches(b))
 
+    def test_enter_escape_and_strip_knob_use_one_chord_submenu(self):
+        import grid_keys
+        from test_bgwxchords import pitches
+        b, c = self.b, self.c
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0)
+        b.key_mode(True)
+        b.strip_index = grid_keys.control_items(b).index('chord_settings')
+        c.press(chr(10))
+        self.assertEqual(grid_keys.strip_heading(b), ('Chord', 1, 2))
+        grid_keys.adjust_strip(c, 1)
+        self.assertEqual(b.chords.preset, 'Korg')
+        c.press('s')
+        self.assertEqual(pitches(b), [60, 64, 67, 71])
+        b.strip_index = grid_keys.control_items(b).index('chord_black')
+        grid_keys.set_strip_value(c, 0)
+        self.assertEqual(pitches(b), [36, 40, 43, 47])
+        grid_keys.reset_strip(c)
+        self.assertEqual(pitches(b), [60, 64, 67, 71])
+        c.press('s')
+        c.press(chr(27))
+        self.assertEqual(grid_keys.strip_key(b), 'chord_settings')
+        self.assertFalse(c.menu.open or b.voices)
+
     def test_learn_uses_first_note_and_auto_follows_key_root(self):
         import keypad_config
         import preferences

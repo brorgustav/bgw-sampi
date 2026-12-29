@@ -4,15 +4,21 @@ from midi_settings import CC_PRESS_MIN
 
 BALANCE = 'layer_balance'
 TRANSPOSE = ('transpose_a', 'transpose_b', 'transpose_both')
-CHORDS = ('chord_enabled', 'chord_preset', 'chord_tonic', 'chord_scale',
-          'chord_shape', 'chord_inversion', 'chord_voicing', 'chord_melody',
-          'chord_mono', 'chord_bass')
+CHORD_MENU = 'chord_settings'
+CHORD_BACK = 'chord_back'
+PAGES = (CHORD_MENU, CHORD_BACK)
+CHORDS = tuple(chords.OPTIONS)
 LABELS = {k: chords.OPTIONS[k][0] for k in CHORDS}
 LABELS.update(transpose_a='Transpose A', transpose_b='Transpose B', transpose_both='Transpose both',
               layer_balance='Layer balance', chord_enabled='Chord mode',
               chord_preset='Chord preset', chord_voicing='Voicing',
-              chord_melody='Melody', chord_mono='Mono chords')
-DISCRETE = frozenset(k for k in CHORDS if type(chords.DEFAULTS[k]) is not int)
+              chord_melody='White keys', chord_black='Black keys', chord_mono='Mono chords',
+              chord_settings='Chord settings', chord_back='Back')
+DISCRETE = frozenset(PAGES) | {k for k in CHORDS if type(chords.DEFAULTS[k]) is not int}
+
+
+def chord_items(bank):
+    return (*(k for k in CHORDS if chords.visible(k, bank.chords.settings)), CHORD_BACK)
 
 
 def items(bank, order):
@@ -23,8 +29,6 @@ def items(bank, order):
         if key == 'menu' or key in seen:
             continue
         if key == BALANCE and bank.layer_slot is None:
-            continue
-        if key in CHORDS and not chords.visible(key, bank.chords.settings):
             continue
         if (key == 'glide' and pad.key_voice == 'poly' or
                 key == 'crossfade' and not pad.key_loop or key == 'free_loop'):
@@ -42,6 +46,10 @@ def items(bank, order):
 
 
 def display(bank, key):
+    if key == CHORD_MENU:
+        return 'Up to open'
+    if key == CHORD_BACK:
+        return 'Key Mode'
     if key in TRANSPOSE:
         a = bank.pads[bank.control_slot].transpose
         if bank.layer_slot is None:
@@ -55,12 +63,17 @@ def display(bank, key):
     value = bank.chords.settings[key]
     if type(value) is bool:
         return 'On' if value else 'Off'
-    return f'{value:+d} st' if key in ('chord_voicing', 'chord_melody') else str(value)
+    return f'{value:+d} st' if key in ('chord_voicing', 'chord_melody', 'chord_black') else str(value)
 
 
 def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
     """Called with the bank lock. These controls have no disk or port I/O."""
     if bank.chromatic is None or bank.slice_count:
+        return
+    if key in PAGES:
+        # Page changes are actions. A strip knob or a held arrow cannot enter.
+        if raw is None and not reset and not fine and (delta > 0 or key == CHORD_BACK):
+            bank.chord_strip = key == CHORD_MENU
         return
     if key in TRANSPOSE:
         if bank.layer_slot is None:

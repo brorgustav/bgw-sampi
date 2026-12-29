@@ -41,12 +41,13 @@ BLACK = (1, 3, 6, 8, 10)
 # Choices, bounds and descriptions are shared by the terminal and LCD.
 OPTIONS = {
     'chord_enabled': ('Enable chords', False, (), 'Play a sample in Key Mode or use the keyboard split.'),
-    'chord_preset': ('Preset', 'Scale Keys', PRESETS, ''),
+    'chord_preset': ('Preset', 'Korg', PRESETS, ''),
     'chord_tonic': ('Tonic', 'C', TONICS, 'Home note of the scale.'),
     'chord_scale': ('Scale', 'Major', tuple(SCALES), 'Choose one of the 17 BGW scales.'),
     'chord_shape': ('Chord type', 'Major', tuple(SHAPES), 'Starting chord for each root.'),
     'chord_mono': ('One chord at a time', False, (), 'Last root wins. Korg white keys stay polyphonic.'),
     'chord_melody': ('White keys (st)', 12, (-24, 24), 'Transpose only the Korg melody. 12 is one octave up.'),
+    'chord_black': ('Black keys (st)', 0, (-24, 24), 'Transpose the entire Korg chord without changing the melody or chord type.'),
     'chord_voicing': ('Voicing (st)', 0, (-12, 12), 'Lowest allowed interval from the root. 0 is neutral.'),
     'chord_inversion': ('Inversion', 0, (0, 3), 'Raise the lowest chord tones one octave.'),
     'chord_sixth': ('Add 6', False, (), 'Add a sixth.'),
@@ -82,7 +83,7 @@ def visible(key, settings):
         return preset in SCALED
     if key in ('chord_shape', 'chord_major7'):
         return preset not in SCALED
-    return key != 'chord_melody' or preset == 'Korg'
+    return key not in ('chord_melody', 'chord_black') or preset == 'Korg'
 
 
 def hint(key, settings):
@@ -179,6 +180,11 @@ def harmony(note, settings, shapes=(), extensions=0):
             pitch = root + settings['chord_melody']
             return Harmony(pitch, (pitch,) if 0 <= pitch <= 127 else (), '')
         tones = _scaled(root, steps, tonic, preset == 'Korg', shapes, extensions)
+        if preset == 'Korg':
+            # Choose the degree and chord quality on the original keyboard.
+            root += settings.get('chord_black', 0)
+            if not 0 <= root <= 127:
+                return Harmony(root, (), '')
     else:
         root = note
         tones = _fixed(shapes or (settings['chord_shape'],), extensions)

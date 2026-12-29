@@ -1969,10 +1969,12 @@ keep their order and get any missing Key controls during Key Mode.
   both** down two steps. The strip reads **−2 / +10**. The graphic
   display shows B's waveform when editing B and two markers when editing
   both. **B-A** is the difference between the two transpose settings.
-- **Chord mode** turns the BGWxChords generator on or off for this session.
-  When on, choose a preset and the settings it uses, such as a scale
-  and tonic or a chord type. Adjust inversion and voicing on the strip.
-  Save startup chord preferences in Settings.
+- **Chord settings** opens a separate strip. Press **Up** to enter,
+  then **Up** on **Chord mode** to enable the generator for this session.
+  Use **Left/Right** to browse and **Up/Down** to edit. Playing notes
+  still works. Choose **Back** and press **Up** to return to the same
+  position on the Key strip. The terminal also accepts Enter to open
+  and Escape to return. Save startup preferences in **Sampler → Chords**.
 - **Key loop** affects both layers. Up repeats each held key at its
   pitch using each pad's own loop points. Down ends those repeats.
   If only one layer currently loops, the strip shows A only or B only.
@@ -2007,9 +2009,10 @@ apply to that session.
    (**Shift+C** on the Piano grid), the mapped Key Mode button or CC20.
    If using a keyboard/pad split, play the keyboard channel. Ordinary pads
    and slices keep their usual behaviour.
-3. Start with **Scale Keys**, **C**, **Major**. MIDI C4 plays C major,
-   D4 plays D minor and C♯4 snaps down to C major. Try changing **Tonic**
-   and **Scale** while holding a key. The tuning of the pad still applies.
+3. **Korg** is the default when you have no saved preset. Try a black
+   key for a chord and a white key for melody. To play a chord on every
+   key, choose **Scale Keys**. Try changing **Tonic** and **Scale** while
+   holding a key. The tuning of the pad still applies.
 
 | Preset | How to play |
 |---|---|
@@ -2022,7 +2025,10 @@ apply to that session.
 On the Piano layout, **Pad 1 note** sets the Korg input rows. With A3,
 pads **2, 5, 7, 10, 12, 14, 17 and 19** play chords. Layer transpose
 changes the sound while the row assignments stay put. **White keys (st)**
-defaults to +12. Set it to 0 for A3 on pad 1 in C major.
+defaults to +12. Set it to 0 for A3 on pad 1 in C major. **Black keys (st)**
+defaults to 0 and moves the whole chord, including bass and extensions.
+Both settings range from −24 to +24 semitones. They keep the physical
+key positions and the original chord quality.
 
 On a USB or Bluetooth keyboard, a Korg tap that starts and ends before
 the next audio block gets a 10 ms gate plus the pad release. Attacks still

@@ -160,7 +160,8 @@ class Panel(lcd_menu.Menu):
         # revive an expired overlay just because Attack is still selected.
         if self.strip_until and self.strip_focus != (state[0], state[5]) and not b.recording:
             if (now < self.strip_until and self.strip_focus and self.strip_focus[1] == state[5]
-                    and b.chromatic is not None and not b.slice_count and key in ('attack', 'release')):
+                    and b.chromatic is not None and not b.slice_count
+                    and (key in ('attack', 'release') or b.chord_strip)):
                 self.strip_focus = (state[0], state[5])
                 self.strip_until = now + 1.5
             else:

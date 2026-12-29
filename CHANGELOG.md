@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Open **Chord settings** on the Key Mode strip for the full set of
+  session controls. Korg is the initial preset, with separate white
+  and black key transpose. Chords still start disabled by default.
+
 - Keep fast Korg melody and chord taps audible on hardware keyboards.
   Releasing a second chord restores the missing notes of a held chord
   when layers or extensions filled the voice limit.

@@ -521,7 +521,7 @@ GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize', 'sa
 STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'mute', 'menu')
 LOOP_STRIP = (*STRIP[:-1], 'loop', 'free_loop', 'crossfade', 'menu')
 KEY_STRIP = ('level', key_strip.BALANCE, 'transpose', 'cents', 'key_voice', 'glide',
-             'key_loop', 'crossfade', *key_strip.CHORDS, 'mode', 'velocity', 'attack',
+             'key_loop', 'crossfade', key_strip.CHORD_MENU, 'mode', 'velocity', 'attack',
              'release', 'pan', 'trim_start', 'trim_end', 'mute', 'menu')
 LABELS = {**key_strip.LABELS, 'key_voice':'Key voice', 'glide':'Glide', 'key_loop':'Key loop',
           'transpose':'Transpose', 'cents':'Key tune', 'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
@@ -565,7 +565,7 @@ def reset_strip(c, *, slot=None):
     if not target:
         return
     i, _, key = target
-    if key == 'menu' or key not in (*STRIP_SETTINGS, *RECORD_STRIP, *key_strip.LABELS):
+    if key in ('menu', *key_strip.PAGES) or key not in (*STRIP_SETTINGS, *RECORD_STRIP, *key_strip.LABELS):
         return
     _show_strip(b)
     router = getattr(b, 'inputs', None)
@@ -689,7 +689,7 @@ def strip_parts(c, key=None):
 STRIP_GROUPS = {
     'Navigation': ('menu',),
     'Key Mode': (*KEY_CONTROLS, key_strip.BALANCE, *key_strip.TRANSPOSE),
-    'Chords': key_strip.CHORDS,
+    'Chords': (*key_strip.PAGES, *key_strip.CHORDS),
     'Mix': ('level', 'pan', 'velocity', 'mute', 'solo', 'master'),
     'Pitch': ('pitch', 'fine'),
     'Playback': ('mode', 'loop', 'choke', 'crossfade', 'free_loop', 'tempo'),
@@ -704,7 +704,7 @@ def strip_group(key):
 
 def strip_context(bank):
     if bank.chromatic is not None and bank.key_slot is not None:
-        return 'Key'
+        return 'Chord' if bank.chord_strip else 'Key'
     if getattr(bank, 'strip', STRIP) == STRIP:
         i = bank.control_slot
         if bank.looping[i] or i in bank.loop_ready or bank.pads[i].mode == 'loop':
@@ -713,6 +713,8 @@ def strip_context(bank):
 
 
 def strip_position(keys, current, fallback=0):
+    if key_strip.CHORD_MENU in keys and (current in key_strip.CHORDS or current == key_strip.CHORD_BACK):
+        return keys.index(key_strip.CHORD_MENU)
     # A custom Loop position follows the meaning of Loop across mode changes.
     if current == 'transpose' and 'transpose_a' in keys:
         current = 'transpose_a'
@@ -733,14 +735,16 @@ def control_items(bank):
     index = bank.strip_index
     current = previous[index] if index < len(previous) else None
     same_layout = layout == getattr(bank, '_strip_layout', None)
-    if context == 'Key':
+    if context == 'Chord':
+        keys = key_strip.chord_items(bank)
+    elif context == 'Key':
         # Keep custom directions and relative order, including a custom Loop
         # position. Supply Key Mode controls even on a minimal pad strip.
         order = KEY_STRIP
         if layout != STRIP:
             missing = tuple(k for k in KEY_CONTROLS if k not in layout and not (
                 k == 'key_loop' and 'loop' in layout))
-            order = (*layout, key_strip.BALANCE, *missing, *key_strip.CHORDS)
+            order = (*layout, key_strip.BALANCE, *missing, key_strip.CHORD_MENU)
         keys = tuple(key_strip.items(bank, order))
     elif context == 'Loop':
         keys = LOOP_STRIP
@@ -754,7 +758,7 @@ def control_items(bank):
             # Level. Retain the switch until browsing away or changing pads.
             keys = (*STRIP[:-1], 'loop', 'menu')
     if previous != keys:
-        if current and (layout == STRIP or same_layout):
+        if current and (layout == STRIP or same_layout or context == 'Chord'):
             bank.strip_index = strip_position(keys, current)
         elif index >= len(keys):
             bank.strip_index = 0

@@ -64,7 +64,7 @@ def guide(bank, slot, key, frames):
         return Scale((bank.pads[i].transpose+24)/48, '-24', '+24', '0')
     if key == 'key_loop' and bank.layer_slot is not None and pad.key_loop != bank.pads[bank.layer_slot].key_loop:
         return Choices(('A', 'B'), int(not pad.key_loop))
-    if key.startswith('chord_'):
+    if key.startswith('chord_') and key in bank.chords.settings:
         import bgwxchords
         value = bank.chords.settings[key]
         if type(value) is bool:

@@ -97,6 +97,7 @@ class RecordButton:
                 self.cancel_chord()  # A latch or menu arm is for sample capture.
             self.source = source
             self.strip = True
+            bank.chord_strip = False
             self.used = False
             self.down = now if release_events else None
             self.last = None if double else now

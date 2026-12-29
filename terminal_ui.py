@@ -8,6 +8,7 @@ import storage
 import interface
 from terminal_draw import draw, draw_trim, LOGO
 import grid_keys
+import key_strip
 import sequence_controls as sq
 import clip_editor
 import terminal_size
@@ -558,11 +559,13 @@ class Controls:
                 return grid_keys.run(self, action, terminal_digit=True)
             key = grid_keys.COMMANDS[action]
             physical = False
-        if (key in ('Enter', chr(10), chr(13)) and not self.mode and not self.monitor
-                and not self.menu.open and not getattr(getattr(self.bank, 'panel', None), 'modal', False)
-                and not self.calculator
-                and grid_keys.strip_key(self.bank) == 'menu'):
-            return self.open_strip_menu()
+        if (key in ('Enter', chr(10), chr(13), chr(27)) and not self.mode and not self.monitor
+                and not self.menu.open and not getattr(getattr(self.bank, 'panel', None), 'modal', False)):
+            if key == chr(27):
+                if self.bank.chord_strip:
+                    return grid_keys.adjust_strip(self, 1, key=key_strip.CHORD_BACK)
+            elif not self.calculator and grid_keys.strip_key(self.bank) in ('menu', *key_strip.PAGES):
+                return grid_keys.adjust_strip(self, 1)
         panel = getattr(self.bank, 'panel', None)
         if getattr(panel, 'library_open', False):
             from sample_library import next_page, play_pad, terminal_slot
