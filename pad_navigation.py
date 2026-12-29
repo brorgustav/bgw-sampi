@@ -5,6 +5,7 @@ import calculator
 import bgwxchords
 import gamepad
 import grid_keys
+import key_strip
 import sequence_controls as sq
 
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
@@ -18,7 +19,7 @@ SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c'
 HOLD_SECONDS = .55
 STRIP_DELAY = .36
 MAX_REPEAT_SECONDS = 15  # Bound runaway holds even if the device reports a stuck key.
-SINGLE_PRESS = {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'key_loop', 'key_voice', 'input_source', 'normalize'}
+SINGLE_PRESS = key_strip.DISCRETE | {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'key_loop', 'key_voice', 'input_source', 'normalize'}
 REPEATABLE = (curses.KEY_UP, curses.KEY_DOWN)
 
 
@@ -337,6 +338,10 @@ class Router:
                                *calculator.CLIPBOARD_ACTIONS, *bgwxchords.ACTIONS)):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
+            # A learned note on the old menu hold key must sustain. The
+            # dedicated page/menu action remains available on other buttons.
+            if self.c.bank.chromatic is not None and self.plays_sample(event):
+                return self.hub.dispatch(event)
             self.held = (src,event,now)
             if self.plays_sample(event):
                 return self.hub.dispatch(event)

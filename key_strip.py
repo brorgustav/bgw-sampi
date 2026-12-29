@@ -1,0 +1,103 @@
+"""Live Key Mode controls shared by four-way navigation and the strip knob."""
+import bgwxchords as chords
+from midi_settings import CC_PRESS_MIN
+
+BALANCE = 'layer_balance'
+TRANSPOSE = ('transpose_a', 'transpose_b', 'transpose_both')
+CHORDS = ('chord_enabled', 'chord_preset', 'chord_tonic', 'chord_scale',
+          'chord_shape', 'chord_inversion', 'chord_voicing', 'chord_melody',
+          'chord_mono', 'chord_bass')
+LABELS = {k: chords.OPTIONS[k][0] for k in CHORDS}
+LABELS.update(transpose_a='Transpose A', transpose_b='Transpose B', transpose_both='Transpose both',
+              layer_balance='Layer balance', chord_enabled='Chord mode',
+              chord_preset='Chord preset', chord_voicing='Voicing',
+              chord_melody='Melody', chord_mono='Mono chords')
+DISCRETE = frozenset(k for k in CHORDS if type(chords.DEFAULTS[k]) is not int)
+
+
+def items(bank, order):
+    """Expand only relevant controls, leaving a saved custom order untouched."""
+    pad = bank.pads[bank.key_slot]
+    seen = set()
+    for key in order:
+        if key == 'menu' or key in seen:
+            continue
+        if key == BALANCE and bank.layer_slot is None:
+            continue
+        if key in CHORDS and not chords.visible(key, bank.chords.settings):
+            continue
+        if (key == 'glide' and pad.key_voice == 'poly' or
+                key == 'crossfade' and not pad.key_loop or key == 'free_loop'):
+            continue
+        if key == 'loop':
+            if 'key_loop' in order:
+                continue
+            key = 'key_loop'
+        seen.add(key)
+        if key == 'transpose' and bank.layer_slot is not None:
+            yield from TRANSPOSE
+        else:
+            yield key
+    yield 'menu'
+
+
+def display(bank, key):
+    if key in TRANSPOSE:
+        a = bank.pads[bank.control_slot].transpose
+        if bank.layer_slot is None:
+            return f'{a:+d} st'
+        b = bank.pads[bank.layer_slot].transpose
+        if key == 'transpose_both':
+            return f'{a:+d} / {b:+d}'
+        return f'{a if key == "transpose_a" else b:+d} st'
+    if key == BALANCE:
+        return f'{100-bank.layer_balance}:{bank.layer_balance}'
+    value = bank.chords.settings[key]
+    if type(value) is bool:
+        return 'On' if value else 'Off'
+    return f'{value:+d} st' if key in ('chord_voicing', 'chord_melody') else str(value)
+
+
+def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
+    """Called with the bank lock. These controls have no disk or port I/O."""
+    if bank.chromatic is None or bank.slice_count:
+        return
+    if key in TRANSPOSE:
+        if bank.layer_slot is None:
+            return
+        from samples import edit
+        slot = bank.layer_slot if key == 'transpose_b' else bank.chromatic
+        current = bank.pads[slot].transpose
+        target = (0 if reset else round((raw-64)*24/(64 if raw<64 else 63))
+                  if raw is not None else min(24,max(-24,current+delta)))
+        if key == 'transpose_both':
+            bank.transpose_pair(target-current)
+        elif target != current:
+            edit(bank, slot, 'settings', {'transpose':target})
+        return
+    if key == BALANCE:
+        if bank.layer_slot is not None:
+            bank.layer_balance = (50 if reset else round(raw*100/127) if raw is not None
+                                  else min(100, max(0, bank.layer_balance + delta*(1 if fine else 5))))
+        return
+    settings = bank.chords.settings
+    if not chords.visible(key, settings):
+        return
+    current = settings[key]
+    _, default, choices, _ = chords.OPTIONS[key]
+    if reset:
+        value = default
+    elif type(default) is bool:
+        value = delta > 0 if raw is None else raw >= CC_PRESS_MIN
+    elif type(default) is int:
+        lo, hi = choices
+        if raw is None:
+            value = min(hi, max(lo, current+delta))
+        else:
+            value = (chords.knob(key, raw) if key in ('chord_inversion','chord_voicing')
+                     else lo+round(raw*(hi-lo)/127))
+    elif raw is not None:
+        value = chords.knob(key, raw)
+    else:
+        value = choices[(choices.index(current)+delta) % len(choices)]
+    bank.chords.configure(bank, {key:value})

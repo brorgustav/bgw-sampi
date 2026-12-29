@@ -4,6 +4,7 @@ import time
 from typing import NamedTuple
 import pad_layout
 import quick_settings
+import key_strip
 import bgwxchords
 import sequence_controls as sq
 
@@ -511,9 +512,10 @@ STRIP_SETTINGS = PAD_CONTROLS + KEY_CONTROLS
 GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize', 'sample_lock')
 STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'mute', 'menu')
 LOOP_STRIP = (*STRIP[:-1], 'loop', 'free_loop', 'crossfade', 'menu')
-KEY_STRIP = ('level', 'transpose', 'cents', 'key_voice', 'glide', 'key_loop', 'crossfade',
-             'mode', 'velocity', 'attack', 'release', 'pan', 'trim_start', 'trim_end', 'mute', 'menu')
-LABELS = {'key_voice':'Key voice', 'glide':'Glide', 'key_loop':'Key loop',
+KEY_STRIP = ('level', key_strip.BALANCE, 'transpose', 'cents', 'key_voice', 'glide',
+             'key_loop', 'crossfade', *key_strip.CHORDS, 'mode', 'velocity', 'attack',
+             'release', 'pan', 'trim_start', 'trim_end', 'mute', 'menu')
+LABELS = {**key_strip.LABELS, 'key_voice':'Key voice', 'glide':'Glide', 'key_loop':'Key loop',
           'transpose':'Transpose', 'cents':'Key tune', 'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
 
 
@@ -555,7 +557,7 @@ def reset_strip(c, *, slot=None):
     if not target:
         return
     i, _, key = target
-    if key == 'menu' or (key not in STRIP_SETTINGS and key not in RECORD_STRIP):
+    if key == 'menu' or key not in (*STRIP_SETTINGS, *RECORD_STRIP, *key_strip.LABELS):
         return
     _show_strip(b)
     router = getattr(b, 'inputs', None)
@@ -570,7 +572,9 @@ def reset_strip(c, *, slot=None):
                 router.switch(router.startup_mode)
         else:
             with b.lock:
-                if key == 'level':
+                if key in key_strip.LABELS:
+                    key_strip.adjust(b, key, reset=True)
+                elif key == 'level':
                     if b.levels[i] != 100:
                         b.change_level(i, 100 - b.levels[i])
                 elif key in live.TRIM:
@@ -581,6 +585,8 @@ def reset_strip(c, *, slot=None):
                         return c.say(error)
                 elif key in ('mute', 'solo'):
                     getattr(b, key).discard(i)
+                elif key == 'key_loop' and b.layer_slot is not None:
+                    b.edit_layers('key_loop', (False, False))
                 elif key == 'loop':
                     if b.looping[i]:
                         b.toggle_loop(i)
@@ -620,7 +626,9 @@ def strip_parts(c, key=None):
     key = key or strip_key(b)
     with b.lock:
         pad = b.pads[i]
-        if key == 'menu':
+        if key in key_strip.LABELS:
+            value = key_strip.display(b, key)
+        elif key == 'menu':
             value = 'Up to open'
         elif key == 'input_source':
             import input_modes
@@ -633,6 +641,8 @@ def strip_parts(c, key=None):
             value = str(getattr(pad, key) or 'Off')
             if key == 'crossfade' and pad.crossfade:
                 value += ' ms'
+        elif key == 'key_loop' and b.layer_slot is not None and pad.key_loop != b.pads[b.layer_slot].key_loop:
+            value = 'A only' if pad.key_loop else 'B only'
         elif key in ('key_loop', 'free_loop'):
             value = 'On' if getattr(pad, key) else 'Off'
         elif key == 'key_voice':
@@ -667,7 +677,8 @@ def strip_parts(c, key=None):
 
 STRIP_GROUPS = {
     'Navigation': ('menu',),
-    'Key Mode': KEY_CONTROLS,
+    'Key Mode': (*KEY_CONTROLS, key_strip.BALANCE, *key_strip.TRANSPOSE),
+    'Chords': key_strip.CHORDS,
     'Mix': ('level', 'pan', 'velocity', 'mute', 'solo', 'master'),
     'Pitch': ('pitch', 'fine'),
     'Playback': ('mode', 'loop', 'choke', 'crossfade', 'free_loop', 'tempo'),
@@ -681,9 +692,9 @@ def strip_group(key):
 
 
 def strip_context(bank):
+    if bank.chromatic is not None and bank.key_slot is not None:
+        return 'Key'
     if getattr(bank, 'strip', STRIP) == STRIP:
-        if bank.chromatic is not None and bank.key_slot is not None:
-            return 'Key'
         i = bank.control_slot
         if bank.looping[i] or bank.pads[i].mode == 'loop':
             return 'Loop'
@@ -692,6 +703,10 @@ def strip_context(bank):
 
 def strip_position(keys, current, fallback=0):
     # A custom Loop position follows the meaning of Loop across mode changes.
+    if current == 'transpose' and 'transpose_a' in keys:
+        current = 'transpose_a'
+    elif current in key_strip.TRANSPOSE and 'transpose' in keys:
+        current = 'transpose'
     if current == 'loop' and 'loop' not in keys:
         current = 'key_loop'
     elif current == 'key_loop' and 'key_loop' not in keys:
@@ -708,24 +723,21 @@ def control_items(bank):
     current = previous[index] if index < len(previous) else None
     same_layout = layout == getattr(bank, '_strip_layout', None)
     if context == 'Key':
-        pad = bank.pads[bank.key_slot]
-        keys = tuple(k for k in KEY_STRIP if not (
-            (k == 'glide' and pad.key_voice == 'poly') or
-            (k == 'crossfade' and not pad.key_loop)))
+        # Keep custom directions and relative order, including a custom Loop
+        # position. Supply Key Mode controls even on a minimal pad strip.
+        order = KEY_STRIP
+        if layout != STRIP:
+            missing = tuple(k for k in KEY_CONTROLS if k not in layout and not (
+                k == 'key_loop' and 'loop' in layout))
+            order = (*layout, key_strip.BALANCE, *missing, *key_strip.CHORDS)
+        keys = tuple(key_strip.items(bank, order))
     elif context == 'Loop':
         keys = LOOP_STRIP
     else:
         keys = layout
         if not keys or keys[-1] != 'menu':
             keys = (*keys, 'menu')
-        if bank.chromatic is not None and bank.key_slot is not None and 'loop' in keys:
-            # A pad latch is unavailable while playing pitched keys. Respect
-            # an explicit Key loop position, otherwise use the Loop position.
-            if 'key_loop' in keys:
-                keys = tuple(k for k in keys if k != 'loop')
-            else:
-                keys = tuple('key_loop' if k == 'loop' else k for k in keys)
-        elif (layout == STRIP and bank.chromatic is None and current in ('loop', 'key_loop')
+        if (layout == STRIP and bank.chromatic is None and current in ('loop', 'key_loop')
               and getattr(bank, '_strip_slot', None) == bank.control_slot):
             # Turning the last live loop off must not send the next Up to
             # Level. Retain the switch until browsing away or changing pads.
@@ -816,6 +828,12 @@ def set_strip_value(c, raw, key=None):
         key = strip_key(b)
     if key == 'menu':
         return  # Absolute knobs must never open a menu.
+    if key in key_strip.LABELS:
+        try:
+            with b.lock:
+                return key_strip.adjust(b, key, raw=raw)
+        except ValueError as exc:
+            return c.say(str(exc))
     if key == 'input_source':
         router = getattr(b, 'inputs', None)
         if not router or not router.modes:
@@ -895,6 +913,16 @@ def adjust_strip(c, direction, fine=False, key=None):
         return
     with b.lock:
         pad = b.pads[i]
+        if key in key_strip.LABELS:
+            try:
+                return key_strip.adjust(b, key, direction, fine=fine)
+            except ValueError as exc:
+                return c.say(str(exc))
+        if key == 'key_loop' and b.layer_slot is not None:
+            try:
+                return b.edit_layers('key_loop', (direction > 0,)*2)
+            except ValueError as exc:
+                return c.say(str(exc))
         if key in ('mute', 'solo'):
             slots = getattr(b, key)
             slots.add(i) if direction > 0 else slots.discard(i)

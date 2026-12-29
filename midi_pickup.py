@@ -9,6 +9,12 @@ def target(bank, key, strip=False):
     slot = bank.control_slot
     if key in live.FINE or key in ('slot','mode','monitor_mode','input_source','loop','free_loop','menu'):
         return None
+    if key.startswith('transpose_') and bank.layer_slot is not None:
+        value = bank.pads[bank.layer_slot if key == 'transpose_b' else slot].transpose
+        return (key, (slot, bank.layer_slot)), round(64+value*(64 if value<0 else 63)/24), value
+    if key == 'layer_balance':
+        value = bank.layer_balance
+        return (key, (slot, bank.layer_slot)), round(value*127/100), value
     if key == 'glide':
         from samples import MAX_GLIDE
         value = bank.pads[slot].glide
@@ -62,6 +68,10 @@ def target(bank, key, strip=False):
 
 def mapped_value(bank, identity, raw):
     key, slot = identity
+    if key.startswith('transpose_'):
+        return round((raw-64)*24/(64 if raw<64 else 63))
+    if key == 'layer_balance':
+        return round(raw*100/127)
     if key == 'glide':
         from samples import MAX_GLIDE
         return round(MAX_GLIDE*(raw/127)**2)

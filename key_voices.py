@@ -152,10 +152,11 @@ class LiveKeys:
             self.active = tuple(self.groups.items())
         return self.groups[slot]
 
-    def retrigger(self, slot, pads, rate, limit):
+    def retrigger(self, slot, pads, rate, limit, *, extra=()):
         """Replay the held pitches through their normal envelopes without new hits."""
         notes = [(key, speed, velocity, name) for key, (i, speed, velocity, name)
                  in self.down.items() if i == slot]
+        notes.extend(extra)
         if not notes:
             return False
         pad = pads[slot]

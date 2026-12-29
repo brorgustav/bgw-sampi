@@ -5,6 +5,7 @@ from ui_errors import ERRORS
 from dataclasses import replace
 import audio_status
 import grid_keys
+import key_strip
 import lcd_menu
 import live_menu
 import panel_controls
@@ -213,7 +214,9 @@ class Panel(lcd_menu.Menu):
         if self.editor is not None:
             return self.wave_index < 5
         if not self.open:
-            return not self.b.arrow_modifier and grid_keys.strip_key(self.b) not in ('menu','input_source','normalize','velocity','mute','solo','loop','free_loop')
+            key = grid_keys.strip_key(self.b)
+            return not self.b.arrow_modifier and key not in key_strip.DISCRETE and key not in (
+                'menu','input_source','normalize','velocity','mute','solo','loop','free_loop','key_loop','key_voice')
         return True
 
     def apply_display(self, changes):

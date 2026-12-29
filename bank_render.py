@@ -127,7 +127,15 @@ class Renderer:
         audible = self.audible(i)
         voices = group.voices
         count = len(voices)
-        grouped = count > 1 or guard.gain < 1.
+        # Group once per layer so the short balance ramp advances once per
+        # output frame, regardless of chord size. Other sources bypass it.
+        blend = None
+        if live and self.layer_slot is not None and i in (self.chromatic, self.layer_slot):
+            target = self.layer_gain(i)
+            lane = self.layer_gains[int(i == self.layer_slot)]
+            if target != 1. or lane.value != 1. or lane.left:
+                blend = lane
+        grouped = count > 1 or guard.gain < 1. or blend is not None
         if audible and grouped:
             mix = self.voice_mix[:n]
             mix.fill(0)
@@ -166,6 +174,11 @@ class Renderer:
         if audible and grouped:
             guard.apply(mix, self.sample_rate, level=self.levels[i],
                         fresh=fresh, recover=count == 1)
+            if blend is not None:
+                if fresh:
+                    blend.value = blend.target = target
+                    blend.left = 0
+                blend.apply(mix[:,None], target)
             pan(dest, mix, pad, self.levels[i], stereo)
         if live and fresh and len(self.key_group.active) == 1 and not self.bus.has_tail:
             self.output_guard.reset()

@@ -285,6 +285,9 @@ class Simplicity(unittest.TestCase):
             self.assertFalse(b.mute)
         self.assertNotIn('mute', grid_keys.RECORD_STRIP)
         b.strip = ('level', 'menu')
+        self.assertNotIn('mute', grid_keys.control_items(b))
+        self.assertEqual(grid_keys.strip_context(b), 'Key')
+        b.key_mode(False)
         self.assertEqual(grid_keys.control_items(b), b.strip)
 
     def test_default_and_custom_orders_survive_saving(self):

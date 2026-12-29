@@ -201,6 +201,11 @@ def snapshot(panel, now):
                     # Header shows the playable duration. Markers stay in source time.
                     seconds = (z-a)/(rate*b.pads[i].speed)
                     status_text = f'{mode} {seconds:.2f}s'
+                    if b.layer_slot is not None and strip.key in (
+                            'layer_balance','transpose_a','transpose_b','transpose_both','key_loop'):
+                        status_text = f'A {i+1:02} / B {b.layer_slot+1:02}'
+                    elif strip.key == 'key_loop' and b.pads[i].key_loop and not b.key_note:
+                        status_text = 'Hold a note'
                 if strip and getattr(panel, 'strip_reset', None) == (i, b.record_button.strip, strip.key):
                     status_text = 'RESET'
                 title = wav + f'PAD {i+1:02}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
@@ -260,7 +265,9 @@ def strip_lines(view):
         value = value.replace('On Rest ', 'On +')
     if len(name)+len(value) > 15:
         name = {'Playback':'Mode', 'Crossfade':'Fade', 'Free loop':'Free',
-                'Monitor level':'Monitor', 'Input gain':'Gain'}.get(name, name)
+                'Monitor level':'Monitor', 'Input gain':'Gain', 'Layer balance':'Balance',
+                'Chord preset':'Preset', 'Chord mode':'Chords', 'Transpose both':'Both',
+                'Transpose A':'Pitch A', 'Transpose B':'Pitch B'}.get(name, name)
     name = name[:max(0, 15-len(value))]
     graph = panel_strip.character_guide(view.guide, width) or strip_wave(view, width)
     return sample+' '+graph, (name+' '+value)[-16:]

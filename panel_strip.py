@@ -47,6 +47,23 @@ class Choices(NamedTuple):
 def guide(bank, slot, key, frames):
     """Snapshot only scalar values under the bank lock. No text parsing or DSP."""
     pad = bank.pads[slot]
+    if key == 'layer_balance' and bank.layer_slot is not None:
+        return Scale(bank.layer_balance/100, f'A {slot+1:02}', f'B {bank.layer_slot+1:02}', '50:50')
+    if key.startswith('transpose_') and bank.layer_slot is not None:
+        i = bank.layer_slot if key == 'transpose_b' else slot
+        return Scale((bank.pads[i].transpose+24)/48, '-24', '+24', '0')
+    if key == 'key_loop' and bank.layer_slot is not None and pad.key_loop != bank.pads[bank.layer_slot].key_loop:
+        return Choices(('A', 'B'), int(not pad.key_loop))
+    if key.startswith('chord_'):
+        import bgwxchords
+        value = bank.chords.settings[key]
+        if type(value) is bool:
+            return Choices(('Off', 'On'), int(value))
+        options = bgwxchords.OPTIONS[key][2]
+        if type(value) is int:
+            lo,hi = options
+            return Scale((value-lo)/(hi-lo), str(lo), str(hi), '0' if lo<0 else '')
+        return Scale(options.index(value)/(len(options)-1), '1', str(len(options)))
     if key in ('attack', 'release') and frames:
         step = bank.sample_rate * pad.speed / (1000 * frames)
         active = getattr(pad, key)

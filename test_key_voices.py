@@ -182,8 +182,25 @@ class KeyVoices(unittest.TestCase):
         b.strip = ('pan', 'level', 'menu')
         self.assertEqual(grid_keys.control_items(b), b.strip)
         b.key_mode(True)
-        self.assertEqual(grid_keys.control_items(b), b.strip)
+        items = grid_keys.control_items(b)
+        self.assertEqual(items[:2], ('pan','level'))
+        self.assertEqual(items[-1], 'menu')
+        self.assertIn('chord_enabled',items)
         self.assertEqual(grid_keys.strip_key(b), 'pan')
+        b.key_mode(False)
+        self.assertEqual(grid_keys.control_items(b), b.strip)
+
+    def test_enable_loop_in_a_sounding_terminal_note_and_stop_on_next_tap(self):
+        for mode in ('one-shot','gate','loop'):
+            b = instrument(mode=mode, loop_start=50,loop_end=57,trim_end=75)
+            c = Controls(b,None)
+            c.press('1')
+            render(b,25)
+            grid_keys.adjust_strip(c,1,key='key_loop')
+            out = render(b,700)
+            np.testing.assert_array_equal(out[7:], np.tile(np.arange(50,57)*5,99))
+            c.press('1')
+            self.assertFalse(render(b,100).any() or b.voices or b.key_group.down)
 
     def test_enabling_loop_from_custom_strip_replays_only_physically_held_notes(self):
         b = instrument(mode='one-shot', loop_start=50, loop_end=57, trim_end=75)

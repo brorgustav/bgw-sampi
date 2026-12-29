@@ -161,8 +161,9 @@ class Menu:
                 name = 'Finish take' if controls.bank.recording else 'Arm / cancel'
             if key == 'mix_wave' and getattr(controls.bank, 'mix_writer', None) and controls.bank.mix_writer.active:
                 name = 'Stop mix WAV'
-            if key == 'strip' and controls.bank.record_button.strip:
-                name = 'Record strip'
+            if key == 'strip':
+                import grid_keys
+                name = grid_keys.strip_heading(controls.bank)[0] + ' strip'
             if key == 'chord_settings':
                 tag = controls.bank.chords.preset if controls.bank.chords.enabled else 'Off'
             if key == 'lock':

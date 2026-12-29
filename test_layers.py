@@ -52,6 +52,115 @@ class Layers(unittest.TestCase):
         self.b.midi(SimpleNamespace(type='control_change', channel=0,
                                     control=self.b.mapping[key], value=value), 'USB')
 
+    def test_balance_blends_without_retrigger_or_changing_pad_levels(self):
+        import midi_pickup
+        self.choose()
+        b,c = self.b,self.c
+        b.strip_index = grid_keys.control_items(b).index('layer_balance')
+        self.assertIn('50:50',grid_keys.strip_text(c))
+        self.key('1')
+        self.assertEqual(render(b,140)[-1,0],900)
+        grid_keys.set_strip_value(c, 127)
+        fade = render(b,210)[:,0]
+        self.assertTrue(np.all(np.diff(fade)<=0))
+        self.assertGreater(fade[0],850)
+        self.assertEqual(fade[-1],600)
+        self.assertEqual(midi_pickup.target(b,'layer_balance')[1],127)
+        grid_keys.set_strip_value(c, 0)
+        self.assertEqual(render(b,210)[-1,0],300)
+        grid_keys.adjust_strip(c,1,fine=True)
+        self.assertEqual(b.layer_balance,1)
+        grid_keys.reset_strip(c)
+        self.assertEqual(render(b,210)[-1,0],900)
+        self.assertEqual(b.levels[:2],[100,100])
+        self.assertEqual(b.trigger_count,1)
+        self.key('1',False)
+        grid_keys.set_strip_value(c,127)
+        self.key('2')
+        self.assertEqual(render(b,32)[0,0],600)
+        self.tap('Key K')
+        self.assertNotIn('layer_balance',grid_keys.control_items(b))
+        self.assertEqual(b.layer_balance,50)
+
+    def test_pair_transpose_preserves_the_interval_at_limits_and_undo(self):
+        b,c = self.b,self.c
+        self.choose()
+        for key in ('transpose_a','transpose_b','transpose_both'):
+            self.assertIn(key,grid_keys.control_items(b))
+        grid_keys.set_strip_value(c,32,key='transpose_a')
+        grid_keys.set_strip_value(c,96,key='transpose_b')
+        self.assertEqual([p.transpose for p in b.pads[:2]],[-12,12])
+        self.key('1')
+        self.assertEqual(sorted(v[2] for v in b.voices.values()),[.5,2])
+        self.key('1',False)
+        b.strip_index = grid_keys.control_items(b).index('transpose_both')
+        grid_keys.set_strip_value(c,127)
+        self.assertEqual([p.transpose for p in b.pads[:2]],[0,24])
+        self.assertIn('+0 / +24',grid_keys.strip_text(c))
+        grid_keys.adjust_strip(c,1)
+        self.assertEqual([p.transpose for p in b.pads[:2]],[0,24])
+        self.assertTrue(b.restore())
+        self.assertEqual([p.transpose for p in b.pads[:2]],[-12,12])
+        self.key('Key K')
+        self.tap('Down')
+        self.key('Key K',False)
+        self.assertEqual([p.transpose for p in b.pads[:2]],[-24,0])
+        b.key_mode(False)
+        self.assertFalse('transpose_both' in grid_keys.control_items(b))
+
+    def test_chord_controls_follow_preset_and_four_way_navigation(self):
+        b,c = self.b,self.c
+        self.choose()
+        b.strip = ('pan','menu')
+        b.strip_index = grid_keys.control_items(b).index('chord_enabled')
+        self.assertNotIn('chord_preset',grid_keys.control_items(b))
+        self.tap('Up')
+        self.assertTrue(b.chords.enabled)
+        self.assertEqual(grid_keys.strip_key(b),'chord_enabled')
+        self.tap('Right')
+        self.assertEqual(grid_keys.strip_key(b),'chord_preset')
+        self.assertIn('chord_scale',grid_keys.control_items(b))
+        self.assertNotIn('chord_shape',grid_keys.control_items(b))
+        grid_keys.set_strip_value(c,0)
+        self.assertEqual(b.chords.preset,'Keys')
+        self.assertNotIn('chord_scale',grid_keys.control_items(b))
+        self.assertIn('chord_shape',grid_keys.control_items(b))
+        self.key('1')
+        self.assertGreater(b.key_group.count,2)
+        self.key('1',False)
+        self.assertFalse(b.voices)
+        for key in grid_keys.control_items(b):
+            self.assertTrue(grid_keys.strip_label(key))
+            self.assertTrue(grid_keys.strip_group(key))
+            if key.startswith('chord_'):
+                b.strip_index = grid_keys.control_items(b).index(key)
+                if key != 'chord_preset':
+                    grid_keys.set_strip_value(c,127)
+                self.assertTrue(grid_keys.strip_view(c).value)
+                if key not in ('chord_enabled','chord_preset'):
+                    grid_keys.reset_strip(c)
+        b.strip_index = grid_keys.control_items(b).index('chord_enabled')
+        grid_keys.reset_strip(c)
+        self.assertFalse(b.chords.enabled)
+        b.key_mode(False)
+        self.assertEqual(grid_keys.control_items(b),('pan','menu'))
+
+    def test_both_loop_switches_share_one_undo_and_keep_mixed_setting_visible(self):
+        b,c = self.b,self.c
+        b.pads[1] = replace(b.pads[1], key_loop=False)
+        self.choose()
+        b.strip_index = grid_keys.control_items(b).index('key_loop')
+        self.assertEqual(grid_keys.strip_view(c).value,'A only')
+        self.tap('Up')
+        self.assertEqual(grid_keys.strip_view(c).value,'On')
+        self.assertTrue(b.restore())
+        self.assertEqual(grid_keys.strip_view(c).value,'A only')
+        self.assertTrue(b.redo())
+        self.tap('Down')
+        self.assertTrue(all(not p.key_loop for p in b.pads[:2]))
+        b.restore()
+        self.assertTrue(all(p.key_loop for p in b.pads[:2]))
+
     def test_select_silently_then_mix_mute_retrigger_and_release(self):
         b = self.b
         self.choose()

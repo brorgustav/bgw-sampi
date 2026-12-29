@@ -885,6 +885,52 @@ class PhysicalInputs(TestCase):
         d.ungrab.assert_called_once()
         output.close.assert_called_once()
 
+    def test_held_hid_key_wraps_on_both_layers_after_turning_on_key_loop(self):
+        import numpy as np
+        import grid_keys
+        from samples import Pad, put
+        for bus, role in [(3,'USB'),(5,'Bluetooth')]:
+            with self.subTest(role=role):
+                b = self.bank
+                b.stop()
+                b.key_mode(False)
+                b.pad_layout = 'Piano'
+                b.strip = ('loop','menu')
+                for i in range(2):
+                    put(b,i,np.full(31,300*(i+1),'i2'),Pad(mode='one-shot',loop_start=7,
+                                                            loop_end=26,release=0),100)
+                b.set_key_layers(0,1)
+                b.strip_index = grid_keys.control_items(b).index('key_loop')
+                device = self.attach(bus,['Key Z','Left shift','Left Ctrl'],bus=bus)
+                device.active_keys = Mock(return_value=[self.codes.KEY_Z])
+                self.scan.scan()
+                r = self.router(**{'Key Z':'Play slot 1', 'Left shift':'Navigate Up',
+                                    'Left Ctrl':'Navigate Down'})
+                def send(*events):
+                    self.send(device,*events)
+                    for _ in events:
+                        r.handle(r.hub.poll(),time.monotonic())
+                data = np.empty(1456,'i2')
+                send(('Key Z',1))
+                b.render(data,1)
+                self.assertFalse(data[-1])
+                send(('Left shift',1),('Left shift',0))
+                self.assertTrue(b.pads[0].key_loop and b.pads[1].key_loop)
+                for _ in range(5):
+                    send(('Key Z',2))
+                    b.render(data,1)
+                    self.assertTrue(np.all(data == 900))
+                send(('Key Z',0))
+                self.assertFalse(b.voices or b.key_group.down)
+                send(('Key Z',1))
+                b.render(data,1)
+                self.assertTrue(np.all(data == 900))
+                send(('Key Z',0))
+                b.render(data,1)
+                self.assertFalse(data.any())
+                self.nodes.clear()
+                r.hub.close()
+
     def test_hid_chord_recovers_only_the_lost_release_and_preserves_a_held_note(self):
         import numpy as np
         b = self.bank

@@ -313,6 +313,22 @@ class Devices(unittest.TestCase):
         self.assertEqual(self.b.strip_index,0)
         self.assertFalse(self.c.menu.open)
 
+    def test_remapped_hold_key_sustains_key_loop_instead_of_opening_menu(self):
+        import numpy as np
+        import samples
+        samples.put(self.b,0,np.full(31,950,'i2'),samples.Pad(key_loop=True),100)
+        self.b.key_mode(True)
+        self.pad['keys']['0'] = 'Play slot 1'
+        self.send('0',0)
+        data = np.empty(140,'i2')
+        for t in (0.25, 1, 8, 24):
+            self.router.tick(t)
+            self.b.render(data,1)
+            self.assertTrue(np.all(data == 950))
+            self.assertFalse(self.c.menu.open)
+        self.send(calculator.KeyUp('0'),24.1)
+        self.assertFalse(self.b.voices)
+
     def test_tap_hold_and_other_pad(self):
         self.send('0', 0)
         self.send(calculator.KeyUp('0'), .1)

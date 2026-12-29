@@ -10,7 +10,7 @@ import time
 import numpy as np
 from midi_settings import DEFAULTS, note_name
 import live_controls as live
-from effects import Bus, Envelope, FX, PeakGuard
+from effects import Bus, Envelope, FX, PeakGuard, WetLevel
 from key_voices import LiveKeys, layer_key, source_key
 from chord_player import ChordPlayer
 from samples import DEFAULT_LIBRARY, Pad, put
@@ -132,6 +132,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.layer_selection = []
         self.layer_cursor = 0
         self.layer_slot = None
+        self.layer_balance = 50
+        self.layer_gains = (WetLevel(1., rate or 48000, block), WetLevel(1., rate or 48000, block))
         self.layer_notice = None
         self.transpose_notice = None
         self.tempo_holds = {}  # physical button -> press time, or None after adjustment
@@ -476,8 +478,11 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             speed = pad.key_speed(relative)*variation
             if self.seq.overdub:
                 bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) else 1.
-                self.seq.capture(self, i, incoming, offset, key=key, factor=speed*bend/pad.speed,
-                                 amount=velocity if pad.velocity or pad.random_velocity else 127)
+                amount = velocity if pad.velocity or pad.random_velocity else 127
+                amount = round(amount * self.layer_gain(i))
+                if amount:
+                    self.seq.capture(self, i, incoming, offset, key=key, factor=speed*bend/pad.speed,
+                                     amount=amount)
             name = note_name(note + pad.transpose)
             self.transpose_notice = None
             stolen = self.key_group.press(i, self.pads, key, speed,
@@ -992,11 +997,19 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self._anchor_repeat(i)
         previous = self.pads[i]
         change_key_loop = (previous.key_loop != pad.key_loop and
-                           previous.key_voice == pad.key_voice and i == self.key_slot)
+                           previous.key_voice == pad.key_voice and i in (self.key_slot, self.layer_slot))
+        terminal = ()
         if (previous.key_voice, previous.key_loop) != (pad.key_voice, pad.key_loop):
             # Retire voices using the old gate policy. Keep physical presses
             # across a loop switch so Up can restart notes still held after Down.
             if change_key_loop:
+                # A terminal has no physical key-up. Convert only currently
+                # sounding terminal notes into tap-again-to-stop loops.
+                group = self.key_group.groups.get(i)
+                if pad.key_loop and group:
+                    terminal = [(key, speed, env.velocity, env.key_name)
+                                for key, (_, _, speed, env) in group.voices.items()
+                                if key[0] == 'terminal' and env.key_down and env.release_at is None]
                 self.key_group.retire(i)
             else:
                 if self.chords.enabled:
@@ -1007,7 +1020,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.seq.forget(i)
         self.pads[i] = pad
         if (change_key_loop and pad.key_loop and
-                self.key_group.retrigger(i, self.pads, self.sample_rate, self.max_voices)):
+                self.key_group.retrigger(i, self.pads, self.sample_rate, self.max_voices, extra=terminal)):
             self._cancel_cut(i)
             if self.seq.keys:
                 self.seq.limit_keys(self)
@@ -1186,6 +1199,42 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
     def grid_slot(self):
         return self.layer_cursor if self.key_mode_holds else self.control_slot
 
+    def edit_layers(self, field, values):
+        # The two pads are one edit. Validate both before changing a voice.
+        with self.lock:
+            if self.chromatic is None or self.layer_slot is None:
+                raise ValueError('Choose two layers first')
+            slots = (self.chromatic, self.layer_slot)
+            if self.readonly or self.recording or not all(self.lengths[i] for i in slots):
+                raise ValueError('Choose two recorded pads in a writable bank')
+            before = [(i, None, self.pads[i], self.levels[i]) for i in slots]
+            after = [replace(self.pads[i], **{field:value}) for i,value in zip(slots, values, strict=True)]
+            if all(p == self.pads[i] for i,p in zip(slots,after)):
+                return
+            if not any(self.pads[i].locked for i in slots):
+                self.remember_edit(before, 'Layer '+field.replace('_', ' '),
+                                   merge=(slots,field) if field == 'transpose' else None)
+            for i,pad in zip(slots, after):
+                if pad != self.pads[i]:
+                    self.apply_pad_settings(i,pad)
+            self.version += 1
+
+    def transpose_pair(self, delta):
+        # Clamp the shared movement, never bend the interval at either limit.
+        with self.lock:
+            a = self.pads[self.chromatic].transpose
+            b = self.pads[self.layer_slot].transpose
+            step = max(-24-min(a,b), min(24-max(a,b), delta))
+            self.edit_layers('transpose', (a+step, b+step))
+
+    def layer_gain(self, i):
+        if self.layer_slot is not None:
+            if i == self.layer_slot:
+                return min(1., self.layer_balance / 50)
+            if i == self.chromatic:
+                return min(1., (100-self.layer_balance) / 50)
+        return 1.
+
     def key_pad_label(self):
         main = f'{self.chromatic+1:02}'
         return main if self.layer_slot is None else main + f'+{self.layer_slot+1:02}'
@@ -1256,9 +1305,15 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                     raise ValueError('Pad locked')
                 if self.readonly or self.recording:
                     raise ValueError('Read-only bank' if self.readonly else 'Finish recording')
-                if self.pads[i].transpose != value:
-                    edit(self, i, 'settings', {'transpose': value})
-                text = f'Transpose {value:+d} st'
+                if self.layer_slot is not None:
+                    if self.pads[self.layer_slot].locked:
+                        raise ValueError('Pad locked')
+                    self.transpose_pair(delta)
+                    text = f'A {self.pads[i].transpose:+d}  B {self.pads[self.layer_slot].transpose:+d} st'
+                else:
+                    if self.pads[i].transpose != value:
+                        edit(self, i, 'settings', {'transpose': value})
+                    text = f'Transpose {value:+d} st'
             except ValueError as exc:
                 text = str(exc)
             self.live_notice = f'Pad {i+1:02}  {text}'
@@ -1302,6 +1357,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                     self.reset_output = True
                 self.key_flash = None
                 self.chromatic = self.layer_slot = None
+                self.layer_balance = 50
                 return self.key_status(note='') or 'Pad mode'
             if not self.lengths[self.selected] or self.selected == self.target:
                 return 'Select a finished sample for Key Mode'
@@ -1349,7 +1405,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             offset = f' | {transpose:+d} st' if transpose else ''
             heading = ('Key Mode ' + (self.key_note if note is None else note)).rstrip()
             inputs = f'Pads ch{self.pad_channel}' if self.channel_split else 'All inputs'
-            return f'{heading}{chords} | Slot {self.key_pad_label()}{offset} | {inputs} | Numpad +{self.key_octave} oct'
+            looping = ' | Key loop' if self.pads[self.chromatic].key_loop else ''
+            return f'{heading}{chords} | Slot {self.key_pad_label()}{offset}{looping} | {inputs} | Numpad +{self.key_octave} oct'
 
     @property
     def split_slot(self):

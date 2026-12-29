@@ -1882,6 +1882,35 @@ For a controller that already alternates on and off values, choose
 `sampi-config`, save and relaunch. Or run `sampi --cc-mode value` once.
 In this mode 2–127 means on and 0–1 means off.
 
+#### Key Mode strip
+
+Tap **Key Mode** to play one sample at different pitches. On a controller
+that reports releases, hold **Key Mode**, press two recorded pads and
+release the modifier to layer them. The first is A and the second is B.
+**Left/Right** browses the Key strip. **Up/Down** changes the value.
+The strip knob and display buttons use the same controls. Custom pad strips
+keep their order and get any missing Key controls during Key Mode.
+
+- **Layer balance** appears for a pair. **50:50** keeps the original
+  levels. **100:0** plays A alone, **0:100** plays B alone. Turn while
+  holding a note to blend them. This leaves both pads' normal levels
+  alone. The balance resets on leaving Key Mode. A new sequencer note
+  captures the blend at note-on.
+- **Transpose A** and **Transpose B** tune each pad in semitones.
+  **Transpose both** moves the pair together, stopping at either pad's
+  ±24 st limit to preserve the interval. The strip shows A then B.
+  Changes apply on the next note. Hold **Key Mode** and use Left/Right
+  for semitones or Up/Down for octaves. With two layers this moves both.
+- **Chord mode** turns the BGWxChords generator on or off for this session.
+  When on, choose a preset and the settings it uses, such as a scale
+  and tonic or a chord type. Adjust inversion and voicing on the strip.
+  Save startup chord preferences in Settings.
+- **Key loop** affects both layers. Up repeats each held key at its
+  pitch using each pad's own loop points. Down ends those repeats.
+  If only one layer currently loops, the strip shows A only or B only.
+  Use the individual pad editor to set different loop behavior.
+  Save the bank to keep transposition and loop settings.
+
 Entering Key Mode stops the locked slot's ordinary loop. With **Key loop** off
 (the default), Loop pads play once and Gate pads follow note releases.
 Press **Up** on **Key loop** or turn on **Loop while held** in
