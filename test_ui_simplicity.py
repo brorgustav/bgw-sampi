@@ -263,11 +263,35 @@ class Simplicity(unittest.TestCase):
         self.c.press('3')
         self.assertIn('R to finish', self.frame(25,8))
 
+    def test_mute_on_pad_loop_and_key_strips(self):
+        b, c = self.c.bank, self.c
+        i = b.control_slot
+        b.lengths[i] = b.positions[i] = 8
+        for context in ('Control', 'Loop', 'Key'):
+            b.looping[i] = context == 'Loop'
+            if context == 'Key':
+                b.key_mode(True)
+            self.assertEqual(grid_keys.strip_context(b), context)
+            items = grid_keys.control_items(b)
+            self.assertEqual(items.count('mute'), 1)
+            b.strip_index = items.index('mute')
+            grid_keys.adjust_strip(c, 1)
+            self.assertEqual(b.mute, {i})
+            self.assertIn('On', grid_keys.strip_text(c))
+            grid_keys.adjust_strip(c, -1)
+            self.assertFalse(b.mute)
+            grid_keys.run(c, 'Mute')
+            grid_keys.reset_strip(c)
+            self.assertFalse(b.mute)
+        self.assertNotIn('mute', grid_keys.RECORD_STRIP)
+        b.strip = ('level', 'menu')
+        self.assertEqual(grid_keys.control_items(b), b.strip)
+
     def test_default_and_custom_orders_survive_saving(self):
         with TemporaryDirectory() as path, patch.object(audio_settings, 'ROOT', Path(path)):
             default = preferences.defaults()
             self.assertEqual(grid_keys.strip_order(default), ('level', 'pitch', 'trim_start', 'trim_end',
-                                                               'mode', 'pan', 'attack', 'release', 'menu'))
+                                                               'mode', 'pan', 'attack', 'release', 'mute', 'menu'))
             self.assertEqual(grid_keys.RECORD_STRIP, ('input_source','input_gain','monitor','trigger_db','menu'))
             self.assertEqual(quick_settings.order(default), ('volume','tempo','input','monitor','devices','sample_lock'))
             old = {'strip_level':0, 'quick_volume':0, 'other_app':True}

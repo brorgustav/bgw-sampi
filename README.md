@@ -1073,7 +1073,9 @@ Synced replays rejoin the grid after the clip.
 
 **←/→** browses the control strip. **↑/↓** adjusts the displayed value.
 Press **Home** to reset just that value in the terminal, including over SSH.
-The default order is Level, Pitch, Start, End, Playback, Pan, **Attack**, **Release** and Menu.
+The default order is Level, Pitch, Start, End, Playback, Pan, **Attack**, **Release**, **Mute** and Menu.
+On **Mute**, press **↑** to silence the pad and **↓** to bring it back.
+This works for loops and Key Mode too. A custom strip keeps its saved order.
 **Attack** fades the selected pad in. **Release** fades it out at the end of
 the sample or when you let go of a gate. Both range from 0 to 5000 ms.
 New pads start at **5 ms** for both fades to soften clicks. Saved pads

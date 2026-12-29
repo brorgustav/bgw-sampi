@@ -454,10 +454,10 @@ PAD_CONTROLS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'v
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade', 'free_loop')
 STRIP_SETTINGS = PAD_CONTROLS + KEY_CONTROLS
 GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize', 'sample_lock')
-STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'menu')
+STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'mute', 'menu')
 LOOP_STRIP = (*STRIP[:-1], 'loop', 'free_loop', 'crossfade', 'menu')
 KEY_STRIP = ('level', 'transpose', 'cents', 'key_voice', 'glide', 'key_loop', 'crossfade',
-             'mode', 'velocity', 'attack', 'release', 'pan', 'trim_start', 'trim_end', 'menu')
+             'mode', 'velocity', 'attack', 'release', 'pan', 'trim_start', 'trim_end', 'mute', 'menu')
 LABELS = {'key_voice':'Key voice', 'glide':'Glide', 'key_loop':'Key loop',
           'transpose':'Transpose', 'cents':'Key tune', 'level':'Level', 'trim_start':'Start', 'trim_end':'End', 'trigger_db':'Threshold', 'menu':'Menu', 'input_source':'Input', 'master':'Master', 'monitor':'Monitor level', 'choke':'Choke group', 'crossfade':'Crossfade', 'pitch': 'Pitch', 'fine': 'Fine tune', 'mode': 'Playback', 'loop': 'Loop', 'free_loop': 'Free loop'}
 

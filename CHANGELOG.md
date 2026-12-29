@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Mute** is on the default pad, loop and Key Mode strips. Up mutes the
+  pad and Down unmutes it. Custom strip orders stay unchanged.
+
 - **Record → Record mix to WAV** now works on standalone displays and
   assignable buttons. Choose **Storage → Mix recordings** to change the
   destination. Finishing the file runs in the background.

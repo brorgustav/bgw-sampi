@@ -65,7 +65,7 @@ class StripPreview(unittest.TestCase):
         self.assertIn(adjusted.strip.value, grid_keys.strip_text(self.c))
 
     def test_envelopes_follow_the_pad_across_keypad_terminal_and_lcd(self):
-        for expected in ('menu', 'release', 'attack'):
+        for expected in ('menu', 'mute', 'release', 'attack'):
             self.assertEqual(self.key('/').strip.key, expected)
         view = self.key('+')
         self.assertEqual(compact(view, self.p.display)[1], 'Attack 6 ms')
@@ -79,6 +79,18 @@ class StripPreview(unittest.TestCase):
         self.b.select_slot(3)
         self.assertEqual(grid_keys.strip_view(self.c).value, '5 ms')
         self.assertEqual(self.b.pads[3].attack, 5)
+
+    def test_mute_shares_terminal_keypad_and_lcd_state(self):
+        other = self.b.mute.copy()
+        self.key('/')
+        self.assertEqual(self.key('/').strip.key, 'mute')
+        view = self.key('+')
+        self.assertEqual(compact(view, self.p.display)[1], 'Mute On')
+        self.assertEqual(self.b.mute, other | {0})
+        self.c.press(curses.KEY_DOWN)
+        self.assertEqual(self.b.mute, other)
+        self.assertEqual(self.key('-').strip.value, 'Off')
+        self.assertEqual(self.b.mute, other)
 
     def test_terminal_and_keypad_match_with_locked_pages_and_text_view(self):
         self.b.lcd_view = 'text'

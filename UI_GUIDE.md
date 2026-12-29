@@ -85,10 +85,12 @@ The strip stays on the same row while you arm, record and finish.
 
 | Strip | Default order |
 |---|---|
-| Pad | Level, Pitch, Start, End, Playback, Pan, Attack, Release, Menu |
+| Pad | Level, Pitch, Start, End, Playback, Pan, Attack, Release, Mute, Menu |
 | Loop | Pad controls followed by Loop, Free loop, Crossfade, Menu |
-| Key | Level, Transpose, Key tune, Key voice, Glide, Key loop, Crossfade, Playback, Velocity, Attack, Release, Pan, Start, End, Menu |
+| Key | Level, Transpose, Key tune, Key voice, Glide, Key loop, Crossfade, Playback, Velocity, Attack, Release, Pan, Start, End, Mute, Menu |
 | Record | Input, Input gain, Monitor level, Threshold, Menu |
+
+On **Mute**, Up silences the selected pad and Down unmutes it.
 
 The factory strip follows the active pad. Key Mode shows Glide for Mono or
 Legato and Crossfade when Key loop is on. The record strip takes priority.

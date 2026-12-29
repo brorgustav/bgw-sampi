@@ -453,7 +453,7 @@ establish USB timing, Bluetooth stability or Pi callback headroom.
 
 ## Pad envelopes on the control strip
 
-- `grid_keys.STRIP` puts Attack and Release between Pan and Menu.
+- `grid_keys.STRIP` puts Attack, Release and Mute between Pan and Menu.
   `preferences` derives the factory priorities from this order and keeps
   saved custom strips intact. The record strip is unchanged.
 - The strip edits the existing pad envelope in milliseconds. MIDI CC80
