@@ -320,24 +320,29 @@ class Piano(unittest.TestCase):
                             self.assertTrue(all(x < px < right and y < py < bottom
                                                 for px, py in call.args[0]))
 
-    def test_lcd_and_oled_use_the_full_keyboard_area_at_all_roots(self):
+    def test_compact_keyboard_is_centered_and_fits_both_displays_at_all_roots(self):
         for start in range(12):
             grid = pad_layout.piano_pads(start)
             for color, width, height in ((True,240,156), (True,240,172), (False,128,44)):
                 with self.subTest(start=start, color=color, height=height):
                     boxes = [graphic_display.piano_box(grid,i,color,height=height) for i in range(19)]
-                    self.assertEqual(min(box[1] for box in boxes), 4 if color else 0)
-                    self.assertEqual(max(box[3] for box in boxes), height-(7 if color else 2))
+                    top = min(box[1] for box in boxes)
+                    bottom_space = height-1-max(box[3] for box in boxes)
+                    self.assertAlmostEqual(top, bottom_space, delta=3)
+                    self.assertGreaterEqual(bottom_space, 1)  # OLED selection underline
+                    self.assertLessEqual(min(box[0] for box in boxes), 4)
+                    self.assertGreaterEqual(max(box[2] for box in boxes), width-6)
                     for i,(x,y,right,bottom) in enumerate(boxes):
                         self.assertTrue(0 <= x < right < width and 0 <= y < bottom < height)
-                        self.assertGreaterEqual(bottom-y+1, 72 if color else 20)
+                        self.assertAlmostEqual((bottom-y+1)/(right-x+1), 2.1, delta=.06)
+                        self.assertGreaterEqual(bottom-y+1, 36 if color else 19)
                         for x2,y2,right2,bottom2 in boxes[:i]:
                             self.assertTrue(right < x2 or right2 < x or bottom < y2 or bottom2 < y)
                     if start == 0:
                         self.assertAlmostEqual(boxes[1][0], (boxes[0][0]+boxes[2][0])/2, delta=1)
                         self.assertLess(boxes[1][3],boxes[0][1])
 
-    def test_lcd_keeps_playback_and_mute_indicators_inside_tall_keys(self):
+    def test_lcd_keeps_playback_and_mute_indicators_inside_compact_keys(self):
         b = self.b
         b.looping[0] = True
         b.mute.add(1)
@@ -350,7 +355,10 @@ class Piano(unittest.TestCase):
         for slot, tag in ((0,'L'), (1,'M'), (3,'>')):
             x,y,right,bottom = graphic_display.piano_box(view.grid,slot,True)
             tx,ty = labels[tag]
-            self.assertTrue(x < tx < right and y < ty < labels[f'{slot+1:02}'][1] < bottom)
+            center = labels[f'{slot+1:02}'][1]
+            self.assertTrue(x < tx < right and y < ty < center < bottom)
+            self.assertGreaterEqual(center-ty, 10)
+            self.assertGreaterEqual(bottom-center, 16)
 
     def test_narrow_key_mode_keeps_accidentals_separate(self):
         self.c.press('C')
@@ -365,8 +373,8 @@ class Piano(unittest.TestCase):
         for width,height in ((25,8),(27,8),(28,8),(29,9),(42,12),(58,12),(59,12),(60,16),(80,24),(120,36)):
             win = Screen(width,height)
             draw(win,self.c,48000,(0,0),'',False)
-            offset = 2 if width < 60 else 4 if height < 36 else 10
-            stride = (1 if width < 59 else 2) if width < 60 else {16:4,24:6,36:8}[height]
+            offset = 2 if width < 60 else {16:4,24:5,36:14}[height]
+            stride = (1 if width < 59 else 2) if width < 60 else {16:4,24:5,36:5}[height]
             labels = [[2,4,7,9,11,14,16], [1,3,5,6,8,10,12,13,15]]
             if width < 28:
                 labels.append([17,18,19])
@@ -379,4 +387,11 @@ class Piano(unittest.TestCase):
                 self.assertEqual([int(n) for n in re.findall(r'\d+',heading)], expected, width)
             self.assertIn('Shift+H', ''.join(win.rows[-3:]))
             if width >= 60:
-                self.assertIn('Shift+C',win.rows[offset-1])
+                self.assertIn('Shift+C',win.rows[3 if height < 36 else 9])
+
+    def test_performance_view_centers_the_keyboard_on_tall_terminals(self):
+        self.c.view = 'performance'
+        win = Screen(100, 40)
+        draw(win,self.c,48000,(0,0),'',False)
+        self.assertIn('02',win.rows[15])
+        self.assertIn('[01]',win.rows[20])

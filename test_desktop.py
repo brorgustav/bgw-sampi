@@ -34,9 +34,10 @@ class DesktopTest(unittest.TestCase):
         bank.lengths[:] = bank.positions[:] = [32]*bank.slot_count
         rects = dict(desktop.pad_rects(bank))
         self.assertEqual(len(rects), 19)
-        self.assertEqual(min(rect.top for rect in rects.values()), 220)
-        self.assertEqual(max(rect.bottom for rect in rects.values()), 562)
-        self.assertGreaterEqual(rects[0].height, 165)
+        above = min(rect.top for rect in rects.values()) - 220
+        below = 562 - max(rect.bottom for rect in rects.values())
+        self.assertAlmostEqual(above, below, delta=1)
+        self.assertAlmostEqual(rects[0].height/rects[0].width, 2.1, delta=.02)
         self.assertEqual(len({r.size for r in rects.values()}), 1)
         for i, rect in rects.items():
             self.assertTrue(pg.Rect(28,220,646,342).contains(rect))
@@ -52,6 +53,7 @@ class DesktopTest(unittest.TestCase):
                   [down(pg.K_SLASH), up(pg.K_SLASH)], [down(pg.K_QUOTE), up(pg.K_QUOTE)],
                   [down(pg.K_BACKSLASH), up(pg.K_BACKSLASH)],
                   [pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(rects[15].centerx, 225))],
+                  [pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=rects[15].center)],
                   [pg.event.Event(pg.KEYDOWN, key=pg.K_l, mod=pg.KMOD_CTRL), up(pg.K_l)],
                   [down(pg.K_k), up(pg.K_k), down(pg.K_0), up(pg.K_0), down(pg.K_SEMICOLON)],
                   [up(pg.K_SEMICOLON), down(pg.K_LSHIFT), down(pg.K_l)],

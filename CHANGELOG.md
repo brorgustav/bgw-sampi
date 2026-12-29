@@ -12,7 +12,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - While playing one sound in Key Mode, hold **Key Mode** and press a different pad to layer it with the current sound. Picking two pads still selects a new pair.
 
-- Piano keys now fill the pad area on the Pirate Audio LCD, OLED, desktop and full terminal grid. All 19 pads keep their existing notes and staggered positions.
+- Piano uses shorter keys on the Pirate Audio LCD, OLED, desktop and full terminal grid. All 19 pads keep their notes and staggered positions.
 
 - Korg starts with both white and black keys at 0 semitones. Existing saved offsets remain adjustable in Chord settings.
 

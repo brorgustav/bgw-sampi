@@ -132,13 +132,14 @@ class PianoLayout(Layout):
         return self.position(self.size - 1)[1] + 1
 
     def pad_rect(self, slot, width, height, gap):
-        """Stagger horizontally and share the full pad area between the two rows."""
+        """Center two staggered rows of compact keys, about twice as tall as wide."""
         row, col = self.position(slot)
         step = (width + gap) / self.span
         w = int(step) - gap
-        h = (height - gap) // 2
+        h = min(round(w * 2.1), (height - gap) // 2)
+        row_gap = min(2 * gap, height - 2*h)
         x = round(col * step)
-        y = row * (height - h)
+        y = (height - 2*h - row_gap) // 2 + row * (h + row_gap)
         return x, y, w, h
 
     def sounding(self, bank):

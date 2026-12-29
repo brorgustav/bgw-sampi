@@ -380,21 +380,24 @@ def draw(win, controls, rate, glitches, midi, saving):
     strip_y = height_left - (4 if height_left >= 20 and not performing else 3)
     footer_y = strip_y - 1
     reserve = 2 if not performing and height_left >= 18 else 0
-    stride = max(2, (footer_y - 4 - reserve)//layout.rows)
-    if not performing:
-        if layout.piano:
-            # Two long keys share the space that normally holds four pad rows.
-            stride = min(8, stride)
-        else:
-            stride = min(5 if layout.rows == 2 else 4, stride)
-    grid_end = 4 + layout.rows*stride
+    grid_top = 4
+    available = footer_y - grid_top - reserve
+    stride = max(2, available//layout.rows)
+    if layout.piano:
+        # Keep the number, state and progress visible without stretching
+        # the two keyboard rows on tall terminals or in performance view.
+        stride = min(5, stride)
+        grid_top += max(0, available - layout.rows*stride)//2
+    elif not performing:
+        stride = min(5 if layout.rows == 2 else 4, stride)
+    grid_end = grid_top + layout.rows*stride
     overview = bool(footer_y-grid_end >= 2 and not performing)
     if layout.piano:
-        interface.piano_grid(line, controls, layout, pads, selected, width, 4, stride)
+        interface.piano_grid(line, controls, layout, pads, selected, width, grid_top, stride)
     for i in (() if layout.piano else visible):
         state, size = pads[i]
         row, col = layout.cell(i)
-        y, x = 4+stride*row, cell*col
+        y, x = grid_top+stride*row, cell*col
         attr = interface.pad_attr(controls,i,state,i==selected)
         if not studio and i != selected and state == 'EMPTY':
             attr |= curses.A_DIM

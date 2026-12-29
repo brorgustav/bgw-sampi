@@ -1320,9 +1320,9 @@ Page 1        Page 2
 
 Choose **Settings → Interface → Pad layout → Piano** in Sampi or
 **Interface → Pad layout → Piano** in `sampi-config`. All 19 pads share
-one screen. Two tall rows fill the pad area, with the upper keys centered
-between the lower keys and gaps where a piano has no black key. Colors
-and selection follow the other grids.
+one screen. Two compact rows span the grid. The upper keys sit between
+the lower keys, with gaps where a piano has no black key. Colors and
+selection follow the other grids.
 
 Set **Pad 1 note** on the same page. **Auto** follows the Key Mode root
 (C4 by default). Choose **A3** to start three semitones lower. Now pad 1

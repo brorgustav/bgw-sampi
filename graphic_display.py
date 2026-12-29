@@ -29,8 +29,8 @@ def validate(pirate, oled, matrix, stick, pins):
 
 def piano_box(grid, slot, colour, *, height=156):
     if colour:
-        # Match the outer padding of the rectangular grid. The standalone
-        # player reserves a heading above the keys, the simple mirror doesn't.
+        # Leave room for the standalone heading and center in the remaining
+        # space. The simple mirror has a larger area above its readout.
         x, y, w, h = grid.pad_rect(slot, 232, height-10, 2)
         x += 4
         y += 4
@@ -80,7 +80,7 @@ def piano_label(draw, view, slot, state, box, ink, colour):
         draw.rectangle((right-7,bottom-9,right-4,bottom-8), fill=f'#{mark:06x}')
     tag = 'KEY' if view.is_key_pad(slot) else state
     if tag not in ('+', '-'):
-        draw.text((center,y+11), tag, font=font_at(7 if tag == 'KEY' else 11),
+        draw.text((center,y+8), tag, font=font_at(7 if tag == 'KEY' else 10),
                   fill=ink, anchor='mm')
 
 

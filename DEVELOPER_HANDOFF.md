@@ -12,7 +12,7 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Piano display
 
-- `PianoLayout.pad_rect` splits the pad area vertically, independent of start note and key width. `graphic_display.piano_box` also positions playback progress. Desktop input and drawing share `pad_rects`. Full terminal keys use the available rows above the waveform and strip. See `test_piano_layout` and `test_desktop`.
+- `PianoLayout.pad_rect` centers the two rows and caps key height at 2.1 times the key width. `graphic_display.piano_box` also positions playback progress. Desktop input and drawing share `pad_rects`. The full terminal grid uses at most five lines per row including spacing. See `test_piano_layout` and `test_desktop`.
 
 ### Project recall
 

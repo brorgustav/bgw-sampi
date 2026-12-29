@@ -472,7 +472,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
     space = max(2, int(step) - int(step >= 4))
     if space < 4 and width < 60:
         stride = 1
-    # Match the tall pad grid and leave a separator on taller screens.
+    # Leave a separator when the key has room for all three lines.
     rows = stride - int(stride >= 4)
     middle = max(1, (rows-1)//2)
     body = range(1, rows-1 if stride >= 4 else rows)
