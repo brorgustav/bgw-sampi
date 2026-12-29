@@ -43,7 +43,9 @@ class Pad:
     def key_gate(self):
         return self.mode == 'gate' or self.key_loop
 
-    def key_speed(self, offset):
+    def key_speed(self, offset, note=None):
+        if self.root_note >= 0 and note is not None:
+            offset = note - self.root_note - self.root_cents/100
         return self.speed * 2**((offset + self.transpose + self.cents/100)/12)
 
     @property

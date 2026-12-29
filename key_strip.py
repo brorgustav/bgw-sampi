@@ -96,8 +96,11 @@ def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
         return
     if key == BALANCE:
         if bank.layer_slot is not None:
-            bank.layer_balance = (50 if reset else round(raw*100/127) if raw is not None
-                                  else min(100, max(0, bank.layer_balance + delta*(1 if fine else 5))))
+            value = (50 if reset else round(raw*100/127) if raw is not None
+                     else min(100, max(0, bank.layer_balance + delta*(1 if fine else 5))))
+            if value != bank.layer_balance:
+                bank.layer_balance = value
+                bank.preview_balance()
         return
     settings = bank.chords.settings
     if not chords.visible(key, settings):

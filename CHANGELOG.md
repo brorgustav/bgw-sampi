@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Layer balance** previews the pair when selected or adjusted. Hold notes or a chord to replay those pitches. The preview adds no sequencer steps and ends automatically with Key loop on.
+
 - Headless startup follows saved loop sync and MIDI settings. Setup backs up and replaces the two old generated overrides. System now lists explicit launch options.
 
 - **System → Restart Sampi** now works without pending edits. Choose a clean restart or reset one USB sound card between shutdown and relaunch. The panel does not need a terminal prompt.

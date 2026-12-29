@@ -52,7 +52,7 @@ class Layers(unittest.TestCase):
         self.b.midi(SimpleNamespace(type='control_change', channel=0,
                                     control=self.b.mapping[key], value=value), 'USB')
 
-    def test_balance_blends_without_retrigger_or_changing_pad_levels(self):
+    def test_balance_restarts_held_keys_and_blends_without_changing_pad_levels(self):
         import midi_pickup
         self.choose()
         b,c = self.b,self.c
@@ -61,6 +61,8 @@ class Layers(unittest.TestCase):
         self.key('1')
         self.assertEqual(render(b,140)[-1,0],900)
         grid_keys.set_strip_value(c, 127)
+        self.assertEqual([v[1] for v in b.voices.values()], [0., 0.])
+        self.assertFalse(b.balance_preview)
         fade = render(b,210)[:,0]
         self.assertTrue(np.all(np.diff(fade)<=0))
         self.assertGreater(fade[0],850)
@@ -76,11 +78,130 @@ class Layers(unittest.TestCase):
         self.assertEqual(b.trigger_count,1)
         self.key('1',False)
         grid_keys.set_strip_value(c,127)
+        self.assertTrue(b.balance_preview)
         self.key('2')
+        self.assertFalse(b.balance_preview)
         self.assertEqual(render(b,32)[0,0],600)
         self.tap('Key K')
         self.assertNotIn('layer_balance',grid_keys.control_items(b))
         self.assertEqual(b.layer_balance,50)
+
+    def test_select_balance_and_adjust_auditions_both_sides_without_notes_or_steps(self):
+        b, c = self.b, self.c
+        b.pads[0] = replace(b.pads[0], pan=-100)
+        b.pads[1] = replace(b.pads[1], pan=100)
+        self.choose()
+        b.seq.record(True)
+        before = b.version
+        self.assertFalse(render(b, 127).any())  # Picking two layers stays silent.
+        self.tap('Right')
+        self.assertEqual(grid_keys.strip_key(b), 'layer_balance')
+        self.assertEqual(render(b, 256, 2)[-1].tolist(), [300, 600])
+        self.tap('Up')
+        self.assertEqual(render(b, 256, 2)[-1].tolist(), [270, 600])
+        grid_keys.set_strip_value(c, 0)
+        self.assertEqual(render(b, 256, 2)[-1].tolist(), [300, 0])
+        grid_keys.set_strip_value(c, 127)
+        self.assertEqual(render(b, 256, 2)[-1].tolist(), [0, 600])
+        grid_keys.reset_strip(c)
+        self.assertEqual(render(b, 256, 2)[-1].tolist(), [300, 600])
+        self.assertFalse(b.voices or b.key_group.down or b.chords.held or b.seq.notes or b.seq.pending)
+        self.assertEqual((b.trigger_count, b.version), (0, before))
+        # Both samples loop in Key Mode, but the cue has its own short gate.
+        self.assertFalse(render(b, b.sample_rate)[-1024:].any())
+        self.assertFalse(b.balance_preview or b.active_voices)
+
+    def test_balance_replays_held_korg_chord_with_identical_ownership(self):
+        b = self.b
+        self.choose()
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg'))
+        self.key('2')
+        held = b.key_group.down.copy()
+        owners = b.chords.owners.copy()
+        self.assertEqual(len(held), 8)
+        for key in ('Right', 'Down'):
+            self.assertTrue(render(b, 400).any())
+            self.tap(key)
+            self.assertEqual(b.key_group.down, held)
+            self.assertEqual(b.chords.owners, owners)
+            self.assertEqual(set(b.voices), set(held))
+            for name, (slot, pos, speed, env) in b.voices.items():
+                self.assertEqual(pos, 0.)
+                self.assertEqual((slot, speed, env.velocity, env.key_name), held[name])
+            self.assertFalse(b.balance_preview)
+        self.assertEqual(b.trigger_count, 1)
+        render(b, 400)
+        self.key('2', False)
+        self.assertFalse(b.chords.held or b.chords.owners or b.key_group.down or b.voices)
+        self.assertFalse(render(b, 400).any())
+
+    def test_balance_replays_a_latched_terminal_gate_then_allows_tap_to_stop(self):
+        b, c = self.b, self.c
+        self.choose()
+        c.press('1')
+        self.assertTrue(render(b, 500).any())
+        grid_keys.move_strip(c, 1, 0)
+        self.assertEqual([v[1] for v in b.voices.values()], [0., 0.])
+        self.assertFalse(b.balance_preview or b.key_group.down)
+        c.press('1')
+        self.assertFalse(render(b, 500).any())
+
+    def test_idle_balance_uses_each_layer_tuning_trim_mute_and_solo(self):
+        b, c = self.b, self.c
+        for i in (0, 1):
+            pad = samples.Pad(trim_start=100, root_note=48, transpose=-12 if not i else 0,
+                              pan=100 if i else -100)
+            samples.put(b, i, np.arange(6000, dtype='i2'), pad, 100)
+        self.choose()
+        grid_keys.move_strip(c, 1, 0)
+        self.assertEqual(render(b, 51, 2)[-1].tolist(), [150, 200])
+        b.mute.add(0)
+        self.assertEqual(render(b, 50, 2)[-1].tolist(), [0, 300])
+        b.mute.clear()
+        b.solo.add(0)
+        self.assertEqual(render(b, 50, 2)[-1].tolist(), [250, 0])
+        self.assertFalse(render(b, 6200, 2)[-64:].any())
+        self.assertFalse(b.balance_preview)
+
+    def test_balance_recalls_ended_midi_notes_without_replaying_released_keys(self):
+        b = self.b
+        for i in (0, 1):
+            samples.put(b, i, np.full(120, 500, 'i2'),
+                        samples.Pad(mode='gate', velocity=True, transpose=i*12), 100)
+        self.choose()
+        for key in (60, 64, 67):
+            note(b, key, key+15)
+        self.assertFalse(render(b, 500)[-100:].any())
+        self.assertFalse(b.voices)
+        note(b, 60, 0)
+        held = b.key_group.down.copy()
+        self.assertEqual(len(held), 4)
+        self.tap('Right')
+        self.assertEqual(set(b.voices), set(held))
+        self.assertFalse(b.balance_preview)
+        self.assertTrue(render(b, 16).any())
+        for key in (64, 67):
+            note(b, key, 0)
+        self.assertFalse(b.voices or b.key_group.down)
+        self.assertFalse(render(b, 220).any())
+
+    def test_balance_ignores_duplicate_knob_values_and_redraws_and_stops_cleanly(self):
+        b, c = self.b, self.c
+        self.choose()
+        self.tap('Right')
+        grid_keys.set_strip_value(c, 127)
+        for _ in range(10):
+            grid_keys.set_strip_value(c, 127)
+            grid_keys.adjust_strip(c, 1)
+            grid_keys.strip_view(c)
+            render(b, 4800)
+        self.assertFalse(b.balance_preview)
+        for finish in (b.stop, lambda: b.key_mode(False)):
+            self.tap('Left')
+            self.tap('Right')
+            self.assertTrue(render(b, 512).any())
+            finish()
+            self.assertFalse(render(b, 512).any())
 
     def test_held_short_notes_keep_pairs_at_low_polyphony_from_keypad(self):
         b = self.b

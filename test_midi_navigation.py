@@ -129,6 +129,27 @@ class Navigation(unittest.TestCase):
         self.assertIsNone(p.shortcut)
         self.assertFalse(p.modal or b.arrow_holds or b.strip_moves)
 
+    def test_remapped_strip_knob_previews_balance_in_the_running_panel(self):
+        import numpy as np
+        import midi_settings
+        import samples
+        from test_sequence_notes import render
+        b = self.bank
+        # CC22 selects the preset on a BGWxChords controller. The knob can be
+        # remapped independently without changing the sampler's defaults.
+        b.mapping = midi_settings.validate(dict(b.mapping, strip_knob=58))
+        for i in (0, 1):
+            pad = samples.Pad(key_loop=True, pan=100 if i else -100)
+            samples.put(b, i, np.full(128, 1400*(i+1), 'i2'), pad, 100)
+        b.set_key_layers(0, 1)
+        self.tap(91)
+        self.assertEqual(render(b, 256, 2)[-1].tolist(), [1400, 2800])
+        for raw, expected in ((0, [1400, 0]), (127, [0, 2800]), (64, [1400, 2800])):
+            self.send(58, raw)
+            self.poll(0)
+            self.assertEqual(render(b, 512, 2)[-1].tolist(), expected)
+        self.assertEqual(b.trigger_count, 0)
+
     def test_horizontal_chords_never_queue_repeats_or_open_a_menu(self):
         b = self.bank
         b.mapping = dict(b.mapping, key_mode=34, right=35, strip_left=36, chord_major=90)

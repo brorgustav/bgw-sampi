@@ -240,7 +240,8 @@ class Renderer:
             monitor = inputs is not None and getattr(inputs, 'level', 0)
             active = rendered = rests = 0
             cut = self.cut_preview
-            if (cut is None and not self.key_group.groups and not self.seq.running and self.library_preview is None
+            if (cut is None and not self.balance_preview and not self.key_group.groups
+                    and not self.seq.running and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
                     and not self.cycle and self.owner != 'resample' and not self.bus.has_tail
                     and not (monitor and inputs.monitoring)):
@@ -348,6 +349,16 @@ class Renderer:
                 active += len(group.voices)
                 if not group.voices:
                     self.key_group.retire(i)
+            if self.balance_preview:
+                playing = 0
+                for i, (group, pad) in self.balance_preview.items():
+                    if group.voices:
+                        rendered |= 1 << i
+                        self._mix_keys(i, total, channels == 2, group, self.key_guards[i], pad, live=True)
+                        playing += len(group.voices)
+                active += playing
+                if not playing:
+                    self.balance_preview.clear()
             if self.library_preview is not None:
                 pos = self.library_position
                 chunk = self.library_preview[pos:pos+len(out)]

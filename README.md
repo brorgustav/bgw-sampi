@@ -2017,10 +2017,13 @@ The strip knob and display buttons use the same controls. Custom pad strips
 keep their order and get any missing Key controls during Key Mode.
 
 - **Layer balance** appears for a pair. **50:50** keeps the original
-  levels. **100:0** plays A alone, **0:100** plays B alone. Turn while
-  holding a note to blend them. This leaves both pads' normal levels
-  alone. The balance resets on leaving Key Mode. A new sequencer note
-  captures the blend at note-on.
+  levels. **100:0** plays A alone, **0:100** plays B alone. Moving onto
+  this control or changing the mix plays both pads at the new balance.
+  With no keys held you hear a short root note, even with Key loop on.
+  Hold notes or a chord to hear exactly those pitches retrigger instead.
+  Your keys still control the release. A preview adds no sequencer steps.
+  New notes capture the blend at note-on. Leaving Key Mode resets the
+  balance and preserves both pads' normal levels.
 - **Transpose A** and **Transpose B** tune each pad in semitones.
   **Transpose both** moves the pair together, stopping at either pad's
   ±24 st limit to preserve the interval. The strip shows A then B.
@@ -2057,6 +2060,12 @@ Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
 
 #### Play one-finger chords with BGWxChords
+
+If you also use the **Arduino** version of BGWxChords, its default preset
+selector and Sampi's **Strip knob** both use CC22. When routing the knob
+through Arduino, change the controller and Sampi's **Strip knob CC** to
+**58** if free in your setup. Both default maps leave CC58 free. A knob
+connected directly to Sampi can keep CC22.
 
 Chords start **off**. To try them on a bank with a sound in slot 1, run
 `sampi --key-mode 1 --chords`. Use a sustained pitched sound and **Poly**

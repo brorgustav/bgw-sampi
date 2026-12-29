@@ -11,7 +11,7 @@ import numpy as np
 from midi_settings import DEFAULTS, note_name
 import live_controls as live
 from effects import Bus, Envelope, FX, PeakGuard, WetLevel
-from key_voices import LiveKeys, layer_key, source_key
+from key_voices import Group, LiveKeys, layer_key, source_key
 from chord_player import ChordPlayer
 from samples import DEFAULT_LIBRARY, Pad, put
 from edit_history import EditHistory
@@ -64,6 +64,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.loop_pass = self.loop_review = None
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.cut_preview = None
+        self.balance_preview = {}
         self.cut_mix = np.empty_like(self.mix)
         self.looping = []
         self.loop_ready = set()  # Temporary loops paused by a pad hit.
@@ -301,6 +302,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         """Hand off prepared mono audio without disturbing any pad playheads."""
         with self.lock:
             self.cut_preview = None
+            self.balance_preview.clear()
             self.library_position = 0
             self.library_preview = audio
 
@@ -335,6 +337,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         return cut.position if cut is not None and cut.slot == i else self.positions[i]
 
     def _cancel_cut(self, i):
+        if i in self.balance_preview:
+            self.balance_preview.clear()
         if self.cut_preview is not None and self.cut_preview.slot == i:
             self.cut_preview = None
 
@@ -352,6 +356,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.positions[i] = self.lengths[i]
             self.auditions[i] = self.gates[i] = None
         self.library_preview = None
+        self.balance_preview.clear()
         self.cut_preview = CutPreview(self, i, start, end, short_edge, previous, envelope)
 
     def undo_trim(self, i):
@@ -478,8 +483,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             incoming = velocity
             variation, velocity = self.vary(i, velocity)
             note = self.mapping['root'] + offset if midi_note is None else midi_note
-            relative = note-pad.root_note-pad.root_cents/100 if pad.root_note >= 0 else offset
-            speed = pad.key_speed(relative)*variation
+            speed = pad.key_speed(offset, note)*variation
             if self.seq.overdub:
                 bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) else 1.
                 amount = velocity if pad.velocity or pad.random_velocity else 127
@@ -1031,6 +1035,39 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.seq.limit_keys(self)
         return True
 
+    def _terminal_holds(self, i):
+        group = self.key_group.groups.get(i)
+        if not group:
+            return ()
+        return [(key, speed, env.velocity, env.key_name)
+                for key, (_, _, speed, env) in group.voices.items()
+                if key[0] == 'terminal' and env.key_down and env.release_at is None]
+
+    def preview_balance(self):
+        """Under the bank lock, replay the held voicing or a short two-pad root."""
+        slots = self.chromatic, self.layer_slot
+        if (None in slots or self.slice_count or self.recording or
+                any(not self.lengths[i] or self.pending_take[i] is not None for i in slots)):
+            return
+        self.library_preview = self.cut_preview = None
+        # Reuse actual pitches, velocities and note owners, including generated
+        # chord tones and short samples that ended before the physical key-up.
+        if self._restart_held({i: self._terminal_holds(i) if self.pads[i].key_gate else ()
+                               for i in slots}):
+            return
+        # Private voices can never become controller holds, chord roots or
+        # recorded steps. Reuse the last envelope to soften rapid knob edits.
+        for i in slots:
+            pad = self.pads[i]
+            cue = replace(pad, release=min(50, max(5, pad.release)))
+            previous = self.balance_preview.get(i)
+            group = previous[0] if previous else Group()
+            key = ('internal', i)
+            group.press(i, cue, key, pad.key_speed(0, self.mapping['root']), 127, '',
+                        self.sample_rate, 1, restart=True)
+            group.voices[key][3].release_at = round(.75 * self.sample_rate)
+            self.balance_preview[i] = group, cue
+
     def apply_pad_settings(self, i, pad, *, restart=None):
         # Caller holds the bank lock. Keep other pads on their existing clock.
         self._anchor_repeat(i)
@@ -1044,11 +1081,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if change_key_loop:
                 # A terminal has no physical key-up. Convert only currently
                 # sounding terminal notes into tap-again-to-stop loops.
-                group = self.key_group.groups.get(i)
-                if pad.key_loop and group:
-                    terminal = [(key, speed, env.velocity, env.key_name)
-                                for key, (_, _, speed, env) in group.voices.items()
-                                if key[0] == 'terminal' and env.key_down and env.release_at is None]
+                if pad.key_loop:
+                    terminal = self._terminal_holds(i)
                 self.key_group.retire(i)
             else:
                 if self.chords.enabled:
@@ -1138,6 +1172,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if self.recording:
                 self.release(self.owner)
             self.library_preview = self.cut_preview = None
+            self.balance_preview.clear()
             self.auditions[:] = [None]*self.slot_count
             self.loop_ready.clear()
             self.looping[:] = [False]*self.slot_count
@@ -1382,6 +1417,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def key_mode(self, enabled):
         with self.lock:
+            self.balance_preview.clear()
             self.slice_count = 0
             self.layer_notice = None
             if not enabled:
