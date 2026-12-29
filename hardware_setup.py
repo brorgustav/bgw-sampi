@@ -100,7 +100,7 @@ def requested(values, previous=None):
     if enabled('alsa_start', 'alsa_link', 'input', 'output'):
         want.add('alsa')
     if ((changed('route') and values['route'] != 'off') or
-            enabled('port', 'usb_filter', 'clock_output', 'ble', 'reconnect')):
+            enabled('port', 'usb_filter', 'clock_output', 'led_output', 'ble', 'reconnect')):
         want.add('midi')
     existing = {p['path'] for p in old.get('extra_pads', ()) if p['enabled']}
     pads = [p['path'] for p in values['extra_pads'] if p['enabled'] and p['path'] not in existing]
@@ -168,7 +168,7 @@ def install_python(run, python, packages):
 # A tool may be used before its device has ever been enabled in preferences.
 # Queries for status, diagnostics and calibration reset must stay read-only.
 DEVICE_FEATURES = {'keypad_device': 'hid', 'bluetooth_adapter': 'bluez',
-                   'clock_output': 'midi', 'port': 'midi'}
+                   'clock_output': 'midi', 'led_output': 'midi', 'port': 'midi'}
 TOOL_FEATURES = {
     ('joystick.py', '--test'): ('spi',),
     ('joystick.py', '--calibrate'): ('spi',),

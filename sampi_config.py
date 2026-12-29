@@ -109,6 +109,9 @@ HINTS = {
     'pad_layout': 'Columns x rows or Piano. Piano shows all 19 numbered pads in two staggered rows. See Help for keyboard controls.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
+    'led_output': 'Choose only a controller LED port. A synth may sound notes. Off disables all pad feedback.',
+    'led_base': '-1 follows the first pad note, or starts at CC0. Higher pads use consecutive numbers.',
+    'led_message': 'Choose Note velocities or CC values to match your controller. Value 0 switches a light off.',
     'clock_output': 'Send Start, 24 ticks per beat and Stop with the internal sequencer. Blank disables.',
     'bank_program': 'Programs 0-127 select sorted banks or files prefixed 001-128. Save edits first.',
     'bend_range': 'Pitch wheel range for Key Mode and unsynced MIDI pads. 0 disables.',
@@ -346,6 +349,9 @@ def system_overview(values, runtime=None):
         clock = getattr(runtime.bank, 'clock_out', None)
         if clock:
             rows.append(f'MIDI clock: {clock.target} / {clock.status}')
+        lights = getattr(runtime.bank, 'pad_lights', None)
+        if lights:
+            rows.append(f'Pad lights: {lights.target} / {lights.status}')
         from version import VERSION
         rows.extend((f"Engine: {runtime.bank.sample_rate} Hz", f"Sampi {VERSION}"))
     else:
@@ -375,6 +381,10 @@ def device_names(key):
         return list(bt.adapters(bt.inventory()))
     if key == 'keypad_device':
         return calculator.devices()
+    if key == 'led_output':
+        import mido
+        from midi_feedback import destinations
+        return destinations(mido)
     if key == 'clock_output':
         import mido
         return ['Virtual: Sampi Clock', *[v for v in mido.get_output_names() if not v.startswith('Midi Through')]]
@@ -723,13 +733,13 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 new = min(high, max(low, old + (1 if code == curses.KEY_RIGHT else -1)))
             elif code not in ENTER:
                 continue
-            elif key in ('input', 'output', 'port', 'keypad_device', 'clock_output', 'bluetooth_adapter'):
+            elif key in ('input', 'output', 'port', 'keypad_device', 'clock_output', 'led_output', 'bluetooth_adapter'):
                 feature = support.DEVICE_FEATURES.get(key)
                 if feature and not ensure_features(win, feature):
                     continue
                 options = [''] + list(dict.fromkeys(device_names(key)))
                 labels = list(map(display, options))
-                if key == 'clock_output':
+                if key in ('clock_output', 'led_output'):
                     labels[0] = 'Off'
                 if key == 'bluetooth_adapter':
                     labels[0] = 'Auto'
@@ -737,6 +747,11 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                     labels = ['No primary keypad'] + [Path(path).name for path in options[1:]]
                 index = options.index(old) if old in options else 0
                 message = ''
+                if key == 'led_output':
+                    from controller_setup import port_id
+                    matches = [i for i,name in enumerate(options) if port_id(name) == port_id(old)]
+                    index = matches[0] if len(matches) == 1 else 0
+                    message = 'LED port only. Synths may play these notes.'
                 if key in ('input', 'output'):
                     index = audio_settings.saved_device_index(options, old)
                     if index is None:

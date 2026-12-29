@@ -51,6 +51,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.pending_take = []
         self.trigger_count = self.rejected = self.active_voices = 0
         self.rendered_pads = self.grid_rests = 0
+        self.led_hits = None  # Enabled only by the optional MIDI feedback worker.
         self.inaudible_triggers = self.zero_level_triggers = 0
         self.loop_stop_events = self.key_voice_steals = 0
         self.max_wait = self.max_fx = 0.
@@ -1127,6 +1128,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.key_group.clear()
             self.reset_output = True
             self.key_flash = None
+            if self.led_hits is not None:
+                self.led_hits = 0
             self.gates[:] = [None]*self.slot_count
             self.bus = (replacement_bus if replacement_bus is not None
                         else Bus(self.bus.fx, self.sample_rate, len(self.mix)))

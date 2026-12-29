@@ -96,7 +96,8 @@ MENU = {
         Page('Playing and pedals', ('bend_range','pedal_action','knob_pickup')),
         Page('Clock and banks', ('clock_output','bank_program')),
         section('Gamepad', 'Gamepad'),
-        section(SPLIT_TITLE, SPLIT_TITLE)),
+        section(SPLIT_TITLE, SPLIT_TITLE),
+        section('MIDI pad lights', 'MIDI pad lights')),
     'Hardware': (
         Page('LCD display', ('lcd','pirate_audio','pirate_buttons','oled','lcd_view')),
         section('Screen pages', 'Screen pages'),
@@ -284,6 +285,8 @@ def editor_field(key, values):
 
 
 def visible(key, v):
+    if key in prefs.SECTIONS['MIDI pad lights'] and key != 'led_output':
+        return bool(v['led_output'])
     if key in bgwxchords.OPTIONS:
         return bgwxchords.visible(key, v)
     if key == 'pad_origin':

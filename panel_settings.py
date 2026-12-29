@@ -21,7 +21,7 @@ from panel_forms import Form, Item, show
 from runtime_config import Runtime, AutoSave, defer_restart, draft_settings, saved_keys
 from ui_errors import explain
 
-DEVICES = ('input','output','bluetooth_adapter','keypad_device','clock_output','port')
+DEVICES = ('input','output','bluetooth_adapter','keypad_device','clock_output','led_output','port')
 PRESETS = {'block': (64,128,256,512,1024,2048), 'rate': audio_settings.AUTO_RATES}
 
 
@@ -94,6 +94,9 @@ class Status(Form):
         rows = [f'Last note {note[2]}' if note else 'No notes yet', f'Pad 1 note {first}', f'Loop 1 note {loop}']
         if note:
             rows.extend((f'Channel {note[1]}', note[0]))
+        lights = getattr(b, 'pad_lights', None)
+        if lights:
+            rows.extend(('Pad lights ' + lights.status, lights.target))
         if b.channel_split:
             keys = f'ch{b.keyboard_channel}' if b.keyboard_channel else 'all others'
             rows.extend((f'Pads ch{b.pad_channel}', f'Keys {keys}',
@@ -311,6 +314,10 @@ class Settings(Form):
                 hint = audio_settings.route_hint(key, self.values)
             elif key == 'alsa_link':
                 hint = 'Restart / ALSA or software'
+            elif key == 'led_output':
+                hint = 'LED port only / no synth'
+            elif key == 'led_base':
+                hint = '-1 first pad note or CC0'
             elif key == 'input_mode':
                 hint = 'Restart for playback only'
             elif key == 'bluetooth_enabled':
@@ -406,7 +413,7 @@ class Settings(Form):
             apply(name)
         def rows():
             if not adding:
-                label = 'Clock off' if key == 'clock_output' else 'Use default'
+                label = {'clock_output':'Clock off', 'led_output':'Lights off'}.get(key, 'Use default')
                 yield self.option(label, '', value, apply)
             yield Item('Type name or ID', lambda: self.text(title, value, select, on_back=False if adding else keep))
             if self.job:

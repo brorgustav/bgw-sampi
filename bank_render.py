@@ -356,6 +356,10 @@ class Renderer:
             if self.cycle:
                 self.clock += len(out)
             self.active_voices = active + self.seq.voice_count
+            if self.led_hits is not None:
+                # A short sample can finish between two LED refreshes. The
+                # worker drains this mask under the same lock, then sends it.
+                self.led_hits |= self.rendered_pads & ~self.grid_rests
             resample = self.take_id if self.owner == 'resample' else None
             bus = self.bus
             if self.seq.running:

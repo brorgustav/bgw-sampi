@@ -776,6 +776,11 @@ def main(boot_marker=None, startup_ui=None):
             from midi_transport import Clock
             sampler.clock_out = Clock(sampler, args.clock_output).start()
             stack.callback(sampler.clock_out.close)
+        if (args.bank and args.pad_lights['led_output'] and
+                not (args.demo or args.diagnostic or settings.safe_mode)):
+            from midi_feedback import Feedback
+            sampler.pad_lights = Feedback(sampler, args.pad_lights).start()
+            stack.callback(sampler.pad_lights.close)
         last_menu = None
         accessories = None
         if args.power_mode != 'Off':

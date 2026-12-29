@@ -6,6 +6,7 @@ import re
 
 import audio_settings as settings
 import midi_settings
+import midi_feedback
 from copy import deepcopy
 import calculator
 import gamepad
@@ -105,6 +106,14 @@ SECTIONS = {
         'pad_channel': Field('Pad channel', midi_settings.PAD_CHANNEL, tuple(range(1, 17))),
         'keyboard_channel': Field('Keyboard channel', 0, tuple(range(17)),
                                   labels=('All others', *map(str, range(1, 17)))),
+    },
+    'MIDI pad lights': {
+        'led_output': Field('LED output (blank off)', ''),
+        'led_message': Field('Send as', 'Note', ('Note','CC')),
+        'led_channel': Field('LED channel', 1, tuple(range(1,17))),
+        'led_base': number('First LED (-1 auto)', -1, -1, 128 - MAX_SLOTS),
+        **{'led_'+state: number(state.title()+' value', value, 0, 127)
+           for state, value in midi_feedback.STATES.items()},
     },
     'Controllers and Bluetooth': {
         'route': Field('MIDI input', 'default', ('default', 'all', 'auto', 'usb', 'named', 'ble', 'off')),
@@ -365,6 +374,9 @@ def validate(values):
     controller_setup.validate(values['midi_devices'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
     midi_settings.validate_channels(values['pad_channel'], values['keyboard_channel'])
+    if (values['led_output'] and values['led_message'] == 'CC' and
+            values['led_base'] > 120 - MAX_SLOTS):
+        raise ValueError(f'Choose First LED at most {120 - MAX_SLOTS} to avoid CC120-127')
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')
     for key in ('sample_dir', 'mix_dir'):
@@ -562,6 +574,7 @@ def apply(args):
         raise ValueError('Isolation requires a stable USB or Bluetooth keypad ID')
     args.auto_controllers = not skip and v['auto_controllers']
     args.midi_devices = v['midi_devices']
+    args.pad_lights = {key:v[key] for key in SECTIONS['MIDI pad lights']}
     for key in ('clock_output','bank_program','bend_range','pedal_action','knob_pickup'):
         setattr(args, key, v[key])
     args.device_maps = v['device_maps']
