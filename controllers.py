@@ -62,6 +62,7 @@ def remember(values, path, enabled, isolated):
 class Hub:
     def __init__(self, controls, device, exclusive, extras, *, desktop=False):
         self.controls = controls
+        self.shared_keys = controls.keymap
         self.queue = deque()
         self.slots = {}
         self.on_disconnect = None
@@ -82,17 +83,30 @@ class Hub:
         if self.queue or self.discovery:
             controls.bank.pad_hub = self
 
-    def add(self, pad, config):
+    def remap(self, changes):
+        # dispatch() temporarily overlays per-device overrides on controls.keymap.
+        # Always edit the underlying map, keeping each device's own overrides.
+        self.shared_keys.update(changes)
+        for pad, config, _ in self.queue:
+            if not config.get('gamepad'):
+                self.configure_keys(pad, config)
+
+    def configure_keys(self, pad, config):
         is_gamepad = config.get('gamepad')
-        mapping = config['keys'] if is_gamepad else self.controls.keymap | config['keys']
-        pad.allowed = {key for key,action in mapping.items() if action != 'Disabled'}
+        mapping = config['keys'] if is_gamepad else self.shared_keys | config['keys']
+        allowed = {key for key,action in mapping.items() if action != 'Disabled'}
         if not is_gamepad and (not self.desktop or config['isolated']):
             # SDL already reports real key releases. On the console and
             # headless Pi use evdev, with learned assignments taking priority.
-            pad.piano_keys = calculator.PIANO_HID.keys() - pad.allowed - config['keys'].keys()
+            pad.piano_keys = calculator.PIANO_HID.keys() - allowed - config['keys'].keys()
         options = self.controls.nav_options
         if config['isolated'] and options.get('nav_enabled'):
-            pad.allowed.add(options.get('nav_hold', '0'))
+            allowed.add(options.get('nav_hold', '0'))
+        pad.set_allowed(allowed)
+
+    def add(self, pad, config):
+        is_gamepad = config.get('gamepad')
+        self.configure_keys(pad, config)
         pad.isolate_mapped = not is_gamepad and getattr(self.controls.bank,'isolate_mapped_keys',False)
         pad.auto_connect = True
         pad.releases = True
@@ -141,6 +155,13 @@ class Hub:
         return action in calculator.NAVIGATE and (
             self.controls.calculator or action != calculator.DEFAULTS.get(key))
 
+    @staticmethod
+    def in_use(pad):
+        # Learn probes interfaces with no assigned keys (e.g. USB audio
+        # buttons). They aren't additional performance controllers.
+        return (not pad.hid or not pad.hid.keys.isdisjoint(pad.allowed)
+                or pad.piano_down or (pad.piano_enabled and not pad.hid.keys.isdisjoint(pad.piano_keys)))
+
     def poll(self, *, learn=False, typing=False):
         panel = getattr(self.controls.bank, 'panel', None)
         learning_key = getattr(panel, 'learning_key', False)
@@ -153,9 +174,8 @@ class Hub:
             # A composite HID can advertise a second interface containing
             # only unmapped buttons. Open it only while learning an assignment.
             pad.piano_enabled = bool(pad.piano_keys and self.controls.piano_active)
-            if (self.discovery and pad.hid and not raw and not pad.pending and not pad.piano_down
-                    and pad.hid.keys.isdisjoint(pad.allowed)
-                    and (not pad.piano_enabled or pad.hid.keys.isdisjoint(pad.piano_keys))):
+            if (self.discovery and not raw and not pad.pending and not self.in_use(pad)
+                    and not any(pad.key_routes.values())):
                 if pad.device is not None:
                     pad.close()
                 continue
@@ -169,7 +189,7 @@ class Hub:
                 # Learn also sees unmapped keys. Consume their local terminal
                 # or SDL copy once so e.g. Enter cannot answer Replace.
                 if (raw and pad.track_echo and not isinstance(key, calculator.KeyUp)
-                        and (not pad.grabbed or (pad.passthrough and key not in pad.allowed))):
+                        and not pad.grabbed):
                     self.learn_echo = key, time.monotonic() + .2
                 # Only mapped directions use the HID route in local menus.
                 # Other shared keys are already delivered by curses or SDL.
@@ -233,13 +253,13 @@ class Hub:
 
     def status(self):
         if self.discovery:
-            connected = [pad for pad,_,_ in self.queue if pad.device is not None]
+            connected = [pad for pad,_,_ in self.queue if pad.device is not None and self.in_use(pad)]
             if len(connected) == 1:
                 return connected[0].status
             if connected:
                 return f'HIDs connected: {len(connected)}'
             for pad,_,_ in self.queue:
-                if pad.status and not pad.status.startswith('Waiting'):
+                if self.in_use(pad) and pad.status and not pad.status.startswith('Waiting'):
                     return pad.status
             if self.discovery.error:
                 return self.discovery.error

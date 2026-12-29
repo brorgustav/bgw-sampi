@@ -357,8 +357,12 @@ establish USB timing, Bluetooth stability or Pi callback headroom.
   `Hub.poll` includes unassigned keys while the page is open. `Router.handle`
   sends the first non-gamepad press directly to `Settings.capture_key`.
   Releases still reach the gate and recording handlers. Keep the wait out
-  of the audio callback and the panel poll loop. Keymap changes follow
-  the usual restart path so the HID filters and isolation are rebuilt.
+  of the audio callback and the panel poll loop. After a successful save
+  `Runtime.apply` updates `config_schema.KEYPAD_BINDINGS` live through
+  `Hub.remap`. In-place updates keep terminal references and device
+  overrides. `Hub.in_use` excludes Learn-only probes from the HID count.
+  `LocalPad.key_routes` keeps a press and release on the same side of
+  mapped-key isolation even if a modifier is reassigned mid-press.
   `test_local_hid` covers a release and new press in one read, unmapped
   devices, the gamepad boundary and local terminal or SDL duplicates.
 - `numpad_maps.py` writes one versioned JSON file per layout under
@@ -369,7 +373,8 @@ establish USB timing, Bluetooth stability or Pi callback headroom.
   its separate menu layer. Old defaults retain their unused fields on disk.
   The profile importer drops only the recognized legacy menu bindings.
   Loading a named copy changes the draft in `sampi-config` and goes through
-  the existing automatic save and deferred restart in the running sampler.
+  autosave in the running sampler. Device setup and menu hold changes
+  still use the deferred restart path.
 - For a new key, extend `calculator.KEYS` and its performance default.
   Older layouts leave the new key alone. See `test_numpad_maps`,
   `test_keypad_config` and `test_panel_settings`.

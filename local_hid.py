@@ -76,10 +76,11 @@ def passthrough(evdev, dev, keys, allowed):
     # A key-only output could swallow motion or axes on a composite device.
     if calculator.combined_interface(evdev.ecodes, capabilities):
         raise ValueError('Combined interface')
-    remaining = sorted(codes - mapped)
-    if not remaining:
+    if codes == mapped:
         raise ValueError('No unassigned keys')
-    return evdev.UInput({evdev.ecodes.EV_KEY:remaining}, name='Sampi shared keys', bustype=6)
+    # A key may be unmapped again without reopening this device. LocalPad
+    # filters events per press, including the matching release.
+    return evdev.UInput({evdev.ecodes.EV_KEY:sorted(codes)}, name='Sampi shared keys', bustype=6)
 
 
 def sync_readers(readers, devices, settings, *, releases=False):

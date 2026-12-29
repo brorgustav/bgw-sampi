@@ -1221,8 +1221,10 @@ stay unchanged. The 8×8 RGB matrix uses its 4×4 pattern to fit all 16 pads.
 3. Press the desired numpad key within 15 seconds. For example, press **4**.
    If it already plays **Page pad 4**, choose **Replace** to reassign it.
    **Cancel** keeps the old assignment. You can learn more keys from the list.
-4. In `sampi-config`, press **S** to save. In the running sampler, Settings
-   saves automatically. Restart Sampi to use the new bindings.
+4. In the running sampler, Settings saves and activates each binding
+   immediately. In a separate `sampi-config` session, press **S** to save
+   for the next launch. You can learn Left Ctrl and Left Shift separately
+   if your keyboard sends those keys to the Pi.
 
 To duplicate a sample, learn **Copy pad** and **Paste pad** on two spare
 keys. Play the source pad, press Copy, choose the destination pad and press
@@ -1255,8 +1257,9 @@ available. Press **H** in `sampi` to check the layout.
 2. Open **Saved keymaps**, pick a name and choose **Load**. Review the
    number of assignments that will change and confirm.
 3. In standalone `sampi-config`, press **S** to make the loaded keys your
-   defaults. In the running sampler, Settings saves automatically. Accept
-   the restart when you're ready to use the new bindings.
+   defaults. In the running sampler, Settings saves and applies the
+   performance keys immediately. Changes to device setup or the menu
+   hold key still take effect after restart.
 
 **Replace** updates a named copy with your current keys. **Delete** removes
 only the saved copy. Both ask first. Saving a copy captures the keys shown

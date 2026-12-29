@@ -219,7 +219,8 @@ class Editor(unittest.TestCase):
         self.assertEqual(preferences.load()['keypad_4'], 'Navigate Left')
         self.assertEqual(self.s.page.title, 'Learn by action')
         self.assertEqual(self.p.display, ('Navigate Left', '[4] [Left]'))
-        self.assertTrue(self.s.restart_pending)
+        self.assertEqual(self.p.controls.keymap['4'], 'Navigate Left')
+        self.assertFalse(self.s.restart_pending)
         self.assertFalse(self.s.changes)
 
     def test_save_and_restore_numpad_maps_on_four_buttons(self):
@@ -249,7 +250,7 @@ class Editor(unittest.TestCase):
         self.assertFalse(numpad_maps.names())
         self.assertEqual(preferences.load(), saved)
 
-    def test_named_keymap_load_autosaves_and_requests_one_restart(self):
+    def test_named_keymap_load_autosaves_and_applies_bindings_live(self):
         import numpad_maps
         import calculator
         self.open('MIDI & Controllers', 'Numpad', 'Save keymap', 'Enter name', 'Letters a-z', 'a')
@@ -260,7 +261,9 @@ class Editor(unittest.TestCase):
         keys = {calculator.field('-'): 'Undo', calculator.field('7'): 'Navigate Left'}
         numpad_maps.save('Kit', self.s.values | keys)
         self.open('Saved keymaps', 'Kit', 'Load', 'Load')
-        self.assertTrue(self.s.restart_pending)
+        self.assertFalse(self.s.restart_pending)
+        self.assertEqual(self.p.controls.keymap['-'], 'Undo')
+        self.assertEqual(self.p.controls.keymap['7'], 'Navigate Left')
         self.assertFalse(self.s.changes)
         saved = preferences.load()
         self.assertEqual({k:saved[k] for k in keys}, keys)

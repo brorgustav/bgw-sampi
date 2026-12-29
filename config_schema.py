@@ -1,6 +1,7 @@
 """Renderer-independent menu structure backed by the existing preferences."""
 from dataclasses import dataclass, replace
 from midi_settings import SPLIT_TITLE
+import calculator
 import preferences as prefs
 import input_modes
 import pad_layout
@@ -17,12 +18,13 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
 DISPLAY_KEYS = frozenset((*prefs.SECTIONS['Screen pages'], 'screen_light', 'screen_dim',
                           'screen_sleep', 'sleep_play', 'wake_midi'))
 SPLIT_KEYS = tuple(prefs.SECTIONS[SPLIT_TITLE])
+KEYPAD_BINDINGS = {calculator.field(key): key for key in calculator.DEFAULTS}
 SPLIT_HELP = {
     'channel_split': 'Pads pick the sound. Keys play its pitches.',
     'pad_channel': 'Plays pads and loops using your note map.',
     'keyboard_channel': 'Play the last pad on one channel or all other channels.',
 }
-LIVE = frozenset((*SPLIT_KEYS, *DISPLAY_KEYS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
+LIVE = frozenset((*SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
@@ -65,8 +67,7 @@ TOOL_GROUPS = {
 
 CALCULATOR = (
     Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
-    Page('Performance keys', tuple(k for k in prefs.SECTIONS['Calculator controls']
-                                   if k.startswith('keypad_') and k != 'keypad_device')),
+    Page('Performance keys', tuple(KEYPAD_BINDINGS)),
     tool('Learn by action'),
     Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
     tool('Save keymap'), tool('Saved keymaps'),

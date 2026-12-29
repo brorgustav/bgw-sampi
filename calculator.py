@@ -244,6 +244,8 @@ class LocalPad:
         self.piano_down = set()
         self.modifiers = set()
         self.passthrough = None
+        self.isolation_pending = False
+        self.key_routes = {}
         self.exclusive = exclusive
         self.grabbed = False
         self.path = path
@@ -261,6 +263,29 @@ class LocalPad:
         self.worker = None
         self.cancelled = threading.Event()
         self.bt_status = 'Waiting for Bluetooth pad'
+
+    def set_allowed(self, allowed):
+        if self.device is not None and self.isolate_mapped and not self.grabbed and self.allowed != allowed:
+            # Learn can activate the first mapped key on a shared interface.
+            self.isolation_pending = True
+        self.allowed = allowed
+
+    def isolate_keys(self):
+        import evdev
+        from local_hid import passthrough
+        self.isolation_pending = False
+        self.status = self.status.removesuffix(' shared (check uinput)')
+        try:
+            self.passthrough = passthrough(evdev, self.device, self.keys, self.allowed)
+        except Exception:
+            # Some evdev versions raise their own UInputError.
+            # If forwarding is unavailable, leave the keyboard shared.
+            self.status += ' shared (check uinput)'
+        else:
+            if self.passthrough is not None:
+                self.device.grab()
+                self.grabbed = True
+                self.status += ' mapped keys isolated'
 
     def retry_bluetooth(self):
         now = time.monotonic()
@@ -302,6 +327,8 @@ class LocalPad:
             except OSError:
                 pass
             self.passthrough = None
+        self.isolation_pending = False
+        self.key_routes.clear()
         self.pending.clear()
         self.echoes.clear()
         self.piano_down.clear()
@@ -384,20 +411,13 @@ class LocalPad:
                     self.grabbed = True
                     self.status = label + ' isolated'
                 elif self.isolate_mapped and self.allowed:
-                    from local_hid import passthrough
-                    try:
-                        self.passthrough = passthrough(evdev,self.device,self.keys,self.allowed)
-                    except Exception:
-                        # Some evdev versions raise their own UInputError.
-                        # If forwarding is unavailable, leave the keyboard shared.
-                        self.status += ' shared (check uinput)'
-                    else:
-                        if self.passthrough is not None:
-                            self.device.grab()
-                            self.grabbed = True
-                            self.status += ' mapped keys isolated'
+                    self.isolate_keys()
                 self.cancelled.set()
                 self.next_connect = 0
+            # Let the original keyboard receive any outstanding releases
+            # before taking a new grab after Learn.
+            if self.isolation_pending and not self.key_routes:
+                self.isolate_keys()
             if time.monotonic() >= self.health_check:
                 self.health_check = time.monotonic()+2
                 if hasattr(self.device, 'active_keys'):
@@ -440,7 +460,18 @@ class LocalPad:
                 piano = key in self.piano_down
                 if piano and event.value == 0:
                     self.piano_down.discard(key)
-                if not piano and self.allowed is not None and key not in self.allowed:
+                # Keep down/up together across a live rebind. In particular,
+                # never leave the terminal holding a forwarded Ctrl or Shift.
+                routed = piano or self.allowed is None or key in self.allowed
+                if event.value == 1:
+                    if learn and self.passthrough is not None and key is not None:
+                        routed = True
+                    self.key_routes[event.code] = routed
+                elif event.value == 0:
+                    routed = self.key_routes.pop(event.code, routed)
+                else:
+                    routed = self.key_routes.get(event.code, routed)
+                if not routed:
                     if self.passthrough is not None:
                         self.passthrough.write_event(event)
                         self.passthrough.syn()

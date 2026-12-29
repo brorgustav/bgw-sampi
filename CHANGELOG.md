@@ -26,6 +26,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 - **MIDI & Controllers → Numpad → Learn by action** lets you choose a
   function, then press the key to assign it. The terminal and standalone
   menus show existing bindings and ask before replacing an occupied key.
+  In-app bindings now work immediately, including Left Ctrl and Left Shift.
+  Checking unused HID buttons during Learn keeps the controller count stable.
 
 - Choose **Interface → Pad layout → 3×4 (3 across)** for four rows of pads
   starting at bottom left. Press **0** to reach pads 13–16. The four-across

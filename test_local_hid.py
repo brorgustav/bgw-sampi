@@ -629,7 +629,87 @@ class PhysicalInputs(TestCase):
         self.assertFalse(panel.b.record_button.source)
         self.assertIsNone(hub.poll())
         reader = next(p for p, config, _ in hub.queue if not config.get('gamepad'))
-        self.assertIsNone(reader.device)
+        self.assertIs(reader.device, button)
+        self.assertIn('Button SIDE', reader.allowed)
+
+    def test_learn_modifiers_live_without_reopening_or_counting_probe(self):
+        media = self.attach(0, ['Mute', 'Volume up'])
+        keyboard = self.attach(1, ['Right', 'Left Ctrl', 'Left shift', 'Key Z'])
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        hub = router.hub
+        panel.controls.headless = True
+        panel.b.isolate_mapped_keys = True
+        panel.b.pad_layout = 'Piano'
+        bindings = panel.controls.keymap
+        hub.poll()
+        keyboard.close.reset_mock()  # Ignore the discovery capability check.
+        status = hub.status()
+        for key, action in (('Left Ctrl', 'Navigate Down'), ('Left shift', 'Navigate Up')):
+            panel.tool.start_learn(action)
+            hub.poll()
+            self.assertEqual(hub.status(), status)
+            for value in (1, 0):  # Save occurs before the modifier is released.
+                self.send(keyboard, (key, value))
+                router.handle(hub.poll(), time.monotonic())
+            self.assertEqual(bindings[key], action)
+            self.assertEqual(preferences.load()[calculator.field(key)], action)
+            self.assertFalse(panel.tool.restart_pending)
+        self.assertIs(panel.controls.keymap, bindings)
+        self.assertTrue(media.read.called)
+        panel.midi_menu(False)
+        self.assertFalse(panel.modal)
+
+        def adjust(device, key, expected):
+            self.send(device, (key, 1), (key, 0))
+            for _ in range(3):
+                router.handle(hub.poll(), time.monotonic())
+            self.assertEqual(panel.b.levels[0], expected)
+            self.assertIsNone(router.strip_repeat)
+        adjust(keyboard, 'Left Ctrl', 95)
+        adjust(keyboard, 'Left shift', 100)
+        keyboard.grab.assert_called_once()
+        keyboard.close.assert_not_called()
+        keyboard.ungrab.assert_not_called()
+        self.evdev.UInput.return_value.write_event.assert_not_called()
+        replacement = self.attach(1, ['Right', 'Left Ctrl', 'Left shift', 'Key Z'])
+        self.scan.scan()
+        adjust(replacement, 'Left Ctrl', 95)
+        adjust(replacement, 'Left shift', 100)
+
+    def test_live_remap_keeps_forwarded_release_and_device_overrides(self):
+        self.bank.isolate_mapped_keys = True
+        keyboard = self.attach(1, ['Row 1', 'Left Ctrl', 'Key Z'])
+        self.scan.scan()
+        router = self.router()
+        hub = router.hub
+        self.send(keyboard, ('Left Ctrl', 1))
+        self.assertIsNone(hub.poll())
+        reader, config, _ = hub.queue[0]
+        config['keys']['Key Z'] = 'Disabled'
+        hub.remap({'Left Ctrl': 'Navigate Down', 'Row 1': 'Disabled', 'Key Z': 'Navigate Up'})
+        self.assertNotIn('Key Z', reader.allowed)
+        self.assertNotIn('Key Z', reader.piano_keys)
+        self.send(keyboard, ('Left Ctrl', 0), ('Row 1', 1), ('Row 1', 0))
+        self.assertIsNone(hub.poll())
+        output = self.evdev.UInput.return_value
+        self.assertEqual([(c.args[0].code, c.args[0].value) for c in output.write_event.call_args_list],
+                         [(self.codes.KEY_LEFTCTRL, 1), (self.codes.KEY_LEFTCTRL, 0),
+                          (self.codes.KEY_1, 1), (self.codes.KEY_1, 0)])
+        self.assertIn(self.codes.KEY_1, self.evdev.UInput.call_args.args[0][1])
+        keyboard.grab.assert_called_once()
+
+    def test_failed_learn_save_preserves_the_active_map(self):
+        self.attach(1, ['Right', 'Left Ctrl'])
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        router.hub.poll()
+        panel.tool.autosave.write = Mock(side_effect=OSError('Full disk'))
+        panel.tool.start_learn('Navigate Up')
+        panel.tool.capture_key('Left Ctrl')
+        self.assertEqual(panel.controls.keymap['Left Ctrl'], 'Disabled')
+        self.assertNotIn('Left Ctrl', router.hub.queue[0][0].allowed)
+        self.assertFalse(panel.tool.restart_pending)
 
     def test_piano_hid_gate_survives_menu_and_layout_change(self):
         from dataclasses import replace

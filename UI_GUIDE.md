@@ -409,8 +409,9 @@ To map a single function, open **MIDI & Controllers → Numpad → Learn by acti
 Select **Navigate Left**, for example, then press the numpad key within 15
 seconds. **Replace** changes an occupied key. **Cancel** keeps its current
 action. The other keys for the same action still work. Press **S** to save
-in `sampi-config`. In-app Settings saves automatically. The new bindings
-apply when Sampi restarts.
+in `sampi-config` for the next launch. In-app Settings saves and applies
+the new bindings immediately, including separate Left Ctrl and Left Shift
+assignments.
 
 **Copy pad** and **Paste pad** start unassigned. Learn both, play a pad, copy
 it, play the destination pad and paste. The copy includes audio, level and

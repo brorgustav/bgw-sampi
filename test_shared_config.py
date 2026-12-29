@@ -109,6 +109,9 @@ class SharedMenu(unittest.TestCase):
                 self.assertEqual(saved[calculator.field('Left')], 'Navigate Left')
                 self.assertEqual(saved['keypad_4'], 'Navigate Left')
                 self.assertEqual(saved['midi_strip_left'], 90)
+                if live:
+                    self.assertEqual(self.c.keymap[key], 'Navigate Left')
+                    self.assertFalse(self.b.restart_settings)
 
     def simulated_setup(self, plan):
         self.enterContext(patch('hardware_setup.on_pi', return_value=True))

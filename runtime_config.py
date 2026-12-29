@@ -356,6 +356,14 @@ class Runtime:
     def apply(self, changes, values):
         c, b = self.controls, self.bank
         c.saved_launch_keys = getattr(c, 'saved_launch_keys', set()).union(changes)
+        bindings = {schema.KEYPAD_BINDINGS[k]: values[k] for k in changes if k in schema.KEYPAD_BINDINGS}
+        if bindings:
+            # The terminal menu and HID router keep references to the shared map.
+            hub = getattr(b, 'pad_hub', None)
+            if hub and hub.controls is c:
+                hub.remap(bindings)
+            else:
+                c.keymap.update(bindings)
         if 'sample_autosave' in changes:
             b.set_sample_autosave(values['sample_autosave'])
         if 'mix_dir' in changes and getattr(b, 'mix_writer', None):
@@ -378,6 +386,8 @@ class Runtime:
                 b.panel.set_quick(values)
             for key in changes:
                 value = values[key]
+                if key in schema.KEYPAD_BINDINGS:
+                    continue
                 if key == 'volume':
                     c.gain.level = value
                 elif key.startswith('strip_'):
