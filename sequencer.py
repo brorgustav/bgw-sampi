@@ -8,7 +8,7 @@ from random import random
 from effects import Envelope, pan
 from key_voices import Group
 import sequence_notes as recorded
-from pad_layout import STANDARD_SLOTS
+from pad_layout import STANDARD_SLOTS, MAX_SLOTS
 from sequence_notes import Note, UNITS, PAGE, MAX_STEPS, LENGTHS
 
 
@@ -17,6 +17,19 @@ class Hit(NamedTuple):
     chance: int = 100
     pitch: int = 0
     balance: Optional[int] = None
+    ratchets: int = 1
+
+
+class Section(NamedTuple):
+    pattern: int
+    repeats: int = 1
+    mix: int = 0  # 0 keeps the live mix, 1–4 recall a group, 5 clears switches.
+
+
+SONG_MODES = ('Off', 'Loop', 'Once')
+MAX_SECTIONS = 64
+MAX_REPEATS = 16
+MAX_RATCHETS = 4
 
 
 def number(value, lo, hi):
@@ -34,6 +47,13 @@ class Sequencer:
         self.pages = [0]*4  # Edit cursors are local to the session.
         self.edit = self.pattern = self.swing = self.link = 0
         self.chain = ()
+        self.song = ()
+        self.song_mode = 'Off'
+        self.playlist = ()  # Immutable for a performance. Edits take effect at next Start.
+        self.song_once = False
+        self.repeat = 0
+        self._initial_mix = None
+        self.rolls = []
         self.mute_groups = [None] * 4
         self.generation = 0
         self.running = self.overdub = self.external = False
@@ -53,16 +73,31 @@ class Sequencer:
         self.monitored = set()
         # Session-only inverse edits. Never copy samples, voices or transport state.
         self._undo = deque(maxlen=32)
+        self._redo = deque(maxlen=32)
         self._pass = None
         self._swing_move = None
 
     def snapshot(self, tempo):
-        events = [[p, s, i, *hit] for p, bar in enumerate(self.bars)
+        events = [[p, s, i, *hit[:4]] for p, bar in enumerate(self.bars)
                   for s, row in enumerate(bar) for i, hit in row.items()]
         data = dict(events=events, swing=self.swing, chain=self.chain,
                     edit=self.edit, bpm=tempo)
         if any(n != PAGE for n in self.lengths) or any(row[1] >= PAGE for row in events):
             data['lengths'] = self.lengths.copy()
+        # Leave seven-field legacy hits and the 17–64 ZIP extra fields unchanged.
+        # A dense ASCII grid stays under 5 KB even for 19 fully populated lanes.
+        marks = None
+        for p, s, i, *_ in events:
+            count = self.bars[p][s][i].ratchets
+            if count > 1:
+                if marks is None:
+                    marks = ['1'] * (4*MAX_STEPS*MAX_SLOTS)
+                marks[(p*MAX_STEPS+s)*MAX_SLOTS+i] = str(count)
+        if marks is not None:
+            data['ratchets'] = ''.join(marks).rstrip('1')
+        if self.song:
+            data['song'] = [list(section) for section in self.song]
+            data['song_mode'] = self.song_mode
         if self.notes:
             data['notes'] = [[*pos, chord] for pos, chord in self.notes.items()]
         if any(self.mute_groups):
@@ -100,6 +135,18 @@ class Sequencer:
             seq.mute_groups[i] = tuple(frozenset(number(slot, 0, slot_count-1) for slot in slots)
                                        for slots in group)
         seq.chain = tuple(number(p, 0, 3) for p in chain)
+        song = data.get('song', [])
+        mode = data.get('song_mode', 'Off')
+        if (not isinstance(song, list) or len(song) > MAX_SECTIONS or mode not in SONG_MODES
+                or (not song and mode != 'Off')):
+            raise ValueError('Invalid song')
+        parts = []
+        for part in song:
+            if not isinstance(part, list) or len(part) != 3:
+                raise ValueError('Invalid song section')
+            parts.append(Section(number(part[0], 0, 3), number(part[1], 1, MAX_REPEATS),
+                                 number(part[2], 0, 5)))
+        seq.song, seq.song_mode = tuple(parts), mode
         seq.swing = number(data.get('swing'), 0, 50)
         seq.edit = number(data.get('edit'), 0, 3)
         bpm = data.get('bpm')
@@ -115,11 +162,24 @@ class Sequencer:
             row[i] = Hit(number(v, 1, 127), number(chance, 0, 100),
                          number(pitch, -127, 127),
                          None if balance is None else number(balance, -100, 100))
+        marks = data.get('ratchets', '')
+        if not isinstance(marks, str) or len(marks) > 4*MAX_STEPS*MAX_SLOTS:
+            raise ValueError('Invalid ratchets')
+        for index, count in enumerate(marks):
+            if count == '1':
+                continue
+            cell, i = divmod(index, MAX_SLOTS)
+            p, s = divmod(cell, MAX_STEPS)
+            row = seq.bars[p][s]
+            if count not in '234' or i not in row:
+                raise ValueError('Invalid ratchet step')
+            row[i] = row[i]._replace(ratchets=int(count))
         seq.notes = recorded.validate(data.get('notes', []), seq.bars, slot_count)
         return seq, bpm
 
     def _remember(self, kind, before):
         self._pass = self._swing_move = None
+        self._redo.clear()
         self._undo.append((kind, before))
 
     def _write(self, position, hit, notes):
@@ -203,6 +263,22 @@ class Sequencer:
             self.chain = chain
             bank.version += 1
 
+    def set_song(self, bank, song, mode):
+        song = tuple(song)
+        if bank.readonly:
+            raise ValueError('Read-only bank')
+        if (len(song) > MAX_SECTIONS or mode not in SONG_MODES or
+                any(not isinstance(s, Section) or not recorded.integer(s.pattern, 0, 3)
+                    or not recorded.integer(s.repeats, 1, MAX_REPEATS)
+                    or not recorded.integer(s.mix, 0, 5) for s in song)):
+            raise ValueError('Invalid song section')
+        if not song:
+            mode = 'Off'
+        if (song, mode) != (self.song, self.song_mode):
+            self._remember('song', (self.song, self.song_mode))
+            self.song, self.song_mode = song, mode
+            bank.version += 1
+
     def set_swing(self, bank, value, button=None):
         if bank.readonly or value == self.swing:
             return
@@ -216,26 +292,40 @@ class Sequencer:
         bank.version += 1
 
     def undo(self, bank):
+        return self._history(bank, self._undo, self._redo, 'undo', 'undid')
+
+    def redo(self, bank):
+        return self._history(bank, self._redo, self._undo, 'redo', 'redid')
+
+    def _history(self, bank, source, target, verb, past):
         if bank.readonly:
             return 'Read-only bank'
-        if not self._undo:
-            return 'SQ nothing to undo'
+        if not source:
+            return 'SQ nothing to ' + verb
         self._pass = self._swing_move = None
-        kind, before = self._undo.pop()
+        kind, before = source.pop()
         if kind == 'length':
+            inverse = before[0], self.lengths[before[0]]
             self._resize(*before)
         elif kind == 'chain':
-            self.chain = before
+            inverse, self.chain = self.chain, before
+        elif kind == 'song':
+            inverse = self.song, self.song_mode
+            self.song, self.song_mode = before
         elif kind == 'swing':
-            self.swing = before
+            inverse, self.swing = self.swing, before
         else:
+            inverse = {}
             for pos, (hit, notes) in before.items():
+                p, s, slot = pos
+                inverse[pos] = self.bars[p][s].get(slot), self.notes.get(pos, ())
                 for key, pending in tuple(self.pending.items()):
                     if pending[1] == pos:
                         del self.pending[key]
                 self._write(pos, hit, notes)
+        target.append((kind, inverse))
         bank.version += 1
-        return 'SQ undid ' + kind
+        return 'SQ ' + past + ' ' + kind
 
     def record(self, enabled):
         if enabled and not self.running:
@@ -246,7 +336,16 @@ class Sequencer:
             self._pass = None
             self.overdub = enabled
 
+    def _finish_song(self):
+        if self._initial_mix:
+            bank, mute, solo = self._initial_mix
+            bank.mute, bank.solo = mute, solo
+            self._initial_mix = None
+        self.playlist = ()
+        self.rolls.clear()
+
     def stop(self):
+        self._finish_song()
         self.finish()
         self._pass = None
         self.bar_take = None
@@ -259,6 +358,7 @@ class Sequencer:
         self.source = None
 
     def start(self):
+        self._finish_song()
         self.finish()
         self._pass = None
         self.generation += 1
@@ -271,9 +371,30 @@ class Sequencer:
         self.ends.clear()
         self.elapsed = 0.
         self.monitored.clear()
-        self.pattern = self.chain[0] if self.chain else self.edit
+        self.playlist = self.song if self.song_mode != 'Off' else ()
+        self.song_once = self.song_mode == 'Once'
+        self.repeat = 0
+        self.pattern = (self.playlist[0].pattern if self.playlist else
+                        self.chain[0] if self.chain else self.edit)
+
+    def _next_section(self):
+        if self.repeat+1 < self.playlist[self.link].repeats:
+            return self.link, self.repeat+1
+        return (self.link+1) % len(self.playlist), 0
+
+    def _section_mix(self, bank):
+        mix = self.playlist[self.link].mix
+        if not mix:
+            return
+        group = ((), ()) if mix == 5 else self.mute_groups[mix-1]
+        if group is not None:
+            if self._initial_mix is None:
+                self._initial_mix = bank, bank.mute, bank.solo
+            bank.mute, bank.solo = map(set, group)
 
     def next_bar(self):
+        if self.playlist:
+            return self.playlist[self._next_section()[0]].pattern
         if not self.chain:
             return self.edit
         return self.chain[(self.link+1) % len(self.chain)]
@@ -298,6 +419,8 @@ class Sequencer:
             self.monitored.add((slot, pitch))
         p = self.pattern
         if s >= self.lengths[p]:
+            if self.playlist and self.song_once and self._next_section() == (0, 0):
+                return  # Do not quantize past the end onto the first section.
             p, s = self.next_bar(), 0
             self.monitored.add((slot, pitch))
         position = (p, s, slot)
@@ -333,6 +456,8 @@ class Sequencer:
                     self.release(key)
 
     def forget(self, slot):
+        if self.rolls:
+            self.rolls[:] = [event for event in self.rolls if event[1] != slot]
         self.finish(slot=slot)
         self.voices.pop(slot, None)
         self.keys.pop(slot, None)
@@ -376,13 +501,24 @@ class Sequencer:
         return None
 
     def advance(self, bank):
+        self.rolls.clear()
         if self.step+1 >= self.lengths[self.pattern]:
-            self.pattern = self.next_bar()
-            if self.chain:
-                self.link = (self.link+1) % len(self.chain)
+            if self.playlist:
+                link, repeat = self._next_section()
+                if self.song_once and (link, repeat) == (0, 0):
+                    self.stop()
+                    return
+                self.link, self.repeat = link, repeat
+                self.pattern = self.playlist[link].pattern
+            else:
+                self.pattern = self.next_bar()
+                if self.chain:
+                    self.link = (self.link+1) % len(self.chain)
             self.step = 0
         else:
             self.step += 1
+        if self.playlist and not self.step and not self.repeat:
+            self._section_mix(bank)
         # Count-in and accents use musical bars, independent of pattern length.
         if self.step % PAGE == 0 and self.bar_take:
             slot, length, counting = self.bar_take
@@ -399,32 +535,51 @@ class Sequencer:
         if (self.metronome or self.bar_take) and self.step % 4 == 0:
             self.click_pos = 0
             self.accent = self.step % PAGE == 0
-        for i, hit in self.bars[self.pattern][self.step].items():
-            if not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
-                continue
-            notes = self.notes.get((self.pattern, self.step, i))
-            if notes:
-                for note in notes:
-                    if (i, note.pitch) in self.monitored:
-                        continue
-                    if self.pending and any(take[2] is note for take in self.pending.values()):
-                        continue  # Still held live as the pattern wraps.
-                    # The editor's pitch/velocity locks move the whole chord.
-                    primary = notes[-1]
-                    offset = hit.pitch - (primary.pitch or 0)
-                    amount = note.amount
-                    if hit.velocity != primary.velocity:
-                        amount = min(127, max(1, round(note.velocity*hit.velocity/primary.velocity)))
-                    self._sound(bank, i, hit, note, note.factor * 2**(offset/12), amount)
-            elif (i, None) not in self.monitored:
-                self._sound(bank, i, hit, None, 2**(hit.pitch/12), hit.velocity)
-        self.monitored.clear()
         sign = -1 if self.step % 2 else 1
         if self.external:
             self.period = 6 + sign * round(6*self.swing/100)
         else:
             self.period = max(1, bank.sample_rate * 15 / (bank.tempo or 120) * (1 + sign*self.swing/100))
         self.left += self.period
+        for i, hit in self.bars[self.pattern][self.step].items():
+            if not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
+                continue
+            notes = self.notes.get((self.pattern, self.step, i))
+            self._play_hit(bank, i, hit, notes)
+            if hit.ratchets > 1:
+                # One probability roll covers the whole group. Subdivide the
+                # swung step itself so the next step stays exactly on time.
+                count = min(hit.ratchets, int(self.period))
+                for n in range(1, count):
+                    remaining = self.period * n/count
+                    if self.external:
+                        remaining = int(remaining+.5)  # available MIDI clocks
+                    self.rolls.append((remaining, i, hit, notes))
+        if self.rolls:
+            self.rolls.sort()
+        self.monitored.clear()
+
+    def _repeat_due(self, bank):
+        while self.rolls and self.left < self.rolls[-1][0]+.5:
+            _, i, hit, notes = self.rolls.pop()
+            if bank.lengths[i] and bank.target != i:
+                self._play_hit(bank, i, hit, notes)
+
+    def _play_hit(self, bank, i, hit, notes):
+        if notes:
+            for note in notes:
+                if (i, note.pitch) in self.monitored:
+                    continue
+                if self.pending and any(take[2] is note for take in self.pending.values()):
+                    continue  # Still held live as the pattern wraps.
+                primary = notes[-1]
+                offset = hit.pitch - (primary.pitch or 0)
+                amount = note.amount
+                if hit.velocity != primary.velocity:
+                    amount = min(127, max(1, round(note.velocity*hit.velocity/primary.velocity)))
+                self._sound(bank, i, hit, note, note.factor * 2**(offset/12), amount)
+        elif (i, None) not in self.monitored:
+            self._sound(bank, i, hit, None, 2**(hit.pitch/12), hit.velocity)
 
     def _sound(self, bank, i, hit, note, speed, amount):
         bank.choke(i)
@@ -503,7 +658,10 @@ class Sequencer:
                 self._release_due(bank, .5/UNITS)
             if self.left <= 0:
                 self.advance(bank)
-            self.left -= 1
+            elif self.rolls:
+                self._repeat_due(bank)
+            if self.running:
+                self.left -= 1
 
     def render(self, bank, total, stereo, click=None):
         self.key_gain = 1.
@@ -519,6 +677,12 @@ class Sequencer:
             if not self.external:
                 if self.left < .5:
                     self.advance(bank)
+                    if not self.running:
+                        return
+                if self.rolls:
+                    self._repeat_due(bank)
+                    if self.rolls:
+                        n = min(n, max(1, int(self.left-self.rolls[-1][0]+.5)))
                 n = min(n, int(self.left+.5))
                 if self.ends:
                     until = (min(self.ends.values())-self.elapsed) / step_rate

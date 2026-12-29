@@ -82,7 +82,10 @@ def device_action(action, address):
 STEP_CONTROLS = ('tempo', 'click', 'sync', 'overdub')
 LENGTH_ROW = PAGE + len(STEP_CONTROLS)
 PAGE_ROW = LENGTH_ROW + 1
-UNDO_ROW = PAGE_ROW + 1
+LOCKS_ROW = PAGE_ROW + 1
+SONG_ROW = LOCKS_ROW + 1
+REDO_ROW = SONG_ROW + 1
+UNDO_ROW = REDO_ROW + 1
 PAD_ROW = UNDO_ROW + 1
 PATTERN_ROW = PAD_ROW + 1
 TRANSPORT_ROW = PATTERN_ROW + 1
@@ -102,6 +105,7 @@ class Tools:
         self.version = bank.version
         self.project = bank.project
         self.part = 0
+        self.step = 0
         self.count = 2
         self.first = next((i for i in range(bank.slot_count-1) if not any(bank.lengths[i:i+2])
                            and not any(p.locked for p in bank.pads[i:i+2])),0)
@@ -212,15 +216,19 @@ class Tools:
                 page = f'{q.page+1}/{q.length//PAGE}'
                 def hit_label(j, row):
                     count = len(q.notes.get((q.edit, j, i), ()))
-                    if count > 1:
-                        return f'{count} notes'
-                    return 'HIT' if i in row else '---'
+                    hit = row.get(i)
+                    if not hit:
+                        return '---'
+                    if hit.ratchets > 1 or hit.chance < 100:
+                        return f'{hit.chance}% x{hit.ratchets}'
+                    return f'{count} notes' if count > 1 else 'HIT'
                 return f'P{q.edit+1} Pad {i+1:02} {page}', [
                     f'{j+1:02}  {hit_label(j, row)}'+
                     ('  >' if q.running and q.pattern==q.edit and q.step==j else '')
                     for j,row in enumerate(bar, base)] + [
                     f'{b.panel.title(key)}  {b.panel.value(key)}' for key in STEP_CONTROLS
-                ] + [f'Length  {q.length} steps', f'Page  {page}', 'Sequencer undo',
+                ] + [f'Length  {q.length} steps', f'Page  {page}',
+                     f'Step settings {base+self.step+1:02}', 'Song arranger', 'Sequencer redo', 'Sequencer undo',
                      f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
         if k == 'slices':
             return f'Slice pad {i+1:02}', [f'Slices   {self.count}',f'First pad  {self.first+1:02}',
@@ -430,6 +438,13 @@ class Tools:
                 if j == TRANSPORT_ROW:
                     sq.perform(b, sq.PLAY)
                     return
+                if j in (LOCKS_ROW, SONG_ROW):
+                    from sequence_pages import Step, Song
+                    b.panel.open_tool(Song(b) if j == SONG_ROW else Step(b, i, b.seq.page*PAGE+self.step))
+                    return
+                if j == REDO_ROW:
+                    b.panel.notice(b.seq.redo(b))
+                    return
                 if j == UNDO_ROW:
                     b.panel.notice(sq.perform(b, sq.UNDO))
                     return
@@ -443,6 +458,7 @@ class Tools:
                 if j == PATTERN_ROW:
                     self.field = j
                     return
+                self.step = j
                 b.seq.toggle_hit(b, b.seq.page*PAGE + j, i)
         elif k=='style':
             if j == 1 and b.pad_layout == pad_layout.PIANO:

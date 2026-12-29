@@ -2,6 +2,7 @@
 import curses
 import time
 import sequence_controls as sq
+from sequence_pages import Song, Step
 from sequence_notes import PAGE, MAX_STEPS
 
 FIELDS = {'v': ('velocity', 1, 127, 5), 'c': ('chance', 0, 100, 5),
@@ -13,6 +14,7 @@ class Editor:
         self.lane = self.step = 0
         self.back = False
         self.bars = 1
+        self.page = None
         self.record_press = None
         self.keys = {name: default for name, (_, default) in sq.EDITOR.items()}
 
@@ -24,6 +26,28 @@ class Editor:
         with b.lock:
             q = b.seq
             self.sync_cursor(q)
+            if self.page:
+                page = self.page
+                result = page.press(key)
+                if result is not None:
+                    if isinstance(page, Step) and q is page.origin and q.edit == page.pattern:
+                        self.step = min(page.step, q.length-1)
+                        q.page = self.step//PAGE
+                    page.close()
+                    self.page = None
+                    if result:
+                        c.say(result)
+                return
+            if key == '/':
+                self.page = Song(b)
+                return
+            if key == chr(9):
+                self.page = Step(b, self.lane, self.step)
+                return
+            if key == chr(25):
+                result = q.redo(b)
+                self.sync_cursor(q)
+                return c.say(result)
             recorded, self.record_press = self.record_press, None
             if isinstance(key, str):
                 symbol = 'Space' if key == ' ' else key.upper()
@@ -115,6 +139,12 @@ class Editor:
                 i = self.lane
                 if key in ('Enter', '\r', '\n', curses.KEY_ENTER):
                     q.toggle_hit(b, self.step, i)
+                elif key == '*':
+                    if i not in row:
+                        return c.say('Enter to add a hit first')
+                    count = row[i].ratchets % 4 + 1
+                    q.set_hit(b, q.edit, self.step, i, row[i]._replace(ratchets=count))
+                    c.say(f'Ratchets x{count}')
                 elif key in ('a', 'A') and len(q.chain) < 16:
                     q.set_chain(b, q.chain + (q.edit,))
                 elif key in (chr(127), chr(8), curses.KEY_BACKSPACE):
@@ -135,9 +165,13 @@ class Editor:
                     value += delta if key.isupper() else -delta
                     hit = row[i]._replace(**{field: max(low, min(high, value))})
                     q.set_hit(b, q.edit, self.step, i, hit)
+                    if field == 'chance':
+                        c.say(f'Chance {hit.chance}%')
 
     def draw(self, c, line, height, width):
         b = c.bank
+        if self.page:
+            return self.page.draw(line, height, width)
         play_key, record_key, undo_key, click_key = (self.keys[k] for k in sq.EDITOR)
         message = c.notice if c.until > time.monotonic() else ''
         with b.lock:
@@ -153,6 +187,10 @@ class Editor:
             if q.running and q.step >= 0 and not 0 <= play < PAGE:
                 state += f' {q.pattern+1}:{q.step+1:02}'
             head = f'SQ {q.edit+1}  Page {page}  {state}  {clock}  {click_key} Click {"ON" if q.metronome else "off"}  Swing {q.swing}%  Chain {chain}'
+            if q.playlist:
+                head = f'Song {q.link+1}/{len(q.playlist)} x{q.repeat+1}  P{q.pattern+1}  {state}  {clock}  Editing P{q.edit+1} {page}'
+            elif q.song_mode != 'Off':
+                head = 'Song ' + q.song_mode + '  ' + head
             name = b.pads[self.lane].name
             recorded = q.notes.get((q.edit, self.step, self.lane), ())
         compact = width < 64 or height < 12
@@ -173,12 +211,16 @@ class Editor:
             line(y+2, 0, f'{i+1:02}', curses.A_BOLD if i == self.lane else 0)
             for x, row in enumerate(bar):
                 attr = curses.A_REVERSE if not self.back and (i, base+x) == (self.lane, self.step) else 0
-                line(y+2, 3+x*3+(x//4)*2 if width >= 62 else x+3+x//4, ('X' if i in row else '|') if play == x else ('o' if i in row else '.'), attr)
+                hit = row.get(i)
+                mark = ('.' if not hit else str(hit.ratchets) if hit.ratchets > 1
+                        else '?' if hit.chance < 100 else 'o')
+                line(y+2, 3+x*3+(x//4)*2 if width >= 62 else x+3+x//4,
+                     ('X' if hit else '|') if play == x else mark, attr)
         hit = bar[self.step-base].get(self.lane)
         detail = 'Empty'
         if hit:
             balance = 'pad' if hit.balance is None else hit.balance
-            detail = f'Vel {hit.velocity}  Chance {hit.chance}%  Pitch {hit.pitch:+}  Pan {balance}'
+            detail = f'Vel {hit.velocity}  Chance {hit.chance}%  x{hit.ratchets}  Pitch {hit.pitch:+}  Pan {balance}'
         summary = ''
         if len(recorded) > 1:
             summary = f'{len(recorded)} notes'
@@ -189,7 +231,8 @@ class Editor:
             detail = summary + '  ' + detail
         if compact:
             position = f'{self.lane+1:02}/{self.step+1:02}'
-            label = summary or (f'Vel {hit.velocity}' if hit else 'Empty')
+            label = (f'{hit.chance}% x{hit.ratchets}' if hit and (hit.ratchets > 1 or hit.chance < 100)
+                     else summary or (f'Vel {hit.velocity}' if hit else 'Empty'))
             line(count+2, 0, f'{position} {label}  {name}')
             status = 'Count-in armed' if q.bar_take else message or f'{record_key} Rec  {undo_key} Undo  {click_key} Click'
             line(count+3, 0, status)
@@ -199,6 +242,6 @@ class Editor:
             return
         line(count+2, 0, f'{self.lane+1:02}/{self.step+1:02} {detail}  {name}')
         line(count+3, 0, 'Back  |  Enter to return' if self.back else f'Enter hit  {play_key} play/stop  {record_key} record  {undo_key} undo  H help', curses.A_REVERSE if self.back else 0)
-        line(count+4, 0, '[] pattern  ,/. length  <> page  A chain  +/- tempo  T tap  M clock')
+        line(count+4, 0, '[] pattern  ,/. length  <> page  Tab Step  / Song  * Ratchets')
         take = 'manual' if not self.bars else '1 bar' if self.bars == 1 else f'{self.bars} bars'
         line(count+5, 0, f'N take {take}  Y count-in/record  ' + ('Count-in armed' if q.bar_take else message or 'K save'))

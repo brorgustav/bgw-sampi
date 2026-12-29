@@ -1663,7 +1663,10 @@ still sets the duration of a microphone or input take independently.
 | Page Up / Page Down or **<** / **>** | Previous or next page |
 | Space / CC96 | Start or stop the sequencer. Stopping also ends overdub. |
 | R / CC97 | Start recording pad hits. Press again to leave playback running. |
-| U / CC24 | Undo the last step, overdub, pattern length, swing or chain change. |
+| U / CC24 | Undo a sequencer edit or overdub. **Ctrl+Y** redoes it. |
+| Tab | Edit the selected step with the arrows and Enter. |
+| `*` | Cycle one to four hits per step. |
+| / | Open the song arranger. |
 | F1–F19 | Play available slots without leaving the step editor. |
 | + / - | Tempo, default 120 BPM. Stop synced loops before changing it |
 | T | Tap twice or more to set internal tempo and enable loop sync. Stop loops first. After a pause longer than two seconds, the first tap keeps the current BPM. |
@@ -1675,6 +1678,39 @@ still sets the duration of a microphone or input take independently.
 | G / CC116 | Toggle the metronome for this session. It clicks on each beat and accents the first step of every 16-step bar. It follows internal or MIDI clock and bypasses FX and input capture. |
 | M | Stop and switch between internal and incoming MIDI clock |
 | K | Save patterns, chain, tempo and swing in the bank |
+
+### Probability, ratchets and songs
+
+In the sequencer, add a hit with **Enter**. Press **c** to lower its
+chance in 5% steps or **C** to raise it. Press `*` to cycle from a
+single hit through two, three or four evenly spaced hits. A question
+mark marks a chance below 100%. A number shows the ratchet count.
+Chance is rolled once per visit for the entire burst, including chords.
+Swing stretches or shortens the burst with its step. With external MIDI
+clock, repeats land on available pulses, with at most one hit per pulse.
+
+Use **Tab** for Step settings or **/** for Song arranger. On a standalone
+screen, scroll below the hits in **Sequencer** to either item. In Step
+settings choose the step number, enable Hit, then adjust Chance, Ratchets,
+Velocity, Pitch or Pan. Up and Down move, Enter selects, and Up and Down
+change the value. Confirm or go back to finish.
+
+1. Choose a pattern in the step editor. Open **Song arranger → Add pattern**.
+2. Choose the pattern, 1–16 repeats and a mix. **Keep** leaves the mix
+   alone, **G1–G4** recall stored mute groups and **Clear** clears all mutes
+   and solos. Empty groups leave the mix unchanged.
+3. Return to the list to add up to 64 sections. Open a section to change
+   it, move it earlier or later, duplicate it or delete it.
+4. Choose **Loop** or **Once** and press **Start**. The first addition
+   enables Loop. **Off** uses the original pattern or chain. Song edits
+   take effect on the next start. Each section plays the whole pattern
+   including later pages. Stopping restores the mix from before the first
+   song recall.
+5. Press **K** back in the step editor to save the bank. Older versions
+   play the original hits and chain and lose song and ratchet settings
+   if they save the bank again.
+
+### Sequencer recording
 
 Overdub rounds incoming pad hits to the nearest swung step. Press Esc to
 play from the grid while recording, then reopen the sequencer and press

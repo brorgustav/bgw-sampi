@@ -132,6 +132,8 @@ def snapshot(panel, now):
             location = f' Pg{first//PAGE+1}/{pages}' if pages > 1 else ''
             title = wav + f'P{pattern+1}{location}  {tempo or "--"} BPM  {transport}'
             info = ('SQ REC  ' if seq.overdub else '') + f'Pad {i+1:02}'
+            if seq.playlist:
+                info += f' Song {seq.link+1}/{len(seq.playlist)} x{seq.repeat+1}'
             return Screen(page, light, title, steps=steps, info=info, step_offset=first)
         if page == 'Mixer':
             return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {i+1:02}   {b.levels[i]}%')

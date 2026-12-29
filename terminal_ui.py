@@ -776,6 +776,7 @@ class Controls:
         elif key == ';':
             self.mode = 'seq'
             self.sequence.lane = self.selected
+            self.sequence.page = None
         elif key == 'z':
             self.mode = 'trim'
         elif key == 'v':
