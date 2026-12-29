@@ -88,6 +88,7 @@ class Samples(unittest.TestCase):
         run([ord('v')])
         self.assertEqual(b.lengths[1],64)
         b.audio[1,0] = 20
+        b.confirm_paste = True
         run([ord('v'),27])
         self.assertEqual(b.audio[1,0],20)
         c.selected = 2

@@ -591,6 +591,7 @@ class Devices(unittest.TestCase):
         np.testing.assert_array_equal(b.audio[7,:12000], b.audio[0,:12000])
         tap('*')
         self.assertEqual(b.lengths[7], 0)
+        b.confirm_paste = True
         tap('2')
         version = b.version
         for key in ('Left', 'Escape'):

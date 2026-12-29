@@ -151,6 +151,9 @@ class Hub:
 
     def menu_direction(self, config, key):
         action = config['keys'].get(key, self.controls.keymap.get(key))
+        if action == 'Copy pad':
+            b = self.controls.bank
+            return b.browsing_wavs or getattr(getattr(b, 'panel', None), 'library_open', False)
         # Leave ordinary terminal arrows to curses outside numpad mode.
         return action in calculator.NAVIGATE and (
             self.controls.calculator or action != calculator.DEFAULTS.get(key))
@@ -191,7 +194,7 @@ class Hub:
                 if (raw and pad.track_echo and not isinstance(key, calculator.KeyUp)
                         and not pad.grabbed):
                     self.learn_echo = key, time.monotonic() + .2
-                # Only mapped directions use the HID route in local menus.
+                # Route mapped directions and library Copy through HID in local menus.
                 # Other shared keys are already delivered by curses or SDL.
                 if (not raw and self.discovery and not config.get('gamepad')
                         and not pad.grabbed and self.local_editor()

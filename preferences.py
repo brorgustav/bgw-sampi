@@ -90,6 +90,7 @@ SECTIONS = {
         'raw': Field('Raw recording', False),
         'sync': Field('Sync loops', False),
         'muted_choke': Field('Muted hits can choke other pads', False),
+        'confirm_paste': Field('Confirm paste & duplicate', False),
         'chromatic': number('Key Mode slot (0 off)', 0, 0, 16),
         'sample_dir': Field('Sample library folder', ''),
         'sample_autosave': Field('Auto-save recordings', False),
@@ -512,6 +513,7 @@ def apply(args):
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']
     args.muted_choke = v['muted_choke']
+    args.confirm_paste = v['confirm_paste']
     args.monitor_default = v['monitor_default']
     args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']

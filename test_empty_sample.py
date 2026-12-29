@@ -67,8 +67,7 @@ class EmptySample(unittest.TestCase):
         self.panel.navigate('Y')
         self.panel.navigate('Y')
         self.panel.navigate('B')
-        self.assertEqual(self.panel.confirm[0], 'paste')
-        self.panel.navigate('B')
+        self.assertIsNone(self.panel.confirm)
         self.assertEqual(self.bank.lengths[8], self.bank.lengths[0])
 
     def test_panel_can_open_usb_import(self):

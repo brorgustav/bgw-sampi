@@ -416,8 +416,11 @@ class TestPanelTools(unittest.TestCase):
         self.keys('B')
         self.assertEqual(tool.path.name,'b.wav')
         tool.knob(127)
+        self.assertEqual(tool.rows()[1][tool.index], 'Copy sound')
+        self.assertIsNone(self.b.clipboard)
+        tool.knob(85)
         self.assertEqual(tool.rows()[1][tool.index], 'Add favorite')
-        tool.knob(64)
+        tool.knob(42)
         self.keys('B')
         self.assertEqual(tool.kind,'confirm')
         with patch.object(tools.samples,'edit') as edit:

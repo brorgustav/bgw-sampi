@@ -250,7 +250,7 @@ class Runtime:
             values.update({k: panel.options[k] for k in schema.DISPLAY_KEYS if k in panel.options})
             values['lock_screen'] = panel.locked
         with b.lock:
-            for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke',*schema.SPLIT_KEYS):
+            for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke','confirm_paste',*schema.SPLIT_KEYS):
                 values[key] = getattr(b, key)
             values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
@@ -419,7 +419,7 @@ class Runtime:
                     continue
                 elif key == 'sync':
                     b.set_sync(value)
-                elif key in ('tui_fps','cc_mode','gate_ms','silence_ms','sample_dir','muted_choke'):
+                elif key in ('tui_fps','cc_mode','gate_ms','silence_ms','sample_dir','muted_choke','confirm_paste'):
                     setattr(b, key, value)
                 elif key != 'monitoring' and key not in schema.INPUT_KEYS and not key.startswith('midi_'):
                     live.apply(b, 'input_gain' if key == 'gain' else key,

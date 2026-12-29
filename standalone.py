@@ -244,6 +244,32 @@ class Panel(lcd_menu.Menu):
         self.inside = True
         self.poll()
 
+    @property
+    def library_open(self):
+        return bool(self.tool and self.tool.kind in ('library', 'file') and
+                    getattr(self.tool, 'library', None))
+
+    def open_library(self):
+        if self.modal:
+            return
+        tool = Tools(self.b, 'library')
+        tool.index = 1 if tool.files else 0
+        tool.direct = True
+        self.midi_menu(True)
+        self.tool = tool
+        self.poll()
+
+    def finish_tool(self, tool, result):
+        # A copied WAV goes back to the pads so Paste can be the next edit.
+        if getattr(tool, 'direct', False) or getattr(tool, 'copied', False):
+            self.midi_menu(False)
+        else:
+            self.close_tool()
+        if result:
+            if self.controls and getattr(tool, 'copied', False):
+                self.controls.say(result)
+            self.notice(result)
+
     def open_startup(self):
         from startup_recovery import Startup
         self.enter()
@@ -372,6 +398,10 @@ class Panel(lcd_menu.Menu):
             elif action == 'Record mix to WAV':
                 from performance_wave import toggle
                 toggle(b, self.controls)
+            elif action == 'Sample library':
+                self.open_library()
+            elif action == 'Copy' and self.library_open:
+                self.finish_tool(self.tool, self.tool.copy_sound())
             elif action == 'Copy':
                 import samples
                 samples.copy_slot(b,i)
@@ -379,9 +409,7 @@ class Panel(lcd_menu.Menu):
             elif action == 'Shutdown':
                 self.confirm = ('shutdown', i, b.version)
             elif action == 'Paste':
-                if b.clipboard is None:
-                    raise ValueError('Copy a pad first')
-                self.confirm = ('paste', i, b.version)
+                self.paste(i)
             elif action == 'Wave editor':
                 if b.recording:
                     raise ValueError('Finish recording')
@@ -393,8 +421,29 @@ class Panel(lcd_menu.Menu):
                 self.editor = i
                 self.editor_source = b.audio.clips[i]
                 self.wave_index, self.wave_focus, self.zoom = 0, 0, 1
-        except (ValueError,RuntimeError,OSError) as exc:
+        except ERRORS as exc:
             self.notice(exc)
+
+    def paste(self, i):
+        if self.b.clipboard is None:
+            raise ValueError('Copy a pad first')
+        if self.b.confirm_paste:
+            self.confirm = ('paste', i, self.b.version)
+        else:
+            self.finish_paste(i, self.b.version)
+
+    def finish_paste(self, i, version, cancel=False):
+        import samples
+        message = 'Paste cancelled'
+        if not cancel:
+            try:
+                samples.edit(self.b, i, 'paste', None, expected_version=version)
+                message = f'Pasted pad {i+1:02}'
+            except ERRORS as exc:
+                message = str(exc)
+        if self.controls:
+            self.controls.say(message)
+        self.notice(message)
 
     def missing_action(self, key):
         if not self.missing_options:
@@ -424,9 +473,7 @@ class Panel(lcd_menu.Menu):
                 raise ValueError(message or 'Recording unavailable')
             self.open = False
         elif action == 1:
-            if self.b.clipboard is None:
-                raise ValueError('Copy a pad first')
-            self.confirm = ('paste', self.b.control_slot, self.b.version)
+            self.paste(self.b.control_slot)
         elif action == 2:
             self.tool = Tools(self.b, 'usb_files')
         self.missing_sample = self.missing_options = False
@@ -455,17 +502,7 @@ class Panel(lcd_menu.Menu):
                     return
                 self.confirm = None
                 if op == 'paste':
-                    import samples
-                    message = 'Paste cancelled'
-                    if key == 'B':
-                        try:
-                            samples.edit(self.b, i, 'paste', None, expected_version=version)
-                            message = f'Pasted pad {i+1:02}'
-                        except ERRORS as exc:
-                            message = str(exc)
-                    if self.controls:
-                        self.controls.say(message)
-                    self.notice(message)
+                    self.finish_paste(i, version, cancel=key != 'B')
                     return
                 if key == 'B':
                     if op == 'shutdown':
@@ -730,9 +767,7 @@ class Panel(lcd_menu.Menu):
                 if self.sync_bank():
                     return  # Release the keypad's menu ownership on this press.
                 if result is not None and self.tool is tool:
-                    self.close_tool()
-                    if result:
-                        self.notice(result)
+                    self.finish_tool(tool, result)
             return
         if pad == 7:
             # Matrix shortcut to bank files, including Save bank.

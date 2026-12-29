@@ -1230,9 +1230,15 @@ stay unchanged. The 8×8 RGB matrix uses its 4×4 pattern to fit all 16 pads.
 
 To duplicate a sample, learn **Copy pad** and **Paste pad** on two spare
 keys. Play the source pad, press Copy, choose the destination pad and press
-Paste. An empty pad fills immediately. For an occupied pad, confirm with
-**Navigate Right** or **Enter**, or cancel with **Navigate Left** or
-**Escape**. **Undo** restores the previous pad. Locked pads stay protected.
+Paste. Pasting and **Duplicate** are immediate. **Undo** restores the
+previous pad. Locked pads stay protected. To bring back the confirmation,
+enable **Sampler → Playback → Confirm paste & duplicate**.
+
+You can also learn **Sample library**. Press it, highlight a WAV and use
+**Copy pad**. Or open the WAV and choose **Copy sound**. Sampi returns
+to the pads. Play your destination and press **Paste pad**. You can paste
+the same sound onto several pads. In the terminal WAV browser, press **C**
+or **Ctrl+Y** to copy the preview and **Ctrl+P** on the grid to paste.
 
 The learned key joins any other keys for that action. **Disabled** unmaps a
 key. The shared map leaves MIDI assignments and device overrides intact.

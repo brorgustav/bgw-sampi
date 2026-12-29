@@ -429,8 +429,13 @@ assignments.
 
 **Copy pad** and **Paste pad** start unassigned. Learn both, play a pad, copy
 it, play the destination pad and paste. The copy includes audio, level and
-pad settings. An occupied pad asks for confirmation. Use Right to replace
-or Left to cancel. Use **Undo** to reverse the paste.
+pad settings. Paste is immediate and **Undo** restores the previous pad.
+Turn on **Sampler → Playback → Confirm paste & duplicate** for a prompt.
+
+Map **Sample library** to browse the WAVs. Highlight a sound, press
+**Copy pad**, play the destination pad and press **Paste pad**. You can
+also choose **Copy sound** inside a file or press **C** in the terminal
+WAV browser. Copying leaves the bank untouched until you paste.
 
 In **Numpad → Performance keys**, press **G** to learn the four Navigate keys.
 The same keys control the strip and menus. In a menu use Up/Down to

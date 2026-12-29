@@ -244,6 +244,7 @@ class Navigation(unittest.TestCase):
     def test_release_before_poll_does_not_confirm(self):
         self.panel.action('Copy')
         self.bank.select_slot(6)
+        self.bank.confirm_paste = True
         self.panel.action('Paste')
         self.assertTrue(self.panel.confirm)
         self.send(99,127)
@@ -517,6 +518,7 @@ class Navigation(unittest.TestCase):
         self.tap(98)
         p.action('Copy')
         b.select_slot(6)
+        b.confirm_paste = True
         p.action('Paste')
         self.knob(127)
         self.assertTrue(p.confirm)

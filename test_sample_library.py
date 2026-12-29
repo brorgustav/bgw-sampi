@@ -29,6 +29,113 @@ class Browser(unittest.TestCase):
         self.win = Mock()
         self.win.getmaxyx.return_value = (16, 60)
 
+    def test_terminal_copies_preview_without_replacing_current_pad(self):
+        def choose():
+            self.assertTrue(self.b.browsing_wavs)
+            self.path.write_bytes(b'changed')
+            return ord('c')
+        self.win.getch.side_effect = choose
+        self.assertEqual(sampler_menu.sample_action(self.win, self.b, 0, 'load_sample'), 'Copied Kick')
+        self.assertFalse(self.b.browsing_wavs)
+        self.assertIsNone(self.b.library_preview)
+        self.assertEqual(self.b.version, 0)
+        self.assertIsNone(self.b.clipboard[0])
+        samples.edit(self.b, 2, 'paste', None)
+        self.b.audio[2,0] = 0
+        samples.edit(self.b, 3, 'paste', None)
+        np.testing.assert_array_equal(self.b.audio[3,:4], self.original)
+        self.assertEqual(self.b.pads[3].name, 'Kick')
+        self.assertEqual(self.b.levels[3], 100)
+
+    def test_library_on_panel_copies_preview_and_exits(self):
+        from test_standalone import fixture
+        p = fixture()
+        self.addCleanup(p.close)
+        p.b.sample_dir = self.b.sample_dir
+        p.action('Sample library')
+        self.assertEqual(p.tool.index, 1)
+        p.navigate('B')
+        p.navigate('B')
+        heard = p.b.library_preview
+        self.assertIsNotNone(heard)
+        self.path.unlink()
+        p.tool.index = p.tool.rows()[1].index('Copy sound')
+        p.navigate('B')
+        self.assertFalse(p.modal)
+        self.assertIsNone(p.b.library_preview)
+        self.assertIs(p.b.clipboard[1], heard)
+        self.assertEqual(p.b.clipboard[2].name, 'Kick')
+
+    def test_mapped_copy_uses_highlighted_file_with_navigation_owner(self):
+        from test_standalone import fixture
+        from terminal_ui import Controls
+        import calculator
+        import controllers
+        from pad_navigation import Router
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        b.sample_dir = self.b.sample_dir
+        samples.save_sample(b, 0, 'Other')
+        c = p.controls = Controls(b, p.gain, True)
+        hub = controllers.Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {'nav_enabled': True}, headless=True)
+        pad = controllers.profile('test', True)
+        pad['keys'].update({'/':'Sample library', '+':'Copy pad', '-':'Paste pad',
+                            '*':'Navigate Down', '9':'Undo'})
+        def tap(key):
+            for event in (key, calculator.KeyUp(key)):
+                router.handle((event, pad, 'pad:a'), 1)
+                p.poll()
+        before = b.version
+        tap('/')
+        self.assertTrue(p.library_open)
+        tap('*')
+        self.assertEqual(router.owner, 'pad:a')
+        self.assertEqual(p.tool.index, 2)
+        tap('+')
+        self.assertFalse(p.modal)
+        self.assertFalse(router.owner)
+        self.assertEqual(c.notice, 'Copied Kick')
+        self.assertEqual(b.version, before)
+        tap('2')
+        tap('-')
+        self.assertFalse(p.modal)
+        self.assertEqual(b.pads[1].name, 'Kick')
+        tap('9')
+        self.assertEqual(b.lengths[1], 12000)
+        tap('3')
+        samples.edit(b, 2, 'settings', {'locked':True})
+        tap('-')
+        self.assertEqual(b.lengths[2], 12000)
+        self.assertIn('Unlock', c.notice)
+        b.browsing_wavs = True
+        self.assertEqual(router.handle(('+', pad, 'pad:a'), 2, nested=True), 25)
+
+    def test_bad_library_rows_and_files_leave_clipboard_intact(self):
+        from test_standalone import fixture
+        from terminal_ui import Controls
+        import grid_keys
+        p = fixture()
+        self.addCleanup(p.close)
+        p.b.sample_dir = self.b.sample_dir
+        c = p.controls = Controls(p.b, p.gain, True)
+        samples.copy_slot(p.b, 0)
+        prior = p.b.clipboard
+        grid_keys.run(c, 'Sample library')
+        p.tool.index = 0
+        c.press(chr(25))
+        self.assertIs(p.b.clipboard, prior)
+        self.assertTrue(p.modal)
+        p.tool.index = 1
+        self.path.write_bytes(b'bad')
+        c.press('c')
+        self.assertIs(p.b.clipboard, prior)
+        self.assertTrue(p.modal)
+        p.navigate('A')
+        self.assertFalse(p.modal)
+
     def test_one_level_categories_and_favorites(self):
         root = samples.library_path(self.b)
         plain = samples.save_sample(self.b, 0, 'Kick')

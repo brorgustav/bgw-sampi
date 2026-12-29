@@ -199,6 +199,16 @@ class Router:
             self.reset()
         face = gamepad.MENU.get(key) if config.get('gamepad') else None
         mapped = config['keys'].get(key, self.c.keymap.get(key))
+        if mapped == 'Copy pad' and not typing and not isinstance(key, calculator.KeyUp):
+            if nested and self.c.bank.browsing_wavs:
+                self.repeat = None
+                return 25  # Ctrl+Y in the terminal WAV browser.
+            if not nested and getattr(panel, 'library_open', False):
+                self.repeat = None
+                panel.action('Copy')
+                if not panel.modal:
+                    self.reset()
+                return
         if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] == 'paste':
             # Enter normally arms recording. In this prompt it confirms, just
             # like the TUI. Keep explicitly learned navigation keys intact.

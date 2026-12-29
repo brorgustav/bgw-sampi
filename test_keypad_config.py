@@ -85,7 +85,7 @@ class CalculatorMenu(TestCase):
 
     def test_learn_copy_and_paste_are_unassigned_and_save_as_pad_actions(self):
         down = curses.KEY_DOWN
-        for action in ('Copy pad', 'Paste pad'):
+        for action in ('Copy pad', 'Paste pad', 'Sample library'):
             self.assertNotIn(action, calculator.DEFAULTS.values())
         with patch.object(keys, 'capture', side_effect=['Copy', 'Paste']):
             result = self.run_menu(*self.open_page('Learn by action'),

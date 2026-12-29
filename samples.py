@@ -143,6 +143,20 @@ class WavPreview:
         return cls(path, audio, rate)
 
 
+def wav_slot(bank, wav):
+    if wav.rate != bank.sample_rate or not 0 < len(wav.audio) <= bank.audio.shape[1]:
+        raise ValueError('Sample format changed. Preview the file again.')
+    return wav.audio, replace(bank.default_pad, name=wav.path.stem[:32]), 100
+
+
+def copy_wav(bank, wav):
+    # WavPreview owns immutable PCM. Retain the sound that was auditioned,
+    # even if the library file is later edited or removed.
+    with bank.lock:
+        bank.clipboard = (None, *wav_slot(bank, wav))
+    return 'Copied ' + wav.path.stem
+
+
 def read_wav(path, rate, capacity):
     with wave.open(str(path), 'rb') as f:
         return read_pcm(f, rate, capacity)
@@ -270,9 +284,6 @@ def edit(bank, i, action, value, expected_version=None):
         stretched = time_stretch(source, bank.sample_rate, length)
     if action == 'import':
         wav = value if isinstance(value, WavPreview) else WavPreview.read(bank, value)
-        path, data = wav.path, wav.audio
-        if wav.rate != bank.sample_rate or not 0 < len(data) <= bank.audio.shape[1]:
-            raise ValueError('Sample format changed. Preview the file again.')
     with bank.lock:
         if bank.version != version or bank.recording:
             raise ValueError('Bank changed. Try again')
@@ -306,9 +317,9 @@ def edit(bank, i, action, value, expected_version=None):
                 bank.positions[i] = bank.lengths[i]
             bank.apply_pad_settings(i, pad)
         elif action == 'import':
-            pad = replace(bank.default_pad, name=path.stem[:32])
+            data, pad, level = wav_slot(bank, wav)
             bank.remember_edit([snapshot(bank, i)])
-            put(bank, i, data, pad, 100)
+            put(bank, i, data, pad, level)
         elif not size:
             raise ValueError('Choose a recorded slot')
         elif action == 'trim':

@@ -253,9 +253,12 @@ class Controls:
         action = self.keymap[key]
         if action == 'Disabled' and key in calculator.PIANO_HID and self.piano_active:
             return self.piano_key(calculator.PIANO_HID[key])
-        if action == 'Record mix to WAV':
+        if action in ('Record mix to WAV', 'Sample library'):
             return grid_keys.run(self, action)
         if action in calculator.CLIPBOARD_ACTIONS:
+            panel = getattr(self.bank, 'panel', None)
+            if action == 'Copy pad' and getattr(panel, 'library_open', False):
+                return panel.action('Copy')
             if not (self.mode or self.menu.open or self.monitor or
                     getattr(getattr(self.bank, 'panel', None), 'modal', False)):
                 self.shortcut(grid_keys.COMMANDS[action], mapped=True)
@@ -356,7 +359,7 @@ class Controls:
                 kind = 'paste' if key == chr(16) else 'paste_audio'
                 with b.lock:
                     occupied, version = bool(b.lengths[i]), b.version
-                if occupied:
+                if b.confirm_paste and occupied:
                     if panel:
                         # Both the display and the TUI can answer this prompt.
                         panel.confirm = (kind, i, version)
@@ -426,6 +429,10 @@ class Controls:
                 and grid_keys.strip_key(self.bank) == 'menu'):
             return self.open_strip_menu()
         panel = getattr(self.bank, 'panel', None)
+        if getattr(panel, 'library_open', False) and (
+                key in ('c', 'C', chr(25)) or
+                (physical and self.calculator and self.keymap.get(key) == 'Copy pad')):
+            return panel.action('Copy')
         if physical and self.calculator and (self.menu.open or (panel and panel.modal)):
             from pad_navigation import menu_code
             code = menu_code(self.keymap, key)

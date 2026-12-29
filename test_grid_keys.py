@@ -101,6 +101,7 @@ class Shortcuts(unittest.TestCase):
         self.assertEqual(self.b.pads[0].mode, 'one-shot')
 
     def test_duplicate_and_undo(self):
+        self.b.confirm_paste = True
         self.b.lengths[1] = self.b.positions[1] = 4
         self.c.shortcuts['8'] = 'Duplicate'
         self.keys('8\x1b')
@@ -114,7 +115,17 @@ class Shortcuts(unittest.TestCase):
         self.keys('8')
         self.assertNotEqual(self.c.mode, 'duplicate')
 
+    def test_duplicate_is_immediate_by_default(self):
+        self.c.shortcuts['8'] = 'Duplicate'
+        self.keys('8')
+        self.assertEqual(self.c.mode, '')
+        self.assertEqual(self.c.selected, 1)
+        self.assertEqual(self.b.audio[1, 0], 123)
+        self.keys('u')
+        self.assertFalse(self.b.lengths[1])
+
     def test_bank_changed_during_confirmation(self):
+        self.b.confirm_paste = True
         self.c.shortcuts['8'] = 'Duplicate'
         self.keys('8')
         self.b.change_level(0, -5)

@@ -172,7 +172,8 @@ class Menu:
         hint = grid_keys.hints(controls, 'Bank edits  •  K on the grid saves this bank.')
         if self.group == 'Pad' and controls.bank.clipboard:
             source, _, pad, _ = controls.bank.clipboard
-            hint = f'Copied pad {source+1:02} {pad.name or ""} | destination {controls.selected+1:02}'
+            origin = 'WAV' if source is None else f'pad {source+1:02}'
+            hint = f'Copied {origin} {pad.name or ""} | destination {controls.selected+1:02}'
 
         if self.group == 'Record':
             action = self.entries()[self.row][1]

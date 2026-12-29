@@ -93,6 +93,7 @@ class Tools:
         self.index = 0
         self.job = self.pool = None
         self.preview = self.wav = self.library = None
+        self.direct = self.copied = False
         self.field = None
         self.kind = kind
         self.version = bank.version
@@ -198,6 +199,7 @@ class Tools:
             rows = ['Preview', 'Load bank' if self.is_bank else f'Load to pad {i+1:02}']
             if self.library:
                 rows.append('Remove favorite' if self.library.starred(self.path) else 'Add favorite')
+                rows.append('Copy sound')
             return self.path.stem, rows
         if k == 'steps':
             q = b.seq
@@ -485,6 +487,8 @@ class Tools:
                 self.path = self.files[j - (2 if self.is_bank else 1)]
                 self.push('file')
         elif k=='file':
+            if j == 3 and self.library:
+                return self.copy_sound()
             if j == 2 and self.library:
                 self.library.toggle(self.path)
                 self.files = self.library.files
@@ -507,6 +511,18 @@ class Tools:
                         self.wav = samples.WavPreview.read(b, self.path)
                     self.preview = self.wav.audio
                 b.start_preview(self.preview)
+
+    def copy_sound(self):
+        if self.kind == 'file' and self.library:
+            wav = self.wav or samples.WavPreview.read(self.b, self.path)
+        elif self.kind == 'library' and 1 <= self.index <= len(self.files):
+            wav = samples.WavPreview.read(self.b, self.files[self.index-1])
+        else:
+            raise ValueError('Choose a WAV to copy')
+        message = samples.copy_wav(self.b, wav)
+        self.silence()
+        self.copied = True
+        return message
 
     def copy_bank(self, **options):
         def write():

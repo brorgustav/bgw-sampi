@@ -445,6 +445,7 @@ class Standalone(unittest.TestCase):
 
     def test_protect_paste(self):
         p,b = self.p,self.b
+        b.confirm_paste = True
         p.action('Copy')
         b.select_slot(6)
         p.action('Paste')

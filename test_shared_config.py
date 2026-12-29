@@ -650,6 +650,13 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(self.b.gate_ms,800)
         self.assertEqual(set(self.b.restart_settings),{'block'})
 
+    def test_confirm_paste_live_and_persisted(self):
+        self.assertFalse(self.b.confirm_paste)
+        self.menu('2','2', *([curses.KEY_DOWN]*3), curses.KEY_RIGHT,'s')
+        self.assertTrue(self.b.confirm_paste)
+        self.assertTrue(preferences.read_all()['confirm_paste'])
+        self.assertTrue(self.runtime.snapshot(preferences.defaults())['confirm_paste'])
+
     def test_live_library_toggle_and_mid_take_guard(self):
         self.addCleanup(self.b.close_library)
         self.menu('6','2',curses.KEY_DOWN,curses.KEY_RIGHT,'s')

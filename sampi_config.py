@@ -139,6 +139,7 @@ HINTS = {
     'lcd': 'Save to set up the LCD driver and I2C.',
     'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
     'raw': 'Keep the recording without automatic trimming or fades.',
+    'confirm_paste': 'Ask before replacing a pad with Paste or using Duplicate. Pad locks always apply.',
     'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
     'mix_dir': 'Full output WAVs. Blank uses ~/Sampi/Performances. Changes apply to the next mix recording.',
     'project': 'Bank ZIP path. Blank uses the normal launch path.',

@@ -27,7 +27,7 @@ SPLIT_HELP = {
 LIVE = frozenset((*SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
-                  'monitoring','sync','muted_choke','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
+                  'monitoring','sync','muted_choke','confirm_paste','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
                   *prefs.SECTIONS[quick_settings.TITLE], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -83,7 +83,7 @@ MENU = {
         tool('Reset USB audio')),
     'Sampler': (
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
-        Page('Playback', ('sync','chromatic','muted_choke')),
+        Page('Playback', ('sync','chromatic','muted_choke','confirm_paste')),
         Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
         Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),

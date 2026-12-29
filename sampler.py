@@ -458,6 +458,7 @@ def main(boot_marker=None, startup_ui=None):
         sampler.edge_frames = args.rate // 1000
         sampler.set_sync(args.sync)
         sampler.muted_choke = args.muted_choke
+        sampler.confirm_paste = args.confirm_paste
     silence = memoryview(bytes(args.block * args.out_channels * 2)).cast('h')
     from warning_monitor import WarningMonitor
     glitches = WarningMonitor(args.rate, args.block)

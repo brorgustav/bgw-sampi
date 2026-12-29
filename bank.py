@@ -29,6 +29,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.clipboard = None
         self.resample_buffer = np.empty(block, np.int16)
         self.sample_dir = DEFAULT_LIBRARY
+        self.confirm_paste = False
         self.sample_autosave = False
         self.library_writer = self.library_buffer = self.library_notice = None
         self.library_missed = 0
@@ -179,6 +180,7 @@ class Bank(MidiRouting, Capture, Renderer):
         self.last_device_map = None
         self.midi_editor = None
         self.dialog_open = False
+        self.browsing_wavs = False
         self.project = None
         # Pad() is the unshaped format used by legacy banks and raw capture.
         # New pads get short playback fades without rewriting their audio.

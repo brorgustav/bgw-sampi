@@ -33,7 +33,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   **Audio offline** screen. Retrying audio leaves active controls visible.
 
 - Assign **Copy pad** and **Paste pad** to spare keys under **Numpad →
-  Learn by action**. An occupied destination asks before replacing its sound.
+  Learn by action**. **Sample library** opens the WAV list. Copy from
+  the list or preview to the pads. Paste and Duplicate are immediate by
+  default. Enable confirmation in **Sampler → Playback** if needed.
 
 - **MIDI & Controllers → Numpad → Learn by action** lets you choose a
   function, then press the key to assign it. The terminal and standalone

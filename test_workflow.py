@@ -39,6 +39,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual(b.inputs.level, 1)
         grid_keys.adjust_strip(c, -1, fine=True, key='monitor')
         self.assertEqual(b.inputs.level, 0)
+        b.confirm_paste = True
         samples.edit(b, 1, 'settings', {'choke': 2})
         c.press(chr(1))
         self.assertEqual(c.mode, 'paste')

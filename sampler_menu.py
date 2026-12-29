@@ -230,6 +230,7 @@ def pick_sample(win, bank):
     index = 0
     preview = previous = None
     error = ''
+    bank.browsing_wavs = True
     try:
         while True:
             files = library.files
@@ -249,7 +250,9 @@ def pick_sample(win, bank):
             hint = error or ('No favorites yet. Press Tab, then F on a sample.' if not path else
                              f'{path.name}  {len(preview.audio)/preview.rate:.2f}s')
             code = menu_key(win, library.filters[library.index], library.labels or ['No favorites'],
-                            index, hint, footer='F star  Tab filter  P replay  S stop  Enter load  Esc back')
+                            index, hint, footer='C copy  Enter load  F star  Tab filter  P play  S stop  Esc back')
+            if code in (ord('c'), ord('C'), 25) and preview is not None:
+                return samples.copy_wav(bank, preview)
             if code in CANCEL:
                 return None
             if code == 9:
@@ -270,6 +273,7 @@ def pick_sample(win, bank):
             elif code in NAV and files:
                 index = navigate(win, code, index, len(files))
     finally:
+        bank.browsing_wavs = False
         if preview is not None:
             bank.stop_preview(preview.audio)
 
@@ -335,8 +339,8 @@ def sample_action(win, bank, i, key):
             preview = samples.WavPreview.read(bank, path)
         else:
             preview = pick_sample(win, bank)
-            if preview is None:
-                return
+            if preview is None or isinstance(preview, str):
+                return preview
         if key == 'import' or bank.lengths[i]:
             if not confirm_sample(win, bank, i, preview, play=key == 'import'):
                 return 'Cancelled'
@@ -345,7 +349,7 @@ def sample_action(win, bank, i, key):
     if key in ('paste', 'paste_audio'):
         if bank.clipboard is None:
             raise ValueError('Copy a slot first')
-        if bank.lengths[i] and prompt(win, f'Replace slot {i+1}? Type yes') != 'yes':
+        if bank.confirm_paste and bank.lengths[i] and prompt(win, f'Replace slot {i+1}? Type yes') != 'yes':
             return 'Cancelled'
         samples.edit(bank, i, key, None)
         return f'Updated slot {i+1}. U on grid undoes. K saves bank.'

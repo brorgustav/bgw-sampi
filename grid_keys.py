@@ -24,7 +24,7 @@ MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            'Switch page', *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
-           'Duplicate', 'Performance view', 'Slot mixer', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
+           'Duplicate', 'Performance view', 'Slot mixer', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
 
 
 # Preserve existing shortcut values in saved controller profiles.
@@ -114,6 +114,13 @@ def run(c, action, *, terminal_digit=False):
         return c.say(sq.perform(c.bank, action))
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
+    if action == 'Sample library':
+        panel = getattr(c.bank, 'panel', None)
+        if panel and not (c.mode or c.menu.open or c.monitor or c.bank.dialog_open):
+            return panel.action(action)
+        if not panel:
+            c.say('Use E then L for the library')
+        return
     if action == 'Record mix to WAV':
         from performance_wave import toggle
         return toggle(c.bank, c)
@@ -174,6 +181,8 @@ def run(c, action, *, terminal_digit=False):
             if dest is None:
                 return c.say('No empty pad available')
             c.copy_request = (i, dest, b.version)
+            if not b.confirm_paste:
+                return confirm_copy(c, 'Enter')
             c.mode = 'duplicate'
 
 
