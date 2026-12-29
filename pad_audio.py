@@ -175,13 +175,18 @@ class LoopPass:
             span[:] = np.rint(np.clip(wave,-32768,32767))
         return result, clipped
 
+    def check_review(self, bank, *, write=False):
+        # The same PCM can be playing again after Stop or a fresh pad hit.
+        # Only the loop we actually recorded against owns this preview.
+        self.source.check(bank, write=write)
+        i = self.source.slot
+        if not self.done or not bank.looping[i] or self.envelope is not bank.envelopes[i]:
+            raise ValueError('Loop stopped or restarted')
+
     def compare(self, bank, result=None):
         with bank.lock:
-            self.source.check(bank)
-            i = self.source.slot
-            if not self.done or not bank.looping[i] or self.envelope is not bank.envelopes[i]:
-                raise ValueError('Loop stopped or restarted')
-            bank.loop_review = (i, self.source.clip, result) if result is not None else None
+            self.check_review(bank)
+            bank.loop_review = (self.source.slot, self.source.clip, result) if result is not None else None
 
     def close(self, bank):
         with bank.lock:
@@ -197,7 +202,7 @@ class LoopPass:
             raise ValueError('Preview a complete take first')
         old = src.clip[:src.size].copy()
         with bank.lock:
-            src.check(bank, write=True)
+            self.check_review(bank, write=True)
             if bank.loop_pass:
                 raise ValueError('Another take started')
             # Swap prepared buffers. Preserve trim, loop timing, voices and level.

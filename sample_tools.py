@@ -64,6 +64,9 @@ class SampleTools(Page):
                 raise ValueError(self.take.error)
             if self.take.done:
                 self.run('mix', self.take.mix, self.gain, self.align)
+        if self.mode == 'mix' and not self.job:
+            with self.b.lock:
+                self.take.check_review(self.b)
         if not self.job or not self.job.done():
             return
         job, self.job = self.job, None

@@ -50,7 +50,10 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   Optional `sample_roots` bank metadata applies only to pitched playback.
   `LoopPass.feed` copies one cycle from the existing input into a prepared
   buffer. Analysis, resampling, mixing and comparison preparation stay off
-  the callback. Keep and discard are separate actions. See `test_sample_tools`.
+  the callback. Keep and discard are separate actions. A stopped or
+  retriggered loop can reuse the same PCM. `LoopPass.check_review` also
+  verifies the envelope before comparing or keeping a take. See
+  `test_sample_tools`.
 
 ### Displays and feedback
 

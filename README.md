@@ -2104,7 +2104,8 @@ write, pin, set, clear or keep action.
   input earlier. Lower Layer if clipping is reported. **Keep overdub**
   replaces only the loop region and leaves playback running. **Discard**
   drops the new take and stops a loop started just for the preview.
-  Synced rests are excluded. The pitched pass must fit in recording memory.
+  Stopping or retriggering that loop cancels the preview and leaves the
+  original audio intact. Synced rests are excluded. The pitched pass must fit in recording memory.
 
 Use **Pad → Edit history** to undo or redo a write, including a whole
 chop in one action. Save the bank to keep accepted changes. Analysis

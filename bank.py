@@ -939,6 +939,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         with self.lock:
             if pad != self.target:
                 self._cancel_cut(pad)
+                if self.loop_review and self.loop_review[0] == pad:
+                    self.loop_review = None
                 self.choke(pad)
                 if self.lengths[pad]:
                     self.last_played_slot = pad

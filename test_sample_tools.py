@@ -234,6 +234,50 @@ class OverdubTests(unittest.TestCase):
         self.assertTrue(b.looping[0])
         self.assertFalse(b.previous)
 
+    def test_stopped_or_retriggered_preview_cannot_overwrite_the_sample(self):
+        b = self.b
+        for action in ('stop', 'restart', 'retrigger'):
+            with self.subTest(action=action):
+                b.stop()
+                take = LoopPass(b, self.src)
+                b.capture(np.full(100, 2000, 'i2'), 1)
+                result, _ = take.mix(50, 0)
+                take.compare(b, result)
+                b.play(1)
+                self.assertIsNotNone(b.loop_review)
+                if action == 'retrigger':
+                    b.play(0)
+                else:
+                    b.stop()
+                    if action == 'restart':
+                        b.toggle_loop(0)
+                self.assertIsNone(b.loop_review)
+                for method in (take.compare, take.keep):
+                    with self.assertRaisesRegex(ValueError, 'stopped or restarted'):
+                        method(b, result)
+                take.close(b)
+                self.assertFalse(b.previous)
+                self.assertEqual(b.audio[0, 100], 1000)
+                self.assertEqual(b.looping[0], action != 'stop')
+                self.assertEqual(render(b, 120).max(), 0 if action == 'stop' else 1000)
+
+    def test_review_page_leaves_a_restarted_loop_playing_the_original(self):
+        b = self.b
+        page = SampleTools(b, 0)
+        self.addCleanup(page.close)
+        page.index = 3
+        page.key('B')
+        page.key('B')
+        b.capture(np.full(100, 2000, 'i2'), 1)
+        complete(page)
+        self.assertEqual(page.mode, 'mix')
+        b.play(0)
+        page.screen()
+        self.assertEqual(page.mode, 'error')
+        self.assertIn('restarted', page.problem)
+        self.assertTrue(b.looping[0])
+        self.assertEqual(render(b, 120).max(), 1000)
+
     def test_signed_full_scale_is_valid_on_an_unmodified_pass(self):
         b = self.b
         b.audio[0,70] = -32768
