@@ -76,9 +76,7 @@ def startup_bank():
 def remember_bank(bank, initial):
     path = Path(bank.project or initial).absolute()
     try:
-        audio_settings.save('last-bank', path)
-        if hasattr(bank, 'strip_index'):
-            session_restore.remember(bank, path)
+        session_restore.save_session(bank, path)
     except OSError as error:
         print(f'Could not remember bank {path}: {error}', flush=True)
 

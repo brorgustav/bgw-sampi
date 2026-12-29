@@ -1599,6 +1599,17 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 request = usb_reset(win, session)
                 if request:
                     return request
+            elif action == 'Reboot Pi':
+                import pi_power
+                if pending or (running and not runtime):
+                    message = 'Save or revert your settings before rebooting.'
+                    continue
+                label = 'Save bank and reboot Pi' if runtime else 'Reboot Pi'
+                if choose(win, 'Reboot Raspberry Pi?', ['Cancel', label],
+                          message='Closes all apps and disconnects SSH.') == 1:
+                    bank = pi_power.Save.capture(runtime.bank).write() if runtime else None
+                    pi_power.request('reboot', bank)
+                    message = 'Rebooting Raspberry Pi.'
             elif action == 'Audio diagnostics':
                 if runtime:
                     choose(win, 'Performance > Audio diagnostics', runtime.glitches.lines())

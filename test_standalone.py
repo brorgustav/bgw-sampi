@@ -55,6 +55,32 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertFalse(p.detail)
 
+    def test_power_countdown_overrides_grid_and_clears(self):
+        from hid_shutdown import Status
+        import rgb_matrix
+        from terminal_ui import Controls, draw
+        from test_ui_simplicity import Screen
+        p = self.p
+        b = p.b
+        stages = []
+        for n in (3, 2, 1):
+            b.power_notice = Status('Save & shut down', f'{n}s  Lift to stop', n)
+            p.touch()
+            p.poll()
+            v = snapshot(p, time.monotonic())
+            self.assertEqual(v.page, 'Power')
+            self.assertEqual(compact(v, p.display), b.power_notice[:2])
+            self.assertEqual(p.display, b.power_notice[:2])
+            stages.append(tuple(rgb_matrix.draw(b, 100)[0]))
+            win = Screen(40,12)
+            draw(win, Controls(b,p.gain),12000,p.monitor,'Test',False)
+            self.assertIn('Release to cancel',''.join(win.rows))
+        self.assertEqual(len(set(stages)), 3)
+        b.power_notice = None
+        p.touch()
+        p.poll()
+        self.assertNotEqual(snapshot(p,time.monotonic()).page,'Power')
+
     def test_chord_strip_opens_on_pirate_and_follows_auditions_and_back(self):
         import grid_keys
         p, b = self.p, self.b

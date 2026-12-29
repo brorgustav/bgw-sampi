@@ -6,6 +6,7 @@ import bgwxchords
 import gamepad
 import grid_keys
 import key_strip
+import hid_shutdown
 import sequence_controls as sq
 
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
@@ -34,6 +35,7 @@ class Router:
         self.options = self.c.nav_options = options
         self.headless = self.c.headless = headless
         hub.on_disconnect = self.disconnect
+        self.power = hid_shutdown.Hold(hub)
         self.device_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
         self.strip_repeat = self.strip_press = None
@@ -44,6 +46,7 @@ class Router:
         self.last_key = ''
 
     def disconnect(self, src):
+        self.power.disconnect(src, time.monotonic())
         if self.strip_press and self.strip_press[0] == src:
             self.strip_press = None
         if self.strip_repeat and self.strip_repeat[0][2] == src:
@@ -174,6 +177,14 @@ class Router:
                 getattr(getattr(self.c.bank, 'panel', None), 'modal', False))
 
     def handle(self, event, now, nested=False, typing=False):
+        if event or self.power.source or self.power.job or self.power.until or self.power.requested:
+            panel = getattr(self.c.bank, 'panel', None)
+            blocked = (nested or typing or self.c.mode or self.c.monitor or self.c.menu.open or
+                       getattr(panel, 'modal', False) or self.c.bank.arrow_modifier)
+            if self.power.poll(event, now, blocked=blocked):
+                self.strip_press = self.strip_repeat = self.repeat = None
+                self.menu_hold = self.held = self.last_tap = None
+                return
         if not event:
             return self.tick(now, nested)
         key, config, src = event

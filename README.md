@@ -3460,7 +3460,26 @@ Open **Sample settings** for Sample lock, volume, tempo, input, monitoring
 and Bluetooth devices. Use **Interface → Sample settings** to add shortcuts.
 Existing custom orders are preserved. **Settings → System** includes connections,
 recovery and shutdown. **Audio → Audio status** shows the stream readings.
-Shutdown requires confirmation, an idle recorder and a saved bank.
+**Shut down Pi** in the menu still requires confirmation and a saved bank.
+
+**Save and power off with one keyboard** — On the grid, hold **Navigate
+Left + Right + Up + Down** together for three seconds. The display counts
+down. Release any key to cancel. The keyboard or numpad must report all
+four mapped keys together. USB and Bluetooth HID both work. Terminal
+keystrokes over SSH, separate devices, MIDI and gamepads cannot start it.
+
+**System → Reboot Pi** starts with Cancel selected. **Save & reboot** in the
+running sampler saves the current bank and resume position before requesting
+a full reboot. Close other apps first. SSH will disconnect. From a separate
+`sampi-config`, close Sampi first or use its live System menu instead.
+**Restart Sampi** only restarts the app.
+
+Finish recording, overdubbing or exporting a WAV first. A failed save or
+another bank edit during saving cancels the power request. Both actions use
+the current user's systemd permissions without prompting for a password.
+If Raspberry Pi OS denies the request, save your work and use an authorized
+login. Wait for the operating system to finish shutting down before removing
+power.
 
 **Open the hardware menu** with Tab or Ctrl+G on the grid, Tab on the desktop,
 or a hold on B on the default Pirate HAT layout. Choose **Settings** to edit

@@ -33,6 +33,7 @@ class Screen:
     step_offset: int = 0
     dashboard: live_dashboard.Dashboard | None = None
     shortcut: controller_hints.Hint | None = None
+    power: tuple | None = None
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -68,6 +69,8 @@ def playhead(b,i):
 def snapshot(panel, now):
     b = panel.b
     page,light,menu = panel.page,panel.light,panel.detail
+    if power := getattr(b, 'power_notice', None):
+        return Screen('Power', light, power=power)
     keypad = getattr(b, 'keypad_menu', None)
     if keypad and light and not panel.modal:
         return Screen('Keypad', light, menu=keypad)
@@ -295,6 +298,8 @@ def strip_lines(view):
 def compact(view,lines):
     # Preserve the arm/finish prompt if the character display changed
     # state between reading its lines and taking the waveform snapshot.
+    if view.power:
+        return view.power.title, view.power.detail
     if view.shortcut:
         return view.shortcut.short
     if view.dashboard:

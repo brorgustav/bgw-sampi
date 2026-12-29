@@ -296,6 +296,37 @@ class SharedMenu(unittest.TestCase):
         target = next(call.args for call in screen.call_args_list if call.args[1] == 'SAMPI CONFIG > System')
         self.assertIn('Shut down Pi', target[2][target[3]])
 
+    def test_system_reboot_confirmation_defaults_to_cancel_and_saves_live_bank(self):
+        self.attach_panel()
+        self.b.version += 1
+        index = str([p.action for p in schema.MENU['System']].index('Reboot Pi')+1)
+        with patch('hardware.model', return_value='Raspberry Pi'), patch('pi_power.subprocess.run') as run:
+            self.menu('9', index, 10, 'q')
+            run.assert_not_called()
+            self.menu('9', index, curses.KEY_DOWN, 10, 'q')
+            self.assertEqual(self.b.saved_version, self.b.version)
+            self.assertTrue(self.b.project.is_file())
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-1], 'reboot')
+
+    def test_external_reboot_refuses_other_running_sampler_or_non_pi(self):
+        index = str([p.action for p in schema.MENU['System']].index('Reboot Pi')+1)
+        with patch('hardware.model', return_value='Generic') as board, \
+                patch('sampi_quit.processes', return_value=[(841, '2', 'sampler.py', [])]) as other, \
+                patch('pi_power.subprocess.run') as run:
+            self.menu('9', index, curses.KEY_DOWN, 10, 'q', running=False)
+            run.assert_not_called()
+            other.assert_not_called()
+            board.return_value = 'Raspberry Pi'
+            with patch('pi_power.os.close') as close:
+                self.menu('9', index, curses.KEY_DOWN, 10, 'q', running=False)
+                close.assert_called_with(841)
+            run.assert_not_called()
+            other.return_value = []
+            self.menu('9', index, curses.KEY_DOWN, 10, 'q', running=False)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-1], 'reboot')
+
     def test_terminal_back_and_right_cannot_confirm_shutdown(self):
         panel = self.attach_panel()
         with patch('subprocess.run') as cmd, patch('sampler_menu.screen') as screen:

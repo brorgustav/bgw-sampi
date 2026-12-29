@@ -87,6 +87,126 @@ class PhysicalInputs(TestCase):
         self.addCleanup(h.close)
         return Router(h,{},headless=True)
 
+    def power_hold(self, *, stagger=False):
+        self.start(patch('hardware.model', return_value='Raspberry Pi Zero 2 W'))
+        self.power = self.start(patch('pi_power.subprocess.run'))
+        self.bank.project = self.root/'kit.zip'
+        self.bank.select_slot(4)
+        self.bank.version += 1
+        keys = ['Key A', 'Key D', 'Key W', 'Key S']
+        d = self.attach(2, keys)
+        self.scan.scan()
+        r = self.router(**dict(zip(keys, calculator.NAVIGATE)))
+        self.assertIsNone(r.hub.poll())
+        codes = [getattr(self.codes, calculator.KEYS[k]) for k in keys]
+        d.active_keys = Mock(return_value=codes)
+        if not stagger:
+            self.send(d, *((k, 1) for k in keys))
+        for i,k in enumerate(keys):
+            if stagger:
+                d.active_keys.return_value = codes[:i+1]
+                self.send(d, (k, 1))
+            r.handle(r.hub.poll(), 100)
+        self.assertEqual(self.bank.power_notice.seconds, 3)
+        return r, d
+
+    def test_four_directions_save_session_then_power_off_once(self):
+        import json
+        import storage
+        r, _ = self.power_hold()
+        b = self.bank
+        r.handle(None, 101)
+        self.assertEqual(b.power_notice.seconds, 2)
+        r.handle(None, 102.99)
+        self.assertEqual(b.power_notice.seconds, 1)
+        self.power.assert_not_called()
+        r.handle(None, 103)
+        self.assertEqual(b.power_notice.title, 'Saving bank')
+        r.power.job.result(timeout=3)
+        self.power.assert_not_called()
+        r.handle(None, 103.4)
+        r.handle(None, 104)
+        self.power.assert_called_once()
+        self.assertEqual(self.power.call_args.args[0][-1], 'poweroff')
+        self.assertEqual(b.power_notice.detail, 'Shutting down')
+        self.assertEqual(json.loads((self.root/'last-session').read_text())['slot'],4)
+        self.assertEqual((self.root/'last-bank').read_text().strip(), str(b.project))
+        restored = Bank(128,16)
+        storage.load(restored, b.sample_rate, b.project)
+        self.assertEqual(restored.lengths, b.lengths)
+
+    def test_four_directions_early_release_cancels_even_without_key_up(self):
+        r, d = self.power_hold(stagger=True)
+        d.active_keys.return_value = d.active_keys.return_value[:-1]
+        r.handle(None, 102.95)
+        self.assertEqual(self.bank.power_notice.detail, 'Pi stays on')
+        r.handle(None, 106)
+        self.assertIsNone(self.bank.power_notice)
+        self.assertIsNone(r.power.job)
+        self.power.assert_not_called()
+
+    def test_four_directions_release_or_disconnect_cancels(self):
+        r, d = self.power_hold()
+        self.send(d, ('Key W', 0))
+        r.handle(r.hub.poll(), 100.01)
+        self.assertIsNone(r.power.source)
+        self.send(d, ('Key W', 1))
+        r.handle(r.hub.poll(), 101)
+        self.assertIsNotNone(r.power.source)
+        r.disconnect(r.power.source)
+        self.assertEqual(self.bank.power_notice.title, 'HID disconnected')
+        r.handle(None, 105)
+        self.power.assert_not_called()
+
+    def test_four_directions_need_one_physical_keyboard(self):
+        keys = ('Left','Right','Up','Down')
+        a, b = self.attach(1, keys[:2]), self.attach(2, keys[2:])
+        self.scan.scan()
+        r = self.router()
+        self.send(a, ('Left',1), ('Right',1))
+        self.send(b, ('Up',1), ('Down',1))
+        for i in range(4):
+            self.assertFalse(r.power.poll(r.hub.poll(), 100))
+        self.assertIsNone(r.power.source)
+        self.assertIsNone(self.bank.power_notice)
+
+    def test_four_directions_wait_for_recording(self):
+        r, _ = self.power_hold()
+        self.bank.mix_writer = NS(active=True)
+        r.handle(None, 103.1)
+        self.assertIsNone(r.power.job)
+        self.assertEqual(self.bank.power_notice.title, 'Finish mix WAV')
+        self.power.assert_not_called()
+
+    def test_four_directions_save_failure_leaves_pi_on(self):
+        r, _ = self.power_hold()
+        with patch('storage.save_current', side_effect=OSError('full')):
+            r.handle(None, 103)
+            self.assertIsInstance(r.power.job.exception(timeout=3), OSError)
+            r.handle(None, 104)
+        self.assertEqual(self.bank.power_notice.title, 'Save failed')
+        self.power.assert_not_called()
+
+    def test_four_directions_bank_change_refuses_shutdown(self):
+        r, _ = self.power_hold()
+        r.handle(None, 103)
+        r.power.job.result(timeout=3)
+        self.bank.version += 1
+        r.handle(None, 104)
+        self.assertEqual(self.bank.power_notice.title, 'Bank changed')
+        self.power.assert_not_called()
+
+    def test_four_directions_permission_error_returns_to_grid(self):
+        r, _ = self.power_hold()
+        self.power.side_effect = PermissionError()
+        r.handle(None, 103)
+        r.power.job.result(timeout=3)
+        r.handle(None, 104)
+        self.assertEqual(self.bank.power_notice.title, 'Power off failed')
+        self.assertFalse(r.power.requested)
+        r.handle(None, 108)
+        self.assertIsNone(self.bank.power_notice)
+
     def test_standalone_learn_notices_controller_connected_while_waiting(self):
         import keypad_config
         win = MagicMock()

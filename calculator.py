@@ -31,7 +31,7 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-HOLD_HINT = 'Up + Down resets the strip value. Hold to repeat. Hold Page 550 ms for menu.'
+HOLD_HINT = 'Up + Down resets the strip value. Hold to repeat. Hold Page 550 ms for menu. Hold all 4 directions on one HID for 3s to save and shut down.'
 NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
 CLIPBOARD_ACTIONS = ('Copy pad', 'Paste pad')

@@ -251,6 +251,12 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             options = panel.options if panel else {}
             accent = ACCENTS[options.get('screen_theme', 'Mint')].rgb
             screen.fill('#11161c')
+            if power := getattr(bank, 'power_notice', None):
+                label(power.title, 48, 220, accent, 38)
+                label(power.detail, 48, 290, WHITE, 32)
+                pg.display.flip()
+                clock.tick(30)
+                continue
             label('Sampi', 28, 24, WHITE, 34)
             key_note = bank.key_note
             if key_note:

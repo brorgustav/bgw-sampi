@@ -540,18 +540,12 @@ class Panel(lcd_menu.Menu):
                     return
                 if key == 'B':
                     if op == 'shutdown':
-                        import subprocess
+                        import pi_power
                         b = self.b
                         with b.lock:
-                            if (b.recording or b.record_button.source or any(b.pending_take)
-                                    or b.version != b.saved_version or version != b.version
-                                    or getattr(getattr(b, 'mix_writer', None), 'active', False)):
+                            if pi_power.busy(b) or b.version != b.saved_version or version != b.version:
                                 raise ValueError('Finish & save first')
-                        try:
-                            subprocess.run(['systemctl', '--no-ask-password', '--no-block', 'poweroff'],
-                                           check=True, timeout=4)
-                        except subprocess.SubprocessError as exc:
-                            raise ValueError('Shutdown failed') from exc
+                        pi_power.request('poweroff')
                     elif op == 'save_bank':
                         import storage
                         b = self.b
@@ -988,6 +982,10 @@ class Panel(lcd_menu.Menu):
         self.offline_menu = False
         now = time.monotonic()
         self.update_page(now)
+        if power := self.b.power_notice:
+            self.display = power.title, power.detail
+            self.detail = (power.title, (power.detail,), 0, '')
+            return
         blocked = self.b.blocked_record
         if blocked is not getattr(self, 'blocked_record', None):
             self.blocked_record = blocked

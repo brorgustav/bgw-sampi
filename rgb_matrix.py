@@ -92,6 +92,16 @@ def draw(bank, now):
 
 def snapshot(bank, now, *, leds=False):
     """Logical display before any physical LED rotation or wiring corrections."""
+    if leds and (power := getattr(bank, 'power_notice', None)):
+        if power.seconds:
+            digit = {3: (7,1,7,1,7), 2: (7,1,7,4,7), 1: (2,6,2,2,7)}[power.seconds]
+            pixels = [YELLOW if 1 <= y <= 5 and 2 <= x <= 4 and digit[y-1] & (1 << (4-x))
+                      else BLACK for y in range(8) for x in range(8)]
+            pixels[56:64] = [YELLOW]*round(8*power.seconds/3) + [BLACK]*(8-round(8*power.seconds/3))
+        else:
+            ink = RED if power.detail == 'Pi stays on' else GREEN if power.title == 'Bank saved' else CYAN
+            pixels = [ink if x in (0,7) or y in (0,7) else BLACK for y in range(8) for x in range(8)]
+        return Display(tuple(pixels), bank.rgb_brightness, 'power')
     status = getattr(bank, 'hardware_status', None)
     stage = status.stage if status else None
     if stage:

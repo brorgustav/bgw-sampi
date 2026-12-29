@@ -38,6 +38,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.library_writer = self.library_buffer = self.library_notice = None
         self.library_missed = 0
         self.library_error = ''
+        self.power_notice = None
         self.audio = Rows(capacity)
         self.spare = np.empty(capacity, np.int16)
         self.original = np.empty(capacity, np.int16)

@@ -136,7 +136,7 @@ MENU = {
         tool('Audio diagnostics'),
         Page('Audio reliability', ('auto_buffer','dropout_report'))),
     'System': (Page('Overview', action='System overview'), tool('Startup mode'), tool('Restart headless Sampi'), tool('Check for Sampi updates'),
-               tool('Review changes')),
+               tool('Review changes'), tool('Reboot Pi')),
     'Advanced settings': (
         Page('Audio engine', ('auto_rate','rate','audio_report')),
         Page('Display timing', ('tui_fps','lcd_fps','oled_fps','rgb_fps','lcd_hold_ms')),

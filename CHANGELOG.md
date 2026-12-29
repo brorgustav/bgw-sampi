@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold all four mapped directions on one keyboard for three seconds to save and shut down from the grid. The displays count down and show cancellations. Added confirmed **System → Reboot Pi** in both settings interfaces.
+
 - Add Roll, Humanize and optional timed releases to Chord settings.
   Sequencer playback preserves the timing with the generator disabled.
   Piano lights follow each attack.

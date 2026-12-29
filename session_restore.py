@@ -4,6 +4,12 @@ from pathlib import Path
 import audio_settings as settings
 
 
+def save_session(bank, path):
+    settings.save('last-bank', path)
+    if hasattr(bank, 'strip_index'):
+        remember(bank, path)
+
+
 def remember(bank, path):
     from grid_keys import control_items
     state = dict(bank=str(path), slot=bank.control_slot,

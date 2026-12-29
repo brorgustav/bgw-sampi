@@ -47,6 +47,13 @@ def draw(win, controls, rate, glitches, midi, saving):
 
     controls.win = win
     controls.monitor_button = None
+    if power := getattr(controls.bank, 'power_notice', None):
+        rows = (power.title, str(power.seconds), 'Release to cancel') if power.seconds else power[:2]
+        for j, text in enumerate(rows):
+            line(max(0,(height-len(rows))//2) + j, max(0,(width-len(text))//2), text,
+                 curses.A_BOLD | (curses.A_REVERSE if j == 1 else 0))
+        win.refresh()
+        return
     blocked = terminal_size.blocked_editor(controls)
     if blocked:
         name, cols, rows = blocked

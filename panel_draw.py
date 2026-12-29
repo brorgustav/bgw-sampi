@@ -254,6 +254,24 @@ def render(lines, view, colour, theme='Mint'):
                                    fill=accent if active else dark)
             label((y0+y1)//2, name, 15, bg if active else white, (left+right)//2)
 
+    if view.power:
+        title, detail, seconds = view.power
+        ink = gold if seconds else red if detail == 'Pi stays on' else accent
+        label(34 if colour else 7, title, 21, ink)
+        if seconds:
+            draw.text((w//2, 114 if colour else 29), str(seconds), font=font_at(102 if colour else 26),
+                      fill=white, anchor='mm')
+            # Three segments empty as the shutdown gets nearer.
+            for j in range(3):
+                left = (14 if colour else 6) + j*(72 if colour else 40)
+                y = 179 if colour else 45
+                draw.rectangle((left,y,left+(66 if colour else 34),y+(5 if colour else 1)),
+                               fill=ink if j < seconds else dark)
+            label(213 if colour else 56, 'Release to cancel', 17)
+        else:
+            label(122 if colour else 34, detail, 27)
+        return im
+
     if view.shortcut:
         hint = view.shortcut
         if colour:

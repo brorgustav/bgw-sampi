@@ -268,7 +268,7 @@ class PlugPlay(unittest.TestCase):
     def test_shutdown_guard(self):
         panel = fixture()
         self.addCleanup(panel.close)
-        with patch('subprocess.run') as power:
+        with patch('hardware.model', return_value='Raspberry Pi'), patch('subprocess.run') as power:
             panel.action('Shutdown')
             panel.navigate('A')
             panel.action('Shutdown')

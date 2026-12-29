@@ -234,6 +234,18 @@ class Settings(Form):
 
         self.worker('Check hardware', partial(support.inspect, features), review, cancel)
 
+    def reboot(self):
+        import pi_power
+        if self.changes:
+            raise ValueError('Save or revert your settings before rebooting.')
+        save = pi_power.Save.capture(self.runtime.bank)
+
+        def finish(saved):
+            pi_power.request('reboot', saved)
+            self.message('Bank saved', 'Rebooting Pi')
+
+        self.worker('Saving bank', save.write, finish)
+
     def startup(self,mode):
         if self.changes:
             raise ValueError('Save or revert your edits before changing startup.')
@@ -269,6 +281,9 @@ class Settings(Form):
                     yield Item(page.title, partial(self.edit, 'audio'), 'Choose external hardware')
             elif page.action == 'Check hardware support':
                 yield Item(page.title, self.check_support, 'Check saved hardware')
+            elif page.action == 'Reboot Pi':
+                yield Item(page.title, partial(self.confirm, 'Reboot Pi?', 'Save & reboot',
+                           self.reboot, 'Disconnects SSH'), 'Save bank and reboot')
             elif page.action == 'Startup mode':
                 yield Item(page.title, partial(self.startup, 'status'), 'Applies separately')
             elif page.title == 'Numpad':

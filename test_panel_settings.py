@@ -47,6 +47,33 @@ class Editor(unittest.TestCase):
             self.s.operation[1].exception(timeout=2)
         self.p.poll()
 
+    def test_system_reboot_confirm_saves_bank_before_request(self):
+        with patch('hardware.model', return_value='Raspberry Pi'), patch('pi_power.subprocess.run') as run:
+            self.open('System', 'Reboot Pi')
+            self.assertEqual(self.s.page.index, 0)
+            self.send('A')
+            self.assertEqual(self.s.page.title, 'System')
+            run.assert_not_called()
+            self.p.b.version += 1
+            self.open('Reboot Pi', 'Save & reboot')
+            self.assertFalse(self.s.can_close())
+            run.assert_not_called()
+            self.finish_work()
+            self.assertEqual(self.p.b.version, self.p.b.saved_version)
+            self.assertTrue(self.p.b.project.is_file())
+            self.assertEqual(self.s.page.title, 'Bank saved')
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-1], 'reboot')
+
+    def test_reboot_late_edit_cancels(self):
+        with patch('hardware.model', return_value='Raspberry Pi'), patch('pi_power.subprocess.run') as run:
+            self.open('System', 'Reboot Pi', 'Save & reboot')
+            self.s.operation[1].result(timeout=3)
+            self.p.b.version += 1
+            self.finish_work()
+            run.assert_not_called()
+            self.assertIn('Bank changed', str(self.p.detail))
+
     def test_display_install_cancel_and_accept(self):
         plan, install = self.simulated_lcd()
         self.s.assign('lcd', True)

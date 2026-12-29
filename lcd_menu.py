@@ -115,6 +115,9 @@ class Menu:
         self.until = time.monotonic() + 1.6
 
     def poll(self):
+        if power := getattr(self.b, 'power_notice', None):
+            self.display = power.title, power.detail
+            return
         if not self.open:
             if time.monotonic() >= self.until:
                 self.home()

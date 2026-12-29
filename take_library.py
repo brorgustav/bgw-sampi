@@ -43,9 +43,16 @@ class LibraryWriter:
         count = max(2, min(4, (12 * 1024 * 1024) // (2 * capacity)))
         self.free = deque(np.empty(capacity, np.int16) for _ in range(count))
         self.current = self.free.popleft()
+        self.spares = len(self.free)
         self.jobs = SimpleQueue()
         self.worker = Thread(target=self._run, name='Sampi library', daemon=True)
         self.worker.start()
+
+    @property
+    def busy(self):
+        # A draft owns a spare until its WAV has been published, even if the
+        # worker has already removed it from the queue.
+        return len(self.free) < self.spares
 
     def prepare(self, slot, start, fade):
         """Under bank.lock. Only the short faded edges changed since capture."""
