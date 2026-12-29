@@ -333,7 +333,12 @@ class Controls:
                 if self.physical_key is None:
                     return self.say('Use Tab > Pad to copy or paste')
                 self.bank.clipboard_holds[self.source, self.physical_key] = action
-                return self.clipboard_hint('Hold ' + action.split()[0] + ' + pad')
+                # The overlay follows the physical key. A timed notice could
+                # encourage a paste even after a release or disconnect.
+                if panel:
+                    panel.touch()
+                    panel.poll()
+                return
             return
         if action == 'Tap tempo' and self.physical_key is not None:
             self.bank.tempo_button((self.source, self.physical_key), True)

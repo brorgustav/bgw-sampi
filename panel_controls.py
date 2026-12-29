@@ -165,6 +165,7 @@ class Gestures:
             elif tap_action in IMMEDIATE:
                 self.used.add(key)
                 self.fire(tap_action, key)
+        shift = None
         for key, start in list(self.down.items()):
             if key not in pressed:
                 continue
@@ -186,6 +187,7 @@ class Gestures:
                 action = self.binding('hold_'+key)
                 if action == 'Shift':
                     # Leave the modifier available for a later chord.
+                    shift = key
                     self.pending.pop(key, None)
                     continue
                 if action == 'Off':
@@ -195,6 +197,12 @@ class Gestures:
                     self.repeat[key] = now+.12
                     action = self.binding(key)
                 self.fire(action, key)
+
+        if shift:
+            from controller_hints import hat_shift
+            panel.hat_hint = hat_shift(self, shift, CHORDS)
+        else:
+            panel.hat_hint = None
 
     def release(self, key):
         for keys in list(self.releases):

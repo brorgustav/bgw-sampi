@@ -781,4 +781,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         guide = info
         if len(guide) + 8 < width:
             guide += grid_keys.hints(c, '  H Help')
+    if not (c.mode or take or warning or connection_notice or (not room and take_text)):
+        import controller_hints
+        shortcut = controller_hints.current(b, c)
+        if shortcut:
+            guide = shortcut.line(width-1)
     line(height-1, 0, guide, curses.A_BOLD | c.colors.get('section',0))

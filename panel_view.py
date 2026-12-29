@@ -4,6 +4,7 @@ import waveform
 import grid_keys
 import panel_strip
 import live_dashboard
+import controller_hints
 import rgb_matrix
 from sequence_notes import PAGE
 
@@ -31,6 +32,7 @@ class Screen:
     focus: int = -1
     step_offset: int = 0
     dashboard: live_dashboard.Dashboard | None = None
+    shortcut: controller_hints.Hint | None = None
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -77,6 +79,9 @@ def snapshot(panel, now):
             return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
         return Screen('Menu',light,menu=menu)
+    shortcut = getattr(panel, 'shortcut', None)
+    if shortcut and not panel.modal and not b.recording and not show_strip:
+        return Screen('Shortcuts', light, shortcut=shortcut)
     if not show_strip and b.lcd_view == 'text' and panel.editor is None:
         # Keep the text home screen. A pad hit with Follow activity enabled
         # can still reveal the grid on a graphic display until its timeout.
@@ -280,6 +285,8 @@ def strip_lines(view):
 def compact(view,lines):
     # Preserve the arm/finish prompt if the character display changed
     # state between reading its lines and taking the waveform snapshot.
+    if view.shortcut:
+        return view.shortcut.short
     if view.dashboard:
         return view.dashboard.character()
     if view.strip and view.wave and not lines[0].startswith(('ARM ', 'LATCH ')):

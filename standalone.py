@@ -9,6 +9,7 @@ import key_strip
 import lcd_menu
 import live_menu
 import panel_controls
+import controller_hints
 import quick_settings
 import sequence_controls as sq
 import waveform
@@ -60,6 +61,7 @@ class Panel(lcd_menu.Menu):
         self.tool = None
         self.parents = []
         self.controls = None
+        self.hat_hint = self.shortcut = None
         self.restart_request = None
         self.options = dict(options)
         self.groups = {key: type(self).groups[key] for key in live_menu.ROOT}
@@ -947,10 +949,12 @@ class Panel(lcd_menu.Menu):
     def poll(self):
         # Publish only after the control loop has applied the input and rebuilt
         # the menu. A single event covers a burst of MIDI or button changes.
-        before = self.page, self.light, self.detail
+        before = self.page, self.light, self.detail, self.shortcut
         self.sync_bank()  # Also catch terminal and MIDI Program Change loads.
         self._update()
-        if self.refresh_pending or before != (self.page, self.light, self.detail):
+        self.shortcut = (controller_hints.current(self.b, self.controls)
+                         if not self.modal and not self.detail and self.light else None)
+        if self.refresh_pending or before != (self.page, self.light, self.detail, self.shortcut):
             self.refresh_pending = False
             self.revision += 1
             for name in ('lcd_wake', 'rgb_wake'):

@@ -30,6 +30,7 @@ def menu_code(keymap, key):
 class Router:
     def __init__(self, hub, options, *, headless=False):
         self.hub, self.c = hub, hub.controls
+        self.c.keypad_router = self
         self.options = self.c.nav_options = options
         self.headless = self.c.headless = headless
         hub.on_disconnect = self.disconnect

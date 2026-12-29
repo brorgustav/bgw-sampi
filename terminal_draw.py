@@ -563,6 +563,11 @@ def draw(win, controls, rate, glitches, midi, saving):
     if performing:
         import live_dashboard
         guide = live_dashboard.snapshot(b, glitches, now).summary(width-1)
+    if not controls.mode:
+        import controller_hints
+        shortcut = controller_hints.current(b, controls)
+        if shortcut:
+            guide = shortcut.line(width-1)
     line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
     line(strip_y+2, 0, footer.ljust(width-1), curses.A_BOLD | colors.get('footer',0))
     win.refresh()

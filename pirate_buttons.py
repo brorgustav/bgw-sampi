@@ -48,7 +48,11 @@ def buttons(mode, panel=None):
                 keys.update(pressed)
             else:
                 keys.update(pressed, time.monotonic(), move)
-        yield poll
+        try:
+            yield poll
+        finally:
+            if panel:
+                panel.hat_hint = None
 
 
 if __name__ == '__main__':

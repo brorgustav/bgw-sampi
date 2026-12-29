@@ -238,6 +238,22 @@ def render(lines, view, colour, theme='Mint'):
                                    fill=accent if active else dark)
             label((y0+y1)//2, name, 15, bg if active else white, (left+right)//2)
 
+    if view.shortcut:
+        hint = view.shortcut
+        if colour:
+            label(23, 'HELD    /    ' + hint.title, 17, accent)
+            for i, (key, action) in enumerate(hint.rows):
+                y = 44 + 63*i
+                draw.rounded_rectangle((8,y,231,y+55),radius=7,fill=dark)
+                label(y+15, key, 15, accent, limit=212)
+                label(y+37, action, 19, white, limit=212)
+        else:
+            label(6, 'Hold '+hint.title)
+            draw.line((2,12,125,12), fill=white)
+            for i, (key, action) in enumerate(hint.rows):
+                label(22+16*i, key+'  '+action)
+        return im
+
     if view.dashboard:
         from live_dashboard import fit
         data = view.dashboard
