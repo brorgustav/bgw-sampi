@@ -388,9 +388,11 @@ tap to release. Press **K** on the grid to save these per-pad choices.
 
 ### Layer two samples
 
-Hold **Key Mode** on the controller or **K** on the desktop, press two
-loaded pads and release the modifier. **01+04** means pads 1 and 4 play
-together. Tap Key Mode to exit. Normal pad controls still edit A.
+With pad 1 already in Key Mode, hold **Key Mode** on the controller or
+**K** on the desktop, press pad 4 and release the modifier. **01+04**
+means both pads now play together. To pick a new pair, hold the button
+and press two loaded pads. With a pair active, hold and pick just one pad
+to play it alone. Tap Key Mode to exit. Normal pad controls still edit A.
 
 - **Layer balance** blends the sounds while you play. **50:50** leaves
   both levels unchanged. It resets when you leave Key Mode.

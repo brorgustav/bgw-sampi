@@ -1947,8 +1947,13 @@ Clock mode and transport reset when loading a project.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
    Arrows and **CC77** cannot change the instrument while locked.
 
-**Layer two sounds.** Hold the mapped **Key Mode** button, press two
-loaded pads, then release the button. On the desktop hold **K**. For a MIDI
+**Layer two sounds.** Already playing one sound in Key Mode? Hold the
+mapped **Key Mode** button, press a different loaded pad and release the
+button. Your current sound stays on A and the new pad joins on B. You keep
+your keyboard octave. On the desktop hold **K**.
+
+To pick a new pair from scratch, hold the button and press two loaded
+pads. To go from two layers to one, hold it and pick just one pad. For a MIDI
 button use the momentary press/release mapping in toggle mode. In a terminal
 or over SSH, play the first pad, press **Ctrl+K** and choose the second.
 The screen shows both numbers, for example **01+04**. Tap Key Mode again

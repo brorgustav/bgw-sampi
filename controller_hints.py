@@ -100,6 +100,8 @@ def current(b, controls=None):
         if tempo:
             return Hint('Tap tempo', ((ud, '0.1 BPM'),), ('Tap tempo', 'Up/Down 0.1 BPM'))
         layers = 'Pick layers' if b.max_voices >= 2 else 'Pick sample'
+        if b.chromatic is not None and b.layer_slot is None and not b.slice_count and b.max_voices >= 2:
+            layers = 'Add layer B'
         a = lr if len(lr) <= 12 else 'L/R'
         z = ud if len(ud) <= 12 else 'U/D'
         return Hint('Key Mode', ((lr, 'Semitone'), (ud, 'Octave'), ('Pad', layers)),

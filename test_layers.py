@@ -417,6 +417,56 @@ class Layers(unittest.TestCase):
         self.key('Key K', False)
         self.assertEqual((b.key_slot,b.layer_slot), (2,None))
 
+    def test_one_new_pad_layers_the_current_sound_on_release_and_keeps_octave(self):
+        b = self.b
+        b.pad_layout = pad_layout.PIANO
+        b.select_slot(1)
+        self.tap('Key K')
+        b.key_octave = 1
+        self.key('Key K')
+        self.tap('3')
+        self.assertIn('02+03', b.layer_notice[1])
+        self.assertEqual((b.chromatic, b.layer_slot), (1, None))
+        self.key('Key K', False)
+        self.assertEqual((b.chromatic, b.layer_slot, b.key_octave), (1, 2, 1))
+        self.assertEqual(b.trigger_count, 0)
+        self.key('1')
+        self.assertEqual({v[0] for v in b.voices.values()}, {1, 2})
+        self.assertTrue(render(b, 127).any())
+        self.key('1', False)
+        self.assertFalse(b.voices or b.key_group.down)
+
+    def test_two_picks_replace_a_single_instrument_and_cancellation_keeps_it(self):
+        b = self.b
+        b.key_mode(True)
+        self.key('Key K')
+        self.tap('2')
+        b.disconnect('hid')
+        self.key('Key K', False)
+        self.assertEqual((b.chromatic,b.layer_slot), (0,None))
+        for pad in ('4', '1'):
+            self.key('Key K')
+            self.tap(pad)
+            self.key('Key K', False)
+            self.assertEqual((b.chromatic,b.layer_slot), (0,None))
+        self.key('Key K')
+        self.tap('2')
+        self.tap('3')
+        self.key('Key K', False)
+        self.assertEqual((b.chromatic,b.layer_slot), (1,2))
+
+    def test_midi_single_pick_requires_two_voices_and_never_plays_a_pick(self):
+        b = self.b
+        b.key_mode(True)
+        for capacity, expected in ((1,None), (2,1)):
+            b.max_voices = capacity
+            self.cc('key_mode', 127)
+            note(b,b.mapping['play']+1,100)
+            note(b,b.mapping['play']+1,0)
+            self.cc('key_mode', 0)
+            self.assertEqual((b.chromatic,b.layer_slot), (0,expected))
+            self.assertEqual(b.trigger_count, 0)
+
     def test_keyboard_releases_after_disconnection_or_cancelled_selection(self):
         b = self.b
         self.choose()

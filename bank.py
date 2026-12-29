@@ -1289,13 +1289,22 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if used is None or self.key_mode_holds:
                 return
             if self.layer_selection:
-                slots = self.layer_selection.copy()
+                slots = self._picked_layers()
                 self.layer_selection.clear()
                 return self.set_key_layers(*slots)
             if not used:
                 self.live_notice = self.key_mode(self.chromatic is None)
                 self.last_adjustment = (time.monotonic(), self.live_notice)
                 return self.live_notice
+
+    def _picked_layers(self):
+        # A single new pick adds B to the playing instrument. Wait until
+        # release so two explicit picks can still choose an entirely new pair.
+        picks = tuple(self.layer_selection)
+        if (len(picks) == 1 and self.chromatic is not None and not self.slice_count
+                and self.layer_slot is None and picks[0] != self.chromatic):
+            return self.chromatic, picks[0]
+        return picks
 
     def set_key_layers(self, primary, secondary=None):
         with self.lock:
@@ -1306,10 +1315,12 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             if (primary == secondary or not 0 <= primary < self.slot_count or not self.lengths[primary]
                     or (secondary is not None and (not 0 <= secondary < self.slot_count or not self.lengths[secondary]))):
                 return self.show_layers('Choose ready pads')
+            octave = self.key_octave if primary == self.chromatic and not self.slice_count else 0
             if self.chromatic is not None:
                 self.key_mode(False)
             self.select_slot(primary)
             self.key_mode(True)
+            self.key_octave = octave
             self.layer_slot = secondary
             if secondary is not None:
                 self.stop_pad_loop(secondary)
@@ -1334,7 +1345,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 return self.show_layers('Need two voices')
             self.layer_selection.append(slot)
             self.layer_cursor = slot
-        return self.show_layers('Picked ' + '+'.join(f'{i+1:02}' for i in self.layer_selection))
+        return self.show_layers('Picked ' + '+'.join(f'{i+1:02}' for i in self._picked_layers()))
 
     @property
     def grid_slot(self):

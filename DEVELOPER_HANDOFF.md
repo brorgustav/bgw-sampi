@@ -6,6 +6,10 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Adding a second Key Mode sound
+
+- `Bank._picked_layers` resolves a single new pad against an active solo instrument, leaving two explicit picks in their original order. The gesture is silent until the last modifier release. A new pair that keeps the same primary retains its keyboard octave. See `test_layers` for HID, MIDI, cancellation and voice limits.
+
 ### Piano display
 
 - `PianoLayout.pad_rect` splits the pad area vertically, independent of start note and key width. `graphic_display.piano_box` also positions playback progress. Desktop input and drawing share `pad_rects`. Full terminal keys use the available rows above the waveform and strip. See `test_piano_layout` and `test_desktop`.
