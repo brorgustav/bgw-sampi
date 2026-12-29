@@ -172,8 +172,10 @@ class Renderer:
             else:
                 voices[key] = (i, following % size if pad.key_loop else following, step, env)
         if audible and grouped:
+            if count > 1 and self.levels[i] > 0:
+                self._polyphonic_mix = True
             guard.apply(mix, self.sample_rate, level=self.levels[i],
-                        fresh=fresh, recover=count == 1)
+                        fresh=fresh, recover=count == 1, polyphonic=count > 1)
             if blend is not None:
                 if fresh:
                     blend.value = blend.target = target
@@ -191,11 +193,11 @@ class Renderer:
         db = max(1, round(-20 * log10(max(self.reduction_gain, .00001))))
         return f'GR{db}' if short else f'GR {db}dB'
 
-    def finish_output(self, signal, out, key_gain=1.):
+    def finish_output(self, signal, out, key_gain=1., *, polyphonic=False):
         # One linked gain after all audible sources. Ordinary full-scale
         # samples are unchanged. No look-ahead queue or extra audio block.
         self.output_guard.apply(signal if signal.shape[1] == 2 else signal[:, 0],
-                                self.sample_rate, pcm=True)
+                                self.sample_rate, pcm=True, polyphonic=polyphonic)
         gain = self.output_guard.gain * key_gain
         if gain < .99:
             now = time.monotonic()
@@ -323,6 +325,9 @@ class Renderer:
                 if self.audible(i):
                     pan(self.pad_output(i, total), mix, pad, self.levels[i], channels == 2)
             key_gain = 1.
+            # Both live and sequenced groups contribute to this block. Keep
+            # the final linked guard from undoing the steadier per-layer gain.
+            self._polyphonic_mix = False
             for i, group in self.key_group.active:
                 rendered |= 1 << i
                 rests &= ~(1 << i)
@@ -377,7 +382,7 @@ class Renderer:
             if resample != self.resample_guard_take:
                 self.resample_guard.reset()
                 self.resample_guard_take = resample
-            self.resample_guard.apply(mono, self.sample_rate, pcm=True)
+            self.resample_guard.apply(mono, self.sample_rate, pcm=True, polyphonic=self._polyphonic_mix)
             take = self.resample_buffer[:len(out)]
             take[:] = mono
             with self.lock:
@@ -390,4 +395,4 @@ class Renderer:
         signal = total[:, :channels]
         if monitor:
             inputs.mix_monitor(signal)
-        self.finish_output(signal, out, key_gain)
+        self.finish_output(signal, out, key_gain, polyphonic=self._polyphonic_mix)

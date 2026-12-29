@@ -249,7 +249,8 @@ class PeakGuard:
         self.gain = 1.
         self.hold = 0
 
-    def apply(self, signal, rate, *, level=100, fresh=False, recover=False, pcm=False):
+    def apply(self, signal, rate, *, level=100, fresh=False, recover=False, pcm=False,
+              polyphonic=False):
         if recover:
             target = 1.
         else:
@@ -290,17 +291,25 @@ class PeakGuard:
                 signal = signal[n:]
             signal *= target
             self.gain = target
-            self.hold = round(.020 * rate)
+            self.hold = round((.300 if polyphonic else .020) * rate)
             return
-        # Hold through waveform troughs, then return to unity over at most
-        # 100 ms. Never boost a quiet sample or step up at a block boundary.
+        # Different pitches drift in and out of phase. Do not chase those
+        # troughs. A peak within ~1.4 dB of the loudest one refreshes the
+        # chord hold. A quiet tail still recovers, without boosting it.
+        if polyphonic:
+            if target < 1. and target < gain * 1.18:
+                self.hold = round(.300 * rate)
+        else:
+            # Back to one note or ordinary playback. Drop the long hold and
+            # resume the original smooth recovery over at most 100 ms.
+            self.hold = min(self.hold, round(.020 * rate))
         hold = min(len(signal), self.hold)
         signal[:hold] *= gain
         self.hold -= hold
         if hold < len(signal):
             n = len(signal) - hold
             work = self.work[:n]
-            np.multiply(self.frames[:n], 10 / rate, out=work)
+            np.multiply(self.frames[:n], (.5 if polyphonic else 10) / rate, out=work)
             work += gain
             np.minimum(work, target, out=work)
             signal[hold:] *= work[:, None] if signal.ndim == 2 else work

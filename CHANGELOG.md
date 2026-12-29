@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Stabilize the level of sustained Key Mode chords and layered sounds.
+  A single remaining key returns to normal gain at the usual speed.
+
 - Play notes while adjusting Attack or Release in Key Mode, including
   from the keypad you use to navigate the standalone Pad menu.
 

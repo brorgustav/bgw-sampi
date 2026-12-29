@@ -78,11 +78,51 @@ class KeyLevels(unittest.TestCase):
                 self.assertEqual(b.key_headroom.gain, 1.)
                 self.assertEqual(b.voices['USB', 0, 60][1], len(output))
 
+    def test_sustained_korg_chord_does_not_pump_between_peaks(self):
+        for block, freq, paired in ((128,220,False), (512,45,False), (512,220,True),
+                                    (2048,220,False)):
+            with self.subTest(block=block, freq=freq, layers=1+paired):
+                b = Bank(96000, block, 48000)
+                b.pad_layout, b.piano_start = 'Piano', 57
+                wave = (29204*np.sin(np.arange(96000)*(2*np.pi*freq/48000))).astype('i2')
+                pad = Pad(mode='gate', key_loop=True, attack=5, release=5)
+                put(b, 0, wave, pad, 100)
+                if paired:
+                    put(b, 1, wave, pad, 100)
+                    b.set_key_layers(0,1)
+                else:
+                    b.key_mode(True)
+                b.chords.configure(b, dict(chord_enabled=True,chord_preset='Korg'))
+                b.trigger(4, key=('pad',4))  # C#4 above A3
+                gains = []
+                for frame in range(0,48000,block):
+                    audio = render(b,block,2)
+                    self.assertLessEqual(np.abs(audio).max(), 32766 if paired else 29204)
+                    if frame >= 4800:
+                        gains.append(b.key_guards[0].gain * b.output_guard.gain)
+                self.assertEqual(len(b.voices), 8 if paired else 4)
+                self.assertLess(max(gains)/min(gains), 1.2)
+                b.release_gate(('pad',4))
+                self.assertFalse(render(b,9600,2)[-1].any())
+                self.assertFalse(b.voices)
+
+    def test_chord_protection_releases_on_quiet_material(self):
+        guard = PeakGuard(512, 29204.)
+        guard.apply(np.full(512, 110000, 'f'), 48000, polyphonic=True)
+        self.assertLess(guard.gain, .3)
+        for _ in range(200):
+            quiet = np.full(512, 1200, 'f')
+            guard.apply(quiet, 48000, polyphonic=True)
+        self.assertEqual(guard.gain, 1.)
+        self.assertTrue(np.all(quiet == 1200))
+
     def test_overlapping_notes_and_wet_fx_fit_both_output_channels(self):
         for rate, block, channels in ((44100, 127, 1), (48000, 512, 2), (96000, 2048, 2)):
             with self.subTest(rate=rate, block=block, channels=channels):
-                b = Bank(rate, block, rate)
-                t = np.arange(rate) / rate
+                # Exercise a full second of delay and reverb. With a stable
+                # chord gain the loudest overlap can be later than 200 ms.
+                b = Bank(3*rate, block, rate)
+                t = np.arange(3*rate) / rate
                 source = (29204*np.cos(2*np.pi*440*t)).astype(np.int16)
                 put(b, 0, source, Pad(mode='gate', pan=30, attack=5, release=5), 150)
                 put(b, 1, (10000*np.cos(2*np.pi*90*t)).astype(np.int16), Pad(), 100)
@@ -93,7 +133,7 @@ class KeyLevels(unittest.TestCase):
                 b.set_effects(fx)
                 for k, number in enumerate((48, 48, 52, 55, 60, 67, 72, 76)):
                     note(b, str(k), number)
-                out = render(b, rate//5+3, channels)
+                out = render(b, rate+3, channels)
                 self.assertGreater(np.abs(out).max(), 32000)
                 self.assertLessEqual(np.abs(out).max(), 32766)
                 self.assertTrue(out.any(axis=0).all())

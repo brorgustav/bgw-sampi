@@ -1875,7 +1875,9 @@ On gated sounds, releasing the newest key returns to the previous held key.
 2000 ms. Save the bank with **K** to keep these choices for this sample.
 
 **Balance chords.** Key Mode automatically reduces loud combinations of
-notes before the effects. Quiet chords keep their dynamics. A stereo
+notes before the effects. This protection is always active, including
+with the FX limiter off. Sustained chords keep a steadier level as the
+notes move in and out of phase. Quiet chords keep their dynamics. A stereo
 safety check also catches overloads when the keys combine with a loop
 or effects. Both changes apply during playback without changing the saved
 pad level or FX. If the input meter clips during recording, lower Input

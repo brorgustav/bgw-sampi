@@ -6,6 +6,16 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Polyphonic peak recovery
+
+- `PeakGuard.apply` uses a 300 ms hold on polyphonic blocks with near-peak
+  refresh and slower recovery. Single voices retain the 20 ms hold and
+  normal ramp. `bank_render` passes the same flag to the stereo output
+  and resampling guards. No extra block, sample format or FX change.
+- `test_key_levels` includes a loud four-note Korg chord, a two-layer
+  case, recovery and a full second of overlapping wet effects. These
+  are offline PCM checks. Verify speaker distortion and CPU on the Pi.
+
 ### Envelope preview
 
 - `Controls.envelope_preview` lets the menu owner play mapped notes only
