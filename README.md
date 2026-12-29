@@ -206,6 +206,34 @@ A fresh installation uses `auto`. Reinstalling without an option preserves
 your choice. For example, `bash setup-pi.sh --audio hdmi` chooses HDMI during
 installation. Sampi leaves an existing `ALSA_CONFIG_PATH` override intact.
 
+### Restart Sampi and clean up devices
+
+Open **Settings → System → Restart Sampi** from the grid or standalone
+display. This works even when you haven't changed any settings.
+
+- **Restart now** closes the current session and reopens the sampler in
+  the same mode. Audio, MIDI, the virtual input, controllers and displays
+  are released before Sampi starts again.
+- **Reset USB + restart** lists USB sound cards with their physical ports.
+  Cards used by Sampi appear first. Choose one and confirm the reset.
+  Sampi closes its devices, resets that card, checks it and restarts.
+  The reset briefly disconnects every function on that card. Other USB
+  devices are left alone. With no USB card, go back and use **Restart now**.
+
+Finish recording first. If you have unsaved edits, the in-app confirmation
+offers to save the bank. Cancelling leaves the sampler running. A failed
+save cancels the restart. Neither option reboots the Pi.
+
+The System action never waits for a password or an Enter key after closing
+the display. If the card is unavailable or USB reset permission is missing,
+Sampi still restarts. Look under **System → Startup & recovery → Device
+checks** for the result. For a reset with a password prompt, use the
+terminal Audio menu below.
+
+The separate `sampi-config` command offers the same choices for an active
+headless `sampi.service`. Save your bank and stop recording first. This
+external command cannot check or save another process's unsaved edits.
+
 ### Reset one USB sound card
 
 From the grid, press **A** and choose **Reset USB audio**. In the separate

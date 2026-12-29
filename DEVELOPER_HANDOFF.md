@@ -20,6 +20,9 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Save and power controls
 
+- The System restart menu in `restart_menu.py` is shared by the terminal and panel. In-process restarts use `AutoSave.request_restart` and the existing post-ExitStack relaunch. USB audio reset is optional, targets one verified device and uses noninteractive sudo. The new session consumes a single status message for Device checks. The original Audio menu remains interactive.
+- External `sampi-config` checks the active user service PID and ALSA stream owners before stopping the unit. It starts the service again after the reset attempt. It cannot save a remote bank. Tests cover menu cancellation, stale devices, a simulated service, bank saves, closing streams and relaunch after reset failure. A real USB disconnect still needs hardware verification.
+
 - `pad_navigation.Router` polls `hid_shutdown.Hold` for a single physical HID and rechecks the kernel's held-key state through the three-second countdown. A release, loss of focus or disconnect cancels. No new audio callback work. On-screen status takes priority over the grid, including a separate RGB matrix countdown.
 - `Hub.configure_keys` checks the effective Copy, Paste and Undo bindings per keyboard. On capable devices, `Hold` waits for release before dispatching an ordinary Undo or Undo latest. The three-key hold consumes the modifiers and uses the same save checks as the four-direction shutdown. Test hardware rollover with the onscreen countdown and release early to cancel.
 - `pi_power.Save` snapshots the path and version. The HID and small display use a save worker, then the active UI checks the original bank and writers again before requesting systemd poweroff or reboot. External `sampi-config` checks same-install sampler processes and never attempts to save another process's bank. No privilege or service changes.

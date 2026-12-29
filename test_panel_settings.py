@@ -775,6 +775,76 @@ class Editor(unittest.TestCase):
         self.open('System', 'Restart Sampi', 'Restart now')
         self.assertEqual(p.take_restart().changed, {'block'})
 
+    def test_system_restart_without_edits_and_usb_back(self):
+        import usb_audio_reset as usb
+        self.open('System', 'Restart Sampi')
+        self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Cancel')
+        with patch.object(usb, 'cards', return_value=[]), patch.object(usb, 'reset') as reset:
+            self.open('Reset USB')
+            self.finish_work()
+            self.assertEqual(self.s.page.title, 'No USB audio')
+            self.open('Refresh')
+            self.finish_work()
+            self.send('A', 'A')
+            self.assertEqual(self.s.page.title, 'System')
+            self.assertIsNone(self.p.take_restart())
+            self.open('Restart Sampi', 'Restart now')
+            request = self.p.take_restart()
+            self.assertEqual(request.changed, frozenset())
+            self.assertEqual(request.project, self.p.b.project)
+            self.assertIsNone(request.usb_card)
+            reset.assert_not_called()
+        self.assertIsNone(self.p.take_restart())
+
+    def test_system_usb_restart_card_selection_cancel_save_and_recheck(self):
+        import usb_audio_reset as usb
+        card = usb.Card(2, 'Adapter', '1-1.2', '001/005', '1111:2222', '', (0,), (), 'Sampi')
+        other = usb.Card(1, 'Adapter', '1-1.1', '001/004', '1111:2222', '', (0,), (), 'Idle')
+        self.s.assign('block', 512)
+        self.p.b.version += 1
+        with patch.object(usb, 'cards', return_value=[other, card]) as scan, \
+                patch.object(usb, 'reset_command'), patch.object(usb, 'reset') as reset:
+            self.open('System', 'Restart Sampi', 'Reset USB')
+            self.finish_work()
+            self.assertTrue(self.p.detail[1][0].startswith(card.port))
+            self.open(card.port)
+            self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Cancel')
+            self.open('Cancel')
+            self.assertIsNone(self.p.take_restart())
+            self.assertFalse(self.p.b.project.exists())
+            self.open(card.port)
+            scan.return_value = [other]
+            self.open('Save + reset')
+            self.finish_work()
+            self.assertIn('changed', ' '.join(self.p.detail[1]))
+            self.assertFalse(self.p.b.project.exists())
+            self.assertIsNone(self.p.take_restart())
+            scan.return_value = [other, card]
+            self.send('A')
+            self.open(card.port, 'Save + reset')
+            self.finish_work()
+            request = self.p.take_restart()
+            self.assertTrue(self.p.b.project.exists())
+            self.assertEqual(request.changed, {'block'})
+            self.assertEqual(request.usb_card, card)
+            self.assertTrue(request.unattended_usb)
+            reset.assert_not_called()
+
+    def test_system_restart_rejects_recording_and_changes_during_prompt(self):
+        self.open('System', 'Restart Sampi')
+        self.p.b.seq.overdub = True
+        with patch('usb_audio_reset.cards') as scan:
+            self.open('Reset USB')
+            scan.assert_not_called()
+        self.assertEqual(self.s.page.title, 'Check settings')
+        self.p.b.seq.overdub = False
+        self.p.b.version += 1
+        self.send('A')
+        self.open('Restart now')
+        self.assertIn('Bank changed', ' '.join(self.p.detail[1]))
+        self.assertIsNone(self.p.take_restart())
+        self.assertFalse(self.p.b.project.exists())
+
     def test_cancel_from_recovery_does_not_prompt_again_in_settings(self):
         self.s.assign('block', 512)
         self.open('System', 'Startup & recovery', 'Restart Sampi', 'Cancel')

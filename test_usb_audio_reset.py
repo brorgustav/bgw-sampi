@@ -106,6 +106,27 @@ class UsbReset(unittest.TestCase):
             usb.reset(self.card)
         self.runner.assert_not_called()
 
+    @patch('usb_audio_reset.os.geteuid', return_value=1000)
+    def test_unattended_reset_never_requests_sudo_credentials(self, _):
+        self.runner.side_effect = [subprocess.CompletedProcess([], 0, b'', b''),
+                                   subprocess.CompletedProcess([], 1, b'', b'a password is required')]
+        result = usb.unattended(self.card)
+        self.assertIn('USB reset failed', result)
+        self.assertIn('sudo', result)
+        self.assertEqual([call.args[0] for call in self.runner.call_args_list], [
+            ['amixer', '-c', '1', 'contents'], ['sudo', '-n', '/usr/bin/usbreset', self.card.address]])
+
+    def test_external_service_owner_applies_only_to_the_live_selection(self):
+        (self.proc/'pcm0p/sub0/status').write_text('state: RUNNING\nowner_pid : 5164')
+        tasks = self.proc/'threads'
+        (tasks/'5164').mkdir(parents=True)
+        with patch.object(usb, 'Path', side_effect=lambda p: tasks if p == '/proc/42/task' else self.port):
+            usb.verify(self.card, running=True, owner_pid=42)
+            with self.assertRaisesRegex(RuntimeError,'Card in use'):
+                usb.verify(self.card, running=True, owner_pid=77)
+            self.assertIn('Card in use',usb.unattended(self.card))
+        self.runner.assert_not_called()
+
     def test_missing_utility(self):
         self.tool.return_value = None
         with self.assertRaisesRegex(RuntimeError, 'usbutils'):

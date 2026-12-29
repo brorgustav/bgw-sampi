@@ -381,14 +381,3 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         values.update(data)
         return 'Imported.' if auto else 'Imported. Review changes before saving.'
     return None
-
-
-def restart(win, choose):
-    cmd = ['systemctl','--user']
-    if subprocess.run(cmd+['is-active','--quiet','sampi.service'],timeout=4).returncode:
-        return 'Headless service is inactive. Relaunch the TUI manually.'
-    if choose(win, 'Restart headless Sampi?', ['Cancel', 'Restart'],
-              message='Unsaved recordings may be lost.') == 1:
-        subprocess.run(cmd+['restart','sampi.service'], timeout=20, check=True, capture_output=True)
-        return 'Headless Sampi restarted.'
-    return ''

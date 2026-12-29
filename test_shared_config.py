@@ -917,6 +917,63 @@ class SharedMenu(unittest.TestCase):
             reset.assert_not_called()
             self.assertFalse(self.b.project.exists())
 
+    def test_system_usb_restart_closes_audio_first_relaunches_without_prompt_on_failure(self):
+        import os
+        import sampler
+        import usb_audio_reset as usb
+        from startup_status import Status
+        card = usb.Card(2, 'Adapter', '1-1.2', '001/005', '1111:2222', '', (0,), (), 'Sampi')
+        down = curses.KEY_DOWN
+        sd = MagicMock()
+        for stream in (sd.RawInputStream, sd.RawOutputStream):
+            stream.return_value.__enter__.return_value.latency = .01
+        self.win.getmaxyx.return_value = (24,80)
+        self.win.getch.side_effect = [ord('v'), ord('9'), ord('3'), down, down, 10, 10, down, 10]
+        with patch.dict(os.environ), patch.dict('sys.modules', sounddevice=sd), \
+                patch('sys.argv', ['sampler.py', '--tui', '--no-midi']), \
+                patch('pathlib.Path.home', return_value=self.root), patch('curses.curs_set'), \
+                patch('curses.wrapper', side_effect=lambda f:f(self.win)), \
+                patch.object(usb, 'cards', return_value=[card]), patch.object(usb, 'reset_command'), \
+                patch.object(usb, 'reset', side_effect=RuntimeError('Card busy')) as reset, \
+                patch('builtins.input', side_effect=AssertionError('unexpected prompt')), \
+                patch('os.execv') as launch:
+            request = sampler.main()
+            self.assertEqual(request.usb_card, card)
+            for stream in (sd.RawInputStream, sd.RawOutputStream):
+                stream.return_value.__exit__.assert_called_once()
+            reset.assert_not_called()
+            runtime_config.relaunch(request)
+            reset.assert_called_once_with(card, interactive=False)
+            self.assertEqual(launch.call_args.args[1][2:],
+                             ['--tui', '--no-midi', '--project', str(request.project)])
+            status = Status(self.b)
+            self.assertIn('USB reset failed. Card busy', status.checks)
+            self.assertNotIn('SAMPI_USB_RESULT', os.environ)
+
+    def test_external_system_restart_checks_active_service_and_restarts_after_failed_reset(self):
+        import restart_menu
+        import usb_audio_reset as usb
+        down = curses.KEY_DOWN
+        card = usb.Card(1, 'USB', '1-1.2', '001/005', '1111:2222', '', (0,), (), 'Sampi')
+        events = []
+        def service(action, *args):
+            events.append(action)
+            return 'ActiveState=active\nMainPID=42'
+        def reset(target, *, interactive):
+            self.assertEqual(target, card)
+            self.assertFalse(interactive)
+            events.append('reset')
+            raise RuntimeError('No permission')
+        with patch.object(restart_menu, 'service', side_effect=service), \
+                patch.object(usb, 'cards', return_value=[card]) as scan, \
+                patch.object(usb, 'reset_command'), patch.object(usb, 'reset', side_effect=reset):
+            self.menu('9', '3', down, down, 10, 10, down, 10, 10, 'q', running=False)
+            self.assertEqual(events, ['show', 'show', 'stop', 'reset', 'start'])
+            self.assertTrue(all(call.kwargs['owner_pid'] == 42 for call in scan.call_args_list))
+        with patch.object(restart_menu, 'service', return_value='ActiveState=inactive\nMainPID=0') as run:
+            self.menu('9', '3', 10, 'q', running=False)
+            self.assertEqual([call.args[0] for call in run.call_args_list], ['show'])
+
     def test_reset_usb_audio_stages_target_after_saving_bank(self):
         import usb_audio_reset as usb
         other = usb.Card(0, 'Adapter', '1-1.1', '001/004', '1111:2222', '', (0,), (), 'Idle')

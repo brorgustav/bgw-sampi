@@ -19,6 +19,7 @@ class Restart:
     changed: frozenset
     project: object
     usb_card: object = None
+    unattended_usb: bool = False
 
 
 def launch_args(argv, request):
@@ -64,7 +65,12 @@ def relaunch(request):
     # The sampler's ExitStack has now closed audio, MIDI, GPIO and the TUI.
     if request.usb_card is not None:
         import usb_audio_reset
-        usb_audio_reset.confirmed(request.usb_card, restart=True)
+        if request.unattended_usb:
+            # A connected terminal does not mean someone is there to type a
+            # password or press Enter. Report the result on the new display.
+            os.environ['SAMPI_USB_RESULT'] = usb_audio_reset.unattended(request.usb_card)
+        else:
+            usb_audio_reset.confirmed(request.usb_card, restart=True)
     args = launch_args(sys.argv[1:], request)
     if '--no-defaults' in args:
         keys = set(request.changed)
@@ -86,6 +92,7 @@ def relaunch(request):
 def busy(bank):
     return (bank.recording or bank.pedal or any(bank.pending_take)
             or getattr(bank.record_button, 'source', None)
+            or bank.seq.overdub or bank.loop_pass is not None or bank.loop_review is not None
             or getattr(getattr(bank, 'mix_writer', None), 'active', False))
 
 
@@ -225,15 +232,14 @@ class AutoSave:
                 values[key] = self.original[key] = current[key]
 
     def request_restart(self, allow_bank_save, *, usb_card=None):
-        if not self.restart and usb_card is None:
-            return
+        """A confirmed manual restart also works with no pending settings."""
         current = self.current(saved_keys(self.restart))
         preferences.validate(current)
         def confirm(dirty):
             if dirty and not allow_bank_save:
                 raise ValueError('Bank changed. Confirm again to save it.')
             return True
-        return self.runtime.prepare(set(self.restart), current, confirm, usb_card=usb_card)
+        return self.runtime.prepare(set(self.restart), current, confirm, usb_card=usb_card, manual=True)
 
 
 class Runtime:
@@ -287,7 +293,7 @@ class Runtime:
     def needs_restart(self, changes, values):
         return bool(self.restart_keys(changes, values))
 
-    def prepare(self, changes, values, confirm, *, usb_card=None):
+    def prepare(self, changes, values, confirm, *, usb_card=None, manual=False):
         b = self.bank
         restart = self.restart_keys(changes, values)
         routing = set(changes).intersection(schema.SPLIT_KEYS)
@@ -308,7 +314,7 @@ class Runtime:
                 b.prepare_library()
             if switching and (b.recording or b.pedal):
                 raise ValueError('Finish recording and release the pedal before switching inputs.')
-        if not restart and usb_card is None:
+        if not restart and usb_card is None and not manual:
             return None
         if busy(b):
             raise ValueError('Finish recording and release the pedal before restarting.')
@@ -345,7 +351,7 @@ class Runtime:
         if not confirm(dirty):
             raise ValueError('Restart cancelled. Changes are still pending.')
         if dirty:
-            self.controls.saved = storage.save(b, b.sample_rate, b.project)
+            self.controls.saved = storage.save_current(b, b.sample_rate, b.project)
         if not ready_to_restart(b):
             raise ValueError('Bank changed. Finish recording and try again.')
         keys = frozenset(changes).union(getattr(self.controls, 'saved_launch_keys', ()))

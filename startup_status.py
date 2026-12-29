@@ -1,5 +1,6 @@
 """Non-audio startup progress, driver checks and connection changes."""
 from collections import deque
+import os
 import sys
 import time
 
@@ -17,6 +18,13 @@ class Status:
         self.message = ''
         self.stage = None
         bank.hardware_status = self
+        # A System restart closes the displays before it can touch USB.
+        # Consume this single-use result before opening any hardware helpers.
+        result = os.environ.pop('SAMPI_USB_RESULT', '')
+        if result:
+            print(result, flush=True)
+            self.checks.append(result)
+            self.pending.append('USB reset OK' if result.startswith('USB reset OK') else 'USB reset failed')
 
     def progress(self, step, name):
         if self.quiet:

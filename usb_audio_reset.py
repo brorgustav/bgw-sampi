@@ -50,8 +50,9 @@ class Card:
             raise RuntimeError(BUSY)
 
 
-def stream_state(pcms):
+def stream_state(pcms, owner_pid=None):
     """ALSA can report a thread ID rather than the main process ID."""
+    tasks = Path('/proc/self/task' if owner_pid is None else f'/proc/{owner_pid}/task')
     state = 'Idle'
     for pcm in pcms:
         statuses = list(pcm.glob('sub[0-9]*/status'))
@@ -65,13 +66,13 @@ def stream_state(pcms):
             if info == 'closed':
                 continue
             owner = re.search(r'owner_pid\s*:\s*(\d+)', info)
-            if not owner or not (Path('/proc/self/task') / owner[1]).exists():
+            if not owner or not (tasks / owner[1]).exists():
                 return 'Busy'
             state = 'Sampi'
     return state
 
 
-def cards():
+def cards(*, owner_pid=None):
     """Only show PCM devices confirmed by both ALSA and the physical USB bus."""
     ports = {}
     for port in USB.glob('[0-9]*-*'):
@@ -97,7 +98,7 @@ def cards():
                                             if p.name.endswith(side))) for side in 'pc')
             name = text(port/'product') if (port/'product').exists() else text(path/'id')
             serial = text(port/'serial') if (port/'serial').exists() else ''
-            state = stream_state(pcms)
+            state = stream_state(pcms, owner_pid)
             found.append(Card(int(path.name[4:]), clean(name), port.name, address, usbid,
                               serial, outputs, inputs, state))
         except (OSError, ValueError):
@@ -107,8 +108,8 @@ def cards():
             for card in sorted(found, key=lambda item: item.number)]
 
 
-def verify(card, running=False):
-    current = cards()
+def verify(card, running=False, *, owner_pid=None):
+    current = cards(owner_pid=owner_pid)
     for candidate in current:
         if candidate == card:
             candidate.check(running)
@@ -178,10 +179,10 @@ def returned(card):
     raise RuntimeError('Card did not return on its USB port. Check power and reconnect it.')
 
 
-def reset(card):
+def reset(card, *, interactive=True):
     cmd = reset_command()
     verify(card)
-    if cmd[0] == 'sudo':
+    if interactive and cmd[0] == 'sudo':
         subprocess.run(['sudo', '-v'], check=True, timeout=90)
     verify(card)
     saved = levels(card) if card.outputs else {}
@@ -202,6 +203,17 @@ def reset(card):
         raise RuntimeError(f'USB reset completed but the follow-up check failed. {error}') from error
     check = 'Silent playback test passed.' if card.outputs else 'Capture device detected.'
     return f'Reset {current.name} on port {current.port} (card {current.number}). {check}'
+
+
+def unattended(card):
+    """Always let the sampler return, even if sudo or the USB device fails."""
+    try:
+        return 'USB reset OK. ' + reset(card, interactive=False)
+    except ERRORS + (KeyboardInterrupt,) as error:
+        reason = str(error) or 'Interrupted.'
+        if reason.startswith('sudo failed'):
+            reason = 'Check sudo permission with sampi-audio-reset. ' + reason
+        return 'USB reset failed. ' + clean(reason)
 
 
 def confirmed(card, *, restart=False):

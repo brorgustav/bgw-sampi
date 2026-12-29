@@ -248,6 +248,14 @@ class Settings(Form):
 
         self.worker('Saving bank', save.write, finish)
 
+    def restart_menu(self):
+        from restart_menu import RestartMenu
+        if self.changes:
+            raise ValueError('Save or revert your settings before restarting.')
+        if getattr(self.runtime.bank, 'hardware_reboot', False):
+            raise ValueError('Reboot the Pi to use the new hardware.')
+        RestartMenu(self, self.autosave, panel=self.panel).open()
+
     def startup(self,mode):
         if self.changes:
             raise ValueError('Save or revert your edits before changing startup.')
@@ -299,6 +307,8 @@ class Settings(Form):
                            self.reboot, 'Disconnects SSH'), 'Save bank and reboot')
             elif page.action == 'Startup mode':
                 yield Item(page.title, partial(self.startup, 'status'), 'Applies separately')
+            elif page.action == 'Restart Sampi':
+                yield Item(page.title, self.restart_menu, 'Clean up / reset USB audio')
             elif page.title == 'Numpad':
                 yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)))
             elif page.action == 'Controllers':
@@ -321,9 +331,6 @@ class Settings(Form):
                 mark = '* ' if schema.dirty(page.keys,self.changes) else ''
                 hint = 'Strip and menus' if page.title == 'Performance keys' else ''
                 yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'), hint)
-
-        if title == 'System' and self.restart_pending and not self.changes:
-            yield Item('Restart Sampi', self.ask_exit, 'Settings already saved')
 
     def fields(self, page):
         changes = self.changes

@@ -237,10 +237,12 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
         for category, pages in schema.leaf_groups(tree or schema.MENU):
             for page in pages:
                 name = category + ' > ' + page.title
-                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New bank', 'Reboot Pi', 'Wi-Fi'):
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New bank', 'Reboot Pi', 'Wi-Fi', 'Restart Sampi'):
                     hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
                     if page.action == 'System overview':
                         hint = 'Connections and version'
+                    if page.action == 'Restart Sampi':
+                        hint = 'clean up cleanup reset USB audio headless service'
                     if page.action == 'Wi-Fi':
                         hint = 'wifi wireless NetworkManager saved and new networks'
                     if all(word in (name + ' ' + hint).casefold() for word in words):
@@ -1321,11 +1323,6 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
     while True:
         pending = schema.pending(original, values)
         pages = branches.get(category)
-        if category == 'System' and session and session.restart and not reboot:
-            # Keep the existing System shortcut and preserve the external
-            # sampi-config command for restarting the headless service.
-            pages = tuple(schema.tool('Restart Sampi') if p.action == 'Restart headless Sampi' else p
-                          for p in pages)
         names = [page.title for page in pages] if pages else list(tree)
         row = positions.get(category, 0)
         rows = []
@@ -1356,7 +1353,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         elif pages and pages[row].action == 'Check hardware support':
             hint = 'Check saved hardware. Review missing support before installing.'
         elif pages and pages[row].action == 'Restart Sampi':
-            hint = 'Apply saved settings. You can cancel before playback stops.'
+            hint = ('Clean up and restart. Optional USB audio reset.' if session else
+                    'Restart the headless service. Optional USB audio reset.')
         elif pages and pages[row] is schema.SPEAKER:
             hint = audio_settings.route_hint('audio', values)
         elif pages and pages[row].action == 'Speaker setup':
@@ -1394,7 +1392,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             code = menu_key(win, title, rows, row, message or hint,
                    browse=(not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS
                            or pages[row].action in schema.READ_ONLY
-                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio', 'Speaker setup')),
+                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'Restart Sampi')),
                    footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=next_key)
         message = ''
         if code in NAV:
@@ -1533,11 +1531,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             action = exit_choice(win)
             if not action:
                 continue
-        if session and action in ('save','save_exit','exit','discard','Restart Sampi'):
-            manual_restart = action == 'Restart Sampi'
-            if manual_restart and pending:
-                message = 'Save or revert changes first.'
-                continue
+        if session and action in ('save','save_exit','exit','discard'):
             if action == 'discard':
                 values = deepcopy(original)
                 resetting = False
@@ -1548,7 +1542,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             if reboot:
                 if not already_notified:
                     choose(win, 'Reboot required', ['OK'], message='Reboot the Pi before using the new hardware.')
-            elif manual_restart or session.offer_restart:
+            elif session.offer_restart:
                 bank = runtime.bank
                 dirty = not bank.readonly and bank.version != bank.saved_version
                 label = 'Save bank and restart' if dirty else 'Restart now'
@@ -1560,8 +1554,6 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                         message = explain(exc)
                         continue
                 defer_restart(bank)
-                if manual_restart:
-                    continue
             return
         if action in ('exit', 'discard'):
             if reboot:
@@ -1637,6 +1629,20 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 request = usb_reset(win, session)
                 if request:
                     return request
+            elif action == 'Restart Sampi':
+                from restart_menu import RestartMenu
+                from system_tools import Terminal
+                if pending or (running and not session):
+                    message = 'Save or revert settings before restarting.'
+                    continue
+                if reboot:
+                    message = 'Reboot the Pi to use the new hardware.'
+                    continue
+                form = Terminal(win, choose)
+                restart = RestartMenu(form, session)
+                form.run(lambda _: restart.open())
+                if restart.request:
+                    return restart.request
             elif action == 'Wi-Fi':
                 from system_tools import Terminal
                 from wifi_menu import open_wifi
@@ -1677,8 +1683,6 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 message = setup_ui.guided(win, values, choose)
             elif pending:
                 message = 'Save or revert edits before running system tools.'
-            elif action == 'Restart headless Sampi':
-                message = setup_ui.restart(win, choose)
             elif action in TOOLS or action in schema.TOOL_GROUPS:
                 if action in schema.TOOL_GROUPS:
                     tools = schema.TOOL_GROUPS[action]
