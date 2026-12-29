@@ -184,7 +184,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     elif e.key == pg.K_k and not command:
                         bank.key_mode_button(('desktop', e.key), True)
                     elif e.key in ARROW_MOVES and not command:
-                        bank.transpose_arrow(*ARROW_MOVES[e.key])
+                        bank.modifier_arrow(*ARROW_MOVES[e.key])
                     elif e.key == pg.K_t and not command:
                         if not bank.set_sync(not bank.sync):
                             notice = 'Stop loops to change sync'

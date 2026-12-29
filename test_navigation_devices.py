@@ -63,6 +63,65 @@ class Devices(unittest.TestCase):
         self.send('+', 9)
         self.assertEqual(b.strip_index, 1)
 
+    def test_tap_tempo_modifier_fine_steps_preserve_strip_and_do_not_create_taps(self):
+        b = self.b
+        self.pad['keys'].update({'*':'Tap tempo','+':'Navigate Up','-':'Navigate Down'})
+        before = b.version
+        self.send('*', 0)
+        self.send('+', .01)
+        self.assertEqual((b.tempo, b.version), (120.1, before+1))
+        self.assertTrue(b.sync)
+        self.send(calculator.KeyUp('+'), .02)
+        self.send('-', .03)
+        self.send(calculator.KeyUp('*'), .04)
+        self.router.tick(5)
+        self.send(calculator.KeyUp('-'), 5.1)
+        self.assertEqual((b.tempo, b.levels[0], b.strip_index), (120, 100, 0))
+        self.assertFalse(b.tempo_holds or b.taps or self.router.strip_repeat)
+        for tempo, arrow in ((300, '+'), (30, '-')):
+            b.tempo = tempo
+            self.send('*', 6)
+            self.send(arrow, 6.1)
+            self.send(calculator.KeyUp(arrow), 6.2)
+            self.send(calculator.KeyUp('*'), 6.3)
+            self.assertEqual(b.tempo, tempo)
+        b.looping[0] = True
+        self.send('*', 7)
+        self.send('+', 7.1)
+        self.assertIn('loops', self.c.notice)
+        self.send(calculator.KeyUp('+'), 7.2)
+        self.send(calculator.KeyUp('*'), 7.3)
+        self.assertEqual(b.tempo, 30)
+        self.assertFalse(b.taps)
+
+    def test_tap_tempo_uses_down_times_and_cancels_on_disconnect(self):
+        from unittest.mock import patch
+        b = self.b
+        with patch('bank.time.monotonic') as clock:
+            for start, duration in ((1, .04), (1.5, .28)):
+                clock.return_value = start
+                self.send('+', start)
+                clock.return_value = start + duration
+                self.send(calculator.KeyUp('+'), start + duration)
+        self.assertEqual(b.tempo, 120)
+        self.assertEqual(b.taps, [1, 1.5])
+        self.send('+', 2)
+        self.hub.disconnect('pad:a')
+        self.assertFalse(b.tempo_holds)
+        self.send(calculator.KeyUp('+'), 2.2)
+        self.assertEqual(b.taps, [1, 1.5])
+
+    def test_held_tap_tempo_with_midi_arrows_is_one_step_without_repeat(self):
+        b = self.b
+        b.tempo = 90
+        self.send('+', 0)
+        for value in (127, 125, 0):
+            b.midi(SimpleNamespace(type='control_change', channel=0,
+                                   control=b.mapping['strip_up'], value=value))
+        self.send(calculator.KeyUp('+'), .2)
+        self.assertEqual(b.tempo, 90.1)
+        self.assertFalse(b.arrow_holds or b.strip_moves or b.taps)
+
     def test_mixed_controllers_and_disconnect(self):
         b = self.b
         b.positions[0] = b.lengths[0] = 8

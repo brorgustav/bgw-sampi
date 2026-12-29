@@ -1131,7 +1131,7 @@ calculator shortcuts, use `sampi --no-calculator`.
 | Divide (/) | Toggle Key Mode |
 | Multiply (*) | Toggle loop sync while loops are stopped |
 | Minus (-) | Reverse the selected sample |
-| Plus (+) | Tap tempo |
+| Plus (+) | Tap tempo. Hold and press Navigate Up/Down for ±0.1 BPM |
 | Esc (terminal) | Stop all sounds and finish any recording |
 | K (terminal) | Save the bank |
 

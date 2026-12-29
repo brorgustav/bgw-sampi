@@ -302,6 +302,7 @@ HELP = {
         'Hold Key Mode (CC{key_mode} or HID) and tap an arrow',
         'Up/Down  1 octave    Left/Right  1 semitone',
         'B        Tap tempo',
+        'Hold mapped Tap tempo + Up/Down for 0.1 BPM',
         'T        Toggle loop sync',
         ';        Step sequencer',
         'Esc      Stop all from grid',
@@ -485,7 +486,7 @@ def _show_strip(bank):
 
 def navigation_target(bank, slot=None):
     """Identify a strip position, including Menu when resolving queued arrows."""
-    if bank.key_mode_holds or getattr(getattr(bank, 'panel', None), 'modal', False):
+    if bank.arrow_modifier or getattr(getattr(bank, 'panel', None), 'modal', False):
         return None
     return (bank.control_slot if slot is None else slot, bank.record_button.strip, strip_key(bank))
 

@@ -71,7 +71,7 @@ class MidiRouting:
                 if button[0] == source:
                     del self.arrow_holds[button]
             self.held_cc = {key for key in self.held_cc if key[0] != source}
-            self.cancel_key_mode_button(source)
+            self.cancel_modifiers(source)
             recorder = self.record_button
             recorder.cancel_chord(source)
             if (recorder.source == source
@@ -128,7 +128,7 @@ class MidiRouting:
                 return
             moves = list(self.strip_moves)
             self.strip_moves.clear()
-            if self.key_mode_holds and not getattr(menu, 'modal', menu.open):
+            if self.arrow_modifier and not getattr(menu, 'modal', menu.open):
                 # Chords resolve on a fresh press in midi(). A previous arrow
                 # or repeat must not become a chord when this queue drains.
                 self.arrow_holds.clear()
@@ -364,7 +364,7 @@ class MidiRouting:
                         # before the next panel tick. Never repeat into the strip.
                         if (arrow_move and not self.dialog_open
                                 and not getattr(getattr(self, 'panel', None), 'modal', False)
-                                and self.transpose_arrow(*arrow_move)):
+                                and self.modifier_arrow(*arrow_move)):
                             return
                         if arrow == 'panel_menu':
                             self.strip_moves.append((0, 0))

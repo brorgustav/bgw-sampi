@@ -145,7 +145,7 @@ class Stick:
             direction, repeat = self.events.popleft()
             if not repeat:
                 self.block_repeats = False
-            if menu.b.key_mode_holds and not getattr(menu, 'modal', menu.open):
+            if menu.b.arrow_modifier and not getattr(menu, 'modal', menu.open):
                 # Stay blocked after releasing Key Mode until the stick has
                 # returned to neutral and produced another fresh direction.
                 self.block_repeats = True

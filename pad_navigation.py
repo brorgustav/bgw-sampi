@@ -153,7 +153,7 @@ class Router:
 
     def repeat_strip(self, now):
         event, target, browsing, started, deadline = self.strip_repeat
-        if target is None or self.strip_target() != target or self.c.bank.key_mode_holds:
+        if target is None or self.strip_target() != target or self.c.bank.arrow_modifier:
             self.strip_repeat = None
         elif now >= deadline:
             if now - started >= MAX_REPEAT_SECONDS or not self.hub.key_held(event[2], event[0]):
@@ -226,9 +226,9 @@ class Router:
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
                 direction = calculator.NAVIGATE[mapped]
-                if self.c.bank.key_mode_holds:
-                    # One transpose per press. Never schedule a repeat or open
-                    # the offline menu if Key Mode is released before the arrow.
+                if self.c.bank.arrow_modifier:
+                    # One modifier step per press. Never turn it into a strip
+                    # repeat when the modifier is released before the arrow.
                     return self.perform(event, nested)
                 if direction == 'Right' and not in_menu and getattr(panel, 'offline_menu', False):
                     # Only a fresh press on the idle offline screen opens the
@@ -320,7 +320,7 @@ class Router:
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
-                and config['keys'].get(key, self.c.keymap.get(key)) in ('Record / finish', 'Key Mode', sq.PLAY)):
+                and config['keys'].get(key, self.c.keymap.get(key)) in ('Record / finish', 'Key Mode', 'Tap tempo', sq.PLAY)):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)

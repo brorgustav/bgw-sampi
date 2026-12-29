@@ -79,10 +79,10 @@ class Gestures:
         self.ready.update(set(TAPS)-pressed)
         window = panel.options.get('double_ms', 230)/1000
         hold = panel.options.get('hold_ms', 450)/1000
-        transposing = not panel.modal and bool(panel.b.key_mode_holds)
-        if transposing:
+        modified = not panel.modal and bool(panel.b.arrow_modifier)
+        if modified:
             # A tap waiting for a double click, or a button already repeating,
-            # predates this modifier. Only a new press may change pitch.
+            # predates this modifier. Only a fresh press may change pitch or tempo.
             for key in self.pending.keys() | self.down.keys():
                 if self.binding(key) in TAPS.values():
                     self.pending.pop(key, None)
@@ -130,7 +130,7 @@ class Gestures:
                         self.repeat[key] = now+hold
                 continue
             tap_action = self.binding(key)
-            if transposing and tap_action in TAPS.values():
+            if modified and tap_action in TAPS.values():
                 # Resolve on press so a late release cannot open Menu or repeat.
                 self.used.add(key)
                 self.fire(tap_action, key)

@@ -216,7 +216,7 @@ class Controls:
 
     def strip_arrow(self, code, *, fine=False):
         dy, dx = ARROWS[code]
-        if self.bank.transpose_arrow(dx, dy):
+        if self.bank.modifier_arrow(dx, dy):
             self.say(self.bank.live_notice)
             return
         self.until = 0
@@ -259,6 +259,9 @@ class Controls:
             if not (self.mode or self.menu.open or self.monitor or
                     getattr(getattr(self.bank, 'panel', None), 'modal', False)):
                 self.shortcut(grid_keys.COMMANDS[action], mapped=True)
+            return
+        if action == 'Tap tempo' and self.physical_key is not None:
+            self.bank.tempo_button((self.source, self.physical_key), True)
             return
         if action == 'Key Mode' and self.physical_key is not None:
             self.bank.key_mode_button((self.source, self.physical_key), True)

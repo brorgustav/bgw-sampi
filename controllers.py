@@ -278,6 +278,8 @@ class Hub:
         if isinstance(key, calculator.KeyUp):
             button = (source, key.key)
             notice = c.bank.key_mode_button(button, False)
+            if c.bank.tempo_holds:
+                notice = c.bank.tempo_button(button, False) or notice
             if notice:
                 c.say(notice)
             c.bank.record_button.release(c.bank, button)
@@ -313,7 +315,7 @@ class Hub:
         for pad, _, source in self.queue:
             opened = pad.device is not None
             pad.discard()
-            self.controls.bank.cancel_key_mode_button(source)
+            self.controls.bank.cancel_modifiers(source)
             # A menu may have consumed the release of a held pad.
             with self.controls.bank.lock:
                 self.controls.bank.record_button.cancel_chord(source)

@@ -8,6 +8,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   assignable buttons. Choose **Storage → Mix recordings** to change the
   destination. Finishing the file runs in the background.
 
+- Hold a mapped **Tap tempo** key and press **Navigate Up/Down** to
+  adjust by 0.1 BPM per press.
+
 - In Key Mode, editing clip length replays the notes you are holding
   without adding sequencer hits. Release the keys for normal edge previews.
 

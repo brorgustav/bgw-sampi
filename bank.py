@@ -124,6 +124,8 @@ class Bank(MidiRouting, Capture, Renderer):
         self.held_cc = set()
         self.key_mode_holds = {}  # button -> already used to transpose
         self.transpose_notice = None
+        self.tempo_holds = {}  # physical button -> press time, or None after adjustment
+        self.tempo_notice = None
         self.peak = self.out_peak = 0
         self.input_clip_until = self.output_clip_until = self.mix_clip_until = 0.
         self.take_clipped = False
@@ -1011,6 +1013,8 @@ class Bank(MidiRouting, Capture, Renderer):
             self.program_request = None
             self.held_cc.clear()
             self.key_mode_holds.clear()
+            self.tempo_holds.clear()
+            self.tempo_notice = None
             self.transpose_notice = None
             self.arrow_holds.clear()
             self.strip_moves.clear()
@@ -1036,14 +1040,48 @@ class Bank(MidiRouting, Capture, Renderer):
                 self.last_adjustment = (time.monotonic(), self.live_notice)
                 return self.live_notice
 
-    def cancel_key_mode_button(self, source):
+    def cancel_modifiers(self, source):
         with self.lock:
-            for button in tuple(self.key_mode_holds):
-                if button[0] == source:
-                    del self.key_mode_holds[button]
+            for held in (self.key_mode_holds, self.tempo_holds):
+                for button in tuple(held):
+                    if button[0] == source:
+                        del held[button]
 
-    def transpose_arrow(self, dx, dy):
-        """While Key Mode is held, step horizontally by a semitone or vertically by an octave."""
+    def show_tempo(self, text):
+        self.live_notice = text
+        self.last_adjustment = self.tempo_notice = (time.monotonic(), text)
+        return text
+
+    def tempo_button(self, button, pressed):
+        """Use press time for a tap, even though its purpose is known on release."""
+        with self.lock:
+            if pressed:
+                self.tempo_holds.setdefault(button, time.monotonic())
+                return
+            at = self.tempo_holds.pop(button, None)
+            if at is None:
+                return
+            if not self.tap(at):
+                return self.show_tempo('Stop loops first')
+            return self.show_tempo(f'{self.tempo:g} BPM' if len(self.taps) > 1 else 'Tap again')
+
+    @property
+    def arrow_modifier(self):
+        return bool(self.key_mode_holds or self.tempo_holds)
+
+    def modifier_arrow(self, dx, dy):
+        """Handle a fresh direction before any strip adjustment or repeat."""
+        if self.tempo_holds and dy:
+            with self.lock:
+                for button in self.tempo_holds:
+                    self.tempo_holds[button] = None
+                tempo = min(300., max(30., round((self.tempo or 120) - .1 * dy, 1)))
+                previous = self.tempo
+                error = live.apply(self, 'tempo', tempo)
+                if self.tempo != previous:
+                    self.version += 1
+                self.show_tempo('Stop loops first' if error else f'{self.tempo:.1f} BPM')
+                return True
         # Screen coordinates grow downwards. Up raises the pitch.
         return bool(self.key_mode_holds) and self.transpose_step(dx - 12 * dy)
 

@@ -317,6 +317,13 @@ Local pad hits also select the next sound. Look for the key marker on the
 grid and check **MIDI activity** if the controller channels seem reversed.
 The split is off by default. It leaves CC assignments and bank files alone.
 
+### Fine tempo
+
+Hold a physical button mapped to **Tap tempo**. Press **Navigate Up** or
+**Navigate Down** once per 0.1 BPM. The first adjustment starts from 120
+BPM if tempo is unset. Release Tap tempo when done. A normal tap still uses
+the moment you pressed the key. Stop pad loops before changing tempo.
+
 ### Play a chord in Key Mode
 
 Play several keys together. Sampi adjusts the level when the notes
