@@ -219,7 +219,7 @@ class Tools:
                     f'Listen {self.part+1:02} / {self.count:02}',
                     f'Write {self.first+1:02}-{self.first+self.count:02}']
         name = next((n for n,c in rgb_matrix.COLORS.items() if c==b.pad_colors.get(f'pad_{i+1}')),'Default')
-        corner = 'C to C · 13 keys' if b.pad_layout == pad_layout.PIANO else b.pad_origin
+        corner = '16 pads C to D#' if b.pad_layout == pad_layout.PIANO else b.pad_origin
         return 'Pad appearance', [f'Layout {b.pad_layout}', corner, f'Pad {i+1:02} {name}', 'Save defaults']
 
     def screen(self):
@@ -425,7 +425,7 @@ class Tools:
                 b.seq.toggle_hit(b, j, i)
         elif k=='style':
             if j == 1 and b.pad_layout == pad_layout.PIANO:
-                return 'S D   G H J'.ljust(16) + 'Z X C V B N M ,'
+                return ' S D  G H J  L ;' + 'Z X C V B N M ,.'
             if j<3:
                 self.field = j
             else:

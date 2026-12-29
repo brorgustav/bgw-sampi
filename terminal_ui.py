@@ -401,9 +401,11 @@ class Controls:
                 self.command('s')
                 self.mode = editor
             return
-        if (keyboard and isinstance(key, str) and len(key) == 1
-                and key in pad_layout.PIANO_KEYS and self.piano_active):
-            return self.piano_key(pad_layout.PIANO_KEYS.index(key))
+        if keyboard and isinstance(key, str) and len(key) == 1 and self.piano_active:
+            if key == chr(5):  # Ctrl+E opens the sequencer when semicolon is a pad.
+                return self.command(';')
+            if key in pad_layout.PIANO_KEYS:
+                return self.piano_key(pad_layout.PIANO_KEYS.index(key))
         if (keyboard and isinstance(key, str) and key.lower() in self.letters and
                 self.mode in ('', 'delete', 'quit') and not (self.monitor or self.menu.open or
                 getattr(getattr(self.bank, 'panel', None), 'modal', False))):

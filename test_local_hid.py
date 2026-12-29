@@ -661,25 +661,27 @@ class PhysicalInputs(TestCase):
         self.assertEqual(b.trigger_count, 2)
 
     def test_piano_respects_learned_keys_modifiers_and_local_echo(self):
-        keyboard = self.attach(4, ['Key Z', 'Key S', 'Left shift', 'Left Ctrl', 'Comma'])
+        keyboard = self.attach(4, ['Key Z', 'Key S', 'Left shift', 'Left Ctrl', 'Comma',
+                                   'Key L', 'Period', 'Semicolon'])
         self.bank.pad_layout = 'Piano'
         self.scan.scan()
         c = terminal_ui.Controls(self.bank, NS(level=50), True, calculator.DEFAULTS | {'Key Z':'Play slot 9'})
         hub = Hub(c, '', False, [])
         self.addCleanup(hub.close)
         router = Router(hub, {})
-        self.send(keyboard, ('Key Z',1), ('Key Z',0), ('Key S',1), ('Key S',0), ('Comma',1), ('Comma',0))
-        for key, slot in (('z',8), ('s',1), (',',12)):
+        self.send(keyboard, ('Key Z',1), ('Key Z',0), ('Key S',1), ('Key S',0), ('Comma',1), ('Comma',0),
+                  ('Key L',1), ('Key L',0), ('Period',1), ('Period',0), ('Semicolon',1), ('Semicolon',0))
+        for key, slot in (('z',8), ('s',1), (',',12), ('l',13), ('.',14), (';',15)):
             router.handle(hub.poll(), 0)
             self.assertEqual(c.selected, slot)
             self.assertTrue(hub.terminal_echo(terminal_ui.hid_keys(key)))
             router.handle(hub.poll(), .1)
-        self.assertEqual(self.bank.trigger_count, 3)
+        self.assertEqual(self.bank.trigger_count, 6)
         for mod in ('Left shift','Left Ctrl'):
             self.send(keyboard, (mod,1), ('Key S',1), ('Key S',0), (mod,0))
             self.assertIsNone(hub.poll())
             self.assertFalse(hub.terminal_echo(('Key S',)))
-        self.assertEqual(self.bank.trigger_count, 3)
+        self.assertEqual(self.bank.trigger_count, 6)
         keyboard.grab.assert_not_called()
 
     def test_learning_and_performance_filter(self):

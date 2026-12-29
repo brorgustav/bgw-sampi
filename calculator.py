@@ -11,7 +11,8 @@ import pad_layout
 import sequence_controls as sq
 
 KeyUp = namedtuple("KeyUp", "key")
-PIANO_HID = {('Comma' if key == ',' else 'Key ' + key.upper()): n
+PIANO_PUNCTUATION = {',': 'Comma', '.': 'Period', ';': 'Semicolon'}
+PIANO_HID = {PIANO_PUNCTUATION.get(key, 'Key ' + key.upper()): n
              for n, key in enumerate(pad_layout.PIANO_KEYS)}
 MODIFIERS = {side+' '+mod for side in ('Left', 'Right') for mod in ('shift','Ctrl','Alt','Meta')}
 

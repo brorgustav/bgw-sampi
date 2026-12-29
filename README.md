@@ -446,7 +446,7 @@ sample slots and controller assignments intact. Pad 1 is at bottom left.
 | 4×3 (4 across) | 1–12 | 13–16 |
 | 3×4 (3 across) | 1–12 | 13–16 |
 | 4×4 | 1–16 | All visible on one page |
-| [Piano](#piano-keyboard-layout) | 1–13 | 14–16 |
+| [Piano](#piano-keyboard-layout) | 1–16 | All visible on one page |
 
 Use **0** to change pages. In **4×3** and **3×4**, play **1–9** and **F10–F12** on
 page one, then **1–4** on page two. In 4×4, use function keys, mapped Play slot
@@ -1179,32 +1179,40 @@ Page 1        Page 2
 
 #### Piano keyboard layout
 
-Open **Settings → Interface → Pad layout → Piano** in Sampi, or select it
-in `sampi-config` and save. This puts 13 computer-sized keys in two rows,
-with the black notes between the white notes.
+Choose **Settings → Interface → Pad layout → Piano** in Sampi or
+**Interface → Pad layout → Piano** in `sampi-config`. All 16 pads share
+one screen. The upper row sits halfway between the lower pads, with gaps
+where a piano has no black key. Colors and selection follow the other grids.
 
 ```text
-   S   D       G   H   J         02  04      07  09  11
- Z   X   C   V   B   N   M   ,  01  03  05  06  08  10  12  13
+   S   D       G   H   J       L   ;
+ Z   X   C   V   B   N   M   ,   .
+
+   02  04      07  09  11      14  16
+ 01  03  05  06  08  10  12  13  15
 ```
 
-- **Pad mode** plays the 13 samples in bank order. **0** switches pages
-  without playing anything. On page two, **Z S X** play pads 14, 15 and 16.
-- **Key Mode** plays one sample across an octave. Play a recorded pad and
+- **Pad mode** plays the numbered samples. Play the letters without Shift.
+  Press **R** to arm recording, then press the key for the destination pad.
+  **L**, **period** and **semicolon** play pads 14, 15 and 16.
+- **Key Mode** plays one sample at 16 pitches. Play a recorded pad and
   press **Shift+C** in the terminal, **K** on the desktop, or your mapped
-  **Key Mode** button. With the default root, **Z** plays C4 and **comma**
-  plays C5. **0** changes octaves. Toggle Key Mode again to return to pads.
-- In the terminal, use unshifted letters to play. Use **Shift+H** for Help,
-  **Shift+G** for Banks and **Shift+V** for Settings. To change input gain
-  use **O → Input gain**. Text entry and editor keys work as usual.
-- On a headless Pi, enable **MIDI & Controllers → Numpad → Setup →
+  **Key Mode** button. With the default root, **Z** plays C4, **comma**
+  plays C5 and **semicolon** plays D♯5. Press **0** to change octave.
+  Toggle Key Mode again to return to pads.
+- **Terminal** uses Shift for the letter shortcuts that overlap the pads.
+  Use **Shift+H** for Help, **Shift+G** for Banks, **Shift+V** for Settings,
+  **Shift+L** for Loop and **Ctrl+E** for Sequencer. Change input gain
+  under **O → Input gain**. Text entry and editor keys work as usual.
+- **Desktop** uses **Ctrl+L** (or **Cmd+L**) for Loop.
+- On a **headless Pi**, enable **MIDI & Controllers → Numpad → Setup →
   Auto-connect local HIDs**. A learned key assignment takes priority over
   its Piano note. Physical keyboards report releases for gates. In an SSH
   terminal, tap the same key again to release a gate.
 
-Piano keeps the white keys on the lower row. The saved first pad corner
-still applies when you switch back to a rectangular grid. MIDI notes and
-bank data stay unchanged.
+Piano keeps pad 1 at the lower left. Your first pad corner still applies
+when you switch back to a rectangular grid. MIDI notes and bank data
+stay unchanged. The 8×8 RGB matrix uses its 4×4 pattern to fit all 16 pads.
 
 #### Map your own keypad
 
@@ -1563,8 +1571,9 @@ The default bank is `~/Sampi/bank.zip`. Use `--project` for another file.
 
 #### Step sequencer
 
-Press **;** or choose **Tab → Sequencer**. Load a drum sample on pad 1,
-move to its row and toggle steps 1, 5, 9 and 13 with Enter. Press Space.
+Press **;** (**Ctrl+E** on Piano) or choose **Tab → Sequencer**.
+Load a drum sample on pad 1, move to its row and toggle steps 1, 5, 9 and
+13 with Enter. Press Space.
 Each column is a sixteenth note. Esc returns to the pads while playback continues.
 
 | Key | Action |
@@ -1586,7 +1595,7 @@ Each column is a sixteenth note. Esc returns to the pads while playback continue
 | K | Save patterns, chain, tempo and swing in the bank |
 
 Overdub rounds incoming pad hits to the nearest swung step. Press Esc to
-play from the regular grid while recording, then reopen with **;** and press
+play from the grid while recording, then reopen the sequencer and press
 R to finish. A recorded Key Mode step can hold up to 16 different pitches
 on the same pad. Each key remembers its own velocity, pitch at note-on
 and gate length. Release different keys at different times to keep that
@@ -1614,7 +1623,7 @@ already playing, press Record first to join it without restarting.
   keys**. Hold either key and tap the other. The same gesture works with
   mapped Pirate Audio buttons and a footswitch.
 - **Terminal** users can assign Sequencer play/stop to a grid letter and
-  press it and **R** within 180 ms. Inside the **;** editor, **R** alone
+  press it and **R** within 180 ms. Inside the sequencer, **R** alone
   already records notes and **R + Space** also works.
 
 **Record** alone still arms audio sampling. **Space** on the main grid
@@ -2833,7 +2842,8 @@ Choose **Sample settings**, **Pad**, **Record**, **Banks**, **Sequencer**, **Eff
 or **Settings**. The Pad label shows the last pad played. Empty pads offer
 recording, loading and any available paste actions. **Esc** or **Back**
 returns to the previous selection. **F** pins a favorite in Pad or Record
-for this session. **G**, **;**, **Y** and **V** remain direct shortcuts.
+for this session. Use **G**, **;**, **Y** and **V** for Banks, Sequencer,
+Effects and Settings. On Piano use **Shift+G**, **Ctrl+E**, **Y** and **Shift+V**.
 
 The automatic view keeps the selected sound’s details above the strip.
 Choose **Interface → Display → Grid view → detailed** for more per-pad
@@ -2943,7 +2953,7 @@ shifting the trim marker. A pinned free loop retriggers at its loop start.
 
 ### Count in, slice and audition
 
-- In the sequencer (**;**), select an empty pad lane. **N** cycles through 1, 2,
+- In the sequencer, select an empty pad lane. **N** cycles through 1, 2,
   4, 8 bars and manual length. **Y** arms a one-bar audible count-in on the
   internal clock. Recording starts at the following downbeat. Press **Y**
   again to cancel or finish early. Longer takes require sufficient recording

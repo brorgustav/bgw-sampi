@@ -28,22 +28,27 @@ moves the highlight without triggering audio.
 
 ### Piano keyboard
 
-Choose **Interface → Pad layout → Piano** for two staggered rows.
+Choose **Interface → Pad layout → Piano** for all 16 pads on one page.
+The same pad colors and selection highlight follow the two staggered rows.
 
 ```text
-   S   D       G   H   J
- Z   X   C   V   B   N   M   ,
+   S   D       G   H   J       L   ;
+ Z   X   C   V   B   N   M   ,   .
+
+   02  04      07  09  11      14  16
+ 01  03  05  06  08  10  12  13  15
 ```
 
-Play unshifted keys. From left to right, **Z S X D C V G B H N J M ,**
-play pads **1–13**. Press **0** for **Z S X** on pads **14–16**.
-In the terminal, use **Shift+H** for Help and **Shift+V** for Settings.
-Text entry, menus and other layouts keep their regular controls.
+Play unshifted keys. Use **Shift+H** for Help, **Shift+V** for Settings,
+**Shift+L** for Loop and **Ctrl+E** for Sequencer in the terminal.
+The desktop Loop shortcut is **Ctrl+L** or **Cmd+L**. Text entry, menus
+and other layouts keep their regular controls.
 
 For a melody, play a recorded sample, then use **Shift+C** in the terminal,
-**K** on the desktop or a mapped **Key Mode** button. The keys now play
-one octave of that sample. **0** changes octaves. Note labels follow the
-root and transpose settings. Press the same Key Mode control to exit.
+**K** on the desktop or a mapped **Key Mode** button. The 16 keys now
+play that sample in semitone steps. **0** changes octaves in Key Mode.
+Note labels follow the root and transpose settings. Press the same Key
+Mode control to exit.
 
 ## Read the grid
 
@@ -528,7 +533,7 @@ The hardware controls open their four-button equivalents.
 | Pad 05 | The last pad played. Empty pads offer recording, loading and paste when available. |
 | Record | Arming, input and recording options. The terminal also offers resampling and WAV capture. |
 | Banks | The bank browser. **G** is the direct terminal shortcut. |
-| Sequencer | The step editor. **;** opens it directly. **Space** plays or stops, **R** overdubs pad hits, **U** undoes a sequencer edit and **G** toggles click. |
+| Sequencer | Press **;** (**Ctrl+E** on Piano) for the step editor. **Space** plays or stops, **R** overdubs pad hits, **U** undoes a sequencer edit and **G** toggles click. |
 | Effects | The current bank’s master effects. **Y** opens them directly. |
 | Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
 | Back | The parent menu at its previous row, or the pads at the top level. |

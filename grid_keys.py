@@ -99,7 +99,7 @@ def visible_keys(c, slots):
 
 def play_hint(keys, slots):
     digits = [keys[i] for i in slots if i in keys]
-    if ''.join(digits) in (pad_layout.PIANO_KEYS.upper(), 'ZSX'):
+    if ''.join(digits) == pad_layout.PIANO_KEYS.upper():
         return 'Piano keys'
     if digits == [*'123456789', 'F10', 'F11', 'F12']:
         return '1–9 F10–F12 play'
@@ -223,11 +223,15 @@ def draw_search(win, c):
     rows = []
     for action in matches(c):
         code = COMMANDS.get(action)
-        keys = [k.upper() for k, v in c.letters.items() if v == action]
+        keys = [shortcut_label(c,k) for k, v in c.letters.items() if v == action]
+        if code == ';' and c.bank.pad_layout == pad_layout.PIANO:
+            code = chr(5)
         if action == 'Performance view':
             keys.append('Ctrl+F')
         if code and code not in LETTERS:
             keys.append('Tab' if code == chr(9) else 'Ctrl+'+chr(64+ord(code)) if ord(code)<27 else code)
+        if c.bank.pad_layout == pad_layout.PIANO and action.startswith('Page slot '):
+            keys.append(pad_layout.PIANO_KEYS[int(action.split()[-1])-1].upper())
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         rows.append(f'{ACTION_NAMES.get(action, action):22} {" / ".join(keys)}')
@@ -279,7 +283,7 @@ HELP = {
     ),
     'Play and record': (
         '1-9      Play pads on current page',
-        '0        Switch page (except 4x4)',
+        '0        Switch page on two-page grids',
         'F1-F16   Select and play any slot',
         'Left/right  Browse slot settings',
         'Up/down     Adjust selected setting',
@@ -377,13 +381,15 @@ def draw_help(c, line, height, width):
     title = tuple(HELP)[c.help_page]
     rows = HELP[title]
     if title == 'Sequencer (;)':
+        if c.bank.pad_layout == pad_layout.PIANO:
+            title = 'Sequencer (Ctrl+E)'
         pair = ('  (CC{pedal} + CC{seq_play})'.format(**c.bank.mapping)
                 if c.bank.pedal_action == 'Record' else '')
         rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair) for row in rows]
     elif title == 'Grid letters':
         rows = [f'{shortcut_label(c,k):7}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
         if c.bank.pad_layout == pad_layout.PIANO:
-            rows[:0] = ['Piano · Z X C V B N M ,  /  S D G H J',
+            rows[:0] = ['Piano · Z X C V B N M , .  /  S D G H J L ;',
                         'Use Shift for the letter shortcuts below.']
     elif title == 'Gamepad':
         import gamepad
@@ -408,10 +414,12 @@ def draw_help(c, line, height, width):
         translated = []
         piano = c.bank.pad_layout == pad_layout.PIANO
         if piano and title == 'Play and record':
-            translated += ['Piano   Z X C V B N M ,   /   S D G H J',
-                           '0       Pads 14–16 on Z S X or next octave in Key Mode']
+            translated += ['Piano   Z X C V B N M , .  /  S D G H J L ;',
+                           'All 16 pads visible. 0 changes octave in Key Mode.']
         grid = True
         for row in rows:
+            if piano and row.startswith('; '):
+                row = 'Ctrl+E   Step sequencer'
             if piano and row.startswith(', / .'):
                 row = 'O       Inputs, then choose Gain'
             if '{key_mode}' in row:

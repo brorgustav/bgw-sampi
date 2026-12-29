@@ -1,7 +1,10 @@
-"""One octave of QWERTY keycaps, shared by the grid and physical displays."""
+"""Sixteen QWERTY pads, shared by the grid and physical displays."""
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
+
+import graphic_display
 
 import calculator
 from bank import Bank
@@ -24,40 +27,60 @@ class Piano(unittest.TestCase):
         for origin in pad_layout.ORIGINS:
             self.b.pad_origin = origin
             g = pad_layout.grid(self.b)
-            self.assertEqual(g.size, 13)
-            self.assertEqual([g.position(i) for i in [0,2,4,5,7,9,11,12]],
-                             [(1,col) for col in range(8)])
-            self.assertEqual([g.position(i) for i in [1,3,6,8,10]],
-                             [(0,col+.5) for col in (0,1,3,4,5)])
+            self.assertEqual(g.size, 16)
+            self.assertEqual([g.position(i) for i in [0,2,4,5,7,9,11,12,14]],
+                             [(1,col) for col in range(9)])
+            self.assertEqual([g.position(i) for i in [1,3,6,8,10,13,15]],
+                             [(0,col+.5) for col in (0,1,3,4,5,7,8)])
             self.assertEqual(g.move(3,0,1), 6)
             self.assertEqual(g.move(0,-1,0), 1)
             self.assertEqual(g.move(15,0,1), 15)
-            self.assertEqual(list(g.slots(13)), [13,14,15])
-            self.assertEqual(g.turn(13), 0)
+            self.assertEqual(g.move(10,0,1), 13)
+            self.assertEqual(g.move(13,0,1), 15)
+            self.assertEqual(list(g.slots(13)), list(range(16)))
+            self.assertEqual(g.turn(13), 13)
+            for i in range(16):
+                self.assertEqual(g.leds(i), pad_layout.pixels(i))
 
-    def test_thirteen_chromatic_positions_and_short_page_in_both_input_modes(self):
+    def test_all_sixteen_chromatic_keys_play_in_both_input_modes(self):
         b, c = self.b, self.c
         for calc in (False, True):
             c.calculator = calc
             c.select(0)
-            for i,key in enumerate('zsxdcvgbhnjm,'):
-                # The SSH path has no local keypad, even in calculator mode.
+            count = b.trigger_count
+            for i,key in enumerate('zsxdcvgbhnjm,l.;'):
                 c.press(key, physical=calc, keyboard=True)
                 self.assertEqual((c.selected, b.positions[i], c.mode), (i,0,''))
                 self.assertIsNone(b.chromatic)
                 b.stop()
             c.press('0')
-            for i,key in enumerate('zsx', 13):
-                c.press(key)
-                self.assertEqual(c.selected,i)
-            count = b.trigger_count
-            c.press(',')
-            self.assertEqual((c.selected,b.trigger_count), (15,count))
-            self.assertIn('1-3',c.notice)
-            c.press('0')
-            self.assertLess(c.selected,13)
-        self.assertIn('Page pad 13', calculator.ACTIONS)
-        self.assertIn('Page slot 13', grid_keys.ACTIONS)
+            self.assertEqual((c.selected, b.trigger_count), (15, count+16))
+        self.assertIn('Page pad 16', calculator.ACTIONS)
+        self.assertIn('Page slot 16', grid_keys.ACTIONS)
+
+    def test_loop_and_sequencer_shortcuts_do_not_play_extra_pads(self):
+        b, c = self.b, self.c
+        c.press('l')
+        self.assertFalse(b.loop_label(13))
+        c.press('L')
+        self.assertTrue(b.loop_label(13))
+        c.press(chr(5))
+        self.assertEqual(c.mode, 'seq')
+        c.press(';')
+        self.assertEqual((c.mode,c.selected,b.trigger_count), ('',13,1))
+        c.press(';')
+        self.assertEqual((c.mode,c.selected,b.trigger_count), ('',15,2))
+
+    def test_search_distinguishes_keys_from_their_shifted_commands(self):
+        self.c.press('?')
+        with patch('sampler_menu.screen') as screen:
+            grid_keys.draw_search(None,self.c)
+        labels = {row[:22].strip():row[22:].strip() for row in screen.call_args.args[2]}
+        self.assertEqual(labels['Page slot 14'], 'L')
+        self.assertEqual(labels['Page slot 15'], '.')
+        self.assertEqual(labels['Page slot 16'], ';')
+        self.assertEqual(labels['Loop'], 'Shift+L')
+        self.assertEqual(labels['Step sequencer'], 'Ctrl+E')
 
     def test_gate_record_and_shortcuts_never_edit_the_keymap(self):
         b, c = self.b, self.c
@@ -87,7 +110,8 @@ class Piano(unittest.TestCase):
         self.assertEqual(c.keymap, original)
 
     def test_record_targets_visible_pads_even_from_upper_octave(self):
-        for slot, key, target in ((0, 'z', 0), (15, 'z', 13), (15, 'x', 15)):
+        for slot, key, target in ((0, 'z', 0), (15, 'z', 0), (15, 'l', 13),
+                                  (15, '.', 14), (15, ';', 15)):
             with self.subTest(slot=slot,key=key):
                 b = Bank(128, 16, 48000)
                 b.pad_layout = 'Piano'
@@ -100,9 +124,6 @@ class Piano(unittest.TestCase):
                 grid = pad_layout.grid(b)
                 self.assertFalse(grid.pitched)
                 self.assertEqual(grid_keys.visible_keys(c, grid.slots(slot))[0][target], key.upper())
-                if slot == 15:
-                    c.press(',')
-                    self.assertIsNone(b.target)
                 c.press(key)
                 self.assertEqual(b.target, target)
 
@@ -128,7 +149,7 @@ class Piano(unittest.TestCase):
         self.assertEqual(grid.sounding(b), (12, {0,4,6,12}))
         view = rgb_matrix.snapshot(b,0)
         self.assertEqual({i for i,state in view.pads if state == '>'}, {0,4,6,12})
-        self.assertEqual(len(view.pads),13)
+        self.assertEqual(len(view.pads),16)
         b.seq.toggle_hit(b, 0, 15)
         b.rgb_mode = 4
         steps = rgb_matrix.snapshot(b,0)
@@ -137,19 +158,69 @@ class Piano(unittest.TestCase):
         c.press('0')
         c.press(',')
         self.assertEqual(b.key_note,'C6')
-        self.assertEqual(pad_layout.grid(b).notes[-1], 'C6')
+        c.press(';')
+        self.assertEqual(b.key_note,'D#6')
+        self.assertEqual(pad_layout.grid(b).notes[-1], 'D#6')
         c.press('C')
-        self.assertEqual(list(pad_layout.grid(b).slots(c.selected)), [13,14,15])
+        self.assertEqual(list(pad_layout.grid(b).slots(c.selected)), list(range(16)))
+
+    def test_piano_uses_the_same_pad_colors_and_selection_as_four_by_four(self):
+        b, c = self.b, self.c
+        b.pad_colors = {'pad_16':0xff5000, 'selected':0x5de0cc}
+        c.press('z')
+        b.mute.add(2)
+        b.lengths[6] = b.positions[6] = 0
+        c.select(15)
+
+        def palette(layout):
+            b.pad_layout = layout
+            draw = Mock()
+            with patch.object(graphic_display, 'font_at', return_value=None):
+                graphic_display.draw_matrix(draw, rgb_matrix.snapshot(b,0), True)
+            calls = draw.rounded_rectangle.call_args_list
+            self.assertEqual([call.args[1] for call in draw.text.call_args_list
+                              if call.args[1].isdigit()], [f'{n:02}' for n in range(1,17)])
+            return [(call.kwargs.get('fill'),call.kwargs.get('outline')) for call in calls]
+
+        colors = palette('Piano')
+        self.assertIn(('#ff5000',None),colors)
+        self.assertIn((None,'#5de0cc'),colors)
+        self.assertEqual(colors,palette('4x4'))
+
+    def test_lcd_and_oled_pad_proportions_and_spacing(self):
+        grid = pad_layout.grid(self.b)
+        for color, width, height, aspect in ((True,240,156,1.4),(False,128,44,1)):
+            boxes = [graphic_display.piano_box(grid,i,color) for i in range(16)]
+            for i,(x,y,right,bottom) in enumerate(boxes):
+                self.assertTrue(0 <= x < right < width and 0 <= y < bottom < height)
+                self.assertAlmostEqual((right-x+1)/(bottom-y+1),aspect,delta=.05)
+                for x2,y2,right2,bottom2 in boxes[:i]:
+                    self.assertTrue(right < x2 or right2 < x or bottom < y2 or bottom2 < y)
+            self.assertAlmostEqual(boxes[1][0], (boxes[0][0]+boxes[2][0])/2, delta=1)
+            self.assertLess(boxes[1][3],boxes[0][1])
+
+    def test_narrow_key_mode_keeps_accidentals_separate(self):
+        self.c.press('C')
+        for width in range(25,49):
+            win = Screen(width,9)
+            draw(win,self.c,48000,(0,0),'',False)
+            upper = 'C# D# F# G# A# C# D#' if width < 39 else 'C#4 D#4 F#4 G#4 A#4 C#5 D#5'
+            self.assertEqual(win.rows[3].split(), upper.split(), width)
+            self.assertEqual(len(win.rows[5].split()),9,width)
 
     def test_grid_legends_fit_minimum_and_full_terminal_sizes(self):
-        for width,height in ((25,8),(60,16),(80,24),(120,36)):
+        for width,height in ((25,8),(29,9),(42,12),(60,16),(80,24),(120,36)):
             win = Screen(width,height)
             draw(win,self.c,48000,(0,0),'',False)
             offset = 2 if width < 60 else 4 if height < 36 else 10
             rows = win.rows[offset:offset+10]
-            self.assertTrue(all(k in rows[0] for k in 'SDGHJ'))
-            self.assertTrue(any(all(k in row for k in 'ZXCVBNM,') for row in rows))
-            self.assertIn('Shift+H', ''.join(win.rows[-3:]))
+            self.assertTrue(all(k in rows[0] for k in 'SDGHJL;'))
+            self.assertTrue(any(all(k in row for k in 'ZXCVBNM,.') for row in rows))
+            if height == 8:  # The connection alert occupies the only help line.
+                self.assertEqual(rows[1].split(), '2 4 7 9 11 14 16'.split())
+                self.assertEqual(rows[3].split(), '1 3 5 6 8 10 12 13 15'.split())
+            else:
+                self.assertIn('Shift+H', ''.join(win.rows[-3:]))
             if width >= 60:
                 self.assertIn('Shift+C',win.rows[offset-1])
-                self.assertTrue(any('13' in row for row in rows))
+                self.assertTrue(any('16' in row for row in rows))

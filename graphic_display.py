@@ -22,57 +22,44 @@ def validate(pirate, oled, matrix, stick, pins):
 
 
 def piano_box(grid, slot, colour):
-    row, col = grid.position(slot)
     if colour:
-        left = 5 + round(29*col)
-        top = 23 + row*75
-        return left, top, left+25, top+43
-    left = 1 + round(16*col)
-    top = 1 + row*22
-    return left, top, left+13, top+18
+        x, y, w, h = grid.pad_rect(slot, 232, 156, 2, 1.4)
+        x += 4
+    else:
+        x, y, w, h = grid.pad_rect(slot, 128, 44, 2, 1)
+    return x, y, x+w-1, y+h-1
 
 
-def draw_piano(draw, view, colour):
+def piano_label(draw, view, slot, state, box, ink, colour):
+    """Keep the number inside the pad and the key legend clear of the stagger."""
     from pad_layout import PIANO_KEYS
     grid = view.grid
-    for i, state in view.pads:
-        x, y, right, bottom = piano_box(grid, i, colour)
-        center = (x+right)//2
-        white = grid.cell(i)[0] == 1
-        cap = PIANO_KEYS[i % grid.size].upper()
-        chosen = i == view.selected
-        number = f'{i+1:02}'
-        if colour:
-            ink = '#101720' if white else '#f7fbff'
-            fill = ('#e4edf3' if white else '#222f40') if state != '-' else (
-                    '#8794a2' if white else '#18212b')
-            if state == '>':
-                fill, ink = '#71edbe', '#0d1920'
-            edge = f'#{view.accent or 0x5ff1c0:06x}' if chosen else '#465768'
-            draw.rounded_rectangle((x,y,right,bottom), radius=4, fill=fill, outline=edge, width=2 if chosen else 1)
-            if chosen:
-                draw.rounded_rectangle((x+2,y+2,right-2,bottom-2), radius=3, outline=ink)
-            draw.text((center,y+12), cap, font=font_at(16), fill=ink, anchor='mm')
-            note = grid.notes[i % grid.size]
-            draw.text((center,y+26), note, font=font_at(8 if len(note)>3 else 10), fill=ink, anchor='mm')
-            if state != '-':
-                rgb = view.pixels[grid.leds(i)[3]]
-                draw.rounded_rectangle((x+5,bottom-9,right-5,bottom-6),radius=1,fill=f'#{rgb:06x}')
-            tag = 'KEY' if i == view.key_slot else number if not grid.pitched else ''
-            if state not in ('+', '-', '>'):
-                tag += state
-            draw.text((center,y-10), tag, font=font_at(10),
-                      fill=edge if chosen else '#d3deeb', anchor='mm')
-        else:
-            lit = white != (state == '>')
-            draw.rectangle((x,y,right,bottom), fill=int(lit), outline=1)
-            draw.text((center,y+5), cap, font=font_at(9), fill=int(not lit), anchor='mm')
-            tag = grid.notes[i] if grid.pitched else number
-            if state not in ('+', '-'):
-                tag = state
-            draw.text((center,y+13), tag, font=font_at(6), fill=int(not lit), anchor='mm')
-            if chosen:
-                draw.line((x,bottom+2,right,bottom+2),fill=1)
+    x, y, right, bottom = box
+    center = (x + right + 1)//2
+    upper = grid.cell(slot)[0] == 0
+    cap = PIANO_KEYS[slot].upper()
+    label = grid.notes[slot] if grid.pitched else f'{slot+1:02}'
+    if grid.pitched and not colour:
+        label = label.rstrip('-0123456789')  # Octave appears in the readout below the keys.
+    size = 14 if colour else 8
+    if len(label) > 2:
+        size = min(size, (right-x-2 if colour else right-x)*5//(3*len(label)))
+    draw.text((center,(y+bottom+1)//2), label, font=font_at(size), fill=ink, anchor='mm')
+    if not colour:
+        draw.text((center,4 if upper else 39), cap, font=font_at(8), fill=1, anchor='mm')
+        return
+    chosen = slot == view.selected
+    accent = f'#{view.accent or 0xffffff:06x}'
+    draw.text((center,y-13 if upper else bottom+13), cap,
+              font=font_at(15), fill=accent if chosen else '#b3c2d2', anchor='mm')
+    if not grid.pitched:
+        tag = 'KEY' if slot == view.key_slot else state if state not in ('+', '-') else ''
+        if state in ('M', 'S'):
+            mark = view.pixels[grid.leds(slot)[3]]
+            draw.rectangle((right-6,bottom-4,right-3,bottom-3), fill=f'#{mark:06x}')
+        if tag:
+            draw.text((center,y-28 if upper else bottom+28), tag, font=font_at(10),
+                      fill=accent if chosen else '#b3c2d2', anchor='mm')
 
 
 def draw_matrix(draw, view, colour):
@@ -89,27 +76,41 @@ def draw_matrix(draw, view, colour):
             draw.rectangle((left, top, left+step-2, top+step-2), fill=ink)
         return
     grid = view.grid
-    if grid.piano:
-        return draw_piano(draw, view, colour)
+    radius = 4 if grid.piano else 6
     for slot, state in view.pads:
-        row, col = grid.cell(slot)
-        x = inset + col*width//grid.cols
-        y = inset + row*height//grid.rows
-        gap = 4 if colour else 2
-        right = inset + (col+1)*width//grid.cols-gap
-        bottom = inset + (row+1)*height//grid.rows-gap
+        if grid.piano:
+            x, y, right, bottom = piano_box(grid, slot, colour)
+        else:
+            row, col = grid.cell(slot)
+            x = inset + col*width//grid.cols
+            y = inset + row*height//grid.rows
+            gap = 4 if colour else 2
+            right = inset + (col+1)*width//grid.cols-gap
+            bottom = inset + (row+1)*height//grid.rows-gap
         selected = slot == view.selected
         rgb = view.pixels[grid.pixel(slot)]
         if colour:
             fill = f'#{rgb:06x}' if rgb else '#192331'
             light = 299*(rgb>>16) + 587*((rgb>>8)&255) + 114*(rgb&255) > 140000
             ink = '#09111b' if light else '#ffffff'
-            draw.rounded_rectangle((x,y,right,bottom), radius=6, fill=fill)
+            draw.rounded_rectangle((x,y,right,bottom), radius=radius, fill=fill)
             if selected:
                 # Contrast line keeps the border visible on matching pad colours.
                 edge = f'#{view.accent or 0xffffff:06x}'
-                draw.rounded_rectangle((x,y,right,bottom), radius=6, outline=edge, width=2)
-                draw.rounded_rectangle((x+2,y+2,right-2,bottom-2), radius=4, outline=ink)
+                border = 1 if grid.piano else 2
+                draw.rounded_rectangle((x,y,right,bottom), radius=radius, outline=edge, width=border)
+                draw.rounded_rectangle((x+border,y+border,right-border,bottom-border),
+                                       radius=radius-border, outline=ink)
+        else:
+            filled = state != '-'
+            draw.rectangle((x,y,right,bottom), outline=1, fill=int(filled))
+            ink = int(not filled)
+            if selected:
+                draw.line((x,bottom+1,right,bottom+1),fill=1)
+        if grid.piano:
+            piano_label(draw, view, slot, state, (x,y,right,bottom), ink, colour)
+            continue
+        if colour:
             text = f'{slot+1:02}'
             if slot == view.key_slot:
                 text = view.key_note or text
@@ -120,14 +121,9 @@ def draw_matrix(draw, view, colour):
                 mark = view.pixels[grid.leds(slot)[3]]
                 draw.rectangle((right-11,bottom-7,right-4,bottom-4), fill=f'#{mark:06x}')
         else:
-            filled = state != '-'
-            draw.rectangle((x,y,right,bottom), outline=1, fill=int(filled))
-            ink = int(not filled)
             text = f'{slot+1:02}' if state in ('+', '-') else state
             if slot == view.key_slot:
                 text = 'K'
-            if selected:
-                draw.line((x,bottom+1,right,bottom+1),fill=1)
         named = colour and bool(view.names) and bool(view.names[slot]) and bottom-y >= 35
         note = colour and slot == view.key_slot and view.key_note
         if note and bottom-y < 45:

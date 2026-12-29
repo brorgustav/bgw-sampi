@@ -7,9 +7,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 - Hold **Key Mode** and tap **Up/Down** to transpose the current pad by
   octaves or **Left/Right** by semitones. Tap Key Mode alone to toggle it.
 
-- Choose **Interface → Pad layout → Piano** to play pads 1–13 on two
-  staggered rows, or play one sample across an octave in Key Mode.
-  **0** changes page or octave. The terminal keeps letter shortcuts on Shift.
+- Choose **Interface → Pad layout → Piano** to see all 16 pads at once.
+  Two staggered rows use the regular pad colors and proportions. Play
+  pads 14–16 on **L**, **period** and **semicolon**. In Key Mode, press
+  **0** to change octave. Use **Shift+L** for Loop and **Ctrl+E** for
+  Sequencer in the terminal. Use **Ctrl+L** or **Cmd+L** for desktop Loop.
 
 - **Navigate Right** opens the menu at **Settings** on the headless
   **Audio offline** screen. Retrying audio leaves active controls visible.

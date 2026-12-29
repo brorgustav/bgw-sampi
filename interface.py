@@ -452,60 +452,72 @@ def pad_attr(c, i, state, selected):
 
 
 def piano_grid(line, c, grid, pads, selected, width, top, stride):
-    """Two rows of equal keycaps. Fit even a 25-column monochrome terminal."""
+    """The same numbered pad cards and state colours in two staggered rows."""
     import pad_layout
     b = c.bank
-    slots = grid.slots(selected)
     focus, playing = grid.sounding(b) if grid.pitched else (selected, ())
-    cell = (width-1)//grid.cols
-    inset = (width-1-grid.cols*cell)//2
-    space = cell-1
-    height = stride-1 if stride >= 4 else stride
-    for i in slots:
+    step = (width-1) / grid.span
+    space = max(2, int(step) - int(step >= 4))
+    studio = 'card' in c.colors
+    next_x = [0, 0]
+    for i in grid.slots(selected):
         row, col = grid.position(i)
-        x, y = inset+int(col*cell), top+row*stride
-        offset = i % grid.size
-        cap = pad_layout.PIANO_KEYS[offset].upper()
-        note = grid.notes[offset]
-        state = pads[i][0]
+        x, y = round(col*step), top+row*stride
+        cap = pad_layout.PIANO_KEYS[i].upper()
+        number = f'{i+1:02}'
+        state, size = pads[i]
         if grid.pitched:
             state = 'PLAY' if i in playing else 'READY'
-        elif i == b.key_slot:
-            state = 'KEY'
-        elif i in b.mute or i in b.solo:
-            state = 'MUTE' if i in b.mute else 'SOLO'
-        elif state == 'READY' and b.pads[i].locked:
-            state = 'LOCK'
-        active = state in ('PLAY', 'REC', 'ARM', 'LOOP', 'WAIT')
-        attr = c.colors.get('piano_white' if row else 'piano_black',
-                            curses.A_REVERSE if row else curses.A_NORMAL)
-        if i == focus:
-            attr = c.colors.get('focus', curses.A_UNDERLINE | curses.A_REVERSE) | curses.A_BOLD
-        elif active:
-            attr = pad_attr(c,i,state,False) | curses.A_BOLD
-        elif state == 'EMPTY':
+        chosen = i == focus
+        attr = pad_attr(c, b.control_slot if grid.pitched else i, state, chosen)
+        if state in ('PLAY', 'REC', 'ARM', 'LOOP', 'WAIT'):
+            attr |= curses.A_BOLD
+        elif not studio and not chosen and state == 'EMPTY':
             attr |= curses.A_DIM
-        marker = '>' if i == focus else '*' if active else ' '
-        if stride == 1:
-            tag = note if grid.pitched else f'{i+1:02}'
-            text = marker+cap
-            if len(tag)+3 <= space:
-                text += ' '+tag
-            line(y, x, text.center(space), attr)
+        if space < 5:
+            marker = '>' if chosen else '*' if state in ('PLAY', 'LOOP', 'REC') else ' '
+            key = marker+cap if space >= 3 else cap
+            legend = grid.notes[i] if grid.pitched else number
+            if grid.pitched and len(legend) >= int(step):
+                legend = legend.rstrip('-0123456789')
+            if space == 2:
+                # Reserve a gap after each double-digit number or sharp.
+                if not grid.pitched:
+                    legend = str(i+1)
+                x = max(x, next_x[row])
+                next_x[row] = x + (3 if row == 0 or i >= 9 else 2)
+            line(y, x, key.center(space), attr)
+            line(y+1, x, legend.center(space), attr)
             continue
-        heading = f'[{cap}]' if i == focus else cap
-        if not grid.pitched:
-            heading += f' {i+1:02}'
-        status = {'READY':'', 'EMPTY':'–'}.get(state, state)
-        label = b.pads[i].name or (b.names[i] if b.names else '')
-        rows = [heading, note]
-        if height >= 3:
-            rows.append(status or ('' if grid.pitched else label))
-        if height >= 4:
-            rows.append(bar(progress(b, i), space) if active and not grid.pitched else '')
-        for n in range(height):
-            text = rows[n] if n < len(rows) else ''
-            line(y+n, x, text[:space].center(space), attr | (curses.A_BOLD if n == 0 else 0))
+        mark = f'[{number}]' if chosen else f' {number} '
+        heading = mark + (' ' if space >= 6 else '') + cap
+        line(y, x, heading.center(space), attr)
+        desc = b.pads[i].name or (b.names[i] if b.names else '') or f'{size/b.sample_rate:.2f}s'
+        if grid.pitched:
+            detail = grid.notes[i]
+        elif i == b.key_slot:
+            detail = 'KEY'
+        elif i in b.mute or i in b.solo:
+            detail = 'MUTE' if i in b.mute else 'SOLO'
+        elif state == 'READY':
+            detail = 'LOCK' if b.pads[i].locked else desc
+        else:
+            detail = state
+        style = 'selected' if chosen else 'empty' if state == 'EMPTY' else 'card'
+        line(y+1, x, detail[:space].center(space), c.colors.get(style, attr))
+        if stride >= 4:
+            extra = ''
+            fallback = 'selected_detail' if chosen else 'empty' if state == 'EMPTY' else 'card_detail'
+            ink = c.colors.get(fallback, attr)
+            if grid.pitched:
+                extra = 'PLAY' if i in playing else ''
+            elif state in ('PLAY', 'LOOP'):
+                extra, ink = bar(progress(b, i), space), attr
+            elif size and detail != desc:
+                extra = desc
+            elif c.show_notes:
+                extra = str(b.first_play_note(b.last_note_channel)+i)
+            line(y+2, x, extra[:space].center(space), ink)
 
 
 def bar(fraction, width):
@@ -671,8 +683,11 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     import grid_keys
     slots = grid.slots(selected)
     keys, switch = grid_keys.visible_keys(c, slots)
+    grid_rows = grid.rows
     if grid.piano:
-        piano_grid(line, c, grid, pads, selected, width, 2, 1)
+        stride = 2
+        grid_rows *= stride
+        piano_grid(line, c, grid, pads, selected, width, 2, stride)
     for i in (() if grid.piano else slots):
         row, col = grid.cell(i)
         state = pads[i][0]
@@ -699,7 +714,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         gap = ' ' if cell >= 9 else ''
         label = (tag+index+gap+role)[:cell-1].ljust(cell-1)
         line(2+row, col*cell, label, pad_attr(c,i,state,i==selected))
-    compact_detail(line,c,grid.rows+2,height-grid.rows-5,width,selected,pads[selected],take)
+    compact_detail(line,c,grid_rows+2,height-grid_rows-5,width,selected,pads[selected],take)
     from plug_detect import connections
     audio = connections(b, glitches)[0]
     router = getattr(b, 'inputs', None)
@@ -736,7 +751,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         info = grid_keys.hints(c, 'Q discard  K save bank')
     elif c.mode == 'delete':
         info = grid_keys.hints(c, f'D again deletes pad {selected+1}')
-    room = height >= grid.rows + 5
+    room = height >= grid_rows + 5
     if room:
         if page_hint and len(info) + len(page_hint) + 2 < width:
             info = info.ljust(width-1-len(page_hint)) + page_hint
@@ -748,7 +763,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     guide = grid_keys.hints(c, guide)
     if grid.piano and len(guide) >= width:
         guide = grid_keys.hints(c, '←→ ↑↓  H Help')
-    if room and height == grid.rows+5 and not take and b.record_button.source is not None:
+    if room and height == grid_rows+5 and not take and b.record_button.source is not None:
         guide = arm_guide(c, width)
     if not room and (c.mode in ('delete','quit') or connection_notice or take_text):
         guide = info

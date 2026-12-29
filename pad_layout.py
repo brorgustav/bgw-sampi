@@ -4,10 +4,10 @@ from functools import lru_cache
 
 
 PIANO = 'Piano'
-# Ascending semitones, with the C at both ends of a single octave.
-PIANO_KEYS = 'zsxdcvgbhnjm,'
-PIANO_NOTES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', 'C')
-PIANO_ROWS = ('sd ghj  ', 'zxcvbnm,')
+# Sixteen chromatic pads from C to D# in two staggered keyboard rows.
+PIANO_KEYS = 'zsxdcvgbhnjm,l.;'
+PIANO_NOTES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', 'C', 'C#', 'D', 'D#')
+PIANO_ROWS = ('sd ghj l;', 'zxcvbnm,.')
 PIANO_CELLS = tuple((row, keys.index(k)) for k in PIANO_KEYS
                     for row, keys in enumerate(PIANO_ROWS) if k in keys)
 
@@ -93,9 +93,20 @@ class PianoLayout(Layout):
     notes: tuple = PIANO_NOTES
     pitched: bool = False
 
-    def slots(self, slot):
-        # A sample on the short second page still has a full octave in Key Mode.
-        return range(self.size) if self.pitched else super().slots(slot)
+    @property
+    def span(self):
+        # The last accidental extends half a pad beyond the last natural.
+        return self.cols + .5
+
+    def pad_rect(self, slot, width, height, gap, aspect):
+        """Center the two rows, keeping the pad proportions of this display."""
+        row, col = self.position(slot)
+        step = (width + gap) / self.span
+        w = int(step) - gap
+        h = round(w / aspect)
+        x = round(col * step)
+        y = (height - 2*h - gap)//2 + row * (h + gap)
+        return x, y, w, h
 
     def sounding(self, bank):
         with bank.lock:
@@ -128,21 +139,17 @@ class PianoLayout(Layout):
         return min(candidates)[1] if candidates else slot
 
     def pixel(self, slot):
-        row, col = self.cell(slot)
-        return 32 * row + col + (row == 0)
-
-    def leds(self, slot):
-        # The 8x8 matrix has room for eight one-column natural keys.
-        start = self.pixel(slot)
-        return start, start+8, start+16, start+24
+        # Nine naturals cannot fit across eight LEDs. Keep all 16 pads
+        # addressable with the standard 2x2 LED blocks in sample order.
+        return pixels(slot)[0]
 
 
 LAYOUTS = {
     '3x3': Layout(3, 3), '4x2': Layout(4, 2),
     '4x3': Layout(4, 3), '3x4': Layout(3, 4), '4x4': Layout(4, 4),
-    PIANO: PianoLayout(8, 2),
+    PIANO: PianoLayout(len(PIANO_ROWS[1]), 2),
 }
-MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values() if layout.size < 16)
+MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values())
 
 ORIGINS = ('Bottom left', 'Top left')
 GRIDS = {(name, origin): layout if layout.piano else Layout(layout.cols, layout.rows, origin)
@@ -156,7 +163,8 @@ def should_reset_origin(previous, layout):
 @lru_cache(maxsize=32)
 def octave(root):
     from midi_settings import note_name
-    return PianoLayout(8, 2, notes=tuple(note_name(root+i) for i in range(len(PIANO_KEYS))),
+    grid = LAYOUTS[PIANO]
+    return PianoLayout(grid.cols, grid.rows, notes=tuple(note_name(root+i) for i in range(grid.size)),
                        pitched=True)
 
 

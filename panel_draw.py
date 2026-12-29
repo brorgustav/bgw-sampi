@@ -357,7 +357,7 @@ def render(lines, view, colour, theme='Mint'):
                 if not v.grid.pitched:
                     from graphic_display import piano_box
                     x,_,right,bottom = piano_box(v.grid,slot,colour)
-                    bar(x,27+bottom+2,right-x+1,2,pct/100,white)
+                    bar(x+2,27+bottom,right-x-3,1,pct/100,white)
                 continue
             r,c = v.grid.cell(slot)
             width = (232 if colour else 64)/v.grid.cols
