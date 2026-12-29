@@ -78,8 +78,12 @@ when it fits. The color display shows loaded sample names on its grid.
 
 Press **Ctrl+F** on the grid to switch to the live view. It keeps the pad
 names, playing states, level meters and warnings visible with fewer hints.
-On a full-size terminal you can also see the four mute groups. Press
-**Ctrl+F** again to return to your previous layout.
+Watch the live count of voices, pitches and CPU use. Wider terminals
+show held keys and audio load. Two voices for one held key is normal
+with two layers. Press **Ctrl+F** again to return to your previous layout.
+On the LCD or OLED, choose **Hardware → Screen pages → Default page →
+Dashboard** for meters and playing notes. Set LCD view to **matrix**
+if you previously selected the two-line text home screen.
 
 Use **Left/Right** to browse the strip and **Up/Down** to adjust.
 The strip stays on the same row while you arm, record and finish.
@@ -88,16 +92,16 @@ The strip stays on the same row while you arm, record and finish.
 |---|---|
 | Pad | Level, Pitch, Start, End, Playback, Pan, Attack, Release, Mute, Menu |
 | Loop | Pad controls followed by Loop, Free loop, Crossfade, Menu |
-| Key | Level, Transpose, Key tune, Key voice, Glide, Key loop, Crossfade, Playback, Velocity, Attack, Release, Pan, Start, End, Mute, Menu |
+| Key | Level, Layer balance, Transpose, Key tune, Key voice, Glide, Key loop, Crossfade, Chord mode and its settings, Playback, Velocity, Attack, Release, Pan, Start, End, Mute, Menu |
 | Record | Input, Input gain, Monitor level, Threshold, Menu |
 
 On **Mute**, Up silences the selected pad and Down unmutes it.
 
 The factory strip follows the active pad. Key Mode shows Glide for Mono or
 Legato and Crossfade when Key loop is on. The record strip takes priority.
-Your custom pad order stays fixed across modes. You can include Key Mode
-controls in that order. The strip knob, arrows and Navigate keys all adjust
-the same control.
+The Key strip adds missing controls to a custom pad order only while
+needed. Turn on **Chord mode** to show the preset and its options.
+The strip knob, arrows and Navigate keys all adjust the same control.
 
 Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
@@ -350,8 +354,21 @@ tap to release. Press **K** on the grid to save these per-pad choices.
 
 Hold **Key Mode** on the controller or **K** on the desktop, press two
 loaded pads and release the modifier. **01+04** means pads 1 and 4 play
-together. The control strip adjusts the first one. Each sound keeps its
-own pitch, mute, attack, release and loop settings. Tap Key Mode to exit.
+together. Tap Key Mode to exit. Normal pad controls still edit A.
+
+- **Layer balance** blends the sounds while you play. **50:50** leaves
+  both levels unchanged. It resets when you leave Key Mode.
+- **Transpose A** and **Transpose B** tune the two pads separately.
+  **Transpose both** moves them by the same amount, preserving the
+  interval. For example, 0 and +7 become −2 and +5 after two taps Down.
+  The display shows the sample being edited. The shared control shows
+  both pitch markers. Hold Key Mode and use the arrows to shift the pair
+  by semitones or octaves. Play another note to hear the result.
+- **Key loop** repeats the held pitches on both pads using their own
+  loop points. **A only** or **B only** means the pad settings differ.
+  Press Up to loop both or Down to turn both off. The terminal uses
+  tap again to stop when it cannot read key releases.
+- Save the bank with **K** to keep both pads' tuning and loop settings.
 
 In the terminal, play the first pad, press **Ctrl+K**, then choose the
 second sound. **Esc** cancels. Plain **K** still saves the bank.
@@ -436,6 +453,20 @@ keys. On smaller controllers press **Esc** or panel **B** to skip a slot,
 undo a step or review early. Select a row to redo it, then choose **Apply**.
 Each binding follows its slot across pages. Nothing changes until you apply.
 In `sampi-config` press **S** to save. The running sampler saves automatically.
+
+For leftover keys open **MIDI & Controllers → Numpad → Remove duplicates**.
+Choose **One per action**, check the key to keep in each row, then choose
+**Unassign** and confirm. Use **Keep all** on rows with intentional aliases.
+This changes only the shared keypad map.
+
+Hold a modifier to see its available combinations. Key Mode shows pitch
+steps, Tap tempo shows fine adjustment, and Copy and Paste identify the pad
+to press. The Pirate Audio Shift button shows the other HAT buttons.
+Release the modifier to return to the strip or grid.
+
+For compatible controllers, select a dedicated output in **MIDI &
+Controllers → MIDI pad lights**. Choose Note or CC and set the LED values
+for that device. See [MIDI pad lights](README.md#midi-pad-lights).
 
 To map a single function, open **MIDI & Controllers → Numpad → Learn by action**.
 Select **Navigate Left**, for example, then press the numpad key within 15
@@ -594,6 +625,17 @@ overdub. Release both, check for **SQ REC** and play your pads. This records
 the notes and leaves the samples intact. The default MIDI pair is **CC64 +
 CC96**. On a numpad, use **Enter** and a key mapped to **Sequencer play/stop**.
 
+Use **Tab → Pad → Sample tools** for **Auto chop**, **Find loop**,
+**Detect pitch** and **Overdub loop**. Listen before committing an edit.
+**Pad → Edit history** gives you **Undo latest** and **Redo latest**
+across pad, mix and sequencer edits. See [Sample tools](README.md#sample-tools).
+
+Inside the sequencer, select a hit and press **Tab** to change its chance,
+ratchets, velocity, pitch and pan. Ratchets repeat the hit two to four
+times within its step. Press **/** to arrange patterns, repeats and mute
+groups into a song. On the panel, choose **Sequencer → Step settings** or
+**Song arranger**. See [Probability, ratchets and songs](README.md#probability-ratchets-and-songs).
+
 Each pattern can hold **16, 32, 48 or 64 steps**. In the step editor, **.**
 adds a bar and **,** shortens the pattern by one bar. Press **Page Down**
 or **Page Up** to jump between bars, or keep moving with the arrow keys.
@@ -603,7 +645,8 @@ Shortening only hides the later steps. **K** saves the lengths with the bank.
 Inside the step editor press **R**, play **F1–F16**, then press **R** again
 to listen to the loop. **U** removes the entire continuous pass, including
 hits added across several loops. Stop and restart overdubbing between parts
-to undo them separately. Manual step edits undo individually. For the same controls
+to undo them separately. Manual step edits undo individually. **Ctrl+Y**
+redoes a sequencer edit. For the same controls
 on a MIDI device, start with **CC97** for recording, **CC96** for playback and
 **CC24** for undo. **H** shows the current global assignments.
 See [Step sequencer](README.md#step-sequencer) for remapping.

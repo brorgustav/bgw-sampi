@@ -6,6 +6,80 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Key Mode and mapped controllers
+
+- `grid_keys.control_items` and `key_strip` build the active Key strip.
+  With two pads, transpose A and B belong to the individual pads. A paired
+  change clamps the **delta** so neither exceeds ±24 semitones. Both pads
+  are one `Bank.edit_layers` undo entry. New notes use the new tuning.
+  `panel_strip.LayerPitch` shows both positions. Editing B previews B's
+  waveform without changing selection. Layer balance is session state.
+  It attenuates either layer with a short ramp. Step recording captures
+  the mix on each note. Chord controls follow the current preset.
+- A release must match its original HID, MIDI port or desktop key even
+  after a mode change. Key loop needs held key ownership after a short
+  voice ends. The guard in `pad_navigation.Router` keeps a playing key
+  from becoming a delayed menu command. `Bank._restart_held` waits for
+  both new pad policies. `LiveKeys.retrigger` gives the newest held
+  pitches priority as pairs so voice limits cannot reserve every voice
+  for A when only B is audible. Test with `test_layers`, `test_local_hid`,
+  `test_strip_preview` and `test_key_voices`.
+- `keypad_config.DuplicateKeys` builds a review of the shared keypad
+  assignments. Page and absolute pads coincide on a single page. Apply
+  only the confirmed removals. Device overrides and MIDI are separate.
+  `controller_hints` reads the held controls and bindings for the overlay.
+  A higher-priority menu, confirmation or recording status stays visible.
+
+### Bank data, sample editing and transport
+
+- `control_page.Page` shares the editable pages between terminal and
+  standalone controls. In `sequence_pages` and `sequencer` a ratchet
+  subdivides one step. Chance is decided once for the burst. Old events
+  default to one hit. `Section` stores pattern, repeat count and optional
+  mute recall. The transport takes a snapshot of the song on start and
+  restores the prior mix on stop. See `test_song` for dense banks and
+  timing with swing and external clock.
+- `edit_history` orders bank and sequencer edits by their stamps. Each
+  stack holds up to 32 changes. Older PCM snapshots have a 16 MiB budget.
+  Edits to the same knob coalesce for 0.5 s. Preserve the current lock
+  on metadata undo. Sample locks, system settings and exports are outside
+  the timeline. See `test_edit_history`.
+- `sample_tools` handles previews and explicit commits. `pad_audio.Source`
+  detects changes to the underlying sample before an edit. Chops reserve
+  empty, unlocked pads. Pinning loop points leaves playback mode alone.
+  Optional `sample_roots` bank metadata applies only to pitched playback.
+  `LoopPass.feed` copies one cycle from the existing input into a prepared
+  buffer. Analysis, resampling, mixing and comparison preparation stay off
+  the callback. Keep and discard are separate actions. See `test_sample_tools`.
+
+### Displays and feedback
+
+- `live_dashboard.snapshot` combines current key and sequencer pitches,
+  voice counts, meters and cached `WarningMonitor` readings. Sample load
+  outside the audio lock. `Ctrl+F` switches terminal views. Dashboard
+  is selectable as the default screen page. See `test_live_dashboard`
+  and `test_controller_hints`.
+- `midi_feedback.Feedback` is opt-in. The renderer marks a pad in
+  `led_hits` for short sounds. The feedback worker snapshots the state,
+  releases the lock, sends only changes, retries the selected output and
+  clears its lights on shutdown. Do not select arbitrary MIDI outputs.
+  See `test_midi_feedback`.
+
+### Checks on a physical Pi
+
+1. Recheck a mapped USB and a Bluetooth keyboard. Hold a key until a
+   short sample ends. Turn Key loop on, wait for multiple repeats and
+   release. Try both layers, a chord and a low voice limit. At B only,
+   confirm the held pair is still audible and stops on release.
+2. Tune A to 0 and B to +12, then move both to −2 and +10. Verify the
+   strip, LCD and OLED labels, save and reload the bank. Choose both pads
+   again. The tuning should persist and the balance should be centered.
+3. Compare a microphone and a Bluetooth overdub with monitoring as needed.
+   Check alignment, cancel, keep and undo. Watch warnings on the Zero 2 W.
+4. Use a controller with a dedicated light input. Confirm its velocity
+   or CC palette, short hits, reconnect and cleanup. Verify that unrelated
+   MIDI outputs receive nothing.
+
 ### Guided keypad learning and 19-slot Piano
 
 - **MIDI & Controllers → Numpad → Learn all sample slots** shares the
@@ -114,8 +188,9 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   across mode switches, live layout changes and session restore. Stopping a
   live loop retains the switch until browsing away or changing pads.
 - `Bank.apply_pad_settings` retires the previous voices on a loop change.
-  Only held physical notes restart through `LiveKeys.retrigger` when Key
-  loop turns on. The latch, sequencer hits and other pads stay independent.
+  `LiveKeys.retrigger` restarts the held pitches together when Key loop
+  turns on. A terminal note still sounding can switch to tap-to-stop.
+  The pad latch, sequencer hits and other pads stay independent.
 - `Controls.strip_arrow` forwards blocked edits to the standalone display.
   See `test_strip_preview`, `test_key_voices` and `test_plug_play`. On a
   keypad, check Up/Down in pad mode and with one or more pitched keys held,
@@ -142,7 +217,8 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 - `Bank.key_mode_button` collects up to two pad numbers while held.
   `Bank.set_key_layers` also handles the terminal Ctrl+K picker. This is
-  session state. The first pad stays the editing target.
+  session state. Ordinary edits target the first pad. The Key Mode strip
+  can also edit B, change both transposes or set both Key loop switches.
 - Each note uses two existing per-pad groups. `key_voices.layer_key`
   preserves the controller and channel prefix and gives the second voice
   independent gate and sequencer ownership. A split channel can hold a

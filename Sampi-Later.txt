@@ -3,16 +3,8 @@ Sampi — Later
 Musical features
 ☐ 6. ADSR envelope with adjustable curves
 ☐ 8. Musical scales for the numpad
-☐ 10. Detect a recording’s pitch and set its root note
 ☐ 11. Per-pad reverb and delay sends
 
 Sampling workflow
-☐ 12. Slice samples automatically at drum hits
-☐ 13. Suggest smooth loop points
 ☐ 14. Compare original and edited audio
-☐ 15. Overdub audio onto a loop
 ☐ 16. Launch loops on the next beat or bar
-
-Interface
-☐ 18. Show all playing notes and the active voice count
-☐ 20. Performance dashboard

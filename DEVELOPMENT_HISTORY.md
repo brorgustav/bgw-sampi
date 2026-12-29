@@ -5,6 +5,23 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## December 29 sampler changes
+
+See the [developer handoff](DEVELOPER_HANDOFF.md#december-29-sampler-changes)
+for controller ownership, bank fields and the remaining Pi checks.
+
+| Commits | Changes | Main regression tests |
+|---|---|---|
+| `fc81b21` | Guided key learning and 19-slot Piano banks | `test_keypad_config`, `test_piano_bank` |
+| `222b2fc` | Step probability, ratchets, song sections and sequencer redo | `test_song`, `test_sequence_notes` |
+| `2197567` | Shared edit timeline across pads, mix, effects and sequencer | `test_edit_history` |
+| `e23ebca` | Transient chop, loop matching, pitch detection and loop overdub | `test_sample_tools` |
+| `a9538b6` | Review and remove duplicate keypad bindings | `test_keypad_config`, `test_panel_settings` |
+| `07d07d0`, `2b3324a`, `b4d9bbe` | Layer balance, paired transpose, chords, held loops at low voice limits, current lock on undo and pitch displays | `test_layers`, `test_local_hid`, `test_edit_history`, `test_strip_preview` |
+| `a52284d` | Dashboard on the terminal, LCD and OLED | `test_live_dashboard` |
+| `34fd8b9` | Hints for held controller buttons | `test_controller_hints` |
+| `8fdddd8` | Opt-in MIDI light feedback and reconnect | `test_midi_feedback` |
+
 ## December 28 sampler review
 
 See the [developer handoff](DEVELOPER_HANDOFF.md#december-28-sampler-changes)

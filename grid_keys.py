@@ -279,7 +279,9 @@ HELP = {
         ':       Session adjustments. Enter opens defaults',
         ': Tab   Slot mixer and MIDI CCs',
         'Mixer   G then 1-4 stores mutes and solos. 1-4 recalls.',
-        'Ctrl+F  Toggle performance view',
+        'Ctrl+F  Live voices, notes and CPU / return',
+        'Tab     Pad > Sample tools or Edit history',
+        'V       MIDI & Controllers > MIDI pad lights',
         'O       Input source and monitoring',
         'A       Audio settings',
         'M       MIDI mappings and Learn',
@@ -333,6 +335,9 @@ HELP = {
         'C        Toggle Key Mode',
         'Ctrl+K   Layer the selected pad with a second pad',
         'Hold Key Mode, press two pads, then release',
+        'Key strip  Layer balance, Transpose A, B or both',
+        'Key loop   Up repeats held keys on both layers',
+        'Chord mode   Turn on to see the preset and options',
         'Hold Key Mode (CC{key_mode} or HID) and tap an arrow',
         'Up/Down  1 octave    Left/Right  1 semitone',
         'B        Tap tempo',
@@ -460,6 +465,7 @@ def draw_help(c, line, height, width):
         if calc:
             rows.append('Menus   Up/Down move  Right OK  Left back')
             rows.append('Hold Copy or Paste + press a pad on that keypad')
+            rows.append('Settings > MIDI & Controllers > Numpad > Remove duplicates')
             if automatic:
                 rows.append(c.pad_status or 'Searching for local HIDs')
         rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items() if not calc or v != 'Disabled')

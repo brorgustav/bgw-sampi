@@ -4,6 +4,20 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- In Key Mode, combine two sounds and adjust **Layer balance**,
+  **Transpose A**, **Transpose B** or **Transpose both**. The strip also
+  includes **Chord mode**. **Key loop** repeats both layers while held,
+  including short sounds that ended before you turned it on.
+- Open **Pad → Sample tools** to chop at attacks, audition loop points,
+  set the detected root or overdub one loop. **Pad → Edit history** can
+  undo and redo bank, mixer and sequencer edits in order.
+- In the sequencer, set step probability and ratchets, then arrange
+  patterns and mute groups as a song.
+- **Ctrl+F** and the **Dashboard** screen page show voices, notes and
+  load. Hold a modifier to see its shortcuts. Configure optional
+  **MIDI pad lights** and review **Numpad → Remove duplicates** under
+  **MIDI & Controllers**.
+
 - Choose **MIDI & Controllers → Numpad → Learn all sample slots**. Press
   one key per slot, correct any mistakes and apply the map once. Press
   **Esc** or panel **B** for Skip, Undo or Review now.

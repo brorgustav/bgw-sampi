@@ -2,30 +2,47 @@
 
 Original feature numbers. Selection indicates priority, not verification.
 
-## Deferred from the December sampler review
+## December sampler review
 
-These numbers refer to the December sampler review. The entire sampling
-workflow phase is deferred. [Plain text for Apple Notes](Sampi-Later.txt).
+The numbers in this section come from the earlier review. Checked items
+are implemented. [Remaining items for Apple Notes](Sampi-Later.txt).
 
 ### Musical features
 
 - [ ] 6. ADSR envelope with adjustable curves
 - [ ] 8. Musical scales for the numpad
-- [ ] 10. Detect a recording’s pitch and set its root note
+- [x] 10. Detect a recording’s pitch and set its root note
 - [ ] 11. Per-pad reverb and delay sends
 
 ### Sampling workflow
 
-- [ ] 12. Slice samples automatically at drum hits
-- [ ] 13. Suggest smooth loop points
+- [x] 12. Slice samples automatically at drum hits
+- [x] 13. Suggest smooth loop points
 - [ ] 14. Compare original and edited audio
-- [ ] 15. Overdub audio onto a loop
+- [x] 15. Overdub audio onto a loop
 - [ ] 16. Launch loops on the next beat or bar
 
 ### Interface
 
-- [ ] 18. Show all playing notes and the active voice count
-- [ ] 20. Performance dashboard
+- [x] 18. Show all playing notes and the active voice count
+- [x] 20. Performance dashboard
+
+## December 29 feature selection
+
+These are the numbers from the follow-up list. See the [player guide](UI_GUIDE.md)
+and [implementation history](DEVELOPMENT_HISTORY.md#december-29-sampler-changes).
+
+- [x] 7. Chop a sample at transients into empty, unlocked pads
+- [x] 8. Suggest and audition loop points
+- [x] 9. Detect pitch and set the sample root for Key Mode
+- [x] 10. Overdub a loop, compare and keep or discard the pass
+- [x] 13. Edit the chance of a step playing
+- [x] 14. Ratchets for up to four hits within one step
+- [x] 15. Arrange patterns with repeats and mute group changes
+- [x] 16. Performance dashboard with notes, voices, meters and load
+- [x] 17. Show available shortcuts while holding a modifier
+- [x] 19. Undo and redo across samples, mixer and sequencer
+- [x] 20. Optional MIDI pad light feedback
 
 ## Current planning notes
 
@@ -42,7 +59,7 @@ now exist in the source, including:
   saturation and bitcrusher.
 - 39–50 — master effects, monitoring, the step sequencer, patterns and
   chaining, swing, performance WAV capture, loop points, crossfades, mute/solo
-  and count-in. These are distinct from per-sample effects or audio overdubs.
+  and count-in. For audio overdubs use Pad → Sample tools → Overdub loop.
 - 53–54 and 59–61 — MIDI clock input and output, configurable channels,
   Program Change bank switching and pedal behavior.
 - 64 — Bluetooth adapter selection and a live connection dashboard.

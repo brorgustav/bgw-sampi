@@ -593,6 +593,33 @@ In **Clock and banks**, both features start off.
   next bank in the background. Finish recording and save first. A failed
   load or a new edit keeps the current bank. Switching stops existing voices.
 
+### MIDI pad lights
+
+If your controller accepts LED feedback, choose **MIDI & Controllers →
+MIDI pad lights → LED output**. Leave it off unless you know which port
+controls the lights. A synth or a MIDI loopback can play the messages as
+notes or route them back to Sampi. Use a dedicated LED port or channel.
+
+1. Choose **Note** for Note On velocities or **CC** for controller values.
+   Set the channel your controller expects. The default is channel 1.
+2. **First LED** is the address of pad 1. Set it to −1 to follow the
+   first pad note (normally 48) or start at CC0. Higher pads use
+   consecutive addresses. For a fixed start use 0–109 for notes or
+   0–101 for CCs, leaving space for all 19 pads.
+3. Set the values to match the controller's palette or brightness range.
+   Zero turns a light off. The defaults are 12 loaded, 48 selected,
+   96 playing, 3 muted, 64 armed and 127 recording. Recording takes
+   priority over mute, then playing, selection and loaded state.
+4. Save and restart Sampi. Open **MIDI & Controllers → MIDI activity**
+   in the running sampler to see the connection state. Only the chosen
+   output receives feedback. Sampi waits when two ports match the same
+   name, reconnects when one is available and clears lights on normal exit.
+
+Short hits flash for at least 75 ms. Both layers light when you play
+them. LED feedback is independent of audio output and MIDI clock. This
+supports ordinary Note or CC messages. Controllers requiring a proprietary
+lighting protocol need their own setup.
+
 ### Bluetooth adapters and connections
 
 In `sampi-config`, open **Bluetooth → Devices → Live connections**.
@@ -1698,7 +1725,7 @@ still sets the duration of a microphone or input take independently.
 In the sequencer, add a hit with **Enter**. Press **c** to lower its
 chance in 5% steps or **C** to raise it. Press `*` to cycle from a
 single hit through two, three or four evenly spaced hits. A question
-mark marks a chance below 100%. A number shows the ratchet count.
+mark indicates a chance below 100%. A number shows the ratchet count.
 Chance is rolled once per visit for the entire burst, including chords.
 Swing stretches or shortens the burst with its step. With external MIDI
 clock, repeats land on available pulses, with at most one hit per pulse.
@@ -1816,8 +1843,9 @@ The screen shows both numbers, for example **01+04**. Tap Key Mode again
 to exit. The layer selection lasts for the session.
 
 Each note plays both pads with their own tuning, level, envelope and voice
-mode. The first pad is the control strip target. Two polyphonic sounds use
-two voices per note. The sequencer records both parts on their own lanes,
+mode. Ordinary controls edit the first pad. Use the [Key Mode strip](#key-mode-strip)
+to blend and transpose both layers. Two polyphonic sounds use two voices
+per note. The sequencer records both parts on their own lanes,
 so they play back even after you leave Key Mode.
 
 **Choose a voice.** Open **E → Key Mode** or **Pad → Key voice** on the
@@ -1901,6 +1929,10 @@ keep their order and get any missing Key controls during Key Mode.
   ±24 st limit to preserve the interval. The strip shows A then B.
   Changes apply on the next note. Hold **Key Mode** and use Left/Right
   for semitones or Up/Down for octaves. With two layers this moves both.
+  For an octave stack, leave A at 0 and set B to +12. Move **Transpose
+  both** down two steps. The strip reads **−2 / +10**. The graphic
+  display shows B's waveform when editing B and two markers when editing
+  both. **B-A** is the difference between the two transpose settings.
 - **Chord mode** turns the BGWxChords generator on or off for this session.
   When on, choose a preset and the settings it uses, such as a scale
   and tonic or a chord type. Adjust inversion and voicing on the strip.
@@ -1909,7 +1941,10 @@ keep their order and get any missing Key controls during Key Mode.
   pitch using each pad's own loop points. Down ends those repeats.
   If only one layer currently loops, the strip shows A only or B only.
   Use the individual pad editor to set different loop behavior.
-  Save the bank to keep transposition and loop settings.
+  Turning Key loop on can restart a short sound if you're still holding
+  the key on a mapped keypad. With limited polyphony Sampi restarts
+  the newest complete note pairs first. Save the bank to keep
+  transposition and loop settings.
 
 Entering Key Mode stops the locked slot's ordinary loop. With **Key loop** off
 (the default), Loop pads play once and Gate pads follow note releases.
@@ -2693,9 +2728,25 @@ current mix. **Z** clears the live switches without erasing any groups.
 **K** on the grid saves the groups with the bank. You can also search for
 **Recall mute group** with **?** or map it to a grid shortcut.
 
-Use **Ctrl+F** on the grid for a performance view with fewer hints. Press
-it again to return to your previous layout. Digits on the grid still play
-the pads. The full view includes mute group status.
+Use **Ctrl+F** on the grid for the live performance view. Press it again
+to return. You can play pads while watching input and output levels,
+sounding voices, note names and system CPU use. Wider terminals also show
+held keys and output audio load. One key can play several voices through
+layers or chords. The note list counts each pitch once. A trailing +N
+means more pitches are sounding than fit. CPU shows -- while Sampi waits
+for a second reading or when the host does not provide CPU information.
+
+For a standalone screen choose **Hardware → Screen pages → Default page →
+Dashboard** or cycle to **Dashboard**. A pad press leaves this page visible.
+The recording view, active edits, warnings and menus still take priority.
+On the character LCD, V counts voices, C shows CPU use and I shows input
+level. The second line shows notes or transport status.
+
+Hold **Key Mode**, **Tap tempo**, **Copy pad**, **Paste pad** or a physical
+**Record** button to see available combinations. The hints use the active
+MIDI or keypad mapping. On Pirate Audio, hold the configured **Shift**
+button (A by default) for its button pairs. Let go to clear the hint.
+Open menus and active takes keep their own controls.
 
 ### Session adjustments
 
@@ -2803,7 +2854,7 @@ Start the recording interface and allow microphone access when prompted.
 bash Sampi.command
 ```
 
-Tap **Shift**, hold **1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** restores the previous recording on that pad. Starting another recording replaces the undo history.
+Tap **Shift**, hold **1** while recording, release, then tap **1**. **Cmd+U** restores the latest untrimmed take. **Cmd+Z** undoes the last bank or sample edit. Repeat it to step back through earlier edits.
 
 ## Save a bank
 
@@ -3298,9 +3349,9 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 - **Pad → Sample lock** controls the same lock, even if you customized
   the main list. **Interface → Sample settings** sets the menu order.
   A nonzero rank puts Sample lock in the list.
-- **U** undoes a take or sample edit. **Tab → Pad → Redo** reapplies it.
-  The last eight edits are kept in memory until a bank change. Live mixer
-  adjustments are outside this history.
+- **U** undoes a bank or sample edit. **Tab → Pad → Redo** reapplies it.
+  **Tab → Pad → Edit history** also includes sequencer changes and shows
+  which edit will be undone next. Loading a bank clears the history.
 - **Record → Record mix to WAV** starts a stereo recording of Sampi's
   complete output. Open the menu with **Tab** in the terminal or **Menu**
   on the display. Play as usual while **WAV REC** is visible. Choose
@@ -3723,8 +3774,8 @@ With an external controller, hold **A+Y** and trigger the target pad.
 In **Pad → Wave editor**, B cycles fields, X/Y adjust and A exits.
 Use Fine for single frames and Snap for zero crossings during coarse edits.
 
-Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence
-and Recording by rank. Zero hides a page. Keep the default page enabled.
+Under **Hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence,
+Recording and Dashboard by rank. Zero hides a page. Keep the default page enabled.
 Default page, Page lock, Follow activity and brightness take effect as you
 save them. To turn the page temporarily, add **Screen page** to **Sample settings**.
 Choose **Interface → Display → Screen accent** for Mint, Amber, White
