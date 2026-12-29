@@ -99,7 +99,7 @@ class Hub:
         if not is_gamepad and (not self.desktop or config['isolated']):
             # SDL already reports real key releases. On the console and
             # headless Pi use evdev, with learned assignments taking priority.
-            pad.piano_keys = calculator.PIANO_HID.keys() - allowed - config['keys'].keys()
+            pad.piano_keys = calculator.piano_shortcuts(self.shared_keys, config['keys'])
             pad.clipboard_keys = {key for key, action in mapping.items()
                                   if action in calculator.CLIPBOARD_ACTIONS}
         if not is_gamepad:
@@ -164,7 +164,8 @@ class Hub:
             return False
         action = config['keys'].get(key, c.keymap.get(key, ''))
         return (action.startswith(('Page pad ', 'Play slot ')) or action == 'Play selected'
-                or (action == 'Disabled' and c.bank.pad_layout == 'Piano' and key in calculator.PIANO_HID)
+                or (action == 'Disabled' and c.bank.pad_layout == 'Piano'
+                    and key in calculator.piano_shortcuts(c.keymap, config['keys']))
                 or (config.get('gamepad') and action in gamepad.GROUP))
 
     def menu_direction(self, config, key):
@@ -174,7 +175,8 @@ class Hub:
         b = self.controls.bank
         if b.browsing_wavs or getattr(getattr(b, 'panel', None), 'library_open', False):
             from sample_library import slot_for_key
-            if action in ('Copy pad', 'Paste pad', 'Switch page') or slot_for_key(b, key, action) is not None:
+            if action in ('Copy pad', 'Paste pad', 'Switch page') or slot_for_key(
+                    b, key, action, self.controls.keymap, config['keys']) is not None:
                 return True
         # Leave ordinary terminal arrows to curses outside numpad mode.
         return action in calculator.NAVIGATE and (

@@ -88,6 +88,16 @@ DEFAULTS.update({f'F{n}': f'Play slot {n}' for n in range(1, 13)})
 DEFAULTS.update({direction: action for action,direction in NAVIGATE.items()})
 
 
+def piano_shortcuts(mapping, overrides=None):
+    """Keep automatic piano notes only for slots without a learned HID key."""
+    if overrides:
+        mapping = mapping | overrides
+    learned = {action for key, action in mapping.items() if action != DEFAULTS.get(key)}
+    return {key for key, i in PIANO_HID.items()
+            if mapping.get(key, 'Disabled') == 'Disabled' and not (overrides and key in overrides)
+            and f'Play slot {i+1}' not in learned and f'Page pad {i+1}' not in learned}
+
+
 def navigation_keys(keymap, overrides=None):
     """Prefer this device's assignments and learned keys over stock arrows in hints."""
     mapping = keymap | overrides if overrides else keymap

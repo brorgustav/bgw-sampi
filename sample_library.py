@@ -39,7 +39,7 @@ def _stars(root):
     return portable_stars(audio_settings.read(STARS, '[]'), root)
 
 
-def slot_for_key(bank, key, action):
+def slot_for_key(bank, key, action, keymap=None, overrides=None):
     """Only note assignments may pass through a library menu."""
     import calculator
     import pad_layout
@@ -48,6 +48,8 @@ def slot_for_key(bank, key, action):
     if action == 'Play selected':
         return bank.control_slot
     if action in ('Disabled', None) and bank.pad_layout == pad_layout.PIANO:
+        if keymap is not None and key not in calculator.piano_shortcuts(keymap, overrides):
+            return None
         return calculator.PIANO_HID.get(key)
     if action and action.startswith(('Page pad ', 'Page slot ', 'Play slot ')):
         index = int(action.split()[-1])-1
@@ -70,7 +72,7 @@ def terminal_slot(bank, key, keymap=None, shortcuts=None):
     if bank.pad_layout == pad_layout.PIANO and key in pad_layout.PIANO_KEYS:
         return pad_layout.PIANO_KEYS.index(key)
     if keymap and key in keymap:
-        return slot_for_key(bank, key, keymap[key])
+        return slot_for_key(bank, key, keymap[key], keymap)
     if key in '123456789':
         action = shortcuts.get(key) if shortcuts else 'Page slot ' + key
         return slot_for_key(bank, key, action)

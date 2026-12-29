@@ -1392,11 +1392,19 @@ MIDI note assignments are separate.
    the display's **Open** button. Brackets show the current keys, such as `[Left]`.
 3. Press the desired numpad key within 15 seconds. For example, press **4**.
    If it already plays **Page pad 4**, choose **Replace** to reassign it.
-   **Cancel** keeps the old assignment. You can learn more keys from the list.
+   The new key replaces all previous shared bindings for the chosen action.
+   Learning an existing key again keeps that key and drops its duplicates.
+   **Cancel** leaves every binding unchanged.
 4. In the running sampler, Settings saves and activates each binding
    immediately. In a separate `sampi-config` session, press **S** to save
    for the next launch. You can learn Left Ctrl and Left Shift separately
    if your keyboard sends those keys to the Pi.
+
+On a one-page layout, **Page pad** and **Play slot** for the same sample
+count as one action. They stay independent on multi-page layouts. **Disabled**
+only unmaps the key you press. To deliberately assign several keys to one
+action, use **Numpad → Performance keys**. A learned Piano pad takes priority
+over the automatic HID shortcut for that note.
 
 **Remove leftover bindings** in **MIDI & Controllers → Numpad → Remove
 duplicates**. Each row shows the key to keep. Open it to see every binding

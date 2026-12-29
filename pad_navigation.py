@@ -233,7 +233,7 @@ class Router:
                     panel.touch()
                 return
             if not face:
-                slot = slot_for_key(self.c.bank, key, mapped)
+                slot = slot_for_key(self.c.bank, key, mapped, self.c.keymap, config['keys'])
                 if config.get('gamepad') and mapped in gamepad.GROUP:
                     slot = config['offset'] + gamepad.GROUP.index(mapped)
                 if slot is not None:

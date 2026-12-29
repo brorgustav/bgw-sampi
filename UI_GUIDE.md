@@ -482,7 +482,9 @@ for that device. See [MIDI pad lights](README.md#midi-pad-lights).
 To map a single function, open **MIDI & Controllers → Numpad → Learn by action**.
 Select **Navigate Left**, for example, then press the numpad key within 15
 seconds. **Replace** changes an occupied key. **Cancel** keeps its current
-action. The other keys for the same action still work. Press **S** to save
+action. Learning moves the function to the new key and removes the previous
+shared bindings for it. To keep several keys, assign them manually in
+**Numpad → Performance keys**. Press **S** to save
 in `sampi-config` for the next launch. In-app Settings saves and applies
 the new bindings immediately, including separate Left Ctrl and Left Shift
 assignments.

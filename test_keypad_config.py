@@ -199,13 +199,46 @@ class CalculatorMenu(TestCase):
                                down, 10, down, 10, ord('6'), down, 10, ord('s'))
         self.assertEqual(result, 'save')
         self.assertEqual(self.values, self.original | {'all_keyboards': False,
-                         'keypad_4': 'Navigate Left', 'keypad_6': 'Navigate Right'})
+                         'keypad_4': 'Navigate Left', 'keypad_6': 'Navigate Right',
+                         calculator.field('Left'): 'Disabled', calculator.field('Right'): 'Disabled'})
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('Page pad 4 -> Navigate Left', text)
-        self.assertIn('Navigate Left  [4] [Left]', text)
+        self.assertIn('Navigate Left  [4]', text)
+        self.assertNotIn('Navigate Left  [4] [Left]', text)
         self.assertEqual(set(keys.LEARN_ACTIONS), set(calculator.ACTIONS))
         self.assertEqual(len(keys.LEARN_ACTIONS), len(calculator.ACTIONS))
         preferences.validate(self.values)
+
+    def test_relearn_clears_all_previous_keys_in_one_save_including_same_key(self):
+        v = self.values
+        v[calculator.field('Key A')] = 'Navigate Left'
+        v[calculator.field('Key B')] = 'Navigate Left'
+        saved = []
+        def save():
+            saved.append([k for k in calculator.DEFAULTS if v[calculator.field(k)] == 'Navigate Left'])
+            return 'Saved.'
+        with patch.object(keys, 'capture', side_effect=['Key B', 'Key C', 'Key C']):
+            self.win.getch.side_effect = [10,10,10,27]
+            keys.learn_by_action(self.win, v, MagicMock(side_effect=AssertionError), save)
+        self.assertEqual(saved, [['Key B'], ['Key C']])
+        self.assertEqual(v[calculator.field('Right')], 'Navigate Right')
+        self.assertEqual(keys.learned_bindings(v, 'Key C', 'Disabled'),
+                         {calculator.field('Key C'): 'Disabled'})
+        preferences.validate(v)
+
+    def test_relearning_a_slot_only_removes_equivalent_page_pads(self):
+        v = self.values
+        v['pad_layout'] = 'Piano'
+        v[calculator.field('Key Q')] = 'Play slot 1'
+        edits = keys.learned_bindings(v, 'Key A', 'Play slot 1')
+        self.assertEqual(edits, {calculator.field(k):'Disabled' for k in ('1','Row 1','F1','Key Q')}
+                         | {calculator.field('Key A'):'Play slot 1'})
+        v['pad_layout'] = '3x3'
+        edits = keys.learned_bindings(v, 'Key A', 'Play slot 1')
+        self.assertNotIn('keypad_1', edits)
+        self.assertNotIn(calculator.field('Row 1'), edits)
+        self.assertEqual(edits[calculator.field('F1')], 'Disabled')
+        self.assertEqual(edits[calculator.field('Key Q')], 'Disabled')
 
     def test_learn_copy_and_paste_are_unassigned_and_save_as_pad_actions(self):
         down = curses.KEY_DOWN

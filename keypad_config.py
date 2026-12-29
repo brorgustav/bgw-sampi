@@ -25,15 +25,39 @@ def learn_rows(values):
             for action, keys in bindings.items()]
 
 
+def shared_action(action, single):
+    """A page pad and a fixed slot coincide only on a single-page bank."""
+    if single and action.startswith('Page pad '):
+        return 'Play slot ' + action.split()[-1]
+    return action
+
+
+def learned_bindings(values, key, action, bank=None):
+    """Move one action to a single key. The caller saves all edits together."""
+    if action not in LEARN_ACTIONS or key not in calculator.DEFAULTS:
+        raise ValueError('Unknown key or action')
+    field = calculator.field(key)
+    edits = {field: action} if values[field] != action else {}
+    if action == 'Disabled':
+        return edits
+    single = pad_layout.LAYOUTS[values['pad_layout']].size >= pad_layout.configured_count(values, bank)
+    target = shared_action(action, single)
+    for other in calculator.DEFAULTS:
+        old = calculator.field(other)
+        if old != field and shared_action(values[old], single) == target:
+            edits[old] = 'Disabled'
+    return edits
+
+
 def learn_by_action(win, values, choose, on_change=None):
-    """Stay on the selected action so several keys can be learned in one visit."""
-    from config_schema import set_value
+    """Learning a function replaces its previous shared key assignments."""
+    bank = win.router.hub.controls.bank if isinstance(win, nav.Window) else None
     row, message = 0, ''
     footer = 'Enter learn  Esc back  ' + ('Auto-save' if on_change else 'S save')
     while True:
         hint = ('Hold this key and press a pad on the same controller.'
                 if LEARN_ACTIONS[row] in calculator.CLIPBOARD_ACTIONS
-                else 'Choose a function. [Keys] show the shared bindings.')
+                else 'Learning replaces the [keys] for this function.')
         code = menu_key(win, 'Numpad / Learn by action', learn_rows(values), row,
                         message or hint,
                         footer=footer, browse=True)
@@ -58,15 +82,16 @@ def learn_by_action(win, values, choose, on_change=None):
             continue
         field = calculator.field(key)
         previous = values[field]
-        if previous == action:
+        edits = learned_bindings(values, key, action, bank)
+        if not edits:
             message = f'{key} is already set to {action}.'
             continue
-        if previous != 'Disabled' and choose(
+        if previous not in ('Disabled', action) and choose(
                 win, f'Replace mapping for {key}?', ['Cancel', 'Replace'],
                 message=f'{previous} -> {action}') != 1:
             message = f'Kept {key} on {previous}.'
             continue
-        set_value(values, field, action)
+        values.update(edits)
         status = on_change() if on_change else 'Press S to save.'
         message = status if status.startswith('Not saved') else f'{key} -> {action}. {status}'
 
@@ -85,8 +110,7 @@ class DuplicateKeys:
                 continue
             if action != default:
                 custom.add(key)
-            if single and action.startswith('Page pad '):
-                action = 'Play slot ' + action.split()[-1]
+            action = shared_action(action, single)
             grouped.setdefault(action, []).append(key)
         self.groups = {action: keys for action, keys in grouped.items() if len(keys) > 1}
         self.keep = {}

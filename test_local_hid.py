@@ -1124,6 +1124,33 @@ class PhysicalInputs(TestCase):
         self.assertEqual(self.bank.trigger_count, 6)
         keyboard.grab.assert_not_called()
 
+    def test_custom_piano_notes_do_not_return_as_automatic_shortcuts(self):
+        from sample_library import slot_for_key
+        b = self.bank
+        b.pad_layout = 'Piano'
+        keyboard = self.attach(1, ['Key A', 'Key S', 'Key Z', 'Key X', 'Backslash', 'Quote'])
+        self.scan.scan()
+        router = self.router(**{'Key A':'Play slot 2', 'Quote':'Play slot 19'})
+        self.assertIsNone(router.hub.poll())
+        reader, config, src = router.hub.queue[0]
+        self.assertIn('Key Z', reader.piano_keys)
+        self.assertNotIn('Key S', reader.piano_keys)
+        self.assertNotIn('Backslash', reader.piano_keys)
+        self.send(keyboard, ('Key S',1), ('Key S',0), ('Backslash',1), ('Backslash',0))
+        self.assertIsNone(router.hub.poll())
+        self.assertIsNone(slot_for_key(b,'Key S','Disabled',router.c.keymap))
+        router.hub.dispatch(('Key S', config, src))
+        self.assertEqual(b.trigger_count, 0)
+        self.send(keyboard, ('Key A',1), ('Key A',0))
+        router.handle(router.hub.poll(), 0)
+        self.assertEqual(b.control_slot, 1)
+        router.handle(router.hub.poll(), .1)
+        router.hub.remap({'Key A':'Disabled', 'Key X':'Play slot 2'})
+        self.assertNotIn('Key S', reader.piano_keys)
+        self.assertNotIn('Key A', reader.allowed)
+        self.assertIn('Key X', reader.allowed)
+        self.assertIs(reader.device, keyboard)
+
     def test_learning_and_performance_filter(self):
         keyboard = self.attach(1,['Key A','Row 1','Key Z','F12'])
         self.scan.scan()

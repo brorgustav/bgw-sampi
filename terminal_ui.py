@@ -344,8 +344,9 @@ class Controls:
 
     def pad(self, key, *, fine=False):
         action = self.keymap[key]
-        if action == 'Disabled' and key in calculator.PIANO_HID and (
-                self.piano_active or (self.bank.pad_layout == pad_layout.PIANO and self.envelope_preview)):
+        if (action == 'Disabled' and key in calculator.PIANO_HID
+                and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO and self.envelope_preview))
+                and key in calculator.piano_shortcuts(self.keymap)):
             return self.piano_key(calculator.PIANO_HID[key])
         if action == 'Play selected' and self.envelope_preview:
             return self.play_key(0, 'play')

@@ -470,7 +470,7 @@ class Settings(Form):
     def learn_rows(self):
         for action, label in zip(keypad_config.LEARN_ACTIONS, keypad_config.learn_rows(self.values)):
             hint = ('Hold key + pad' if action in calculator.CLIPBOARD_ACTIONS
-                    else 'B Learn a shared key')
+                    else 'Learn replaces old keys')
             yield Item(label, partial(self.start_learn, action), hint)
 
     def remove_duplicates(self):
@@ -573,14 +573,20 @@ class Settings(Form):
         action = self.learn_action
         field = calculator.field(key)
         previous = self.values[field]
-        if previous == action:
+        edits = keypad_config.learned_bindings(self.values, key, action, self.panel.b)
+
+        def apply():
+            self.values.update(edits)
+            self.commit()
+
+        if not edits:
             self.notice = f'{key} already set to {action}'
-        elif previous != 'Disabled':
+        elif previous not in ('Disabled', action):
             self.confirm(f'{key} / {previous}', 'Replace with ' + action,
-                         partial(self.assign, field, action), f'{previous} -> {action}')
+                         apply, f'{previous} -> {action}')
         else:
             try:
-                self.assign(field, action)
+                apply()
             except (ValueError, RuntimeError, OSError, ImportError, subprocess.SubprocessError) as exc:
                 self.message('Check settings', explain(exc))
 
