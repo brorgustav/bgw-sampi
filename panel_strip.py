@@ -20,6 +20,14 @@ class Scale(NamedTuple):
         return pixel
 
 
+class LayerPitch(NamedTuple):
+    a: int
+    b: int
+
+    def markers(self, span):
+        return tuple(round((st+24)*span/48) for st in self)
+
+
 class Fades(NamedTuple):
     # Durations as fractions of the trimmed clip, not of the stored recording.
     attack: float
@@ -50,6 +58,8 @@ def guide(bank, slot, key, frames):
     if key == 'layer_balance' and bank.layer_slot is not None:
         return Scale(bank.layer_balance/100, f'A {slot+1:02}', f'B {bank.layer_slot+1:02}', '50:50')
     if key.startswith('transpose_') and bank.layer_slot is not None:
+        if key == 'transpose_both':
+            return LayerPitch(pad.transpose, bank.pads[bank.layer_slot].transpose)
         i = bank.layer_slot if key == 'transpose_b' else slot
         return Scale((bank.pads[i].transpose+24)/48, '-24', '+24', '0')
     if key == 'key_loop' and bank.layer_slot is not None and pad.key_loop != bank.pads[bank.layer_slot].key_loop:
@@ -105,6 +115,12 @@ def guide(bank, slot, key, frames):
 
 def character_guide(visual, width):
     """Fit the guide beside the pad number using the LCD's existing bar glyphs."""
+    if isinstance(visual, LayerPitch):
+        cells = ['.'] * width
+        cells[round((width-1)/2)] = '|'
+        a, b = visual.markers(width-1)
+        cells[a], cells[b] = 'A', 'B' if a != b else '='
+        return ''.join(cells)
     if isinstance(visual, Fades):
         return ''.join(chr(max(1, round(7 * visual.detail_gain(i/(width-1)))))
                        for i in range(width))

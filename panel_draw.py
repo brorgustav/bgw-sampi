@@ -171,6 +171,22 @@ def render(lines, view, colour, theme='Mint'):
             draw.rectangle((thumb-2,y-5,thumb+2,y+5), fill=white, outline=bg)
             draw.polygon(((thumb-2,y-7),(thumb+2,y-7),(thumb,y-5)),fill=white)
 
+    def layer_pitch(guide):
+        # Separate tracks keep both thumbs readable at unison or one semitone.
+        left, right = (28, 192) if colour else (13, 104)
+        zero = left + round((right-left)/2)
+        for n, offset in enumerate(guide.markers(right-left)):
+            y = 107+24*n if colour else 35+10*n
+            ink = gold if n else accent
+            x = left+offset
+            radius = 4 if colour else 2
+            label(y, 'AB'[n], 14, ink, left//2)
+            draw.line((left,y,right,y),fill='#536378' if colour else white)
+            draw.line((zero,y-radius,zero,y+radius),fill=white)
+            draw.line((zero,y,x,y),fill=ink,width=4 if colour else 3)
+            draw.ellipse((x-radius,y-radius,x+radius,y+radius),fill=white,outline=bg)
+            label(y, f'{guide[n]:+d}', 14, ink, (right+w)//2, w-right-4)
+
     def locator(y):
         window = view.window
         if not window or not window.zoomed:
@@ -322,6 +338,8 @@ def render(lines, view, colour, theme='Mint'):
         hint = view.info.split(' | ')[0] if rec else view.info if view.wave else ''
         if trim:
             trim_range()
+        elif isinstance(view.guide, panel_strip.LayerPitch):
+            layer_pitch(view.guide)
         elif isinstance(view.guide, panel_strip.Scale):
             scale(view.guide)
         elif isinstance(view.guide, panel_strip.Fades):

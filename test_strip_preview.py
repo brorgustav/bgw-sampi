@@ -515,6 +515,44 @@ class StripPreview(unittest.TestCase):
             position = 8 + (width-17)*view.window.first//view.window.length
             self.assertEqual(im.getpixel((position,locator-1)), ink)
 
+    def test_layer_tuning_targets_b_wave_then_shows_the_pair_on_all_displays(self):
+        b = self.b
+        b.stop()
+        b.set_key_layers(0,1)
+        self.p.poll()
+        b.audio[1,:12000] = 0
+        b.audio[1,6000] = 10000
+        b.strip_index = grid_keys.control_items(b).index('transpose_a')
+        self.p.show_strip()
+        self.p.poll()
+        a = snapshot(self.p, time.monotonic())
+        self.assertEqual(a.strip.target, 'Sample #1')
+        second = self.key('*')
+        self.assertEqual(second.strip.target, 'Sample #2')
+        self.assertEqual(second.status, 'A 01 / B 02')
+        self.assertNotEqual(second.wave, a.wave)
+        self.assertEqual(sum(v > 0 for v in second.wave), 1)
+        grid_keys.set_strip_value(self.c, 96)
+        self.assertIn('Sample #2', grid_keys.strip_text(self.c))
+        both = self.key('*')
+        self.assertEqual(both.strip.target, 'Sample #1+#2')
+        self.assertEqual(tuple(both.guide),(0,12))
+        self.assertIn('B-A +12 st', both.status)
+        moved = self.key('-')
+        self.assertEqual(tuple(moved.guide),(-1,11))
+        self.assertEqual(moved.strip.value,'-1 / +11')
+        top, bottom = compact(moved, self.p.display)
+        self.assertTrue(top.startswith('#1+#2 '))
+        self.assertIn('A',top)
+        self.assertIn('B',top)
+        self.assertLessEqual(max(len(top),len(bottom)),16)
+        self.assertEqual(bottom,'Both -1 / +11')
+        render = self.display_fonts()
+        for colour, region in ((True, (0,99,240,143)), (False, (0,32,128,48))):
+            pixels = [render(self.p.display, frame, colour).crop(region).tobytes()
+                      for frame in (both,moved)]
+            self.assertNotEqual(*pixels)
+
     def test_graphics_show_guide_changes_below_waveform(self):
         render = self.display_fonts()
         b = self.b

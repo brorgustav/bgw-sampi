@@ -672,6 +672,8 @@ def strip_parts(c, key=None):
     page = b.key_octave if b.chromatic is not None else i//pad_layout.grid(b).size
     tag = ('Oct' if b.chromatic is not None else 'Pg') + str(page+1)
     slot = b.target if b.target is not None else i
+    if key == 'transpose_b' and b.layer_slot is not None and b.target is None:
+        slot = b.layer_slot
     return ('REC' if b.record_button.strip else tag), slot+1, label, value
 
 
@@ -769,10 +771,13 @@ def strip_heading(bank):
     return strip_context(bank), bank.strip_index + 1, len(keys)
 
 
-def strip_target(bank, slot):
+def strip_target(bank, slot, key=None):
     button = bank.record_button
     if button.source is not None and not button.used:
         return 'LATCH' if button.latched else 'ARMED'
+    if (key in ('layer_balance','transpose_both','key_loop')
+            and bank.layer_slot is not None and bank.target is None):
+        return f'Sample #{slot}+#{bank.layer_slot+1}'
     return f'Sample #{slot}'
 
 
@@ -781,7 +786,9 @@ def compact_strip(target, label, value, width):
     prefix = target.removeprefix('Sample ')
     space = max(1, width - len(prefix) - len(value) - 3)
     if len(label) > space:
-        label = {'Monitor level':'Monitor', 'Input gain':'Gain', 'Threshold':'Trigger'}.get(label, label)
+        label = {'Monitor level':'Monitor', 'Input gain':'Gain', 'Threshold':'Trigger',
+                 'Transpose both':'Both', 'Transpose A':'Tune A', 'Transpose B':'Tune B',
+                 'Layer balance':'Balance'}.get(label, label)
     return f'{prefix} {label[:space]} {value}'
 
 
@@ -802,7 +809,7 @@ def strip_view(c):
         _, slot, label, value = strip_parts(c, current)
         keys = strip_items(b)
         index = keys.index(current)
-        return StripView(current, strip_target(b, slot), strip_label(keys[index-1]),
+        return StripView(current, strip_target(b, slot, current), strip_label(keys[index-1]),
                          label, value, strip_label(keys[(index+1) % len(keys)]))
 
 

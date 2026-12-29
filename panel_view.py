@@ -26,7 +26,7 @@ class Screen:
     clipped: bool = False
     strip: grid_keys.StripView | None = None
     status: str = ''
-    guide: panel_strip.Scale | panel_strip.Fades | panel_strip.Choices | None = None
+    guide: panel_strip.Scale | panel_strip.Fades | panel_strip.Choices | panel_strip.LayerPitch | None = None
     window: waveform.Window | None = None
     bounds: tuple = ()
     focus: int = -1
@@ -107,6 +107,8 @@ def snapshot(panel, now):
             page = 'Recording' if b.record_button.source is not None or b.recording else 'Waveform'
             strip_title = grid_keys.strip_heading(b)[0].upper() + ' STRIP'
         i = editor if editor is not None else b.target if b.target is not None else b.control_slot
+        if strip and strip.key == 'transpose_b' and b.layer_slot is not None and b.target is None:
+            i = b.layer_slot  # Show the waveform and cursor of the pad being tuned.
         n = b.lengths[i]
         a,z = b.bounds(i)
         guide = panel_strip.guide(b, i, strip.key, z-a) if strip and n else None
@@ -212,10 +214,17 @@ def snapshot(panel, now):
                     status_text = f'{mode} {seconds:.2f}s'
                     if b.layer_slot is not None and strip.key in (
                             'layer_balance','transpose_a','transpose_b','transpose_both','key_loop'):
-                        status_text = f'A {i+1:02} / B {b.layer_slot+1:02}'
+                        status_text = f'A {b.control_slot+1:02} / B {b.layer_slot+1:02}'
+                        if strip.key == 'transpose_both':
+                            gap = b.pads[b.layer_slot].transpose-b.pads[b.control_slot].transpose
+                            status_text = f'B-A {gap:+d} st'
+                        elif strip.key == 'layer_balance':
+                            status_text = 'Blend A / B'
+                        elif strip.key == 'key_loop' and b.pads[i].key_loop and not b.key_note:
+                            status_text = 'Hold a note'
                     elif strip.key == 'key_loop' and b.pads[i].key_loop and not b.key_note:
                         status_text = 'Hold a note'
-                if strip and getattr(panel, 'strip_reset', None) == (i, b.record_button.strip, strip.key):
+                if strip and getattr(panel, 'strip_reset', None) == (b.control_slot, b.record_button.strip, strip.key):
                     status_text = 'RESET'
                 title = wav + f'PAD {i+1:02}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
