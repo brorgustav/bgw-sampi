@@ -395,7 +395,7 @@ class Runtime:
                     current = grid_keys.control_items(b)[b.strip_index]
                     b.strip = grid_keys.strip_order(values)
                     items = grid_keys.control_items(b)
-                    b.strip_index = items.index(current) if current in items else 0
+                    b.strip_index = grid_keys.strip_position(items, current)
                 elif key in ('pad_layout', 'pad_origin', 'lcd_view'):
                     setattr(b, key, value)
                 elif key.startswith('color_'):

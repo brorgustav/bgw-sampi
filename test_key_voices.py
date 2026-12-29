@@ -185,6 +185,29 @@ class KeyVoices(unittest.TestCase):
         self.assertEqual(grid_keys.control_items(b), b.strip)
         self.assertEqual(grid_keys.strip_key(b), 'pan')
 
+    def test_enabling_loop_from_custom_strip_replays_only_physically_held_notes(self):
+        b = instrument(mode='one-shot', loop_start=50, loop_end=57, trim_end=75)
+        b.strip = ('loop', 'menu')
+        c = Controls(b, None)
+        first, second = ('pad:usb', 'Key Z'), ('pad:usb', 'Key X')
+        b.trigger(0, key=first)
+        b.trigger(3, key=second)
+        b.release_gate(second)
+        render(b, 100)
+        self.assertFalse(b.voices)
+        hits = b.trigger_count
+        grid_keys.move_strip(c, 0, -1)
+        self.assertEqual(set(b.voices), {first})
+        self.assertEqual(b.trigger_count, hits)
+        np.testing.assert_array_equal(render(b, 35), np.tile(np.arange(50, 57)*5, 5))
+        grid_keys.move_strip(c, 0, 1)
+        self.assertFalse(render(b, 20).any())
+        grid_keys.move_strip(c, 0, -1)
+        self.assertEqual(set(b.voices), {first})
+        b.release_gate(first)
+        self.assertFalse(b.voices or b.looping[0])
+        self.assertFalse(render(b, 20).any())
+
     def test_keyboard_latched_held_loop_and_settings_change(self):
         b = instrument(mode='one-shot', key_loop=True)
         c = Controls(b, None)

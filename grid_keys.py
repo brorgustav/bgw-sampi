@@ -600,7 +600,8 @@ def strip_parts(c, key=None):
         elif key in ('transpose', 'cents'):
             value = f'{getattr(pad, key):+d}' + (' st' if key == 'transpose' else ' ct')
         elif key == 'loop':
-            value = b.loop_label(i, compact=True) or 'Off'
+            timing = b.loop_label(i, compact=True)
+            value = 'On ' + timing if timing else 'Off'
         elif key in ('mute', 'solo'):
             value = 'On' if i in getattr(b, key) else 'Off'
         elif key in ('trim_start', 'trim_end'):
@@ -647,9 +648,23 @@ def strip_context(bank):
     return 'Control'
 
 
+def strip_position(keys, current, fallback=0):
+    # A custom Loop position follows the meaning of Loop across mode changes.
+    if current == 'loop' and 'loop' not in keys:
+        current = 'key_loop'
+    elif current == 'key_loop' and 'key_loop' not in keys:
+        current = 'loop'
+    return keys.index(current) if current in keys else fallback
+
+
 def control_items(bank):
-    # Custom lists are authoritative. Only the factory strip follows the pad.
+    """Resolve the visible controls without rewriting the saved order."""
+    layout = getattr(bank, 'strip', STRIP)
     context = strip_context(bank)
+    previous = getattr(bank, '_strip_items', ())
+    index = bank.strip_index
+    current = previous[index] if index < len(previous) else None
+    same_layout = layout == getattr(bank, '_strip_layout', None)
     if context == 'Key':
         pad = bank.pads[bank.key_slot]
         keys = tuple(k for k in KEY_STRIP if not (
@@ -658,19 +673,29 @@ def control_items(bank):
     elif context == 'Loop':
         keys = LOOP_STRIP
     else:
-        keys = getattr(bank, 'strip', STRIP)
+        keys = layout
         if not keys or keys[-1] != 'menu':
             keys = (*keys, 'menu')
-    previous = getattr(bank, '_strip_items', None)
+        if bank.chromatic is not None and bank.key_slot is not None and 'loop' in keys:
+            # A pad latch is unavailable while playing pitched keys. Respect
+            # an explicit Key loop position, otherwise use the Loop position.
+            if 'key_loop' in keys:
+                keys = tuple(k for k in keys if k != 'loop')
+            else:
+                keys = tuple('key_loop' if k == 'loop' else k for k in keys)
+        elif (layout == STRIP and bank.chromatic is None and current in ('loop', 'key_loop')
+              and getattr(bank, '_strip_slot', None) == bank.control_slot):
+            # Turning the last live loop off must not send the next Up to
+            # Level. Retain the switch until browsing away or changing pads.
+            keys = (*STRIP[:-1], 'loop', 'menu')
     if previous != keys:
-        index = bank.strip_index
-        if previous and index < len(previous) and getattr(bank, 'strip', STRIP) == STRIP:
-            current = previous[index]
-            # Keep the same item under the knob when the pad or mode changes.
-            bank.strip_index = keys.index(current) if current in keys else 0
+        if current and (layout == STRIP or same_layout):
+            bank.strip_index = strip_position(keys, current)
         elif index >= len(keys):
             bank.strip_index = 0
         bank._strip_items = keys
+    bank._strip_layout = layout
+    bank._strip_slot = bank.control_slot
     return keys
 
 
@@ -761,7 +786,7 @@ def set_strip_value(c, raw, key=None):
             except (ValueError, RuntimeError, OSError) as exc:
                 c.say(str(exc))
         return
-    if key in ('free_loop', 'key_loop'):
+    if key in ('loop', 'free_loop', 'key_loop'):
         return adjust_strip(c, 1 if raw >= CC_PRESS_MIN else -1, key=key)
     if key in ('key_voice', 'glide'):
         import samples
@@ -779,12 +804,6 @@ def set_strip_value(c, raw, key=None):
         i = b.control_slot
         if key in performance_cc.PAD or key in performance_cc.OUTPUT:
             b.live_notice = performance_cc.apply(b, key, None, raw)
-            return
-        if key == 'loop':
-            if b.chromatic is not None:
-                return c.say('Exit Key Mode to loop')
-            if b.looping[i] != (raw >= CC_PRESS_MIN) and not b.toggle_loop(i):
-                c.say('Choose a recorded slot')
             return
         if key in live.TRIM:
             # Follow the strip pad even when the separate trim editor is locked.
@@ -839,9 +858,11 @@ def adjust_strip(c, direction, fine=False, key=None):
             slots.add(i) if direction > 0 else slots.discard(i)
         elif key == 'loop':
             if b.chromatic is not None:
-                return c.say('Exit Key Mode to loop')
-            if b.looping[i] != (direction > 0) and not b.toggle_loop(i):
-                c.say('Choose a recorded slot')
+                return c.say('Exit Slices' if b.slice_count else 'Exit Key Mode to loop')
+            if not b.lengths[i] or i == b.target:
+                return c.say('Finish recording' if i == b.target else 'Empty sample')
+            if b.looping[i] != (direction > 0):
+                b.toggle_loop(i)
         elif key == 'level':
             b.change_level(i, (1 if fine else 5)*direction)
         elif key in live.SESSION:

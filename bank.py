@@ -964,13 +964,24 @@ class Bank(MidiRouting, Capture, Renderer):
         # Caller holds the bank lock. Keep other pads on their existing clock.
         self._anchor_repeat(i)
         previous = self.pads[i]
+        change_key_loop = (previous.key_loop != pad.key_loop and
+                           previous.key_voice == pad.key_voice and i == self.key_slot)
         if (previous.key_voice, previous.key_loop) != (pad.key_voice, pad.key_loop):
-            # Do not let a held key outlive its old gate/voice policy.
-            self.key_group.clear(i)
+            # Retire voices using the old gate policy. Keep physical presses
+            # across a loop switch so Up can restart notes still held after Down.
+            if change_key_loop:
+                self.key_group.retire(i)
+            else:
+                self.key_group.clear(i)
             if self.key_flash and self.key_flash[1] == i:
                 self.key_flash = None
             self.seq.forget(i)
         self.pads[i] = pad
+        if (change_key_loop and pad.key_loop and
+                self.key_group.retrigger(i, self.pads, self.sample_rate, self.max_voices)):
+            self._cancel_cut(i)
+            if self.seq.keys:
+                self.seq.limit_keys(self)
         if pad.speed != previous.speed:
             # One replaceable pass, without a pad hit, choke or loop toggle.
             self.cue_cut(i, *self.bounds(i), envelope=Envelope())

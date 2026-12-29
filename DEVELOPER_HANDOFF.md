@@ -6,6 +6,21 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Loop on the four-way control strip
+
+- `grid_keys.control_items` resolves custom Loop to Key loop in explicit
+  Key Mode. A separate Key loop priority wins. Split MIDI alone leaves the
+  pad latch available. `strip_position` keeps the matching control selected
+  across mode switches, live layout changes and session restore. Stopping a
+  live loop retains the switch until browsing away or changing pads.
+- `Bank.apply_pad_settings` retires the previous voices on a loop change.
+  Only held physical notes restart through `LiveKeys.retrigger` when Key
+  loop turns on. The latch, sequencer hits and other pads stay independent.
+- `Controls.strip_arrow` forwards blocked edits to the standalone display.
+  See `test_strip_preview`, `test_key_voices` and `test_plug_play`. On a
+  keypad, check Up/Down in pad mode and with one or more pitched keys held,
+  then release the keys and verify silence.
+
 ### Longer sequencer patterns
 
 - `Sequencer.lengths` contains four playback lengths, each 16–64 steps

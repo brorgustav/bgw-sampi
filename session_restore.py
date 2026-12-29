@@ -13,7 +13,7 @@ def remember(bank, path):
 
 
 def restore(bank, path, panel):
-    from grid_keys import control_items
+    from grid_keys import control_items, strip_position
     try:
         state = json.loads(settings.read('last-session', '{}'))
     except (ValueError, OSError):
@@ -24,8 +24,7 @@ def restore(bank, path, panel):
     if type(slot) is int and 0 <= slot < len(bank.lengths):
         bank.select_slot(slot)
     items = control_items(bank)
-    if state.get('strip') in items:
-        bank.strip_index = items.index(state['strip'])
+    bank.strip_index = strip_position(items, state.get('strip'), bank.strip_index)
     if panel and state.get('page') in panel.pages:
         panel.base = panel.page = state['page']
 

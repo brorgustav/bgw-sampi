@@ -37,6 +37,88 @@ class StripPreview(unittest.TestCase):
         self.p.poll()
         return snapshot(self.p, now+.05)
 
+    def test_custom_loop_uses_the_same_buttons_in_pad_and_key_mode(self):
+        b = self.b
+        b.pad_layout = 'Piano'
+        b.strip = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'attack',
+                   'release', 'mute', 'crossfade', 'loop', 'menu')
+        self.c.keymap.update({'Left shift': 'Navigate Up', 'Left Ctrl': 'Navigate Down'})
+        self.key('/')
+        self.assertEqual(self.key('/').strip.key, 'loop')
+        self.assertIn('On', self.key('Left shift').strip.value)
+        self.assertTrue(b.looping[0])
+        self.assertEqual(self.key('Left Ctrl').strip.value, 'Off')
+        self.assertFalse(b.looping[0])
+        b.key_mode(True)
+        self.assertEqual(grid_keys.strip_key(b), 'key_loop')
+        view = self.key('Left shift')
+        self.assertEqual((view.strip.label, view.strip.value), ('Key loop', 'On'))
+        self.assertEqual(compact(view, self.p.display)[1], 'Key loop On')
+        self.assertTrue(b.pads[0].key_loop)
+        self.assertFalse(b.looping[0])
+        self.assertTrue(b.looping[1])
+        self.assertEqual(self.key('Left Ctrl').strip.value, 'Off')
+        self.assertFalse(b.pads[0].key_loop)
+        b.key_mode(False)
+        self.assertEqual(grid_keys.strip_key(b), 'loop')
+        self.assertEqual(self.key('/').strip.key, 'crossfade')
+        self.assertEqual(b.strip[-2], 'loop')
+
+    def test_live_loop_off_stays_focused_until_browsing_or_playing_another_pad(self):
+        b = self.b
+        b.toggle_loop(0)
+        b.strip_index = grid_keys.control_items(b).index('loop')
+        self.assertEqual(self.key('-').strip.key, 'loop')
+        self.assertFalse(b.looping[0])
+        self.key('+')
+        self.assertTrue(b.looping[0])
+        self.assertEqual(b.levels[0], 100)
+        self.key('-')
+        self.assertEqual(self.key('*').strip.key, 'menu')
+        self.assertEqual(grid_keys.control_items(b), grid_keys.STRIP)
+        b.toggle_loop(0)
+        b.strip_index = grid_keys.control_items(b).index('loop')
+        self.key('-')
+        b.select_slot(3)
+        self.assertEqual(grid_keys.control_items(b), grid_keys.STRIP)
+
+    def test_explicit_key_loop_occurs_once_and_preserves_surrounding_controls(self):
+        b = self.b
+        b.strip = ('loop', 'level', 'key_loop', 'mute', 'menu')
+        self.key('*')
+        b.key_mode(True)
+        self.assertEqual(grid_keys.control_items(b), ('level', 'key_loop', 'mute', 'menu'))
+        self.assertEqual(grid_keys.strip_key(b), 'level')
+        self.key('*')
+        grid_keys.set_strip_value(self.c, 127)
+        self.assertTrue(b.pads[0].key_loop)
+        grid_keys.reset_strip(self.c)
+        self.assertFalse(b.pads[0].key_loop)
+        self.assertEqual(self.key('*').strip.key, 'mute')
+        b.key_mode(False)
+        self.assertEqual(grid_keys.strip_key(b), 'mute')
+        self.assertEqual(grid_keys.control_items(b), b.strip)
+
+    def test_split_keyboard_does_not_steal_the_pad_loop(self):
+        b = self.b
+        b.configure_split(True)
+        b.strip = ('loop', 'menu')
+        b.trigger(0)
+        self.assertEqual(b.key_slot, 0)
+        self.assertEqual(self.key('+').strip.key, 'loop')
+        self.assertTrue(b.looping[0])
+        self.assertFalse(b.pads[0].key_loop)
+        self.key('-')
+        self.assertFalse(b.looping[0])
+
+    def test_empty_loop_explains_blocked_edit_on_headless_display(self):
+        self.b.strip = ('loop', 'level', 'menu')
+        self.b.select_slot(12)
+        view = self.key('+')
+        self.assertIn('sample', ' '.join(view.menu[1]).lower())
+        self.assertFalse(self.b.looping[12])
+        self.assertEqual(self.key('*').strip.key, 'level')
+
     def test_control_and_trim_preview_share_terminal_state(self):
         pitch = self.key('*')
         self.assertEqual(pitch.page, 'Strip')

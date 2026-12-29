@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Use **Navigate Up/Down** to start and stop **Loop** without jumping to Level.
+  A custom Loop position controls **Key loop** in Key Mode. Turning it on
+  replays held notes. The display also explains blocked edits on a numpad.
+
 - Choose 16, 32, 48 or 64 steps per pattern. Use **,** and **.** for
   length and **Page Up/Down** to browse bars, or **Length** and **Page**
   on the standalone display. Shortening a pattern keeps later steps.

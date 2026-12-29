@@ -1096,7 +1096,21 @@ The bank saves the fades per pad and leaves the original audio intact.
 Open **E** for detailed pad settings. If you have a custom strip, enable
 Attack and Release under **sampi-config → Interface → Control strip**
 by giving each a nonzero priority.
-**L** toggles the live loop. **Playback** sets the pad’s saved behavior.
+
+To loop the current pad, browse to **Loop** with **Navigate Left/Right**.
+**Up** starts the loop and **Down** stops it. The strip stays on Loop
+so you can press Up again. **On Free** plays continuously. **On Sync**
+follows the beat. **On Rest** shows the gap before the next repeat.
+**L** toggles the same live loop in the terminal. To make every pad hit
+toggle looping, set **Playback** to **loop** and save the bank.
+
+On the default strip, **Loop** appears for a looping pad or one with
+**Playback** set to **loop**. To keep it available on every pad, give
+**Loop** a nonzero priority in **Interface → Control strip**.
+In Key Mode this becomes **Key loop**. Up repeats the notes you hold
+and Down stops the repeats. If the strip has a separate Key loop position,
+use that one in Key Mode. Your saved strip order stays intact.
+
 Trim steps scale with clip length. Input gain and automatic normalization affect new recordings across slots. **:** then **Tab** opens the mixer.
 **?** finds actions like Duplicate and Performance view. **H** opens help.
 
@@ -1777,8 +1791,9 @@ In this mode 2–127 means on and 0–1 means off.
 
 Entering Key Mode stops the locked slot's ordinary loop. With **Key loop** off
 (the default), Loop pads play once and Gate pads follow note releases.
-Turn on **Loop while held** in **E → Key Mode** to repeat the pinned region
-or the trimmed sample for each held key. Release fades the note out, including
+Press **Up** on **Key loop** or turn on **Loop while held** in
+**E → Key Mode** to repeat the pinned region or the trimmed sample for
+each held key. Release fades the note out, including
 with the sustain pedal. Other pads keep looping. Leaving Key Mode restores
 normal playback without restarting the stopped loop.
 

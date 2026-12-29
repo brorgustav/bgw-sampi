@@ -253,13 +253,15 @@ def strip_lines(view):
     if view.window and view.window.zoomed:
         sample += ' '+view.window.label
     width = 15 - len(sample)
-    name = item.label
-    if len(name)+len(item.value) > 15:
+    name, value = item.label, item.value
+    if item.key == 'loop' and len(name)+len(value) > 15:
+        value = value.replace('On Rest ', 'On +')
+    if len(name)+len(value) > 15:
         name = {'Playback':'Mode', 'Crossfade':'Fade', 'Free loop':'Free',
                 'Monitor level':'Monitor', 'Input gain':'Gain'}.get(name, name)
-    name = name[:max(0, 15-len(item.value))]
+    name = name[:max(0, 15-len(value))]
     graph = panel_strip.character_guide(view.guide, width) or strip_wave(view, width)
-    return sample+' '+graph, (name+' '+item.value)[-16:]
+    return sample+' '+graph, (name+' '+value)[-16:]
 
 
 def compact(view,lines):

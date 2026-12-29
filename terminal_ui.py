@@ -236,6 +236,11 @@ class Controls:
             return
         self.until = 0
         grid_keys.move_strip(self, dx, dy, fine=fine)
+        # Mapped keys use Controls even without a terminal. Surface a blocked
+        # edit on the physical display, just like a direct panel button.
+        panel = getattr(self.bank, 'panel', None)
+        if self.until and panel and not panel.modal:
+            panel.notice(self.notice)
 
     def open_strip_menu(self):
         panel = getattr(self.bank, 'panel', None)

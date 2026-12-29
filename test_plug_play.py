@@ -244,6 +244,21 @@ class PlugPlay(unittest.TestCase):
         session_restore.restore(b, self.root/'a', panel)
         self.assertEqual((b.selected,b.strip_index,panel.base),(13,3,'Mixer'))
 
+    def test_resume_custom_loop_after_key_mode_does_not_start_playback(self):
+        import grid_keys
+        panel = fixture()
+        self.addCleanup(panel.close)
+        b = panel.b
+        b.strip = ('level', 'loop', 'menu')
+        b.key_mode(True)
+        b.strip_index = grid_keys.control_items(b).index('key_loop')
+        session_restore.remember(b, self.root/'a')
+        b.key_mode(False)
+        b.strip_index = 0
+        session_restore.restore(b, self.root/'a', panel)
+        self.assertEqual(grid_keys.strip_key(b), 'loop')
+        self.assertFalse(b.looping[0])
+
     def test_attempts(self):
         path = self.root/'attempts'
         self.assertEqual([boot_guard.begin(path,t) for t in (1,9,15,200)], [False,False,True,False])
