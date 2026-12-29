@@ -70,7 +70,7 @@ TOOL_GROUPS = {
 CALCULATOR = (
     Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
     Page('Performance keys', tuple(KEYPAD_BINDINGS)),
-    tool('Learn by action'), tool('Learn all sample slots'),
+    tool('Learn by action'), tool('Learn all sample slots'), tool('Remove duplicates'),
     Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
     tool('Save keymap'), tool('Saved keymaps'),
     tool('Devices and pairing'),

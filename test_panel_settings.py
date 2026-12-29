@@ -199,6 +199,23 @@ class Editor(unittest.TestCase):
             self.assertIsNotNone(match,(title,items,name))
             self.send(*('Y' * ((match-current) % len(items))),'B')
 
+    def test_remove_duplicates_keeps_selected_keys_and_applies_once(self):
+        import calculator
+        self.s.assign(calculator.field('Key A'),'Play slot 1')
+        self.open('MIDI & Controllers','Numpad','Remove duplicates')
+        self.open('One per action','Escape','Keep Backspace')
+        self.send('A')
+        self.assertEqual(preferences.load()[calculator.field('F1')],'Play slot 1')
+        self.open('Remove duplicates','One per action','Escape','Keep Backspace')
+        self.open('Unassign','Unassign')
+        self.assertEqual(self.s.page.title, 'Numpad')
+        v = preferences.load()
+        for key in ('Escape','F1','Row 1'):
+            self.assertEqual(v[calculator.field(key)], 'Disabled')
+            self.assertEqual(self.p.controls.keymap[key], 'Disabled')
+        self.assertEqual(v[calculator.field('Backspace')], 'Escape')
+        self.assertEqual(v[calculator.field('Key A')], 'Play slot 1')
+
     def test_learn_by_action_panel_cancel_timeout_and_replace(self):
         import calculator
         import controllers

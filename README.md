@@ -1282,6 +1282,20 @@ MIDI note assignments are separate.
    for the next launch. You can learn Left Ctrl and Left Shift separately
    if your keyboard sends those keys to the Pi.
 
+**Remove leftover bindings** in **MIDI & Controllers → Numpad → Remove
+duplicates**. Each row shows the key to keep. Open it to see every binding
+or make an exception with **Keep all**. When one custom key shares an action
+with factory keys, the custom key is suggested. For several custom keys or
+only factory keys the initial suggestion keeps them all.
+
+Choose **One per action** to propose one key for every duplicate, preferring
+custom keys in list order. Review the rows, scroll to **Unassign**, then
+confirm. Back before confirmation leaves the map alone. The running sampler
+auto-saves. In `sampi-config`, press **S** to save. **Page pad** and **Play
+slot** are kept separate on multi-page layouts. Device overrides, the menu
+hold gesture, built-in Piano shortcuts, terminal shortcuts and MIDI remain
+independent. Use **Save keymap** first to keep a copy.
+
 To duplicate a sample, learn **Copy pad** and **Paste pad** on two spare
 keys. On the grid, use the same keyboard or keypad for both parts of each gesture.
 

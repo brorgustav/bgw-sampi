@@ -71,6 +71,86 @@ def learn_by_action(win, values, choose, on_change=None):
         message = status if status.startswith('Not saved') else f'{key} -> {action}. {status}'
 
 
+class DuplicateKeys:
+    """Preview shared-map removals without changing the map while navigating."""
+    def __init__(self, values, bank=None):
+        grouped = {}
+        custom = set()
+        # A page key can reach different pads after a page turn. Only collapse
+        # it with an absolute slot when the entire bank fits on the page.
+        single = pad_layout.LAYOUTS[values['pad_layout']].size >= pad_layout.configured_count(values, bank)
+        for key, default in calculator.DEFAULTS.items():
+            action = values[calculator.field(key)]
+            if action == 'Disabled':
+                continue
+            if action != default:
+                custom.add(key)
+            if single and action.startswith('Page pad '):
+                action = 'Play slot ' + action.split()[-1]
+            grouped.setdefault(action, []).append(key)
+        self.groups = {action: keys for action, keys in grouped.items() if len(keys) > 1}
+        self.keep = {}
+        self.first = {}
+        for action, keys in self.groups.items():
+            learned = [k for k in keys if k in custom]
+            # Older preferences have no timestamp. Do not guess which of two
+            # custom keys was learned most recently or drop stock pairs by default.
+            self.keep[action] = learned[0] if len(learned) == 1 else None
+            self.first[action] = (learned or keys)[0]
+
+    def edits(self):
+        return {calculator.field(key): 'Disabled' for action, keys in self.groups.items()
+                if self.keep[action] for key in keys if key != self.keep[action]}
+
+    def rows(self):
+        yield 'One per action', 'Prefer custom keys, then the first listed key'
+        yield 'Keep all keys', 'Clear the proposed removals'
+        for action, keys in self.groups.items():
+            selected = self.keep[action]
+            label = 'Keep '+selected if selected else 'Keep all'
+            yield f'{action}  {label}', ' '.join('['+key+']' for key in keys)
+        count = len(self.edits())
+        yield f'Unassign {count} key' + ('s' if count != 1 else ''), 'Apply these changes to the shared map'
+
+    def options(self, action):
+        choices = [None, *self.groups[action]]
+        labels = ['Keep all', *('Keep '+k for k in choices[1:])]
+        return choices, labels, choices.index(self.keep[action])
+
+
+def remove_duplicates(win, values, choose, on_change=None):
+    bank = win.router.hub.controls.bank if isinstance(win, nav.Window) else None
+    draft = DuplicateKeys(values, bank)
+    if not draft.groups:
+        return 'No duplicate bindings.'
+    row = 0
+    while True:
+        labels, hints = zip(*draft.rows())
+        # Leave each proposed survivor visible in the list. Open it for all keys.
+        row = choose(win, 'Remove duplicates', labels, row,
+                     message='Choose which keys to keep. Esc cancels.')
+        if row is None:
+            return 'Cancelled. Keys unchanged.'
+        if row == 0:
+            draft.keep.update(draft.first)
+        elif row == 1:
+            draft.keep = dict.fromkeys(draft.groups)
+        elif row == len(labels)-1:
+            edits = draft.edits()
+            if not edits:
+                return 'No keys changed.'
+            if choose(win, labels[row]+'?', ['Cancel','Unassign'], message=hints[row]) != 1:
+                continue
+            values.update(edits)
+            return on_change() if on_change else 'Duplicates removed. Press S to save.'
+        else:
+            action = tuple(draft.groups)[row-2]
+            keys, options, index = draft.options(action)
+            pick = choose(win, action, options, index, message=hints[row])
+            if pick is not None:
+                draft.keep[action] = keys[pick]
+
+
 class SlotLearner:
     """One draft for the terminal and panel. Only Apply writes to the shared map."""
 

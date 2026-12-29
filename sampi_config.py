@@ -422,6 +422,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                                'Performance keys':'G learns four Navigate keys for the strip and menus.',
                                'Learn by action':'Choose a function, then press a numpad key.',
                                'Learn all sample slots':'Press one key per sample, then review the map.',
+                               'Remove duplicates':'Choose one key per shared action and review.',
                                'Saved keymaps':'Load, replace or delete a named copy.'}.get(
                                    pages[row].action or pages[row].title, 'Numpad setup, key mappings and connected devices.'),
                    footer=('Auto-save  Esc back  Q done' if on_change else
@@ -451,6 +452,9 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                         return result
             except (ValueError, OSError, ImportError) as exc:
                 message = explain(exc)
+            continue
+        if page.action == 'Remove duplicates':
+            message = keypad_config.remove_duplicates(win, values, choose, on_change)
             continue
         if page.action in ('Save keymap', 'Saved keymaps'):
             try:

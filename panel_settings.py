@@ -277,6 +277,8 @@ class Settings(Form):
                            'Choose function, press key')
             elif page.action == 'Learn all sample slots':
                 yield Item(page.title, self.learn_slots, 'One key per sample')
+            elif page.action == 'Remove duplicates':
+                yield Item(page.title, self.remove_duplicates, 'Choose keys to keep')
             elif page.action == 'Save keymap':
                 yield Item(page.title, self.save_keymap, 'Copy the current keymap')
             elif page.action == 'Saved keymaps':
@@ -421,6 +423,42 @@ class Settings(Form):
             hint = ('Hold key + pad' if action in calculator.CLIPBOARD_ACTIONS
                     else 'B Learn a shared key')
             yield Item(label, partial(self.start_learn, action), hint)
+
+    def remove_duplicates(self):
+        draft = keypad_config.DuplicateKeys(self.values, self.panel.b)
+        if not draft.groups:
+            return self.message('Keys', 'No duplicates')
+
+        def select(action):
+            keys, labels, index = draft.options(action)
+            def keep(key):
+                draft.keep[action] = key
+                self.pop()
+            self.push(action, lambda: [Item(label, partial(keep, key), 'B Choose / A Back')
+                                       for label, key in zip(labels, keys)], index)
+
+        def preset(one):
+            draft.keep = draft.first.copy() if one else dict.fromkeys(draft.groups)
+            self.refresh()
+
+        def apply(edits):
+            self.values.update(edits)
+            self.pop()
+            self.commit()
+
+        def review():
+            rows = list(draft.rows())
+            yield Item(rows[0][0], partial(preset, True), rows[0][1])
+            yield Item(rows[1][0], partial(preset, False), rows[1][1])
+            for action, (label, hint) in zip(draft.groups, rows[2:-1]):
+                yield Item(label, partial(select, action), hint)
+            if edits := draft.edits():
+                label, hint = rows[-1]
+                yield Item(label, partial(self.confirm, label+'?', 'Unassign', partial(apply, edits), hint),
+                           'Check keys above first')
+            else:
+                yield Item('No changes', self.back, 'Use One per action')
+        self.push('Remove duplicates', review, kind='fields')
 
     def learn_slots(self):
         self.learn_batch = object()

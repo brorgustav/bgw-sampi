@@ -61,13 +61,49 @@ class CalculatorMenu(TestCase):
     def test_single_keymap_in_both_editors(self):
         self.assertEqual([page.title for page in config_schema.CALCULATOR],
                          ['Setup', 'Performance keys', 'Learn by action', 'Learn all sample slots',
-                          'Menu access', 'Save keymap',
+                          'Remove duplicates', 'Menu access', 'Save keymap',
                           'Saved keymaps', 'Devices and pairing'])
         self.assertFalse(any(key.startswith('nav_keypad_') for key in config_schema.FIELDS))
         self.run_menu(27)
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('Performance keys', text)
         self.assertNotIn('Menu keys', text)
+
+    def test_cleanup_defaults_keep_custom_keys_and_preserve_distinct_pages(self):
+        v = self.values
+        v[calculator.field('Key A')] = 'Play slot 1'
+        v[calculator.field('Key X')] = 'Navigate Left'
+        draft = keys.DuplicateKeys(v)
+        self.assertEqual(draft.keep['Play slot 1'], 'Key A')
+        self.assertEqual(set(draft.edits()), {calculator.field('F1'),calculator.field('Left')})
+        self.assertNotIn('1', draft.groups['Play slot 1'])
+        self.assertIsNone(draft.keep['Escape'])
+        v['pad_layout'] = 'Piano'
+        piano = keys.DuplicateKeys(v)
+        self.assertEqual(set(piano.groups['Play slot 1']), {'1','Row 1','F1','Key A'})
+        v[calculator.field('Key B')] = 'Play slot 1'
+        draft = keys.DuplicateKeys(v)
+        self.assertIsNone(draft.keep['Play slot 1'])
+        draft.keep.update(draft.first)
+        v.update(draft.edits())
+        self.assertFalse(keys.DuplicateKeys(v).groups)
+        self.assertEqual(v[calculator.field('Key A')], 'Play slot 1')
+        preferences.validate(v)
+
+    def test_remove_duplicates_preview_cancel_and_confirm(self):
+        v = self.values
+        v[calculator.field('Key A')] = 'Play slot 1'
+        before = v.copy()
+        down = curses.KEY_DOWN
+        self.run_menu(*self.open_page('Remove duplicates'), 10, 27, 27)
+        self.assertEqual(v,before)
+        last = len(keys.DuplicateKeys(v).groups)+2
+        result = self.run_menu(*self.open_page('Remove duplicates'), *([down]*last), 10,
+                               10, 10, down, 10, ord('s'))
+        self.assertEqual(result,'save')
+        self.assertEqual(v, before | {calculator.field('F1'): 'Disabled'})
+        self.assertEqual(keys.remove_duplicates(None,dict(v, **keys.DuplicateKeys(v).edits()),
+                         lambda *args,**kwargs: None), 'Cancelled. Keys unchanged.')
 
     def test_guided_slot_mapping_works_with_terminal_input(self):
         self.values['all_keyboards'] = False
