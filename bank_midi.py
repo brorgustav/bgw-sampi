@@ -228,6 +228,9 @@ class MidiRouting:
             channel_key = (source, getattr(msg, 'channel', 0))
             if msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity):
                 key = (*channel_key, msg.note)
+                # Sustain can keep the voice sounding, but a trim preview
+                # should only retrigger keys the performer is still holding.
+                self.key_group.down.pop(key, None)
                 # The record pad must always end a held take immediately.
                 if (channel_key in self.sustain and key != self.record_button.pad_key
                         and (self.key_group.owns(key) or key in self.gates)):

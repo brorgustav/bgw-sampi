@@ -13,7 +13,7 @@ class Group:
         self.voices.clear()
         self.held.clear()
 
-    def press(self, slot, pad, key, speed, velocity, name, rate, limit):
+    def press(self, slot, pad, key, speed, velocity, name, rate, limit, *, restart=False):
         voices = self.voices
         mono = pad.key_voice != 'poly'
         if mono and pad.key_gate:
@@ -32,7 +32,7 @@ class Group:
                 stolen = min(voices, key=priority)
                 del voices[stolen]
         old = previous[3] if previous else None
-        connected = mono and old is not None and old.key_down and old.release_at is None
+        connected = mono and not restart and old is not None and old.key_down and old.release_at is None
         if connected and pad.key_voice == 'legato':
             pos, env = previous[1], old
             env.velocity = velocity
@@ -84,6 +84,9 @@ class LiveKeys:
     """Independent instruments, one voice budget. Keys retain their original pad."""
     def __init__(self):
         self.groups = {}
+        # Physical presses can outlive short clips. Keep the actual randomized
+        # speed and velocity for trim auditions, separate from sounding voices.
+        self.down = {}
         # Refresh the iteration snapshot only when a pad gains its first key
         # or loses its last. The renderer can retire groups during traversal.
         self.active = ()
@@ -114,36 +117,71 @@ class LiveKeys:
     def owns(self, key):
         return any(key in group.voices or key in group.held for _, group in self.active)
 
-    def clear(self, slot=None):
-        if slot is None:
-            self.groups.clear()
-            self.active = ()
-        elif self.groups.pop(slot, None) is not None:
+    def retire(self, slot):
+        """The audio ended. A physical note can still be down."""
+        if self.groups.pop(slot, None) is not None:
             self.active = tuple(self.groups.items())
 
+    def clear(self, slot=None):
+        if slot is None:
+            self.down.clear()
+            self.groups.clear()
+            self.active = ()
+        else:
+            for key, note in tuple(self.down.items()):
+                if note[0] == slot:
+                    del self.down[key]
+            self.retire(slot)
+
+    def group(self, slot):
+        if slot not in self.groups:
+            self.groups[slot] = Group()
+            self.active = tuple(self.groups.items())
+        return self.groups[slot]
+
+    def retrigger(self, slot, pads, rate, limit):
+        """Replay the held pitches through their normal envelopes without new hits."""
+        notes = [(key, speed, velocity, name) for key, (i, speed, velocity, name)
+                 in self.down.items() if i == slot]
+        if not notes:
+            return False
+        pad = pads[slot]
+        for key, speed, velocity, name in notes:
+            group = self.groups.get(slot)
+            replacing = group and (key in group.voices or pad.key_voice != 'poly')
+            if not replacing and self.count >= limit:
+                continue  # An audition must never steal a different live note.
+            self.group(slot).press(slot, pad, key, speed, velocity, name, rate, limit, restart=True)
+        return True
+
     def release(self, key, pads, rate, *, except_slot=None, immediate=False):
+        self.down.pop(key, None)
         for slot, group in self.active:
             if slot != except_slot and (key in group.voices or key in group.held):
                 group.release(key, pads[slot], rate, immediate=immediate or except_slot is not None)
                 if not group.voices:
-                    self.clear(slot)
+                    self.retire(slot)
                 return
 
     def disconnect(self, source, pads, rate):
+        for key in tuple(self.down):
+            if key[0] == source:
+                del self.down[key]
         for slot, group in self.active:
             group.disconnect(source, pads[slot], rate)
             if not group.voices:
-                self.clear(slot)
+                self.retire(slot)
 
     def press(self, slot, pads, key, speed, velocity, name, rate, limit):
         # A second Note On for the same source/channel/note takes ownership
         # even if sustain kept the first sample alive across a pad change.
         if len(self.groups) > 1 or slot not in self.groups:
             self.release(key, pads, rate, except_slot=slot)
-        if slot not in self.groups:
-            self.groups[slot] = Group()
-            self.active = tuple(self.groups.items())
-        group = self.groups[slot]
+        # Raw terminal taps and internal auditions have no physical key-up.
+        if key[0] not in ('internal', 'terminal'):
+            self.down.pop(key, None)
+            self.down[key] = (slot, speed, velocity, name)
+        group = self.group(slot)
         stolen = group.press(slot, pads[slot], key, speed, velocity, name, rate, limit)
         if len(self.groups) > 1 and self.count > limit:
             def priority(candidate):
@@ -156,6 +194,8 @@ class LiveKeys:
             del group.voices[stolen]
             if not group.voices:
                 self.clear(i)
+        if stolen is not None:
+            self.down.pop(stolen, None)
         return stolen
 
 

@@ -323,7 +323,12 @@ class Bank(MidiRouting, Capture, Renderer):
                 self.starts[i] = self.period(self.clock + self.duration(i, end - self.positions[i]))
             if i in self.key_group.groups and not (self.pads[i].key_loop and self.pads[i].loop_end):
                 self.key_group.groups[i].rebase(old, start, end)
-            if preview:
+            if preview and self.key_group.retrigger(i, self.pads, self.sample_rate, self.max_voices):
+                self._cancel_cut(i)
+                self.library_preview = None
+                if self.seq.keys:
+                    self.seq.limit_keys(self)
+            elif preview:
                 at_end = end != old_end and (start == old or self.trim_edge == 1)
                 # Start plays through the retained clip. End cues only the tail.
                 self.cue_cut(i, start, end, short_edge=1 if at_end else None)

@@ -8,6 +8,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   assignable buttons. Choose **Storage → Mix recordings** to change the
   destination. Finishing the file runs in the background.
 
+- In Key Mode, editing clip length replays the notes you are holding
+  without adding sequencer hits. Release the keys for normal edge previews.
+
 - USB and Bluetooth keyboard chords recover a missed key release after two
   checks of the physical key state. Notes still held keep playing.
 

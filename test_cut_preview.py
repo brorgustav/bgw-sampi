@@ -279,8 +279,81 @@ class CutPreviewTests(unittest.TestCase):
         b.key_mode(True)
         b.trigger(0, key=('keys', 1))
         self.strip('trim_end', curses.KEY_DOWN)
-        self.assertEqual(self.render(13), list(range(69,79)) + [11,12,13])
+        self.assertIsNone(b.cut_preview)
+        self.assertEqual(self.render(13), list(range(1,14)))
         self.assertIn(('keys', 1), b.voices)
+
+    def test_clip_edits_retrigger_only_held_pitches_even_after_the_clip_ends(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], mode='gate', velocity=True)
+        b.trim(0, 'trim_end', 20)
+        b.key_mode(True)
+        a, c, released = ('pad:usb', 'Key Z'), ('pad:usb', 'Key S'), ('pad:usb', 'Key X')
+        b.trigger(0, key=a)
+        b.trigger(12, key=c, velocity=64)
+        b.trigger(2, key=released)
+        b.release_gate(released)
+        self.render(25)
+        self.assertFalse(b.voices)
+        self.assertFalse(b.cut_preview)
+        before = b.trigger_count
+        b.trim(0, 'trim_start', 4, preview=True)
+        self.assertIsNone(b.cut_preview)
+        self.assertEqual(set(b.voices), {a, c})
+        self.assertEqual([v[2] for v in b.voices.values()], [1., 2.])
+        self.assertEqual(b.voices[c][3].velocity, 64)
+        self.assertEqual(self.render(3), [7, 9, 11])
+        b.release_gate(a)
+        b.trim(0, 'trim_end', 17, preview=True)
+        self.assertEqual(list(b.voices), [c])
+        self.assertEqual(b.voices[c][1], 0)
+        self.assertEqual(b.trigger_count, before)
+        self.assertEqual(self.render(2), [2,3])
+        b.release_gate(c)
+        b.trim(0, 'trim_start', 6, preview=True)
+        self.assertIsNotNone(b.cut_preview)
+        self.assertFalse(b.key_group.down)
+        self.assertEqual(self.render(3), [7,8,9])
+
+    def test_trim_chord_never_adds_sequencer_hits_or_resurrects_a_disconnect(self):
+        b = self.b
+        b.pads[0] = replace(b.pads[0], mode='gate', key_loop=True, key_voice='legato')
+        b.key_mode(True)
+        b.seq.record(True)
+        keys = [('usb', 0, 60), ('usb', 0, 67)]
+        for key in keys:
+            b.trigger(key[2]-60, key=key)
+        self.render(6)
+        pending = b.seq.pending.copy()
+        self.assertTrue(pending)
+        self.strip('trim_start', curses.KEY_UP)
+        self.assertEqual(b.voices[keys[1]][1], 0)
+        self.assertEqual(b.seq.pending, pending)
+        b.release_gate(keys[1])
+        self.assertEqual(list(b.voices), keys[:1])
+        b.disconnect('usb')
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertFalse(b.key_group.down or b.voices)
+        self.assertIsNotNone(b.cut_preview)
+
+    def test_sustain_and_released_oneshots_are_not_keys_still_held(self):
+        b = self.b
+        b.key_mode(True)
+        b.pedal_action = 'Sustain'
+        b.midi(SimpleNamespace(type='control_change', channel=0, control=b.mapping['pedal'], value=127))
+        b.midi(SimpleNamespace(type='note_on', channel=0, note=60, velocity=100))
+        b.midi(SimpleNamespace(type='note_off', channel=0, note=60))
+        self.render(10)
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertTrue(b.voices)
+        self.assertIsNotNone(b.cut_preview)
+        self.assertFalse(b.key_group.down)
+        b.stop()
+        b.trigger(0, key=('pad:usb', 'Key Q'))
+        self.render(85)
+        b.stop()
+        self.strip('trim_end', curses.KEY_DOWN)
+        self.assertFalse(b.key_group.down or b.voices)
 
     def test_keypad_feedback_and_normal_pad_hit(self):
         import interface

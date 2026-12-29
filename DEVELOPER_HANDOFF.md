@@ -20,6 +20,15 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   callback. `test_performance_tools` checks mono, mixer gain, delayed disk
   access, failed writes, retry and changing folders while recording.
 
+### Held-note trim preview
+
+- `LiveKeys.down` remembers live note pitch, velocity and name across
+  natural sample ends. `retire` removes a finished renderer group. Explicit
+  `clear`, key up, voice stealing and disconnect also clear held state.
+  `Bank.trim` replays the held notes directly without recording sequencer
+  hits. Terminal taps without releases use the regular cut cue.
+  See `test_cut_preview` and `test_key_voices`.
+
 ### Piano layout
 
 - `pad_layout.PianoLayout` defines a single page of 16 keys from C to D♯.

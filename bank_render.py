@@ -315,7 +315,7 @@ class Renderer:
                     key_gain = min(key_gain, guard.gain)
                 active += len(group.voices)
                 if not group.voices:
-                    self.key_group.clear(i)
+                    self.key_group.retire(i)
             if self.library_preview is not None:
                 pos = self.library_position
                 chunk = self.library_preview[pos:pos+len(out)]

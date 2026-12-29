@@ -324,6 +324,11 @@ would overload the mix. It restores the level smoothly as you let go.
 You can still adjust **Level** to balance the sample against other pads.
 Use **Attack** and **Release** to soften the start and end of each note.
 
+Hold a chord on a keyboard or controller while moving **Clip start** or
+**Clip end**. Each edit restarts the held pitches together at the new
+boundaries, even after a short clip has ended. Released notes stay out of
+the preview. Release every key to return to the usual single-sound cue.
+
 Open **E → Key Mode** or the panel's **Pad** menu. Keep **Poly** for chords,
 choose **Mono** to restart the sample on each key, or **Legato** to continue
 through a slide. Try **Glide 80 ms** while overlapping notes. With **Key loop**
