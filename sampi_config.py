@@ -237,10 +237,12 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
         for category, pages in (tree or schema.MENU).items():
             for page in pages:
                 name = category + ' > ' + page.title
-                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New bank'):
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New bank', 'Reboot Pi', 'Wi-Fi'):
                     hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
                     if page.action == 'System overview':
                         hint = 'Connections and version'
+                    if page.action == 'Wi-Fi':
+                        hint = 'wifi wireless NetworkManager saved and new networks'
                     if all(word in (name + ' ' + hint).casefold() for word in words):
                         matches.append((category, page, None, 'Go to ' + name))
                 for key in page.keys:
@@ -1599,6 +1601,10 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 request = usb_reset(win, session)
                 if request:
                     return request
+            elif action == 'Wi-Fi':
+                from system_tools import Terminal
+                from wifi_menu import open_wifi
+                Terminal(win, choose).run(open_wifi)
             elif action == 'Reboot Pi':
                 import pi_power
                 if pending or (running and not runtime):

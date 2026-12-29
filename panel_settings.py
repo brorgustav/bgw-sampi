@@ -172,13 +172,15 @@ class Settings(Form):
 
     def finish_operation(self):
         (done, task, failed), self.operation = self.operation, None
+        operation = self.page.title
         self.pop()
         try:
             result = task.result()
         except Exception as exc:
             if failed:
                 failed()
-            self.message('Setup failed' if failed else 'Startup failed', explain(exc))
+            title = 'Setup failed' if failed else 'Startup failed' if operation == 'Startup mode' else operation+' failed'
+            self.message(title, explain(exc))
             return
         try:
             done(result)
@@ -281,6 +283,9 @@ class Settings(Form):
                     yield Item(page.title, partial(self.edit, 'audio'), 'Choose external hardware')
             elif page.action == 'Check hardware support':
                 yield Item(page.title, self.check_support, 'Check saved hardware')
+            elif page.action == 'Wi-Fi':
+                from wifi_menu import open_wifi
+                yield Item(page.title, partial(open_wifi, self), 'Saved or new network')
             elif page.action == 'Reboot Pi':
                 yield Item(page.title, partial(self.confirm, 'Reboot Pi?', 'Save & reboot',
                            self.reboot, 'Disconnects SSH'), 'Save bank and reboot')

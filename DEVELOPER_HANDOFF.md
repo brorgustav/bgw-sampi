@@ -6,6 +6,12 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Wi-Fi wizard
+
+- `wifi_menu` drives the same four-button flow on the hardware and in `system_tools.Terminal`. Scans and activation run on a worker. Cancel is selected first, including on the character LCD. The SSH session can still disconnect on a successful switch.
+- `wifi_setup.Client` uses the existing python3-dbus dependency and a private system-bus connection. It lists managed adapters, gets saved profiles without secrets, deduplicates APs by SSID and protection, and activates existing profiles by UUID. New profiles use AddAndActivateConnection2 with volatile persistence, then Save after activation. Identity is rechecked before a switch. Recovery only cancels our failed attempt and requests the previous profile if appropriate.
+- `test_wifi_setup` models the D-Bus service. `test_panel_settings` and `test_shared_config` test both entry paths, cancellation and masking. Pi verification still needs a local user with NetworkManager permission, an AP, and a reconnect after reboot.
+
 ### Save and power controls
 
 - `pad_navigation.Router` polls `hid_shutdown.Hold` for a single physical HID and rechecks the kernel's held-key state through the three-second countdown. A release, loss of focus or disconnect cancels. No new audio callback work. On-screen status takes priority over the grid, including a separate RGB matrix countdown.

@@ -2650,6 +2650,34 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 
 ## Controls
 
+### Connect the Pi to Wi-Fi
+
+1. Open **System → Wi-Fi** in `sampi-config` or **Settings → System → Wi-Fi**
+   in Sampi. The wizard shows the active adapter. Use **Change adapter** if
+   you have more than one, or **Turn Wi-Fi on** if the radio is disabled.
+2. Choose **Saved networks** to activate an existing NetworkManager profile.
+   For a new network, use **Scan for Wi-Fi** and select its name. For a
+   hidden network, select **Hidden network**, security and the exact name.
+3. Check the name and select **Join**. Switching Wi-Fi can drop SSH, so use
+   the local controls if losing your connection would leave you locked out.
+   Cancel is selected first. For a new protected network, enter its password.
+   In the terminal, press Enter to apply or Esc to cancel. On the display,
+   select a character group, enter characters, go Back to the groups, then
+   select **Connect**. The display shows the length as you type.
+4. Check **Status** or **Refresh status**. An asterisk marks the active
+   saved profile. If a switch fails, Sampi tries to reconnect the previous
+   profile when the adapter is still available. Network access may take a
+   few moments to come back.
+
+Use a Pi running NetworkManager with `python3-dbus` and permission to manage
+Wi-Fi. The wizard uses the [NetworkManager API](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/gdbus-org.freedesktop.NetworkManager.html).
+Sampi sends new passwords directly to NetworkManager. Only a successfully
+activated profile is requested for permanent storage. Wi-Fi passwords stay
+out of Sampi settings, sample banks and command lines. Use **Saved networks**
+for enterprise profiles or credentials set up outside the wizard. For a
+new password requiring characters outside the built-in keyboard, create
+the profile in NetworkManager first. No driver or network service is replaced.
+
 | Action | MIDI in bank mode | Desktop |
 |---|---|---|
 | Play a sound | 48–63 or 48–66 with 19 slots | Tap a pad or its key |

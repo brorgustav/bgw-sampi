@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Added **System → Wi-Fi** to the terminal and small displays. Join saved, scanned or hidden networks through NetworkManager with an explicit switch warning and masked password entry.
+
 - Hold all four mapped directions on one keyboard for three seconds to save and shut down from the grid. The displays count down and show cancellations. Added confirmed **System → Reboot Pi** in both settings interfaces.
 
 - Add Roll, Humanize and optional timed releases to Chord settings.

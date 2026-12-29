@@ -47,6 +47,51 @@ class Editor(unittest.TestCase):
             self.s.operation[1].exception(timeout=2)
         self.p.poll()
 
+    def wifi(self, network):
+        import wifi_setup as wifi
+        d = wifi.Adapter('wlan0','/dev/wifi')
+        self.enterContext(patch('wifi_setup.adapters', return_value=[d]))
+        self.enterContext(patch('wifi_setup.networks', return_value=[network]))
+        join = self.enterContext(patch('wifi_setup.connect', return_value='Connected to Studio'))
+        self.open('System','Wi-Fi')
+        self.finish_work()
+        self.assertIn('Wi-Fi',self.s.page.title)
+        return d, join
+
+    def test_wifi_four_button_password_is_masked_and_back_cancels(self):
+        import wifi_setup as wifi
+        network = wifi.Network(b'Studio', 'wpa-psk', point='/near')
+        d, join = self.wifi(network)
+        self.open('Scan for Wi-Fi')
+        self.finish_work()
+        self.open('Studio')
+        self.assertEqual(self.s.page.title, 'SSH may drop')
+        self.send('B')  # default Cancel
+        self.open('Studio','Join Studio','Digits','1','2')
+        self.assertNotIn('12',str(self.p.detail))
+        self.send('A','A')
+        join.assert_not_called()
+        self.open('Studio','Join Studio','Digits',*'12345678')
+        self.send('A')
+        self.assertNotIn('12345678',str(self.p.detail))
+        self.open('Connect')
+        self.finish_work()
+        join.assert_called_once_with(d,network,'12345678')
+        self.assertIn('Connected',str(self.p.detail))
+        self.send('A')
+        self.assertEqual(self.s.page.title,'System')
+        self.assertFalse(self.s.changes)
+
+    def test_wifi_four_button_saved_uses_no_password(self):
+        import wifi_setup as wifi
+        profile = wifi.Network(b'Router', 'wpa-psk', 'uuid', 'Studio')
+        d, join = self.wifi(profile)
+        self.open('Saved networks')
+        self.finish_work()
+        self.open('Studio','Join Studio')
+        self.finish_work()
+        join.assert_called_once_with(d,profile,'')
+
     def test_system_reboot_confirm_saves_bank_before_request(self):
         with patch('hardware.model', return_value='Raspberry Pi'), patch('pi_power.subprocess.run') as run:
             self.open('System', 'Reboot Pi')

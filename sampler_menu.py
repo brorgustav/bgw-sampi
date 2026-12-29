@@ -149,14 +149,15 @@ def menu_key(win, title, rows, selected=0, message='', *, read=None, browse=Fals
             return result
 
 
-def prompt(win, label, initial='', hint='', *, keep_on_back=False):
+def prompt(win, label, initial='', hint='', *, keep_on_back=False, secret=False, preserve_spaces=False):
     value = str(initial)
     pos = len(value)
     back = False
     while True:
         width = max(1, win.getmaxyx()[1]-5)
         start = max(0, pos-width+1)
-        shown = value[:pos] + '|' + value[pos:]
+        display = '*' * len(value) if secret else value
+        shown = display[:pos] + '|' + display[pos:]
         footer = ('Enter/Esc keep  Ctrl+G cancel  Ctrl+U clear' if keep_on_back else
                   'Enter apply   Esc cancel   Ctrl+U clear')
         screen(win, label, ['> ' + shown[start:start+width], 'Back'], int(back),
@@ -180,7 +181,7 @@ def prompt(win, label, initial='', hint='', *, keep_on_back=False):
         if back:
             continue
         if code in ENTER:
-            return value.strip()
+            return value if secret or preserve_spaces else value.strip()
         if code in (8, 127, curses.KEY_BACKSPACE) and pos:
             value = value[:pos-1] + value[pos:]
             pos -= 1

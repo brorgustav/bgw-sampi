@@ -211,8 +211,12 @@ class Form:
         else:
             edit(1)
 
-    def text(self, title, value, apply, *, numbers=False, on_back=None):
+    def text(self, title, value, apply, *, numbers=False, on_back=None, secret=False):
         initial = value
+        def heading():
+            if secret and value:
+                return f'Password: {len(value)}'
+            return value[-16:] or title
         def edited():
             if on_back is not False:
                 field.on_back = partial(on_back or apply, value) if value != initial else None
@@ -227,7 +231,7 @@ class Form:
             nonlocal value
             value += token
             edited()
-            self.page.title = value[-16:] or title
+            self.page.title = heading()
             self.changed_at = time.monotonic()
         def delete(clear=False):
             nonlocal value
@@ -235,11 +239,12 @@ class Form:
             edited()
             self.refresh()
         def keyboard(tokens):
-            self.push(value[-16:] or title, lambda: [
+            self.push(heading(), lambda: [
                 Item(token, partial(append, token), 'B Add  A Done') for token in tokens], kind='text')
         def rows():
-            self.page.title = value[-16:] or title
-            yield Item('Apply text', finish, 'A/B keep text' if on_back is not False else 'B Apply  A Back')
+            self.page.title = heading()
+            yield Item('Connect' if secret else 'Apply text', finish,
+                       'A/B keep text' if on_back is not False else 'B Apply  A Back')
             yield Item('Backspace', delete)
             for name, tokens in chars:
                 yield Item(name, partial(keyboard, tokens))
