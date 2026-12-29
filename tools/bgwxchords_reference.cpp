@@ -29,7 +29,7 @@ static int buttons() {
     uint32_t ms = 100;
     while (std::scanf("%d%d%d", &event, &a, &b) == 3) {
         if (event == 0) {
-            if (!init(chords, a)) return 1;
+            if (!init(chords, a) || !chords.setKorgMelodyTranspose(0)) return 1;
         } else if (event == 1) {
             if (b) chords.sendNoteOn(a, b, 1);
             else chords.sendNoteOff(a, 0, 1);

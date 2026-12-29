@@ -118,7 +118,7 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   relevant fields as `Sampler → Chords`. Navigation stays in Key Mode, so
   pads can audition edits. Leaving Key Mode or arming clears the substrip.
 - `bgwxchords.harmony` selects interval quality before black-key transpose.
-  Korg defaults to +12 white and 0 black. Explicit saved presets override
+  Korg defaults to 0 semitones on both rows. Explicit saved presets override
   the new default. Tests cover live four-way controls, the terminal, panel,
   pitch sets, settings persistence and the original Scale Keys sequence.
 

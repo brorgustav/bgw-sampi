@@ -51,7 +51,7 @@ OPTIONS = {
     'chord_scale': ('Scale', 'Major', tuple(SCALES), 'Choose one of the 17 BGW scales.'),
     'chord_shape': ('Chord type', 'Major', tuple(SHAPES), 'Starting chord for each root.'),
     'chord_mono': ('One chord at a time', False, (), 'Last root wins. Korg white keys stay polyphonic.'),
-    'chord_melody': ('White keys (st)', 12, (-24, 24), 'Transpose only the Korg melody. 12 is one octave up.'),
+    'chord_melody': ('White keys (st)', 0, (-24, 24), 'Transpose only the Korg melody. 0 keeps the original octave.'),
     'chord_black': ('Black keys (st)', 0, (-24, 24), 'Transpose the entire Korg chord without changing the melody or chord type.'),
     'chord_timing': ('Timing', 'Off', ('Off', 'Roll', 'Humanize'), 'Off plays together. Pre-roll spaces the notes evenly. Humanize varies the gaps.'),
     'chord_sync': ('Sync to tempo', 'Off', ('Off', *DIVISIONS), 'Pre-roll gap in note lengths. T means triplet. Off uses the saved millisecond gap.'),

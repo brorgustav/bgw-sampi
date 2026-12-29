@@ -56,24 +56,28 @@ class PitchSets(unittest.TestCase):
     def test_korg_two_rows_wrap_by_musical_degree(self):
         white = [60, 62, 64, 65, 67, 69, 71, 72]
         self.assertEqual([harmony(n, 'Korg', chord_scale='Major Pentatonic')[0] for n in white],
-                         [72, 74, 76, 79, 81, 84, 86, 88])
-        self.assertEqual(harmony(59, 'Korg', chord_scale='Major Pentatonic'), (69,))
+                         [60, 62, 64, 67, 69, 72, 74, 76])
+        self.assertEqual(harmony(59, 'Korg', chord_scale='Major Pentatonic'), (57,))
         self.assertEqual(harmony(60, 'Korg', chord_melody=-12, chord_tonic='G'), (55,))
         self.assertEqual(harmony(61, 'Korg'), (60, 64, 67, 71))
         self.assertEqual(harmony(63, 'Korg'), (62, 65, 69, 72))
         self.assertEqual(harmony(61, 'Korg', chord_scale='Whole Tone'), (60, 62, 64, 68))
         self.assertEqual(harmony(61, 'Korg', chord_scale='Bass Line'), (60, 67, 70))
         self.assertEqual(harmony(61, 'Korg', chord_scale='5th Interval'), (60, 67))
-        self.assertEqual(harmony(127, 'Korg'), ())
+        self.assertEqual(harmony(127, 'Korg'), (127,))
+        self.assertEqual(harmony(127, 'Korg', chord_melody=12), ())
 
     def test_default_korg_transposes_rows_after_selecting_the_chord(self):
         self.assertEqual(bgw.DEFAULTS['chord_preset'], 'Korg')
         self.assertFalse(bgw.DEFAULTS['chord_enabled'])
+        self.assertEqual((bgw.DEFAULTS['chord_melody'], bgw.DEFAULTS['chord_black']), (0, 0))
+        self.assertEqual(harmony(60, 'Korg'), (60,))
+        self.assertEqual(harmony(60, 'Korg', chord_melody=12), (72,))
         options = dict(bgw.DEFAULTS, chord_bass=True, chord_double=True, chord_inversion=1)
         shifted = dict(options, chord_melody=-12, chord_black=7)
         for root in range(57, 76):
             base, tuned = (bgw.harmony(root, s) for s in (options, shifted))
-            delta = -24 if bgw.melody_key(root) else 7
+            delta = -12 if bgw.melody_key(root) else 7
             self.assertEqual(tuned.suffix, base.suffix)
             self.assertEqual(tuned.root, base.root + delta)
             self.assertEqual(tuned.notes, tuple(n + delta for n in base.notes))
@@ -204,11 +208,13 @@ class Player(unittest.TestCase):
         self.set(chord_preset='Korg', chord_mono=True)
         for n in (60, 61, 62, 63):
             note(b, n, 90)
-        self.assertEqual(pitches(b), [62, 65, 69, 72, 74])
+        # Melody and chord share D4, then C4. Releasing either chord
+        # must leave both held melody notes sounding.
+        self.assertEqual(pitches(b), [60, 62, 65, 69, 72])
         note(b, 63, 0)
-        self.assertEqual(pitches(b), [60, 64, 67, 71, 72, 74])
+        self.assertEqual(pitches(b), [60, 62, 64, 67, 71])
         note(b, 61, 0)
-        self.assertEqual(pitches(b), [72, 74])
+        self.assertEqual(pitches(b), [60, 62])
         note(b, 60, 0)
         note(b, 62, 0)
         self.silent()
@@ -504,7 +510,8 @@ class Player(unittest.TestCase):
             storage.save(b, 48000, path)
             other = Bank(48000, 127, 48000)
             storage.load(other, 48000, path)
-            self.assertFalse(other.chords.enabled)
+            self.assertTrue(other.chords.enabled)
+            self.assertEqual(other.chords.preset, 'Scale Keys')
             other.chords.configure(other, dict(chord_enabled=True, chord_preset='Korg'))
             other.seq.start()
             replay = render(other, 3516, 2)

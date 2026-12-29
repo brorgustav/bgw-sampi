@@ -227,6 +227,8 @@ class Timing(unittest.TestCase):
                     storage.save(b, 48000, path)
                     other = Bank(48000,77,48000)
                     storage.load(other, 48000, path)
+                    self.assertTrue(other.chords.enabled)
+                    other.chords.configure(other, dict(chord_enabled=False))
                     self.assertFalse(other.chords.enabled)
                     self.assertEqual(other.seq.notes, b.seq.notes)
                     other.seq.start()

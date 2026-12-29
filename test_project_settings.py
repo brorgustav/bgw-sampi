@@ -90,6 +90,17 @@ class ProjectTests(unittest.TestCase):
         self.gain.poll_volume()
         self.assertEqual(self.gain.level, 29)
 
+    def test_legacy_banks_use_unshifted_korg_and_projects_keep_deliberate_offsets(self):
+        b = self.bank
+        storage.save(b, self.rate, self.first, include_project=False)
+        b.chords.configure(b, dict(chord_melody=12, chord_black=-7))
+        storage.save(b, self.rate, self.second)
+        for path, expected in ((self.first, (0, 0)), (self.second, (12, -7)),
+                               (self.first, (0, 0))):
+            storage.load(b, self.rate, path)
+            settings = b.chords.settings
+            self.assertEqual((settings['chord_melody'], settings['chord_black']), expected)
+
     def test_legacy_baseline_and_invalid_project_preserve_playing_file(self):
         b = self.bank
         self.save_first()

@@ -2115,17 +2115,17 @@ apply to that session.
 |---|---|
 | Scale Keys | Each key plays a chord on the nearest scale note. A tie goes down. |
 | Keys | Pick a fixed **Chord type**. Each key supplies its root. |
-| Korg | White keys play a melody and black keys play chords. The two rows move through the scale independently. In C major, C4 plays C5 and C♯4 plays Cmaj7. |
+| Korg | White keys play a melody and black keys play chords. The two rows move through the scale independently. In C major, C4 plays C4 and C♯4 plays Cmaj7. |
 | CC Gate | Play a root silently, then hold a chord type or extension button on a local controller or MIDI device. Release the last button to stop. |
 | CC Hold | Play a root and tap a chord button to latch it. Use **Stop chords** to end it. |
 
 On the Piano layout, **Pad 1 note** sets the Korg input rows. With A3,
 pads **2, 5, 7, 10, 12, 14, 17 and 19** play chords. Layer transpose
 changes the sound while the row assignments stay put. **White keys (st)**
-defaults to +12. Set it to 0 for A3 on pad 1 in C major. **Black keys (st)**
-defaults to 0 and moves the whole chord, including bass and extensions.
-Both settings range from −24 to +24 semitones. They keep the physical
-key positions and the original chord quality.
+and **Black keys (st)** both start at **0**. Set White keys to +12 for a
+melody one octave higher. Black keys moves the whole chord, including bass
+and extensions. Both range from −24 to +24 semitones. Projects and presets
+with explicit offsets recall them. Older banks inherit your startup values.
 
 On a USB or Bluetooth keyboard, a Korg tap that starts and ends before
 the next audio block gets a 10 ms gate plus the pad release. Attacks still
