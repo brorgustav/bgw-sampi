@@ -491,6 +491,38 @@ class StripPreview(unittest.TestCase):
         self.assertFalse(empty.wave)
         self.assertEqual(empty.markers, (-1,)*5)
 
+    def test_optional_master_keeps_adaptive_strips_and_works_on_empty_pads(self):
+        import preferences
+        import performance_cc
+        b, gain = self.b, self.p.gain
+        gain.project_active = True
+        prefs = preferences.defaults()
+        self.assertEqual(preferences.FIELDS['strip_master'].title, 'Master volume')
+        self.assertEqual(grid_keys.strip_order(prefs), grid_keys.STRIP)
+        with patch('preferences.settings.read', return_value='{"strip_master": 1}'):
+            b.strip = grid_keys.strip_order(preferences.load())
+        self.assertEqual(b.strip, ('level', 'master', *grid_keys.STRIP[1:]))
+        b.select_slot(15)
+        view = self.key('*')
+        self.assertEqual((view.strip.key, view.strip.value, view.guide.position), ('master', '75%', .75))
+        self.assertEqual(self.key('+').strip.value, '76%')
+        self.c.press(curses.KEY_HOME)
+        self.assertEqual(gain.level, 76)
+        grid_keys.set_strip_value(self.c, 0)
+        performance_cc.flush(b, gain)
+        self.assertEqual((gain.level, b.levels[15]), (0, 100))
+        b.select_slot(1)
+        self.assertEqual(grid_keys.strip_context(b), 'Loop')
+        self.assertIn('free_loop', grid_keys.control_items(b))
+        self.assertEqual(grid_keys.strip_key(b), 'master')
+        b.key_mode(True)
+        self.assertEqual(grid_keys.strip_context(b), 'Key')
+        self.assertEqual(grid_keys.strip_key(b), 'master')
+        self.assertIn('chord_settings', grid_keys.control_items(b))
+        self.assertNotIn('master', grid_keys.RECORD_STRIP)
+        b.chord_strip = True
+        self.assertNotIn('master', grid_keys.control_items(b))
+
     def test_scales_and_switches_fit_the_last_pad(self):
         b = self.b
         b.select_slot(15)

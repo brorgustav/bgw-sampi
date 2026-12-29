@@ -108,6 +108,9 @@ The strip knob, arrows and Navigate keys all adjust the same control.
 
 Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
+Give **Master volume** a priority to add it to the strip. It starts hidden.
+**Level** changes the selected pad, while **Master** adjusts the entire
+project in 1% steps. Resetting a pad value leaves the master level alone.
 Use **Attack** for fade-in and **Release** for fade-out on the current pad.
 Play another pad while the envelope is visible to keep editing the same
 control on that pad. A held adjustment stops when you change pads. In

@@ -242,7 +242,7 @@ SECTIONS['Loaded pad colors'] = {
     for slot in range(1, MAX_SLOTS+1)
 }
 SECTIONS['Settings strip'] = {
-    'strip_'+key: number(key.replace('_',' ').title(),
+    'strip_'+key: number('Master volume' if key == 'master' else key.replace('_',' ').title(),
                          grid_keys.STRIP.index(key)+1 if key in grid_keys.STRIP else 0, 0, 99)
     for key in grid_keys.STRIP_SETTINGS
 }
@@ -336,13 +336,13 @@ def load():
     upgrade_pad_actions(saved)
     upgrade_gamepad(saved)
     # Older users could hide every pad setting and keep just global controls.
-    if all(saved.get('strip_'+k, 0 if k in ('free_loop', *grid_keys.KEY_CONTROLS) else None) == 0
+    if all(saved.get('strip_'+k, 0 if k in ('free_loop', 'master', *grid_keys.KEY_CONTROLS) else None) == 0
            for k in grid_keys.STRIP_SETTINGS):
         for k in grid_keys.STRIP_SETTINGS:
             saved.pop('strip_'+k, None)
     # Older files only saved deviations from the longer factory lists.
     # A customized list inherits those old ranks for any omitted items.
-    if any('strip_'+k in saved for k in grid_keys.STRIP_SETTINGS):
+    if any('strip_'+k in saved for k in grid_keys.STRIP_SETTINGS if k != 'master'):
         for index, key in enumerate(grid_keys.PAD_CONTROLS, 1):
             if key != 'free_loop':
                 values['strip_'+key] = index + (5 if key in ('choke', 'crossfade') else 0)

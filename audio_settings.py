@@ -159,7 +159,7 @@ def adjust(line, *, step=5):
 def adjust_master(gain, line, *, step=5):
     """Keep live project movements local. The shell can still set a new default."""
     if getattr(gain, 'project_active', False) is not True:
-        return adjust(line, step=step)
+        return adjust(line, step=step) if line in ('+', '-') else adjust(line)
     if line in ('+', '-'):
         return max(0, min(100, gain.level + (step if line == '+' else -step)))
     if line == 'v':

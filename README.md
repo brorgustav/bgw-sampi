@@ -1072,6 +1072,9 @@ The live MIDI editor discards unsaved edits when you select Back.
 In **Interface → Control strip**, give each control a priority from 1 to 99.
 Lower numbers come first, ties follow the original order and zero hides a
 control. Keep at least one visible. **Menu** always comes last on both strips. The LCD follows the same order.
+**Master volume** starts hidden. Give it a priority to adjust the whole project
+in 1% steps from the pad, loop and Key Mode strips. **Level** changes one pad.
+The two-arrow reset leaves Master volume alone.
 The playback strip edits the selected sample. **Menu → Sample settings**
 offers master volume, tempo, input source, monitor mode, Bluetooth devices
 and a lock for the last pad you played. Press **Enter** on **Sample lock**

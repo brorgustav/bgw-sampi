@@ -115,7 +115,10 @@ def snapshot(panel, now):
             i = b.layer_slot  # Show the waveform and cursor of the pad being tuned.
         n = b.lengths[i]
         a,z = b.bounds(i)
-        guide = panel_strip.guide(b, i, strip.key, z-a) if strip and n else None
+        if strip and strip.key == 'master':
+            guide = panel_strip.Scale(panel.gain.level/100, '0', '100%')
+        else:
+            guide = panel_strip.guide(b, i, strip.key, z-a) if strip and n else None
         rate = b.sample_rate
         peak = int(b.peak)
         seq = b.seq

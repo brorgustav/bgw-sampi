@@ -516,7 +516,7 @@ def draw_help(c, line, height, width):
 KEY_CONTROLS = ('key_voice', 'glide', 'key_loop', 'transpose', 'cents')
 PAD_CONTROLS = ('level', 'pitch', 'fine', 'pan', 'mode', 'attack', 'release', 'velocity',
          'mute', 'solo', 'loop', 'trim_start', 'trim_end', 'choke', 'crossfade', 'free_loop')
-STRIP_SETTINGS = PAD_CONTROLS + KEY_CONTROLS
+STRIP_SETTINGS = PAD_CONTROLS + KEY_CONTROLS + ('master',)
 GENERAL_SETTINGS = ('master', 'tempo', 'input_gain', 'monitor', 'normalize', 'sample_lock')
 STRIP = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'pan', 'attack', 'release', 'mute', 'menu')
 LOOP_STRIP = (*STRIP[:-1], 'loop', 'free_loop', 'crossfade', 'menu')
@@ -565,7 +565,8 @@ def reset_strip(c, *, slot=None):
     if not target:
         return
     i, _, key = target
-    if key in ('menu', *key_strip.PAGES) or key not in (*STRIP_SETTINGS, *RECORD_STRIP, *key_strip.LABELS):
+    # A two-arrow pad reset must never jump the entire output to 100%.
+    if key in ('menu', 'master', *key_strip.PAGES) or key not in (*STRIP_SETTINGS, *RECORD_STRIP, *key_strip.LABELS):
         return
     _show_strip(b)
     router = getattr(b, 'inputs', None)
@@ -705,10 +706,22 @@ def strip_group(key):
     return next(group for group, keys in STRIP_GROUPS.items() if key in keys)
 
 
+def _standard_layout(layout):
+    # Opting into Master alone should keep the dynamic Loop and Key strips.
+    return layout == STRIP or ('master' in layout and tuple(k for k in layout if k != 'master') == STRIP)
+
+
+def _with_master(items, layout):
+    if 'master' not in layout:
+        return items
+    before = min(layout.index('master'), len(items)-1)
+    return (*items[:before], 'master', *items[before:])
+
+
 def strip_context(bank):
     if bank.chromatic is not None and bank.key_slot is not None:
         return 'Chord' if bank.chord_strip else 'Key'
-    if getattr(bank, 'strip', STRIP) == STRIP:
+    if _standard_layout(getattr(bank, 'strip', STRIP)):
         i = bank.control_slot
         if bank.looping[i] or i in bank.loop_ready or bank.pads[i].mode == 'loop':
             return 'Loop'
@@ -743,25 +756,26 @@ def control_items(bank):
     elif context == 'Key':
         # Keep custom directions and relative order, including a custom Loop
         # position. Supply Key Mode controls even on a minimal pad strip.
-        order = KEY_STRIP
-        if layout != STRIP:
+        if _standard_layout(layout):
+            order = _with_master(KEY_STRIP, layout)
+        else:
             missing = tuple(k for k in KEY_CONTROLS if k not in layout and not (
                 k == 'key_loop' and 'loop' in layout))
             order = (*layout, key_strip.BALANCE, *missing, key_strip.CHORD_MENU)
         keys = tuple(key_strip.items(bank, order))
     elif context == 'Loop':
-        keys = LOOP_STRIP
+        keys = _with_master(LOOP_STRIP, layout)
     else:
         keys = layout
         if not keys or keys[-1] != 'menu':
             keys = (*keys, 'menu')
-        if (layout == STRIP and bank.chromatic is None and current in ('loop', 'key_loop')
+        if (_standard_layout(layout) and bank.chromatic is None and current in ('loop', 'key_loop')
               and getattr(bank, '_strip_slot', None) == bank.control_slot):
             # Turning the last live loop off must not send the next Up to
             # Level. Retain the switch until browsing away or changing pads.
-            keys = (*STRIP[:-1], 'loop', 'menu')
+            keys = (*layout[:-1], 'loop', 'menu')
     if previous != keys:
-        if current and (layout == STRIP or same_layout or context == 'Chord'):
+        if current and (_standard_layout(layout) or same_layout or context == 'Chord'):
             bank.strip_index = strip_position(keys, current)
         elif index >= len(keys):
             bank.strip_index = 0
