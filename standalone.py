@@ -156,10 +156,15 @@ class Panel(lcd_menu.Menu):
                  b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub,
                  b.key_note, b.layer_slot, b.grid_slot, bool(b.key_mode_holds))
         old, self.last = self.last, state
-        # A pad hit after an edit wins immediately, including a retrigger.
-        # A newer edit in the same control tick still gets its own preview.
+        # Auditioning the same instrument keeps its envelope visible. Never
+        # revive an expired overlay just because Attack is still selected.
         if self.strip_until and self.strip_focus != (state[0], state[5]) and not b.recording:
-            self.strip_until = 0
+            if (now < self.strip_until and self.strip_focus and self.strip_focus[1] == state[5]
+                    and b.chromatic is not None and not b.slice_count and key in ('attack', 'release')):
+                self.strip_focus = (state[0], state[5])
+                self.strip_until = now + 1.5
+            else:
+                self.strip_until = 0
             self.refresh_pending = True
         if old is not None and state != old:
             if not self.sleeping:
@@ -215,6 +220,12 @@ class Panel(lcd_menu.Menu):
     @property
     def learning_key(self):
         return bool(self.open and self.tool and self.tool.kind == 'learn_key')
+
+    @property
+    def editing_fade(self):
+        return (self.open and self.inside and self.edit and not self.back_selected
+                and not (self.tool or self.confirm or self.pairing or self.missing_sample)
+                and self.key in ('attack', 'release'))
 
     def repeat_allowed(self):
         if self.pairing or self.confirm or (self.tool and self.tool.kind in ('confirm', 'learn_key')):

@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Play notes while adjusting Attack or Release in Key Mode, including
+  from the keypad you use to navigate the standalone Pad menu.
+
 - Choose **Interface → Pad layout → Piano → Pad 1 note** to set the first
   local key, including A3. The lower and upper rows follow the selected
   note in Korg. Auto keeps your current Key Mode root and MIDI mappings.

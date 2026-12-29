@@ -536,7 +536,23 @@ def edit_menu(win, controls, master=False):
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
             footer = 'Enter edit  Esc back  Tab next  L library  C copy  V paste  H help'
-        code = menu_key(win, title, rows, index, message or detail or hint, footer=footer)
+        envelope = not master and key in ('attack', 'release') and bank.chromatic == i
+        if envelope:
+            controls.envelope_slot = i
+        try:
+            if envelope and controls.envelope_preview:
+                footer = '+/- adjust  Play keys to preview  Enter type ms  Esc back'
+            code = menu_key(win, title, rows, index, message or detail or hint, footer=footer)
+            if envelope and controls.envelope_preview:
+                if controls.preview_note(chr(code) if 0 <= code < 128 else code):
+                    continue
+                if code in (ord('+'), ord('='), ord('-')):
+                    grid_keys.adjust_strip(controls, -1 if code == ord('-') else 1, key=key)
+                    message = ''
+                    continue
+        finally:
+            if envelope:
+                controls.envelope_slot = None
         if code in (ord('h'), ord('H'), ord('?')):
             screen(win, 'Sample editor help' if not master else 'Effects help',
                    ['Tab / arrows change tab', 'Enter edits the selected item',

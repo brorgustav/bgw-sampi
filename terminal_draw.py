@@ -177,7 +177,10 @@ def draw(win, controls, rate, glitches, midi, saving):
             groups = '   '.join(f'{i} {label}' for i, label in enumerate(b.mute_labels(), 1))
             line(10, 0, groups, controls.colors.get('accent', curses.A_BOLD))
             line(12, 0, 'Enter trim   Z clear mute/solo   1-4 recall group')
-            if controls.store_mutes:
+            if controls.envelope_preview and not controls.store_mutes:
+                line(12, 0, 'Play keys to preview   P root   Left/Right adjust'.ljust(width-1))
+                line(13, 0, 'Gate or Key loop: tap the same terminal key to release')
+            elif controls.store_mutes:
                 line(13, 0, 'Store or replace group 1-4   G cancel', curses.A_REVERSE)
             else:
                 line(13, 0, 'Temporary changes' if b.readonly else

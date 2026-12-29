@@ -81,6 +81,7 @@ class Controls:
         self.source = 'terminal'
         self.private_slot = None
         self.physical_key = None
+        self.envelope_slot = None
         self.clipboard_actions = ()
         from local_hid import via_ssh
         self.ssh = via_ssh()
@@ -207,6 +208,39 @@ class Controls:
             else:
                 b.trigger(offset, key=gate)
 
+    @property
+    def envelope_preview(self):
+        """Only allow performance keys through the active envelope editor."""
+        b = self.bank
+        if (b.chromatic is None or b.slice_count or b.recording or b.record_button.source is not None
+                or b.key_mode_holds or self.context_help or self.monitor or self.menu.open):
+            return False
+        if self.envelope_slot is not None:
+            return self.envelope_slot == b.chromatic
+        if b.dialog_open:
+            return False
+        if self.mode == 'live' and self.slot_page:
+            return self.live_row < len(live.MIXER) and tuple(live.MIXER)[self.live_row] in ('attack','release')
+        return not self.mode and getattr(getattr(b, 'panel', None), 'editing_fade', False)
+
+    def preview_note(self, key):
+        """Play with the same gate identities as the grid, including tap-to-release."""
+        if key in FUNCTIONS and FUNCTIONS[key] < self.bank.slot_count:
+            self.pad_key(FUNCTIONS[key])
+        elif not isinstance(key, str) or len(key) != 1:
+            return False
+        elif self.bank.pad_layout == pad_layout.PIANO and key in pad_layout.PIANO_KEYS:
+            self.piano_key(pad_layout.PIANO_KEYS.index(key))
+        elif self.calculator and self.keymap.get(key, '').startswith(('Page pad ', 'Play slot ')):
+            self.pad(key)
+        elif not self.calculator and self.shortcuts.get(key, '').startswith(('Page slot ', 'Play slot ')):
+            grid_keys.run(self, self.shortcuts[key], terminal_digit=True)
+        elif key in ('p', 'P', ' '):
+            self.play_key(0, 'play')
+        else:
+            return False
+        return True
+
     def turn_page(self):
         if self.bank.key_mode_holds:
             with self.bank.lock:
@@ -309,8 +343,11 @@ class Controls:
 
     def pad(self, key, *, fine=False):
         action = self.keymap[key]
-        if action == 'Disabled' and key in calculator.PIANO_HID and self.piano_active:
+        if action == 'Disabled' and key in calculator.PIANO_HID and (
+                self.piano_active or (self.bank.pad_layout == pad_layout.PIANO and self.envelope_preview)):
             return self.piano_key(calculator.PIANO_HID[key])
+        if action == 'Play selected' and self.envelope_preview:
+            return self.play_key(0, 'play')
         if action in ('Record mix to WAV', 'Sample library', 'Undo latest', 'Redo latest'):
             return grid_keys.run(self, action)
         if action in bgwxchords.ACTIONS:
@@ -502,6 +539,8 @@ class Controls:
                 editor = self.mode
                 self.command('s')
                 self.mode = editor
+            return
+        if keyboard and not store_mutes and self.envelope_preview and self.preview_note(key):
             return
         if keyboard and isinstance(key, str) and len(key) == 1 and self.piano_active:
             if key == chr(5):  # Ctrl+E opens the sequencer when semicolon is a pad.

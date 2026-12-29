@@ -152,7 +152,18 @@ class Hub:
         # already clear their timers in disconnect().
         return not self.queue
 
+    def envelope_note(self, config, key):
+        c = self.controls
+        if not c.envelope_preview:
+            return False
+        action = config['keys'].get(key, c.keymap.get(key, ''))
+        return (action.startswith(('Page pad ', 'Play slot ')) or action == 'Play selected'
+                or (action == 'Disabled' and c.bank.pad_layout == 'Piano' and key in calculator.PIANO_HID)
+                or (config.get('gamepad') and action in gamepad.GROUP))
+
     def menu_direction(self, config, key):
+        if self.envelope_note(config, key):
+            return True
         action = config['keys'].get(key, self.controls.keymap.get(key))
         if action == 'Copy pad':
             b = self.controls.bank

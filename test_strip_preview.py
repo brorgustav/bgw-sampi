@@ -262,6 +262,94 @@ class StripPreview(unittest.TestCase):
         self.assertEqual(self.key('*').page, 'Strip')
         self.assertEqual(self.key('4').matrix.selected, 3)
 
+    def test_mapped_notes_keep_attack_and_release_guide_only_while_active(self):
+        from test_sequence_notes import render
+        b, p = self.b, self.p
+        b.stop()
+        b.pads[0] = replace(b.pads[0], mode='gate', attack=4, release=5)
+        b.key_mode(True)
+        for key in ('attack','release'):
+            b.strip_index = grid_keys.control_items(b).index(key)
+            self.assertEqual(self.key('+').strip.key, key)
+            self.router.handle(('2',self.pad,'pad:test'), time.monotonic())
+            p.poll()
+            v = snapshot(p, time.monotonic())
+            self.assertEqual((v.page, v.strip.key, b.key_note), ('Strip', key, 'C#4'))
+            self.assertTrue(np.any(render(b,128)))
+            self.router.handle((calculator.KeyUp('2'),self.pad,'pad:test'), time.monotonic())
+            out = render(b,128)
+            self.assertTrue(np.any(out[:30]))
+            self.assertFalse(np.any(out[72:]))
+            self.assertFalse(b.voices)
+            p.strip_until = time.monotonic() - .1
+            self.assertEqual(self.key('3').page, 'Pads')
+            render(b,128)
+
+    def test_navigator_plays_notes_while_editing_and_releases_after_back(self):
+        from test_bgwxchords import pitches
+        from test_sequence_notes import render
+        b, p, router = self.b, self.p, self.router
+        b.stop()
+        b.pads[0] = replace(b.pads[0], mode='gate', release=5)
+        b.key_mode(True)
+        p.enter()
+        p.group = tuple(p.groups).index('Pad')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('release')
+        router.owner = 'pad:test'
+        self.key('2')
+        self.assertEqual(b.trigger_count, 0)
+        self.key('*')
+        self.assertTrue(p.editing_fade)
+        self.key('+')
+        self.assertEqual(b.pads[0].release, 6)
+        for key in '15':
+            router.handle((key,self.pad,'pad:test'), time.monotonic())
+        self.assertEqual(pitches(b), [60,64])
+        self.assertTrue(np.any(render(b,128)))
+        self.assertTrue(p.editing_fade)
+        self.key('/')
+        self.assertFalse(p.editing_fade)
+        for key in '15':
+            router.handle((calculator.KeyUp(key),self.pad,'pad:test'), time.monotonic())
+        render(b,128)
+        self.assertFalse(b.voices)
+        self.assertEqual(router.owner, 'pad:test')
+
+    def test_terminal_envelope_and_mixer_play_piano_keys_without_leaving(self):
+        import live_controls
+        import sampler_menu
+        from test_bgwxchords import pitches
+        b,c = self.b, self.c
+        c.calculator = False
+        b.pads[0] = replace(b.pads[0], mode='gate', attack=5, release=0)
+        b.pad_layout, b.piano_start = 'Piano', 57
+        b.key_mode(True)
+        c.mode, c.slot_page, c.live_row = 'live', True, list(live_controls.MIXER).index('attack')
+        for k in ('z', 'd'):
+            c.press(k)
+        self.assertEqual(pitches(b), [57,60])
+        c.press(curses.KEY_RIGHT)
+        self.assertEqual(b.pads[0].attack, 6)
+        c.press('z')
+        c.press('d')
+        self.assertFalse(pitches(b))
+        self.assertEqual(c.mode, 'live')
+        c.mode = ''
+        b.dialog_open = True
+        keys = iter([9, ord('z'), ord('+'), ord('z'), 27])
+        heard = []
+        def read(*args, **kwargs):
+            heard.append(pitches(b))
+            return next(keys)
+        with patch.object(sampler_menu, 'menu_key', side_effect=read):
+            sampler_menu.edit_menu(SimpleNamespace(getmaxyx=lambda:(24,80)), c)
+        self.assertEqual(heard, [[],[],[57],[57],[]])
+        self.assertEqual(b.pads[0].attack, 7)
+        self.assertIsNone(c.envelope_slot)
+        self.assertFalse(c.envelope_preview)
+        self.assertEqual(b.chromatic, 0)
+
     def test_strip_expires_directly_to_grid_and_keeps_later_edits(self):
         self.b.strip_index = grid_keys.STRIP.index('trim_start')
         self.assertEqual(self.key('+').page, 'Strip')

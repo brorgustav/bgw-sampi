@@ -6,6 +6,16 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Envelope preview
+
+- `Controls.envelope_preview` lets the menu owner play mapped notes only
+  while editing an envelope. The regular attack and release paths keep
+  the identities of physical keys and terminal taps. The dialog sets
+  `envelope_slot` only for the Envelope tab, outside text entry.
+- `Panel.update_page` extends the existing Attack or Release overlay for
+  the same Key Mode instrument. Other strip controls keep normal grid
+  return. See `test_strip_preview` for audio, key-up and menu coverage.
+
 ### First Piano note
 
 - `piano_start` is a live Interface preference. Auto (-1) follows the

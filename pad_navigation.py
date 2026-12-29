@@ -221,6 +221,14 @@ class Router:
                 face = 'Back'
             elif key in ('Enter', 'Return') and mapped in ('Record / finish', 'Disabled'):
                 face = 'OK'
+        # The keypad navigating a menu normally owns all its keys. During
+        # envelope edits let its note buttons use the regular voice path.
+        if (in_menu and not typing and not face and not isinstance(key, calculator.KeyUp)
+                and self.hub.envelope_note(config, key)):
+            self.last, self.repeat = now, None
+            if panel:
+                panel.touch()
+            return self.perform(event, nested)
         if not self.owner and in_menu and not isinstance(key, calculator.KeyUp):
             if face or (not typing and mapped in calculator.NAVIGATE):
                 self.owner, self.last = src, now

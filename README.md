@@ -1119,6 +1119,16 @@ New pads start at **5 ms** for both fades to soften clicks. Saved pads
 keep their settings, including 0. Raw capture starts with both fades at 0.
 The bank saves the fades per pad and leaves the original audio intact.
 
+In **Key Mode**, select **Attack** or **Release** and play notes as you
+adjust. The envelope stays visible when you play on the strip. You can
+also use mapped note keys while editing either fade in **Pad** on the
+standalone display. In the terminal, open **E → Envelope** and use
+**+ / −** to adjust while playing, or **Enter** to type an exact time.
+In the slot mixer the note keys preview while a fade row is selected.
+**P** previews the first key. Use **Gate** or **Key loop** to hear Release
+as you lift a key. On SSH, tap the same key again to release. One-shots
+fade at the end of the sample.
+
 - **↑/↓** or **Navigate Up/Down** move by 1 ms from 0 to 10, by 2 ms
   from 10 to 50, then by 10 ms. Use **< / >** for 1 ms anywhere.
 - On a saved pad, select **Attack** or **Release** and press **Home**
