@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Save named Chord Mode presets, try eight factory sounds and choose a global default from the strip or Settings. Existing MIDI play mode assignments still work.
+
 - Attack and Release remain visible when playing. Play another pad to adjust its own envelope. Key Mode notes keep the current instrument selected.
 - Simultaneous hits preserve the attack ramp under gain reduction. A new keyboard voice keeps the existing mix level, and replacing a held voice at the polyphony limit uses the short retrigger transition.
 

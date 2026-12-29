@@ -539,6 +539,9 @@ def apply(args):
     args.muted_choke = v['muted_choke']
     args.confirm_paste = v['confirm_paste']
     args.chords = {k: v[k] for k in SECTIONS['Chords']}
+    if not skip and not settings.safe_mode:
+        import chord_presets
+        args.chords = chord_presets.startup(args.chords)
     if getattr(args, 'chord_enabled', None) is not None:
         args.chords['chord_enabled'] = args.chord_enabled
     args.monitor_default = v['monitor_default']

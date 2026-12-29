@@ -227,6 +227,17 @@ class Editor(unittest.TestCase):
         self.assertEqual(b.version, before)
         self.assertFalse(self.s.restart_pending)
 
+    def test_preset_browser_loads_for_this_session_and_returns_one_level(self):
+        import chord_presets as presets
+        self.open('Sampler', 'Chord presets', 'Factory presets', 'Korg Double', 'Load now')
+        self.assertIs(self.p.tool, self.s)
+        self.assertEqual(self.s.page.title, 'Sampler')
+        self.assertEqual(self.p.b.chords.settings, presets.factory('Korg Double'))
+        self.assertFalse(self.s.changes)
+        self.assertTrue(self.s.values['chord_double'])
+        self.assertFalse(preferences.load()['chord_double'])
+        self.assertIsNone(presets.default())
+
     def test_piano_layout_is_live_and_preserves_grid_orientation(self):
         self.s.assign('pad_origin', 'Top left')
         self.open('Interface', 'Pad layout', 'Pad layout', 'Piano')

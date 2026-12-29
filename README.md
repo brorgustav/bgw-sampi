@@ -2132,6 +2132,28 @@ only the mapped root. Each generated pitch uses a voice per polyphonic
 layer. If you run out, try switching off **Two octaves**. The sequencer
 records the generated pitches, so playback works with the generator off.
 
+**Save and reuse a chord setup**
+
+Open **Key Mode → Chord settings → Chord presets** with Up or Enter,
+or choose **Settings → Sampler → Chord presets**. The browser also
+works when chords are off.
+
+- **Save current** captures the live values, including changes made
+  with MIDI. Take the suggested name or enter your own. Select a saved
+  preset later to load, replace or delete it.
+- **Factory presets** includes eight starting points. Try **Korg Double**
+  to play each chord in two octaves. You can also enable **Two octaves**
+  on any play mode. Korg melody keys remain single notes.
+- **Load now** changes the running sampler. In the separate `sampi-config`
+  editor, **Load** fills the draft and **S** saves your edits.
+- **Set as default** chooses a global startup preset. A star marks it.
+  **Clear default** returns to the saved Chords settings on the next launch.
+  Clear the default before deleting its file. The explicit `--no-chords`
+  and `--no-defaults` options still take priority.
+
+User presets live in `~/.config/sampi/chord-presets/`. CC27 and CC44
+continue to select the five play modes.
+
 **Rolling a chord**
 
 Open **Chord settings** on the Key strip. With **Chord mode** enabled,

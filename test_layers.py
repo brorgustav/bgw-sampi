@@ -302,7 +302,7 @@ class Layers(unittest.TestCase):
         grid_keys.reset_strip(c)
         self.assertFalse(b.chord_strip)
         self.tap('Up')
-        self.assertEqual(grid_keys.control_items(b), ('chord_enabled', 'chord_back'))
+        self.assertEqual(grid_keys.control_items(b), ('chord_enabled', 'chord_presets', 'chord_back'))
         self.assertNotIn('chord_preset',grid_keys.control_items(b))
         self.tap('Up')
         self.assertTrue(b.chords.enabled)

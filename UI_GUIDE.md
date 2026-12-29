@@ -109,6 +109,15 @@ The strip knob, arrows and Navigate keys all adjust the same control.
 Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
 Use **Attack** for fade-in and **Release** for fade-out on the current pad.
+Play another pad while the envelope is visible to keep editing the same
+control on that pad. A held adjustment stops when you change pads. In
+Key Mode the notes keep the original instrument selected.
+
+**Key Mode → Chord settings → Chord presets** opens the same browser as
+**Settings → Sampler → Chord presets**. Save current captures MIDI edits
+too. Use **Load now** to audition a preset or **Set as default** to make it
+the startup choice. Under Timing, Pre-roll uses milliseconds or **Sync to
+tempo**. Humanize has separate timing and variation.
 Both start at **5 ms** on new pads. Saved values stay as recorded and
 raw mode starts at 0. **Up/Down** steps by 1 ms through 10, 2 ms through
 50, then 10 ms. **< / >** always steps by 1 ms. The first 11 positions

@@ -6,6 +6,11 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Named chord presets
+
+- `preset_menu.ChordPresets` shares four-button and terminal actions. The strip opens it before acquiring the audio lock. The in-app load updates the live snapshot while standalone configuration loads into a draft. `chord_presets` writes only validated generator fields. Version 1 percentage files load in memory. New files use version 2.
+- `preferences.apply` resolves the optional `chord-default.json` reference before explicit chord CLI flags. A faulty reference falls back to saved settings. Factory and user names are separate. See `test_chord_presets`, `test_config` and `test_panel_settings`.
+
 ### Envelope editing and polyphony
 
 - `standalone.Panel.update_page` retargets an active Attack or Release display without bringing back an expired strip. The held arrow repeat remains tied to its source pad. `sampler_menu.edit_menu` follows a new pad during timed reads.

@@ -81,7 +81,7 @@ class Piano(unittest.TestCase):
         b.key_mode(True)
         b.strip_index = grid_keys.control_items(b).index('chord_settings')
         c.press(chr(10))
-        self.assertEqual(grid_keys.strip_heading(b), ('Chord', 1, 2))
+        self.assertEqual(grid_keys.strip_heading(b), ('Chord', 1, 3))
         grid_keys.adjust_strip(c, 1)
         self.assertEqual(b.chords.preset, 'Korg')
         c.press('s')

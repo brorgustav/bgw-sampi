@@ -6,21 +6,24 @@ BALANCE = 'layer_balance'
 TRANSPOSE = ('transpose_a', 'transpose_b', 'transpose_both')
 CHORD_MENU = 'chord_settings'
 CHORD_BACK = 'chord_back'
-PAGES = (CHORD_MENU, CHORD_BACK)
+PRESETS = 'chord_presets'
+PAGES = (CHORD_MENU, PRESETS, CHORD_BACK)
 CHORDS = tuple(chords.OPTIONS)
 LABELS = {k: chords.OPTIONS[k][0] for k in CHORDS}
 LABELS.update(transpose_a='Transpose A', transpose_b='Transpose B', transpose_both='Transpose both',
               layer_balance='Layer balance', chord_enabled='Chord mode',
               chord_preset='Play mode', chord_voicing='Voicing',
               chord_melody='White keys', chord_black='Black keys', chord_mono='Mono chords',
-              chord_settings='Chord settings', chord_back='Back',
+              chord_settings='Chord settings', chord_presets='Chord presets', chord_back='Back',
               chord_roll='Pre-roll', chord_humanize='Variation', chord_humanize_timing='Humanize timing',
               chord_release_percent='Release time')
 DISCRETE = frozenset(PAGES) | {k for k in CHORDS if type(chords.DEFAULTS[k]) is not int}
 
 
 def chord_items(bank):
-    return (*(k for k in CHORDS if chords.visible(k, bank.chords.settings)), CHORD_BACK)
+    keys = [k for k in CHORDS if chords.visible(k, bank.chords.settings)]
+    keys.insert(2, PRESETS)
+    return (*keys, CHORD_BACK)
 
 
 def items(bank, order):
@@ -48,7 +51,7 @@ def items(bank, order):
 
 
 def display(bank, key):
-    if key == CHORD_MENU:
+    if key in (CHORD_MENU, PRESETS):
         return 'Up to open'
     if key == CHORD_BACK:
         return 'Key Mode'
@@ -79,6 +82,8 @@ def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
     if bank.chromatic is None or bank.slice_count:
         return
     if key in PAGES:
+        if key == PRESETS:
+            return  # The preset browser opens outside the audio lock.
         # Page changes are actions. A strip knob or a held arrow cannot enter.
         if raw is None and not reset and not fine and (delta > 0 or key == CHORD_BACK):
             bank.chord_strip = key == CHORD_MENU

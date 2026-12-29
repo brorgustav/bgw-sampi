@@ -716,7 +716,7 @@ def strip_context(bank):
 
 
 def strip_position(keys, current, fallback=0):
-    if key_strip.CHORD_MENU in keys and (current in key_strip.CHORDS or current == key_strip.CHORD_BACK):
+    if key_strip.CHORD_MENU in keys and (current in key_strip.CHORDS or current in key_strip.PAGES):
         return keys.index(key_strip.CHORD_MENU)
     # A custom Loop position follows the meaning of Loop across mode changes.
     if current == 'transpose' and 'transpose_a' in keys:
@@ -911,6 +911,21 @@ def adjust_strip(c, direction, fine=False, key=None):
     if key == 'menu':
         if direction > 0 and not fine:
             c.open_strip_menu()
+        return
+    if key == key_strip.PRESETS:
+        if direction > 0 and not fine:
+            from preset_menu import ChordPresets
+            panel = getattr(b, 'panel', None)
+            if not panel:
+                return c.say('Open Settings > Sampler > Chord presets')
+            try:
+                browser = ChordPresets(b, direct=True)
+            except (OSError, ValueError) as exc:
+                return c.say(str(exc))
+            if not panel.modal:
+                panel.midi_menu(True)
+                panel.open_tool(browser)
+                panel.poll()
         return
     if key == 'input_source':
         router = getattr(b, 'inputs', None)

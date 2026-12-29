@@ -292,6 +292,8 @@ class Settings(Form):
                 yield Item(page.title, partial(self.action, page.action), hint)
             elif page.action == 'Audio status':
                 yield Item(page.title, partial(self.action, 'audio_status'), 'Rate, channels and gaps')
+            elif page.action == 'Chord presets':
+                yield Item(page.title, self.chord_presets, 'Save, load or set default')
             elif page.action == 'System overview':
                 yield Item('Connections', partial(self.action, 'connections'), 'Devices and version')
             elif page.action == 'Speaker setup':
@@ -466,6 +468,11 @@ class Settings(Form):
             self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='Sampi device list')
         self.job = self.pool.submit(device_names,key),found
         self.push(title, rows, kind='devices')
+
+    def chord_presets(self):
+        from preset_menu import ChordPresets
+        self.autosave.check_action('Chord presets', self.changes)
+        self.panel.open_tool(ChordPresets(self.panel.b, self.values, self.original))
 
     def learn_rows(self):
         for action, label in zip(keypad_config.LEARN_ACTIONS, keypad_config.learn_rows(self.values)):

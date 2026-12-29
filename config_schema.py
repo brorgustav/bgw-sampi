@@ -120,6 +120,7 @@ MENU = {
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
         Page('Playback', ('sync','chromatic','muted_choke','confirm_paste')),
         section('Chords', 'Chords'),
+        tool('Chord presets'),
         Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
         Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),

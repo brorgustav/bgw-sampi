@@ -1490,6 +1490,15 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
         if not action:
             continue
         pending = schema.pending(original, values)
+        if action == 'Chord presets':
+            from preset_menu import ChordPresets, terminal
+            try:
+                if session:
+                    session.check_action(action, pending)
+                message = terminal(win, ChordPresets(runtime.bank if runtime else None, values, original))
+            except (OSError, ValueError, RuntimeError) as exc:
+                message = explain(exc)
+            continue
         if action in schema.SESSION_ACTIONS:
             try:
                 session.check_action(action, pending)

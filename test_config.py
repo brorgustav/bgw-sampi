@@ -67,6 +67,17 @@ class Config(unittest.TestCase):
         self.assertFalse(self.launch('--no-chords')[0].chords.enabled)
         self.assertTrue(preferences.load()['chord_enabled'])
 
+    def test_global_chord_preset_leaves_flags_and_regular_defaults_in_control(self):
+        import chord_presets as presets
+        self.save(chord_tonic='D', chord_enabled=False, chord_scale='Bhairav')
+        presets.set_default('Dorian Ninths', True)
+        self.assertEqual(self.launch()[0].chords.settings, presets.factory('Dorian Ninths'))
+        self.assertFalse(self.launch('--no-chords')[0].chords.enabled)
+        self.assertFalse(self.launch('--no-defaults')[0].chords.enabled)
+        self.assertEqual(preferences.load()['chord_tonic'], 'D')
+        presets.set_default()
+        self.assertEqual(self.launch('--chords')[0].chords.status(), 'Korg D Bhairav')
+
     def test_channel_split_saved_defaults_cli_and_invalid_channels(self):
         def routing(*argv):
             bank = self.launch(*argv)[0]
