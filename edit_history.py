@@ -15,7 +15,7 @@ def stamp():
 
 
 class Edit(list):
-    """Sample rows, or one small bank-wide state. Never retain a live DSP bus."""
+    """Sample rows and optional performance state. Never retain a live DSP bus."""
     def __init__(self, rows, label, merge=None, state=None):
         super().__init__(rows)
         self.label = label
@@ -72,6 +72,13 @@ class EditHistory:
         if not self.readonly and not self.recording:
             self.remember_edit([], key, merge=merge, state=(key, value))
 
+    def _layer_state(self):
+        return (self.selected, self.chromatic, self.layer_slot, self.layer_balance,
+                self.key_octave, self.slice_count)
+
+    def remember_layers(self, rows):
+        self.remember_edit(rows, 'Layer preset', state=('Key Mode', self._layer_state()))
+
     def _apply_metadata(self, i, pad, level, restart):
         old = self.pads[i]
         # An unlocked pad must stay unlocked after undoing a level move
@@ -110,6 +117,15 @@ class EditHistory:
             inverse = self.tempo
             self.tempo = value
             self.taps.clear()
+        elif key == 'Key Mode':
+            inverse = self._layer_state()
+            selected, primary, secondary, balance, octave, slices = value
+            if primary is None:
+                self.key_mode(False)
+                self.select_slot(selected)
+            else:
+                self.set_key_layers(primary, secondary)
+            self.layer_balance, self.key_octave, self.slice_count = balance, octave, slices
         else:
             index, mix = value
             inverse = index, self.seq.mute_groups[index]
@@ -134,14 +150,17 @@ class EditHistory:
             if (self.recording or self.readonly or current is not edit or previous is not self.bus
                     or any(self.pads[row[0]].locked for row in edit)):
                 return False
+            if edit.state and edit.state[0] == 'Key Mode':
+                if (self.record_button.source is not None or self.key_mode_holds
+                        or any(self.pending_take[i] is not None for i, *_ in edit)
+                        or (edit.state[1][2] is not None and self.max_voices < 2)):
+                    return False
             inverse = Edit([], edit.label)
             for i, data, pad, level in edit:
                 if data is None:
                     inverse.append((i, None, self.pads[i], self.levels[i]))
                 else:
                     inverse.append(snapshot(self, i))
-            if edit.state:
-                inverse.state = self._swap_bank(edit.state, prepared)
             restart = {}
             for i, data, pad, level in edit:
                 if data is None:
@@ -149,6 +168,9 @@ class EditHistory:
                 else:
                     put(self, i, data, pad, level)
                     self.raw = None
+            # Key Mode can only select the restored pair once both pads exist.
+            if edit.state:
+                inverse.state = self._swap_bank(edit.state, prepared)
             self._finish_pad_edits(inverse, restart)
             if redo:
                 self.redo_stack.pop()

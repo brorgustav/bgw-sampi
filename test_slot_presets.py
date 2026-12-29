@@ -1,10 +1,11 @@
+import curses
 import json
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
 import numpy as np
@@ -12,10 +13,11 @@ import numpy as np
 import audio_settings
 from bank import Bank
 import chord_presets
-from preset_menu import SlotPresets
+from preset_menu import SlotPresets, terminal
 import samples
 import slot_presets as slots
 import storage
+from test_sequence_notes import note, render
 from test_standalone import fixture
 
 
@@ -37,6 +39,209 @@ class SlotPresetsTest(unittest.TestCase):
         b.tempo = 111
         b.output_gain = SimpleNamespace(level=90)
         slots.save(b, 0, 'Reed')
+
+    def pair(self):
+        b = self.source
+        b.resize_slots(19)
+        chords = chord_presets.freeze(dict(self.live, chord_melody=-7, chord_double=False))
+        p = samples.Pad(name='Bass', attack=1, release=0, pan=57, trim_start=5, trim_end=790,
+                        transpose=-12, cents=-7, pitch=2, mode='gate', chord_setup=chords)
+        samples.put(b, 18, self.pcm[:800][::-1], p, 65)
+        b.set_key_layers(0, 18)
+        b.layer_balance, b.key_octave = 28, 1
+        slots.save(b, 0, 'Duo', second=18)
+        return p
+
+    def test_pair_is_portable_and_keeps_each_wav_tuning_and_chords_out_of_the_mix(self):
+        other = self.pair()
+        self.assertTrue(slots.is_pair('Duo', 24000))
+        self.assertFalse(slots.is_pair('Reed', 24000))
+        with ZipFile(slots.FILES.path('Duo')) as archive:
+            data = json.loads(archive.read('settings.json'))
+            self.assertEqual(set(data), {'version','layers','balance','octave'})
+            self.assertEqual(data['version'], 2)
+            self.assertEqual(len(data['layers']), 2)
+        b = Bank(24000, 128, 12000)
+        b.output_gain = SimpleNamespace(level=39)
+        b.mute.add(6)
+        b.tempo = 97
+        b.clipboard = object()
+        bus, seq, clipboard, shared = b.bus, b.seq, b.clipboard, b.chords.settings.copy()
+        slots.load(b, 3, 'Duo', second=1)
+        self.assertEqual((b.chromatic,b.layer_slot,b.layer_balance,b.key_octave), (3,1,28,1))
+        self.assertEqual((b.output_gain.level, b.tempo, b.mute), (39,97,{6}))
+        self.assertEqual((b.bus,b.seq,b.clipboard), (bus,seq,clipboard))
+        self.assertEqual(b.chords.project_settings, shared)
+        self.assertEqual(b.chords.settings, self.live)
+        self.assertEqual((b.levels[3],b.levels[1]), (82,65))
+        self.assertEqual(replace(b.pads[3],chord_setup=()),self.pad)
+        self.assertEqual(b.pads[1],other)
+        np.testing.assert_array_equal(b.audio[3,:b.lengths[3]],self.pcm)
+        np.testing.assert_array_equal(b.audio[1,:b.lengths[1]],self.pcm[:800][::-1])
+        note(b, 60, 127)
+        self.assertEqual(set(b.key_group.groups), {3,1})
+        self.assertTrue(render(b,256,2).any())
+        note(b, 60, 0)
+        path = self.root/'Pair.zip'
+        storage.save(b, b.sample_rate, path)
+        slots.FILES.delete('Duo')
+        fresh = Bank(24000,128,12000)
+        storage.load(fresh,12000,path)
+        self.assertEqual((fresh.chromatic,fresh.layer_slot,fresh.layer_balance,fresh.key_octave), (3,1,28,1))
+        self.assertEqual(fresh.chords.settings, self.live)
+        fresh.key_mode(False)
+        fresh.select_slot(1)
+        self.assertEqual(fresh.chords.settings,dict(other.chord_setup))
+        fresh.select_slot(2)
+        self.assertEqual(fresh.chords.settings,shared)
+
+    def test_both_pads_resample_and_undo_together_including_the_old_layer_pair(self):
+        self.pair()
+        b = Bank(48000, 128, 24000)
+        for i in (0, 2):
+            samples.put(b, i, self.pcm, samples.Pad(name='Old '+str(i)), 42)
+        b.set_key_layers(2, 0)
+        b.layer_balance = 89
+        slots.load(b, 0, 'Duo', second=4)
+        self.assertEqual((b.lengths[0], b.lengths[4]), (4000,1600))
+        self.assertEqual((b.pads[0].trim_start,b.pads[0].loop_end,b.pads[4].trim_end), (60,800,1580))
+        self.assertTrue(b.restore())
+        self.assertEqual((b.chromatic,b.layer_slot,b.layer_balance,b.key_octave), (2,0,89,0))
+        self.assertEqual((b.pads[0].name,b.levels[0],b.lengths[4]), ('Old 0',42,0))
+        np.testing.assert_array_equal(b.audio[0,:b.lengths[0]], self.pcm)
+        self.assertFalse(b.chords.enabled)
+        self.assertFalse(b.restore())
+        self.assertTrue(b.redo())
+        self.assertEqual((b.chromatic,b.layer_slot,b.layer_balance,b.key_octave), (0,4,28,1))
+        self.assertEqual(b.chords.settings,self.live)
+        self.assertEqual(b.pads[4].name,'Bass')
+
+    def test_pair_rejects_bad_destinations_and_mid_decode_edits_before_either_write(self):
+        self.pair()
+        b = Bank(24000,128,12000)
+        samples.put(b, 1, self.pcm, self.pad, 94)
+        before = b.pads[:], b.levels[:], b.lengths[:]
+        for kwargs in (dict(),dict(second=1),dict(second=19),dict(second=8,generation=77)):
+            with self.assertRaises(ValueError):
+                slots.load(b, 1, 'Duo', **kwargs)
+        with self.assertRaises(ValueError):
+            slots.load(b, 1, 'Reed', second=0)
+        b.pads[3] = replace(b.pads[3],locked=True)
+        with self.assertRaisesRegex(ValueError,'Unlock'):
+            slots.load(b, 1, 'Duo', second=3)
+        b.pads[3] = replace(b.pads[3],locked=False)
+        b.max_voices = 1
+        with self.assertRaisesRegex(ValueError,'voices'):
+            slots.load(b, 1, 'Duo', second=3)
+        b.max_voices = 8
+        b.pending_take[3] = object()
+        with self.assertRaisesRegex(ValueError,'recording'):
+            slots.load(b, 1, 'Duo', second=3)
+        b.pending_take[3] = None
+        read_pair = slots.read_pair
+        def delayed(*args):
+            result = read_pair(*args)
+            b.version += 1
+            return result
+        with patch.object(slots,'read_pair',delayed), self.assertRaisesRegex(ValueError,'changed'):
+            slots.load(b,1,'Duo',second=3)
+        self.assertEqual((b.pads, b.levels, b.lengths),before)
+        self.assertIsNone(b.previous)
+        self.assertIsNone(b.chromatic)
+
+    def test_damaged_second_wav_and_invalid_metadata_cannot_install_the_first(self):
+        self.pair()
+        b = Bank(24000,128,12000)
+        path = slots.FILES.path('Duo')
+        with ZipFile(path) as archive:
+            a, second = archive.read('sample.wav'), archive.read('layer-b.wav')
+            settings = json.loads(archive.read('settings.json'))
+        for updates, wav in ((dict(balance=True),second), (dict(octave=2),second),
+                             (dict(layers=settings['layers'][:1]),second),
+                             (dict(layers=[settings['layers'][0],{}]),second), ({},second[:-10])):
+            with ZipFile(path,'w') as archive:
+                archive.writestr('sample.wav',a)
+                archive.writestr('layer-b.wav',wav)
+                archive.writestr('settings.json',json.dumps(dict(settings,**updates)))
+            with self.assertRaises(ValueError):
+                slots.load(b,3,'Duo',second=0)
+            self.assertFalse(any(b.lengths))
+            self.assertIsNone(b.previous)
+
+    def test_save_pair_on_terminal_and_select_two_empty_pads_on_panel(self):
+        self.pair()
+        b = self.source
+        win = MagicMock()
+        win.getmaxyx.return_value = (10, 36)
+        down = curses.KEY_DOWN
+        win.getch.side_effect = [down,10,down,10,27,27]
+        with patch('sampler_menu.prompt', return_value='Custom'):
+            terminal(win,SlotPresets(b,0))
+        self.assertTrue(slots.is_pair('Custom',24000))
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        b.select_slot(7)
+        p.midi_menu(True)
+        p.group = list(p.groups).index('Pad')
+        p.press(3)
+        p.row = p.groups['Pad'].index('slot_presets')
+        p.press(3)
+        p.navigate('B')  # Custom
+        self.assertNotIn('Replace',p.tool.screen()[1])
+        with patch.object(samples,'read_pcm',side_effect=AssertionError('premature WAV read')):
+            p.navigate('B')  # Choose B without decoding either WAV.
+            self.assertEqual(p.tool.screen()[1][0],'06  Empty')
+            self.assertFalse(any(r.startswith('08  ') for r in p.tool.screen()[1]))
+        p.navigate('B')
+        self.assertFalse(p.modal)
+        self.assertEqual((b.chromatic,b.layer_slot,b.layer_balance),(7,5,28))
+        self.assertTrue(b.restore())
+        self.assertEqual((b.chromatic,b.layer_slot,b.selected),(None,None,7))
+        self.assertEqual(b.lengths[5],0)
+        self.assertEqual(b.lengths[7],0)
+
+    def test_pair_requires_confirmation_for_used_pads_and_never_replaces_with_one(self):
+        self.pair()
+        b = self.source
+        b.confirm_paste = False
+        form = SlotPresets(b,0)
+        self.assertIn('Save both layers',form.screen()[1])
+        form.choose_second('Duo')
+        self.assertEqual(form.screen()[1][0],'02  Empty')
+        form.key('B')
+        self.assertEqual(form.kind,'confirm')
+        self.assertEqual(form.screen()[0],'Replace 01?')
+        form.key('B')  # Cancel is first.
+        self.assertFalse(b.lengths[1])
+        form.key('B')
+        form.key('Y')
+        self.assertEqual(form.key('B'),'Loaded layers 01+02')
+        self.assertTrue(form.direct)
+        b.key_mode(False)
+        self.assertNotIn('Save both layers',SlotPresets(b,0).screen()[1])
+        with self.assertRaises(ValueError):
+            slots.save(b,0,'Duo',second=1,replace=True)
+        with self.assertRaisesRegex(ValueError, 'number of layers'):
+            slots.save(b,0,'Duo',replace=True)
+        self.assertTrue(slots.is_pair('Duo',24000))
+
+    def test_pair_replace_updates_balance_without_touching_project_defaults(self):
+        self.pair()
+        b = self.source
+        shared = b.chords.project_settings.copy()
+        b.layer_balance = 0
+        b.pads[18] = replace(b.pads[18], transpose=7)
+        slots.save(b,0,'Duo',second=18,replace=True)
+        with self.assertRaisesRegex(ValueError,'number of layers'):
+            slots.save(b,0,'Reed',second=18,replace=True)
+        slots.load(b,1,'Duo',second=0)
+        self.assertEqual((b.chromatic,b.layer_slot,b.layer_balance,b.pads[0].transpose), (1,0,0,7))
+        b.chords.configure(b,dict(chord_melody=2))
+        self.assertEqual(b.chords.project_settings,shared)
+        self.assertEqual(dict(b.pads[1].chord_setup)['chord_melody'],2)
+        SlotPresets(b,1).detach()
+        self.assertEqual(b.chords.settings,shared)
 
     def test_self_contained_slot_leaves_mix_and_undo_intact(self):
         b = Bank(48000, 256, 12000)

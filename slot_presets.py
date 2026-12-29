@@ -1,4 +1,5 @@
-"""Portable slot instruments. The project mix never enters a slot file."""
+"""Portable single pads and two-layer instruments. The project mix stays local."""
+from contextlib import contextmanager
 from dataclasses import asdict, fields
 import json
 import wave
@@ -13,74 +14,168 @@ from storage import rescale_ranges
 FILES = PresetFiles('slot-presets', '.sampislot')
 PAD_FIELDS = {f.name for f in fields(samples.Pad)} - {'chord_setup'}
 MAX_SETTINGS = 16384
+WAVS = ('sample.wav', 'layer-b.wav')
 
 
-def save(bank, slot, name, *, replace=False, generation=None):
+def layer_b(bank, slot):
+    if bank.chromatic == slot and not bank.slice_count:
+        return bank.layer_slot
+
+
+def _snapshot(bank, slot):
+    if not 0 <= slot < bank.slot_count or not bank.lengths[slot]:
+        raise ValueError('Choose a recorded slot')
+    if bank.target == slot or bank.pending_take[slot] is not None:
+        raise ValueError('Finish recording this pad first')
+    _, pcm, pad, level = samples.snapshot(bank, slot)
+    chords = bank.chords.settings if slot == bank.control_slot else (
+        pad.chord_setup or bank.chords.project_settings)
+    return pcm, pad, level, dict(chords)
+
+
+def _settings(pad, level, chords):
+    settings = asdict(pad)
+    del settings['chord_setup']
+    return dict(pad=settings, level=level, chords=chord_presets.snapshot(chords))
+
+
+def save(bank, slot, name, *, second=None, replace=False, generation=None):
+    """Take both snapshots under one lock, then serialize them off the audio path."""
     with bank.lock:
         if generation is not None and bank.load_generation != generation:
             raise ValueError('Project changed. Reopen Slot presets.')
-        if not 0 <= slot < bank.slot_count or not bank.lengths[slot]:
-            raise ValueError('Choose a recorded slot')
-        if bank.target == slot or bank.pending_take[slot] is not None:
-            raise ValueError('Finish recording this pad first')
-        _, pcm, pad, level = samples.snapshot(bank, slot)
-        chords = dict(pad.chord_setup or bank.chords.settings)
+        if second is not None and (second == slot or layer_b(bank, slot) != second):
+            raise ValueError('Layers changed. Choose two pads in Key Mode.')
+        slots = (slot,) if second is None else (slot, second)
+        rows = [_snapshot(bank, i) for i in slots]
         rate = bank.sample_rate
-    settings = asdict(pad)
-    del settings['chord_setup']
-    payload = dict(version=1, pad=settings, level=level, chords=chord_presets.snapshot(chords))
+        capacity = bank.audio.shape[1]
+        balance, octave = bank.layer_balance, bank.key_octave
+    if replace and is_pair(name, capacity) != (second is not None):
+        raise ValueError('Save a new name to change the number of layers')
+    settings = [_settings(*row[1:]) for row in rows]
+    payload = (dict(version=1, **settings[0]) if second is None else
+               dict(version=2, layers=settings, balance=balance, octave=octave))
     with FILES.writing(name, replace) as out, zipfile.ZipFile(out, 'w') as archive:
         archive.writestr('settings.json', json.dumps(payload, separators=(',', ':')))
-        with archive.open('sample.wav', 'w') as stream, wave.open(stream, 'wb') as wav:
-            wav.setparams((1, 2, rate, len(pcm), 'NONE', ''))
-            wav.writeframes(pcm.astype('<i2', copy=False))
+        for filename, (pcm, *_) in zip(WAVS, rows):
+            with archive.open(filename, 'w') as stream, wave.open(stream, 'wb') as wav:
+                wav.setparams((1, 2, rate, len(pcm), 'NONE', ''))
+                wav.writeframes(pcm.astype('<i2', copy=False))
 
 
-def read(name, rate, capacity):
-    """Validate metadata and decode the entire untrimmed WAV before touching a pad."""
+@contextmanager
+def _archive(name, capacity):
     path = FILES.path(name)
-    if not path.is_file() or path.stat().st_size > 48 * capacity + MAX_SETTINGS + 1024:
+    if not path.is_file() or path.stat().st_size > 96 * capacity + MAX_SETTINGS + 1024:
         raise ValueError('Missing or oversized slot preset')
     try:
         with zipfile.ZipFile(path) as archive:
-            if (sorted(archive.namelist()) != ['sample.wav', 'settings.json']
+            names = archive.namelist()
+            if ('settings.json' not in names or len(names) not in (2, 3)
                     or any(i.compress_type != zipfile.ZIP_STORED for i in archive.infolist())
                     or archive.getinfo('settings.json').file_size > MAX_SETTINGS):
                 raise ValueError('Invalid slot preset files')
             obj = json.loads(archive.read('settings.json'))
-            if (not isinstance(obj, dict) or type(obj.get('version')) is not int or obj['version'] != 1
-                    or not isinstance(obj.get('pad'), dict) or obj['pad'].keys() != PAD_FIELDS
-                    or type(obj.get('level')) is not int or not 0 <= obj['level'] <= 150):
+            version = obj.get('version') if isinstance(obj, dict) else None
+            if type(version) is not int or version not in (1, 2):
                 raise ValueError('Invalid slot preset settings')
-            pad = samples.Pad(**obj['pad'], chord_setup=chord_presets.freeze(obj.get('chords')))
-            entry = archive.getinfo('sample.wav')
-            with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
-                hz, n = wav.getframerate(), wav.getnframes()
-                if ((wav.getnchannels(), wav.getsampwidth()) != (1, 2) or not n
-                        or entry.file_size != 44 + 2*n or pad.trim_start >= n
-                        or max(pad.trim_end, pad.loop_end) > n):
-                    raise ValueError('Invalid slot audio or playback range')
-                pcm = samples.read_pcm(wav, rate, capacity)
-                if hz != rate:
-                    pad = rescale_ranges(pad, rate, hz, len(pcm))
-            return pcm, pad, obj['level']
+            wavs = WAVS[:1] if version == 1 else WAVS
+            if (sorted(names) != sorted(('settings.json', *wavs))
+                    or any(archive.getinfo(f).file_size > 48 * capacity + 44 for f in wavs)):
+                raise ValueError('Invalid or oversized slot preset audio')
+            if version == 2 and (not isinstance(obj.get('layers'), list) or len(obj['layers']) != 2
+                    or type(obj.get('balance')) is not int or not 0 <= obj['balance'] <= 100
+                    or type(obj.get('octave')) is not int or obj['octave'] not in (0, 1)):
+                raise ValueError('Invalid layer settings')
+            yield archive, obj
     except (zipfile.BadZipFile, wave.Error, EOFError, TypeError, RecursionError,
             RuntimeError, json.JSONDecodeError) as exc:
         raise ValueError('Damaged slot preset. Pad kept.') from exc
 
 
-def load(bank, slot, name, *, generation=None, expected_version=None):
+def is_pair(name, capacity):
+    """The preset browser needs only the header, never the WAV data."""
+    with _archive(name, capacity) as (_, obj):
+        return obj['version'] == 2
+
+
+def _decode(archive, filename, obj, rate, capacity):
+    if (not isinstance(obj, dict) or not isinstance(obj.get('pad'), dict)
+            or obj['pad'].keys() != PAD_FIELDS or type(obj.get('level')) is not int
+            or not 0 <= obj['level'] <= 150):
+        raise ValueError('Invalid slot preset settings')
+    pad = samples.Pad(**obj['pad'], chord_setup=chord_presets.freeze(obj.get('chords')))
+    entry = archive.getinfo(filename)
+    with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
+        hz, n = wav.getframerate(), wav.getnframes()
+        if ((wav.getnchannels(), wav.getsampwidth()) != (1, 2) or not n
+                or entry.file_size != 44 + 2*n or pad.trim_start >= n
+                or max(pad.trim_end, pad.loop_end) > n):
+            raise ValueError('Invalid slot audio or playback range')
+        pcm = samples.read_pcm(wav, rate, capacity)
+        if hz != rate:
+            pad = rescale_ranges(pad, rate, hz, len(pcm))
+    return pcm, pad, obj['level']
+
+
+def read(name, rate, capacity):
+    """Keep the original single-pad API. Never silently drop a second layer."""
+    with _archive(name, capacity) as (archive, obj):
+        if obj['version'] != 1:
+            raise ValueError('Choose a second pad for this layer preset')
+        return _decode(archive, WAVS[0], obj, rate, capacity)
+
+
+def read_pair(name, rate, capacity):
+    with _archive(name, capacity) as (archive, obj):
+        if obj['version'] != 2:
+            raise ValueError('Choose a two-layer preset')
+        rows = [_decode(archive, f, layer, rate, capacity)
+                for f, layer in zip(WAVS, obj['layers'], strict=True)]
+        return rows, obj['balance'], obj['octave']
+
+
+def _validate_targets(bank, slots, generation, version):
+    if ((generation is not None and bank.load_generation != generation)
+            or (version is not None and bank.version != version)
+            or any(not 0 <= i < bank.slot_count for i in slots)):
+        raise ValueError('Project changed. Reopen Slot presets.')
+    if bank.readonly or bank.recording or any(bank.pending_take[i] is not None for i in slots):
+        raise ValueError('Use a writable project and finish recording')
+    if any(bank.pads[i].locked for i in slots):
+        raise ValueError('Unlock in Sample settings')
+    if len(slots) == 2:
+        if slots[0] == slots[1]:
+            raise ValueError('Choose two different pads')
+        if bank.max_voices < 2:
+            raise ValueError('Set maximum voices to at least 2')
+        if bank.record_button.source is not None or bank.key_mode_holds:
+            raise ValueError('Finish recording and release Key Mode')
+
+
+def load(bank, slot, name, *, second=None, generation=None, expected_version=None):
+    slots = (slot,) if second is None else (slot, second)
     with bank.lock:
-        if ((generation is not None and bank.load_generation != generation)
-                or (expected_version is not None and bank.version != expected_version)
-                or not 0 <= slot < bank.slot_count):
-            raise ValueError('Project changed. Reopen Slot presets.')
-        if bank.readonly or bank.recording or bank.pending_take[slot] is not None:
-            raise ValueError('Use a writable project and finish recording')
-        if bank.pads[slot].locked:
-            raise ValueError('Unlock in Sample settings')
+        _validate_targets(bank, slots, generation, expected_version)
+        generation = bank.load_generation
         version, rate, capacity = bank.version, bank.sample_rate, bank.audio.shape[1]
-    prepared = read(name, rate, capacity)
+    if second is None:
+        prepared = read(name, rate, capacity)
+    else:
+        rows, balance, octave = read_pair(name, rate, capacity)
     with bank.lock:
-        samples.edit(bank, slot, 'slot_preset', prepared, expected_version=version)
-        bank.select_slot(slot)
+        _validate_targets(bank, slots, generation, version)
+        if second is None:
+            samples.edit(bank, slot, 'slot_preset', prepared, expected_version=version)
+            bank.select_slot(slot)
+            return
+        # Both recordings are decoded and both targets still valid. Publish
+        # together so an audio callback can never observe half the instrument.
+        bank.remember_layers([samples.snapshot(bank, i) for i in slots])
+        for i, row in zip(slots, rows, strict=True):
+            samples.put(bank, i, *row)
+        bank.raw = None
+        bank.set_key_layers(slot, second)
+        bank.layer_balance, bank.key_octave = balance, octave
+        bank.version += 1

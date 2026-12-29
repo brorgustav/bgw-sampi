@@ -9,11 +9,12 @@ class Presets(Form):
     direct = False
     ask_name = None
 
-    def save_as(self):
-        suggested = self.suggestion()
+    def save_as(self, *, proposed=None, writer=None):
+        suggested = self.files.suggest(proposed) if proposed else self.suggestion()
+        write = writer or self.save
 
         def save(name):
-            self.save(name)
+            write(name)
             self.pop()
             self.message('Saved preset', name)
 
@@ -29,9 +30,9 @@ class Presets(Form):
             Item('Save as '+suggested, partial(save, suggested), 'Use suggested name'),
             Item('Enter name', enter, 'Use up to 32 characters')])
 
-    def manage(self, name):
+    def manage(self, name, *, writer=None, allow_replace=True):
         def replace():
-            self.save(name, replace=True)
+            (writer or self.save)(name, replace=True)
             self.pop()
             self.message('Replaced preset', name)
 
@@ -40,8 +41,9 @@ class Presets(Form):
             self.pop()
             self.message('Deleted preset', name)
 
-        yield Item('Replace', partial(self.confirm, 'Replace '+name+'?', 'Replace', replace,
-                                     'Save current settings'))
+        if allow_replace:
+            yield Item('Replace', partial(self.confirm, 'Replace '+name+'?', 'Replace', replace,
+                                         'Save both layers' if writer else 'Save current settings'))
         yield Item('Delete', partial(self.confirm, 'Delete '+name+'?', 'Delete', delete,
                                     'Remove preset file'))
 
@@ -58,13 +60,24 @@ class SlotPresets(Presets):
     def suggestion(self):
         return self.files.suggest(self.bank.pads[self.slot].name or f'Pad {self.slot+1:02}')
 
-    def save(self, name, replace=False):
+    def save(self, name, replace=False, *, second=None):
         import slot_presets
-        slot_presets.save(self.bank, self.slot, name, replace=replace, generation=self.generation)
+        slot_presets.save(self.bank, self.slot, name, second=second, replace=replace,
+                          generation=self.generation)
 
     def rows(self):
+        import slot_presets
+        if self.bank.load_generation != self.generation:
+            yield Item('Project changed', self.leave, 'Reopen Slot presets')
+            return
         if self.bank.lengths[self.slot]:
             yield Item('Save current', self.save_as, 'Full WAV, pad settings and chords')
+            second = slot_presets.layer_b(self.bank, self.slot)
+            if second is not None and self.bank.lengths[second]:
+                pads = f'{self.slot+1:02}-{second+1:02}'
+                yield Item('Save both layers', partial(self.save_as, proposed='Pads '+pads,
+                                                       writer=partial(self.save, second=second)),
+                           f'{pads}  Both WAVs, tuning, balance and chords')
         if self.bank.pads[self.slot].chord_setup:
             yield Item('Use project chords', self.detach, 'Clear this pad’s chord override')
         names = self.files.names()
@@ -75,9 +88,64 @@ class SlotPresets(Presets):
                        f'Load on pad {self.slot+1:02}')
 
     def actions(self, name):
-        yield Item(f'Load to pad {self.slot+1:02}', partial(self.load, name),
-                   'Replace audio and settings. Undo available.')
-        yield from self.manage(name)
+        import slot_presets
+        try:
+            pair = slot_presets.is_pair(name, self.bank.audio.shape[1])
+        except (OSError, ValueError) as exc:
+            yield Item('Cannot load', partial(self.message, 'Preset', str(exc)), str(exc))
+            yield from self.manage(name, allow_replace=False)
+            return
+        if pair:
+            yield Item(f'Load layers A {self.slot+1:02}', partial(self.choose_second, name),
+                       'Choose another pad for B')
+            second = slot_presets.layer_b(self.bank, self.slot)
+            yield from self.manage(name, writer=partial(self.save, second=second),
+                                   allow_replace=second is not None)
+        else:
+            yield Item(f'Load to pad {self.slot+1:02}', partial(self.load, name),
+                       'Replace audio and settings. Undo available.')
+            yield from self.manage(name)
+
+    def choose_second(self, name):
+        b = self.bank
+        with b.lock:
+            if self.generation != b.load_generation:
+                raise ValueError('Project changed. Reopen Slot presets.')
+            if b.pads[self.slot].locked:
+                raise ValueError('Unlock pad A in Sample settings')
+            version = b.version
+            targets = [(bool(b.lengths[i]), i, b.pads[i].name)
+                       for i in range(b.slot_count) if i != self.slot
+                       and not b.pads[i].locked and b.pending_take[i] is None]
+        if not targets:
+            raise ValueError('Unlock a second pad for layer B')
+
+        def choices():
+            for occupied, i, title in sorted(targets):
+                label = (title or 'Recorded') if occupied else 'Empty'
+                yield Item(f'{i+1:02}  {label}', partial(self.load_pair, name, i, version),
+                           f'A {self.slot+1:02}  B {i+1:02}')
+
+        self.push('Layer B pad', choices)
+
+    def load_pair(self, name, second, version):
+        import slot_presets
+        pads = f'{self.slot+1:02}+{second+1:02}'
+
+        def apply():
+            slot_presets.load(self.bank, self.slot, name, second=second, generation=self.generation,
+                              expected_version=version)
+            self.direct = True
+            return 'Loaded layers '+pads
+
+        with self.bank.lock:
+            if version != self.bank.version or self.generation != self.bank.load_generation:
+                raise ValueError('Project changed. Reopen Slot presets.')
+            used = [f'{i+1:02}' for i in (self.slot, second) if self.bank.lengths[i]]
+        if used:
+            return self.confirm('Replace ' + '+'.join(used) + '?', 'Load '+pads, apply,
+                                'Undo restores both')
+        return apply()
 
     def detach(self):
         import samples

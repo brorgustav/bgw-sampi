@@ -2250,6 +2250,25 @@ envelope, lock and current Chord Mode. Edits to those chords follow the pad.
 Choose **Use project chords** to return it to the shared settings. Master
 volume, effects, tempo and the other pads stay with the destination project.
 
+#### Save and load both layers
+
+1. With one sample in Key Mode, hold **Key Mode**, press a different pad
+   and release **Key Mode**. Set **Transpose A**, **Transpose B**, **Layer
+   balance** and **Chord settings** by ear.
+2. Open **Menu → Pad → Slot presets → Save both layers**. Choose the suggested
+   name or enter your own. **Save current** still saves just A.
+3. In any project, choose a pad for A. Open **Slot presets**, pick the name,
+   choose **Load layers** and select a different pad for B. Empty pads come
+   first. Locked destinations are protected. Confirm if either pad is occupied.
+4. Both pads open together in Key Mode. **Undo** restores both previous
+   sounds and the previous Key Mode selection in one step.
+
+The file holds both full WAVs, each pad’s settings and level, the balance
+and keyboard octave. Pad A controls the pair’s chords. Pad B keeps its
+own chord setup when played separately. To use the receiving project's chords,
+choose **Use project chords** on A. The project keeps its master volume,
+tempo, effects and sequencer. Save the project to keep the pair in place.
+
 #### Browse WAV files
 
 Set **Storage → Sample library → Sample library folder** in **V** or

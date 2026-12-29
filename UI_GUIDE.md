@@ -262,6 +262,12 @@ Switching pads recalls the attached chords. Choose **Use project chords**
 to remove that override. The project mix stays intact. The terminal pad
 editor also has **Library → Slot presets**.
 
+With two sounds active in Key Mode, choose **Pad → Slot presets → Save both
+layers** to keep both recordings, settings, balance, octave and chords.
+To load the pair, select the pad for A, choose the saved preset, then
+**Load layers** and a pad for B. Empty pads appear first. Sampi asks
+before replacing a sound. Undo restores both destinations together.
+
 Choose **Projects → New project** on the display. Confirm the next free number
 or cancel to stay in the current project. In the terminal, choose **G → + New
 empty project** and type a name. Both interfaces also offer **Settings → Storage

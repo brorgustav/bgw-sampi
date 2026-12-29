@@ -26,7 +26,8 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Slot presets
 
-- `slot_presets` snapshots the complete WAV and validates a bounded two-entry archive outside the audio lock. Version and project-generation checks protect the destination. `samples.edit` uses normal undo history. `preset_menu.SlotPresets` provides the terminal and four-button views.
+- `slot_presets` keeps single-pad files at version 1. Version 2 adds `layer-b.wav` alongside `sample.wav` and stores two pad snapshots, balance and octave in `settings.json`. Both files use the same `.sampislot` extension. Only the header is read when opening a preset's actions. Both WAVs are decoded and resampled outside the audio lock. The project generation, version, locks and recording state are checked again before publication.
+- `preset_menu.SlotPresets` provides the terminal and four-button views. Double-layer recall requires two distinct pads and at least two voices. `EditHistory.remember_layers` combines the PCM and settings for both destinations with the previous Key Mode selection. Undo and redo publish both pads before switching the active instrument. `test_slot_presets` covers the old files, resampling, races, confirmation, damaged second recordings and project reload.
 - `Pad.chord_setup` travels with a sample on copy, undo, project save and reload. `ChordPlayer.follow` switches between a pad override and the shared project values. Only changes to an attached pad edit its override. The optional `slot_chords` list sits outside legacy pad fields in the ZIP comment. See `test_slot_presets`.
 
 ### Named chord presets

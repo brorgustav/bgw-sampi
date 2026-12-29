@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Pad → Slot presets → Save both layers** stores a Key Mode pair in one file. Load it onto two pads in any project. Undo restores both pads and the previous selection together.
+
 - **Chord voices** now shows **Poly-chords** or **Mono-chords** in settings and on the strip. Existing presets and CC47 keep their meaning.
 
 - Transpose A, B or both to audition the pair in tune. Transpose and Layer balance replay held notes first, then the last note or chord when no keys are down. Before the first note they play the root.
