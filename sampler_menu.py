@@ -583,15 +583,25 @@ def edit_menu(win, controls, master=False):
         footer = 'Enter edit  Esc back  P preview  S stop'
         if not master:
             footer = 'Enter edit  Esc back  Tab next  L library  C copy  V paste  H help'
-        envelope = not master and key in ('attack', 'release') and bank.chromatic == i
+        envelope = (not master and key in ('attack', 'release') and controls.clip.locked is None
+                    and bank.control_slot == i)
         if envelope:
             controls.envelope_slot = i
         try:
             if envelope and controls.envelope_preview:
                 footer = '+/- adjust  Play keys to preview  Enter type ms  Esc back'
-            code = menu_key(win, title, rows, index, message or detail or hint, footer=footer)
+            def read_pad(window):
+                result = window.getch()
+                # MIDI/HID input can move to another pad during a timed key read.
+                return -2 if result == -1 and bank.control_slot != i else result
+            code = menu_key(win, title, rows, index, message or detail or hint,
+                            footer=footer, read=read_pad if envelope else None)
             if envelope and controls.envelope_preview:
+                i = bank.control_slot
+                if code == -2:
+                    continue
                 if controls.preview_note(chr(code) if 0 <= code < 128 else code):
+                    i = bank.control_slot
                     continue
                 if code in (ord('+'), ord('='), ord('-')):
                     grid_keys.adjust_strip(controls, -1 if code == ord('-') else 1, key=key)

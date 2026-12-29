@@ -43,7 +43,10 @@ class Group:
                     env = voices[k][3]
                     return env.release_at is None, -env.age
                 stolen = min(voices, key=priority)
-                del voices[stolen]
+                # The replacement inherits the outgoing sample's last value.
+                # Use the same short transition as a retrigger, without
+                # spending an extra voice or delaying the new note.
+                previous = voices.pop(stolen)
         old = previous[3] if previous else None
         connected = mono and not restart and old is not None and old.key_down and old.release_at is None
         if connected and pad.key_voice == 'legato':
@@ -100,6 +103,10 @@ class LiveKeys:
     """Independent instruments, one voice budget. Keys retain their original pad."""
     def __init__(self):
         self.groups = {}
+        # A two-layer or chord replacement can retire voices before the
+        # corresponding new notes are allocated. Keep only the last samples
+        # until this dispatch reaches the mixer.
+        self.transitions = {}
         # Physical presses can outlive short clips. Keep the actual randomized
         # speed and velocity for trim auditions, separate from sounding voices.
         self.down = {}
@@ -142,8 +149,10 @@ class LiveKeys:
         if slot is None:
             self.down.clear()
             self.groups.clear()
+            self.transitions.clear()
             self.active = ()
         else:
+            self.transitions.pop(slot, None)
             for key, note in tuple(self.down.items()):
                 if note[0] == slot:
                     del self.down[key]
@@ -205,10 +214,16 @@ class LiveKeys:
                                        rate, limit, restart=True)
         return True
 
-    def release(self, key, pads, rate, *, except_slot=None, immediate=False, delay=0, tap=False):
+    def remember_transition(self, slot, voice):
+        if voice is not None and voice[3].last is not None:
+            self.transitions.setdefault(slot, []).append(voice[3].last)
+
+    def release(self, key, pads, rate, *, except_slot=None, immediate=False, delay=0, tap=False, stolen=False):
         self.down.pop(key, None)
         for slot, group in self.active:
             if slot != except_slot and (key in group.voices or key in group.held):
+                if stolen:
+                    self.remember_transition(slot, group.voices.get(key))
                 group.release(key, pads[slot], rate, immediate=immediate or except_slot is not None,
                               delay=delay, tap=tap)
                 if not group.voices:
@@ -244,11 +259,16 @@ class LiveKeys:
                           if k != key and k != protect)
             i, stolen = min(candidates, key=priority)
             group = self.groups[i]
-            del group.voices[stolen]
+            outgoing = group.voices.pop(stolen)
             if not group.voices:
                 self.clear(i)
+            self.remember_transition(i, outgoing)
         if stolen is not None:
             self.down.pop(stolen, None)
+        if not delay and self.transitions.get(slot):
+            env = self.groups[slot].voices[key][3]
+            if not env.age and env.transition is None:
+                env.last = env.transition = self.transitions[slot].pop()
         return stolen
 
 

@@ -156,12 +156,12 @@ class Panel(lcd_menu.Menu):
                  b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub,
                  b.key_note, b.layer_slot, b.grid_slot, bool(b.key_mode_holds))
         old, self.last = self.last, state
-        # Auditioning the same instrument keeps its envelope visible. Never
-        # revive an expired overlay just because Attack is still selected.
+        # A new hit retargets the visible envelope. Do not revive a timed-out
+        # strip or let a different pad inherit the previous chord screen.
         if self.strip_until and self.strip_focus != (state[0], state[5]) and not b.recording:
-            if (now < self.strip_until and self.strip_focus and self.strip_focus[1] == state[5]
-                    and b.chromatic is not None and not b.slice_count
-                    and (key in ('attack', 'release') or b.chord_strip)):
+            keep_chord = (b.chord_strip and self.strip_focus and self.strip_focus[1] == state[5]
+                          and b.chromatic is not None and not b.slice_count)
+            if now < self.strip_until and (key in ('attack', 'release') or keep_chord):
                 self.strip_focus = (state[0], state[5])
                 self.strip_until = now + 1.5
             else:

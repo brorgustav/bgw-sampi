@@ -499,7 +499,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
 
     def _pitch_voice(self, i, offset, velocity, key, midi_note, *, protect=None, label='', delay_ms=0):
         if self.lengths[i] and self.target != i:
-            if i not in self.key_group.groups:
+            if i not in self.key_group.groups and not self.key_group.transitions.get(i):
                 self.key_guards[i].reset()
             pad = self.pads[i]
             incoming = velocity
@@ -531,7 +531,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                     sibling = layer_key(root) if root is stolen else root
                     if self.key_group.owns(sibling):
                         self.seq.release(sibling)
-                        self.key_group.release(sibling, self.pads, self.sample_rate, immediate=True)
+                        self.key_group.release(sibling, self.pads, self.sample_rate, immediate=True, stolen=True)
                         self.key_voice_steals += 1
             if protect is not None:
                 return

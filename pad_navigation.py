@@ -190,10 +190,13 @@ class Router:
         key, config, src = event
         self.activity[src] = now
         previous_press = self.strip_press
-        if previous_press and (nested or not isinstance(key, calculator.KeyUp)
+        audition = (self.strip_repeat and not nested and not isinstance(key, calculator.KeyUp)
+                    and self.strip_repeat[1] and self.strip_repeat[1][2] in ('attack', 'release')
+                    and (self.plays_sample(event) or self.hub.menu_performance(config, key)))
+        if previous_press and not audition and (nested or not isinstance(key, calculator.KeyUp)
                                or previous_press[:2] == (src, key.key)):
             self.strip_press = None
-        if self.strip_repeat:
+        if self.strip_repeat and not audition:
             previous = self.strip_repeat[0]
             if (nested or not isinstance(key, calculator.KeyUp) or
                     (src == previous[2] and key.key == previous[0])):

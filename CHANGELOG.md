@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Attack and Release remain visible when playing. Play another pad to adjust its own envelope. Key Mode notes keep the current instrument selected.
+- Simultaneous hits preserve the attack ramp under gain reduction. A new keyboard voice keeps the existing mix level, and replacing a held voice at the polyphony limit uses the short retrigger transition.
+
 - Chord Pre-roll follows the bank tempo with straight and triplet divisions. Humanize has independent timing, a 3 ms starting gap and 2 ms variation. Existing percentage settings convert on load.
 
 - The same keypad can navigate and play Key Mode notes while a menu is open. The terminal and desktop keep the menu cursor in place during auditions.

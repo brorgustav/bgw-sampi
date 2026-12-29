@@ -6,6 +6,11 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Envelope editing and polyphony
+
+- `standalone.Panel.update_page` retargets an active Attack or Release display without bringing back an expired strip. The held arrow repeat remains tied to its source pad. `sampler_menu.edit_menu` follows a new pad during timed reads.
+- `bank_render.Renderer` starts with calibrated peak gain only for a fresh mix. A single fresh Key Mode group can share the output with already attenuated sounds. Releasing the output guard there caused an abrupt gain jump. `LiveKeys` transfers the last sample of a stolen voice to an immediate replacement on that pad. Unused values expire at the next render. `test_key_levels` checks block boundaries, simultaneous hits and layer stealing. These are offline regressions. Confirm actual output on the Pi separately.
+
 ### Chord timing
 
 - `bgwxchords.timing` uses bank BPM at dispatch and returns absolute millisecond offsets. The live path rounds at the sample frame. The sequencer still stores whole milliseconds for compatibility. The generator keeps the stored name `Roll` and displays Pre-roll. `chord_sync` is a note division. The Humanize grid is independent, and `upgrade_timing` translates the former percentage in older saves.

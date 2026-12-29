@@ -181,7 +181,7 @@ class Controls:
 
     def select(self, index):
         self.selected = index
-        if self.mode != 'trim':
+        if self.mode != 'trim' and not self.envelope_preview:
             self.mode = ''
         self.until = 0
 
@@ -211,13 +211,13 @@ class Controls:
 
     @property
     def envelope_preview(self):
-        """Only allow performance keys through the active envelope editor."""
+        """Pad hits retarget the editor. Pitched notes keep its instrument."""
         b = self.bank
-        if (b.chromatic is None or b.slice_count or b.recording or b.record_button.source is not None
+        if (b.slice_count or b.recording or b.record_button.source is not None
                 or b.key_mode_holds or self.context_help or self.monitor or self.menu.open):
             return False
         if self.envelope_slot is not None:
-            return self.envelope_slot == b.chromatic
+            return b.chromatic is None or self.envelope_slot == b.chromatic
         if b.dialog_open:
             return False
         if self.mode == 'live' and self.slot_page:
@@ -227,7 +227,7 @@ class Controls:
     def preview_note(self, key):
         """Play with the same gate identities as the grid, including tap-to-release."""
         if key in FUNCTIONS and FUNCTIONS[key] < self.bank.slot_count:
-            self.pad_key(FUNCTIONS[key])
+            self.hit_slot(FUNCTIONS[key], terminal_digit=True)
         elif not isinstance(key, str) or len(key) != 1:
             return False
         elif self.bank.pad_layout == pad_layout.PIANO and key in pad_layout.PIANO_KEYS:
@@ -236,7 +236,7 @@ class Controls:
             self.pad(key)
         elif not self.calculator and self.shortcuts.get(key, '').startswith(('Page slot ', 'Play slot ')):
             grid_keys.run(self, self.shortcuts[key], terminal_digit=True)
-        elif key in ('p', 'P', ' '):
+        elif key in ('p', 'P', ' ') and self.bank.chromatic is not None:
             self.play_key(0, 'play')
         else:
             return False
@@ -255,7 +255,7 @@ class Controls:
     def menu_notes(self):
         b = self.bank
         return (self.menu_performance and not b.slice_count
-                and (b.chromatic is not None or bool(b.key_mode_holds)))
+                and (b.chromatic is not None or bool(b.key_mode_holds) or self.envelope_preview))
 
     def menu_keyboard(self, key, *, settings=False):
         """Offer unclaimed terminal keys to Key Mode, without running grid commands."""
@@ -384,7 +384,7 @@ class Controls:
                 and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO and self.menu_notes))
                 and key in calculator.piano_shortcuts(self.keymap)):
             return self.piano_key(calculator.PIANO_HID[key])
-        if action == 'Play selected' and self.menu_notes:
+        if action == 'Play selected' and self.menu_notes and self.bank.chromatic is not None:
             return self.play_key(0, 'play')
         if action in ('Record mix to WAV', 'Sample library', 'Undo latest', 'Redo latest'):
             return grid_keys.run(self, action)

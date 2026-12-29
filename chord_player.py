@@ -282,7 +282,7 @@ class ChordPlayer:
                 if bank.seq.pending:
                     bank.seq.release(key, delay=delay, tap=tap)
                 bank.key_group.release(key, bank.pads, bank.sample_rate,
-                                       immediate=edit or stolen or discard, delay=delay, tap=tap)
+                                       immediate=edit or stolen or discard, delay=delay, tap=tap, stolen=stolen)
 
         # A released one-shot may still be playing. Retain its identity only
         # while a voice remains, independently of the physical key lifetime.

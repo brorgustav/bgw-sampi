@@ -20,6 +20,56 @@ def note(bank, source, number=60, velocity=127):
 
 
 class KeyLevels(unittest.TestCase):
+    def test_new_note_does_not_reset_a_loud_background_mix(self):
+        for block in (64, 128, 256, 512, 1024):
+            with self.subTest(block=block):
+                b = Bank(48000, block, 48000)
+                wave = np.full(48000, 24500, 'i2')
+                wave[2*block:] = 4000
+                pad = Pad(mode='gate', attack=5, release=5)
+                for i in range(1, 7):
+                    put(b, i, wave, pad, 100)
+                    b.trigger(i)
+                put(b, 0, np.full(48000, 1000, 'i2'), pad, 100)
+                b.select_slot(0)
+                b.key_mode(True)
+                bed = render(b, block*3)
+                self.assertLess(b.output_guard.gain, .5)
+                note(b, 'USB')
+                hit = render(b, block)
+                self.assertLess(abs(hit[0,0] - bed[-1,0]), 100)
+
+    def test_polyphony_limit_smooths_the_replacement_on_both_layers(self):
+        for pair in (False, True):
+            for limit in (4, 8, 16):
+                with self.subTest(pair=pair, limit=limit):
+                    b = Bank(48000, 512, 48000)
+                    for i in range(1 + pair):
+                        put(b, i, np.full(48000, 18000, 'i2'), Pad(mode='gate', attack=5), 100)
+                    b.set_key_layers(0, 1 if pair else None)
+                    b.max_voices = limit
+                    for j in range(limit // (1 + pair)):
+                        note(b, str(j))
+                    before = render(b, 512)
+                    note(b, 'extra')
+                    self.assertEqual(b.key_group.count, limit)
+                    self.assertEqual(b.key_voice_steals, 1 + pair)
+                    after = render(b, 512)
+                    self.assertLess(abs(after[0,0] - before[-1,0]), 750)
+                    self.assertFalse(b.key_group.transitions)
+                    b.stop()
+                    self.assertFalse(render(b, 512).any())
+
+    def test_simultaneous_pads_preserve_the_attack_shape(self):
+        b = Bank(2048, 512, 48000)
+        for i in range(16):
+            put(b, i, np.full(2048, 32000, 'i2'), Pad(attack=5), 100)
+            b.trigger(i)
+        attack = render(b, 512, 2)
+        expected = np.minimum(np.arange(512) / 240, 1) * 32766
+        np.testing.assert_allclose(attack[:,0], expected, atol=1)
+        np.testing.assert_array_equal(attack[:,0], attack[:,1])
+
     def test_unison_preserves_shape_and_quiet_notes(self):
         # The same MIDI key can be held by independent controllers.
         phase = np.arange(1024) * (2*np.pi / 128)

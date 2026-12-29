@@ -192,8 +192,8 @@ class Renderer:
                     blend.left = 0
                 blend.apply(mix[:,None], target)
             pan(dest, mix, pad, self.levels[i], stereo)
-        if live and fresh and len(self.key_group.active) == 1 and not self.bus.has_tail:
-            self.output_guard.reset()
+        if live and not fresh:
+            self._fresh_mix = False
         return audible and self.levels[i] > 0
 
     def gain_label(self, short=False, now=None):
@@ -203,11 +203,13 @@ class Renderer:
         db = max(1, round(-20 * log10(max(self.reduction_gain, .00001))))
         return f'GR{db}' if short else f'GR {db}dB'
 
-    def finish_output(self, signal, out, key_gain=1., *, polyphonic=False):
+    def finish_output(self, signal, out, key_gain=1., *, polyphonic=False, fresh=False):
         # One linked gain after all audible sources. Ordinary full-scale
         # samples are unchanged. No look-ahead queue or extra audio block.
+        if fresh:
+            self.output_guard.reset()
         self.output_guard.apply(signal if signal.shape[1] == 2 else signal[:, 0],
-                                self.sample_rate, pcm=True, polyphonic=polyphonic)
+                                self.sample_rate, pcm=True, polyphonic=polyphonic, fresh=fresh)
         gain = self.output_guard.gain * key_gain
         if gain < .99:
             now = time.monotonic()
@@ -230,6 +232,9 @@ class Renderer:
         waiting = time.monotonic()
         with self.lock:
             self.max_wait = max(self.max_wait, time.monotonic()-waiting)
+            # Never bridge an old note across silence or a scheduled delay.
+            if self.key_group.transitions:
+                self.key_group.transitions.clear()
             # Only the render thread mutates final gain, even during a
             # bank switch, panic or mode change while the FX bus is running.
             if self.reset_output:
@@ -251,6 +256,12 @@ class Renderer:
                 return
             if cut is not None:
                 self.cut_mix[:len(total)].fill(0)
+            # Only start at a new calibrated gain when the *whole* mix is
+            # starting. A new keyboard voice must not lift existing pads,
+            # monitored input or effect tails out of gain reduction.
+            self._fresh_mix = not (cut or self.balance_preview or self.seq.running
+                                   or self.library_preview is not None or self.bus.has_tail
+                                   or (monitor and inputs.monitoring))
             for i, pos in enumerate(self.positions):
                 size = self.lengths[i]
                 if pos == size and not self.looping[i]:
@@ -271,6 +282,8 @@ class Renderer:
                 pos = size if pos == full else pos-start
                 pad = self.pads[i]
                 env = self.envelopes[i]
+                if env.age or env.transition is not None:
+                    self._fresh_mix = False
                 speed = pad.speed * self.variation[i]
                 if env.midi_channel is not None and self.starts[i] is None:
                     speed *= self.bends.get(env.midi_channel, 1.)
@@ -404,7 +417,8 @@ class Renderer:
             if resample != self.resample_guard_take:
                 self.resample_guard.reset()
                 self.resample_guard_take = resample
-            self.resample_guard.apply(mono, self.sample_rate, pcm=True, polyphonic=self._polyphonic_mix)
+            self.resample_guard.apply(mono, self.sample_rate, pcm=True, polyphonic=self._polyphonic_mix,
+                                      fresh=self._fresh_mix)
             take = self.resample_buffer[:len(out)]
             take[:] = mono
             with self.lock:
@@ -417,4 +431,4 @@ class Renderer:
         signal = total[:, :channels]
         if monitor:
             inputs.mix_monitor(signal)
-        self.finish_output(signal, out, key_gain, polyphonic=self._polyphonic_mix)
+        self.finish_output(signal, out, key_gain, polyphonic=self._polyphonic_mix, fresh=self._fresh_mix)

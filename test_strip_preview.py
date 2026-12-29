@@ -262,6 +262,57 @@ class StripPreview(unittest.TestCase):
         self.assertEqual(self.key('*').page, 'Strip')
         self.assertEqual(self.key('4').matrix.selected, 3)
 
+    def test_new_pad_follows_visible_envelope_and_retains_its_own_amount(self):
+        b, p = self.b, self.p
+        b.stop()
+        for key in ('attack', 'release'):
+            b.select_slot(0)
+            b.strip_index = grid_keys.control_items(b).index(key)
+            self.key('+')
+            old = getattr(b.pads[0], key)
+            view = self.key('2')
+            self.assertEqual((view.page, view.strip.key, view.strip.target),
+                             ('Strip', key, 'Sample #2'))
+            new = getattr(b.pads[1], key)
+            self.key('+')
+            self.assertEqual(getattr(b.pads[0], key), old)
+            self.assertEqual(getattr(b.pads[1], key), new + 1)
+            p.strip_until = time.monotonic() - .1
+            self.assertEqual(self.key('1').page, 'Pads')
+
+    def test_held_fade_adjustment_survives_note_but_cannot_run_on_another_pad(self):
+        b, r = self.b, self.router
+        b.stop()
+        b.strip_index = grid_keys.control_items(b).index('attack')
+        r.handle(('+', self.pad, 'pad:test'), 1)
+        first = b.pads[0].attack
+        r.handle(('1', self.pad, 'pad:test'), 1.1)
+        r.handle((calculator.KeyUp('1'), self.pad, 'pad:test'), 1.2)
+        r.tick(1.5)
+        self.assertGreater(b.pads[0].attack, first)
+        other = b.pads[1].attack
+        r.handle(('2', self.pad, 'pad:test'), 1.6)
+        r.tick(2.1)
+        self.assertEqual(b.pads[1].attack, other)
+        self.assertIsNone(r.strip_repeat)
+
+    def test_pad_hits_follow_editor_without_leaving_it(self):
+        b,p,r = self.b,self.p,self.router
+        b.stop()
+        p.enter()
+        p.group = tuple(p.groups).index('Pad')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('attack')
+        r.owner = 'pad:test'
+        self.key('*')
+        self.assertTrue(p.editing_fade)
+        self.key('2')
+        self.assertEqual(b.control_slot, 1)
+        self.assertTrue(p.editing_fade)
+        before = b.pads[1].attack
+        self.key('+')
+        self.assertEqual(b.pads[1].attack, before + 1)
+
     def test_mapped_notes_keep_attack_and_release_guide_only_while_active(self):
         from test_sequence_notes import render
         b, p = self.b, self.p
@@ -358,6 +409,24 @@ class StripPreview(unittest.TestCase):
         self.assertEqual(router.handle(('1', self.pad, 'pad:test'), time.monotonic(),
                                        nested=True, typing=True), ord('1'))
         self.assertEqual(b.trigger_count, 0)
+
+    def test_terminal_fade_editor_follows_new_pad_while_adjusting(self):
+        import sampler_menu
+        b, c = self.b, self.c
+        c.calculator = False
+        b.stop()
+        b.dialog_open = True
+        before = b.pads[1].attack
+        titles = []
+        keys = iter([9, ord('2'), ord('+'), 27])
+        def read(win, title, *args, **kwargs):
+            titles.append(title)
+            return next(keys)
+        with patch.object(sampler_menu, 'menu_key', side_effect=read):
+            sampler_menu.edit_menu(SimpleNamespace(getmaxyx=lambda:(24,80)), c)
+        self.assertIn('Pad 02', titles[-1])
+        self.assertEqual((b.control_slot, b.pads[1].attack), (1, before+1))
+        self.assertIsNone(c.envelope_slot)
 
     def test_terminal_envelope_and_mixer_play_piano_keys_without_leaving(self):
         import live_controls
