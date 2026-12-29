@@ -512,7 +512,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 amount = round(amount * self.layer_gain(i))
                 if amount:
                     self.seq.capture(self, i, incoming, offset, key=key, factor=speed*bend/pad.speed,
-                                     amount=amount, delay_ms=delay_ms)
+                                     amount=amount, delay_ms=round(delay_ms))
             name = note_name(note + pad.transpose)
             self.transpose_notice = None
             stolen = self.key_group.press(i, self.pads, key, speed,

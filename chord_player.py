@@ -245,10 +245,10 @@ class ChordPlayer:
                 continue
             yield key
 
-    def _timing(self, keys, *, release=False):
+    def _timing(self, bank, keys, *, release=False):
         # A pitch and its optional second layer share one position.
         tones = dict.fromkeys(source_key(key) for key in keys)
-        delays = bgw.timing(self.settings, len(tones), self.timing_seed, release=release)
+        delays = bgw.timing(self.settings, len(tones), self.timing_seed, release=release, tempo=bank.tempo)
         return dict(zip(tones, delays))
 
     def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None, tap=False):
@@ -261,9 +261,9 @@ class ChordPlayer:
             if self.settings['chord_timing'] == 'Humanize':
                 self.timing_seed = (self.timing_seed * 109 + 89) & 0xffff
             if attack:
-                onsets = self._timing(self._rolled_tones(wanted, owners, attack))
+                onsets = self._timing(bank, self._rolled_tones(wanted, owners, attack))
             elif not edit and self.settings['chord_timed_release']:
-                endings = self._timing((k for k in self.owners if k not in owners), release=True)
+                endings = self._timing(bank, (k for k in self.owners if k not in owners), release=True)
         for key, old in self.owners.items():
             if key not in owners:
                 stolen = (not edit and bool(attack) and not old.isdisjoint(self.playing)

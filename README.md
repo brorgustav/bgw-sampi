@@ -2099,7 +2099,7 @@ apply to that session.
    key, choose **Scale Keys**. Try changing **Tonic** and **Scale** while
    holding a key. The tuning of the pad still applies.
 
-| Preset | How to play |
+| Play mode | How to play |
 |---|---|
 | Scale Keys | Each key plays a chord on the nearest scale note. A tie goes down. |
 | Keys | Pick a fixed **Chord type**. Each key supplies its root. |
@@ -2129,22 +2129,27 @@ Both scale presets offer 17 scales. **One chord at a time** limits the
 number of roots while keeping the notes in a chord together. It leaves
 Korg melody keys independent. A pad set to **Mono** or **Legato** plays
 only the mapped root. Each generated pitch uses a voice per polyphonic
-layer. If you run out, try switching off **Double octave**. The sequencer
+layer. If you run out, try switching off **Two octaves**. The sequencer
 records the generated pitches, so playback works with the generator off.
 
 **Rolling a chord**
 
 Open **Chord settings** on the Key strip. With **Chord mode** enabled,
-select **Timing**. **Off** plays all tones together. **Roll** plays the
-first tone immediately, then adds a tone every 12 ms by default. **Humanize**
-varies the spacing around a fixed grid. The bass starts with the first
-tone and both layers follow the same timing.
+select **Timing**. **Off** plays all tones together. The bass starts with
+the first tone and both layers follow the same timing.
 
-- Adjust **Roll** or **Humanize** to select that mode. Both amounts run
-  from 0 to 127 ms. Set the active amount to 0 to turn it off, or choose
-  **Timing → Off** to keep both amounts for later.
-- **Humanize base** sets the average gap as a percentage of Roll. It
-  starts at 50%. The minimum gap during variation is 2 ms.
+- **Pre-roll** plays the first tone immediately, then adds a tone every
+  12 ms by default. Choose **Sync to tempo** to use a note division for
+  the gap. A 1/16 at 120 BPM is 125 ms. T means triplet. Sampi uses the
+  current bank tempo, or 120 BPM before you set one. Turn sync off to
+  return to your millisecond setting.
+- **Humanize** starts with a 3 ms gap and up to 2 ms of variation.
+  **Humanize timing** sets the average spacing separately from Pre-roll.
+  You can prepare it while Pre-roll is active. Selecting Humanize hides
+  the Pre-roll controls and keeps their values for next time.
+- Choose **Timing → Off** to keep both sets of values for later. The
+  first note always starts on your key press. Sync spaces the remaining
+  notes without waiting for a sequencer downbeat.
 - Release a key to cancel any remaining attacks. Gated notes release
   together unless you enable **Time releases**. **Release time** then
   sets their spacing as a percentage of the attack timing, initially 50%.

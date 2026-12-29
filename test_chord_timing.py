@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import numpy as np
@@ -32,6 +33,22 @@ def player(rate=48000, block=113, *, pair=False, gate=True, **settings):
 
 
 class Timing(unittest.TestCase):
+    def test_existing_timing_is_converted_once_and_new_defaults_survive_reload(self):
+        import audio_settings
+        with TemporaryDirectory() as root, patch.object(audio_settings, 'ROOT', Path(root)):
+            path = Path(root) / 'defaults.json'
+            old = dict(chord_timing='Humanize', chord_roll=93, chord_humanize_base=25, schema_version=1)
+            path.write_text(json.dumps(old))
+            original = preferences.read_all()
+            self.assertEqual(original['chord_humanize_timing'], 23)
+            self.assertEqual(original['chord_humanize'], 12)
+            self.assertEqual(json.loads(path.read_text()), old)
+            updated = dict(original, chord_roll=60, chord_humanize_timing=3, chord_humanize=2)
+            preferences.save(updated, original)
+            self.assertEqual(preferences.read_all(), updated)
+            self.assertNotIn('chord_humanize_base', json.loads(path.read_text()))
+            self.assertEqual(json.loads(next(Path(root).glob('backup-*/defaults.json')).read_text()), old)
+
     def test_strip_and_saved_controls_select_timing_without_resetting_amounts(self):
         from types import SimpleNamespace
         v = preferences.defaults()
@@ -39,8 +56,9 @@ class Timing(unittest.TestCase):
         b = player(chord_timing='Off')
         b.chord_strip = True
         c = SimpleNamespace(bank=b, selected=0)
-        for key, value, mode in [('roll', 22, 'Roll'), ('humanize', 7, 'Humanize'),
-                                 ('roll', 0, 'Humanize'), ('humanize', 0, 'Off'),
+        for key, value, mode in [('roll', 22, 'Roll'), ('humanize_timing', 9, 'Roll'),
+                                 ('humanize', 7, 'Humanize'), ('humanize_timing', 17, 'Humanize'),
+                                 ('humanize', 0, 'Off'),
                                  ('roll', 15, 'Roll'), ('timing', 'Off', 'Off')]:
             k = 'chord_' + key
             config_schema.set_value(v, k, value)
@@ -51,8 +69,11 @@ class Timing(unittest.TestCase):
                 grid_keys.adjust_strip(c, value-b.chords.settings[k])
             self.assertEqual(v['chord_timing'], mode)
             self.assertEqual(b.chords.settings, {k:v[k] for k in chords.OPTIONS})
-            self.assertEqual('chord_humanize_base' in grid_keys.control_items(b), mode == 'Humanize')
+            self.assertEqual('chord_roll' in grid_keys.control_items(b), mode != 'Humanize')
+            self.assertEqual('chord_sync' in grid_keys.control_items(b), mode != 'Humanize')
+            self.assertEqual('chord_humanize_timing' in grid_keys.control_items(b), mode != 'Off')
         self.assertEqual(v['chord_roll'], 15)
+        self.assertEqual(v['chord_humanize_timing'], 17)
         self.assertEqual([chords.knob('chord_roll', x) for x in (0,1,64,127)], [0,1,32,127])
 
     def test_frame_accurate_roll_and_release_across_callbacks_both_layers(self):
@@ -76,7 +97,7 @@ class Timing(unittest.TestCase):
                 self.assertFalse(b.voices or b.chords.held or b.key_group.down)
 
     def test_humanize_matches_arduino_times_and_bass_does_not_consume_a_step(self):
-        b = player(chord_timing='Humanize', chord_bass=True)
+        b = player(chord_timing='Humanize', chord_humanize_timing=6, chord_humanize=12, chord_bass=True)
         for times in ((0,0,15,17,27), (0,0,2,11,27), (0,0,14,17,25)):
             note(b, 61, 127)
             self.assertEqual([v[3].delay or 0 for v in b.voices.values()], [48*t for t in times])
@@ -86,8 +107,59 @@ class Timing(unittest.TestCase):
             note(b, 61, 0)
             self.assertFalse(b.voices)
         for i in range(1, 200):
-            offsets = chords.timing(dict(b.chords.settings, chord_roll=0), 16, i)
+            offsets = chords.timing(dict(b.chords.settings, chord_humanize_timing=0), 16, i)
             self.assertTrue(all(b >= a + 2 for a,b in zip(offsets, offsets[1:])))
+
+    def test_subtle_humanize_and_roll_keep_independent_spacing(self):
+        v = dict(chords.DEFAULTS, chord_timing='Humanize', chord_roll=93, chord_sync='1/8')
+        self.assertEqual((v['chord_humanize_timing'], v['chord_humanize']), (3, 2))
+        played = chords.timing(v, 5, 930)
+        self.assertEqual(played, chords.timing(dict(v, chord_roll=1, chord_sync='Off'), 5, 930))
+        self.assertLessEqual(played[-1], 14)
+        v.update(chords.edit(v, 'chord_timing', 'Roll'))
+        self.assertEqual(chords.timing(v, 3, 1), (0, 250, 500))
+        v.update(chords.edit(v, 'chord_sync', 'Off'))
+        self.assertEqual(chords.timing(v, 3, 1), (0, 93, 186))
+        v.update(chords.edit(v, 'chord_timing', 'Humanize'))
+        self.assertEqual(played, chords.timing(v, 5, 930))
+
+    def test_synced_roll_follows_the_next_tempo_and_rounds_at_the_frame(self):
+        b = player(44100, 127, pair=True, chord_timing='Off', chord_roll=93, chord_timed_release=True)
+        for division, tempo, beats in [('1/16', 120, .25), ('1/8T', 137.5, 1/3),
+                                       ('1/8T', 90, 1/3), ('1/32', 0, .125)]:
+            with self.subTest(division=division, tempo=tempo):
+                b.chords.configure(b, chords.edit(b.chords.settings, 'chord_sync', division))
+                self.assertEqual(b.chords.settings['chord_timing'], 'Roll')
+                b.tempo = tempo
+                gap = b.sample_rate * 60 * beats / (tempo or 120)
+                note(b, 61, 110)
+                audio = render(b, round(3 * gap) + 1)[:,0]
+                self.assertEqual(audio[0], 2000)
+                self.assertEqual((np.flatnonzero(np.diff(audio)) + 1).tolist(),
+                                 [round(i * gap) for i in range(1, 4)])
+                note(b, 61, 0)
+                tails = render(b, round(1.5 * gap) + 1)[:,0]
+                self.assertEqual((np.flatnonzero(np.diff(tails)) + 1).tolist(),
+                                 [round(i * gap / 2) for i in range(1, 4)])
+                self.assertFalse(b.voices)
+
+    def test_synced_roll_sequence_stores_whole_milliseconds(self):
+        b = player(chord_sync='1/16T')
+        b.tempo = 137.5
+        b.seq.record(True)
+        note(b, 61, 127)
+        render(b, 12000)
+        note(b, 61, 0)
+        b.stop()
+        delays = [item.delay_ms for notes in b.seq.notes.values() for item in notes]
+        self.assertEqual(delays, [round(i * 10000 / 137.5) for i in range(4)])
+        self.assertTrue(all(type(ms) is int for ms in delays))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'timed.zip'
+            storage.save(b, 48000, path)
+            other = Bank(48000, 128, 48000)
+            storage.load(other, 48000, path)
+            self.assertEqual(other.seq.notes, b.seq.notes)
 
     def test_release_cancels_pending_tones_and_repress_replaces_scheduled_off(self):
         b = player(chord_timed_release=True)

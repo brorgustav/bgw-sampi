@@ -329,6 +329,7 @@ def load():
     if not isinstance(saved, dict):
         raise ValueError('Invalid defaults file')
     check_version(saved)
+    bgwxchords.upgrade_timing(saved)
     upgrade_pad_actions(saved)
     upgrade_gamepad(saved)
     # Older users could hide every pad setting and keep just global controls.
@@ -452,7 +453,8 @@ def save(values, original):
                 raise ValueError('Invalid defaults file')
             existing = {}
     check_version(existing)
-    if not original or (existing and 'schema_version' not in existing) or any(k.startswith('keypad_') and v == 'Chromatic' for k,v in existing.items()):
+    if (not original or (existing and 'schema_version' not in existing) or 'chord_humanize_base' in existing
+            or any(k.startswith('keypad_') and v == 'Chromatic' for k,v in existing.items())):
         backup()
     for k in LEGACY:
         if values[k] != original.get(k):
@@ -462,7 +464,11 @@ def save(values, original):
         settings.save('midi.json', json.dumps(mapping))
     if options_changed:
         saved = {k:v for k,v in existing.items() if k not in OPTIONS}
+        saved.pop('chord_humanize_base', None)
         saved.update({k: values[k] for k in OPTIONS if values[k] != FIELDS[k].default})
+        if 'chord_timing' in saved:
+            # An omitted timing would be indistinguishable from an old percentage preset.
+            saved['chord_humanize_timing'] = values['chord_humanize_timing']
         # Store a complete custom order, so future default changes cannot
         # silently add, remove or move entries. Factory lists stay implicit.
         for section in ('Settings strip', quick_settings.TITLE):

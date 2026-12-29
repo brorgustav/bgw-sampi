@@ -6,6 +6,11 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### Chord timing
+
+- `bgwxchords.timing` uses bank BPM at dispatch and returns absolute millisecond offsets. The live path rounds at the sample frame. The sequencer still stores whole milliseconds for compatibility. The generator keeps the stored name `Roll` and displays Pre-roll. `chord_sync` is a note division. The Humanize grid is independent, and `upgrade_timing` translates the former percentage in older saves.
+- `test_chord_timing` renders rolled notes and releases across callbacks and at fractional tempos, and round-trips timed sequences. The Arduino reference check uses the legacy timing explicitly.
+
 ### Key Mode in menus
 
 - `Router.handle` passes Key Mode and playable notes from the navigating device through `Hub.dispatch` before the menu consumes its keys. Releases use their original device and key. The terminal reserves its Settings shortcuts and the desktop accepts K and notes while browsing. Check `test_local_hid`, `test_strip_preview` and `test_desktop`.

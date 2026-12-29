@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Chord Pre-roll follows the bank tempo with straight and triplet divisions. Humanize has independent timing, a 3 ms starting gap and 2 ms variation. Existing percentage settings convert on load.
+
 - The same keypad can navigate and play Key Mode notes while a menu is open. The terminal and desktop keep the menu cursor in place during auditions.
 
 - The Pi display and terminal preview highlighted library WAVs for up to two seconds. Previews stop playing samples and the sequencer. Turn off automatic playback in **System → Sample library**. Reopening the library returns to the last file loaded or pasted onto a pad.

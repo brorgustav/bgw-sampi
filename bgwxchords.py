@@ -38,20 +38,26 @@ EXTENSIONS = ('chord_sixth', 'chord_seventh', 'chord_major7', 'chord_ninth')
 WHITE = (0, 2, 4, 5, 7, 9, 11)
 BLACK = (1, 3, 6, 8, 10)
 
+# Quarter-note beats between successive tones. T is a triplet subdivision.
+DIVISIONS = {'1/64': 1/16, '1/32T': 1/12, '1/32': 1/8, '1/16T': 1/6,
+             '1/16': 1/4, '1/8T': 1/3, '1/8': 1/2, '1/4T': 2/3, '1/4': 1}
+
 # Choices, bounds and descriptions are shared by the terminal and LCD.
 OPTIONS = {
     'chord_enabled': ('Enable chords', False, (), 'Play a sample in Key Mode or use the keyboard split.'),
-    'chord_preset': ('Preset', 'Korg', PRESETS, ''),
+    'chord_preset': ('Play mode', 'Korg', PRESETS, ''),
+    'chord_double': ('Two octaves', False, (), 'Play each chord tone again one octave up. Uses more voices.'),
     'chord_tonic': ('Tonic', 'C', TONICS, 'Home note of the scale.'),
     'chord_scale': ('Scale', 'Major', tuple(SCALES), 'Choose one of the 17 BGW scales.'),
     'chord_shape': ('Chord type', 'Major', tuple(SHAPES), 'Starting chord for each root.'),
     'chord_mono': ('One chord at a time', False, (), 'Last root wins. Korg white keys stay polyphonic.'),
     'chord_melody': ('White keys (st)', 12, (-24, 24), 'Transpose only the Korg melody. 12 is one octave up.'),
     'chord_black': ('Black keys (st)', 0, (-24, 24), 'Transpose the entire Korg chord without changing the melody or chord type.'),
-    'chord_timing': ('Timing', 'Off', ('Off', 'Roll', 'Humanize'), 'Off plays together. Roll spaces the notes evenly. Humanize varies the gaps.'),
-    'chord_roll': ('Roll (ms)', 12, (0, 127), 'Time between tones. The first note plays immediately. Editing this selects Roll.'),
-    'chord_humanize': ('Humanize (ms)', 12, (0, 127), 'Maximum variation around the timing grid. Editing this selects Humanize.'),
-    'chord_humanize_base': ('Humanize base (%)', 50, (0, 100), 'Average Humanize spacing as a percentage of Roll.'),
+    'chord_timing': ('Timing', 'Off', ('Off', 'Roll', 'Humanize'), 'Off plays together. Pre-roll spaces the notes evenly. Humanize varies the gaps.'),
+    'chord_sync': ('Sync to tempo', 'Off', ('Off', *DIVISIONS), 'Pre-roll gap in note lengths. T means triplet. Off uses the saved millisecond gap.'),
+    'chord_roll': ('Pre-roll (ms)', 12, (0, 127), 'Time between tones. The first note plays immediately. Editing this selects Pre-roll.'),
+    'chord_humanize_timing': ('Humanize timing (ms)', 3, (0, 127), 'Spacing in Humanize mode. Adjusting it leaves Pre-roll unchanged.'),
+    'chord_humanize': ('Variation (ms)', 2, (0, 127), 'Maximum random shift around Humanize timing. Editing this selects Humanize.'),
     'chord_timed_release': ('Time releases', False, (), 'Release gated notes in order. Letting go cancels tones that have not started.'),
     'chord_release_percent': ('Release time (%)', 50, (0, 100), 'Spacing of releases relative to the attack pattern.'),
     'chord_voicing': ('Voicing (st)', 0, (-12, 12), 'Lowest allowed interval from the root. 0 is neutral.'),
@@ -61,10 +67,9 @@ OPTIONS = {
     'chord_major7': ('Add Maj7', False, (), 'Major seventh for a fixed chord.'),
     'chord_ninth': ('Add 9', False, (), 'Add the second scale degree to the voicing.'),
     'chord_bass': ('Bass root', False, (), 'Add the root one octave below.'),
-    'chord_double': ('Double octave', False, (), 'Double each tone one octave up. Uses more voices.'),
 }
 DEFAULTS = {k: spec[1] for k, spec in OPTIONS.items()}
-TIMING = frozenset(('chord_timing', 'chord_roll', 'chord_humanize', 'chord_humanize_base',
+TIMING = frozenset(('chord_timing', 'chord_sync', 'chord_roll', 'chord_humanize', 'chord_humanize_timing',
                     'chord_timed_release', 'chord_release_percent'))
 PRESET_HELP = {
     'Keys': 'Play the selected chord type on each key.',
@@ -77,8 +82,21 @@ PRESET_HELP = {
 
 def fields(field, number):
     return {key: (number(title, default, *values) if type(default) is int
+                  else field(title, default, values, labels=('Off', 'Pre-roll', 'Humanize')) if key == 'chord_timing'
                   else field(title, default, values))
             for key, (title, default, values, _) in OPTIONS.items()}
+
+
+def upgrade_timing(values):
+    """Translate a saved percentage of Roll once, before filling any new defaults."""
+    percent = values.pop('chord_humanize_base', None)
+    if 'chord_humanize_timing' not in values and (percent is not None or values.get('chord_timing') == 'Humanize'):
+        roll = values.get('chord_roll', 12)
+        percent = 50 if percent is None else percent
+        if type(roll) is not int or type(percent) is not int or not 0 <= percent <= 100:
+            raise ValueError('Invalid legacy chord timing')
+        values['chord_humanize_timing'] = (roll * percent + 50) // 100
+        values.setdefault('chord_humanize', 12)
 
 
 def visible(key, settings):
@@ -87,8 +105,11 @@ def visible(key, settings):
     if not settings['chord_enabled']:
         return False
     preset = settings['chord_preset']
-    if key == 'chord_humanize_base':
-        return settings['chord_timing'] == 'Humanize'
+    if key in ('chord_roll', 'chord_sync'):
+        return (settings['chord_timing'] != 'Humanize'
+                and (key == 'chord_sync' or settings['chord_sync'] == 'Off'))
+    if key == 'chord_humanize_timing':
+        return settings['chord_timing'] != 'Off'
     if key in ('chord_timed_release', 'chord_release_percent'):
         return settings['chord_timing'] != 'Off' and (
             key == 'chord_timed_release' or settings['chord_timed_release'])
@@ -108,6 +129,8 @@ def hint(key, settings):
 def edit(settings, key, value):
     """Match the hardware amount controls without changing restored defaults."""
     changes = {key: value}
+    if key == 'chord_sync' and value != 'Off' and value != settings[key]:
+        changes['chord_timing'] = 'Roll'
     if key in ('chord_roll', 'chord_humanize') and value != settings[key]:
         mode = 'Roll' if key == 'chord_roll' else 'Humanize'
         if value or settings['chord_timing'] == mode:
@@ -115,12 +138,18 @@ def edit(settings, key, value):
     return changes
 
 
-def timing(settings, count, seed, *, release=False):
+def timing(settings, count, seed, *, release=False, tempo=0):
     """BGWxChords timing grid in milliseconds. One dispatch, both layers."""
     mode = settings['chord_timing']
     if count < 2 or mode == 'Off' or (release and not settings['chord_timed_release']):
         return (0,) * count
-    base = settings['chord_roll']
+    if mode == 'Roll' and settings['chord_sync'] != 'Off':
+        gap = 60000 * DIVISIONS[settings['chord_sync']] / (tempo or 120)
+        if release:
+            gap *= settings['chord_release_percent'] / 100
+        # Round each absolute onset to a sample frame at the voice boundary.
+        return tuple(i * gap for i in range(count))
+    base = settings['chord_roll' if mode == 'Roll' else 'chord_humanize_timing']
     amount = settings['chord_humanize']
     if release:
         scale = settings['chord_release_percent']
@@ -130,12 +159,11 @@ def timing(settings, count, seed, *, release=False):
         return tuple(i * base for i in range(count))
     # Position each attack on the original grid, so jitter never accumulates.
     # The Arduino generator rounds signed division toward zero.
-    spacing = (base * settings['chord_humanize_base'] + 50) // 100
     times = [0]
     for i in range(1, count):
         seed = (seed * 2053 + 13849) & 0xffff
         jitter = int(((seed >> 8) - 128) * amount / 128)
-        times.append(max(times[-1] + 2, i * spacing + jitter))
+        times.append(max(times[-1] + 2, i * base + jitter))
     return tuple(times)
 
 

@@ -104,7 +104,7 @@ def check(executable):
         b = instrument()
         b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg', chord_bass=bool(bass),
                                    chord_timing='Humanize' if human else 'Roll', chord_roll=roll,
-                                   chord_humanize=amount, chord_humanize_base=base))
+                                   chord_humanize=amount, chord_humanize_timing=(roll*base+50)//100))
         note(b, 61, 100)
         actual = tuple(round((v[3].delay or 0)*1000/b.sample_rate) for v in b.voices.values())
         if actual != expected:

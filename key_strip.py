@@ -11,10 +11,10 @@ CHORDS = tuple(chords.OPTIONS)
 LABELS = {k: chords.OPTIONS[k][0] for k in CHORDS}
 LABELS.update(transpose_a='Transpose A', transpose_b='Transpose B', transpose_both='Transpose both',
               layer_balance='Layer balance', chord_enabled='Chord mode',
-              chord_preset='Chord preset', chord_voicing='Voicing',
+              chord_preset='Play mode', chord_voicing='Voicing',
               chord_melody='White keys', chord_black='Black keys', chord_mono='Mono chords',
               chord_settings='Chord settings', chord_back='Back',
-              chord_roll='Roll', chord_humanize='Humanize', chord_humanize_base='Humanize base',
+              chord_roll='Pre-roll', chord_humanize='Variation', chord_humanize_timing='Humanize timing',
               chord_release_percent='Release time')
 DISCRETE = frozenset(PAGES) | {k for k in CHORDS if type(chords.DEFAULTS[k]) is not int}
 
@@ -65,9 +65,11 @@ def display(bank, key):
     value = bank.chords.settings[key]
     if type(value) is bool:
         return 'On' if value else 'Off'
-    if key in ('chord_roll', 'chord_humanize'):
+    if key == 'chord_timing' and value == 'Roll':
+        return 'Pre-roll'
+    if key in ('chord_roll', 'chord_humanize', 'chord_humanize_timing'):
         return f'{value} ms'
-    if key in ('chord_humanize_base', 'chord_release_percent'):
+    if key == 'chord_release_percent':
         return f'{value}%'
     return f'{value:+d} st' if key in ('chord_voicing', 'chord_melody', 'chord_black') else str(value)
 

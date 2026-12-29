@@ -214,7 +214,7 @@ class Editor(unittest.TestCase):
         before = b.version
         self.open('Sampler', 'Chords', 'Enable chords', 'On')
         self.assertTrue(b.chords.enabled)
-        self.open('Preset', 'Korg')
+        self.open('Play mode', 'Korg')
         self.open('Scale', 'Dorian')
         self.assertEqual(b.chords.status(), 'Korg C Dorian')
         self.s.assign('chord_roll', 24)

@@ -350,6 +350,9 @@ def profile_file(win, values, choose, action, text, *, auto=False):
         data.setdefault('sample_dir', '')
         data.setdefault('sample_preview', preferences.FIELDS['sample_preview'].default)
         data.setdefault('gate_ms', preferences.FIELDS['gate_ms'].default)
+        preferences.bgwxchords.upgrade_timing(data)
+        for key in ('chord_sync', 'chord_humanize_timing'):
+            data.setdefault(key, preferences.FIELDS[key].default)
         preferences.upgrade_pad_actions(data)
         preferences.upgrade_gamepad(data)
         # Older profiles exported a second binding for each menu key.
