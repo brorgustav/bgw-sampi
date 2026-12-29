@@ -1,6 +1,7 @@
 """Sixteen QWERTY pads, shared by the grid and physical displays."""
 from dataclasses import replace
 from types import SimpleNamespace
+import re
 import unittest
 from unittest.mock import Mock, patch
 
@@ -187,6 +188,25 @@ class Piano(unittest.TestCase):
         self.assertIn((None,'#5de0cc'),colors)
         self.assertEqual(colors,palette('4x4'))
 
+    def test_lcd_and_oled_show_only_numbers_or_notes_on_idle_pads(self):
+        for pitched in (False, True):
+            if pitched:
+                self.c.press('C')
+            view = rgb_matrix.snapshot(self.b,0)
+            if pitched:
+                self.assertEqual(view.selected, -1)
+                self.assertEqual([i for i,_ in view.pads], list(range(16)))
+                self.assertEqual(len(rgb_matrix.snapshot(self.b,0,leds=True).pixels),64)
+            for color in (True,False):
+                with self.subTest(pitched=pitched, color=color):
+                    draw = Mock()
+                    with patch.object(graphic_display,'font_at',return_value=None):
+                        graphic_display.draw_matrix(draw, view, color)
+                    expected = [f'{n:02}' for n in range(1,17)]
+                    if pitched:
+                        expected = list(view.grid.notes) if color else list(pad_layout.PIANO_NOTES)
+                    self.assertEqual([call.args[1] for call in draw.text.call_args_list], expected)
+
     def test_lcd_and_oled_pad_proportions_and_spacing(self):
         grid = pad_layout.grid(self.b)
         for color, width, height, aspect in ((True,240,156,1.4),(False,128,44,1)):
@@ -205,22 +225,19 @@ class Piano(unittest.TestCase):
             win = Screen(width,9)
             draw(win,self.c,48000,(0,0),'',False)
             upper = 'C# D# F# G# A# C# D#' if width < 39 else 'C#4 D#4 F#4 G#4 A#4 C#5 D#5'
-            self.assertEqual(win.rows[3].split(), upper.split(), width)
-            self.assertEqual(len(win.rows[5].split()),9,width)
+            self.assertEqual(win.rows[2].split(), upper.split(), width)
+            self.assertEqual(len(win.rows[3].split()),9,width)
 
-    def test_grid_legends_fit_minimum_and_full_terminal_sizes(self):
-        for width,height in ((25,8),(29,9),(42,12),(60,16),(80,24),(120,36)):
+    def test_piano_pad_numbers_replace_computer_key_labels_at_all_sizes(self):
+        for width,height in ((25,8),(29,9),(42,12),(58,12),(60,16),(80,24),(120,36)):
             win = Screen(width,height)
             draw(win,self.c,48000,(0,0),'',False)
             offset = 2 if width < 60 else 4 if height < 36 else 10
-            rows = win.rows[offset:offset+10]
-            self.assertTrue(all(k in rows[0] for k in 'SDGHJL;'))
-            self.assertTrue(any(all(k in row for k in 'ZXCVBNM,.') for row in rows))
-            if height == 8:  # The connection alert occupies the only help line.
-                self.assertEqual(rows[1].split(), '2 4 7 9 11 14 16'.split())
-                self.assertEqual(rows[3].split(), '1 3 5 6 8 10 12 13 15'.split())
-            else:
-                self.assertIn('Shift+H', ''.join(win.rows[-3:]))
+            stride = 1 if width < 58 else 2 if width < 60 else 4
+            for row, expected in ((0,[2,4,7,9,11,14,16]),(1,[1,3,5,6,8,10,12,13,15])):
+                heading = win.rows[offset+row*stride]
+                self.assertRegex(heading, r'^[ 0-9\[\]>]+$', width)
+                self.assertEqual([int(n) for n in re.findall(r'\d+',heading)], expected, width)
+            self.assertIn('Shift+H', ''.join(win.rows[-3:]))
             if width >= 60:
                 self.assertIn('Shift+C',win.rows[offset-1])
-                self.assertTrue(any('16' in row for row in rows))

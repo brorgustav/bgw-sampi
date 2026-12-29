@@ -14,6 +14,9 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   for desktop clicks, LCD progress indicators and graphics. The TUI uses
   `interface.pad_attr` and the graphic LCD uses the usual RGB snapshot and
   selection outline. The 8×8 matrix uses 2×2 LED blocks in sample order.
+- Piano pads show numbers without computer-key labels. Help and action
+  search still show the keyboard bindings. `PianoLayout.slots` keeps all
+  16 positions visible even when `sounding` returns -1 for no active note.
 - `pad_layout.grid` returns 16 pitched keys in Key Mode. Labels follow the
   MIDI root, pad transpose and octave. Voice names drive chord highlights.
   Arming a recording brings back the numbered pads as destinations.

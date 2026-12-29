@@ -348,9 +348,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     pg.draw.rect(screen,color,rect,2,border_radius=radius)
                 x,y = rect.topleft
                 if grid.piano:
-                    cap = pad_layout.PIANO_KEYS[i].upper()
-                    label(cap,x+7,y+8,ink,25)
-                    label(f'{i+1:02}',rect.right-23,y+10,ink)
+                    number = fonts[25].render(f'{i+1:02}', True, ink)
+                    screen.blit(number, number.get_rect(center=rect.center))
                     caption = grid.notes[i]
                     if not grid.pitched:
                         if target == i:

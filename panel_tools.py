@@ -425,7 +425,7 @@ class Tools:
                 b.seq.toggle_hit(b, j, i)
         elif k=='style':
             if j == 1 and b.pad_layout == pad_layout.PIANO:
-                return ' S D  G H J  L ;' + 'Z X C V B N M ,.'
+                return 'Piano, 16 pads  ' + '01 bottom left'
             if j<3:
                 self.field = j
             else:

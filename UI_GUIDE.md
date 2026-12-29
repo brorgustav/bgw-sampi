@@ -32,14 +32,11 @@ Choose **Interface → Pad layout → Piano** for all 16 pads on one page.
 The same pad colors and selection highlight follow the two staggered rows.
 
 ```text
-   S   D       G   H   J       L   ;
- Z   X   C   V   B   N   M   ,   .
-
    02  04      07  09  11      14  16
  01  03  05  06  08  10  12  13  15
 ```
 
-Play unshifted keys. Use **Shift+H** for Help, **Shift+V** for Settings,
+Play unshifted keys. Use **Shift+H** for the key map, **Shift+V** for Settings,
 **Shift+L** for Loop and **Ctrl+E** for Sequencer in the terminal.
 The desktop Loop shortcut is **Ctrl+L** or **Cmd+L**. Text entry, menus
 and other layouts keep their regular controls.

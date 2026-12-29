@@ -30,14 +30,14 @@ def piano_box(grid, slot, colour):
     return x, y, x+w-1, y+h-1
 
 
+PIANO_STATUS = {'>':'>', 'L':'LOOP', 'Q':'WAIT', 'M':'MUTE', 'S':'SOLO'}
+
+
 def piano_label(draw, view, slot, state, box, ink, colour):
-    """Keep the number inside the pad and the key legend clear of the stagger."""
-    from pad_layout import PIANO_KEYS
+    """Center the pad number or pitched note, with live status outside the pad."""
     grid = view.grid
     x, y, right, bottom = box
     center = (x + right + 1)//2
-    upper = grid.cell(slot)[0] == 0
-    cap = PIANO_KEYS[slot].upper()
     label = grid.notes[slot] if grid.pitched else f'{slot+1:02}'
     if grid.pitched and not colour:
         label = label.rstrip('-0123456789')  # Octave appears in the readout below the keys.
@@ -45,21 +45,17 @@ def piano_label(draw, view, slot, state, box, ink, colour):
     if len(label) > 2:
         size = min(size, (right-x-2 if colour else right-x)*5//(3*len(label)))
     draw.text((center,(y+bottom+1)//2), label, font=font_at(size), fill=ink, anchor='mm')
-    if not colour:
-        draw.text((center,4 if upper else 39), cap, font=font_at(8), fill=1, anchor='mm')
+    if not colour or grid.pitched:
         return
-    chosen = slot == view.selected
-    accent = f'#{view.accent or 0xffffff:06x}'
-    draw.text((center,y-13 if upper else bottom+13), cap,
-              font=font_at(15), fill=accent if chosen else '#b3c2d2', anchor='mm')
-    if not grid.pitched:
-        tag = 'KEY' if slot == view.key_slot else state if state not in ('+', '-') else ''
-        if state in ('M', 'S'):
-            mark = view.pixels[grid.leds(slot)[3]]
-            draw.rectangle((right-6,bottom-4,right-3,bottom-3), fill=f'#{mark:06x}')
-        if tag:
-            draw.text((center,y-28 if upper else bottom+28), tag, font=font_at(10),
-                      fill=accent if chosen else '#b3c2d2', anchor='mm')
+    if state in ('M', 'S'):
+        mark = view.pixels[grid.leds(slot)[3]]
+        draw.rectangle((right-6,bottom-4,right-3,bottom-3), fill=f'#{mark:06x}')
+    tag = 'KEY' if slot == view.key_slot else PIANO_STATUS.get(state)
+    if tag:
+        upper = grid.cell(slot)[0] == 0
+        accent = f'#{view.accent or 0xffffff:06x}'
+        draw.text((center,y-11 if upper else bottom+11), tag, font=font_at(9),
+                  fill=accent if slot == view.selected else '#b3c2d2', anchor='mm')
 
 
 def draw_matrix(draw, view, colour):

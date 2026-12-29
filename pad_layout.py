@@ -93,6 +93,10 @@ class PianoLayout(Layout):
     notes: tuple = PIANO_NOTES
     pitched: bool = False
 
+    def slots(self, slot):
+        # Piano always has one page, even when no note is highlighted (-1).
+        return range(self.size)
+
     @property
     def span(self):
         # The last accidental extends half a pad beyond the last natural.

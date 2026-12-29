@@ -1185,16 +1185,14 @@ one screen. The upper row sits halfway between the lower pads, with gaps
 where a piano has no black key. Colors and selection follow the other grids.
 
 ```text
-   S   D       G   H   J       L   ;
- Z   X   C   V   B   N   M   ,   .
-
    02  04      07  09  11      14  16
  01  03  05  06  08  10  12  13  15
 ```
 
-- **Pad mode** plays the numbered samples. Play the letters without Shift.
-  Press **R** to arm recording, then press the key for the destination pad.
-  **L**, **period** and **semicolon** play pads 14, 15 and 16.
+- **Pad mode** shows sample numbers. Play pads 1–16 in order with
+  `Z S X D C V G B H N J M , L . ;`. Press **Shift+H** in the terminal
+  to see the key map. Press **R** to arm recording, then press the key
+  for the destination pad.
 - **Key Mode** plays one sample at 16 pitches. Play a recorded pad and
   press **Shift+C** in the terminal, **K** on the desktop, or your mapped
   **Key Mode** button. With the default root, **Z** plays C4, **comma**

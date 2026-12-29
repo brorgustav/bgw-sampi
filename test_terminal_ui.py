@@ -167,15 +167,9 @@ class PadSpace(unittest.TestCase):
                     win.getmaxyx.return_value = (height, width)
                     draw(win, ui, 48000, (0, 0), '', False)
                     rows = [call.args for call in win.addnstr.call_args_list]
-                    if layout == pad_layout.PIANO:
-                        headings = [row[2].replace(' ', '') for row in rows
-                                    if re.fullmatch(r'\s*(?:\[01\]|\d{2})\s*[A-Z,.;]\s*', row[2])]
-                        self.assertEqual(headings, ['[01]Z'] +
-                                         [f'{n:02}{key}' for n,key in enumerate('SXDCVGBHNJM,L.;',2)])
-                    else:
-                        headings = [row[2].split()[0].strip('[]') for row in rows
-                                    if re.fullmatch(r'\s*(?:\[\d{2}\]|\d{2})\s*(?:Key F1[0-2]|F1[0-2]→)?\s*', row[2])]
-                        self.assertEqual(headings, [f'{i+1:02}' for i in pad_layout.grid(b).slots(0)])
+                    headings = [row[2].split()[0].strip('[]') for row in rows
+                                if re.fullmatch(r'\s*(?:\[\d{2}\]|\d{2})\s*(?:Key F1[0-2]|F1[0-2]→)?\s*', row[2])]
+                    self.assertEqual(headings, [f'{i+1:02}' for i in pad_layout.grid(b).slots(0)])
                     self.assertFalse(any('READY' in row[2] for row in rows))
                     self.assertTrue(any('Sample #1' in row[2] for row in rows))
                     self.assertTrue(any('Q quit' in row[2][:row[3]] for row in rows))

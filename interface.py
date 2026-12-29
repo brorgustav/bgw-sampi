@@ -452,18 +452,18 @@ def pad_attr(c, i, state, selected):
 
 
 def piano_grid(line, c, grid, pads, selected, width, top, stride):
-    """The same numbered pad cards and state colours in two staggered rows."""
-    import pad_layout
+    """Draw staggered pad numbers or notes and return the rows they occupy."""
     b = c.bank
     focus, playing = grid.sounding(b) if grid.pitched else (selected, ())
     step = (width-1) / grid.span
     space = max(2, int(step) - int(step >= 4))
+    if space < 5:
+        stride = 1
     studio = 'card' in c.colors
     next_x = [0, 0]
     for i in grid.slots(selected):
         row, col = grid.position(i)
         x, y = round(col*step), top+row*stride
-        cap = pad_layout.PIANO_KEYS[i].upper()
         number = f'{i+1:02}'
         state, size = pads[i]
         if grid.pitched:
@@ -474,9 +474,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             attr |= curses.A_BOLD
         elif not studio and not chosen and state == 'EMPTY':
             attr |= curses.A_DIM
-        if space < 5:
-            marker = '>' if chosen else '*' if state in ('PLAY', 'LOOP', 'REC') else ' '
-            key = marker+cap if space >= 3 else cap
+        if stride == 1:
             legend = grid.notes[i] if grid.pitched else number
             if grid.pitched and len(legend) >= int(step):
                 legend = legend.rstrip('-0123456789')
@@ -486,11 +484,12 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
                     legend = str(i+1)
                 x = max(x, next_x[row])
                 next_x[row] = x + (3 if row == 0 or i >= 9 else 2)
-            line(y, x, key.center(space), attr)
-            line(y+1, x, legend.center(space), attr)
+            elif len(legend) < space:
+                marker = '>' if chosen else '*' if state in ('PLAY', 'LOOP', 'REC') else ' '
+                legend = marker + legend
+            line(y, x, legend.center(space), attr)
             continue
-        mark = f'[{number}]' if chosen else f' {number} '
-        heading = mark + (' ' if space >= 6 else '') + cap
+        heading = f'[{number}]' if chosen else number
         line(y, x, heading.center(space), attr)
         desc = b.pads[i].name or (b.names[i] if b.names else '') or f'{size/b.sample_rate:.2f}s'
         if grid.pitched:
@@ -518,6 +517,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             elif c.show_notes:
                 extra = str(b.first_play_note(b.last_note_channel)+i)
             line(y+2, x, extra[:space].center(space), ink)
+    return grid.rows * stride
 
 
 def bar(fraction, width):
@@ -685,9 +685,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     keys, switch = grid_keys.visible_keys(c, slots)
     grid_rows = grid.rows
     if grid.piano:
-        stride = 2
-        grid_rows *= stride
-        piano_grid(line, c, grid, pads, selected, width, 2, stride)
+        grid_rows = piano_grid(line, c, grid, pads, selected, width, 2, 2)
     for i in (() if grid.piano else slots):
         row, col = grid.cell(i)
         state = pads[i][0]

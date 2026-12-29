@@ -8,8 +8,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   octaves or **Left/Right** by semitones. Tap Key Mode alone to toggle it.
 
 - Choose **Interface → Pad layout → Piano** to see all 16 pads at once.
-  Two staggered rows use the regular pad colors and proportions. Play
-  pads 14–16 on **L**, **period** and **semicolon**. In Key Mode, press
+  The staggered rows show pad numbers in the regular grid colors. Find
+  the keyboard map in **Shift+H**. In Key Mode, press
   **0** to change octave. Use **Shift+L** for Loop and **Ctrl+E** for
   Sequencer in the terminal. Use **Ctrl+L** or **Cmd+L** for desktop Loop.
 

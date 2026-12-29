@@ -58,6 +58,27 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual([call.args[0] for call in hits.call_args_list], [1,12,0,13,14,15,27,13])
         self.assertEqual(bank.target, 13)
 
+    def test_piano_pad_text_is_numeric_without_computer_key_labels(self):
+        import desktop
+        from unittest.mock import Mock
+        pg = desktop.pg
+        bank = Bank(64, 8, 48000)
+        bank.pad_layout = 'Piano'
+        make_font = pg.font.Font
+        fonts = {}
+
+        def track_font(path, size):
+            fonts[size] = Mock(wraps=make_font(path, size))
+            return fonts[size]
+
+        with (patch.dict(os.environ, SDL_VIDEODRIVER='dummy'),
+              patch.object(pg.font, 'Font', side_effect=track_font),
+              patch.object(pg.event, 'get', side_effect=([],[pg.event.Event(pg.QUIT)]))):
+            desktop.run(bank,48000,lambda:True,(0,0))
+        labels = [call.args[0] for font in fonts.values() for call in font.render.call_args_list]
+        self.assertEqual([label for label in labels if label.isdigit()], [f'{n:02}' for n in range(1,17)])
+        self.assertTrue(set(labels).isdisjoint('ZSXDCVGBHNJM,L.;'))
+
     def test_quiet_final_frame_reaches_full_height(self):
         import desktop
         pg = desktop.pg
