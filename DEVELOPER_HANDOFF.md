@@ -363,6 +363,10 @@ establish USB timing, Bluetooth stability or Pi callback headroom.
   overrides. `Hub.in_use` excludes Learn-only probes from the HID count.
   `LocalPad.key_routes` keeps a press and release on the same side of
   mapped-key isolation even if a modifier is reassigned mid-press.
+  `LocalPad.reconcile_releases` checks the kernel state for held keys
+  after draining queued events. Two absent readings 75 ms apart emit a
+  normal `KeyUp`. A read error, re-press or real release clears suspicion.
+  Use `test_local_hid` to check that unrelated voices stay held.
   `test_local_hid` covers a release and new press in one read, unmapped
   devices, the gamepad boundary and local terminal or SDL duplicates.
 - `numpad_maps.py` writes one versioned JSON file per layout under

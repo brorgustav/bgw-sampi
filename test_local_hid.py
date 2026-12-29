@@ -805,6 +805,81 @@ class PhysicalInputs(TestCase):
         d.ungrab.assert_called_once()
         output.close.assert_called_once()
 
+    def test_hid_chord_recovers_only_the_lost_release_and_preserves_a_held_note(self):
+        import numpy as np
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.isolate_mapped_keys = True
+        b.pads[0] = replace(b.pads[0], mode='gate', key_loop=True, release=5)
+        b.audio[0, :32] = 1000
+        b.key_mode(True)
+        keys = self.attach(3, ['Key E', 'Key D', 'Key F', 'Key J', 'Key A'])
+        keys.active_keys = Mock(return_value=[])
+        self.scan.scan()
+        r = self.router(**{'Key E':'Play slot 1', 'Key D':'Play slot 2',
+                           'Key F':'Play slot 4', 'Key J':'Play slot 9'})
+        held = ('pad:/dev/input/event3', 'Key E')
+        lost = ('pad:/dev/input/event3', 'Key F')
+        self.send(keys, ('Key E', 1), ('Key D', 1), ('Key F', 1), ('Key J', 1),
+                  ('Key J', 0), ('Key D', 0))
+        out = np.empty(b.sample_rate // 100, 'i2')  # Allow the 5 ms release to finish.
+
+        def check():
+            reader = r.hub.queue[0][0]
+            reader.next_release_check = 0
+            r.handle(r.hub.poll(), time.monotonic())
+            b.render(out, 1)
+        for _ in range(6):
+            r.handle(r.hub.poll(), time.monotonic())
+        b.render(out, 1)
+        self.assertEqual(set(b.voices), {held, lost})
+        # A single stale snapshot and a failed query must not end any note.
+        check()
+        keys.active_keys.side_effect = OSError('retry')
+        check()
+        keys.active_keys.side_effect = None
+        keys.active_keys.return_value = [self.codes.KEY_E]
+        check()
+        self.assertEqual(set(b.voices), {held, lost})
+        check()
+        self.assertEqual(set(b.voices), {held})
+        for _ in range(5):
+            check()
+        self.assertEqual(set(b.voices), {held})
+        self.assertTrue(out.any())
+        self.send(keys, ('Key E', 0), ('Key F', 0))  # Late real release is harmless.
+        check()
+        check()
+        self.assertFalse(b.voices or out.any())
+        self.assertEqual(b.trigger_count, 4)
+        keys.ungrab.assert_not_called()
+
+    def test_missed_piano_up_is_recovered_without_cutting_a_restrike(self):
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.pads[0] = replace(b.pads[0], mode='gate', key_loop=True, release=0)
+        b.key_mode(True)
+        keys = self.attach(1, ['Key Z', 'Key S'])
+        keys.active_keys = Mock(return_value=[])
+        self.scan.scan()
+        r = self.router()
+        self.send(keys, ('Key Z', 1))
+        r.handle(r.hub.poll(), 0)
+        reader = r.hub.queue[0][0]
+        self.assertIsNone(r.hub.poll())
+        keys.active_keys.return_value = [self.codes.KEY_Z]
+        self.send(keys, ('Key Z', 0), ('Key Z', 1))
+        for _ in range(4):
+            reader.next_release_check = 0
+            r.handle(r.hub.poll(), 1)
+        self.assertEqual(len(b.voices), 1)
+        self.assertEqual(b.trigger_count, 2)
+        keys.active_keys.return_value = []
+        for _ in range(2):
+            reader.next_release_check = 0
+            r.handle(r.hub.poll(), 2)
+        self.assertFalse(b.voices or reader.piano_down)
+
     def test_numpad_missing_release_stops_browsing_and_value_repeat(self):
         # The 8BitDo Retro 18 can be isolated or shared. The release may be
         # absent from our event queue even though the kernel saw it.

@@ -229,6 +229,9 @@ def reconnect_pad(identity, cancelled):
         return 'Wake Bluetooth pad, retrying'
 
 
+RELEASE_CHECK_SECONDS = .075
+
+
 class LocalPad:
     """Read one selected controller or a verified, hot-plugged HID interface."""
     def __init__(self, path, exclusive=False, *, hid=None, gamepad_settings=None):
@@ -246,6 +249,8 @@ class LocalPad:
         self.passthrough = None
         self.isolation_pending = False
         self.key_routes = {}
+        self.next_release_check = 0.
+        self.possible_releases = set()
         self.exclusive = exclusive
         self.grabbed = False
         self.path = path
@@ -329,6 +334,8 @@ class LocalPad:
             self.passthrough = None
         self.isolation_pending = False
         self.key_routes.clear()
+        self.possible_releases.clear()
+        self.next_release_check = 0.
         self.pending.clear()
         self.echoes.clear()
         self.piano_down.clear()
@@ -363,9 +370,39 @@ class LocalPad:
         except (OSError, ValueError):
             return False  # Never repeat while the device is unavailable.
 
+    def reconcile_releases(self):
+        """Recover a missed evdev up without timing out a held chord."""
+        if (not self.releases or not self.key_routes or self.decoder is not None
+                or self.device is None or not hasattr(self.device, 'active_keys')):
+            return
+        now = time.monotonic()
+        if now < self.next_release_check:
+            return
+        self.next_release_check = now + RELEASE_CHECK_SECONDS
+        routed = {code for code, down in self.key_routes.items() if down and code in self.keys}
+        if not routed:
+            return
+        try:
+            missing = routed.difference(self.device.active_keys())
+        except (OSError, ValueError):
+            # A failed query is not evidence that the player let go.
+            self.possible_releases.clear()
+            return
+        # The kernel can be one packet ahead of read(). Require two
+        # snapshots and give queued presses/releases precedence over both.
+        for code in missing & self.possible_releases:
+            key = self.keys[code]
+            del self.key_routes[code]
+            self.piano_down.discard(key)
+            self.modifiers.discard(key)
+            self.pending.append(KeyUp(key))
+        self.possible_releases = missing
+
     def discard(self):
         """Ignore menu-time presses while retaining the exclusive descriptor."""
         self.pending.clear()
+        self.key_routes.clear()
+        self.possible_releases.clear()
         self.piano_down.clear()
         self.modifiers.clear()
         if self.decoder is not None:
@@ -447,6 +484,7 @@ class LocalPad:
                 if event.type != 1:
                     continue
                 key = self.keys.get(event.code)
+                self.possible_releases.discard(event.code)
                 if self.piano_keys and key in MODIFIERS:
                     if event.value:
                         self.modifiers.add(key)
@@ -506,4 +544,6 @@ class LocalPad:
                 self.status = self.bt_status if self.bluetooth else 'Waiting for Pi keypad'
             if self.hid and self.hid.gamepad:
                 self.status = self.status.replace('Keypad', 'Gamepad').replace('Pi keypad', 'gamepad')
+        if not self.pending:
+            self.reconcile_releases()
         return self.pending.popleft() if self.pending else None
