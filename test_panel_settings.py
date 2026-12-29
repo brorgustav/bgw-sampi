@@ -134,8 +134,13 @@ class Editor(unittest.TestCase):
         self.open('Preset', 'Korg')
         self.open('Scale', 'Dorian')
         self.assertEqual(b.chords.status(), 'Korg C Dorian')
+        self.s.assign('chord_roll', 24)
+        self.assertEqual(b.chords.settings['chord_timing'], 'Roll')
+        self.s.assign('chord_humanize', 8)
+        self.assertEqual(b.chords.settings['chord_timing'], 'Humanize')
         self.send('A')
         self.assertEqual(preferences.load()['chord_scale'], 'Dorian')
+        self.assertEqual(preferences.load()['chord_timing'], 'Humanize')
         self.assertEqual(b.version, before)
         self.assertFalse(self.s.restart_pending)
 

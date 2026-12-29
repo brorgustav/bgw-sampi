@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Add Roll, Humanize and optional timed releases to Chord settings.
+  Sequencer playback preserves the timing with the generator disabled.
+  Piano lights follow each attack.
+
 - Open **Chord settings** on the Key Mode strip for the full set of
   session controls. Korg is the initial preset, with separate white
   and black key transpose. Chords still start disabled by default.

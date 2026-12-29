@@ -319,6 +319,7 @@ class PeakGuard:
 class Envelope:
     key_name = ''  # Set by Key Mode at note-on.
     glide_left = 0
+    delay = None  # Frames before a strummed voice starts. Zero is still pending.
 
     def __init__(self, velocity=127, previous=None):
         self.last = previous.last if previous else None

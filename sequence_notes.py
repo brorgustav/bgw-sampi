@@ -25,6 +25,7 @@ class Note(NamedTuple):
     amount: int           # Velocity actually heard, including velocity-off and variation.
     factor: float         # Speed relative to slot tuning, frozen at note-on.
     length: int           # Zero plays through. Positive values are gate lengths.
+    delay_ms: int = 0     # Strum offset after the step, independent of tempo.
 
 
 def integer(value, lo, hi):
@@ -46,15 +47,16 @@ def validate(rows, bars, slot_count=STANDARD_SLOTS):
             raise ValueError('Invalid recorded step position or note count')
         chord = {}
         for item in raw:
-            if not isinstance(item, list) or len(item) != 5:
+            if not isinstance(item, list) or len(item) not in (5, 6):
                 raise ValueError('Invalid recorded note')
-            pitch, velocity, amount, factor, length = item
+            pitch, velocity, amount, factor, length, delay = note = Note(*item)
             if not ((pitch is None and len(raw) == 1 or integer(pitch, -127, 127))
                     and pitch not in chord and integer(velocity, 1, 127) and integer(amount, 1, 127)
                     and type(factor) in (float, int) and 1/MAX_FACTOR <= factor <= MAX_FACTOR and isfinite(factor)
-                    and integer(length, 0, MAX_LENGTH)):
+                    and integer(length, 0, MAX_LENGTH) and integer(delay, 0, 65535)
+                    and (not delay or pitch is not None)):
                 raise ValueError('Invalid recorded performance')
-            chord[pitch] = Note(*item)
+            chord[pitch] = note
         result[pos] = tuple(chord.values())
     return result
 
@@ -110,7 +112,30 @@ _ABSENT = -128              # outside both the pitch and pan ranges
 _EXTRA = b'Sq'
 
 
+_DELAY = Struct('<H')
+_TIMING = b'Sd'
+
+
 def separate_pages(sequence):
+    """Leave legacy note records intact. Older players hear simultaneous attacks."""
+    rows = sequence.get('notes', ())
+    times = bytearray()
+    for row in sorted(rows, key=lambda row: row[:3]):
+        chord = row[3]
+        for note in chord:
+            times.extend(_DELAY.pack(note[5] if len(note) > 5 else 0))
+        row[3] = [note[:5] for note in chord]
+    fields = _separate_pages(sequence)
+    if not any(times):
+        return fields
+    # At maximum density, 16 slots need 12 page fields + 3 timing fields.
+    # With 19 slots the corresponding counts are 15 + 3.
+    sequence['chord_times_v1'] = [len(times), crc32(times)]
+    return [*fields, *(_FIELD.pack(_TIMING, len(part)) + part
+                       for part in (times[j:j+CHUNK] for j in range(0, len(times), CHUNK)))]
+
+
+def _separate_pages(sequence):
     """Split a private snapshot into first-page JSON and bounded ZIP fields."""
     if 'lengths' not in sequence:
         return ()
@@ -136,6 +161,41 @@ def separate_pages(sequence):
 
 
 def read_pages(archive, name, sequence):
+    """Restore optional delays after reconstructing the legacy recorded notes."""
+    _read_pages(archive, name, sequence)
+    if not isinstance(sequence, dict) or 'chord_times_v1' not in sequence:
+        return
+    info = sequence.pop('chord_times_v1')
+    if (not isinstance(info, list) or len(info) != 2 or not integer(info[0], 2, MAX_SLOTS*MAX_STEPS*4*MAX_CHORD*2)
+            or not integer(info[1], 0, 0xffffffff)):
+        raise ValueError('Invalid chord timing metadata')
+    raw = bytearray()
+    for i in range(len(archive.infolist())):
+        block = archive.getinfo(name(i)).extra
+        if block.startswith(_TIMING) and len(block) >= _FIELD.size:
+            size = _FIELD.unpack_from(block)[1]
+            raw.extend(block[_FIELD.size:_FIELD.size+size])
+    if len(raw) != info[0] or crc32(raw) != info[1] or len(raw) % _DELAY.size:
+        raise ValueError('Missing or damaged chord timing')
+    # Use validated cell coordinates when matching the delay stream.
+    sequence['_chord_times'] = bytes(raw)
+
+
+def apply_timing(notes, raw):
+    if not isinstance(raw, bytes) or len(raw) != sum(map(len, notes.values())) * _DELAY.size:
+        raise ValueError('Invalid chord timing count')
+    times = _DELAY.iter_unpack(raw)
+    for position in sorted(notes):
+        chord = []
+        for note in notes[position]:
+            delay, = next(times)
+            if note.delay_ms or (delay and note.pitch is None):
+                raise ValueError('Invalid timed chord')
+            chord.append(note._replace(delay_ms=delay))
+        notes[position] = tuple(chord)
+
+
+def _read_pages(archive, name, sequence):
     """Reassemble before Sequencer.load validates every hit and note."""
     if not isinstance(sequence, dict) or 'extra_pages_v1' not in sequence:
         return

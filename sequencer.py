@@ -176,6 +176,8 @@ class Sequencer:
                 raise ValueError('Invalid ratchet step')
             row[i] = row[i]._replace(ratchets=int(count))
         seq.notes = recorded.validate(data.get('notes', []), seq.bars, slot_count)
+        if '_chord_times' in data:
+            recorded.apply_timing(seq.notes, data['_chord_times'])
         return seq, bpm
 
     def last_change(self, redo):
@@ -404,7 +406,7 @@ class Sequencer:
             return self.edit
         return self.chain[(self.link+1) % len(self.chain)]
 
-    def capture(self, bank, slot, velocity, pitch=None, *, key=None, factor=1., amount=None):
+    def capture(self, bank, slot, velocity, pitch=None, *, key=None, factor=1., amount=None, delay_ms=0):
         if not (self.running and self.overdub) or bank.readonly or not bank.lengths[slot] or bank.target == slot:
             return
         # A retrigger closes the previous gate. Different pitches remain independent.
@@ -417,7 +419,7 @@ class Sequencer:
         gated = gated and key is not None
         if amount is None:
             amount = velocity if pad.velocity else 127
-        note = Note(pitch, velocity, amount, factor, UNITS if gated else 0)
+        note = Note(pitch, velocity, amount, factor, UNITS if gated else 0, delay_ms)
         s = self.step
         if s < 0 or self.left * 2 <= self.period:
             s += 1
@@ -438,10 +440,10 @@ class Sequencer:
             if len(chord) >= recorded.MAX_CHORD:
                 chord = chord[1:]
         self.set_hit(bank, *position, hit, recording=True, notes=(*chord, note))
-        if gated:
+        if gated or delay_ms:
             self.pending[key] = (bank, position, self.notes[position][-1], self.elapsed)
 
-    def release(self, key):
+    def release(self, key, *, delay=0, tap=False):
         captured = self.pending.pop(key, None)
         if captured is None:
             return
@@ -449,10 +451,28 @@ class Sequencer:
         notes = self.notes.get(pos, ())
         if not any(n is note for n in notes):
             return  # The cell was cleared, undone or replaced while the key was held.
-        length = max(1, min(recorded.MAX_LENGTH, round((self.elapsed-start)*UNITS)))
-        notes = tuple(n._replace(length=length) if n is note else n for n in notes)
         p, s, slot = pos
-        self.set_hit(bank, *pos, self.bars[p][s][slot], recording=True, notes=notes)
+        hit = self.bars[p][s][slot]
+        if note.delay_ms:
+            group = bank.key_group.groups.get(slot)
+            voice = group.voices.get(key) if group else None
+            if voice and voice[3].delay is not None and not tap:
+                # The root was released before this tone sounded. Keep the
+                # pitches of the remaining notes anchored to their last hit.
+                keep = tuple(n for n in notes if n is not note)
+                if keep:
+                    hit = hit._replace(pitch=keep[-1].pitch, velocity=keep[-1].velocity)
+                self.set_hit(bank, *pos, hit if keep else None, recording=True, notes=keep)
+                return
+            if not note.length:
+                return  # Once started, a one-shot plays through.
+        elapsed = self.elapsed - start
+        if delay or note.delay_ms:
+            frames = delay - round(note.delay_ms * bank.sample_rate / 1000)
+            elapsed += frames * (bank.tempo or 120) / (15 * bank.sample_rate)
+        length = max(1, min(recorded.MAX_LENGTH, round(elapsed * UNITS)))
+        notes = tuple(n._replace(length=length) if n is note else n for n in notes)
+        self.set_hit(bank, *pos, hit, recording=True, notes=notes)
 
     def finish(self, *, position=None, slot=None, source=None):
         for key, (_, pos, _, _) in tuple(self.pending.items()):
@@ -616,7 +636,10 @@ class Sequencer:
         if pad.key_loop and identity not in self.ends:
             # One-shots captured before Key loop was enabled still need an end.
             self.ends[identity] = self.elapsed + 1
-        stolen = group.press(i, pad, pitch, speed, amount, '', bank.sample_rate, bank.max_voices)
+        delay = round(note.delay_ms * bank.sample_rate / 1000)
+        if delay and identity in self.ends:
+            self.ends[identity] += delay * (bank.tempo or 120) / (15 * bank.sample_rate)
+        stolen = group.press(i, pad, pitch, speed, amount, '', bank.sample_rate, bank.max_voices, delay=delay)
         if stolen is not None:
             bank.key_voice_steals += 1
             self.ends.pop((i, stolen), None)

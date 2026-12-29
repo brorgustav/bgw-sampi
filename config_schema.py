@@ -257,6 +257,9 @@ def set_value(values, key, value):
     FIELDS[key].check(value)
     if key.startswith('letter_'):
         return prefs.grid_keys.assign_letter(values, key, value)
+    if key in bgwxchords.OPTIONS:
+        values.update(bgwxchords.edit(values, key, value))
+        return
     if key in prefs.SECTIONS['Sequencer keys']:
         for other in prefs.SECTIONS['Sequencer keys']:
             if other != key and values[other] == value:

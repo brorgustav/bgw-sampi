@@ -98,6 +98,18 @@ def check(executable):
         if expected != actual:
             raise ValueError(f'Event {index} {event} gave {actual}, BGW gave {expected}')
     print(f'{index:,} button and key states matched')
+    rows = list(product(range(2), (0, 1, 12, 127), (0, 12, 127), (0, 50, 100), range(2)))
+    for row, expected in reference([executable, 'timing', 'attacks'], rows):
+        human, roll, amount, base, bass = row
+        b = instrument()
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg', chord_bass=bool(bass),
+                                   chord_timing='Humanize' if human else 'Roll', chord_roll=roll,
+                                   chord_humanize=amount, chord_humanize_base=base))
+        note(b, 61, 100)
+        actual = tuple(round((v[3].delay or 0)*1000/b.sample_rate) for v in b.voices.values())
+        if actual != expected:
+            raise ValueError(f'Attack timing {row} gave {actual}, BGW gave {expected}')
+    print(f'{len(rows):,} Korg attack patterns matched')
 
 
 if __name__ == '__main__':

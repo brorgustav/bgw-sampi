@@ -145,7 +145,7 @@ class PianoLayout(Layout):
         with bank.lock:
             name = bank.key_note
             held = {env.key_name for slot, _, _, env in bank.voices.values()
-                    if slot == bank.chromatic and env.release_at is None}
+                    if slot == bank.chromatic and env.release_at is None and env.delay is None}
             # Highlight every actual pitch. The border identifies the input
             # key even when BGW maps it to a different root or octave.
             root = bank.chords.focus(bank.key_group.groups.get(bank.chromatic)) if bank.chords.enabled else None

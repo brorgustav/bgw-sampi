@@ -469,7 +469,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             self.seq.release(second)
             self.key_group.release(second, self.pads, self.sample_rate, immediate=True)
 
-    def _pitch_voice(self, i, offset, velocity, key, midi_note, *, protect=None, label=''):
+    def _pitch_voice(self, i, offset, velocity, key, midi_note, *, protect=None, label='', delay_ms=0):
         if self.lengths[i] and self.target != i:
             if i not in self.key_group.groups:
                 self.key_guards[i].reset()
@@ -485,12 +485,12 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 amount = round(amount * self.layer_gain(i))
                 if amount:
                     self.seq.capture(self, i, incoming, offset, key=key, factor=speed*bend/pad.speed,
-                                     amount=amount)
+                                     amount=amount, delay_ms=delay_ms)
             name = note_name(note + pad.transpose)
             self.transpose_notice = None
             stolen = self.key_group.press(i, self.pads, key, speed,
                                           velocity, name, self.sample_rate, self.max_voices,
-                                          protect=protect)
+                                          protect=protect, delay=round(delay_ms*self.sample_rate/1000))
             if self.seq.keys:
                 self.seq.limit_keys(self)
             if stolen is not None:

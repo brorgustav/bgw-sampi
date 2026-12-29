@@ -43,7 +43,31 @@ static int buttons() {
     return 0;
 }
 
+static int elapsed;
+static void stamp(uint8_t, uint8_t, uint8_t) { std::printf("%d ", elapsed); }
+
+static int attacks() {
+    int human, roll, variation, base, bass;
+    while (std::scanf("%d%d%d%d%d", &human, &roll, &variation, &base, &bass) == 5) {
+        MidiChords chords;
+        if (!init(chords, 4)) return 1;
+        chords.setHandleNoteOn(stamp);
+        chords.bassNoteEnabled = bass;
+        chords.timingMode = human ? chordTimingHumanize : chordTimingRoll;
+        chords.timingStepMs = roll;
+        chords.humanizeAmountMs = variation;
+        chords.humanizeBasePercent = base;
+        elapsed = 0;
+        chords.service(0);
+        if (!chords.sendNoteOn(61, 100, 1)) return 2;
+        for (; elapsed < 600; ++elapsed) chords.service(elapsed);
+        std::puts("");
+    }
+    return 0;
+}
+
 int main(int argc, char**) {
+    if (argc > 2) return attacks();
     if (argc > 1) return buttons();
     int preset, tonic, scale, shape, extensions, voicing, inversion, bass, doubled, melody, input;
     while (std::scanf("%d%d%d%d%d%d%d%d%d%d%d", &preset, &tonic, &scale, &shape,

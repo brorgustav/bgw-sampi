@@ -6,6 +6,27 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### BGWxChords timing and recorded attacks
+
+- `bgwxchords.edit` and `timing` mirror the library's amount controls
+  and timing grid. `ChordPlayer` computes each pattern once for both layers.
+  Timed release of physical keys is an optional Sampi control. The local
+  Korg reference released the whole chord together by default.
+- `Envelope.delay` counts down in output frames. A pending voice consumes
+  its usual polyphony slot. `_mix_keys` starts partway through a block,
+  advancing neither the sample nor envelope before onset. Physical releases
+  cancel pending tones. Terminal one-shots have no key-up and finish their roll.
+- Sequencer gates are measured from each actual onset. `sequence_notes`
+  preserves the five legacy fields and writes optional `Sd` ZIP extra
+  fields for strum offsets in position order with a length and CRC check.
+  Nothing is added to ordinary banks. Verified reading a timed 64-step
+  bank using development `35d031b`, which ignores timing.
+- `test_chord_timing` covers callback boundaries, early releases, shared
+  notes, both layers, dense banks and damage. `tools/verify_bgwxchords.py`
+  compared 126,376 pitch sets, 4,250 button and key states and 144 Korg
+  attack patterns with the local Arduino source. No compiler is needed on
+  the Pi.
+
 ### Chord settings strip
 
 - `grid_keys.control_items` uses `key_strip.chord_items` to show the same

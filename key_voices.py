@@ -26,7 +26,7 @@ class Group:
         self.voices.clear()
         self.held.clear()
 
-    def press(self, slot, pad, key, speed, velocity, name, rate, limit, *, restart=False):
+    def press(self, slot, pad, key, speed, velocity, name, rate, limit, *, restart=False, delay=0):
         voices = self.voices
         mono = pad.key_voice != 'poly'
         if mono and pad.key_gate:
@@ -50,7 +50,9 @@ class Group:
             pos, env = previous[1], old
             env.velocity = velocity
         else:
-            pos, env = 0., Envelope(velocity, old)
+            pos, env = 0., Envelope(velocity, None if delay else old)
+            if delay:
+                env.delay = delay
         if connected and pad.glide:
             initial = old.glide_speed if old.glide_left else previous[2]
             env.glide_speed = initial
@@ -62,7 +64,7 @@ class Group:
         voices[key] = (slot, pos, speed, env)
         return stolen
 
-    def release(self, key, pad, rate, *, immediate=False, guard_tap=False):
+    def release(self, key, pad, rate, *, immediate=False, delay=0, tap=False):
         self.held.pop(key, None)
         voice = self.voices.get(key)
         if not voice:
@@ -73,13 +75,11 @@ class Group:
             self.press(slot, pad, fallback, *self.held[fallback], rate, 1)
         else:
             env.key_down = False
-            # A short HID tap can arrive entirely between audio callbacks.
-            # Let it sound for 10 ms without delaying the attack or key-up.
-            hold = round(rate * .010) if guard_tap and not env.age else 0
-            if immediate or (pad.key_gate and not pad.release and not hold):
+            if (immediate or (env.delay is not None and not tap)
+                    or (pad.key_gate and not pad.release and not delay)):
                 del self.voices[key]
             elif pad.key_gate and env.release_at is None:
-                env.release_at = env.age + hold
+                env.release_at = env.age + delay
 
     def disconnect(self, source, pad, rate):
         for key in tuple(self.held):
@@ -205,12 +205,12 @@ class LiveKeys:
                                        rate, limit, restart=True)
         return True
 
-    def release(self, key, pads, rate, *, except_slot=None, immediate=False, guard_tap=False):
+    def release(self, key, pads, rate, *, except_slot=None, immediate=False, delay=0, tap=False):
         self.down.pop(key, None)
         for slot, group in self.active:
             if slot != except_slot and (key in group.voices or key in group.held):
                 group.release(key, pads[slot], rate, immediate=immediate or except_slot is not None,
-                              guard_tap=guard_tap)
+                              delay=delay, tap=tap)
                 if not group.voices:
                     self.retire(slot)
                 return
@@ -224,7 +224,7 @@ class LiveKeys:
             if not group.voices:
                 self.retire(slot)
 
-    def press(self, slot, pads, key, speed, velocity, name, rate, limit, *, protect=None):
+    def press(self, slot, pads, key, speed, velocity, name, rate, limit, *, protect=None, delay=0):
         # A second Note On for the same source/channel/note takes ownership
         # even if sustain kept the first sample alive across a pad change.
         if len(self.groups) > 1 or slot not in self.groups:
@@ -234,7 +234,7 @@ class LiveKeys:
             self.down.pop(key, None)
             self.down[key] = (slot, speed, velocity, name)
         group = self.group(slot)
-        stolen = group.press(slot, pads[slot], key, speed, velocity, name, rate, limit)
+        stolen = group.press(slot, pads[slot], key, speed, velocity, name, rate, limit, delay=delay)
         if len(self.groups) > 1 and self.count > limit:
             def priority(candidate):
                 i, k = candidate

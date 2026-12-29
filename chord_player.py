@@ -34,6 +34,7 @@ class Root:
 class ChordPlayer:
     def __init__(self):
         self.settings = bgw.DEFAULTS.copy()
+        self.timing_seed = 0x4D35
         self.reset()
 
     def reset(self):
@@ -70,6 +71,8 @@ class ChordPlayer:
             self.stop(bank)
             self.reset()
         self.settings.update(changes)
+        if bgw.TIMING.issuperset(changes):
+            return  # Edits apply to the next dispatch, never restart an active chord.
         if 'chord_shape' in changes:
             self.trigger_types = ()
         self.cache.clear()
@@ -104,20 +107,20 @@ class ChordPlayer:
         # A terminal tap has no physical key-up. Let a one-shot decay without
         # accumulating roots that a future setting edit could bring back.
         if key[0] in ('internal', 'terminal') and not self.latched(bank, key):
-            self.release(bank, key)
+            self.release(bank, key, tap=True)
 
     def latched(self, bank, key):
         root = self.held.get(key)
         return bool(root and (self.preset in bgw.TRIGGERED or bank.pads[root.slot].key_gate
                               or root.layer is not None and bank.pads[root.layer].key_gate))
 
-    def release(self, bank, key):
+    def release(self, bank, key, *, tap=False):
         if self.held.pop(key, None) is None:
             return
         if self.preset not in bgw.TRIGGERED:
             root = self.playing.pop(key, None)
             if root is not None:
-                self._sync(bank, released=root if self.preset == 'Korg' else None)
+                self._sync(bank, released=root if self.preset == 'Korg' else None, tap=tap)
 
     def sustain(self, bank, key):
         """A sustained root can ring, but cannot retrigger on a trim edit."""
@@ -233,21 +236,53 @@ class ChordPlayer:
                     primary = key
         return wanted, owners
 
-    def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None):
+    def _rolled_tones(self, wanted, owners, attack):
+        for key, (root, _, note, _, _) in wanted.items():
+            if owners[key].isdisjoint(attack):
+                continue
+            # The library plays the optional bass with the first chord tone.
+            if self.settings['chord_bass'] and note == self._harmony(root).root - 12:
+                continue
+            yield key
+
+    def _timing(self, keys, *, release=False):
+        # A pitch and its optional second layer share one position.
+        tones = dict.fromkeys(source_key(key) for key in keys)
+        delays = bgw.timing(self.settings, len(tones), self.timing_seed, release=release)
+        return dict(zip(tones, delays))
+
+    def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None, tap=False):
         """Diff note ownership. A shared pitch stops only on the last release."""
         wanted, owners = self._plan(bank, attack, edit, released)
         hid_up = (released is not None and len(released.key) == 2
                   and str(released.key[0]).startswith('pad:'))
+        onsets = endings = None
+        if self.settings['chord_timing'] != 'Off' and not discard:
+            if self.settings['chord_timing'] == 'Humanize':
+                self.timing_seed = (self.timing_seed * 109 + 89) & 0xffff
+            if attack:
+                onsets = self._timing(self._rolled_tones(wanted, owners, attack))
+            elif not edit and self.settings['chord_timed_release']:
+                endings = self._timing((k for k in self.owners if k not in owners), release=True)
         for key, old in self.owners.items():
             if key not in owners:
                 stolen = (not edit and bool(attack) and not old.isdisjoint(self.playing)
                           and not (self.preset in bgw.SCALED and self.settings['chord_mono']))
                 if stolen and bank.key_group.owns(key):
                     bank.key_voice_steals += 1
-                bank.seq.release(key)
+                delay = round(endings[source_key(key)] * bank.sample_rate / 1000) if endings else 0
+                if hid_up and released.key in old:
+                    # A tap entirely between callbacks still gets a 10 ms
+                    # gate. Send that same duration to the sequencer.
+                    slot = released.slot if key is source_key(key) else released.layer
+                    group = bank.key_group.groups.get(slot)
+                    voice = group.voices.get(key) if group else None
+                    if voice and not voice[3].age and voice[3].delay is None:
+                        delay = max(delay, round(bank.sample_rate * .010))
+                if bank.seq.pending:
+                    bank.seq.release(key, delay=delay, tap=tap)
                 bank.key_group.release(key, bank.pads, bank.sample_rate,
-                                       immediate=edit or stolen or discard,
-                                       guard_tap=hid_up and released.key in old)
+                                       immediate=edit or stolen or discard, delay=delay, tap=tap)
 
         # A released one-shot may still be playing. Retain its identity only
         # while a voice remains, independently of the physical key lifetime.
@@ -256,8 +291,16 @@ class ChordPlayer:
         for key, (root, i, note, label, protect) in wanted.items():
             self.labels[key] = label, root.note
             if key not in self.owners or any(k in attack for k in owners[key]):
-                bank._pitch_voice(i, note-root.base, root.velocity, key, note,
-                                  protect=protect, label=label)
+                delay = onsets.get(source_key(key), 0) if onsets else 0
+                # A rolled replacement must not cut a shared pitch to
+                # silence while the other root is still physically held.
+                group = bank.key_group.groups.get(i) if delay and key in self.owners else None
+                voice = group.voices.get(key) if group else None
+                tied = (voice and voice[3].delay is None and voice[3].release_at is None
+                        and any(k in self.playing and k not in attack for k in self.owners[key]))
+                if not tied:
+                    bank._pitch_voice(i, note-root.base, root.velocity, key, note,
+                                      protect=protect, label=label, delay_ms=delay)
             if bank.deferred_off and owners[key] <= bank.deferred_off:
                 bank.key_group.down.pop(key, None)
         self.owners = owners

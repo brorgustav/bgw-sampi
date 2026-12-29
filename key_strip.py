@@ -13,7 +13,9 @@ LABELS.update(transpose_a='Transpose A', transpose_b='Transpose B', transpose_bo
               layer_balance='Layer balance', chord_enabled='Chord mode',
               chord_preset='Chord preset', chord_voicing='Voicing',
               chord_melody='White keys', chord_black='Black keys', chord_mono='Mono chords',
-              chord_settings='Chord settings', chord_back='Back')
+              chord_settings='Chord settings', chord_back='Back',
+              chord_roll='Roll', chord_humanize='Humanize', chord_humanize_base='Humanize base',
+              chord_release_percent='Release time')
 DISCRETE = frozenset(PAGES) | {k for k in CHORDS if type(chords.DEFAULTS[k]) is not int}
 
 
@@ -63,6 +65,10 @@ def display(bank, key):
     value = bank.chords.settings[key]
     if type(value) is bool:
         return 'On' if value else 'Off'
+    if key in ('chord_roll', 'chord_humanize'):
+        return f'{value} ms'
+    if key in ('chord_humanize_base', 'chord_release_percent'):
+        return f'{value}%'
     return f'{value:+d} st' if key in ('chord_voicing', 'chord_melody', 'chord_black') else str(value)
 
 
@@ -107,10 +113,10 @@ def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
         if raw is None:
             value = min(hi, max(lo, current+delta))
         else:
-            value = (chords.knob(key, raw) if key in ('chord_inversion','chord_voicing')
+            value = (chords.knob(key, raw) if key in ('chord_inversion','chord_voicing','chord_roll')
                      else lo+round(raw*(hi-lo)/127))
     elif raw is not None:
         value = chords.knob(key, raw)
     else:
         value = choices[(choices.index(current)+delta) % len(choices)]
-    bank.chords.configure(bank, {key:value})
+    bank.chords.configure(bank, chords.edit(settings, key, value))

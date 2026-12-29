@@ -2047,6 +2047,28 @@ only the mapped root. Each generated pitch uses a voice per polyphonic
 layer. If you run out, try switching off **Double octave**. The sequencer
 records the generated pitches, so playback works with the generator off.
 
+**Rolling a chord**
+
+Open **Chord settings** on the Key strip. With **Chord mode** enabled,
+select **Timing**. **Off** plays all tones together. **Roll** plays the
+first tone immediately, then adds a tone every 12 ms by default. **Humanize**
+varies the spacing around a fixed grid. The bass starts with the first
+tone and both layers follow the same timing.
+
+- Adjust **Roll** or **Humanize** to select that mode. Both amounts run
+  from 0 to 127 ms. Set the active amount to 0 to turn it off, or choose
+  **Timing → Off** to keep both amounts for later.
+- **Humanize base** sets the average gap as a percentage of Roll. It
+  starts at 50%. The minimum gap during variation is 2 ms.
+- Release a key to cancel any remaining attacks. Gated notes release
+  together unless you enable **Time releases**. **Release time** then
+  sets their spacing as a percentage of the attack timing, initially 50%.
+  The pad envelope still controls the fade of each tone.
+
+Timing edits affect future gestures. Recording pre-roll is independent.
+The sequencer keeps the actual spacing in milliseconds. Older builds can
+play the recorded pitches together, but saving with them loses the spacing.
+
 **Controls.** Open **H → Chords** (**Shift+H** on Piano) for the current
 MIDI map, or use
 **MIDI & Controllers → Numpad → Learn by action** to assign buttons such

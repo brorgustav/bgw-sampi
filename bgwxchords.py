@@ -48,6 +48,12 @@ OPTIONS = {
     'chord_mono': ('One chord at a time', False, (), 'Last root wins. Korg white keys stay polyphonic.'),
     'chord_melody': ('White keys (st)', 12, (-24, 24), 'Transpose only the Korg melody. 12 is one octave up.'),
     'chord_black': ('Black keys (st)', 0, (-24, 24), 'Transpose the entire Korg chord without changing the melody or chord type.'),
+    'chord_timing': ('Timing', 'Off', ('Off', 'Roll', 'Humanize'), 'Off plays together. Roll spaces the notes evenly. Humanize varies the gaps.'),
+    'chord_roll': ('Roll (ms)', 12, (0, 127), 'Time between tones. The first note plays immediately. Editing this selects Roll.'),
+    'chord_humanize': ('Humanize (ms)', 12, (0, 127), 'Maximum variation around the timing grid. Editing this selects Humanize.'),
+    'chord_humanize_base': ('Humanize base (%)', 50, (0, 100), 'Average Humanize spacing as a percentage of Roll.'),
+    'chord_timed_release': ('Time releases', False, (), 'Release gated notes in order. Letting go cancels tones that have not started.'),
+    'chord_release_percent': ('Release time (%)', 50, (0, 100), 'Spacing of releases relative to the attack pattern.'),
     'chord_voicing': ('Voicing (st)', 0, (-12, 12), 'Lowest allowed interval from the root. 0 is neutral.'),
     'chord_inversion': ('Inversion', 0, (0, 3), 'Raise the lowest chord tones one octave.'),
     'chord_sixth': ('Add 6', False, (), 'Add a sixth.'),
@@ -58,6 +64,8 @@ OPTIONS = {
     'chord_double': ('Double octave', False, (), 'Double each tone one octave up. Uses more voices.'),
 }
 DEFAULTS = {k: spec[1] for k, spec in OPTIONS.items()}
+TIMING = frozenset(('chord_timing', 'chord_roll', 'chord_humanize', 'chord_humanize_base',
+                    'chord_timed_release', 'chord_release_percent'))
 PRESET_HELP = {
     'Keys': 'Play the selected chord type on each key.',
     'CC Gate': 'Choose a root. Hold a chord button to play.',
@@ -79,6 +87,11 @@ def visible(key, settings):
     if not settings['chord_enabled']:
         return False
     preset = settings['chord_preset']
+    if key == 'chord_humanize_base':
+        return settings['chord_timing'] == 'Humanize'
+    if key in ('chord_timed_release', 'chord_release_percent'):
+        return settings['chord_timing'] != 'Off' and (
+            key == 'chord_timed_release' or settings['chord_timed_release'])
     if key in ('chord_tonic', 'chord_scale', 'chord_mono'):
         return preset in SCALED
     if key in ('chord_shape', 'chord_major7'):
@@ -90,6 +103,40 @@ def hint(key, settings):
     if key == 'chord_preset':
         return PRESET_HELP[settings[key]]
     return OPTIONS[key][3]
+
+
+def edit(settings, key, value):
+    """Match the hardware amount controls without changing restored defaults."""
+    changes = {key: value}
+    if key in ('chord_roll', 'chord_humanize') and value != settings[key]:
+        mode = 'Roll' if key == 'chord_roll' else 'Humanize'
+        if value or settings['chord_timing'] == mode:
+            changes['chord_timing'] = mode if value else 'Off'
+    return changes
+
+
+def timing(settings, count, seed, *, release=False):
+    """BGWxChords timing grid in milliseconds. One dispatch, both layers."""
+    mode = settings['chord_timing']
+    if count < 2 or mode == 'Off' or (release and not settings['chord_timed_release']):
+        return (0,) * count
+    base = settings['chord_roll']
+    amount = settings['chord_humanize']
+    if release:
+        scale = settings['chord_release_percent']
+        base = (base * scale + 50) // 100
+        amount = (amount * scale + 50) // 100
+    if mode == 'Roll' or not (base or amount):
+        return tuple(i * base for i in range(count))
+    # Position each attack on the original grid, so jitter never accumulates.
+    # The Arduino generator rounds signed division toward zero.
+    spacing = (base * settings['chord_humanize_base'] + 50) // 100
+    times = [0]
+    for i in range(1, count):
+        seed = (seed * 2053 + 13849) & 0xffff
+        jitter = int(((seed >> 8) - 128) * amount / 128)
+        times.append(max(times[-1] + 2, i * spacing + jitter))
+    return tuple(times)
 
 
 def voicing(raw):
@@ -232,6 +279,8 @@ TAPS = tuple(CC[k][1] for k in ('chord_enabled', 'chord_next', 'chord_stop'))
 
 
 def knob(key, raw):
+    if key == 'chord_roll':
+        return max(int(raw > 0), (raw*raw*127 + 8064)//16129)
     if key == 'chord_voicing':
         return voicing(raw)
     if key == 'chord_inversion':

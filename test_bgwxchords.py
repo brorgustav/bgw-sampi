@@ -610,6 +610,9 @@ class Player(unittest.TestCase):
             self.assertEqual('chord_black' in visible, preset == 'Korg')
             self.assertTrue(all(bgw.hint(k, settings) for k in visible))
             preferences.validate(settings)
+        self.assertNotIn('chord_timed_release', shown)
+        settings.update(chord_timing='Humanize', chord_timed_release=True)
+        shown.update(page.visible(settings))
         self.assertEqual(shown, set(bgw.OPTIONS))
         with self.assertRaises(ValueError):
             preferences.validate(dict(settings, chord_scale='Not a scale'))

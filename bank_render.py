@@ -140,8 +140,18 @@ class Renderer:
             mix = self.voice_mix[:n]
             mix.fill(0)
         fresh = True
-        frames = self.frames[:n]
+        block = self.frames[:n]
         for key, (_, pos, step, env) in list(voices.items()):
+            # A rolled chord uses the same bounded voices. Only advance a
+            # sample, attack or glide for frames after its scheduled onset.
+            offset = 0
+            frames = block
+            if env.delay is not None:
+                if env.delay >= n:
+                    env.delay -= n
+                    continue
+                offset, env.delay = env.delay, None
+                frames = block[:n-offset]
             bend = self.bends.get(key[:2], 1.) if live and self.bends and isinstance(key, tuple) else 1.
             rate = step * bend
             ramp = bool(env.glide_left)
@@ -149,9 +159,9 @@ class Renderer:
                 following = glide(env, step, bend, pos, frames,
                                   self.interpolator.points if audible else None)
             else:
-                following = pos + rate*n
+                following = pos + rate*len(frames)
             if not audible:
-                env.age += n
+                env.age += len(frames)
                 env.transition = env.last = None
                 done = (env.release_at is not None and
                         env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
@@ -162,9 +172,9 @@ class Renderer:
                 remaining = None if pad.key_loop else (size-pos)/rate
                 done = env.apply(wave, frames[:len(wave)], pad, self.sample_rate, remaining)
                 if grouped:
-                    mix[:len(wave)] += wave
+                    mix[offset:offset+len(wave)] += wave
                 else:
-                    pan(dest[:len(wave)], wave, pad, self.levels[i], stereo)
+                    pan(dest[offset:offset+len(wave)], wave, pad, self.levels[i], stereo)
             if done or (following >= size and not pad.key_loop):
                 del voices[key]
                 if not voices:
