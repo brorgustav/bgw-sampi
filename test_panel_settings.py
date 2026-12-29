@@ -126,6 +126,19 @@ class Editor(unittest.TestCase):
         install.assert_called_once_with(plan, background=True)
         self.assertEqual(preferences.read_all(), before)
 
+    def test_chord_settings_on_four_buttons_save_live_without_touching_the_bank(self):
+        b = self.p.b
+        before = b.version
+        self.open('Sampler', 'Chords', 'Enable chords', 'On')
+        self.assertTrue(b.chords.enabled)
+        self.open('Preset', 'Korg')
+        self.open('Scale', 'Dorian')
+        self.assertEqual(b.chords.status(), 'Korg C Dorian')
+        self.send('A')
+        self.assertEqual(preferences.load()['chord_scale'], 'Dorian')
+        self.assertEqual(b.version, before)
+        self.assertFalse(self.s.restart_pending)
+
     def test_piano_layout_is_live_and_preserves_grid_orientation(self):
         self.s.assign('pad_origin', 'Top left')
         self.open('Interface', 'Pad layout', 'Pad layout', 'Piano')
@@ -440,6 +453,24 @@ class Editor(unittest.TestCase):
                 self.send('A')
             self.send('A')
         self.assertLessEqual(set(preferences.FIELDS),seen)
+
+    def test_pad_chord_shortcut_and_pirate_buttons(self):
+        p = self.p
+        self.send('A')
+        p.group = tuple(p.groups).index('Pad')
+        self.send('B')
+        self.open('Chords', 'Enable chords', 'On')
+        self.assertTrue(p.b.chords.enabled)
+        self.send('A')
+        self.assertIsNone(p.tool)
+        self.assertEqual((p.category, p.key), ('Pad', 'chord_settings'))
+        self.assertEqual(p.value(p.key), 'Scale Keys')
+        self.send('A', 'A')
+        p.action('Next chord preset')
+        self.assertEqual(p.b.chords.preset, 'Korg')
+        p.action('Chord generator')
+        self.assertFalse(p.b.chords.enabled)
+        self.assertTrue(preferences.load()['chord_enabled'])
 
     def test_record_menu_shortcut_shares_recording_defaults_and_returns_once(self):
         p = self.p

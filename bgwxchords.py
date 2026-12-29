@@ -1,0 +1,234 @@
+"""Note generation from BGW's bgwxmidichords 0.9.2, independent of I/O.
+
+Keep the Arduino scale, preset and extension order. No compiler, MIDI loopback
+or external keyboard is required on the Pi. See chord_player for key lifetime.
+"""
+from typing import NamedTuple
+
+
+PRESETS = ('Keys', 'CC Gate', 'CC Hold', 'Scale Keys', 'Korg')
+TRIGGERED = ('CC Gate', 'CC Hold')
+SCALED = ('Scale Keys', 'Korg')
+TONICS = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
+SCALES = {
+    'Major': (0, 2, 4, 5, 7, 9, 11),
+    'Natural Minor': (0, 2, 3, 5, 7, 8, 10),
+    'Dorian': (0, 2, 3, 5, 7, 9, 10),
+    'Phrygian': (0, 1, 3, 5, 7, 8, 10),
+    'Lydian': (0, 2, 4, 6, 7, 9, 11),
+    'Mixolydian': (0, 2, 4, 5, 7, 9, 10),
+    'Locrian': (0, 1, 3, 5, 6, 8, 10),
+    'Major Blues': (0, 2, 3, 4, 7, 9),
+    'Minor Blues': (0, 3, 5, 6, 7, 10),
+    'Major Pentatonic': (0, 2, 4, 7, 9),
+    'Minor Pentatonic': (0, 3, 5, 7, 10),
+    'Bhairav': (0, 1, 4, 5, 7, 8, 11),
+    'Ryukyu': (0, 4, 5, 7, 11),
+    'Chinese': (0, 4, 6, 7, 11),
+    'Bass Line': (0, 7, 10),
+    'Whole Tone': (0, 2, 4, 6, 8, 10),
+    '5th Interval': (0, 7),
+}
+SHAPES = {
+    'Major': (0, 4, 7), 'Minor': (0, 3, 7), '7': (0, 4, 7, 10),
+    'Maj7': (0, 4, 7, 11), 'Min7': (0, 3, 7, 10),
+    'Dim': (0, 3, 6), 'Sus4': (0, 5, 7),
+}
+EXTENSIONS = ('chord_sixth', 'chord_seventh', 'chord_major7', 'chord_ninth')
+WHITE = (0, 2, 4, 5, 7, 9, 11)
+BLACK = (1, 3, 6, 8, 10)
+
+# Choices, bounds and descriptions are shared by the terminal and LCD.
+OPTIONS = {
+    'chord_enabled': ('Enable chords', False, (), 'Play a sample in Key Mode or use the keyboard split.'),
+    'chord_preset': ('Preset', 'Scale Keys', PRESETS, ''),
+    'chord_tonic': ('Tonic', 'C', TONICS, 'Home note of the scale.'),
+    'chord_scale': ('Scale', 'Major', tuple(SCALES), 'Choose one of the 17 BGW scales.'),
+    'chord_shape': ('Chord type', 'Major', tuple(SHAPES), 'Starting chord for each root.'),
+    'chord_mono': ('One chord at a time', False, (), 'Last root wins. Korg white keys stay polyphonic.'),
+    'chord_melody': ('White keys (st)', 12, (-24, 24), 'Transpose only the Korg melody. 12 is one octave up.'),
+    'chord_voicing': ('Voicing (st)', 0, (-12, 12), 'Lowest allowed interval from the root. 0 is neutral.'),
+    'chord_inversion': ('Inversion', 0, (0, 3), 'Raise the lowest chord tones one octave.'),
+    'chord_sixth': ('Add 6', False, (), 'Add a sixth.'),
+    'chord_seventh': ('Add 7', False, (), 'Scale seventh, or flat seventh in Keys.'),
+    'chord_major7': ('Add Maj7', False, (), 'Major seventh for a fixed chord.'),
+    'chord_ninth': ('Add 9', False, (), 'Add the second scale degree to the voicing.'),
+    'chord_bass': ('Bass root', False, (), 'Add the root one octave below.'),
+    'chord_double': ('Double octave', False, (), 'Double each tone one octave up. Uses more voices.'),
+}
+DEFAULTS = {k: spec[1] for k, spec in OPTIONS.items()}
+PRESET_HELP = {
+    'Keys': 'Play the selected chord type on each key.',
+    'CC Gate': 'Choose a root. Hold a chord button to play.',
+    'CC Hold': 'Choose a root. Tap a chord button. Stop chords ends it.',
+    'Scale Keys': 'Every key plays a chord on the nearest scale note.',
+    'Korg': 'White keys play melody. Black keys play chords.',
+}
+
+
+def fields(field, number):
+    return {key: (number(title, default, *values) if type(default) is int
+                  else field(title, default, values))
+            for key, (title, default, values, _) in OPTIONS.items()}
+
+
+def visible(key, settings):
+    if key == 'chord_enabled':
+        return True
+    if not settings['chord_enabled']:
+        return False
+    preset = settings['chord_preset']
+    if key in ('chord_tonic', 'chord_scale', 'chord_mono'):
+        return preset in SCALED
+    if key in ('chord_shape', 'chord_major7'):
+        return preset not in SCALED
+    return key != 'chord_melody' or preset == 'Korg'
+
+
+def hint(key, settings):
+    if key == 'chord_preset':
+        return PRESET_HELP[settings[key]]
+    return OPTIONS[key][3]
+
+
+def voicing(raw):
+    """Match the two CC half-ranges exactly. CC64 is the neutral position."""
+    if raw <= 64:
+        return -(((64-raw)*12 + 32)//64)
+    return ((raw-64)*12 + 31)//63
+
+
+def melody_key(note):
+    return note % 12 in WHITE
+
+
+def _root(note, preset, tonic, steps):
+    if preset == 'Korg':
+        # The two rows advance independently from middle C. Keep counting
+        # through short scales instead of resetting at the next physical C.
+        row = WHITE if melody_key(note) else BLACK
+        degree = (note//12 - 5) * len(row) + row.index(note % 12)
+        octave, index = divmod(degree, len(steps))
+        return 60 + tonic + 12*octave + steps[index]
+    for distance in range(12):
+        for pitch in (note-distance, note+distance):  # Equal distance goes down.
+            if 0 <= pitch <= 127 and (pitch-tonic) % 12 in steps:
+                return pitch
+
+
+def _scaled(root, steps, tonic, korg, shapes, extensions):
+    degree = steps.index((root-tonic) % 12)
+
+    def interval(offset):
+        return (steps[(degree+offset) % len(steps)] - steps[degree]) % 12
+
+    if korg:
+        # Even scales can run out of distinct alternate degrees. Fill any
+        # remaining space from adjacent degrees, up to four different tones.
+        offsets = [i*2 for i in range(len(steps))] + list(range(len(steps)))
+        tones = set(tuple(dict.fromkeys(map(interval, offsets)))[:4])
+    else:
+        auto = 'Dim' if interval(4) == 6 else 'Minor' if interval(2) == 3 else 'Major'
+        tones = set(SHAPES[shapes[-1] if shapes else auto])
+    for bit, offset in enumerate((5, 6, 6, 1)):
+        if extensions & (1 << bit):
+            tones.add(interval(offset))
+    return tones
+
+
+def _fixed(shapes, extensions):
+    tones = set()
+    for shape in shapes:
+        tones.update(SHAPES[shape])
+        for bit, pitch in enumerate((9, 9 if shape == 'Dim' else 10, 11, 2)):
+            if extensions & (1 << bit):
+                tones.add(pitch)
+    return tones
+
+
+SUFFIXES = {
+    (0, 4, 7): 'maj', (0, 3, 7): 'm', (0, 3, 6): 'dim', (0, 5, 7): 'sus4',
+    (0, 4, 7, 9): '6', (0, 3, 7, 9): 'm6', (0, 4, 7, 10): '7',
+    (0, 4, 7, 11): 'maj7', (0, 3, 7, 10): 'm7', (0, 3, 6, 10): 'm7b5',
+    (0, 3, 6, 9): 'dim7', (0, 7): '5', (0, 2, 4, 7): 'add9',
+    (0, 2, 4, 7, 10): '9', (0, 2, 3, 7, 10): 'm9', (0, 2, 4, 7, 11): 'maj9',
+}
+
+
+class Harmony(NamedTuple):
+    root: int
+    notes: tuple
+    suffix: str
+
+
+def harmony(note, settings, shapes=(), extensions=0):
+    """Map one physical MIDI note to sorted, unique pitches before pad tuning."""
+    preset = settings['chord_preset']
+    if not 0 <= note <= 127:
+        return Harmony(note, (), '')
+    for i, key in enumerate(EXTENSIONS):
+        if settings[key] and (key != 'chord_major7' or preset not in SCALED):
+            extensions |= 1 << i
+    if preset in SCALED:
+        tonic = TONICS.index(settings['chord_tonic'])
+        steps = SCALES[settings['chord_scale']]
+        root = _root(note, preset, tonic, steps)
+        if not 0 <= root <= 127:
+            return Harmony(root, (), '')
+        if preset == 'Korg' and melody_key(note):
+            pitch = root + settings['chord_melody']
+            return Harmony(pitch, (pitch,) if 0 <= pitch <= 127 else (), '')
+        tones = _scaled(root, steps, tonic, preset == 'Korg', shapes, extensions)
+    else:
+        root = note
+        tones = _fixed(shapes or (settings['chord_shape'],), extensions)
+    floor = root + settings['chord_voicing']
+    pitches = sorted(floor + (root+t-floor) % 12 for t in tones)
+    for _ in range(settings['chord_inversion']):
+        pitches.append(pitches.pop(0)+12)
+    notes = {n for n in pitches if 0 <= n <= 127}
+    if settings['chord_double']:
+        notes.update(n+12 for n in tuple(notes) if n <= 115)
+    if settings['chord_bass'] and root >= 12:
+        notes.add(root-12)
+    suffix = SUFFIXES.get(tuple(sorted(tones)), f'({len(tones)})')
+    return Harmony(root, tuple(sorted(notes)), suffix)
+
+
+# 20–24 already drive Sampi. Keep BGW's performance buttons together and let
+# MIDI Learn migrate any occupied defaults using the normal assignment rules.
+CC = {
+    'chord_voicing': (25, 'Chord voicing'),
+    'chord_enabled': (26, 'Chord generator'),
+    'chord_preset': (27, 'Chord preset'),
+    'chord_tonic': (28, 'Chord tonic'),
+    'chord_scale': (29, 'Chord scale'),
+    'chord_inversion': (30, 'Chord inversion'),
+    'chord_bass': (32, 'Chord bass'),
+    'chord_double': (33, 'Chord double octave'),
+    'chord_major': (36, 'Chord major'),
+    'chord_minor': (37, 'Chord minor'),
+    'chord_dim': (38, 'Chord diminished'),
+    'chord_sus': (39, 'Chord suspended'),
+    'chord_sixth': (40, 'Chord add 6'),
+    'chord_seventh': (41, 'Chord add 7'),
+    'chord_major7': (42, 'Chord add Maj7'),
+    'chord_ninth': (43, 'Chord add 9'),
+    'chord_next': (44, 'Next chord preset'),
+    'chord_stop': (45, 'Stop chords'),
+    'chord_mono': (47, 'Chord mono'),
+}
+TYPES = {'chord_major': 'Major', 'chord_minor': 'Minor', 'chord_dim': 'Dim', 'chord_sus': 'Sus4'}
+SWITCHES = ('chord_enabled', 'chord_mono', 'chord_bass', 'chord_double')
+BUTTONS = (*TYPES, *EXTENSIONS, 'chord_next', 'chord_stop')
+ACTIONS = {CC[k][1]: k for k in (*SWITCHES, *BUTTONS)}
+TAPS = tuple(CC[k][1] for k in ('chord_enabled', 'chord_next', 'chord_stop'))
+
+
+def knob(key, raw):
+    if key == 'chord_voicing':
+        return voicing(raw)
+    if key == 'chord_inversion':
+        return raw//32
+    choices = OPTIONS[key][2]
+    return choices[raw*len(choices)//128]

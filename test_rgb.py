@@ -150,11 +150,12 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(self.pixels()[4], rgb.PURPLE)
 
     def test_live_and_migrated_midi(self):
-        old = {k:v for k,v in midi_settings.DEFAULTS.items() if not k.startswith('rgb_')}
+        old = {k:v for k,v in midi_settings.DEFAULTS.items() if not k.startswith(('rgb_', 'chord_'))}
         old['tempo'] = 27
         with patch('audio_settings.read', return_value=json.dumps(old)):
             self.b.mapping = midi_settings.load()
         self.assertEqual(self.b.mapping['tempo'], 27)
+        self.assertNotEqual(self.b.mapping['chord_preset'], 27)
         for key in ('rgb_mode', 'rgb_brightness'):
             self.b.midi(SimpleNamespace(type='control_change', control=self.b.mapping[key], value=127))
         self.assertEqual((self.b.rgb_mode, self.b.rgb_brightness), (3,20))

@@ -4,6 +4,7 @@ import time
 from typing import NamedTuple
 import pad_layout
 import quick_settings
+import bgwxchords
 import sequence_controls as sq
 
 DEFAULTS = {str(i): f'Page slot {i}' for i in range(1, 10)}
@@ -25,7 +26,8 @@ MUTE_ACTIONS = tuple(f'Recall mute group {i}' for i in range(1, 5))
 ACTIONS = (*(f'Page slot {i}' for i in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            'Switch page', *(f'Play slot {i}' for i in range(1, 17)),
            'Mute', 'Solo', 'Playback mode',
-           'Duplicate', 'Performance view', 'Slot mixer', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS, 'Off')
+           'Duplicate', 'Performance view', 'Slot mixer', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, 'Quick Settings', 'Controller status', *MUTE_ACTIONS,
+           'Chord settings', *bgwxchords.TAPS, 'Off')
 
 
 # Preserve existing shortcut values in saved controller profiles.
@@ -113,6 +115,10 @@ def run(c, action, *, terminal_digit=False):
     import samples
     if action in sq.ACTIONS:
         return c.say(sq.perform(c.bank, action))
+    if action == 'Chord settings':
+        return 'chord_settings'
+    if action in bgwxchords.TAPS:
+        return c.say(c.bank.chords.tap(c.bank, action))
     if action in COMMANDS:
         return c.press(COMMANDS[action], physical=False)
     if action == 'Sample library':
@@ -268,6 +274,7 @@ HELP = {
         'A       Audio settings',
         'M       MIDI mappings and Learn',
         'E       Pad editor and pitch',
+        'Tab     Pad > Chords (Key Mode and split keyboard)',
         'Y       Master effects',
         'G       Banks   { / } previous / next',
         'Ctrl+Y  Copy pad   Ctrl+P paste pad',
@@ -379,6 +386,7 @@ HELP = {
         'K        Save bank',
         'Esc      Return to the previous screen',
     ),
+    'Chords': (),
     'Grid letters': (),
     'Grid digits': (),
     'Gamepad': (),
@@ -409,6 +417,12 @@ def draw_help(c, line, height, width):
         pair = ('  (CC{pedal} + CC{seq_play})'.format(**c.bank.mapping)
                 if c.bank.pedal_action == 'Record' else '')
         rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair) for row in rows]
+    elif title == 'Chords':
+        rows = [c.bank.chords.status(), 'Tab > Pad > Chords or Settings > Sampler > Chords',
+                hints(c, 'C Key Mode, or play the keyboard side of a split.'),
+                '? Chord generator toggles this session. Use Stop chords for Hold.']
+        rows.extend(name + ': ' + bgwxchords.PRESET_HELP[name] for name in bgwxchords.PRESETS)
+        rows.extend(f"CC{c.bank.mapping[key]:<3}  {spec[1]}" for key,spec in bgwxchords.CC.items())
     elif title == 'Grid letters':
         rows = [f'{shortcut_label(c,k):7}  {ACTION_NAMES.get(v, v)}' for k,v in c.letters.items()]
         if c.bank.pad_layout == pad_layout.PIANO:

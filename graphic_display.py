@@ -11,6 +11,12 @@ def font_at(px):
     return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', px)
 
 
+def fitting_font(draw, text, size, width):
+    """Fit a note or chord name without touching the pad or grid border."""
+    while size > 7 and draw.textlength(text, font=font_at(size)) > width:
+        size -= 1
+    return font_at(size)
+
 
 def validate(pirate, oled, matrix, stick, pins):
     if pirate and (matrix or stick):
@@ -130,7 +136,8 @@ def draw_matrix(draw, view, colour):
         size = 16 if named else 20 if colour else 9
         if note:
             size = min(size, 14 if len(text) > 3 else 16 if bottom-y < 45 else 20)
-        draw.text(((x+right)//2,center_y), text, font=font_at(size), anchor='mm', fill=ink)
+        font = fitting_font(draw, text, size, right-x-10) if note else font_at(size)
+        draw.text(((x+right)//2,center_y), text, font=font, anchor='mm', fill=ink)
         if named:
             name = view.names[slot]
             font = font_at(8)
@@ -153,10 +160,7 @@ def frame(lines, colour, view=None, theme='Mint'):
     def label(text, y, height, ink):
         # The existing character LCD represents waveform levels with CGRAM codes.
         text = ''.join(' .:-=+#@'[ord(c)] if ord(c) < 8 else c for c in text).strip()
-        for px in range(height, 6, -1):
-            font = font_at(px)
-            if draw.textlength(text, font=font) <= w-4:
-                break
+        font = fitting_font(draw, text, height, w-4)
         draw.text((w//2, y), text, font=font, anchor='mm', fill=ink)
     if view is not None:
         draw_matrix(draw, view, colour)

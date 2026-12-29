@@ -117,9 +117,16 @@ class PianoLayout(Layout):
             name = bank.key_note
             held = {env.key_name for slot, _, _, env in bank.voices.values()
                     if slot == bank.chromatic and env.release_at is None}
-        # Include the brief note flash for takes shorter than one display frame.
+            # Highlight every actual pitch. The border identifies the input
+            # key even when BGW maps it to a different root or octave.
+            root = bank.chords.focus(bank.key_group.groups.get(bank.chromatic)) if bank.chords.enabled else None
+            if root is not None:
+                from midi_settings import note_name
+                name = note_name(root + bank.pads[bank.chromatic].transpose)
+            else:
+                held.add(name)  # Brief flash for clips shorter than one display frame.
         return (self.notes.index(name) if name in self.notes else -1,
-                {i for i,n in enumerate(self.notes) if n in held or n == name})
+                {i for i,n in enumerate(self.notes) if n in held})
 
     @property
     def size(self):

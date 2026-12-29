@@ -301,6 +301,8 @@ class Settings(Form):
                 hint = 'Session only'
             elif key in schema.SPLIT_HELP:
                 hint = schema.SPLIT_HELP[key]
+            elif key in schema.CHORD_KEYS:
+                hint = schema.bgwxchords.hint(key, self.values)
             elif key in ('audio', 'output'):
                 hint = audio_settings.route_hint(key, self.values)
             elif key == 'alsa_link':

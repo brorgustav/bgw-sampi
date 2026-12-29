@@ -1,0 +1,68 @@
+// Optional developer check against a local bgwxmidichords checkout.
+// The sampler never builds or loads this executable.
+#include <algorithm>
+#include <cstdio>
+#include "bgwxmidichords.h"
+
+static bool active[128];
+static void on(uint8_t, uint8_t pitch, uint8_t) { active[pitch] = true; }
+static void off(uint8_t, uint8_t pitch, uint8_t) { active[pitch] = false; }
+
+static bool init(MidiChords& chords, int preset) {
+    if (!configureBgwMidiChords(chords, false)) return false;
+    chords.setHandleNoteOn(on);
+    chords.setHandleNoteOff(off);
+    chords.timingMode = chordTimingOff;
+    chords.setScaleKeysMonophonic(false);
+    std::fill(active, active+128, false);
+    return chords.setPerformancePreset(static_cast<ChordPerformancePreset>(preset));
+}
+
+static void pitches() {
+    for (int i = 0; i < 128; ++i) if (active[i]) std::printf("%d ", i);
+    std::puts("");
+}
+
+static int buttons() {
+    int event, a, b;
+    MidiChords chords;
+    uint32_t ms = 100;
+    while (std::scanf("%d%d%d", &event, &a, &b) == 3) {
+        if (event == 0) {
+            if (!init(chords, a)) return 1;
+        } else if (event == 1) {
+            if (b) chords.sendNoteOn(a, b, 1);
+            else chords.sendNoteOff(a, 0, 1);
+        } else {
+            chords.sendControlChange(a, b, 1);
+        }
+        ms += 200;  // Let the hardware CC release debounce expire.
+        chords.service(ms);
+        pitches();
+    }
+    return 0;
+}
+
+int main(int argc, char**) {
+    if (argc > 1) return buttons();
+    int preset, tonic, scale, shape, extensions, voicing, inversion, bass, doubled, melody, input;
+    while (std::scanf("%d%d%d%d%d%d%d%d%d%d%d", &preset, &tonic, &scale, &shape,
+           &extensions, &voicing, &inversion, &bass, &doubled, &melody, &input) == 11) {
+        MidiChords chords;
+        if (!init(chords, preset)) return 1;
+        chords.bassNoteEnabled = bass;
+        chords.strumTwoOctavesEnabled = doubled;
+        if (!chords.setMusicalKey(tonic, static_cast<ChordScale>(scale))
+                || !chords.setChord(static_cast<ChordType>(shape))
+                || !chords.setKorgMelodyTranspose(melody)
+                || !chords.setVoicing(MIDI_CHORDS_NEUTRAL_VOICING + voicing)
+                || !chords.setInversion(inversion)) return 2;
+        for (int i = 0; i < 4; ++i)
+            if (!chords.setExtension(static_cast<ChordExtension>(1<<i), extensions & (1<<i))) return 3;
+        if (!chords.sendNoteOn(input, 100, 1)) return 4;
+        pitches();
+        if (!chords.sendNoteOff(input, 0, 1)) return 5;
+        for (bool held : active) if (held) return 6;
+    }
+    return 0;
+}

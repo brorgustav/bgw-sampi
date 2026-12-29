@@ -11,6 +11,7 @@ import panel_controls
 import quick_settings
 import sequence_controls as sq
 import waveform
+import bgwxchords
 from panel_tools import Tools, TOOLS
 
 
@@ -33,7 +34,7 @@ class Panel(lcd_menu.Menu):
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'usb_files',
                 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
-                'mute_groups', 'sample_lock', 'loop', 'keys'),
+                'mute_groups', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
         'Banks': ('browse',),
@@ -46,7 +47,7 @@ class Panel(lcd_menu.Menu):
                   sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save bank', save_defaults='Save rec prefs',
                   page='Screen page', page_lock='Page lock', screen_light='Brightness',
-                  record_settings='Recording settings', pair_phone='Pair phone')
+                  record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone')
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Hear join','Undo trim','Clear loop','Done')
 
     def __init__(self, bank, gain, project, options, monitor):
@@ -395,6 +396,8 @@ class Panel(lcd_menu.Menu):
                     self.notice(sq.perform(b, action, not b.seq.running))
             elif action in sq.ACTIONS:
                 self.notice(sq.perform(b, action, button='hat-sequence'))
+            elif action in bgwxchords.TAPS:
+                self.notice(b.chords.tap(b, action))
             elif action == 'Record mix to WAV':
                 from performance_wave import toggle
                 toggle(b, self.controls)
@@ -734,6 +737,8 @@ class Panel(lcd_menu.Menu):
             return str(self.options[k])+'%'
         if k == 'audio_status':
             return f'{b.sample_rate} Hz'
+        if k == 'chord_settings':
+            return b.chords.preset if b.chords.enabled else 'Off'
         if k == 'mix_wave':
             writer = getattr(b, 'mix_writer', None)
             return 'B Stop and save' if writer and writer.active else 'B Record output'
@@ -812,9 +817,10 @@ class Panel(lcd_menu.Menu):
         elif key == 'mix_wave':
             self.midi_menu(False)
             self.action('Record mix to WAV')
-        elif key == 'record_settings':
+        elif key in ('record_settings', 'chord_settings'):
             from panel_settings import Settings
-            self.tool = Settings(self, entry_key='seconds')
+            entry = 'chord_enabled' if key == 'chord_settings' else 'seconds'
+            self.tool = Settings(self, entry_key=entry)
         elif key in TOOLS or key in ('startup_checks','save_bank','shutdown','pair_phone',
                                       'sleep','stop_all','audio_status','connections'):
             self.open_action(key)

@@ -137,6 +137,8 @@ def main(boot_marker=None, startup_ui=None):
     parser.add_argument('--key-mode', dest='chromatic', type=int, metavar='SLOT',
                         help='start Key Mode on slot 1-16 for all controllers')
     parser.add_argument('--chromatic', type=int, help=argparse.SUPPRESS)
+    parser.add_argument('--chords', dest='chord_enabled', action=argparse.BooleanOptionalAction,
+                        help='enable BGWxChords in Key Mode or on the split keyboard for this run')
     parser.add_argument('--reconnect', help='Bluetooth address to reconnect with --ble')
     parser.add_argument('--seconds', type=int, default=None)
     parser.add_argument('--joystick', action=argparse.BooleanOptionalAction, help='CrowPi2 joystick navigation')
@@ -434,6 +436,7 @@ def main(boot_marker=None, startup_ui=None):
         sampler.project = args.project
         sampler.device_maps = args.device_maps
         sampler.configure_split(args.channel_split, args.pad_channel, args.keyboard_channel)
+        sampler.chords.configure(sampler, args.chords)
         sampler.max_voices = args.voices
         sampler.pad_layout = args.interface['pad_layout']
         sampler.pad_origin = args.interface.get('pad_origin', 'Bottom left')

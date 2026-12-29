@@ -95,7 +95,7 @@ class Navigation(unittest.TestCase):
 
     def test_horizontal_chords_never_queue_repeats_or_open_a_menu(self):
         b = self.bank
-        b.mapping = dict(b.mapping, key_mode=34, right=35, strip_left=36)
+        b.mapping = dict(b.mapping, key_mode=34, right=35, strip_left=36, chord_major=90)
         for cc, expected in ((35, 1), (36, 0)):
             self.send(34, 127)
             for raw in (119, 120, 127, 111):

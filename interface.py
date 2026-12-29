@@ -10,7 +10,7 @@ GROUPS = {
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
         ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
-        ('Key Mode', 'c'), (quick_settings.LABELS['sample_lock'], 'lock'),
+        ('Key Mode', 'c'), ('Chords', 'chord_settings'), (quick_settings.LABELS['sample_lock'], 'lock'),
         ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
     ),
     'Record': (
@@ -168,6 +168,8 @@ class Menu:
                 name = 'Stop mix WAV'
             if key == 'strip' and controls.bank.record_button.strip:
                 name = 'Record strip'
+            if key == 'chord_settings':
+                tag = controls.bank.chords.preset if controls.bank.chords.enabled else 'Off'
             if key == 'lock':
                 name += '  ' + quick_settings.lock_value(controls.bank, controls.selected)
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(21) + ' ' + tag)
@@ -177,6 +179,8 @@ class Menu:
             origin = 'WAV' if source is None else f'pad {source+1:02}'
             hint = f'Copied {origin} {pad.name or ""} | destination {controls.selected+1:02}'
 
+        if self.group == 'Pad' and self.entries()[self.row][1] == 'chord_settings':
+            hint = 'Sampler / Chords. Play chords in Key Mode or with a split keyboard.'
         if self.group == 'Record':
             action = self.entries()[self.row][1]
             hint = {
@@ -363,7 +367,7 @@ class Menu:
             c.slot_page, c.mode = True, 'live'
             c.live_row = 0
             self.parent = True
-        elif action == 'record_settings':
+        elif action in ('record_settings', 'chord_settings'):
             return action
         else:
             result = c.press(action, physical=False)

@@ -20,6 +20,7 @@ import quick_settings
 from screen_colors import ACCENTS
 from rgb_matrix import MODES, COLORS, STATES, palette
 from pad_layout import LAYOUTS, ORIGINS
+import bgwxchords
 
 
 @dataclass(frozen=True)
@@ -174,6 +175,7 @@ SECTIONS = {
         'lcd_fps': number('LCD FPS', 5, 1, 10),
     },
 }
+SECTIONS['Chords'] = bgwxchords.fields(Field, number)
 SECTIONS['External controls'] = physical_controls.fields(Field, number)
 SECTIONS['Battery and power'] = {
     'power_mode': Field('Power monitor', 'Off', power_monitor.MODES),
@@ -514,6 +516,9 @@ def apply(args):
         args.audio_report = v['audio_report']
     args.muted_choke = v['muted_choke']
     args.confirm_paste = v['confirm_paste']
+    args.chords = {k: v[k] for k in SECTIONS['Chords']}
+    if getattr(args, 'chord_enabled', None) is not None:
+        args.chords['chord_enabled'] = args.chord_enabled
     args.monitor_default = v['monitor_default']
     args.monitor_level = v['monitor_level']
     args.sample_dir = v['sample_dir']

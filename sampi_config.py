@@ -510,6 +510,8 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                         schema.input_label(values) if k == 'input_mode' else display(fields[k].label(schema.read(values,k))))
                 for k in keys]
         hint = schema.SPLIT_HELP.get(key) or HINTS.get(key, '')
+        if key in schema.CHORD_KEYS:
+            hint = schema.bgwxchords.hint(key, values)
         if key in ('audio', 'output'):
             hint = audio_settings.route_hint(key, values)
         elif key.startswith('letter_'):

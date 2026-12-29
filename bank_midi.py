@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import grid_keys
 import live_controls as live
 import performance_cc
+import bgwxchords
 import sequence_controls as sq
 import midi_pickup
 from key_voices import layer_key
@@ -63,6 +64,8 @@ class MidiRouting:
                 self.seq.stop()
             if self.key_flash and self.key_flash[2] == source:
                 self.key_flash = None
+            if self.chords.enabled or self.chords.buttons:
+                self.chords.disconnect(self, source)
             self.seq.finish(source=source)
             self.key_group.disconnect(source, self.pads, self.sample_rate)
             for key in self.gates.copy():
@@ -236,7 +239,8 @@ class MidiRouting:
                 self.key_group.down.pop(second, None)
                 # The record pad must always end a held take immediately.
                 if (channel_key in self.sustain and key != self.record_button.pad_key
-                        and (self.key_group.owns(key) or self.key_group.owns(second) or key in self.gates)):
+                        and (self.chords.sustain(self, key) or self.key_group.owns(key)
+                             or self.key_group.owns(second) or key in self.gates)):
                     self.deferred_off.add(key)
                 else:
                     self.release_gate(key)
@@ -258,6 +262,8 @@ class MidiRouting:
                     self.held_cc.discard(button)
                     self._arrow_release(button)
                     if msg.value < CC_PRESS_MIN:
+                        if self.chords.buttons:
+                            self.chords.button_up(self, button)
                         self.record_button.release(self, button)
                 if (msg.control == mapping['pedal'] and self.pedal_action == 'Sustain'
                         and msg.value < CC_PRESS_MIN):
@@ -356,6 +362,10 @@ class MidiRouting:
                 else:
                     self.key_mode_button(button, msg.value >= CC_PRESS_MIN)
             elif msg.type == 'control_change':
+                if self.chords.enabled or msg.control == mapping.get('chord_enabled'):
+                    chord = next((k for k in bgwxchords.CC if mapping.get(k) == msg.control), None)
+                    if chord:
+                        return self.chords.control(self, button, chord, msg.value, CC_PRESS_MIN)
                 if msg.control == mapping.get('strip_knob'):
                     # Collapse a sweep between navigation events to its final value.
                     event = StripValue(msg.value, self.control_slot, self.record_button.strip, button)

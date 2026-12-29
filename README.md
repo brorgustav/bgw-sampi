@@ -305,7 +305,7 @@ exits. In text fields use **Ctrl+U** to clear the value.
 | Key | Category | Settings |
 |---|---|---|
 | 1 | Audio | Input, gain, monitoring, output, startup volume and setup |
-| 2 | Sampler | Recording, trim, trigger, playback, sync and Key Mode |
+| 2 | Sampler | Recording, trim, trigger, playback, sync, Key Mode and Chords |
 | 3 | MIDI & Controllers | MIDI input, channel split, Learn, profiles, numpads and gamepads |
 | 4 | Hardware | External hardware, speaker setup, screens, Pirate buttons, GPIO and RGB |
 | 5 | Interface | Terminal view, pad layout, colours, strip and grid shortcuts |
@@ -1741,7 +1741,7 @@ On gated sounds, releasing the newest key returns to the previous held key.
 **Glide** sets the slide between overlapping Mono or Legato notes from 0 to
 2000 ms. Save the bank with **K** to keep these choices for this sample.
 
-**Play chords.** Key Mode automatically reduces loud combinations of
+**Balance chords.** Key Mode automatically reduces loud combinations of
 notes before the effects. Quiet chords keep their dynamics. A stereo
 safety check also catches overloads when the keys combine with a loop
 or effects. Both changes apply during playback without changing the saved
@@ -1806,6 +1806,67 @@ normal playback without restarting the stopped loop.
 
 Use `sampi --key-mode 1` to start with slot 1 pitched around MIDI note 60.
 Playback speed changes with pitch. Use `sampi --midi-config` to change the root.
+
+#### Play one-finger chords with BGWxChords
+
+Chords start **off**. To try them on a bank with a sound in slot 1, run
+`sampi --key-mode 1 --chords`. Use a sustained pitched sound and **Poly**
+for the clearest result. The launch flags `--chords` and `--no-chords`
+apply to that session.
+
+1. In a running session open **Pad → Chords** from the menu (**Tab** in the
+   terminal). Switch **Enable chords** on. In `sampi-config` the same page is
+   under **Sampler → Chords**. Press **S** to save in `sampi-config`.
+2. Play the pad you want to use, then enter **Key Mode** with **C**
+   (**Shift+C** on the Piano grid), the mapped Key Mode button or CC20.
+   If using a keyboard/pad split, play the keyboard channel. Ordinary pads
+   and slices keep their usual behaviour.
+3. Start with **Scale Keys**, **C**, **Major**. MIDI C4 plays C major,
+   D4 plays D minor and C♯4 snaps down to C major. Try changing **Tonic**
+   and **Scale** while holding a key. The tuning of the pad still applies.
+
+| Preset | How to play |
+|---|---|
+| Scale Keys | Each key plays a chord on the nearest scale note. A tie goes down. |
+| Keys | Pick a fixed **Chord type**. Each key supplies its root. |
+| Korg | White keys play a melody and black keys play chords. The two rows move through the scale independently. In C major, C4 plays C5 and C♯4 plays Cmaj7. |
+| CC Gate | Play a root silently, then hold a chord type or extension button on a local controller or MIDI device. Release the last button to stop. |
+| CC Hold | Play a root and tap a chord button to latch it. Use **Stop chords** to end it. |
+
+**CC Gate** and **CC Hold** remember the last root after release. For a
+continuously sounding chord, use a gated pad with **Key loop** on. A
+one-shot still ends at the end of the sample. In a terminal, tap a gated
+key again to release it.
+
+Both scale presets offer 17 scales. **One chord at a time** limits the
+number of roots while keeping the notes in a chord together. It leaves
+Korg melody keys independent. A pad set to **Mono** or **Legato** plays
+only the mapped root. Each generated pitch uses a voice per polyphonic
+layer. If you run out, try switching off **Double octave**. The sequencer
+records the generated pitches, so playback works with the generator off.
+
+**Controls.** Open **H → Chords** (**Shift+H** on Piano) for the current
+MIDI map, or use
+**MIDI & Controllers → Numpad → Learn by action** to assign buttons such
+as **Chord minor**, **Chord add 7**, **Next chord preset** and **Stop chords**.
+Changes made with performance buttons and CCs are temporary. Use the
+Chords settings page to save defaults. These preferences are independent
+of the bank.
+
+| Default CC | Function |
+|---|---|
+| 25 / 26 | Voicing (64 is neutral) / enable chords |
+| 27 | 0–25 Keys, 26–51 CC Gate, 52–76 CC Hold, 77–102 Scale Keys, 103–127 Korg |
+| 28 / 29 / 30 | Tonic / scale / inversion |
+| 32 / 33 | Bass root / double octave |
+| 36–39 | Major, minor, diminished, suspended |
+| 40–43 | Add 6, 7, Maj7, 9 |
+| 44 / 45 / 47 | Next preset / stop chords / one chord at a time |
+
+Send **2–127** on button press and **0–1** on release. The existing
+**CC buttons** setting controls toggle versus value switches. Custom
+assignments take priority when upgrading. Use MIDI Learn to change any
+conflicting numbers.
 
 #### Copy slots and build a WAV library
 
@@ -2412,6 +2473,8 @@ or Snap. Use the up/down buttons for fine marker nudges or editor actions.
 To reassign, use **MIDI & Controllers → MIDI assignments → Strip knob CC**
 or MIDI Learn. If CC22 was already assigned, check that screen for the
 automatically allocated number.
+
+For one-finger chords, see [BGWxChords presets and CCs](#play-one-finger-chords-with-bgwxchords).
 
 ### MIDI control strip arrows
 

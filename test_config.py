@@ -50,6 +50,20 @@ class Config(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'folder'):
                 preferences.validate(dict(preferences.defaults(), mix_dir=path))
 
+    def test_chord_settings_are_opt_in_and_respect_no_defaults(self):
+        self.assertFalse(self.launch()[0].chords.enabled)
+        self.assertTrue(self.launch('--chords')[0].chords.enabled)
+        self.assertFalse(preferences.load()['chord_enabled'])
+        self.save(chord_enabled=True, chord_preset='Korg', chord_tonic='D',
+                  chord_scale='Dorian', chord_melody=0, chord_seventh=True)
+        b = self.launch()[0]
+        self.assertEqual(b.chords.status(), 'Korg D Dorian')
+        self.assertTrue(b.chords.settings['chord_seventh'])
+        self.assertEqual(b.chords.settings['chord_melody'], 0)
+        self.assertFalse(self.launch('--no-defaults')[0].chords.enabled)
+        self.assertFalse(self.launch('--no-chords')[0].chords.enabled)
+        self.assertTrue(preferences.load()['chord_enabled'])
+
     def test_channel_split_saved_defaults_cli_and_invalid_channels(self):
         def routing(*argv):
             bank = self.launch(*argv)[0]

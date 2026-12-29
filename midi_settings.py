@@ -1,5 +1,6 @@
 import json
 import performance_cc
+import bgwxchords
 import audio_settings as settings
 
 from live_controls import CONTROLS
@@ -25,7 +26,8 @@ BASE = dict(play=48, loop=64, pedal=64, sync=69, root=60)
 CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 20, 'seq_play': 96, 'seq_record': 97,
                'seq_undo': 24, 'panel_menu': 68, 'strip_knob': 22,
                'strip_left': 90, 'strip_right': 91, 'strip_down': 92, 'strip_up': 93,
-               'left': 98, 'right': 99, 'down': 101, 'up': 100, **{k:s[0] for k,s in performance_cc.FIELDS.items()}}
+               'left': 98, 'right': 99, 'down': 101, 'up': 100, **{k:s[0] for k,s in performance_cc.FIELDS.items()},
+               **{k: spec[0] for k, spec in bgwxchords.CC.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
 
@@ -116,6 +118,7 @@ def configure(mido):
 
 
 LABELS = {
+    **{k: spec[1] + ' CC' for k, spec in bgwxchords.CC.items()},
     **{k:s[1] + ' CC' for k,s in performance_cc.FIELDS.items()},
     **{key: f'Menu {key} CC' for key in ARROWS},
     **{'strip_'+key: f'Strip {key} CC' for key in ARROWS},

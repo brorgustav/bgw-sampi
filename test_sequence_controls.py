@@ -191,6 +191,8 @@ class SequencerControls(unittest.TestCase):
         schema.set_value(values, 'seq_key_play', '1')
         schema.set_value(values, 'letter_f', sq.RECORD)
         schema.set_value(values, 'grid_4', sq.UNDO)
+        # Model accepting the MIDI Learn swap with BGW's mono button.
+        schema.set_value(values, 'midi_chord_mono', values['midi_seq_undo'])
         schema.set_value(values, 'midi_seq_undo', 47)
         changes = schema.pending(initial, values)
         self.assertLessEqual(set(changes), schema.LIVE)

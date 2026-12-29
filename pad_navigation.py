@@ -2,6 +2,7 @@
 import curses
 import time
 import calculator
+import bgwxchords
 import gamepad
 import grid_keys
 import sequence_controls as sq
@@ -332,7 +333,8 @@ class Router:
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
-                and mapped in ('Record / finish', 'Key Mode', 'Tap tempo', sq.PLAY, *calculator.CLIPBOARD_ACTIONS)):
+                and mapped in ('Record / finish', 'Key Mode', 'Tap tempo', sq.PLAY,
+                               *calculator.CLIPBOARD_ACTIONS, *bgwxchords.ACTIONS)):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             self.held = (src,event,now)

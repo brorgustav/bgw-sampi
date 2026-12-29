@@ -12,6 +12,7 @@ import sequence_controls as sq
 import clip_editor
 import terminal_size
 import calculator
+import bgwxchords
 import pad_layout
 import live_controls as live
 
@@ -186,6 +187,8 @@ class Controls:
                 return
             if b.record_button.source is not None and 0 <= offset < 16:
                 return b.trigger(offset, key=gate)
+            if self.physical_key is None and b.chords.latched(b, gate):
+                return b.release_gate(gate)
             voice = b.voices.get(gate)
             if self.physical_key is None and b.layer_slot is not None:
                 from key_voices import layer_key
@@ -302,6 +305,18 @@ class Controls:
             return self.piano_key(calculator.PIANO_HID[key])
         if action in ('Record mix to WAV', 'Sample library'):
             return grid_keys.run(self, action)
+        if action in bgwxchords.ACTIONS:
+            if not self.on_grid:
+                return
+            chords = self.bank.chords
+            if self.physical_key is None:
+                return self.say(chords.tap(self.bank, action))
+            with self.bank.lock:
+                button = (self.source, self.physical_key)
+                message = chords.button(self.bank, button, bgwxchords.ACTIONS[action])
+            if message:
+                return self.say(message)
+            return
         if action in calculator.CLIPBOARD_ACTIONS:
             panel = getattr(self.bank, 'panel', None)
             if action == 'Copy pad' and getattr(panel, 'library_open', False):
@@ -1165,7 +1180,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                                 router.reset()
                                 local.close()
                 next_draw = 0
-                settings = action in ('settings','audio','record_settings','session_setting')
+                settings = action in ('settings','audio','record_settings','chord_settings','session_setting')
                 menu = settings or action in ('midi','layer','sample','empty_pad','effects','banks','routes',
                                               'detect_keypad')
                 if menu:
@@ -1209,8 +1224,9 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                         if pending:
                             controls.say('Waiting for bank save')
                             continue
-                        entry = ('seconds' if action == 'record_settings' else
-                                 live.session_field(controls.live_row) if action == 'session_setting' else None)
+                        entry = {'record_settings':'seconds', 'chord_settings':'chord_enabled'}.get(action)
+                        if action == 'session_setting':
+                            entry = live.session_field(controls.live_row)
                         request = sampi_config.menu(dialog, running=True, runtime=Runtime(controls, glitches),
                                                    category='Audio' if action == 'audio' else None,
                                                    entry_key=entry)

@@ -362,6 +362,29 @@ class MenuFlow(unittest.TestCase):
                 self.assertIn('Master volume', p.detail[1][0])
             p.navigate('Y')
 
+    def test_chord_shortcut_opens_the_saved_live_page_and_goes_back_once(self):
+        import terminal_ui
+        import interface
+        win = Screen()
+        win.keypad = win.timeout = lambda value: None
+        index = next(i for i, (_, key) in enumerate(interface.GROUPS['Pad']) if key == 'chord_settings')
+        keys = iter([9, curses.KEY_DOWN, 10, *([curses.KEY_DOWN]*index), 10,
+                     curses.KEY_RIGHT, 27, 27, 27, ord('q')])
+        frames = []
+        def read():
+            frames.append(' '.join(win.rows))
+            return next(keys)
+        win.getch = read
+        with patch('curses.wrapper', side_effect=lambda f: f(win)), patch('curses.curs_set'), \
+                patch('curses.set_escdelay', create=True):
+            terminal_ui.run(self.b, 12000, lambda: True, self.p.monitor, self.b.project,
+                            self.p.gain, None, interface_settings={'theme':'mono'})
+        self.assertIn('Enable chords', frames[4+index])
+        self.assertIn('Tonic', frames[5+index])
+        self.assertIn('Control strip', frames[6+index])
+        self.assertTrue(self.b.chords.enabled)
+        self.assertTrue(preferences.load()['chord_enabled'])
+
     def test_record_and_session_shortcuts_return_to_their_caller(self):
         import terminal_ui
         win = Screen()

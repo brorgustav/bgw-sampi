@@ -6,6 +6,7 @@ import preferences as prefs
 import input_modes
 import pad_layout
 import quick_settings
+import bgwxchords
 
 MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled', 'Mixed')
 INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only', 'mixed_input')
@@ -18,13 +19,14 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
 DISPLAY_KEYS = frozenset((*prefs.SECTIONS['Screen pages'], 'screen_light', 'screen_dim',
                           'screen_sleep', 'sleep_play', 'wake_midi'))
 SPLIT_KEYS = tuple(prefs.SECTIONS[SPLIT_TITLE])
+CHORD_KEYS = tuple(bgwxchords.OPTIONS)
 KEYPAD_BINDINGS = {calculator.field(key): key for key in calculator.DEFAULTS}
 SPLIT_HELP = {
     'channel_split': 'Pads pick the sound. Keys play its pitches.',
     'pad_channel': 'Plays pads and loops using your note map.',
     'keyboard_channel': 'Play the last pad on one channel or all other channels.',
 }
-LIVE = frozenset((*SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
+LIVE = frozenset((*CHORD_KEYS, *SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','confirm_paste','pad_layout','pad_origin', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
@@ -84,6 +86,7 @@ MENU = {
     'Sampler': (
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
         Page('Playback', ('sync','chromatic','muted_choke','confirm_paste')),
+        section('Chords', 'Chords'),
         Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
     'MIDI & Controllers': (
         Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
@@ -281,6 +284,8 @@ def editor_field(key, values):
 
 
 def visible(key, v):
+    if key in bgwxchords.OPTIONS:
+        return bgwxchords.visible(key, v)
     if key == 'pad_origin':
         return v['pad_layout'] != pad_layout.PIANO
     if key in ('pad_channel', 'keyboard_channel'):

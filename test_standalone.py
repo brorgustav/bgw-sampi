@@ -459,12 +459,11 @@ class Standalone(unittest.TestCase):
         p.navigate('B')
         self.assertEqual(b.lengths[6],12000)
 
-    def test_draw(self):
+    def require_fonts(self):
         try:
             from PIL import ImageFont
         except ImportError:
             self.skipTest('Optional Pillow unavailable')
-        import panel_draw
         import graphic_display
         if Path('/System/Library/Fonts/SFNSMono.ttf').exists():
             fonts = patch.object(graphic_display,'font_at',lambda n: ImageFont.truetype('/System/Library/Fonts/SFNSMono.ttf',n))
@@ -472,6 +471,27 @@ class Standalone(unittest.TestCase):
             self.addCleanup(fonts.stop)
         elif not Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf').exists():
             self.skipTest('No test font')
+
+    def test_chord_names_fit_beside_the_oled_grid(self):
+        self.require_fonts()
+        from panel_draw import render
+        from test_sequence_notes import note
+        b, p = self.b, self.p
+        b.stop()
+        b.pad_layout = '4x4'
+        b.key_mode(True)
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Keys', chord_shape='Maj7'))
+        note(b, 61, 100)
+        p.poll()
+        self.assertIn('C#maj7', p.display[0])
+        pic = render(p.display, snapshot(p, time.monotonic()), False)
+        left, _, right, _ = pic.crop((64, 12, 128, 39)).getbbox()
+        self.assertGreaterEqual(left, 2)
+        self.assertLessEqual(right, 62)
+
+    def test_draw(self):
+        import panel_draw
+        self.require_fonts()
         p = self.p
         for page in (*p.pages,'Menu'):
             if page=='Menu':

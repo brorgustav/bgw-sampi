@@ -43,6 +43,8 @@ def launch_args(argv, request):
         changed.add('numpad')
     if 'chromatic' in changed:
         changed.add('key_mode')
+    if 'chord_enabled' in changed:
+        changed.add('chords')
     if request.project:
         changed.add('project')
     out = []
@@ -252,6 +254,7 @@ class Runtime:
         with b.lock:
             for key in ('sample_dir','sample_autosave','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms','cc_mode','sync','muted_choke','confirm_paste',*schema.SPLIT_KEYS):
                 values[key] = getattr(b, key)
+            values.update(b.chords.settings)
             values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
             values['lcd_view'] = getattr(b, 'lcd_view', values['lcd_view'])
@@ -373,6 +376,9 @@ class Runtime:
         if display and getattr(b, 'panel', None):
             b.panel.apply_display({k: values[k] for k in display})
         with b.lock:
+            chord_changes = set(changes).intersection(schema.CHORD_KEYS)
+            if chord_changes:
+                b.chords.configure(b, {k: values[k] for k in chord_changes})
             if set(changes).intersection(schema.SPLIT_KEYS):
                 b.configure_split(values['channel_split'], values['pad_channel'], values['keyboard_channel'])
             if 'cc_mode' in changes or 'midi_key_mode' in changes:
@@ -386,7 +392,7 @@ class Runtime:
                 b.panel.set_quick(values)
             for key in changes:
                 value = values[key]
-                if key in schema.KEYPAD_BINDINGS:
+                if key in schema.KEYPAD_BINDINGS or key in chord_changes:
                     continue
                 if key == 'volume':
                     c.gain.level = value

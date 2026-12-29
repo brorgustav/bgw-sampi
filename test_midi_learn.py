@@ -56,8 +56,8 @@ class MidiLearn(unittest.TestCase):
         self.assertTrue(any(c.args[2].startswith('> CC 90') and c.args[4] & curses.A_REVERSE
                             for c in win.addnstr.call_args_list))
         self.assertFalse((audio_settings.ROOT / 'midi.json').exists())
-        self.menu(cc(90), ord('F'), ord('l'), cc(43), 10)
-        self.assertEqual(self.bank.mapping['strip_left'], 43)
+        self.menu(cc(90), ord('F'), ord('l'), cc(59), 10)
+        self.assertEqual(self.bank.mapping['strip_left'], 59)
 
     def test_activity_note_ranges_and_ignored_releases(self):
         b = self.bank
@@ -75,35 +75,35 @@ class MidiLearn(unittest.TestCase):
         self.assertFalse(b.voices)
 
     def test_find_from_back_and_unmapped_control(self):
-        win = self.menu(curses.KEY_UP, cc(43), ord('f'), cc(90), ord('F'), 27)
+        win = self.menu(curses.KEY_UP, cc(59), ord('f'), cc(90), ord('F'), 27)
         lines = [call.args[2] for call in win.addnstr.call_args_list]
-        self.assertIn('CC 43=127  Unmapped', lines)
+        self.assertIn('CC 59=127  Unmapped', lines)
         self.assertIn('No matching assignment', lines)
         self.assertTrue(any(s.startswith('> CC 90') for s in lines))
 
     def test_device_assignment_respects_channel_and_global_map(self):
         b = self.bank
         b.device_maps = True
-        profile = dict(mapping=dict(b.mapping, strip_right=43),
+        profile = dict(mapping=dict(b.mapping, strip_right=59),
                        alias='Pads', role='Controls only', channel=2)
         with midi_settings.Editor(b) as editor:
-            event = cc(43)
+            event = cc(59)
             event.channel = 0
             b.midi(event, 'USB', profile)
             self.assertIsNone(editor.latest)
             event.channel = 1
             b.midi(event, 'USB', profile)
             self.assertEqual(editor.activity(b.mapping),
-                             ('strip_right', 'CC 43=127  Strip right', 'Device map  Ch 2  Pads'))
+                             ('strip_right', 'CC 59=127  Strip right', 'Device map  Ch 2  Pads'))
         self.assertEqual(b.mapping['strip_right'], 91)
 
     def test_find_and_learn_sequencer_undo_does_not_consume_history(self):
         self.bank.seq.toggle_hit(self.bank, 0, 0)
-        self.menu(cc(24), ord('f'), ord('l'), cc(43), 10)
-        self.assertEqual(midi_settings.load()['seq_undo'], 43)
+        self.menu(cc(24), ord('f'), ord('l'), cc(59), 10)
+        self.assertEqual(midi_settings.load()['seq_undo'], 59)
         self.bank.midi(cc(24))
         self.assertTrue(self.bank.seq.bars[0][0])
-        self.bank.midi(cc(43))
+        self.bank.midi(cc(59))
         self.assertFalse(self.bank.seq.bars[0][0])
 
     def test_learn_and_trigger(self):
@@ -149,9 +149,9 @@ class MidiLearn(unittest.TestCase):
         self.assertEqual(self.bank.mapping, midi_settings.DEFAULTS)
 
     def test_learn_live_gain(self):
-        self.menu(*([curses.KEY_DOWN]*5), ord('L'), note(36), cc(38), 10)
-        self.assertEqual(midi_settings.load()['input_gain'], 38)
-        self.bank.midi(cc(38, 127), 'BLE')
+        self.menu(*([curses.KEY_DOWN]*5), ord('L'), note(36), cc(58), 10)
+        self.assertEqual(midi_settings.load()['input_gain'], 58)
+        self.bank.midi(cc(58, 127), 'BLE')
         self.assertEqual(self.bank.input_gain, 400)
 
     def test_held_pedal_blocks_menu(self):

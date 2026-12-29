@@ -4,6 +4,12 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Turn on **Pad → Chords** for one-finger chords from BGWxChords in Key Mode
+  and on the keyboard side of a MIDI split. Choose from 17 scales and five
+  presets. Use MIDI or a mapped keypad to change chords while playing.
+  The generator defaults to off. Try `sampi --key-mode 1 --chords` on a
+  bank with a pitched sample in slot 1.
+
 - Hold **Copy pad** or **Paste pad** and tap a pad on the same controller.
   The tap edits that slot silently. Over SSH, use **Tab → Pad** for clipboard
   actions. A highlighted WAV still copies with one press in the library.

@@ -41,7 +41,7 @@ def wrap_oled_text(text, draw, font, width, max_lines=2):
 
 def render(lines, view, colour, theme='Mint'):
     from PIL import Image, ImageDraw
-    from graphic_display import frame, font_at
+    from graphic_display import fitting_font, frame, font_at
     from screen_colors import ACCENTS
     if view.page == 'Text':
         return frame(lines, colour, theme=theme)
@@ -341,7 +341,7 @@ def render(lines, view, colour, theme='Mint'):
             if note and note in lines[0].split():
                 heading = lines[0].replace(note, '').strip()
                 draw.text((95, 6), heading[:11], font=font, fill=1, anchor='mm')
-                draw.text((95, 26), note, font=font_at(21), fill=1, anchor='mm')
+                draw.text((96, 26), note, font=fitting_font(draw, note, 21, 58), fill=1, anchor='mm')
                 for k, part in enumerate(wrap_oled_text(lines[1], draw, font, 59)):
                     draw.text((67, 42+k*10), part, font=font, fill=1)
             else:

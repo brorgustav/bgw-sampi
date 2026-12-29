@@ -6,6 +6,53 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 29 sampler changes
 
+### BGWxChords in Key Mode
+
+- The reference is BGW's local `bgwxmidichords` Arduino library, version
+  0.9.2 in `library.properties`. Sampi implements its five performance
+  presets and 17 scales in Python. The Pi needs no Arduino, C++ toolchain
+  or additional Python packages. This integration drives sample voices.
+  Firmware, web configuration, external MIDI output, Slide expression
+  and scheduled Roll or Humanize timing remain outside its scope.
+- `bgwxchords.py` owns pitch generation, preset order, setting metadata,
+  button actions and MIDI defaults. Sampi reserves CC20–24, uses CC25
+  for voicing and CC27 for preset selection, and retains the BGW chord
+  buttons on CC36–43. Existing Sampi assignments win on upgrade. The
+  sampler's press threshold is 2. Open **H → Chords** for the active map.
+- `bank.Bank._pitch` routes Key Mode and the keyboard side of a split
+  into `chord_player.ChordPlayer` after recording and slice checks. It
+  runs on input or settings events under the existing bank lock. Generated
+  keys keep the source and MIDI channel for pitch bend and disconnect.
+  A shared pitch keeps playing until its final owner releases it. Newer
+  roots take priority at the voice limit, with both poly layers kept
+  together where possible. Mono and Legato follow the mapped root.
+- `Bank._pitch_voice` sends the actual pitches through the existing
+  envelopes, sequencer and playback engine. Recorded pitches replay
+  directly even when Chords is disabled or the scale changes. No bank
+  format, audio callback or OS audio routing changes are required.
+  The Piano grid marks the played key and highlights generated notes.
+  Chord labels use the available width on both graphical displays.
+- `Sampler → Chords` and the live `Pad → Chords` shortcut share the same
+  settings. The enable switch defaults off. Settings persist globally,
+  while MIDI, mapped performance buttons and `--[no-]chords` affect the
+  session. The terminal has no key-up events, so CC Gate requires MIDI
+  or a local mapped controller. CC Hold works with taps.
+- Run `python3 -m unittest test_bgwxchords` in the development environment
+  for note lifetimes, recording, split/layer handling and mappings. Other
+  integration tests cover the CLI, settings, TUI and simulated LCD/OLED.
+  With a trusted local copy of the Arduino library and a C++17 compiler,
+  run `python3 tools/verify_bgwxchords.py /path/to/bgwxmidichords`.
+  It builds in a temporary directory, calls the original public API and
+  compares sounding pitches with timing off. The local run matched
+  126,376 pitch sets and 4,250 intermediate key and button states.
+  Onset timing and Pi CPU load require separate measurements.
+- Hardware checks still needed. Use a gated Poly pad with Key loop, launch
+  `sampi --key-mode 1 --chords` and overlap roots with sustain held. Check
+  that releasing the last key and pedal clears the voices. Try Korg, CC Gate
+  and CC Hold with a controller, change the scale live, unplug during a
+  chord and check the warning monitor at the Pi's usual block size.
+  Verify the chord label on the actual display.
+
 ### Hold Copy or Paste and tap a pad
 
 - `controllers.Hub` checks the source and physical key before routing a pad.
