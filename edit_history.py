@@ -149,7 +149,7 @@ class EditHistory:
                 else:
                     put(self, i, data, pad, level)
                     self.raw = None
-            self._restart_held(restart)
+            self._finish_pad_edits(inverse, restart)
             if redo:
                 self.redo_stack.pop()
                 if isinstance(self.previous, Edit):

@@ -631,7 +631,7 @@ def move_strip(c, dx, dy, *, fine=False):
             before = c.bank.strip_index
             c.bank.strip_index = (before + dx) % len(keys)
             if before != c.bank.strip_index and keys[c.bank.strip_index] == key_strip.BALANCE:
-                c.bank.preview_balance()
+                c.bank.preview_layers()
 
 
 def strip_parts(c, key=None):

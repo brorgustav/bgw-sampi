@@ -401,7 +401,9 @@ to play it alone. Tap Key Mode to exit. Normal pad controls still edit A.
   interval. For example, 0 and +7 become −2 and +5 after two taps Down.
   The display shows the sample being edited. The shared control shows
   both pitch markers. Hold Key Mode and use the arrows to shift the pair
-  by semitones or octaves. Play another note to hear the result.
+  by semitones or octaves. Changing balance or tuning replays both
+  layers at once. Hold keys to hear them again, or release them for a
+  short replay of the last note or chord. The first preview uses the root.
 - **Key loop** repeats the held pitches on both pads using their own
   loop points. **A only** or **B only** means the pad settings differ.
   Press Up to loop both or Down to turn both off. The terminal uses

@@ -218,6 +218,12 @@ class ChordPlayer:
             self.cache[key] = bgw.harmony(root.note, self.settings, root.shapes, root.extensions)
         return self.cache[key]
 
+    @staticmethod
+    def _label(chord, pad):
+        if chord.suffix and pad.key_voice == 'poly':
+            return bgw.TONICS[(chord.root+pad.transpose) % 12] + chord.suffix
+        return ''
+
     def _plan(self, bank, attack, edit, released):
         """Reserve low notes of the newest roots first, keeping layers together."""
         wanted, owners = {}, {}
@@ -260,10 +266,7 @@ class ChordPlayer:
                                 and key not in self.owners and pad.key_voice == 'poly'
                                 and not (resume and pad.key_gate)):
                             break
-                        label = ''
-                        if chord.suffix and pad.key_voice == 'poly':
-                            label = bgw.TONICS[(chord.root+pad.transpose) % 12] + chord.suffix
-                        wanted[key] = (root, i, pitch, label, primary)
+                        wanted[key] = (root, i, pitch, self._label(chord, pad), primary)
                         owners[key] = {root.key}
                     primary = key
         return wanted, owners
@@ -286,6 +289,16 @@ class ChordPlayer:
     def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None, tap=False):
         """Diff note ownership. A shared pitch stops only on the last release."""
         wanted, owners = self._plan(bank, attack, edit, released)
+        if attack and bank.layer_slot is not None:
+            # Keep only the pitches actually allocated to the latest attack.
+            # Shared tones can belong to both the new root and an older one.
+            notes = tuple((i, pitch-root.base, pitch, root.velocity)
+                          for key, (root, i, pitch, _, _) in wanted.items()
+                          if root.layer == bank.layer_slot and root.slot == bank.chromatic
+                          and not owners[key].isdisjoint(attack))
+            if notes:
+                bank.balance_preview.clear()
+                bank.last_layer_notes = notes
         hid_up = (released is not None and len(released.key) == 2
                   and str(released.key[0]).startswith('pad:'))
         onsets = endings = None
@@ -336,6 +349,16 @@ class ChordPlayer:
             if bank.deferred_off and owners[key] <= bank.deferred_off:
                 bank.key_group.down.pop(key, None)
         self.owners = owners
+
+    def refresh_labels(self, bank):
+        """Reflect new layer transposes without reattacking or changing ownership."""
+        for key, owners in self.owners.items():
+            if not self.labels.get(key, ('',))[0]:
+                continue
+            root = next((r for k, r in reversed(self.playing.items()) if k in owners), None)
+            if root is not None:
+                slot = root.slot if key is source_key(key) else root.layer
+                self.labels[key] = self._label(self._harmony(root), bank.pads[slot]), root.note
 
     def name(self, key, fallback):
         info = self.labels.get(key)

@@ -107,7 +107,7 @@ def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
                      else min(100, max(0, bank.layer_balance + delta*(1 if fine else 5))))
             if value != bank.layer_balance:
                 bank.layer_balance = value
-                bank.preview_balance()
+                bank.preview_layers()
         return
     settings = bank.chords.settings
     if not chords.visible(key, settings):

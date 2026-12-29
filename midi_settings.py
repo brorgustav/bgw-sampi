@@ -15,6 +15,15 @@ def note_name(number):
     return NOTE_NAMES[step] + str(octave-1)
 
 
+def shift_note_name(name, semitones):
+    """Shift a sounding note label, including sharp notes and negative octaves."""
+    if not name:
+        return name
+    split = 2 if name[1:2] == '#' else 1
+    number = (int(name[split:])+1)*12 + NOTE_NAMES.index(name[:split])
+    return note_name(number + semitones)
+
+
 CC_PRESS_MIN = 2
 ARROW_PRESS_MIN = 120
 ARROW_RELEASE_MAX = 110

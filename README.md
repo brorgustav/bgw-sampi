@@ -1986,14 +1986,14 @@ gain before trying another take.
 or **F#4**. In Gate mode, release the newest key to see the previous one. A short
 one-shot stays readable for 250 ms from the hit. MIDI note 60 is **C4**.
 Pads and keys start at your configured root. The name includes Key Mode
-transpose as it was when you pressed the key. You can tune, bend or
-replace the sample without changing the note labels.
+transpose at note-on. A layered transpose retriggers both sounds and
+updates the labels. Pitch bend and fine tuning leave the labels alone.
 
 **Transpose one pad or a layered pair.** On the grid, hold **Key Mode**
 and tap a Navigate button. With a pair, both pads move together and
 keep the same interval. A tap on Key Mode alone toggles the mode on release.
-Using an arrow keeps the current mode, loops and held notes intact.
-The next pitched note uses the new value.
+Using an arrow keeps the current mode and loops intact. A single pad
+uses the new transpose on the next note. A pair previews the change immediately.
 
 | Navigate | Change per press | Strip CC | Menu CC on the grid |
 |---|---|---|---|
@@ -2052,15 +2052,17 @@ pressing a pad still chooses where to load the WAV.
 - **Layer balance** appears for a pair. **50:50** keeps the original
   levels. **100:0** plays A alone, **0:100** plays B alone. Moving onto
   this control or changing the mix plays both pads at the new balance.
-  With no keys held you hear a short root note, even with Key loop on.
-  Hold notes or a chord to hear exactly those pitches retrigger instead.
-  Your keys still control the release. A preview adds no sequencer steps.
+  Hold notes or a chord to retrigger them together. Your keys still
+  control the release. Otherwise you hear a short replay of the last
+  note or chord, even with Key loop on. Before playing anything you hear
+  the root. A preview adds no sequencer steps.
   New notes capture the blend at note-on. Leaving Key Mode resets the
   balance and preserves both pads' normal levels.
 - **Transpose A** and **Transpose B** tune each pad in semitones.
   **Transpose both** moves the pair together, stopping at either pad's
   ±24 st limit to preserve the interval. The strip shows A then B.
-  Changes apply on the next note. Hold **Key Mode** and use Left/Right
+  Each change previews both layers together, just like Layer balance.
+  Hold **Key Mode** and use Left/Right
   for semitones or Up/Down for octaves. With two layers this moves both.
   For an octave stack, leave A at 0 and set B to +12. Move **Transpose
   both** down two steps. The strip reads **−2 / +10**. The graphic

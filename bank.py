@@ -8,7 +8,7 @@ import random
 import threading
 import time
 import numpy as np
-from midi_settings import DEFAULTS, note_name
+from midi_settings import DEFAULTS, note_name, shift_note_name
 import live_controls as live
 from effects import Bus, Envelope, FX, PeakGuard, WetLevel
 from key_voices import Group, LiveKeys, layer_key, source_key
@@ -72,6 +72,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.mix = np.zeros((block, 2), dtype=np.float32)
         self.cut_preview = None
         self.balance_preview = {}
+        self.last_layer_notes = ()
         self.cut_mix = np.empty_like(self.mix)
         self.looping = []
         self.loop_ready = set()  # Temporary loops paused by a pad hit.
@@ -502,6 +503,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         if paired:
             self._cancel_cut(other)
             self._pitch_voice(other, offset, velocity, layer_key(key), midi_note, protect=key)
+            note = self.mapping['root'] + offset if midi_note is None else midi_note
+            self.last_layer_notes = ((i, offset, note, velocity), (other, offset, note, velocity))
         elif self.channel_split:
             # A retrigger after changing the split target replaces both old
             # voices, even if the pedal is holding the previous instrument.
@@ -660,6 +663,8 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             return True
 
     def forget_voices(self, i):
+        if i in (self.chromatic, self.layer_slot):
+            self.last_layer_notes = ()
         if self.chords.enabled:
             self.chords.forget(self, lambda r: i in (r.slot, r.layer))
         if self.key_flash and self.key_flash[1] == i:
@@ -1097,30 +1102,61 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
                 for key, (_, _, speed, env) in group.voices.items()
                 if key[0] == 'terminal' and env.key_down and env.release_at is None]
 
-    def preview_balance(self):
-        """Under the bank lock, replay the held voicing or a short two-pad root."""
+    def preview_layers(self, shifts=None):
+        """Replay the held voicing, last attack or root under the bank lock."""
         slots = self.chromatic, self.layer_slot
         if (None in slots or self.slice_count or self.recording or
                 any(not self.lengths[i] or self.pending_take[i] is not None for i in slots)):
             return
         self.library_preview = self.cut_preview = None
-        # Reuse actual pitches, velocities and note owners, including generated
-        # chord tones and short samples that ended before the physical key-up.
-        if self._restart_held({i: self._terminal_holds(i) if self.pads[i].key_gate else ()
-                               for i in slots}):
+        terminal = {i: self._terminal_holds(i) if self.pads[i].key_gate else () for i in slots}
+        # Retain the original velocity, pitch variation and release identity.
+        # A note may have ended while its physical key is still down.
+        if shifts:
+            for i, delta in shifts.items():
+                factor = 2**(delta/12)
+                for key, (slot, speed, velocity, name) in self.key_group.down.items():
+                    if slot == i:
+                        self.key_group.down[key] = (i, speed*factor, velocity, shift_note_name(name, delta))
+                terminal[i] = [(key, speed*factor, velocity, shift_note_name(name, delta))
+                               for key, speed, velocity, name in terminal[i]]
+            if self.chords.enabled:
+                self.chords.refresh_labels(self)
+        if self._restart_held(terminal):
             return
         # Private voices can never become controller holds, chord roots or
-        # recorded steps. Reuse the last envelope to soften rapid knob edits.
+        # recorded steps. Recompute pitch for the current pad settings.
+        notes = self.last_layer_notes or tuple((i, 0, self.mapping['root'], 127) for i in slots)
         for i in slots:
             pad = self.pads[i]
             cue = replace(pad, release=min(50, max(5, pad.release)))
+            # A released one-shot can still be sounding. Replace its tail
+            # rather than doubling it with the audition. Respect sustain.
+            live = self.key_group.groups.get(i)
+            if live and all(not voice[3].key_down or key[0] in ('internal', 'terminal')
+                            for key, voice in live.voices.items()):
+                self.key_group.retire(i)
             previous = self.balance_preview.get(i)
             group = previous[0] if previous else Group()
-            key = ('internal', i)
-            group.press(i, cue, key, pad.key_speed(0, self.mapping['root']), 127, '',
-                        self.sample_rate, 1, restart=True)
-            group.voices[key][3].release_at = round(.75 * self.sample_rate)
+            for slot, offset, note, velocity in notes:
+                if slot != i:
+                    continue
+                key = ('internal', i, note)
+                group.press(i, cue, key, pad.key_speed(offset, note), velocity, '',
+                            self.sample_rate, self.max_voices, restart=True)
+                group.voices[key][3].release_at = round(.75 * self.sample_rate)
             self.balance_preview[i] = group, cue
+
+    def _finish_pad_edits(self, before, restart):
+        # A paired transpose and its undo must finish both edits before
+        # retriggering either side, otherwise the first replay is out of tune.
+        if self.layer_slot is not None:
+            shifts = {i: self.pads[i].transpose-old.transpose for i, data, old, _ in before
+                      if data is None and i in (self.chromatic, self.layer_slot)
+                      and self.pads[i].transpose != old.transpose}
+            if shifts:
+                return self.preview_layers(shifts)
+        self._restart_held(restart)
 
     def apply_pad_settings(self, i, pad, *, restart=None):
         # Caller holds the bank lock. Keep other pads on their existing clock.
@@ -1148,6 +1184,9 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.pads[i] = pad
         if i == self.control_slot and previous.chord_setup != pad.chord_setup:
             self.chords.follow(self)
+        if (restart is None and self.layer_slot is not None and i in (self.chromatic, self.layer_slot)
+                and previous.transpose != pad.transpose):
+            self.preview_layers({i: pad.transpose-previous.transpose})
         if change_key_loop and pad.key_loop:
             if restart is None:
                 self._restart_held({i: terminal})
@@ -1225,6 +1264,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.preview_generation += 1
         self.library_preview = self.cut_preview = None
         self.balance_preview.clear()
+        self.last_layer_notes = ()
         self.auditions[:] = [None]*self.slot_count
         self.looping[:] = [False]*self.slot_count
         self.starts[:] = [None]*self.slot_count
@@ -1370,7 +1410,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
             for i,pad in zip(slots, after):
                 if pad != self.pads[i]:
                     self.apply_pad_settings(i, pad, restart=restart)
-            self._restart_held(restart)
+            self._finish_pad_edits(before, restart)
             self.version += 1
 
     def transpose_pair(self, delta):
@@ -1499,6 +1539,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
     def key_mode(self, enabled):
         with self.lock:
             self.balance_preview.clear()
+            self.last_layer_notes = ()
             self.slice_count = 0
             self.layer_notice = None
             if not enabled:

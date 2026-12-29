@@ -192,13 +192,14 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Key Mode and mapped controllers
 
-- Entering Layer balance via `grid_keys.move_strip` and changing it via `key_strip.adjust` both call `Bank.preview_balance`. Reads and repeated identical CC values stay silent. Held voices use the same release identities as before, including Korg owners, physically held short notes and latched terminal gates. With no keys held, two private groups play the root with per-pad tuning through the Key Mode mixer for up to 750 ms plus a 5–50 ms release. These never enter the sequencer or controller key tables. Playing a key replaces this cue.
+- Entering Layer balance and changing the balance or either transpose call `Bank.preview_layers`. Reads and repeated identical CC values stay silent. Held voices keep their release identities, including Korg owners, physically held short notes and latched terminal gates. `Bank._pitch` and `ChordPlayer._sync` retain the latest layered attack as pitches and velocities, outside the audio callback. With no keys held, two private groups play those notes or the root for up to 750 ms plus a 5–50 ms release. These never enter the sequencer or controller key tables. Playing a key replaces the cue. Changing pairs or stopping clears the remembered voicing.
 - `test_layers` and `test_midi_navigation` check audio, key release, CC routing and cleanup. The Arduino integration note is `SAMPI_LAYER_BALANCE.md` in the separate bgwxmidichords library. Its default CC22 selects the preset. The optional CC58 strip mapping passed a full 0–127 sweep through both software paths. No defaults were remapped.
 
 - `grid_keys.control_items` and `key_strip` build the active Key strip.
   With two pads, transpose A and B belong to the individual pads. A paired
   change clamps the **delta** so neither exceeds ±24 semitones. Both pads
-  are one `Bank.edit_layers` undo entry. New notes use the new tuning.
+  are one `Bank.edit_layers` undo entry. `Bank._finish_pad_edits` previews
+  both pads after applying a paired transpose or its undo.
   `panel_strip.LayerPitch` shows both positions. Editing B previews B's
   waveform without changing selection. Layer balance is session state.
   It attenuates either layer with a short ramp. Step recording captures

@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Transpose A, B or both to audition the pair in tune. Transpose and Layer balance replay held notes first, then the last note or chord when no keys are down. Before the first note they play the root.
+
 - While playing one sound in Key Mode, hold **Key Mode** and press a different pad to layer it with the current sound. Picking two pads still selects a new pair.
 
 - Piano keys now fill the pad area on the Pirate Audio LCD, OLED, desktop and full terminal grid. All 19 pads keep their existing notes and staggered positions.

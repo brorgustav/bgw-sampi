@@ -135,6 +135,103 @@ class Layers(unittest.TestCase):
         self.assertFalse(b.chords.held or b.chords.owners or b.key_group.down or b.voices)
         self.assertFalse(render(b, 400).any())
 
+    def test_idle_tuning_auditions_both_sides_once_at_their_new_pitches(self):
+        b, c = self.b, self.c
+        for i, pan in enumerate((-100, 100)):
+            samples.put(b, i, np.arange(12000, dtype='i2'),
+                        replace(b.pads[i], pan=pan, trim_start=200), 100)
+        self.choose()
+        b.seq.record(True)
+        grid_keys.set_strip_value(c, 32, key='transpose_a')
+        self.assertEqual(render(b, 101, 2)[-1].tolist(), [250, 300])
+        grid_keys.set_strip_value(c, 96, key='transpose_b')
+        self.assertEqual(render(b, 101, 2)[-1].tolist(), [250, 400])
+        grid_keys.set_strip_value(c, 96, key='transpose_b')  # duplicate CC
+        self.assertEqual(render(b, 50, 2)[-1].tolist(), [275, 500])
+        b.strip_index = grid_keys.control_items(b).index('transpose_b')
+        grid_keys.reset_strip(c)
+        self.assertEqual(render(b, 101, 2)[-1].tolist(), [250, 300])
+        b.transpose_pair(12)
+        self.assertEqual(render(b, 101, 2)[-1].tolist(), [300, 400])
+        self.assertFalse(b.trigger_count or b.seq.notes or b.seq.pending or b.key_group.down)
+        self.assertFalse(render(b, 48000, 2)[-1024:].any())
+        self.assertFalse(b.balance_preview)
+
+    def test_tuning_replays_held_chord_and_balance_recalls_it_after_release(self):
+        b, c = self.b, self.c
+        self.choose()
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg'))
+        self.key('2')
+        owners = b.chords.owners.copy()
+        original = b.key_group.down.copy()
+        self.assertEqual(len(original), 8)
+        render(b, 400)
+        b.strip_index = grid_keys.control_items(b).index('transpose_b')
+        self.tap('Up')
+        self.assertEqual(b.chords.owners, owners)
+        self.assertEqual(set(b.voices), set(original))
+        tuned = {0: [], 1: []}
+        for key, (i, pos, speed, env) in b.voices.items():
+            self.assertEqual(pos, 0)
+            self.assertAlmostEqual(speed, original[key][1]*2**(i/12))
+            self.assertEqual(b.key_group.down[key], (i, speed, env.velocity, env.key_name))
+            tuned[i].append(speed)
+        self.assertFalse(b.balance_preview)
+        self.key('2', False)
+        self.assertFalse(b.chords.held or b.chords.owners or b.key_group.down or b.voices)
+        b.seq.record(True)
+        grid_keys.set_strip_value(c, 85, key='layer_balance')
+        for i, (group, _) in b.balance_preview.items():
+            np.testing.assert_allclose(sorted(v[2] for v in group.voices.values()), sorted(tuned[i]))
+        self.assertTrue(render(b, 300).any())
+        self.assertFalse(b.chords.held or b.key_group.down or b.seq.notes or b.seq.pending)
+        self.assertEqual(b.trigger_count, 1)
+        self.assertFalse(render(b, 48000)[-1024:].any())
+
+    def test_released_midi_pitch_and_velocity_follow_adjustments_until_switching_pair(self):
+        b, c = self.b, self.c
+        self.choose()
+        note(b, 65, 103)
+        note(b, 65, 0)
+        note(b, 73, 76)
+        note(b, 73, 0)
+        grid_keys.set_strip_value(c, 24, key='layer_balance')
+        for group, _ in b.balance_preview.values():
+            (_, pos, speed, env), = group.voices.values()
+            self.assertEqual((pos, env.velocity), (0., 76))
+            self.assertAlmostEqual(speed, 2**(13/12))
+        render(b, 1400)
+        grid_keys.set_strip_value(c, 32, key='transpose_a')
+        for i, (group, _) in b.balance_preview.items():
+            (_, pos, speed, _), = group.voices.values()
+            self.assertEqual(pos, 0.)
+            self.assertAlmostEqual(speed, 2**((1+12*i)/12))
+        b.set_key_layers(0, 2)
+        self.assertFalse(b.balance_preview)
+        grid_keys.set_strip_value(c, 70, key='layer_balance')
+        for group, _ in b.balance_preview.values():
+            (i, _, speed, env), = group.voices.values()
+            self.assertEqual((speed, env.velocity), (.5 if i == 0 else 1., 127))
+
+    def test_tuning_short_held_notes_restarts_both_and_undo_preserves_release(self):
+        b, c = self.b, self.c
+        for i in (0, 1):
+            samples.put(b, i, np.full(120, 450, 'i2'), samples.Pad(mode='gate', release=0), 100)
+        self.choose()
+        note(b, 61, 93)
+        self.assertFalse(render(b, 600)[-100:].any())
+        grid_keys.set_strip_value(c, 32, key='transpose_a')
+        self.assertEqual(sorted(v[3].key_name for v in b.voices.values()), ['C#3', 'C#4'])
+        self.assertTrue(render(b, 90).any())
+        self.assertTrue(b.restore())
+        self.assertEqual([v[3].key_name for v in b.voices.values()], ['C#4', 'C#4'])
+        self.assertTrue(b.redo())
+        b.transpose_pair(1)
+        self.assertEqual(sorted(v[3].key_name for v in b.voices.values()), ['D3', 'D4'])
+        self.assertFalse(b.balance_preview)
+        note(b, 61, 0)
+        self.assertFalse(b.key_group.down or b.voices)
+
     def test_balance_replays_a_latched_terminal_gate_then_allows_tap_to_stop(self):
         b, c = self.b, self.c
         self.choose()
