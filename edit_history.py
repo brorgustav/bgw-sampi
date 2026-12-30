@@ -86,10 +86,9 @@ class EditHistory:
         return (self.selected, self.chromatic, self._legacy_layer, self._legacy_balance,
                 self.key_octave, self.slice_count, mix)
 
-    def remember_layers(self, rows):
-        from sound_layers import B_OFFSET
+    def remember_layers(self, rows, label='Layer preset'):
         pad = rows[0][0] if rows[1][0] >= B_OFFSET else None
-        self.remember_edit(rows, 'Layer preset', state=('Key Mode', self._layer_state(pad)))
+        self.remember_edit(rows, label, state=('Key Mode', self._layer_state(pad)))
 
     def _apply_metadata(self, i, pad, level, restart, *, defer_preview=False):
         old = self.pads[i]

@@ -38,7 +38,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.library_steps = LibrarySteps()
         self.library_resume = self.clipboard_location = None
         self.clipboard = None
-        self.clipboard_holds = {}  # (HID source, physical key) -> Copy pad or Paste pad
+        self.pair_clipboard = None  # A separate, session-only A+B instrument
+        self.clipboard_holds = {}  # (HID source, physical key) -> clipboard action
         self.resample_buffer = np.empty(block, np.int16)
         self.sample_dir = DEFAULT_LIBRARY
         self.confirm_paste = False

@@ -1,6 +1,6 @@
 """Portable single pads and two-layer instruments. The project mix stays local."""
 from contextlib import contextmanager
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 import json
 import wave
 import zipfile
@@ -176,6 +176,55 @@ def _validate_targets(bank, slots, generation, version):
             raise ValueError('Finish recording and release Key Mode')
 
 
+def copy_both(bank, slot):
+    """Copy a native pair without changing the single-sound clipboard or focus."""
+    with bank.lock:
+        if not 0 <= slot < bank.slot_count or not bank.paired(slot):
+            raise ValueError('Load A and B on one pad first')
+        rows = []
+        for i in bank.sounds(slot):
+            data, pad, level, _ = _snapshot(bank, i)
+            # Locks protect destinations. Copying a protected sound must
+            # still leave the new instrument undoable.
+            rows.append((data, replace(pad, locked=False), level))
+        bank.pair_clipboard = (slot, rows, bank.pad_balances[slot])
+        return f'Copied {slot+1:02} A+B'
+
+
+def pair_request(bank, slot):
+    with bank.lock:
+        if bank.pair_clipboard is None:
+            raise ValueError('Copy both layers first')
+        _validate_targets(bank, (slot, slot+B_OFFSET), None, None)
+        return bank.pad_ready(slot), (bank.version, bank.pair_clipboard)
+
+
+def paste_both(bank, slot, request):
+    version, clipboard = request
+    with bank.lock:
+        if clipboard is not bank.pair_clipboard:
+            raise ValueError('Clipboard changed. Paste again.')
+        targets = slot, slot+B_OFFSET
+        _validate_targets(bank, targets, None, version)
+        if bank.loop_pass or bank.loop_review:
+            raise ValueError('Finish the loop overdub first')
+        _, rows, balance = clipboard
+        _install_sounds(bank, targets, rows, 'Paste both')
+        bank.pad_balances[slot] = balance
+        bank.version += 1
+        return f'Pasted {slot+1:02} A+B'
+
+
+def _install_sounds(bank, slots, rows, label):
+    """Caller validated both destinations under the same bank lock."""
+    if slots[1] >= B_OFFSET:
+        bank.ensure_b()
+    bank.remember_layers([samples.snapshot(bank, i) for i in slots], label)
+    for i, row in zip(slots, rows, strict=True):
+        samples.put(bank, i, *row)
+    bank.raw = None
+
+
 def load(bank, slot, name, *, second=None, generation=None, expected_version=None):
     slots = (slot,) if second is None else (slot, second)
     with bank.lock:
@@ -194,12 +243,7 @@ def load(bank, slot, name, *, second=None, generation=None, expected_version=Non
             return
         # Both recordings are decoded and both targets still valid. Publish
         # together so an audio callback can never observe half the instrument.
-        if second >= B_OFFSET:
-            bank.ensure_b()
-        bank.remember_layers([samples.snapshot(bank, i) for i in slots])
-        for i, row in zip(slots, rows, strict=True):
-            samples.put(bank, i, *row)
-        bank.raw = None
+        _install_sounds(bank, slots, rows, 'Layer preset')
         if second >= B_OFFSET:
             # Keep ordinary pads playable as pads. Key Mode stays chromatic.
             bank.pad_balances[slot] = balance

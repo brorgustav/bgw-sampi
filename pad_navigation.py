@@ -274,7 +274,7 @@ class Router:
                 if nested:
                     raise LibraryClosed()
                 return
-        if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] in ('paste', 'paste_audio'):
+        if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] in ('paste', 'paste_audio', 'paste_both'):
             # Enter normally arms recording. In this prompt it confirms, just
             # like the TUI. Keep explicitly learned navigation keys intact.
             if mapped == 'Escape':

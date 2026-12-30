@@ -9,7 +9,7 @@ GROUPS = {
     'Key Mode': ('keys', 'key_voice', 'glide', 'key_loop', 'transpose', 'cents', 'chord_settings'),
     'Files and presets': ('arm_record', 'record_pad', 'library', 'slot_presets',
                           'usb_files', 'sample_tools', 'sample_lock'),
-    'Copy and history': ('copy', 'paste', 'edit_history'),
+    'Copy and history': ('copy', 'paste', 'copy_both', 'paste_both', 'edit_history'),
 }
 
 # Non-sample categories keep their frequently used controls directly accessible.
@@ -61,6 +61,8 @@ def description(bank, section):
         if section == 'Mixer':
             return 'Recall or store mute groups'
         if section == 'Copy and history':
+            if bank.pair_clipboard:
+                return 'Paste A+B or view history'
             return f'Paste to {side} or view history' if bank.clipboard else 'Review edits and undo'
     return {
         'Layers': f'Rec/file {side} · Edit A, B or both',

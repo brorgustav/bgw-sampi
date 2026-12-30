@@ -37,6 +37,7 @@ VALUE_ROWS = frozenset((*lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS, *la
                         'slot','loop','keys','sample_lock','chord_settings','monitor','input','input_gain','volume'))
 ACTION_HINTS = {
     'preview': 'B Play sample', 'copy': 'B Copy pad', 'paste': 'B Paste to pad',
+    'copy_both': 'B Copy A+B', 'paste_both': 'B Replace A+B',
     'arm_record': 'B Arm recording', 'record_pad': 'B Choose take',
     'save_defaults': 'B Save preferences', 'stop_all': 'B Stop sounds',
     'save_bank': 'B Save project', 'pair_phone': 'B Pair device',
@@ -46,7 +47,8 @@ ACTION_HINTS = {
 class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
-        'Pad': ('slot', 'preview', 'wave_editor', *layers.MENU, 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
+        'Pad': ('slot', 'preview', 'wave_editor', *layers.MENU, 'copy', 'paste', 'copy_both', 'paste_both',
+                'library', 'slot_presets', 'usb_files',
                 'sample_tools', 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
                 'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
@@ -60,6 +62,7 @@ class Panel(lcd_menu.Menu):
     titles = dict(lcd_menu.LABELS, **{k:k for k in layers.MENU}, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', sample_tools='Sample tools', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   sample_lock=quick_settings.LABELS['sample_lock'],
+                  copy_both='Copy both', paste_both='Paste both',
                   arm_record='Arm a pad', save_bank='Save project', save_defaults='Save rec prefs',
                   slot_presets='Slot presets', page='Screen page', page_lock='Page lock', screen_light='Brightness',
                   record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone')
@@ -492,6 +495,16 @@ class Panel(lcd_menu.Menu):
                 self.confirm = ('shutdown', i, b.version)
             elif action == 'Paste':
                 self.paste(b.edit_slot)
+            elif action == 'Copy both':
+                import slot_presets
+                self.notice(slot_presets.copy_both(b, i))
+            elif action == 'Paste both':
+                import slot_presets
+                occupied, request = slot_presets.pair_request(b, i)
+                if b.confirm_paste and occupied:
+                    self.confirm = ('paste_both', i, request)
+                else:
+                    self.finish_paste(i, request, kind='paste_both')
             elif action == 'Wave editor':
                 i = b.edit_slot
                 if b.recording:
@@ -520,8 +533,12 @@ class Panel(lcd_menu.Menu):
         message = 'Paste cancelled'
         if not cancel:
             try:
-                samples.edit(self.b, i, kind, None, expected_version=version)
-                message = f'Pasted pad {layers.label(i)}'
+                if kind == 'paste_both':
+                    import slot_presets
+                    message = slot_presets.paste_both(self.b, i, version)
+                else:
+                    samples.edit(self.b, i, kind, None, expected_version=version)
+                    message = f'Pasted pad {layers.label(i)}'
             except ERRORS as exc:
                 message = str(exc)
         if self.controls:
@@ -584,7 +601,7 @@ class Panel(lcd_menu.Menu):
                 if key not in ('A','B'):
                     return
                 self.confirm = None
-                if op in ('paste', 'paste_audio'):
+                if op in ('paste', 'paste_audio', 'paste_both'):
                     self.finish_paste(i, version, cancel=key != 'B', kind=op)
                     return
                 if key == 'B':
@@ -846,7 +863,7 @@ class Panel(lcd_menu.Menu):
             return 'B Stop and save' if writer and writer.active else 'B Record output'
         if k == 'save_defaults':
             return 'Confirm?' if self.edit else 'Select'
-        if k in ('preview','copy','paste','wave_editor','arm_record','record_pad','save_bank',
+        if k in ('preview','copy','paste','copy_both','paste_both','wave_editor','arm_record','record_pad','save_bank',
                  'pair_phone','sleep','stop_all'):
             return 'Select'
         return super().value(k)
@@ -862,6 +879,8 @@ class Panel(lcd_menu.Menu):
         if self.b.lengths[self.b.setting_slot()]:
             controls = (*lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS, 'loop')
         paste = ('paste',) if self.b.clipboard else ()
+        if self.b.pair_clipboard:
+            paste += ('paste_both',)
         unlock = ('sample_lock',) if self.b.pads[self.b.edit_slot].locked else ()
         return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files',
                 *layers.MENU, *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
@@ -985,6 +1004,8 @@ class Panel(lcd_menu.Menu):
             self.open_action(key)
         elif key == 'preview':
             b.preview(b.edit_slot)
+        elif key in ('copy_both', 'paste_both'):
+            self.action(self.titles[key])
         elif key in ('copy','paste','wave_editor'):
             self.action({'copy':'Copy','paste':'Paste','wave_editor':'Wave editor'}[key])
         elif key in ('arm_record','record_pad'):
@@ -1251,6 +1272,8 @@ class Panel(lcd_menu.Menu):
             op, slot, _ = self.confirm
             text = {'shutdown': 'Power off Pi?', 'save_bank': 'Save project?'}.get(
                 op, f'{op.title()} pad {layers.label(slot)}?')
+            if op == 'paste_both':
+                text = f'Paste {slot+1:02} A+B?'
             self.display = (text,'A Back  B Yes')
             self.detail = ('Confirm', (text,), 0, self.display[1])
         elif (now < self.until and self.until == getattr(self, 'layer_focus_until', None)

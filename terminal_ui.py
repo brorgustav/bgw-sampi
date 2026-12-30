@@ -369,6 +369,8 @@ class Controls:
             if b.record_button.source is not None or b.recording:
                 return self.controller_notice('Exit Record')
             action = self.clipboard_actions[0]
+            if action in calculator.PAIR_ACTIONS:
+                return self.shortcut(calculator.PAIR_ACTIONS[action], slot=index)
             return self.shortcut(grid_keys.COMMANDS[action], slot=index)
         with b.lock:
             if b.key_mode_holds and b.record_button.source is None:
@@ -492,7 +494,7 @@ class Controls:
                 return panel.action('Copy' if action == 'Copy pad' else 'Paste')
             if self.on_grid:
                 if self.physical_key is None:
-                    return self.say('Tab > Sample > Copy and history')
+                    return self.say('Tab > Edit > Copy and history')
                 self.bank.clipboard_holds[self.source, self.physical_key] = action
                 # The overlay follows the physical key. A timed notice could
                 # encourage a paste even after a release or disconnect.
@@ -594,6 +596,9 @@ class Controls:
     def paste(self, dest, kind, version, *, mapped=False):
         import samples
         try:
+            if kind == 'paste_both':
+                import slot_presets
+                return self.say(slot_presets.paste_both(self.bank, dest, version))
             samples.edit(self.bank, dest, kind, None, expected_version=version)
             self.say(f'Pasted pad {layers.label(dest)}' if mapped else f'Pasted to pad {layers.label(dest)}. U undoes.')
         except ValueError as exc:
@@ -607,15 +612,23 @@ class Controls:
         if panel:
             panel.touch()
         try:
-            if key == chr(25):
+            if key == 'copy_both':
+                import slot_presets
+                self.say(slot_presets.copy_both(b, layers.pad_number(i)))
+            elif key == chr(25):
                 samples.copy_slot(b, i)
                 self.say(f'Copied pad {layers.label(i)}' + ('' if mapped or self.ssh else '. Ctrl+P pad / Ctrl+A sound'))
-            elif key in (chr(16), chr(1)):
-                if not b.clipboard:
-                    raise ValueError('Copy a pad first' if mapped or self.ssh else 'Copy a pad with Ctrl+Y first')
-                kind = 'paste' if key == chr(16) else 'paste_audio'
-                with b.lock:
-                    occupied, version = bool(b.lengths[i]), b.version
+            elif key in (chr(16), chr(1), 'paste_both'):
+                if key == 'paste_both':
+                    import slot_presets
+                    i, kind = layers.pad_number(i), key
+                    occupied, version = slot_presets.pair_request(b, i)
+                else:
+                    if not b.clipboard:
+                        raise ValueError('Copy a pad first' if mapped or self.ssh else 'Copy a pad with Ctrl+Y first')
+                    kind = 'paste' if key == chr(16) else 'paste_audio'
+                    with b.lock:
+                        occupied, version = bool(b.lengths[i]), b.version
                 if b.confirm_paste and occupied:
                     if panel:
                         # Both the display and the TUI can answer this prompt.
@@ -780,13 +793,13 @@ class Controls:
             self.mode = ''
             if key not in ('Enter', chr(10), chr(13)):
                 return self.say('Paste cancelled')
-            if version != self.bank.version:
+            if kind != 'paste_both' and version != self.bank.version:
                 return self.say('Project changed. Paste again.')
             return self.paste(dest, kind, version)
         if not (self.mode or self.menu.open or self.monitor) and key in (
                 *grid_keys.CLIPBOARD_KEYS, chr(14), chr(18), '{', '}'):
             if key in grid_keys.CLIPBOARD_KEYS and not local_clipboard:
-                return self.say('Tab > Sample > Copy and history')
+                return self.say('Tab > Edit > Copy and history')
             return self.shortcut(key)
         if key == curses.KEY_MOUSE:
             try:

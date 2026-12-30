@@ -126,7 +126,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.mode == 'paste':
         from sampler_menu import screen
         dest, kind, _ = controls.paste_request
-        screen(win, f'Replace pad {layers.label(dest)}?', ['Audio only' if kind == 'paste_audio' else 'Audio and settings'],
+        target = layers.label(dest) + (' A+B' if kind == 'paste_both' else '')
+        screen(win, f'Replace pad {target}?', ['Audio only' if kind == 'paste_audio' else 'Audio and settings'],
                0, footer='Enter paste  Esc cancel')
         return
     if controls.mode == 'duplicate':

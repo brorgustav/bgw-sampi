@@ -275,7 +275,7 @@ def draw_search(win, c):
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         if code in CLIPBOARD_KEYS:
-            keys = ['Tab > Sample > Copy and history'] if c.ssh else ['Ctrl+' + chr(64+ord(code))]
+            keys = ['Tab > Edit > Copy and history'] if c.ssh else ['Ctrl+' + chr(64+ord(code))]
         rows.append(f'{ACTION_NAMES.get(action, action):22} {" / ".join(keys)}')
     screen(win, 'Find action > '+c.query+'_', rows + ['Back'], c.result,
            footer='Type to search  Up/Down  Enter run  Esc back')
@@ -288,7 +288,7 @@ HELP = {
         ': Tab   Slot mixer and MIDI CCs',
         'Mixer   G then 1-4 stores mutes and solos. 1-4 recalls.',
         'Ctrl+F  Live voices, notes and CPU / return',
-        'Tab     Sample > Files and presets / Copy and history',
+        'Tab     Edit > Files and presets / Copy and history',
         'V       MIDI & Controllers > MIDI pad lights',
         'O       Input source and monitoring',
         'A       Audio settings',
@@ -365,7 +365,7 @@ HELP = {
         'Pad hits play both loaded layers together',
         'Hold Layer B + pad to hear only B (HID or CC{layer_b})',
         'Key Mode  Hold Layer A or B + note to tune that side',
-        'Tab > Sample settings > Master volume',
+        'Tab > Shortcuts > Master volume',
         '[ / ]    Slot volume',
         ', / .    Input gain',
         "'        Toggle live monitoring",
@@ -380,7 +380,7 @@ HELP = {
         'W H      Warning monitor help',
     ),
     'Sample editing': (
-        'Tab Sample > Files and presets   Chop, loop, pitch, overdub',
+        'Tab Edit > Files and presets   Chop, loop, pitch, overdub',
         'E Tab   Next settings tab',
         'E C     Copy slot',
         'E V     Paste slot',
@@ -392,7 +392,7 @@ HELP = {
         'X       Reverse sample',
         'D D     Delete sample',
         'U       Undo last take or edit',
-        'Tab Sample > Copy and history   Undo/redo latest, including SQ',
+        'Tab Edit > Copy and history   Undo/redo latest, including SQ',
         'I       Restore untrimmed take',
         'K       Save project',
     ),
@@ -506,9 +506,9 @@ def draw_help(c, line, height, width):
         grid = True
         for row in rows:
             if c.ssh and row.startswith('Ctrl+Y '):
-                row = 'Tab > Sample > Copy and history    Copy pad or Paste pad'
+                row = 'Tab > Edit > Copy and history    Copy / Paste one or both'
             if c.ssh and row.startswith('Ctrl+A '):
-                row = 'Tab > Sample > Copy and history    Paste sound only   U undo'
+                row = 'Tab > Edit > Copy and history    Paste sound only   U undo'
             if piano and row.startswith('; '):
                 row = 'Ctrl+E   Step sequencer'
             if piano and row.startswith("' "):

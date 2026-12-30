@@ -1085,6 +1085,25 @@ class PhysicalInputs(TestCase):
         adjust(replacement, 'Left Ctrl', 95)
         adjust(replacement, 'Left shift', 100)
 
+    def test_copy_both_and_paste_both_use_the_held_pad_gesture(self):
+        import samples
+        from sound_layers import B_OFFSET as B
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.ensure_b()
+        samples.put(b, B, [300] * 16, samples.Pad(name='Second'), 70)
+        b.pad_balances[0] = 38.6
+        keyboard = self.attach(3, ['Row 2', 'Row 3', 'Key Z', 'Key S'])
+        self.scan.scan()
+        r = self.router(**{'Row 2':'Copy both', 'Row 3':'Paste both'})
+        for key, pad in (('Row 2', 'Key Z'), ('Row 3', 'Key S')):
+            self.send(keyboard, (key, 1), (pad, 1), (key, 0), (pad, 0))
+            for _ in range(4):
+                r.handle(r.hub.poll(), time.monotonic())
+        self.assertEqual((b.pads[1+B].name, b.pad_balances[1]), ('Second', 38.6))
+        self.assertFalse(b.trigger_count or b.clipboard_holds)
+        self.assertIsNone(b.clipboard)
+
     def test_copy_and_paste_require_overlapping_keys_on_the_same_hid(self):
         b = self.bank
         b.pad_layout = 'Piano'

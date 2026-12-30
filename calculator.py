@@ -37,8 +37,10 @@ HOLD_HINT = ('Up + Down resets. Hold to repeat. Hold Page 550 ms for menu. '
              'or shut down (all 4 directions).')
 NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
                'Navigate Up': 'Up', 'Navigate Down': 'Down'}
-CLIPBOARD_ACTIONS = ('Copy pad', 'Paste pad')
-REBOOT_ACTIONS = (*CLIPBOARD_ACTIONS, 'Undo')
+PAD_CLIPBOARD = ('Copy pad', 'Paste pad')
+PAIR_ACTIONS = {'Copy both': 'copy_both', 'Paste both': 'paste_both'}
+CLIPBOARD_ACTIONS = (*PAD_CLIPBOARD, *PAIR_ACTIONS)
+REBOOT_ACTIONS = (*PAD_CLIPBOARD, 'Undo')
 ACTIONS = ('Disabled', 'Escape', 'Open menu', *NAVIGATE, 'Switch page', 'Next slot', 'Previous slot',
            *layers.ACTIONS, *CLIPBOARD_ACTIONS, 'Undo latest', 'Redo latest', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, *bgwxchords.ACTIONS,
            *(f'Page pad {n}' for n in range(1, pad_layout.MAX_PAGE_SIZE + 1)),

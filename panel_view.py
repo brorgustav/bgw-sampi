@@ -193,7 +193,9 @@ def snapshot(panel, now):
         elif menu and menu[0] == 'Confirm' and (confirm := panel.confirm):
             kind = 'decision'
             operation,slot,_ = confirm
-            if operation in ('paste','paste_audio','record') and b.has_b:
+            if operation == 'paste_both':
+                target = 'Both layers'
+            elif operation in ('paste','paste_audio','record') and b.has_b:
                 # Even with linked edits, these actions only write one sound.
                 target = 'Layer B' if slot >= layers.B_OFFSET else 'Layer A'
         elif panel.open and not (panel.confirm or panel.pairing or panel.missing_sample):

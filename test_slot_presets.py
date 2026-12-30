@@ -22,6 +22,76 @@ from test_standalone import fixture
 
 
 class SlotPresetsTest(unittest.TestCase):
+    def test_pair_clipboard_atomic_undo_locks_and_project_scope(self):
+        from sound_layers import B_OFFSET as B
+        b = self.source
+        b.ensure_b()
+        settings = chord_presets.freeze(self.live)
+        b.pads[0] = replace(self.pad, chord_setup=settings, locked=True)
+        other = replace(self.pad, name='Air', transpose=11, attack=11, release=50)
+        samples.put(b, B, -self.pcm, other, 63)
+        b.pad_balances[0] = 66.3
+        samples.copy_slot(b, B)
+        single = b.clipboard
+        slots.copy_both(b, 0)
+        b.audio[B, 0] = 1
+        b.pad_balances[0] = 11
+        b.pads[0] = samples.Pad()
+        samples.put(b, 1, self.pcm[:500], samples.Pad(name='Old'), 68)
+        b.pad_balances[1] = 18
+        b.mute.add(1)
+        b.seq.toggle_hit(b, 5, 1)
+        before = b.seq.snapshot(b.tempo)
+        occupied, request = slots.pair_request(b, 1)
+        self.assertTrue(occupied)
+        for i in (1, 1+B):
+            b.pads[i] = replace(b.pads[i], locked=True)
+            with self.assertRaisesRegex(ValueError, 'Unlock'):
+                slots.paste_both(b, 1, request)
+            b.pads[i] = replace(b.pads[i], locked=False)
+            self.assertEqual((b.pads[1].name, b.lengths[1+B]), ('Old', 0))
+        slots.paste_both(b, 1, request)
+        self.assertEqual(b.pads[1], replace(self.pad, chord_setup=settings))
+        self.assertEqual((b.pads[1+B], b.levels[1+B], b.pad_balances[1]), (other, 63, 66.3))
+        np.testing.assert_array_equal(b.audio[1+B, :len(self.pcm)], -self.pcm)
+        self.assertIs(b.clipboard, single)
+        self.assertIn('Paste both', b.latest_edit())
+        self.assertEqual((b.pads[1].name, b.levels[1], b.lengths[1+B], b.pad_balances[1]),
+                         ('Old', 68, 0, 18))
+        self.assertTrue(b.redo())
+        self.assertEqual((b.pads[1+B], b.pad_balances[1]), (other, 66.3))
+        self.assertEqual(before, b.seq.snapshot(b.tempo))
+        self.assertEqual((b.tempo, b.output_gain.level, b.mute), (111, 90, {1}))
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            slots.paste_both(b, 2, request)
+
+    def test_pair_confirmation_on_panel_and_terminal(self):
+        from sound_layers import B_OFFSET as B
+        from terminal_ui import Controls
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        c = p.controls = Controls(b, p.gain)
+        b.ensure_b()
+        samples.put(b, B, self.pcm, self.pad, 80)
+        b.confirm_paste = True
+        p.action('Copy both')
+        b.select_slot(2)
+        p.action('Paste both')
+        p.poll()
+        self.assertEqual(p.detail[1][0], 'Paste 03 A+B?')
+        p.navigate('A')
+        self.assertFalse(b.lengths[2+B])
+        c.shortcut('paste_both')
+        self.assertEqual(c.mode, 'paste')
+        c.press(chr(10))
+        self.assertEqual(b.pads[2+B], self.pad)
+        c.shortcut('copy_both')
+        b.select_slot(3)
+        p.action('Paste both')
+        p.navigate('B')
+        self.assertEqual(b.pads[3+B], self.pad)
+
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.object(audio_settings, 'ROOT', self.root))

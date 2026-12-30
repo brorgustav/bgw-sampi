@@ -103,9 +103,11 @@ def current(b, controls=None):
         if len(actions) == 1:
             verb = actions[0].split()[0]
             target = 'Source' if verb == 'Copy' else 'Destination'
+            if actions[0] in calculator.PAIR_ACTIONS:
+                verb += ' A+B'
             return Hint(verb, (('Pad', target), ('Release', 'Cancel')),
                         (verb+' + pad', target+' pad'))
-        if len(actions) == 2 and set(actions) == set(calculator.CLIPBOARD_ACTIONS):
+        if len(actions) == 2 and set(actions) == set(calculator.PAD_CLIPBOARD):
             sources = {src for src, _ in b.clipboard_holds}
             hub = getattr(b, 'pad_hub', None)
             if any(sources == {src} and getattr(pad, 'reboot_keys', None)

@@ -20,6 +20,7 @@ GROUPS = {
     'Files and presets': (('Sample tools', 'sample_tools'), ('Slot presets', 'slot_presets'),
                           (quick_settings.LABELS['sample_lock'], 'lock')),
     'Copy and history': (('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
+                         ('Copy both', 'copy_both'), ('Paste both', 'paste_both'),
                          ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history')),
     'Record': (
         ('Arm a pad', 'r'), ('Record to empty pad', chr(14)),
@@ -393,7 +394,7 @@ class Menu:
             c.say('Redone' if c.bank.redo() else 'No available redo')
         elif action == 'lock':
             self.toggle_lock(c)
-        elif action in grid_keys.CLIPBOARD_KEYS:
+        elif action in (*grid_keys.CLIPBOARD_KEYS, 'copy_both', 'paste_both'):
             return c.shortcut(action)
         elif action == 'mix_wave':
             from performance_wave import toggle

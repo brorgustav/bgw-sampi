@@ -70,7 +70,7 @@ class Workflow(unittest.TestCase):
         for key in (chr(25), 'x', '2'):
             c.press(key)
             self.assertIsNone(b.clipboard)
-            self.assertIn('Tab > Sample', c.notice)
+            self.assertIn('Tab > Edit', c.notice)
         menu(chr(25))
         self.assertEqual(b.clipboard[0], 0)
         c.select(1)
