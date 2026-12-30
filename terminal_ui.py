@@ -874,8 +874,8 @@ class Controls:
                     self.bank.live_notice = ''
                     if dx:
                         name = list(fields)[self.live_row]
-                        value = fields[name].step(live.read(self.bank, name), dx)
-                        self.bank.live_notice = live.apply(self.bank, name, value)
+                        value = live.step_value(self.bank, name, dx)
+                        self.bank.live_notice = live.apply(self.bank, name, value, relative=True)
                 return
             if key in ('r', 'R', 's', 'S', 'p', 'P', ' '):
                 previous = self.private_slot
@@ -1006,7 +1006,7 @@ class Controls:
             with bank.lock:
                 # MIDI/HID can switch pads or sides between the two D presses.
                 i = self.sound
-                target = (bank.load_generation, bank.version, i)
+                target = (bank.load_generation, bank.version, i, bank.layers_linked)
                 if bank.pads[i].locked:
                     self.say(f'Sample #{layers.label(i, padded=False)} locked. Unlock in Sample settings.')
                 elif prior == 'delete' and self.delete_target == target:
@@ -1015,7 +1015,15 @@ class Controls:
                     self.delete_target = target
                     self.mode = 'delete'
         elif key in ('[', ']'):
-            self.say(f'Slot {layers.label(i, padded=False)} volume {bank.change_level(i, 5 if key == "]" else -5)}%')
+            try:
+                i = bank.setting_slot(i)
+                value = bank.change_level(i, 5 if key == ']' else -5)
+                if bank.linked_pair(i):
+                    self.say('A+B level ' + grid_keys.strip_parts(self, 'level')[-1])
+                else:
+                    self.say(f'Slot {layers.label(i, padded=False)} volume {value}%')
+            except ValueError as exc:
+                self.say(str(exc))
         elif key in (',', '.'):
             bank.input_gain = max(0,min(400,bank.input_gain+(10 if key == '.' else -10)))
             self.say(f'Input gain {bank.input_gain}%')
@@ -1056,7 +1064,7 @@ class Controls:
         elif key == 'l':
             if bank.chromatic is not None:
                 self.say('Loop disabled in Key Mode')
-            elif not bank.toggle_loop(i):
+            elif not bank.control_loop(i):
                 self.say('Choose a recorded slot')
         elif key in ('p', ' '):
             if bank.chromatic is not None:

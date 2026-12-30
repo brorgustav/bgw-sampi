@@ -101,7 +101,8 @@ def indicators(bank, now):
             'Clip': bool(warning(bank, now)),
             'Monitor': bool(getattr(getattr(bank, 'inputs', None), 'level', 0)),
             'Low battery': bool(getattr(getattr(bank, 'power', None), 'low', False)),
-            'Ready': True, layers.LAYER_A: bank.edit_layer == 'A', layers.LAYER_B: bank.edit_layer == 'B'}
+            'Ready': True, layers.LAYER_A: bank.layers_linked or bank.edit_layer == 'A',
+            layers.LAYER_B: bank.layers_linked or bank.edit_layer == 'B'}
 
 
 class Controls:

@@ -427,6 +427,10 @@ def edit(bank, i, action, value, expected_version=None):
             bank.remember_edit([snapshot(bank, i)], action.capitalize())
             put(bank, i, data, replace(pad, locked=False), level)
         elif action == 'settings':
+            if len(value) == 1:
+                field, setting = next(iter(value.items()))
+                if bank.set_linked(i, field, setting):
+                    return
             pad = replace(bank.pads[i], **value)
             if pad == bank.pads[i]:
                 return

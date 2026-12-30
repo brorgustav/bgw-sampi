@@ -420,6 +420,54 @@ class Standalone(unittest.TestCase):
         self.assertFalse(render(b, 32).any())
         self.assertEqual(b.edit_layer, 'B')
 
+    def test_hat_layer_buttons_override_default_page_chord_and_stay_linked(self):
+        import samples
+        from sound_layers import B_OFFSET, LINK
+        p, b = self.p, self.b
+        b.stop()
+        b.ensure_b()
+        samples.put(b, B_OFFSET, np.full(1200, 1000, 'i2'), samples.Pad(attack=22), 100)
+        p.options.update(hat_A='Layer A', hat_B='Layer B')
+        g = Gestures(p)
+        page = p.page
+        g.update(set(), 0)
+        g.update({'A','B'}, .1)
+        g.update(set(), .2)
+        g.update(set(), .3)
+        self.assertEqual(p.page, page)
+        self.assertEqual(b.layer_label, 'A+B')
+        self.assertFalse(b.layer_holds)
+        p.adjust('attack', 1)
+        self.assertEqual(p.value('attack'), '6/23 ms')
+        p.action('Layer B')
+        self.assertEqual(p.value('attack'), '23 ms')
+        p.action(LINK)
+        self.assertEqual(p.value(LINK), '* Linked')
+
+    def test_linked_menu_edits_the_only_sound_and_keeps_empty_file_target(self):
+        import live_controls as live
+        import midi_pickup
+        from sound_layers import B_OFFSET
+        p, b = self.p, self.b
+        b.stop()
+        b.select_layer('B')
+        b.select_layer('A+B')
+        self.assertIn('attack', p.pad_items())
+        self.assertIn('arm_record', p.pad_items())
+        self.assertNotIn('wave_editor', p.pad_items())
+        p.adjust('attack', 1)
+        p.adjust('trim_start', 1)
+        frame = b.bounds(0)[0]
+        self.assertGreater(frame, 0)
+        self.assertEqual(p.value('trim_start'), f'{frame} fr')
+        self.assertEqual(live.read(b, 'fine_start'), frame)
+        self.assertEqual(midi_pickup.target(b, 'trim_start')[0], ('trim_start', 0))
+        self.assertEqual(b.pads[0].attack, 6)
+        self.assertEqual(b.edit_slot, B_OFFSET)
+        self.assertFalse(b.lengths[B_OFFSET])
+        b.select_layer('B')
+        self.assertNotIn('attack', p.pad_items())
+
     def test_hat_layer_buttons_tune_and_mark_the_changed_side_on_the_lcd(self):
         import samples
         from sound_layers import B_OFFSET

@@ -27,7 +27,7 @@ class Screen:
     clipped: bool = False
     strip: grid_keys.StripView | None = None
     status: str = ''
-    guide: panel_strip.Scale | panel_strip.Fades | panel_strip.Choices | panel_strip.LayerPitch | None = None
+    guide: panel_strip.Scale | panel_strip.Fades | panel_strip.LayerFades | panel_strip.Choices | panel_strip.LayerPitch | None = None
     window: waveform.Window | None = None
     bounds: tuple = ()
     focus: int = -1
@@ -49,6 +49,11 @@ def playhead(b,i):
         return -1
     if b.cut_preview is not None and b.cut_preview.slot == i:
         return b.cut_preview.position
+    if i in b.balance_preview:
+        group, pad = b.balance_preview[i]
+        if group.voices:
+            start = b.loop_bounds(i)[0] if pad.key_loop else b.bounds(i)[0]
+            return start + next(iter(group.voices.values()))[1]
     position = b.seq.position(b, i)
     if position is not None:
         return position
@@ -125,9 +130,9 @@ def snapshot(panel, now):
         seq = b.seq
         tempo = b.tempo
         tag = b.key_pad_label() if b._legacy_layer is not None and i == b.key_slot else layers.label(i)
-        if b.has_b and b._legacy_layer is None:
-            tag = f'{layers.pad_number(i)+1:02} [{b.edit_layer}]'
-            if b.paired(layers.pad_number(i)):
+        if (b.has_b or b.layers_linked) and b._legacy_layer is None:
+            tag = f'{layers.pad_number(i)+1:02} [{b.layer_label}]'
+            if not b.layers_linked and b.paired(layers.pad_number(i)):
                 tag += ' A+B'
         title = f'{tag}   {tempo or "--"} BPM   {panel.gain.level}%'
         midi = getattr(panel, 'midi_host', None)
@@ -242,9 +247,12 @@ def snapshot(panel, now):
                             status_text = 'Hold a note'
                     elif strip.key == 'key_loop' and b.pads[i].key_loop and not b.key_note:
                         status_text = 'Hold a note'
+                if strip and strip.key in layers.LINK_CONTROLS and b.linked_pair(i):
+                    status_text = 'Linked  A / B'
                 if strip and not n and b.has_b:
                     status_text = f'Layer {b.edit_layer} empty'
-                if strip and getattr(panel, 'strip_reset', None) == (b.edit_slot, b.record_button.strip, strip.key):
+                if (strip and getattr(panel, 'strip_reset', None) is not None
+                        and panel.strip_reset == grid_keys.navigation_target(b)):
                     status_text = 'RESET'
                 title = wav + f'PAD {layers.label(i)}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
@@ -302,7 +310,7 @@ def strip_lines(view):
     if item.key == 'loop' and len(name)+len(value) > 15:
         value = value.replace('On Rest ', 'On +')
     if len(name)+len(value) > 15:
-        name = {'Playback':'Mode', 'Crossfade':'Fade', 'Free loop':'Free',
+        name = {'Playback':'Mode', 'Crossfade':'Fade', 'Free loop':'Free', 'Attack':'Atk', 'Release':'Rel',
                 'Monitor level':'Monitor', 'Input gain':'Gain', 'Layer balance':'Blend',
                 'Chord preset':'Preset', 'Chord mode':'Chords', 'Transpose both':'Both',
                 'Transpose A':'Pitch A', 'Transpose B':'Pitch B'}.get(name, name)

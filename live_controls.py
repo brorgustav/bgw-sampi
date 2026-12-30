@@ -117,10 +117,34 @@ def trim_step(length, *, zoom=1, speed=1, fine=False):
     return 1 if fine else max(1, round(length * speed / (100 * zoom)))
 
 
+def set_trim(bank, slot, key, *, raw=None, direction=0, fine=False, link=True):
+    """Scale each clip independently. The dedicated wave editor stays local."""
+    edge = int(key == 'trim_end')
+    def frame(i):
+        length = bank.lengths[i]
+        if raw is not None:
+            return round(raw * (length-1) / 127) + edge
+        return bank.bounds(i)[edge] + direction * trim_step(length, fine=fine)
+    if link and (pair := bank.linked_pair(slot)):
+        values = []
+        for i in pair:
+            start,end = bank.bounds(i)
+            if edge:
+                end = max(start+1, min(bank.lengths[i], frame(i)))
+                values.append(0 if end == bank.lengths[i] else end)
+            else:
+                values.append(max(0, min(end-1, frame(i))))
+        try:
+            bank.edit_layers(key, values, pair=pair)
+        except ValueError as exc:
+            return str(exc)
+        return ''
+    return bank.trim(slot, key, frame(slot), preview=True)
+
+
 def move_trim(bank, slot, key, direction, *, fine=False):
     edge = int(key == 'trim_end')
-    step = trim_step(bank.lengths[slot], fine=fine)
-    error = bank.trim(slot, key, bank.bounds(slot)[edge] + direction * step, preview=True)
+    error = set_trim(bank, slot, key, direction=direction, fine=fine)
     if not error and not bank.follow_trim and bank.trim_lock is None:
         if fine:
             import time
@@ -141,7 +165,7 @@ def read(bank, key):
         return round(127 * (bank.bounds(i)[offset]-offset) / max(1, bank.lengths[i]-1)) if bank.lengths[i] else 0
     if key not in SLOTS:
         return getattr(bank, key)
-    i = bank.control_slot if key in ('slot', 'mute', 'solo') else bank.edit_slot
+    i = bank.control_slot if key in ('slot', 'mute', 'solo') else bank.setting_slot()
     if key == 'slot':
         return i+1
     if key == 'level':
@@ -151,8 +175,18 @@ def read(bank, key):
     return getattr(bank.pads[i], key)
 
 
-def apply_slot(bank, key, value):
-    i = bank.control_slot if key in ('slot', 'mute', 'solo') else bank.edit_slot
+def step_value(bank, key, direction, *, fine=False, slot=None):
+    """Linked fades use the shorter fade's precision, whichever side was last."""
+    spec = CONTROLS[key]
+    current = read(bank, key) if slot is None else getattr(bank.pads[slot], key)
+    if spec.curve and (pair := bank.linked_pair(bank.edit_slot if slot is None else slot)):
+        base = min(bank.layer_values(key, pair))
+        return current + spec.step(base, direction, fine=fine) - base
+    return spec.step(current, direction, fine=fine, slot_count=bank.slot_count)
+
+
+def apply_slot(bank, key, value, *, relative=False):
+    i = bank.control_slot if key in ('slot', 'mute', 'solo') else bank.setting_slot()
     if key == 'slot':
         if bank.chromatic is not None:
             return 'Exit Key Mode to select another sample'
@@ -163,6 +197,15 @@ def apply_slot(bank, key, value):
             slots.add(i)
         else:
             slots.discard(i)
+    elif pair := bank.linked_pair(i):
+        try:
+            if relative and key != 'velocity':
+                spec = SLOTS[key]
+                bank.shift_layers(key, pair, value-read(bank, key), spec.low, spec.high)
+            else:
+                bank.set_linked(i, key, bool(value) if key == 'velocity' else value)
+        except ValueError as exc:
+            return str(exc)
     elif read(bank, key) != value:
         if key == 'level':
             bank.change_level(i, value-bank.levels[i])
@@ -181,26 +224,28 @@ def amplitude(db):
     return round(32768 * 10 ** (db / 20)) if db else 0
 
 
-def apply(bank, key, value):
+def apply(bank, key, value, *, relative=False):
     """Caller holds bank.lock. Return a short reason when a change is blocked."""
     if key in TRIM or key in FINE:
         import time
         i = bank.trim_slot
         edge = int(key.endswith('_end'))
+        link = bank.trim_lock is None and not bank.follow_trim
+        name = ('trim_start', 'trim_end')[edge]
         if key in FINE:
             # Relative two's complement encoders: 1 forward, 127 backward.
             if value in (0, 64):
                 return ''
-            frame = bank.bounds(i)[edge] + (value if value < 64 else value-128)
+            error = set_trim(bank, i, name, direction=value if value < 64 else value-128,
+                             fine=True, link=link)
         else:
-            frame = round(value * (bank.lengths[i]-1) / 127) + edge
-        error = bank.trim(i, ('trim_start', 'trim_end')[edge], frame, preview=True)
+            error = set_trim(bank, i, name, raw=value, link=link)
         if not error:
             bank.trim_edge = edge
             bank.trim_flash = (i, time.monotonic()+3, key in FINE)
         return error
     if key in SLOTS:
-        return apply_slot(bank, key, value)
+        return apply_slot(bank, key, value, relative=relative)
     if key == 'tempo':
         if any(bank.looping):
             return 'Stop loops before changing tempo'

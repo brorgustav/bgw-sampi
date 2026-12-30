@@ -23,5 +23,6 @@ def hint(bank, category):
 
 
 def labels(bank):
-    titles = {'Quick': quick_settings.TITLE, 'Pad': f'Pad {label(bank.edit_slot)}'}
+    pad = f'{bank.control_slot+1:02} A+B' if bank.layers_linked else label(bank.edit_slot)
+    titles = {'Quick': quick_settings.TITLE, 'Pad': f'Pad {pad}'}
     return tuple(titles.get(key, key) for key in ROOT)

@@ -424,6 +424,20 @@ to hear both sounds together. Switch sides while editing to compare the
 waveforms and change each sound's settings. Mute and solo affect the
 whole pad. In Key Mode, each note plays both sides too.
 
+**Press Layer A and Layer B together** to edit both sounds. Release both
+buttons and keep playing. Choose **Pad → Edit A+B** for the same action
+in the menus. A tap on A or B returns to individual editing.
+
+For a quick attack over a slow swell, set A to 5 ms and B to 140 ms.
+**Attack** now shows **5/140 ms** when linked. Up moves both to **6/141 ms**.
+Release works the same way. On the graphic displays the two lines show
+the independent fades. To match both values, use the strip knob, CC80
+(Attack) or CC81 (Release). Undo restores both sounds together.
+
+Strip Start and End adjust each clip proportionally. File operations,
+recording and the waveform editor use your last individual layer. The
+link message shows which one. A project saves the edits and reopens on A.
+
 **In Pad Mode**, hold **Layer B** and hit a pad to hear just B at its
 own level. Release B to play both sounds again. B stays selected for edits.
 

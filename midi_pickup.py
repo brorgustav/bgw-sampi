@@ -16,7 +16,7 @@ def target(bank, key, strip=False):
     if key == 'layer_balance':
         value = bank.layer_balance
         return (key, (slot, bank.mix_partner)), balance_to_cc(value), value
-    slot = bank.edit_slot
+    slot = bank.setting_slot()
     if key == 'glide':
         from samples import MAX_GLIDE
         value = bank.pads[slot].glide

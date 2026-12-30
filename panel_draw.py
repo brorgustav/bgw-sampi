@@ -94,7 +94,7 @@ def render(lines, view, colour, theme='Mint'):
                     if not colour and j % 3 and p < 100:
                         continue
                     tone = '#45596f' if colour else white
-                elif isinstance(view.guide, panel_strip.Fades) and end > start:
+                elif isinstance(view.guide, (panel_strip.Fades, panel_strip.LayerFades)) and end > start:
                     # Keep the original peaks faintly visible as the envelope changes.
                     if colour:
                         draw.line((x,middle-dy,x,middle+dy), fill='#35495f', width=2)
@@ -212,6 +212,27 @@ def render(lines, view, colour, theme='Mint'):
         r = 5 if colour else 3
         draw.ellipse((active-r,y-r,active+r,y+r),fill=gold,outline=bg)
         label(133 if colour else 44, view.info, 14)
+
+    def layer_envelopes(guide):
+        left, right = (26, 174) if colour else (12, 98)
+        height = 14 if colour else 6
+        for n, curve in enumerate(guide.curves):
+            active = guide.linked or guide.focus == n
+            ink = gold if n else accent
+            if not active and colour:
+                ink = '#91a4ba'
+            y = (107 + n*24) if colour else (35 + n*10)
+            bottom = y + height//2
+            label(y, 'AB'[n], 14, ink, left//2)
+            if not colour and active:
+                draw.line((1, y+4, 10, y+4), fill=white)
+            points = [(x, bottom-round(height*curve.detail_gain((x-left)/(right-left))))
+                      for x in range(left, right+1)]
+            if colour:
+                draw.polygon([(left,bottom), *points, (right,bottom)], fill=dark)
+            draw.line(points, fill=ink, width=2 if colour and active else 1)
+            text = str(guide.values[n]) + (' ms' if colour else '')
+            label(y, text, 14, ink, (right+w)//2, w-right-4)
 
     def envelope(guide):
         attack = view.strip.key == 'attack'
@@ -360,6 +381,8 @@ def render(lines, view, colour, theme='Mint'):
             layer_pitch(view.guide)
         elif isinstance(view.guide, panel_strip.Scale):
             scale(view.guide)
+        elif isinstance(view.guide, panel_strip.LayerFades):
+            layer_envelopes(view.guide)
         elif isinstance(view.guide, panel_strip.Fades):
             envelope(view.guide)
         elif isinstance(view.guide, panel_strip.Choices):

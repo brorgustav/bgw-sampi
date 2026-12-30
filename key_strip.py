@@ -29,15 +29,16 @@ def chord_items(bank):
 
 def items(bank, order):
     """Expand only relevant controls, leaving a saved custom order untouched."""
-    pad = bank.pads[bank.edit_slot]
+    slot = bank.setting_slot()
+    slots = bank.linked_pair(slot) or (slot,)
     seen = set()
     for key in order:
         if key == 'menu' or key in seen:
             continue
         if key == BALANCE and bank.layer_slot is None:
             continue
-        if (key == 'glide' and pad.key_voice == 'poly' or
-                key == 'crossfade' and not pad.key_loop or key == 'free_loop'):
+        if (key == 'glide' and all(bank.pads[i].key_voice == 'poly' for i in slots) or
+                key == 'crossfade' and not any(bank.pads[i].key_loop for i in slots) or key == 'free_loop'):
             continue
         if key == 'loop':
             if 'key_loop' in order:
@@ -45,7 +46,10 @@ def items(bank, order):
             key = 'key_loop'
         seen.add(key)
         if key == 'transpose' and bank.layer_slot is not None:
-            yield from TRANSPOSE
+            if bank.layers_linked:
+                yield 'transpose_both'
+            else:
+                yield from TRANSPOSE
         else:
             yield key
     yield 'menu'

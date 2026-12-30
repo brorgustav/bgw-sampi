@@ -4,6 +4,16 @@ from pad_layout import MAX_SLOTS
 LAYER_A = 'Layer A'
 LAYER_B = 'Layer B'
 ACTIONS = (LAYER_A, LAYER_B)
+LINK = 'Edit A+B'
+MENU = (*ACTIONS, LINK)
+# Audio, names, pinned loop regions and analysed roots belong to one recording.
+# The controls below can instead edit a pair as one undoable change.
+SHARED_EDITS = frozenset((
+    'attack', 'release', 'level', 'pan', 'velocity', 'pitch', 'fine',
+    'mode', 'key_voice', 'glide', 'key_loop', 'transpose', 'cents',
+    'choke', 'crossfade', 'free_loop', 'random_pitch', 'random_velocity',
+))
+LINK_CONTROLS = SHARED_EDITS | {'trim_start', 'trim_end', 'loop'}
 # Never relocate B when a 16-pad project is expanded to the 19-key layout.
 B_OFFSET = MAX_SLOTS
 SOUND_LIMIT = 2 * MAX_SLOTS
@@ -48,6 +58,21 @@ def pad_number(sound):
     return sound - B_OFFSET if sound is not None and sound >= B_OFFSET else sound
 
 
+def pair_text(key, values):
+    """Keep A first and show the unit once, even on a two-line display."""
+    a, b = values
+    if key in ('trim_start','trim_end'):
+        return f'{a:g}/{b:g}%'
+    if type(a) is bool:
+        return ('On' if a else 'Off') if a == b else ('A only' if a else 'B only')
+    if isinstance(a, str):
+        return a if a == b else f'{a}/{b}'
+    suffix = {'level':'%', 'attack':' ms', 'release':' ms', 'glide':' ms',
+              'crossfade':' ms', 'pitch':' st', 'transpose':' st',
+              'fine':' ct', 'cents':' ct'}.get(key, '')
+    return f'{a}/{b}{suffix}'
+
+
 def label(sound, *, padded=True):
     number = pad_number(sound) + 1
     return (f'{number:02}' if padded else str(number)) + ('B' if sound >= B_OFFSET else '')
@@ -63,6 +88,9 @@ class PadLayers:
 
     def reset_layers(self):
         self.edit_layer = 'A'
+        self.layers_linked = False
+        self._before_layer_hold = 'A'
+        self._layer_note_used = False
         self.layer_holds = set()
         self.solo_loop_pads = set()
         self.has_b = False
@@ -76,12 +104,48 @@ class PadLayers:
                 self.resize_slots(self.slot_count, include_b=True)
 
     def sound_slot(self, slot):
-        """Resolve a pad for recording/editing. Playback uses both sounds."""
+        """File and recording targets never fall back to the populated side."""
         return slot + B_OFFSET if self.edit_layer == 'B' and slot < B_OFFSET else slot
 
     @property
     def edit_slot(self):
         return self.sound_slot(self.control_slot)
+
+    def setting_slot(self, slot=None):
+        """Use the only loaded sound on a partially filled linked pad."""
+        slot = self.control_slot if slot is None else pad_number(slot)
+        if self.layers_linked and self.pad_ready(slot) and not self.paired(slot):
+            return self.primary_sound(slot)
+        return self.sound_slot(slot)
+
+    @property
+    def layer_label(self):
+        return 'A+B' if self.layers_linked else self.edit_layer
+
+    def linked_pair(self, sound):
+        """Only link the live instrument. File and background edits stay local."""
+        if self.layers_linked and pad_number(sound) == self.control_slot:
+            partner = self.mix_partner
+            if partner is not None:
+                return self.control_slot, partner
+
+    def layer_values(self, key, pair):
+        if key == 'level':
+            return tuple(self.levels[i] for i in pair)
+        if key == 'loop':
+            return tuple(bool(self.looping[i]) for i in pair)
+        if key in ('trim_start', 'trim_end'):
+            edge = int(key == 'trim_end')
+            return tuple(round(100*self.bounds(i)[edge]/self.lengths[i], 2) for i in pair)
+        return tuple(getattr(self.pads[i], key) for i in pair)
+
+    def set_linked(self, sound, key, value):
+        """Absolute controls and resets set both, even if one already matches."""
+        pair = self.linked_pair(sound)
+        if not pair or key not in SHARED_EDITS:
+            return False
+        self.edit_layers(key, (value, value), pair=pair)
+        return True
 
     def valid_sound(self, sound):
         return (0 <= sound < self.slot_count or
@@ -129,6 +193,12 @@ class PadLayers:
         return i if self.lengths[i] or i == self.target else self.primary_sound(slot)
 
     def layer_title(self, side):
+        if side == 'A+B':
+            if self.mix_partner is not None:
+                return 'Linked'
+            if self.pad_ready(self.control_slot):
+                return 'A only' if self.setting_slot() < B_OFFSET else 'B only'
+            return 'Empty'
         i = self.control_slot + (B_OFFSET if side == 'B' else 0)
         return (self.pads[i].name or 'Ready') if self.valid_sound(i) and self.lengths[i] else 'Empty'
 
@@ -162,19 +232,30 @@ class PadLayers:
 
     def select_layer(self, layer, *, button=None):
         """Changing edit focus must never move audio, retrigger or release notes."""
-        if layer not in ('A', 'B'):
-            raise ValueError('Choose Layer A or Layer B')
+        if layer not in ('A', 'B', 'A+B'):
+            raise ValueError('Choose A, B or A+B')
         with self.lock:
             if self.recording or self.record_button.source is not None or self.loop_pass or self.seq.bar_take:
                 return self.show_layers('Finish recording')
-            if layer == 'B':
+            if (button is not None and self.layer_holds and layer != self.edit_layer
+                    and not self._layer_note_used):
+                # Consume the chord on the second down. Both releases are
+                # neutral, even if the two buttons came from different devices.
+                layer = 'A+B'
+            link = layer == 'A+B'
+            if button is not None and not link and (not self.layer_holds or layer != self.edit_layer):
+                self._before_layer_hold = self.edit_layer
+                self._layer_note_used = False
+            side = layer
+            if link:
+                side = self._before_layer_hold if self.layer_holds else self.edit_layer
+            if side == 'B':
                 self.ensure_b()
-            if self.edit_layer != layer:
-                # The last side pressed wins, even if the other button is
-                # still down. Releasing that older button cannot cancel it.
+            if self.edit_layer != side or self.layers_linked != link:
                 self.layer_holds.clear()
                 self.end_solo_loops()
-                self.edit_layer = layer
+                self.edit_layer = side
+                self.layers_linked = link
                 self.pickup_state.clear()
                 self.arrow_holds.clear()
                 self.strip_moves.clear()
@@ -184,6 +265,10 @@ class PadLayers:
                 self.library_steps.cancel()
                 self.preview_generation += 1
             # Menu selections and terminal characters have no key-up.
+            if link:
+                target = 'B' if self.edit_slot >= B_OFFSET else 'A'
+                detail = f'Rec / files on {target}'
+                return self.show_layers(f'Pad {self.control_slot+1:02} Edit A+B'.ljust(16) + detail)
             if button is not None:
                 self.layer_holds.add(button)
             name = self.layer_title(layer)

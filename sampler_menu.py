@@ -571,10 +571,13 @@ def edit_menu(win, controls, master=False):
         title_tab = list(TABS)[tab]
         fields = MASTER if master else {k:SAMPLE[k] for k in TABS[title_tab]}
         settings = bank.bus.fx if master else bank.pads[i]
+        pair = None if master else bank.linked_pair(i)
         rows = []
         for field, label in fields.items():
             value = getattr(settings, field, '')
-            if isinstance(value, bool):
+            if pair and field in layers.SHARED_EDITS:
+                value = layers.pair_text(field, bank.layer_values(field, pair))
+            elif isinstance(value, bool):
                 value = 'on' if value else 'off'
             rows.append(columns(win, label, str(value)))
         title = 'Project / Master FX | 0 = off' if master else f'Project / Pad {layers.label(i)} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
@@ -585,6 +588,8 @@ def edit_menu(win, controls, master=False):
         if title_tab == 'Library' and not master:
             hint = str(samples.library_path(bank))
         key = list(fields)[index]
+        if pair and key in layers.SHARED_EDITS:
+            title = f'Project / Pad {pair[0]+1:02} A+B / {title_tab}  {tab+1}/{len(TABS)}'
         detail = {
             'paste_audio': 'Use copied trim. Keep destination settings and reset ranges.',
             'paste': 'Includes audio and slot settings. U on grid undoes.',
@@ -621,11 +626,13 @@ def edit_menu(win, controls, master=False):
             controls.envelope_slot = layers.pad_number(i)
         try:
             if envelope and controls.envelope_preview:
-                footer = '+/- adjust  Play keys to preview  Enter type ms  Esc back'
+                footer = ('+/- move both  Enter set both  Play keys to preview  Esc back' if pair else
+                          '+/- adjust  Play keys to preview  Enter type ms  Esc back')
             def read_pad(window):
                 result = window.getch()
                 # MIDI/HID input can move to another pad during a timed key read.
-                if bank.load_generation != generation or bank.sound_slot(layers.pad_number(i)) != i:
+                if (bank.load_generation != generation or bank.sound_slot(layers.pad_number(i)) != i
+                        or pair != bank.linked_pair(i)):
                     return -2
                 return -2 if envelope and result == -1 and bank.edit_slot != i else result
             code = menu_key(win, title, rows, index, message or detail or hint,

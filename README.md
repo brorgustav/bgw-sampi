@@ -1989,6 +1989,35 @@ To copy both sounds together, [save a pair](#save-and-load-both-layers).
 Two polyphonic sounds use two voices per note. A one-voice limit allows
 one complete A+B note.
 
+**Link the controls.** Press **Layer A** and **Layer B** together, then
+release both. **A+B** stays on as you play other pads. Tap either layer to
+edit it alone again. You can also choose **Menu → Pad → Edit A+B** over
+SSH or on the display. For MIDI, overlap the two button presses (CC50 and
+CC51 by default). For the desktop, hold **`(`** and **`)`** together.
+
+**Try two independent envelopes.** On a pad with two sounds, select A and
+set **Attack** to 5 ms. Tap B and set it to 140 ms. Set **Release** separately
+on each side too. The graphic displays draw both curves. A and B have their
+own fades during pad playback and Key Mode, even after you save the project.
+
+- Press **A+B** and look at **Attack**. The strip shows **5/140 ms**, A first.
+  Tap **Up** once for **6/141 ms**. The difference stays intact. A shared
+  adjustment stops when either side reaches its limit.
+- To match the fades, enter a time in the Pad editor or use **CC80** for
+  Attack and **CC81** for Release. **Up + Down** resets the displayed fade
+  on both sounds. One **Undo** restores both previous values.
+- Linking also covers level, pan, pitch, playback mode, velocity, looping
+  and Key Mode settings. **Transpose both** keeps the pitch interval.
+  Strip **Start** and **End** move by a percentage of each recording.
+  Fine steps move a frame at a time. Use the wave editor for one sound.
+- A linked pad with just one sound edits that sound. Recording, loading,
+  copying, pasting, deleting and naming always target the last side selected
+  individually. Linking never copies audio. If either sound is locked,
+  unlock it before changing the pair.
+
+The link is a live editing choice. Reopening the project starts on A and
+keeps the individual settings and the blend.
+
 **Pad Mode • Listen to B alone.** Hold the mapped **Layer B** button and press a pad.
 You hear B at its own level, even at a **100:0** blend. An empty B shows
 **B empty**. Release the button for normal A+B hits. B stays selected for
@@ -3140,7 +3169,7 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Slot control | Default MIDI CC | Values |
 |---|---:|---|
 | Select slot | 77 | 0–127 spans all 16 or 19 slots in order |
-| Edit Layer A / B | 50 / 51 | 2–127 selects the side, 0–1 releases. Hold B + pad to hear B. In Key Mode hold A or B + note to tune that side |
+| Edit Layer A / B | 50 / 51 | 2–127 selects the side, 0–1 releases. Press both to link edits. Hold B + pad to hear B. In Key Mode hold A or B + note to tune that side |
 | Level | 78 | 0–150% |
 | Pan | 79 | Left to right, 64 centered |
 | Attack / release | 80 / 81 | 0–10 in 1 ms steps, then progressively up to 5000 ms |

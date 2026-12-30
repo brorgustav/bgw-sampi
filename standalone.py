@@ -34,7 +34,7 @@ SHORT_TITLES = {
 class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
-        'Pad': ('slot', 'preview', 'wave_editor', *layers.ACTIONS, 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
+        'Pad': ('slot', 'preview', 'wave_editor', *layers.MENU, 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
                 'sample_tools', 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
                 'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
@@ -44,7 +44,7 @@ class Panel(lcd_menu.Menu):
         'Effects': lcd_menu.GROUPS['Effects'],
         'Settings': (),
     }
-    titles = dict(lcd_menu.LABELS, **{k:k for k in layers.ACTIONS}, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
+    titles = dict(lcd_menu.LABELS, **{k:k for k in layers.MENU}, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', sample_tools='Sample tools', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save project', save_defaults='Save rec prefs',
@@ -397,9 +397,9 @@ class Panel(lcd_menu.Menu):
         i = b.control_slot
         self.until = 0
         try:
-            if action in layers.ACTIONS:
-                message = b.select_layer(action[-1], button=layer_button)
-                if self.editor is not None and b.edit_layer == action[-1]:
+            if action in layers.MENU:
+                message = b.select_layer('A+B' if action == layers.LINK else action[-1], button=layer_button)
+                if self.editor is not None and b.layer_label == action[-1]:
                     self.follow_wave_layer()
                 else:
                     self.notice(message)
@@ -436,7 +436,8 @@ class Panel(lcd_menu.Menu):
             elif action == 'Stop':
                 b.stop()
             elif action == 'Loop':
-                self.adjust('loop', -1 if b.looping[b.edit_slot] else 1)
+                if not b.control_loop():
+                    raise ValueError('Loop unavailable')
             elif action == 'Monitor':
                 if not getattr(b,'inputs',None):
                     raise ValueError('Input disabled')
@@ -795,8 +796,10 @@ class Panel(lcd_menu.Menu):
 
     def value(self,k):
         b = self.b
+        if k == layers.LINK:
+            return '* Linked' if b.layers_linked else 'Link settings'
         if k in layers.ACTIONS:
-            return ('* ' if b.edit_layer == k[-1] else '') + b.layer_title(k[-1])
+            return ('* ' if b.layer_label == k[-1] else '') + b.layer_title(k[-1])
         if k == 'sample_lock':
             return quick_settings.lock_value(b, b.edit_slot)
         if k == 'monitor':
@@ -830,9 +833,14 @@ class Panel(lcd_menu.Menu):
     def pad_items(self):
         if self.b.lengths[self.b.edit_slot]:
             return type(self).groups['Pad']
+        # A+B may address a loaded partner while the recording side is empty.
+        controls = ()
+        if self.b.lengths[self.b.setting_slot()]:
+            controls = (*lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS, 'loop')
         paste = ('paste',) if self.b.clipboard else ()
         unlock = ('sample_lock',) if self.b.pads[self.b.edit_slot].locked else ()
-        return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files', *layers.ACTIONS, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
+        return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files',
+                *layers.MENU, *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
 
     def press(self,pad):
         b = self.b
@@ -883,9 +891,10 @@ class Panel(lcd_menu.Menu):
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
-        if key in layers.ACTIONS:
+        if key in layers.MENU:
             self.action(key)
-        elif key in ('slices','trim_start','trim_end') and not b.lengths[b.edit_slot]:
+        elif ((key == 'slices' and not b.lengths[b.edit_slot])
+              or (key in ('trim_start','trim_end') and not b.lengths[b.setting_slot()])):
             self.missing_sample = True
             self.missing_started = time.monotonic()
             self.missing_options = False

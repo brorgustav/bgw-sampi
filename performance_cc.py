@@ -32,12 +32,12 @@ def decode(key, raw):
 def apply(bank, key, button, raw):
     label = FIELDS[key][1]
     value = decode(key, raw)
-    i = bank.edit_slot
+    i = bank.setting_slot()
     if key in PAD:
         from samples import edit
         if key == 'mode':
             value = ('one-shot','gate','loop')[raw*3//128]
-        if getattr(bank.pads[i], key) != value:
+        if getattr(bank.pads[i], key) != value or bank.linked_pair(i):
             try:
                 edit(bank, i, 'settings', {key:value})
             except ValueError as exc:
@@ -45,12 +45,13 @@ def apply(bank, key, button, raw):
     elif key in OUTPUT or key in FX or key == 'monitor_mode':
         bank.pending_cc[key] = value
     elif key in ('metronome','loop_latch'):
-        current = bank.seq.metronome if key == 'metronome' else bank.looping[i]
+        current = (bank.seq.metronome if key == 'metronome' else
+                   any(bank.looping[j] for j in bank.linked_pair(i) or (i,)))
         value = bank._cc_switch(button, raw, current)
-        if value is not None and value != current:
-            if key == 'metronome':
+        if value is not None:
+            if key == 'metronome' and value != current:
                 return sq.perform(bank, sq.CLICK, value)
-            elif not bank.toggle_loop(i):
+            if key == 'loop_latch' and not bank.control_loop(i, value):
                 return 'Loop unavailable'
     elif key == 'swing':
         if bank.readonly:

@@ -166,7 +166,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(0, 0, title + ' | V or Esc returns', curses.A_BOLD)
         with b.lock:
             selected = b.edit_slot
-            rows = [(spec.label, b.mapping[k], spec.format(live.read(b, k)))
+            pair = b.linked_pair(selected)
+            rows = [(spec.label, b.mapping[k], layers.pair_text(k, b.layer_values(k, pair))
+                     if pair and k in layers.SHARED_EDITS else spec.format(live.read(b, k)))
                     for k, spec in fields.items()]
             state = 'ARM' if b.armed else 'REC' if b.recording else 'Ready'
             slot = b.target if b.recording else selected
@@ -180,7 +182,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         line(11, 0, f'{state} slot {layers.label(slot)} | Input {peak*100/32768:.0f}% | R record P play S stop')
 
         if controls.slot_page:
-            line(1, 0, f'Slot {layers.label(selected)} | {b.pads[selected].name or "Unnamed"}')
+            caption = (f'Slot {b.control_slot+1:02} A+B | Values A / B' if pair else
+                       f'Slot {layers.label(selected)} | {b.pads[selected].name or "Unnamed"}')
+            line(1, 0, caption)
             groups = '   '.join(f'{i} {label}' for i, label in enumerate(b.mute_labels(), 1))
             line(10, 0, groups, controls.colors.get('accent', curses.A_BOLD))
             line(12, 0, 'Enter trim   Z clear mute/solo   1-4 recall group')
@@ -291,7 +295,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     if layout.piano:
         notes = layout.notes if layout.pitched else pad_layout.octave(b.piano_root).notes
         page = f'Piano  {notes[0]}–{notes[-1]}'
-    page = f'Layer {b.edit_layer}  {page}'
+    page = f'Layer {b.layer_label}  {page}'
     route = title
     if detailed or controls.view in ('beginner','performance'):
         route += f'  |  {loaded}/{b.slot_count} pads'

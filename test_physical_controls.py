@@ -78,6 +78,15 @@ class PhysicalControls(unittest.TestCase):
                 self.assertEqual(self.b.edit_layer, side)
                 self.assertFalse(self.b.layer_holds)
             self.assertEqual(self.b.trigger_count, 0)
+            for pin in (27, 17):
+                pins[pin].when_pressed()
+            io.poll()
+            for pin in (17, 27):
+                pins[pin].when_released()
+            io.poll()
+            self.assertTrue(self.b.layers_linked)
+            self.assertFalse(self.b.layer_holds)
+            self.assertTrue(pins[22].value and pins[23].value)
         self.assertTrue(all(pin.closed for pin in pins.values()))
 
     def test_layer_b_pedal_and_switch_have_independent_releases(self):

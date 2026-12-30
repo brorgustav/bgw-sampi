@@ -84,7 +84,7 @@ class EditHistory:
         pad = rows[0][0] if rows[1][0] >= B_OFFSET else None
         self.remember_edit(rows, 'Layer preset', state=('Key Mode', self._layer_state(pad)))
 
-    def _apply_metadata(self, i, pad, level, restart):
+    def _apply_metadata(self, i, pad, level, restart, *, defer_preview=False):
         old = self.pads[i]
         # An unlocked pad must stay unlocked after undoing a level move
         # captured while its recording was protected.
@@ -111,7 +111,7 @@ class EditHistory:
             if i in self.key_group.groups:
                 self.key_group.groups[i].rebase(old_start, *self.key_bounds(i))
             self.pads[i] = old
-        self.apply_pad_settings(i, pad, restart=restart)
+        self.apply_pad_settings(i, pad, restart=restart, defer_preview=defer_preview)
 
     def _swap_bank(self, state, prepared, prior_layers=None):
         key, value = state
@@ -181,7 +181,7 @@ class EditHistory:
             restart = {}
             for i, data, pad, level in edit:
                 if data is None:
-                    self._apply_metadata(i, pad, level, restart)
+                    self._apply_metadata(i, pad, level, restart, defer_preview=len(edit) == 2)
                 else:
                     put(self, i, data, pad, level)
                     self.raw = None

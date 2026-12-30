@@ -13,7 +13,7 @@ GROUPS = {
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
         ('Sample tools', 'sample_tools'), ('Slot presets', 'slot_presets'),
-        ('Layer A', 'layer_a'), ('Layer B', 'layer_b'),
+        ('Layer A', 'layer_a'), ('Layer B', 'layer_b'), (layers.LINK, 'layer_both'),
         ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
         ('Key Mode', 'c'), ('Chords', 'chord_settings'), (quick_settings.LABELS['sample_lock'], 'lock'),
         ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
@@ -174,7 +174,9 @@ class Menu:
             if key in ('layer_a', 'layer_b'):
                 side = key[-1].upper()
                 name += '  ' + controls.bank.layer_title(side)
-                tag = 'Editing' if controls.bank.edit_layer == side else ('(' if side == 'A' else ')')
+                tag = 'Editing' if controls.bank.layer_label == side else ('(' if side == 'A' else ')')
+            elif key == 'layer_both':
+                tag = 'Editing' if controls.bank.layers_linked else 'Link settings'
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(21) + ' ' + tag)
         hint = grid_keys.hints(controls, 'Project edits  •  K on the grid saves this project.')
         if self.group == 'Pad' and controls.bank.clipboard:
@@ -224,7 +226,7 @@ class Menu:
         self.open = self.parent = self.back.selected = False
         choice = ROOT[index]
         self.group = None
-        if choice == 'Pad' and not c.bank.lengths[c.sound] and not c.bank.clipboard:
+        if choice == 'Pad' and not c.bank.pad_ready(c.selected) and not c.bank.clipboard:
             if c.command('e') == 'sample':
                 return 'empty_pad'
         elif choice in GROUPS:
@@ -356,8 +358,8 @@ class Menu:
         if code not in ENTER:
             return
         self.open = False
-        if action in ('layer_a','layer_b'):
-            c.say(c.bank.select_layer(action[-1].upper()))
+        if action in ('layer_a','layer_b','layer_both'):
+            c.say(c.bank.select_layer('A+B' if action == 'layer_both' else action[-1].upper()))
         elif action == 'sample_tools':
             if c.open_tools():
                 self.parent = True
@@ -700,7 +702,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     note = b.key_note
     if note and not b.recording:
         title = note + '  ' + title
-    suffix = f' {selected+1:02}{b.edit_layer} {dirty}  {c.gain.level}%'
+    suffix = f' {selected+1:02}{b.layer_label} {dirty}  {c.gain.level}%'
     title = title[:max(1, width-len(suffix)-1)]
     line(0, 0, (title + suffix).ljust(width-1), curses.A_BOLD | c.colors.get('header',0))
     x = monitor_button(line, c, compact=True)

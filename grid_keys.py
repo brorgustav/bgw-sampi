@@ -179,7 +179,7 @@ def run(c, action, *, terminal_digit=False):
     b, i = c.bank, c.selected
     with b.lock:
         if action in ('Playback mode', 'Duplicate'):
-            i = b.sound_slot(i)
+            i = b.setting_slot(i) if action == 'Playback mode' else b.sound_slot(i)
         if action in ('Mute', 'Solo'):
             slots = b.mute if action == 'Mute' else b.solo
             slots.symmetric_difference_update({i})
@@ -357,6 +357,7 @@ HELP = {
     ),
     'Sound and input': (
         '( / )    Edit or record Layer A / B  (CC{layer_a}/{layer_b})',
+        'A+B      Press both layer buttons to link edits. Tap one to split.',
         'Pad hits play both loaded layers together',
         'Hold Layer B + pad to hear only B (HID or CC{layer_b})',
         'Key Mode  Hold Layer A or B + note to tune that side',
@@ -610,7 +611,8 @@ def navigation_target(bank, slot=None):
     # Master belongs to the project. Changing the playing pad must not break
     # its held arrows, but must still stop repeats from editing another pad.
     target = bank.control_slot if slot is None else slot
-    return (None if key == 'master' else bank.sound_slot(target), bank.record_button.strip, key)
+    return (None if key == 'master' else bank.sound_slot(target), bank.record_button.strip, key,
+            bank.layers_linked if key in layers.LINK_CONTROLS else False)
 
 
 def reset_strip(c, *, slot=None):
@@ -621,7 +623,9 @@ def reset_strip(c, *, slot=None):
     target = navigation_target(b, c.selected if slot is None else slot)
     if not target:
         return
-    i, _, key = target
+    i, _, key, _ = target
+    if key in layers.LINK_CONTROLS:
+        i = b.setting_slot(i)
     # A two-arrow pad reset must never jump the entire output to 100%.
     if key in ('menu', 'master', *key_strip.PAGES) or key not in (*STRIP_SETTINGS, *RECORD_STRIP, *key_strip.LABELS):
         return
@@ -641,12 +645,11 @@ def reset_strip(c, *, slot=None):
                 if key in key_strip.LABELS:
                     key_strip.adjust(b, key, reset=True)
                 elif key == 'level':
-                    if b.levels[i] != 100:
+                    if not b.set_linked(i, key, 100) and b.levels[i] != 100:
                         b.change_level(i, 100 - b.levels[i])
                 elif key in live.TRIM:
-                    edge = 0 if key == 'trim_start' else b.lengths[i]
                     b.trim_flash = None
-                    error = b.trim(i, key, edge, preview=True)
+                    error = live.set_trim(b, i, key, raw=0 if key == 'trim_start' else 127)
                     if error:
                         return c.say(error)
                 elif key in ('mute', 'solo'):
@@ -654,16 +657,14 @@ def reset_strip(c, *, slot=None):
                 elif key == 'key_loop' and b._legacy_layer is not None:
                     b.edit_layers('key_loop', (False, False))
                 elif key == 'loop':
-                    b.loop_ready.discard(i)
-                    if b.looping[i]:
-                        b.toggle_loop(i)
+                    b.control_loop(i, False)
                 elif key in ('input_gain', 'trigger_db'):
                     error = live.apply(b, key, 100 if key == 'input_gain' else 0)
                     if error:
                         return c.say(error)
                 else:
                     default = getattr(b.default_pad, key)
-                    if getattr(b.pads[i], key) != default:
+                    if getattr(b.pads[i], key) != default or b.linked_pair(i):
                         samples.edit(b, i, 'settings', {key: default})
     except (ValueError, RuntimeError, OSError) as exc:
         return c.say(str(exc))
@@ -698,9 +699,11 @@ def strip_parts(c, key=None):
     key = key or strip_key(b)
     with b.lock:
         logical = layers.pad_number(i)
-        i = b.sound_slot(logical)
+        i = b.setting_slot(logical) if key in layers.LINK_CONTROLS else b.sound_slot(logical)
         pad = b.pads[i]
-        if key in key_strip.LABELS:
+        if key in layers.LINK_CONTROLS and (pair := b.linked_pair(i)):
+            value = layers.pair_text(key, b.layer_values(key, pair))
+        elif key in key_strip.LABELS:
             value = key_strip.display(b, key)
         elif key == 'menu':
             value = 'Up to open'
@@ -783,8 +786,9 @@ def strip_context(bank):
     if bank.chromatic is not None and bank.key_slot is not None:
         return 'Chord' if bank.chord_strip else 'Key'
     if _standard_layout(getattr(bank, 'strip', STRIP)):
-        i = bank.edit_slot
-        if bank.looping[i] or i in bank.loop_ready or bank.pads[i].mode == 'loop':
+        i = bank.setting_slot()
+        if any(bank.looping[j] or j in bank.loop_ready or bank.pads[j].mode == 'loop'
+               for j in bank.linked_pair(i) or (i,)):
             return 'Loop'
     return 'Control'
 
@@ -793,7 +797,9 @@ def strip_position(keys, current, fallback=0):
     if key_strip.CHORD_MENU in keys and (current in key_strip.CHORDS or current in key_strip.PAGES):
         return keys.index(key_strip.CHORD_MENU)
     # A custom Loop position follows the meaning of Loop across mode changes.
-    if current == 'transpose' and 'transpose_a' in keys:
+    if current in ('transpose','transpose_a','transpose_b') and 'transpose_both' in keys and 'transpose_a' not in keys:
+        current = 'transpose_both'
+    elif current == 'transpose' and 'transpose_a' in keys:
         current = 'transpose_a'
     elif current in key_strip.TRANSPOSE and 'transpose' in keys:
         current = 'transpose'
@@ -845,11 +851,11 @@ def control_items(bank):
         elif index >= len(keys):
             bank.strip_index = 0
         bank._strip_items = keys
-    last_side = getattr(bank, '_strip_side', bank.edit_layer)
-    if (last_side != bank.edit_layer and current in ('transpose_a', 'transpose_b')
+    last_side = getattr(bank, '_strip_side', bank.layer_label)
+    if (last_side != bank.layer_label and current in key_strip.TRANSPOSE and not bank.layers_linked
             and bank._legacy_layer is None and bank.layer_slot is not None):
         bank.strip_index = strip_position(keys, 'transpose_' + bank.edit_layer.lower())
-    bank._strip_side = bank.edit_layer
+    bank._strip_side = bank.layer_label
     bank._strip_layout = layout
     bank._strip_slot = bank.edit_slot
     return keys
@@ -877,6 +883,8 @@ def strip_sound(bank, key):
         return bank.target
     if key in key_strip.TRANSPOSE and bank.layer_slot is not None:
         return bank.layer_slot if key == 'transpose_b' else bank.chromatic
+    if key in layers.LINK_CONTROLS:
+        return bank.setting_slot()
     return bank.edit_slot
 
 
@@ -885,12 +893,15 @@ def strip_target(bank, slot, key=None):
     if button.source is not None and not button.used:
         return 'LATCH' if button.latched else 'ARMED'
     if bank.target is None:
-        if key in ('layer_balance','transpose_both','key_loop') and bank._legacy_layer is not None:
+        linked = key in layers.LINK_CONTROLS and bank.linked_pair(slot-1)
+        if (linked or key in ('layer_balance','transpose_both','key_loop')) and bank._legacy_layer is not None:
             return f'Sample #{slot}+#{bank.layer_slot+1}'
-        if key in ('layer_balance', 'transpose_both') and bank.paired(slot-1):
+        if linked or (key in ('layer_balance', 'transpose_both') and bank.paired(slot-1)):
             return f'Sample #{slot} A+B'
     if bank.has_b and key not in ('mute', 'solo', 'master', 'menu'):
-        side = key[-1].upper() if key in ('transpose_a','transpose_b') else bank.edit_layer
+        sound = bank.setting_slot(slot-1) if key in layers.LINK_CONTROLS else bank.sound_slot(slot-1)
+        side = (key[-1].upper() if key in ('transpose_a','transpose_b') else
+                'B' if sound >= layers.B_OFFSET else 'A')
         return f'Sample #{slot} {side}'
     return f'Sample #{slot}'
 
@@ -974,23 +985,21 @@ def set_strip_value(c, raw, key=None):
         value = (samples.KEY_VOICES[raw*3//128] if key == 'key_voice' else
                  round(samples.MAX_GLIDE * (raw/127)**2))
         with b.lock:
-            i = b.edit_slot
-            if value != getattr(b.pads[i], key):
+            i = b.setting_slot()
+            if value != getattr(b.pads[i], key) or b.linked_pair(i):
                 try:
                     samples.edit(b, i, 'settings', {key:value})
                 except ValueError as exc:
                     c.say(str(exc))
         return
     with b.lock:
-        i = b.edit_slot
         if key in performance_cc.PAD or key in performance_cc.OUTPUT:
             b.live_notice = performance_cc.apply(b, key, None, raw)
             return
         if key in live.TRIM:
             # Follow the strip pad even when the separate trim editor is locked.
-            frame = round(raw * (b.lengths[i]-1) / 127) + int(key == 'trim_end')
             b.trim_flash = None
-            error = b.trim(i, key, frame, preview=True)
+            error = live.set_trim(b, b.setting_slot(), key, raw=raw)
         else:
             spec = live.CONTROLS[key]
             value = raw >= CC_PRESS_MIN if spec.high == 1 else spec.decode(raw)
@@ -1048,6 +1057,8 @@ def adjust_strip(c, direction, fine=False, key=None):
         r.set_monitor(r.level + direction*(1 if fine else 5))
         return
     with b.lock:
+        if key in layers.LINK_CONTROLS:
+            i = b.setting_slot(i)
         pad = b.pads[i]
         if key in key_strip.LABELS:
             try:
@@ -1068,12 +1079,12 @@ def adjust_strip(c, direction, fine=False, key=None):
                 return c.say('Exit Slices' if b.slice_count else 'Exit Key Mode to loop')
             if not b.lengths[i] or i == b.target:
                 return c.say('Finish recording' if i == b.target else 'Empty sample')
-            if direction < 0:
-                b.loop_ready.discard(i)
-            if b.looping[i] != (direction > 0):
-                b.toggle_loop(i)
+            b.control_loop(i, direction > 0)
         elif key == 'level':
-            b.change_level(i, (1 if fine else 5)*direction)
+            try:
+                b.change_level(i, (1 if fine else 5)*direction)
+            except ValueError as exc:
+                c.say(str(exc))
         elif key in live.SESSION:
             spec = live.SESSION[key]
             amount = 5 if key == 'input_gain' and not fine else 1
@@ -1105,11 +1116,22 @@ def adjust_strip(c, direction, fine=False, key=None):
                 limit = 24 if key in ('pitch','transpose') else 100
                 value = max(-limit,min(limit,getattr(pad,key)+direction))
             else:
-                value = live.SLOTS[key].step(getattr(pad,key), direction, fine=fine)
+                value = live.step_value(b, key, direction, fine=fine, slot=i)
                 if key == 'velocity':
                     value = bool(value)
-            if value != getattr(pad,key):
+            if value != getattr(pad,key) or b.linked_pair(i):
                 try:
-                    samples.edit(b, i, 'settings', {key:value})
+                    pair = b.linked_pair(i)
+                    if pair and type(value) is int:
+                        if key in live.SLOTS:
+                            lo, hi = live.SLOTS[key].low, live.SLOTS[key].high
+                        elif key == 'glide':
+                            lo, hi = 0, samples.MAX_GLIDE
+                        else:
+                            from performance_cc import PAD
+                            lo, hi = PAD[key][2:]
+                        b.shift_layers(key, pair, value-getattr(pad,key), lo, hi)
+                    else:
+                        samples.edit(b, i, 'settings', {key:value})
                 except ValueError as exc:
                     c.say(str(exc))

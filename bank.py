@@ -486,6 +486,9 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.layer_notice = None
         target = self.chromatic if slot is None else slot
         if self.layer_holds and self.chromatic is not None and not self.slice_count:
+            # A note already used this hold. Rolling onto the other button
+            # now changes tuning sides instead of forming a fresh A+B chord.
+            self._layer_note_used = True
             # Resolve the original keyboard note before Korg, chord expansion,
             # sample tuning or sequencer capture can transform it.
             root = self.mapping['root'] if midi_note is None else midi_note - offset
@@ -760,6 +763,10 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
 
     def change_level(self, i, delta):
         with self.lock:
+            pair = self.linked_pair(i)
+            if pair:
+                self.shift_layers('level', pair, delta, 0, 150)
+                return self.levels[i]
             value = max(0, min(150, self.levels[i]+delta))
             if value == self.levels[i]:
                 return value
@@ -1143,7 +1150,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 for key, (_, _, speed, env) in group.voices.items()
                 if key[0] == 'terminal' and env.key_down and env.release_at is None]
 
-    def preview_layers(self, shifts=None, *, root=None):
+    def preview_layers(self, shifts=None, *, root=None, rates=None, edge=None):
         """Replay held notes, otherwise the requested root or last paired attack."""
         partner = self.mix_partner
         if partner is not None:
@@ -1159,9 +1166,12 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         terminal = {i: self._terminal_holds(i) if self.pads[i].key_gate else () for i in slots}
         # Retain the original velocity, pitch variation and release identity.
         # A note may have ended while its physical key is still down.
-        if shifts:
-            for i, delta in shifts.items():
-                factor = 2**(delta/12)
+        if shifts or rates:
+            for i in slots:
+                delta = shifts.get(i, 0) if shifts else 0
+                factor = 2**(delta/12) * (rates.get(i, 1.) if rates else 1.)
+                if not delta and factor == 1.:
+                    continue
                 for key, (slot, speed, velocity, name) in self.key_group.down.items():
                     if slot == i:
                         self.key_group.down[key] = (i, speed*factor, velocity, shift_note_name(name, delta))
@@ -1173,13 +1183,14 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             return
         # Private voices can never become controller holds, chord roots or
         # recorded steps. Recompute pitch for the current pad settings.
-        notes = self.last_layer_notes if self.chromatic is not None and root is None else ()
+        notes = self.last_layer_notes if self.chromatic is not None and root is None and not edge else ()
         if not notes or set(v[0] for v in notes) != set(slots):
             base = self.mapping['root'] if root is None else root
             notes = tuple((i, 0, base, 127) for i in slots)
         for i in slots:
             pad = self.pads[i]
-            cue = replace(pad, release=min(50, max(5, pad.release)))
+            cue = (replace(pad, key_loop=False, attack=1, release=1) if edge else
+                   replace(pad, release=min(50, max(5, pad.release))))
             # A released one-shot can still be sounding. Replace its tail
             # rather than doubling it with the audition. Respect sustain.
             live = self.key_group.groups.get(i)
@@ -1199,10 +1210,15 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 if slot != i:
                     continue
                 key = ('internal', i, note)
-                speed = pad.key_speed(offset, note) if self.chromatic is not None else pad.speed
+                speed = pad.key_speed(offset, note) if self.chromatic is not None and not edge else pad.speed
                 group.press(i, cue, key, speed, velocity, '',
                             self.sample_rate, self.max_voices, restart=True)
-                group.voices[key][3].release_at = round(.75 * self.sample_rate)
+                if edge == 'trim_end':
+                    a, z = self.bounds(i)
+                    start = max(0, z-a-max(1, int(self.sample_rate*speed/4)))
+                    group.voices[key] = (i, start, speed, group.voices[key][3])
+                elif not edge:
+                    group.voices[key][3].release_at = round(.75 * self.sample_rate)
             self.balance_preview[i] = group, cue
 
     def _finish_pad_edits(self, before, restart):
@@ -1215,9 +1231,27 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                       and self.pads[i].transpose != old.transpose}
             if shifts:
                 return self.preview_layers(shifts)
+        if (len(before) == 2 and self.mix_partner is not None
+                and (before[0][0], before[1][0]) == (self.control_slot, self.mix_partner)
+                and all(row[1] is None for row in before)):
+            # A linked adjustment (or its undo) has one preview. Do not mix
+            # it over its own running loops or record it into the sequencer.
+            rates = {i: self.pads[i].speed / old.speed * 2**((self.pads[i].cents-old.cents)/1200)
+                     for i, _, old, _ in before if self.pads[i].speed != old.speed
+                     or (self.chromatic is not None and self.pads[i].cents != old.cents)}
+            edge = next((key for key in ('trim_start','trim_end') for i, _, old, _ in before
+                         if getattr(self.pads[i], key) != getattr(old, key)), None)
+            if rates or edge or any(self.levels[i] != level for i, _, _, level in before):
+                if self.record_button.source is not None or any(self.looping[i] for i, *_ in before):
+                    return
+                if self.chromatic is None:
+                    for i, *_ in before:
+                        self.positions[i] = self.lengths[i]
+                        self.auditions[i] = self.gates[i] = None
+                return self.preview_layers(rates=rates, edge=edge)
         self._restart_held(restart)
 
-    def apply_pad_settings(self, i, pad, *, restart=None):
+    def apply_pad_settings(self, i, pad, *, restart=None, defer_preview=False):
         # Caller holds the bank lock. Keep other pads on their existing clock.
         self._anchor_repeat(i)
         previous = self.pads[i]
@@ -1251,7 +1285,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 self._restart_held({i: terminal})
             else:
                 restart[i] = terminal  # Wait for the partner's new loop policy.
-        if pad.speed != previous.speed:
+        if pad.speed != previous.speed and not defer_preview:
             # One replaceable pass, without a pad hit, choke or loop toggle.
             self.cue_cut(i, *self.bounds(i), envelope=Envelope())
         if pad.free_loop == previous.free_loop or not self.looping[i] or not self.sync:
@@ -1290,6 +1324,22 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
 
     def period(self, size):
         return ((size + self.cycle - 1) // self.cycle) * self.cycle
+
+    def control_loop(self, slot=None, enabled=None):
+        """A live Loop control sets both linked sounds. Playback toggles one voice at a time."""
+        with self.lock:
+            i = self.setting_slot(slot)
+            slots = self.linked_pair(i) or (i,)
+            if self.chromatic is not None or any(j == self.target or not self.lengths[j] for j in slots):
+                return False
+            if enabled is None:
+                enabled = not any(self.looping[j] for j in slots)
+            for j in slots:
+                if not enabled:
+                    self.loop_ready.discard(j)
+                if self.looping[j] != enabled:
+                    self.toggle_loop(j)
+            return True
 
     def toggle_loop(self, pad=None, velocity=127):
         """Latch a playing pad in place or start an idle pad from frame zero."""
@@ -1460,35 +1510,46 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
     def grid_slot(self):
         return self.layer_cursor if self.key_mode_holds else self.control_slot
 
-    def edit_layers(self, field, values):
-        # The two pads are one edit. Validate both before changing a voice.
+    def shift_layers(self, field, pair, delta, low, high):
+        """One relative movement, preserving the interval at both limits."""
         with self.lock:
-            if self.chromatic is None or self.layer_slot is None:
-                raise ValueError('Choose two layers first')
-            slots = (self.chromatic, self.layer_slot)
+            a, b = self.layer_values(field, pair)
+            step = max(low-min(a,b), min(high-max(a,b), delta))
+            self.edit_layers(field, (a+step, b+step), pair=pair)
+
+    def edit_layers(self, field, values, *, pair=None):
+        """Validate both sounds first, then commit a single reversible edit."""
+        with self.lock:
+            if pair is None:
+                if self.chromatic is None or self.layer_slot is None:
+                    raise ValueError('Choose two layers first')
+                pair = (self.chromatic, self.layer_slot)
+            slots = pair
             if self.readonly or self.recording or not all(self.lengths[i] for i in slots):
                 raise ValueError('Choose two recorded pads in a writable project')
+            if any(self.pending_take[i] is not None for i in slots):
+                raise ValueError('Finishing take')
+            if self.layers_linked and any(self.pads[i].locked for i in slots):
+                raise ValueError('Unlock both layers first')
+            if field == 'level' and not all(type(v) is int and 0 <= v <= 150 for v in values):
+                raise ValueError('Level must be 0 to 150')
             before = [(i, None, self.pads[i], self.levels[i]) for i in slots]
-            after = [replace(self.pads[i], **{field:value}) for i,value in zip(slots, values, strict=True)]
-            if all(p == self.pads[i] for i,p in zip(slots,after)):
+            after = [(self.pads[i], value) if field == 'level' else
+                     (replace(self.pads[i], **{field:value}), self.levels[i])
+                     for i,value in zip(slots, values, strict=True)]
+            if all(p == self.pads[i] and level == self.levels[i] for i,(p,level) in zip(slots,after)):
                 return
             if not any(self.pads[i].locked for i in slots):
                 self.remember_edit(before, 'Layer '+field.replace('_', ' '),
-                                   merge=(slots,field) if field == 'transpose' else None)
+                                   merge=(slots,field) if type(values[0]) is int else None)
             restart = {}
-            for i,pad in zip(slots, after):
-                if pad != self.pads[i]:
-                    self.apply_pad_settings(i, pad, restart=restart)
+            for i,(pad,level) in zip(slots, after):
+                self._apply_metadata(i, pad, level, restart, defer_preview=True)
             self._finish_pad_edits(before, restart)
             self.version += 1
 
     def transpose_pair(self, delta):
-        # Clamp the shared movement, never bend the interval at either limit.
-        with self.lock:
-            a = self.pads[self.chromatic].transpose
-            b = self.pads[self.layer_slot].transpose
-            step = max(-24-min(a,b), min(24-max(a,b), delta))
-            self.edit_layers('transpose', (a+step, b+step))
+        self.shift_layers('transpose', (self.chromatic, self.layer_slot), delta, -24, 24)
 
     def layer_gain(self, i):
         if self.layer_slot is not None:
@@ -1784,6 +1845,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
 
     @property
     def trim_slot(self):
+        if self.trim_lock is None and not self.follow_trim:
+            return self.setting_slot()
         return self.edit_slot if self.chromatic is not None or self.trim_lock is None else self.trim_lock
 
     def mute_group(self, index, *, store=False):

@@ -225,7 +225,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                             until = pg.time.get_ticks() + 1800
                     # Piano uses plain L for pad 14, so its Loop shortcut needs Ctrl/Cmd.
                     elif e.key == pg.K_l and (command if bank.pad_layout == pad_layout.PIANO else not command):
-                        if not bank.toggle_loop():
+                        if not bank.control_loop():
                             notice = 'Select a recorded pad'
                             until = pg.time.get_ticks() + 1800
                     elif pg.K_F1 <= e.key <= pg.K_F12:
@@ -270,7 +270,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     for i, rect in pad_rects(bank):
                         if rect.collidepoint(e.pos):
                             if e.button == 3:
-                                bank.toggle_loop(bank.sound_slot(i))
+                                bank.control_loop(i)
                             else:
                                 press(i, 'mouse')
                 if e.type == pg.MOUSEBUTTONUP and e.button == 1:
@@ -320,7 +320,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 take = record_feedback.snapshot(bank)
                 warning = record_feedback.warning(bank)
                 selected = bank.edit_slot if target is None else target
-                side, locked = bank.edit_layer, bank.pads[selected].locked
+                side, locked = bank.layer_label, bank.pads[selected].locked
                 target = layers.pad_number(target)
                 lengths, positions = bank.lengths[:], list(map(int, bank.positions))
                 source = bank.audio.clips[selected]

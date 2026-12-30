@@ -26,6 +26,27 @@ class Interface(unittest.TestCase):
             c.press(chr(10))
             self.assertIs(c.menu.open, expected)
 
+    def test_terminal_pad_menu_links_layers_without_key_up_events(self):
+        c, b = self.c, self.b
+        b.ensure_b()
+        from sound_layers import B_OFFSET
+        b.lengths[B_OFFSET] = 100
+        for action, expected in (('layer_both', 'A+B'), ('layer_a', 'A')):
+            c.menu.choose(c, interface.ROOT.index('Pad'))
+            c.menu.row = [k for _, k in c.menu.entries()].index(action)
+            c.menu.draw(c.win, c, None)
+            c.press(chr(10))
+            self.assertEqual(b.layer_label, expected)
+            self.assertFalse(b.layer_holds)
+
+    def test_terminal_pad_menu_keeps_layer_controls_on_partially_filled_pads(self):
+        c, b = self.c, self.b
+        b.select_layer('B')
+        b.select_layer('A+B')
+        self.assertFalse(b.lengths[c.sound])
+        self.assertIsNone(c.menu.choose(c, interface.ROOT.index('Pad')))
+        self.assertIn('layer_a', [k for _, k in c.menu.entries()])
+
     def test_general_menu(self):
         c = self.c
         c.open_strip_menu()

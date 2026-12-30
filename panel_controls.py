@@ -173,6 +173,17 @@ class Gestures:
                         self.used.add(k)
                         self.fire(action, k)
                 continue
+            if (tap_action in layers.ACTIONS and
+                    all(action in keys for action in layers.ACTIONS)):
+                # Two assigned layer buttons beat the HAT's default pair
+                # gesture, including when both downs arrive in one poll.
+                for action in layers.ACTIONS:
+                    k = keys[action]
+                    self.down[k] = now
+                    self.pending.pop(k, None)
+                    self.used.add(k)
+                    self.fire(action, k)
+                continue
             chord = next((c for c in CHORDS if key in c and set(c) <= pressed
                           and set(c) <= self.ready and not (set(c) & self.used)
                           and self.binding(c) != 'Off'), None)

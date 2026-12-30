@@ -72,13 +72,13 @@ class Menu:
                 status = pad_layout.octave(self.bank.piano_root).notes[slot-1]
         if getattr(getattr(self.bank, 'mix_writer', None), 'active', False):
             status = ('WAV REC ' + status).rstrip()
-        side = self.bank.edit_layer if self.bank.has_b else ''
+        side = self.bank.layer_label if self.bank.has_b or self.bank.layers_linked else ''
         heading = f'Sample #{slot}{side} {status}'.rstrip()
         if len(heading) > 16:
             heading = f'#{slot}{side} {status}'
         if self.bank._legacy_layer is not None:
             heading = f'K {self.bank.key_pad_label()} {status}'.rstrip()
-        elif self.bank.has_b:
+        elif self.bank.has_b or self.bank.layers_linked:
             prefix = 'K' if self.bank.chromatic is not None else 'Pad'
             heading = f'{prefix} {slot:02} {side} {status or self.bank.layer_title(side)}'.rstrip()
         if button.source is not None and not button.used:
@@ -93,6 +93,8 @@ class Menu:
         # Reserve room for the value even on the two-line character LCD.
         if label == 'Layer balance':
             label = 'Blend'
+        if self.bank.layers_linked and len(label) + len(value) > 15:
+            label = {'Attack':'Atk', 'Release':'Rel', 'Crossfade':'Fade'}.get(label, label)
         self.display = (heading, f'{label} {value}')
 
     def open_strip_menu(self):
@@ -151,7 +153,9 @@ class Menu:
 
     def value(self, k):
         b = self.b
-        i = b.edit_slot
+        i = b.setting_slot()
+        if k in layers.LINK_CONTROLS and (pair := b.linked_pair(i)):
+            return layers.pair_text(k, b.layer_values(k, pair))
         if k in live.TRIM:
             frame = b.bounds(b.trim_slot)[int(k == 'trim_end')]
             return f'{frame} fr'
@@ -280,15 +284,14 @@ class Menu:
             b.set_effects(replace(fx, **{k: max(low, min(high, getattr(fx,k)+d*step))}))
             return
         with b.lock:
-            i = b.edit_slot
+            i = b.setting_slot()
             if k in live.TRIM:
-                error = live.move_trim(b, b.trim_slot, k, d)
+                error = live.move_trim(b, i if b.layers_linked else b.trim_slot, k, d)
                 if error:
                     raise ValueError(error)
             elif k in live.CONTROLS:
-                spec = live.CONTROLS[k]
-                value = spec.step(live.read(b, k), d, slot_count=b.slot_count)
-                error = live.apply(b, k, value)
+                value = live.step_value(b, k, d)
+                error = live.apply(b, k, value, relative=True)
                 if error:
                     raise ValueError(error)
             elif k in ('mode', 'pitch', 'fine'):
@@ -299,6 +302,8 @@ class Menu:
                     value = modes[(modes.index(pad.mode)+d) % 3]
                 else:
                     low, high, step = LIMITS[k]
+                    if pair := b.linked_pair(i):
+                        return b.shift_layers(k, pair, d*step, low, high)
                     value = max(low, min(high, getattr(pad,k)+d*step))
                 edit(b, i, 'settings', {k:value})
             elif k == 'gate_ms':
@@ -307,9 +312,7 @@ class Menu:
                 if (b.chromatic is not None) != (d > 0):
                     self.notice(b.key_mode(d > 0))
             elif k == 'loop':
-                if d < 0:
-                    b.loop_ready.discard(i)
-                if b.looping[i] != (d > 0) and not b.toggle_loop(i):
+                if not b.control_loop(i, d > 0):
                     raise ValueError('Loop unavailable')
             elif k == 'sync' and not b.set_sync(d > 0):
                 raise ValueError('Stop loops first')

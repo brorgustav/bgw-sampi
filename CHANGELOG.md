@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Press both layer buttons together or choose **Pad → Edit A+B** to link sound settings. Tap A or B to edit it individually. The strip shows independent Attack and Release values in A/B order. Graphic displays show both envelope curves. A linked edit takes one Undo, and recording and file operations stay on the last individual side.
+
 - In Key Mode, hold **Layer A** or **Layer B** and play a note to set that layer's transpose. Press the root to reset. The display marks the changed pitch and you hear the pair at its saved blend. Undo and blend previews replace the tuning preview.
 
 - In Pad Mode, hold **Layer B** and hit a pad to audition B at its own level. The next hit after release uses the saved mix.

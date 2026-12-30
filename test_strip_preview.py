@@ -83,6 +83,29 @@ class StripPreview(unittest.TestCase):
         self.assertEqual(p.editor, 0)
         self.assertEqual(snapshot(p, time.monotonic()).bounds, (300, 11000))
 
+    def test_linked_keypad_shows_two_fade_curves_and_tap_restores_one_side(self):
+        import samples
+        from sound_layers import B_OFFSET
+        b = self.b
+        b.ensure_b()
+        samples.put(b, B_OFFSET, np.full(3600, 1000, 'i2'), samples.Pad(attack=140, release=5000), 75)
+        self.pad['keys'].update({'Key A': 'Layer A', 'Key B': 'Layer B'})
+        b.strip_index = grid_keys.control_items(b).index('attack')
+        for key in ('Key A', 'Key B', calculator.KeyUp('Key A'), calculator.KeyUp('Key B')):
+            self.router.handle((key, self.pad, 'pad:test'), time.monotonic())
+        self.p.poll()
+        view = self.key('+')
+        self.assertEqual((view.strip.target, view.strip.value), ('Sample #1 A+B','6/141 ms'))
+        self.assertEqual(view.guide.values, (6,141))
+        self.assertTrue(view.guide.linked)
+        self.assertGreater(view.guide.curves[0].detail_gain(.25), view.guide.curves[1].detail_gain(.25))
+        self.assertTrue(all(len(line) <= 16 for line in compact(view, self.p.display)))
+        self.key('Key B')
+        view = self.key('+')
+        self.assertEqual((view.strip.target, view.strip.value), ('Sample #1 B','150 ms'))
+        self.assertEqual((view.guide.focus, view.guide.linked), (1,False))
+        self.assertEqual(b.pads[0].attack, 6)
+
     def test_custom_loop_uses_the_same_buttons_in_pad_and_key_mode(self):
         b = self.b
         b.pad_layout = 'Piano'

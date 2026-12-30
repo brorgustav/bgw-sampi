@@ -22,7 +22,7 @@ def snapshot(bank, now, *, matrix=False):
         flash = bank.trim_flash
         if editing:
             i = bank.trim_slot
-        elif flash and now < flash[1] and flash[0] == bank.edit_slot:
+        elif flash and now < flash[1] and flash[0] == bank.trim_slot:
             i = flash[0]
         else:
             return None

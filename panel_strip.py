@@ -48,6 +48,26 @@ class Fades(NamedTuple):
         return up * down
 
 
+class LayerFades(NamedTuple):
+    """Only scalars cross to the display thread. The wave follows the file side."""
+    curves: tuple[Fades, Fades]
+    values: tuple[int, int]
+    focus: int
+    linked: bool
+
+    def gain(self, t):
+        return self.curves[self.focus].gain(t)
+
+
+def _fade(pad, rate, frames, key, window):
+    step = rate * pad.speed / (1000 * frames)
+    if window and window * step < 1:
+        span = window * step
+        start = 0. if key == 'attack' else 1. - span
+        return Fades(pad.attack * step, pad.release * step, start, span, window)
+    return Fades(pad.attack * step, pad.release * step)
+
+
 class Choices(NamedTuple):
     labels: tuple
     selected: int
@@ -80,14 +100,21 @@ def guide(bank, slot, key, frames):
             return Scale((value-lo)/(hi-lo), str(lo), str(hi), '0' if lo<0 else '')
         return Scale(options.index(value)/(len(options)-1), '1', str(len(options)))
     if key in ('attack', 'release') and frames:
-        step = bank.sample_rate * pad.speed / (1000 * frames)
+        partner = bank.mix_partner
+        if partner is not None and slot in (bank.control_slot, partner):
+            pair = bank.control_slot, partner
+            values = bank.layer_values(key, pair)
+            # Use the same time window on both tracks when possible. A short
+            # sample can show its entire clip, including overlapping fades.
+            window = max(20, round(max(values) * 1.25))
+            curves = []
+            for i in pair:
+                a, z = bank.bounds(i)
+                curves.append(_fade(bank.pads[i], bank.sample_rate, z-a, key, window))
+            return LayerFades(tuple(curves), values, pair.index(slot), bank.layers_linked)
         active = getattr(pad, key)
         window = 20 if active <= 10 else 100 if active <= 50 else 0
-        if window and window * step < 1:
-            span = window * step
-            start = 0. if key == 'attack' else 1. - span
-            return Fades(pad.attack * step, pad.release * step, start, span, window)
-        return Fades(pad.attack * step, pad.release * step)
+        return _fade(pad, bank.sample_rate, frames, key, window)
     if key in ('pitch', 'fine', 'transpose', 'cents', 'pan'):
         limit = live.SLOTS[key].high if key == 'pan' else performance_cc.PAD[key][3]
         position = (getattr(pad, key) + limit) / (2 * limit)
@@ -120,6 +147,12 @@ def guide(bank, slot, key, frames):
 
 def character_guide(visual, width):
     """Fit the guide beside the pad number using the LCD's existing bar glyphs."""
+    if isinstance(visual, LayerFades):
+        if visual.linked and width >= 6:
+            mid = width // 2
+            return ('A' + character_guide(visual.curves[0], mid-1) +
+                    'B' + character_guide(visual.curves[1], width-mid-1))
+        visual = visual.curves[visual.focus]
     if isinstance(visual, LayerPitch):
         cells = ['.'] * width
         cells[round((width-1)/2)] = '|'
