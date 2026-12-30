@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The Sample menu has a **Browse by task** option that groups the current pad's actions into shorter lists. Existing direct entries remain available.
+
 - Configuration groups Bluetooth and Wi-Fi under **Connectivity**. The sampler's Connections page uses the same actions and also offers MIDI input settings.
 
 - The main menu shows the selected pad as **Sample** and groups master volume, chords and effects under **Sound**. **Connections** brings Bluetooth, MIDI input and Wi-Fi together. LCD and terminal use the same screens and retain the configurable Sample settings shortcuts.

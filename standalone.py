@@ -47,7 +47,7 @@ class Panel(lcd_menu.Menu):
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', *layers.MENU, 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
                 'sample_tools', 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
-                'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
+                'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'sample_groups', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
         'Projects': ('browse',),
@@ -61,7 +61,7 @@ class Panel(lcd_menu.Menu):
                   sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save project', save_defaults='Save rec prefs',
                   slot_presets='Slot presets', page='Screen page', page_lock='Page lock', screen_light='Brightness',
-                  record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone')
+                  record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone', sample_groups='Browse by task')
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Hear join','Undo trim','Clear loop','Done')
 
     def __init__(self, bank, gain, project, options, monitor):
@@ -72,6 +72,7 @@ class Panel(lcd_menu.Menu):
         self.back_selected = False
         self.tool = None
         self.parents = []
+        self.sample_return = None
         self.controls = None
         self.hat_hint = self.shortcut = None
         self.restart_request = None
@@ -362,6 +363,7 @@ class Panel(lcd_menu.Menu):
     def midi_menu(self, opened):
         """Jump directly to the top menu or performance view, never confirm."""
         self.touch()
+        self.sample_return = None
         if self.pairing:
             self.pairing.stop()
             self.closing_pair = self.pairing
@@ -556,6 +558,11 @@ class Panel(lcd_menu.Menu):
         self.touch()
         self.until = 0
         try:
+            if self.sample_return is not None and self.edit and key in ('A', 'B'):
+                super().press(0 if key == 'A' else 3)
+                if not self.edit:
+                    self.tool, self.sample_return = self.sample_return, None
+                return
             if self.missing_sample:
                 self.missing_action(key)
                 return
@@ -818,7 +825,7 @@ class Panel(lcd_menu.Menu):
         if k == 'monitor':
             router = getattr(b, 'inputs', None)
             return router.monitor_mode if router else 'Disabled'
-        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools','slot_presets'):
+        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools','slot_presets','sample_groups'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -853,7 +860,7 @@ class Panel(lcd_menu.Menu):
         paste = ('paste',) if self.b.clipboard else ()
         unlock = ('sample_lock',) if self.b.pads[self.b.edit_slot].locked else ()
         return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files',
-                *layers.MENU, *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
+                *layers.MENU, *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock, 'sample_groups')
 
     def press(self,pad):
         b = self.b
@@ -904,7 +911,10 @@ class Panel(lcd_menu.Menu):
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
-        if key in layers.MENU:
+        if key == 'sample_groups':
+            from sample_menu import SampleMenu
+            self.tool = SampleMenu(self)
+        elif key in layers.MENU:
             self.action(key)
         elif ((key == 'slices' and not b.lengths[b.edit_slot])
               or (key in ('trim_start','trim_end') and not b.lengths[b.setting_slot()])):

@@ -850,6 +850,12 @@ editor when available. Use **Enter** to accept a confirmation prompt.
 | Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
 | Back | The parent menu at its previous row, or the pads at the top level. |
 
+In **Sample**, choose **Browse by task** for shorter lists of layer,
+waveform, playback, envelope, file and preset actions. The existing direct
+entries remain available. Actions follow the selected pad and edit layer.
+If the pad changes while browsing, an action that is no longer available
+asks you to choose again.
+
 **Protect a sound** by playing its pad and opening **Sample settings →
 Sample lock**. Check the sample number, then press **Enter**, **Navigate Right**
 or **B** to switch it on. The display shows **LOCK**. Recording over this

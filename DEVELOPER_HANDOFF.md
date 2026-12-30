@@ -8,6 +8,8 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Interactive display and layers
 
+- `sample_menu.SampleMenu` groups the actions returned by `Panel.pad_items` and delegates to their existing handlers. Its fallback keeps newly added actions visible. The direct Sample list remains available. Keep empty-pad and changed-pad checks when extending it.
+
 - Configuration now places Bluetooth and Wi-Fi in Connectivity, including the live session actions. The performance menu's Connections page reuses those entries and adds the MIDI input page. Preferences and saved keys are unchanged. Test settings, pairing and Wi-Fi navigation when changing this section.
 
 - The shared performance menu uses stable internal category IDs. `Effects` is presented as Sound and contains master volume, chord settings and the existing FX controls. Connections opens a `panel_settings.Settings` category built from the existing Bluetooth, MIDI and Wi-Fi pages. The TUI enters those same panel screens. Keep the saved `quick_*` keys and the Sample settings shortcut intact. See `test_standalone` and `test_screen_navigation`.

@@ -11,6 +11,7 @@ import sound_layers as layers
 GROUPS = {
     'Pad': (
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
+        ('Browse by task', 'sample_groups'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
         ('Sample tools', 'sample_tools'), ('Slot presets', 'slot_presets'),
         ('Layer A', 'layer_a'), ('Layer B', 'layer_b'), (layers.LINK, 'layer_both'),
@@ -366,6 +367,14 @@ class Menu:
         self.open = False
         if action in ('layer_a','layer_b','layer_both'):
             c.say(c.bank.select_layer('A+B' if action == 'layer_both' else action[-1].upper()))
+        elif action == 'sample_groups':
+            from sample_menu import SampleMenu
+            panel = getattr(c.bank, 'panel', None)
+            if panel:
+                panel.enter()
+                panel.group = ROOT.index('Pad')
+                panel.navigate('B')
+                panel.tool = SampleMenu(panel)
         elif action == 'sample_tools':
             if c.open_tools():
                 self.parent = True

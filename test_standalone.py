@@ -36,6 +36,35 @@ class Standalone(unittest.TestCase):
         self.b = self.p.b
         self.addCleanup(self.p.close)
 
+    def test_sample_action_groups_cover_available_actions_and_return(self):
+        import live_menu
+        import sample_menu
+        p, b = self.p, self.b
+        for empty in (False, True):
+            if empty:
+                b.lengths[0] = 0
+            available = p.pad_items()
+            grouped = [key for _, keys in sample_menu.sections(available) for key in keys]
+            self.assertCountEqual(grouped, [key for key in available if key != 'sample_groups'])
+        b.lengths[0] = 12000
+        p.enter()
+        p.group = live_menu.ROOT.index('Pad')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('sample_groups')
+        p.navigate('B')
+        self.assertEqual(p.tool.page.title, 'Sample actions')
+        p.tool.page.index = next(i for i, item in enumerate(p.tool.page.items) if item.label == 'Envelope')
+        p.navigate('B')
+        self.assertEqual(p.tool.page.title, 'Envelope')
+        p.navigate('B')
+        self.assertIsNone(p.tool)
+        self.assertEqual(p.key, 'attack')
+        self.assertTrue(p.edit)
+        p.navigate('A')
+        self.assertEqual(p.tool.page.title, 'Envelope')
+        self.assertEqual(p.tool.page.items[p.tool.page.index].label, 'Attack')
+        self.assertFalse(p.edit)
+
     def test_sound_and_connections_return_to_the_main_menu(self):
         import live_menu
         p = self.p
