@@ -305,6 +305,72 @@ class PadLayers(unittest.TestCase):
         self.assertTrue(b.restore())
         self.assertEqual(b.layer_balance, 50)
 
+    def test_blend_tenths_reach_audio_display_undo_and_reset(self):
+        import lcd_menu
+        b, c = self.pair(), self.c
+        b.strip_index = grid_keys.control_items(b).index('layer_balance')
+        c.press('>')
+        self.assertEqual(b.layer_balance, 50.1)
+        self.assertEqual(grid_keys.strip_view(c).value, '49.9:50.1')
+        self.assertEqual(lcd_menu.Menu(b, c.gain, None).display[1], 'Blend 49.9:50.1')
+        # A is 49.9 / 50 times its original level. B stays at unity.
+        np.testing.assert_array_equal(render(b, 128, 2)[-1], [1996, 1000])
+        self.assertTrue(b.restore())
+        self.assertEqual(b.layer_balance, 50)
+        self.assertTrue(b.redo())
+        self.assertEqual(b.layer_balance, 50.1)
+        c.press('<')
+        self.assertEqual(grid_keys.strip_view(c).value, '50:50')
+        c.press('<')
+        self.assertEqual(grid_keys.strip_view(c).value, '50.1:49.9')
+        np.testing.assert_array_equal(render(b, 128, 2)[-1], [2000, 998])
+        grid_keys.reset_strip(c)
+        self.assertEqual(b.layer_balance, 50)
+        grid_keys.adjust_strip(c, -1)
+        self.assertEqual(b.layer_balance, 49)
+        for _ in range(10):
+            c.press('>')
+        self.assertEqual(grid_keys.strip_view(c).value, '50:50')
+
+    def test_blend_knob_uses_all_positions_and_matches_soft_pickup(self):
+        import midi_pickup
+        b = self.pair()
+        positions = []
+        b.knob_pickup = True
+        button = ('USB', 0, b.mapping['strip_knob'])
+        self.assertFalse(midi_pickup.allow(b, button, 'layer_balance', 0, strip=True))
+        self.assertTrue(midi_pickup.allow(b, button, 'layer_balance', 64, strip=True))
+        for raw in range(128):
+            self.assertTrue(midi_pickup.allow(b, button, 'layer_balance', raw, strip=True))
+            grid_keys.set_strip_value(self.c, raw, key='layer_balance')
+            identity, target, value = midi_pickup.target(b, 'layer_balance', strip=True)
+            self.assertEqual((target, midi_pickup.mapped_value(b, identity, raw)), (raw, value))
+            positions.append(value)
+        self.assertEqual((positions[0], positions[64], positions[-1]), (0, 50, 100))
+        self.assertEqual(positions, sorted(set(positions)))
+        self.assertEqual(positions[63:66], [49.2, 50, 50.8])
+
+    def test_precise_balance_in_projects_presets_and_numbered_pairs(self):
+        import json
+        b = self.pair()
+        grid_keys.adjust_strip(self.c, -1, fine=True, key='layer_balance')
+        slot_presets.save(b, 0, 'Blend', second=B)
+        storage.save(b, 8000, self.file)
+        with ZipFile(self.file) as z:
+            data = json.loads(z.getinfo('pad-01-b.wav').comment.split(b':',1)[1])
+        self.assertEqual((data['balance'], data['balance_tenths']), (50, 499))
+        storage.load(b, 8000, self.file)
+        self.assertEqual(b.layer_balance, 49.9)
+        slot_presets.load(b, 1, 'Blend', second=1+B)
+        self.assertEqual(b.layer_balance, 49.9)
+        slot_presets.load(b, 2, 'Blend', second=3)
+        self.assertEqual(b.layer_balance, 49.9)
+        grid_keys.adjust_strip(self.c, 2, fine=True, key='layer_balance')
+        storage.save(b, 8000, self.file)
+        storage.load(b, 8000, self.file)
+        self.assertEqual((b.chromatic, b.layer_slot, b.layer_balance), (2, 3, 50.1))
+        self.assertEqual(b.pad_balances[:2], [49.9, 49.9])
+
     def test_sequence_roundtrip_one_lane_keeps_independent_tuning_and_gates(self):
         b = self.pair()
         pcm = np.arange(4000, dtype='i2')

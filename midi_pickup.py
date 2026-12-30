@@ -2,6 +2,7 @@
 import time
 import live_controls as live
 import performance_cc as cc
+from sound_layers import balance_from_cc, balance_to_cc
 
 
 def target(bank, key, strip=False):
@@ -14,7 +15,7 @@ def target(bank, key, strip=False):
         return (key, (slot, bank.layer_slot)), round(64+value*(64 if value<0 else 63)/24), value
     if key == 'layer_balance':
         value = bank.layer_balance
-        return (key, (slot, bank.mix_partner)), round(value*127/100), value
+        return (key, (slot, bank.mix_partner)), balance_to_cc(value), value
     slot = bank.edit_slot
     if key == 'glide':
         from samples import MAX_GLIDE
@@ -72,7 +73,7 @@ def mapped_value(bank, identity, raw):
     if key.startswith('transpose_'):
         return round((raw-64)*24/(64 if raw<64 else 63))
     if key == 'layer_balance':
-        return round(raw*100/127)
+        return balance_from_cc(raw)
     if key == 'glide':
         from samples import MAX_GLIDE
         return round(MAX_GLIDE*(raw/127)**2)

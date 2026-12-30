@@ -9,6 +9,40 @@ B_OFFSET = MAX_SLOTS
 SOUND_LIMIT = 2 * MAX_SLOTS
 
 
+def balance_from_cc(raw):
+    """Use all 128 knob positions with an exact center at CC value 64."""
+    raw = max(0, min(127, raw))
+    span = 64 if raw < 64 else 63
+    return (500 + round((raw-64)*500/span)) / 10
+
+
+def balance_to_cc(value):
+    """Inverse of balance_from_cc for soft pickup on the strip knob."""
+    return 64 + round((value-50)*(64 if value < 50 else 63)/50)
+
+
+def pack_balance(value):
+    """Keep the original whole percent for older readers, plus optional tenths."""
+    if type(value) not in (int, float) or not 0 <= value <= 100 or round(value, 1) != value:
+        raise ValueError('Invalid layer balance')
+    fields = {'balance': round(value)}
+    if value != fields['balance']:
+        fields['balance_tenths'] = round(value*10)
+    return fields
+
+
+def unpack_balance(fields):
+    whole = fields.get('balance')
+    if type(whole) is not int or not 0 <= whole <= 100:
+        raise ValueError('Invalid layer balance')
+    if 'balance_tenths' not in fields:
+        return whole
+    units = fields['balance_tenths']
+    if type(units) is not int or not 0 <= units <= 1000 or round(units/10) != whole:
+        raise ValueError('Invalid layer balance precision')
+    return units / 10
+
+
 def pad_number(sound):
     """Zero-based pad ID for a sound address, including an optional target."""
     return sound - B_OFFSET if sound is not None and sound >= B_OFFSET else sound

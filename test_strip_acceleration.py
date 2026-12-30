@@ -45,6 +45,21 @@ class StripHold(unittest.TestCase):
         self.assertIsNone(self.router.strip_repeat)
         self.assertEqual((self.b.pads[0].pan, self.b.pads[B_OFFSET].pan), (initial, 0))
 
+    def test_blend_taps_are_precise_and_holds_reach_the_old_sweep_speed(self):
+        b = self.b
+        b.set_key_layers(0, 1)
+        self.select('layer_balance')
+        self.send('+', 0)
+        self.assertEqual(b.layer_balance, 51)
+        self.router.tick(.4)
+        self.assertEqual(b.layer_balance, 52)
+        self.router.tick(3)
+        self.assertEqual(b.layer_balance, 57)
+        self.send(calculator.KeyUp('+'), 3.1)
+        self.router.tick(4)
+        self.send('-', 4.1)
+        self.assertEqual(b.layer_balance, 56)
+
     def test_master_hold_survives_hit_and_release_across_pads_and_keeps_acceleration(self):
         b, p = self.b, self.panel
         b.strip = ('level', 'master', 'menu')

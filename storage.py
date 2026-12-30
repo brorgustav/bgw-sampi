@@ -6,7 +6,7 @@ from samples import Pad, read_pcm
 from sequencer import Sequencer
 from pad_layout import STANDARD_SLOTS, MAX_SLOTS, PIANO
 from project_files import name, b_name, archive_slots, archive_sounds
-from sound_layers import B_OFFSET
+from sound_layers import B_OFFSET, pack_balance, unpack_balance
 import sequence_notes
 import project_settings
 from effects import FX, Bus
@@ -153,7 +153,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
                 details = asdict(pad)
                 details['chord_setup'] = dict(pad.chord_setup) or None
                 entry.comment = b'Sampi-B-1:' + json.dumps(
-                    dict(pad=details, level=level, balance=balance), separators=(',', ':')).encode()
+                    dict(pad=details, level=level, **pack_balance(balance)), separators=(',', ':')).encode()
                 if len(entry.comment) > 65535:
                     raise ValueError('Layer B settings exceed the file limit')
             notes = sequence.pop('notes', ())
@@ -361,9 +361,8 @@ def _read_b_settings(comment):
         if not comment.startswith(b'Sampi-B-1:'):
             raise ValueError('Unknown Layer B format')
         data = json.loads(comment.split(b':', 1)[1])
-        values, level, balance = data['pad'], data['level'], data['balance']
-        if (type(level) is not int or not 0 <= level <= 150
-                or type(balance) is not int or not 0 <= balance <= 100):
+        values, level, balance = data['pad'], data['level'], unpack_balance(data)
+        if type(level) is not int or not 0 <= level <= 150:
             raise ValueError('Invalid layer mix')
         chords = values.pop('chord_setup')
         pad = Pad(**values, chord_setup=chord_presets.freeze(chords) if chords is not None else ())

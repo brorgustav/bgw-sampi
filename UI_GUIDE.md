@@ -433,6 +433,9 @@ to play it alone. Tap Key Mode to exit.
 - **Layer balance** blends the sounds while you play. **50:50** leaves
   both levels unchanged. Each A+B pad keeps its balance. Only a temporary
   pair of separate pads resets its balance when you leave Key Mode.
+  Tap **Up** toward B or **Down** toward A for one percentage point.
+  Hold for faster changes. Use **`<`** and **`>`** in the terminal for
+  tenths. A small display may label this control **Blend**.
 - **Transpose A** and **Transpose B** tune the two pads separately.
   **Transpose both** moves them by the same amount, preserving the
   interval. For example, 0 and +7 become −2 and +5 after two taps Down.

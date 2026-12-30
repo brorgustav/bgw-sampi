@@ -91,6 +91,8 @@ class Menu:
             self.display = (heading, record_feedback.instruction(self.bank, getattr(self, 'controls', None)))
             return
         # Reserve room for the value even on the two-line character LCD.
+        if label == 'Layer balance':
+            label = 'Blend'
         self.display = (heading, f'{label} {value}')
 
     def open_strip_menu(self):

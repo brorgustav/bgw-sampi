@@ -9,7 +9,7 @@ import chord_presets
 from preset_files import PresetFiles
 import samples
 from storage import rescale_ranges
-from sound_layers import B_OFFSET, pad_number
+from sound_layers import B_OFFSET, pad_number, pack_balance, unpack_balance
 
 
 FILES = PresetFiles('slot-presets', '.sampislot')
@@ -68,7 +68,7 @@ def save(bank, slot, name, *, second=None, replace=False, generation=None):
         raise ValueError('Save a new name to change the number of layers')
     settings = [_settings(*row[1:]) for row in rows]
     payload = (dict(version=1, **settings[0]) if second is None else
-               dict(version=2, layers=settings, balance=balance, octave=octave))
+               dict(version=2, layers=settings, octave=octave, **pack_balance(balance)))
     with FILES.writing(name, replace) as out, zipfile.ZipFile(out, 'w') as archive:
         archive.writestr('settings.json', json.dumps(payload, separators=(',', ':')))
         for filename, (pcm, *_) in zip(WAVS, rows):
@@ -98,9 +98,10 @@ def _archive(name, capacity):
                     or any(archive.getinfo(f).file_size > 48 * capacity + 44 for f in wavs)):
                 raise ValueError('Invalid or oversized slot preset audio')
             if version == 2 and (not isinstance(obj.get('layers'), list) or len(obj['layers']) != 2
-                    or type(obj.get('balance')) is not int or not 0 <= obj['balance'] <= 100
                     or type(obj.get('octave')) is not int or obj['octave'] not in (0, 1)):
                 raise ValueError('Invalid layer settings')
+            if version == 2:
+                obj['balance'] = unpack_balance(obj)
             yield archive, obj
     except (zipfile.BadZipFile, wave.Error, EOFError, TypeError, RecursionError,
             RuntimeError, json.JSONDecodeError) as exc:

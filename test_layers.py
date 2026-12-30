@@ -71,7 +71,7 @@ class Layers(unittest.TestCase):
         grid_keys.set_strip_value(c, 0)
         self.assertEqual(render(b,210)[-1,0],300)
         grid_keys.adjust_strip(c,1,fine=True)
-        self.assertEqual(b.layer_balance,1)
+        self.assertEqual(b.layer_balance, .1)
         grid_keys.reset_strip(c)
         self.assertEqual(render(b,210)[-1,0],900)
         self.assertEqual(b.levels[:2],[100,100])
@@ -101,7 +101,8 @@ class Layers(unittest.TestCase):
         self.assertFalse(render(b, 256, 2).any())
         self.assertFalse(b.balance_preview)
         self.tap('Up')
-        self.assertEqual(render(b, 256, 2)[-1].tolist(), [270, 600])
+        self.assertEqual(b.layer_balance, 51)
+        self.assertEqual(render(b, 256, 2)[-1].tolist(), [294, 600])
         grid_keys.set_strip_value(c, 0)
         self.assertEqual(render(b, 256, 2)[-1].tolist(), [300, 0])
         grid_keys.set_strip_value(c, 127)
@@ -257,7 +258,7 @@ class Layers(unittest.TestCase):
                               pan=100 if i else -100)
             samples.put(b, i, np.arange(6000, dtype='i2'), pad, 100)
         self.choose()
-        b.layer_balance = 45
+        b.layer_balance = 49
         grid_keys.move_strip(c, 1, 0)
         grid_keys.adjust_strip(c, 1)
         self.assertEqual(render(b, 51, 2)[-1].tolist(), [150, 200])

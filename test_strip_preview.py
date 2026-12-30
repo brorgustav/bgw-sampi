@@ -12,7 +12,7 @@ import calculator
 import controllers
 import grid_keys
 from pad_navigation import Router
-from panel_view import compact, snapshot
+from panel_view import compact, snapshot, strip_lines
 from terminal_ui import Controls
 from test_standalone import fixture
 
@@ -55,6 +55,8 @@ class StripPreview(unittest.TestCase):
         self.assertEqual(self.key('Key B').wave, first.wave)
         balance = self.key('*').strip
         self.assertEqual((balance.key, balance.target), ('layer_balance', 'Sample #1 A+B'))
+        grid_keys.adjust_strip(self.c, 1, fine=True)
+        self.assertEqual(strip_lines(snapshot(self.p, time.monotonic()))[1], 'Blend 49.9:50.1')
         self.key('Key A')
         b.key_mode(True)
         b.strip_index = grid_keys.control_items(b).index('transpose_a')

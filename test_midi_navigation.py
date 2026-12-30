@@ -148,6 +148,10 @@ class Navigation(unittest.TestCase):
             self.send(58, raw)
             self.poll(0)
             self.assertEqual(render(b, 512, 2)[-1].tolist(), expected)
+        for raw, balance in ((63, 49.2), (64, 50), (65, 50.8)):
+            self.send(58, raw)
+            self.poll(0)
+            self.assertEqual(b.layer_balance, balance)
         self.assertEqual(b.trigger_count, 0)
 
     def test_horizontal_chords_never_queue_repeats_or_open_a_menu(self):

@@ -303,7 +303,7 @@ def strip_lines(view):
         value = value.replace('On Rest ', 'On +')
     if len(name)+len(value) > 15:
         name = {'Playback':'Mode', 'Crossfade':'Fade', 'Free loop':'Free',
-                'Monitor level':'Monitor', 'Input gain':'Gain', 'Layer balance':'Balance',
+                'Monitor level':'Monitor', 'Input gain':'Gain', 'Layer balance':'Blend',
                 'Chord preset':'Preset', 'Chord mode':'Chords', 'Transpose both':'Both',
                 'Transpose A':'Pitch A', 'Transpose B':'Pitch B'}.get(name, name)
     name = name[:max(0, 15-len(value))]

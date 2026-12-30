@@ -157,6 +157,9 @@ class SlotPresetsTest(unittest.TestCase):
             a, second = archive.read('sample.wav'), archive.read('layer-b.wav')
             settings = json.loads(archive.read('settings.json'))
         for updates, wav in ((dict(balance=True),second), (dict(octave=2),second),
+                             (dict(balance_tenths=True),second),
+                             (dict(balance_tenths=1001),second),
+                             (dict(balance_tenths=940),second),
                              (dict(layers=settings['layers'][:1]),second),
                              (dict(layers=[settings['layers'][0],{}]),second), ({},second[:-10])):
             with ZipFile(path,'w') as archive:

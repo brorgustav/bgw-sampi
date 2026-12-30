@@ -5,6 +5,7 @@ control or storage thread. No callback reads a file or serializes a setting.
 """
 import chord_presets
 from pad_layout import MAX_SLOTS
+from sound_layers import pack_balance, unpack_balance
 
 
 def mix(bank):
@@ -38,7 +39,7 @@ def snapshot(bank):
     return dict(version=1, master=_master(bank), sync=bank.sync, muted_choke=bank.muted_choke,
                 metronome=bank.seq.metronome, mute=sorted(mute), solo=sorted(solo),
                 chords=bank.chords.project_settings.copy(), primary=primary, secondary=secondary,
-                balance=balance, octave=octave, slices=slices)
+                octave=octave, slices=slices, **pack_balance(balance))
 
 
 def _signature(bank):
@@ -59,6 +60,7 @@ def initialize(bank):
         bank.output_gain.project_active = True
     bank.project_defaults = dict(snapshot(bank), primary=None, secondary=None, balance=50,
                                  octave=0, slices=0, metronome=False, mute=[], solo=[])
+    bank.project_defaults.pop('balance_tenths', None)
     baseline(bank)
 
 
@@ -112,8 +114,9 @@ def validate(data, lengths):
                 or not all(map(valid_pad, pads)) or len(set(pads)) != len(pads)):
             raise ValueError('Invalid project mute or solo slots')
     a, b = data.get('primary'), data.get('secondary')
+    unpack_balance(data)
     if (any(i is not None and (not valid_pad(i) or not lengths[i]) for i in (a, b))
-            or not integer(data.get('balance'), 0, 100) or not integer(data.get('octave'), 0, 1)
+            or not integer(data.get('octave'), 0, 1)
             or type(data.get('slices')) is not int or data['slices'] not in (0, 4, 8, 16)
             or (b is not None and (a is None or b == a or data['slices']))
             or (a is None and (data['slices'] or data['octave']))):
@@ -135,7 +138,7 @@ def install(bank, data):
     bank.seq.metronome = values['metronome']
     bank.chromatic, bank.layer_slot = values['primary'], values['secondary']
     bank.selected = bank.chromatic if bank.chromatic is not None else 0
-    bank._legacy_balance = values['balance']
+    bank._legacy_balance = unpack_balance(values)
     bank.key_octave, bank.slice_count = values['octave'], values['slices']
     bank.chord_strip = False
     bank.chords.shared = bank.chords.bound = None

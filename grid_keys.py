@@ -560,6 +560,7 @@ SINGLE_PRESS = key_strip.DISCRETE | {
 # trim uses 1% of the clip. Pitch and other short ranges retain single steps.
 HOLD_LIMITS = {
     'attack': 25, 'release': 25, 'glide': 4,
+    key_strip.BALANCE: 5,
     'pan': 8, 'fine': 8, 'cents': 8, 'master': 2, 'input_gain': 3,
     'trim_start': 3, 'trim_end': 3, 'trigger_db': 3,
     'chord_roll': 5, 'chord_humanize_timing': 5, 'chord_humanize': 5,
@@ -899,7 +900,7 @@ def compact_strip(target, label, value, width):
     if len(label) > space:
         label = {'Monitor level':'Monitor', 'Input gain':'Gain', 'Threshold':'Trigger',
                  'Transpose both':'Both', 'Transpose A':'Tune A', 'Transpose B':'Tune B',
-                 'Layer balance':'Balance'}.get(label, label)
+                 'Layer balance':'Blend'}.get(label, label)
     return f'{prefix} {label[:space]} {value}'
 
 

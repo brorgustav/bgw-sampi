@@ -1,6 +1,7 @@
 """Live Key Mode controls shared by four-way navigation and the strip knob."""
 import bgwxchords as chords
 from midi_settings import CC_PRESS_MIN
+from sound_layers import balance_from_cc
 
 BALANCE = 'layer_balance'
 TRANSPOSE = ('transpose_a', 'transpose_b', 'transpose_both')
@@ -64,7 +65,8 @@ def display(bank, key):
             return f'{a:+d} / {b:+d}'
         return f'{a if key == "transpose_a" else b:+d} st'
     if key == BALANCE:
-        return f'{100-bank.layer_balance}:{bank.layer_balance}'
+        value = bank.layer_balance
+        return f'{100-value:g}:{value:g}'
     value = bank.chords.settings[key]
     if key == 'chord_mono':
         return chords.CHORD_VOICES[value]
@@ -105,8 +107,14 @@ def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
         return
     if key == BALANCE:
         if bank.mix_partner is not None:
-            value = (50 if reset else round(raw*100/127) if raw is not None
-                     else min(100, max(0, bank.layer_balance + delta*(1 if fine else 5))))
+            if reset:
+                value = 50
+            elif raw is not None:
+                value = balance_from_cc(raw)
+            else:
+                # Count tenths to prevent cumulative drift around 50:50.
+                units = round(bank.layer_balance*10) + delta*(1 if fine else 10)
+                value = min(1000, max(0, units)) / 10
             if value != bank.layer_balance:
                 if bank._legacy_layer is None and not bank.readonly:
                     bank.remember_bank('Layer balance', (bank.control_slot, bank.layer_balance),

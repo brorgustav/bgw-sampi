@@ -1977,6 +1977,12 @@ and leaves held notes playing.
 5. Press **K** on the terminal grid to save the project. Reopening a
    project starts on A. Each pad keeps both sounds and its own balance.
 
+On **Layer balance**, tap **Up** to move one percentage point toward B
+or **Down** to move toward A. Hold to accelerate up to five points per
+repeat. In the terminal, **`<`** and **`>`** move by 0.1 point. The strip
+knob (**CC22** by default) uses all 128 positions. Values 0, 64 and 127
+give **100:0**, **50:50** and **0:100** respectively.
+
 Copy, paste, delete, lock and **Save current** apply to the selected
 sound. Mute, solo, the MIDI pad note and the sequencer lane are shared.
 To copy both sounds together, [save a pair](#save-and-load-both-layers).
