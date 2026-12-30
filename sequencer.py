@@ -11,6 +11,7 @@ from edit_history import stamp
 from sound_layers import pad_number
 from key_voices import Group
 import sequence_notes as recorded
+import loop_launch
 from pad_layout import STANDARD_SLOTS, MAX_SLOTS
 from sequence_notes import Note, UNITS, PAGE, MAX_STEPS, LENGTHS
 
@@ -79,6 +80,7 @@ class Sequencer:
         self.elapsed = 0.
         self.key_gain = 1.
         self.monitored = set()
+        self.launches = {}  # Pending live loop starts, keyed by logical pad.
         # Session-only inverse edits. Never copy samples, voices or transport state.
         self._undo = deque(maxlen=32)
         self._redo = deque(maxlen=32)
@@ -455,6 +457,7 @@ class Sequencer:
         self.monitored.clear()
 
     def stop(self):
+        self.launches.clear()
         self._finish_song()
         self._cue = None
         self.finish()
@@ -466,6 +469,7 @@ class Sequencer:
         self.source = None
 
     def start(self):
+        self.launches.clear()
         self._cue = self.cue
         self._finish_song()
         self.finish()
@@ -708,6 +712,8 @@ class Sequencer:
         else:
             self.period = max(1, bank.sample_rate * 15 / (bank.tempo or 120) * (1 + sign*self.swing/100))
         self.left += self.period
+        if self.launches and self.step % 4 == 0:
+            loop_launch.due(bank)
         for i, hit in self.bars[self.pattern][self.step].items():
             if not bank.pad_ready(i) or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
                 continue

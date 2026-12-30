@@ -3,7 +3,7 @@
 GROUPS = {
     'Layers': ('slot', 'preview', 'Layer A', 'Layer B', 'Edit A+B'),
     'Waveform': ('wave_editor', 'trim_start', 'trim_end', 'slices'),
-    'Playback': ('mode', 'loop', 'pitch', 'fine', 'velocity'),
+    'Playback': ('mode', 'loop', 'loop_launch', 'pitch', 'fine', 'velocity'),
     'Envelope': ('attack', 'release'),
     'Mixer': ('level', 'pan', 'mute', 'solo', 'mute_groups'),
     'Key Mode': ('keys', 'key_voice', 'glide', 'key_loop', 'transpose', 'cents', 'chord_settings'),
@@ -67,7 +67,7 @@ def description(bank, section):
     return {
         'Layers': f'Rec/file {side} · Edit A, B or both',
         'Waveform': f'Trim, slice or edit waveform {side}',
-        'Playback': 'Gate, loop, pitch and velocity',
+        'Playback': 'Mode, loop launch, pitch and velocity',
         'Envelope': 'Attack and release',
         'Mixer': 'Level, pan, mute and solo',
         'Key Mode': 'Chords, glide and tuning',

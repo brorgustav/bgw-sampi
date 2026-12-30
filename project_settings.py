@@ -4,6 +4,7 @@ The sampler owns the live values. Snapshots are taken under its lock on the
 control or storage thread. No callback reads a file or serializes a setting.
 """
 import chord_presets
+import loop_launch
 from pad_layout import MAX_SLOTS
 from sound_layers import pack_balance, unpack_balance
 
@@ -39,7 +40,7 @@ def snapshot(bank):
     return dict(version=1, master=_master(bank), sync=bank.sync, muted_choke=bank.muted_choke,
                 metronome=bank.seq.metronome, mute=sorted(mute), solo=sorted(solo),
                 chords=bank.chords.project_settings.copy(), primary=primary, secondary=secondary,
-                octave=octave, slices=slices, **pack_balance(balance))
+                octave=octave, slices=slices, loop_launch=bank.loop_launch.copy(), **pack_balance(balance))
 
 
 def _signature(bank):
@@ -61,6 +62,7 @@ def initialize(bank):
     bank.project_defaults = dict(snapshot(bank), primary=None, secondary=None, balance=50,
                                  octave=0, slices=0, metronome=False, mute=[], solo=[])
     bank.project_defaults.pop('balance_tenths', None)
+    bank.project_defaults['loop_launch'] = ['Now'] * MAX_SLOTS
     baseline(bank)
 
 
@@ -113,6 +115,10 @@ def validate(data, lengths):
         if (not isinstance(pads, list) or len(pads) > len(lengths)
                 or not all(map(valid_pad, pads)) or len(set(pads)) != len(pads)):
             raise ValueError('Invalid project mute or solo slots')
+    launches = data.get('loop_launch', [])
+    if (not isinstance(launches, list) or len(launches) > MAX_SLOTS or
+            any(mode not in loop_launch.MODES for mode in launches)):
+        raise ValueError('Invalid project loop launch settings')
     a, b = data.get('primary'), data.get('secondary')
     unpack_balance(data)
     if (any(i is not None and (not valid_pad(i) or not lengths[i]) for i in (a, b))
@@ -136,6 +142,8 @@ def install(bank, data):
     bank.sync, bank.muted_choke = values['sync'], values['muted_choke']
     bank.mute, bank.solo = set(values['mute']), set(values['solo'])
     bank.seq.metronome = values['metronome']
+    modes = values.get('loop_launch', [])
+    bank.loop_launch = modes + ['Now'] * (MAX_SLOTS - len(modes))
     bank.chromatic, bank.layer_slot = values['primary'], values['secondary']
     bank.selected = bank.chromatic if bank.chromatic is not None else 0
     bank._legacy_balance = unpack_balance(values)

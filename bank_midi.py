@@ -447,11 +447,8 @@ class MidiRouting:
                         break
             elif msg.type == 'note_on' and loop <= msg.note < loop + self.slot_count and msg.velocity:
                 i = self.sound_slot(msg.note - loop)
-                self._count_trigger(i, stopping=self.looping[i])
-                if self.pads[i].velocity:
-                    self.toggle_loop(i, msg.velocity)
-                else:
-                    self.toggle_loop(i)
+                self._count_trigger(i, stopping=self.looping[i] or msg.note - loop in self.seq.launches)
+                self.toggle_loop(i, msg.velocity if self.pads[i].velocity else 127, launch_key=key)
                 if self.looping[i]:
                     self.envelopes[i].midi_channel = channel_key
             elif msg.type == 'note_on' and first <= msg.note < first + self.slot_count:

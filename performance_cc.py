@@ -46,7 +46,7 @@ def apply(bank, key, button, raw):
         bank.pending_cc[key] = value
     elif key in ('metronome','loop_latch'):
         current = (bank.seq.metronome if key == 'metronome' else
-                   any(bank.looping[j] for j in bank.linked_pair(i) or (i,)))
+                   bank.control_slot in bank.seq.launches or any(bank.looping[j] for j in bank.linked_pair(i) or (i,)))
         value = bank._cc_switch(button, raw, current)
         if value is not None:
             if key == 'metronome' and value != current:

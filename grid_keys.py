@@ -739,7 +739,8 @@ def strip_parts(c, key=None):
             value = f'{getattr(pad, key):+d}' + (' st' if key == 'transpose' else ' ct')
         elif key == 'loop':
             timing = b.loop_label(i, compact=True)
-            value = 'On ' + timing if timing else 'Ready' if i in b.loop_ready else 'Off'
+            value = (timing if logical in b.seq.launches else
+                     'On ' + timing if timing else 'Ready' if i in b.loop_ready else 'Off')
         elif key in ('mute', 'solo'):
             value = 'On' if logical in getattr(b, key) else 'Off'
         elif key in ('trim_start', 'trim_end'):

@@ -12,7 +12,7 @@ import sequence_controls as sq
 
 GROUPS = {
     'Sound': ('volume', 'input', 'monitor', 'input_gain'),
-    'Sample': (*live.MIXER, 'mode', 'pitch', 'fine', 'trim_start', 'trim_end'),
+    'Sample': (*live.MIXER, 'mode', 'loop_launch', 'pitch', 'fine', 'trim_start', 'trim_end'),
     'Recording': ('gate_ms', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db'),
     'Performance': ('keys', 'loop', 'sync', 'tempo', 'sequence', 'click'),
     'Effects': (*performance_cc.FX, 'crusher', 'saturation'),
@@ -24,7 +24,7 @@ LIMITS = {'pitch': (-24, 24, 1), 'fine': (-100, 100, 1), 'gate_ms': (0, 60000, 1
           'delay_ms': (10, 2000, 10), 'feedback': (0, 90, 5),
           'lowpass': (0, 20000, 100), 'highpass': (0, 20000, 100)}
 LABELS = {**{k:grid_keys.strip_label(k) for k in grid_keys.KEY_CONTROLS}, 'gate_ms': 'Gate from ms', 'pitch': 'Semitones', 'fine': 'Cents',
-          'keys': 'Key mode', 'sequence': 'Sequencer', 'click': 'Metronome',
+          'keys': 'Key mode', 'sequence': 'Sequencer', 'click': 'Metronome', 'loop_launch': 'Loop launch',
           'save_defaults': 'Save rec prefs', 'delay_ms': 'Delay ms'}
 
 
@@ -154,6 +154,10 @@ class Menu:
     def value(self, k):
         b = self.b
         i = b.setting_slot()
+        if k == 'loop_launch':
+            return b.loop_launch[b.control_slot]
+        if k == 'loop' and b.control_slot in b.seq.launches:
+            return 'Queued'
         if k in layers.LINK_CONTROLS and (pair := b.linked_pair(i)):
             return layers.pair_text(k, b.layer_values(k, pair))
         if k in live.TRIM:
@@ -263,6 +267,8 @@ class Menu:
 
     def adjust(self, k, d):
         b = self.b
+        if k == 'loop_launch':
+            return b.change_loop_launch(b.control_slot, d)
         if k in grid_keys.KEY_CONTROLS:
             return grid_keys.adjust_strip(self, d, key=k)
         if k == 'volume':

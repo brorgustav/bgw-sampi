@@ -133,6 +133,7 @@ def snapshot(bank, now, *, leds=False):
         target, armed = bank.target, bank.armed
         lengths, pos = bank.lengths[:], bank.positions[:]
         loops, starts = bank.looping[:], bank.starts[:]
+        launches = frozenset(seq.launches)
         voices = {v[0] for v in bank.voices.values()}
         voices.update(seq.voices)
         voices.update(seq.keys)
@@ -189,6 +190,11 @@ def snapshot(bank, now, *, leds=False):
             if grid.pitched:
                 state = '>' if i in sounding else '+'
                 color = colors.get('playing', GREEN) if i in sounding else colors.get('loaded', BLUE)
+            elif i in launches:
+                state = 'Q'
+                color = colors.get('queued', CYAN)
+                if int(now*4) % 2:
+                    color = (color >> 1) & 0x7f7f7f
             elif loops[i]:
                 queued = starts[i] is not None and starts[i] > clock
                 state = 'Q' if queued else 'L'

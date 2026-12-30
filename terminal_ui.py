@@ -1180,6 +1180,8 @@ class Controls:
                 if i == layers.pad_number(b.target):
                     state = 'ARM' if b.armed else 'REC'
                     size = b.lengths[b.target]
+                elif i in b.seq.launches:
+                    state = 'WAIT'
                 elif any(b.looping[j] for j in b.sounds(i)):
                     state = 'LOOP' if any(b.looping[j] and (b.starts[j] is None or b.starts[j] <= b.clock)
                                           for j in b.sounds(i)) else 'WAIT'

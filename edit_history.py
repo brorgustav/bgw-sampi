@@ -128,6 +128,11 @@ class EditHistory:
             inverse = self.tempo
             self.tempo = value
             self.taps.clear()
+        elif key == 'Loop launch':
+            slot, mode = value
+            inverse = slot, self.loop_launch[slot]
+            self.loop_launch[slot] = mode
+            self.seq.launches.pop(slot, None)
         elif key == 'Layer balance':
             slot, balance = value
             inverse = slot, self.pad_balances[slot]

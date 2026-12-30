@@ -18,6 +18,7 @@ from sample_library import LibrarySteps
 from edit_history import EditHistory
 from sequencer import Sequencer
 import sequence_controls as sq
+import loop_launch
 from sound_layers import B_OFFSET, SOUND_LIMIT, PadLayers, pad_number, label as sound_label
 
 
@@ -79,6 +80,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.cut_mix = np.empty_like(self.mix)
         self.looping = []
         self.loop_ready = set()  # Temporary loops paused by a pad hit.
+        self.loop_launch = ['Now'] * MAX_SLOTS  # Shared by both sounds of each pad.
         self.sync = False
         self.muted_choke = False
         self.cycle = self.clock = 0
@@ -605,8 +607,13 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         for other, pad in enumerate(self.pads):
             if (pad.choke == group and pad_number(other) != pad_number(slot)
                     and other != self.target):
+                # Choke the sound already playing, never a future beat/bar.
+                logical = pad_number(other)
+                pending = self.seq.launches.get(logical)
                 self.forget_voices(other)
                 self._remove_loop(other)
+                if pending is not None:
+                    self.seq.launches[logical] = pending
                 self.positions[other] = self.lengths[other]
 
     def trigger(self, i, velocity=127, key=None, *, midi_note=None):
@@ -633,16 +640,41 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.layer_notice = None
             primary = self.primary_sound(i)
             second = self.secondary_sound(i) if primary == i else None
+            if self.seq.launches.pop(i, None) is not None:
+                self._count_trigger(primary, stopping=True)
+                return
             stopping = self.looping[primary] or (second is not None and self.looping[second])
             self._count_trigger(primary, stopping=stopping)
-            self._hit_sound(primary, velocity, key, stopping)
-            if second is not None:
-                self._hit_sound(second, velocity, key, stopping)
-            if self.seq.overdub and not stopping:
-                pad = self.pads[primary]
-                amount = self.envelopes[primary].velocity if pad.velocity or pad.random_velocity else 127
-                bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) and len(key) == 3 else 1.
-                self.seq.capture(self, i, velocity, key=key, factor=self.variation[primary]*bend, amount=amount)
+            sounds = (primary, second) if second is not None else (primary,)
+            if (not stopping and self.loop_launch[i] != 'Now' and
+                    any(self.pads[j].mode == 'loop' or j in self.loop_ready for j in sounds)
+                    and loop_launch.schedule(self, sounds, velocity, key, trigger=True)):
+                return
+            self._play_pad(i, sounds, velocity, key, stopping=stopping)
+
+    def _play_pad(self, i, sounds, velocity, key, *, stopping=False, scheduled=False, released=False):
+        primary = sounds[0]
+        for sound in sounds:
+            if scheduled:
+                # Launch the pair together, without stealing the editor from a
+                # different pad or waiting for the loop-length grid a second time.
+                pad = self.pads[sound]
+                if pad.mode == 'loop' or sound in self.loop_ready:
+                    self._start_loop(sound, velocity, scheduled=True)
+                elif not (released and pad.mode == 'gate'):
+                    full = not pad.velocity and pad.mode == 'one-shot'
+                    self.play(sound, 127 if full else velocity, key, select=False)
+            else:
+                self._hit_sound(sound, velocity, key, stopping)
+        if self.seq.overdub and not stopping:
+            pad = self.pads[primary]
+            amount = self.envelopes[primary].velocity if pad.velocity or pad.random_velocity else 127
+            bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) and len(key) == 3 else 1.
+            captured = self.seq.capture(self, i, velocity, key=key, factor=self.variation[primary]*bend, amount=amount)
+            if scheduled and captured:
+                self.seq.monitored.add((self.seq.pattern, self.seq.step, i, None))
+                if released:
+                    self.seq.release(key)
 
     def _hit_sound(self, i, velocity, key, stopping):
         if stopping:
@@ -672,6 +704,10 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self._release_gate(key)
 
     def _release_gate(self, key):
+        if self.seq.launches and key is not None:
+            for request in self.seq.launches.values():
+                if request.key == key:
+                    request.released = True
         # MIDI note numbers and CCs share numbers but have separate releases.
         # Only a local controller sends its button releases through this path.
         if self.chords.buttons and isinstance(key, tuple) and len(key) == 2:
@@ -712,6 +748,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             return True
 
     def forget_voices(self, i):
+        self.seq.launches.pop(pad_number(i), None)
         if i in (self.chromatic, self.layer_slot):
             self.last_layer_notes = ()
         if self.chords.enabled:
@@ -1074,18 +1111,18 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 self.selected = pad_number(slot)
                 self.chords.follow(self)
 
-    def play(self, pad=0, velocity=127, key=None):
+    def play(self, pad=0, velocity=127, key=None, *, select=True):
         with self.lock:
             if pad != self.target:
                 self._cancel_cut(pad)
                 if self.loop_review and self.loop_review[0] == pad:
                     self.loop_review = None
                 self.choke(pad)
-                if self.lengths[pad]:
+                if select and self.lengths[pad]:
                     self.last_played_slot = pad_number(pad)
                     self.select_slot(pad)
                 self.auditions[pad] = None
-                if key:
+                if select and key:
                     self.last_source = str(key[0])
                 active = self.positions[pad] < self.lengths[pad] or self.looping[pad]
                 bounds = self.loop_bounds if self.looping[pad] and self.starts[pad] is None else self.bounds
@@ -1105,6 +1142,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             return True
 
     def _remove_loop(self, i):
+        self.seq.launches.pop(pad_number(i), None)
         self.loop_ready.discard(i)
         if self.loop_pass and self.loop_pass.source.slot == i:
             self.loop_pass.cancel(self, 'Loop stopped')
@@ -1262,6 +1300,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         # Caller holds the bank lock. Keep other pads on their existing clock.
         self._anchor_repeat(i)
         previous = self.pads[i]
+        if previous.mode != pad.mode:
+            self.seq.launches.pop(pad_number(i), None)
         change_key_loop = (previous.key_loop != pad.key_loop and
                            previous.key_voice == pad.key_voice and i in (self.key_slot, self.layer_slot))
         terminal = ()
@@ -1316,6 +1356,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
 
     def loop_label(self, i, compact=False):
         with self.lock:
+            if self.seq.launches and pad_number(i) in self.seq.launches:
+                return loop_launch.countdown(self, compact=compact, slot=i)
             if not self.looping[i]:
                 return ''
             if self.starts[i] is None:
@@ -1332,6 +1374,23 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
     def period(self, size):
         return ((size + self.cycle - 1) // self.cycle) * self.cycle
 
+    def set_loop_launch(self, slot, mode):
+        with self.lock:
+            i = pad_number(slot)
+            if mode not in loop_launch.MODES or not 0 <= i < self.slot_count:
+                raise ValueError('Invalid loop launch')
+            if self.loop_launch[i] != mode:
+                if not self.readonly:
+                    self.remember_bank('Loop launch', (i, self.loop_launch[i]), merge=('launch', i))
+                    self.version += 1
+                self.seq.launches.pop(i, None)
+                self.loop_launch[i] = mode
+
+    def change_loop_launch(self, slot, delta):
+        with self.lock:
+            modes = loop_launch.MODES
+            self.set_loop_launch(slot, modes[(modes.index(self.loop_launch[pad_number(slot)]) + delta) % len(modes)])
+
     def control_loop(self, slot=None, enabled=None):
         """A live Loop control sets both linked sounds. Playback toggles one voice at a time."""
         with self.lock:
@@ -1339,8 +1398,15 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             slots = self.linked_pair(i) or (i,)
             if self.chromatic is not None or any(j == self.target or not self.lengths[j] for j in slots):
                 return False
+            pad = pad_number(i)
+            if pad in self.seq.launches:
+                if not enabled:
+                    self.seq.launches.pop(pad)
+                return True
             if enabled is None:
                 enabled = not any(self.looping[j] for j in slots)
+            if enabled and loop_launch.schedule(self, slots):
+                return True
             for j in slots:
                 if not enabled:
                     self.loop_ready.discard(j)
@@ -1348,32 +1414,43 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                     self.toggle_loop(j)
             return True
 
-    def toggle_loop(self, pad=None, velocity=127):
+    def toggle_loop(self, pad=None, velocity=127, *, launch_key=None):
         """Latch a playing pad in place or start an idle pad from frame zero."""
         with self.lock:
             i = self.edit_slot if pad is None or self.chromatic is not None else pad
             if pad_number(i) == self.chromatic or i == self.target or not self.lengths[i]:
                 return False
             self.select_slot(i)
-            self.loop_ready.discard(i)
-            self._cancel_cut(i)
+            cancelled = self.seq.launches.pop(pad_number(i), None)
+            if cancelled is not None and launch_key is not None:
+                return True
             if self.looping[i]:
+                self._cancel_cut(i)
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
                 return True
-            self.last_played_slot = pad_number(i)
-            self.choke(i)
-            self.gates[i] = None
-            self.variation[i], velocity = self.vary(i, velocity)
-            self.envelopes[i] = Envelope(velocity)
-            self.looping[i] = True
-            self.auditions[i] = None
-            start, end = self.loop_bounds(i)
-            if self.sync and not self.pads[i].free_loop:
-                self._join_grid(i, end-start)
-            elif not start <= self.positions[i] < end:
-                self.positions[i] = start
+            if launch_key is None or not loop_launch.schedule(self, (i,), velocity, launch_key):
+                self._start_loop(i, velocity)
             return True
+
+    def _start_loop(self, i, velocity, *, scheduled=False):
+        self.loop_ready.discard(i)
+        self._cancel_cut(i)
+        if not scheduled:
+            self.last_played_slot = pad_number(i)
+        self.choke(i)
+        self.gates[i] = None
+        self.variation[i], velocity = self.vary(i, velocity)
+        self.envelopes[i] = Envelope(velocity)
+        self.looping[i] = True
+        self.auditions[i] = None
+        start, end = self.loop_bounds(i)
+        if self.sync and not self.pads[i].free_loop:
+            self._join_grid(i, end-start)
+            if scheduled:
+                self.starts[i] = self.clock
+        elif scheduled or not start <= self.positions[i] < end:
+            self.positions[i] = start
 
     def _stop_playback(self, replacement_bus=None):
         """Silence all voices and old effects under the lock, retaining pad settings."""
@@ -1751,6 +1828,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             return True
 
     def stop_pad_loop(self, i):
+        self.seq.launches.pop(pad_number(i), None)
         if self.looping[i]:
             self._remove_loop(i)
             self.positions[i] = self.lengths[i]

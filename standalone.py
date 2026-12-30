@@ -684,6 +684,9 @@ class Panel(lcd_menu.Menu):
                 b.set_effects(replace(b.bus.fx, **{key:value}))
         elif key == 'gate_ms':
             b.gate_ms = round(raw*60000/127)
+        elif key == 'loop_launch':
+            from loop_launch import MODES
+            b.set_loop_launch(b.control_slot, MODES[raw*len(MODES)//128])
         elif key == 'rgb_mode':
             from rgb_matrix import MODES
             with b.lock:

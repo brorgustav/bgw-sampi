@@ -245,18 +245,29 @@ class Renderer:
 
     def render(self, block, channels, silence=None):
         out = np.frombuffer(block, dtype=np.int16).reshape(-1, channels)
-        if not len(out):
-            return
-        if len(out) > len(self.mix):
-            # A backend may deliver a larger block after changing latency.
-            for offset in range(0, len(out), len(self.mix)):
-                self.render(out[offset:offset+len(self.mix)], channels)
-            return
-        total = self.mix[:len(out)]
-        total.fill(0)
+        while len(out):
+            used = self._render_block(out, channels)
+            if used == len(out):
+                return
+            out = out[used:]
+
+    def _render_block(self, out, channels):
         waiting = time.monotonic()
         with self.lock:
             self.max_wait = max(self.max_wait, time.monotonic()-waiting)
+            # Live pads mix before sequencer voices. While a pad is waiting,
+            # stop at a step boundary, then fire due launches before mixing
+            # the next frame. The MIDI clock advances in midi() instead.
+            if len(out) > len(self.mix):
+                out = out[:len(self.mix)]
+            seq = self.seq
+            if seq.launches and seq.running and not seq.external:
+                if seq._cue is not None or seq.left < .5:
+                    seq.advance(self)
+                if seq.launches:
+                    out = out[:max(1, int(seq.left+.5))]
+            total = self.mix[:len(out)]
+            total.fill(0)
             # Never bridge an old note across silence or a scheduled delay.
             if self.key_group.transitions:
                 self.key_group.transitions.clear()
@@ -278,7 +289,7 @@ class Renderer:
                 self.active_voices = self.rendered_pads = self.grid_rests = 0
                 self.output_guard.reset()
                 out.fill(0)
-                return
+                return len(out)
             if cut is not None:
                 self.cut_mix[:len(total)].fill(0)
             # Only start at a new calibrated gain when the *whole* mix is
@@ -482,3 +493,4 @@ class Renderer:
         if monitor:
             inputs.mix_monitor(signal)
         self.finish_output(signal, out, key_gain, polyphonic=self._polyphonic_mix, fresh=self._fresh_mix)
+        return len(out)

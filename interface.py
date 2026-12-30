@@ -6,6 +6,7 @@ from live_menu import ROOT, labels
 import quick_settings
 import key_strip
 import pad_layout
+import loop_launch
 import sound_layers as layers
 
 GROUPS = {
@@ -567,9 +568,10 @@ def pad_attr(c, i, state, selected):
     rgb = colors.get(key)
     if state=='READY':
         rgb = colors.get(f'pad_{i+1}',rgb)
+    pulse = curses.A_DIM if state == 'WAIT' and int(time.monotonic()*4) % 2 else 0
     if selected and 'selected' in c.colors:
-        return c.colors.get(('selected',rgb),c.colors.get(('selected',state),c.colors['selected'])) | curses.A_BOLD
-    attr = c.colors.get(rgb,c.colors.get(state,0))
+        return c.colors.get(('selected',rgb),c.colors.get(('selected',state),c.colors['selected'])) | curses.A_BOLD | pulse
+    attr = c.colors.get(rgb,c.colors.get(state,0)) | pulse
     return attr | curses.A_UNDERLINE | curses.A_BOLD if selected else attr
 
 
@@ -895,6 +897,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         page_hint = f'{switch} Page  {selected//grid.size+1}/{grid.pages}'
     info = (take_text or connection_notice or
             (c.notice if c.until > time.monotonic() else '') or
+            loop_launch.countdown(b, compact=width < 36) or
             b.loop_label(c.sound, compact=width < 36) or
             grid_keys.hints(c, 'Empty | R record' if not b.lengths[c.sound] and not b.readonly else
                             'K Save project' if dirty == 'PROJECT UNSAVED' or dirty == 'UNSAVED' else 'P play  E edit'))

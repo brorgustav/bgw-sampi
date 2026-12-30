@@ -1,6 +1,7 @@
 """Small snapshots of the playing pad for the grid and terminal layer controls."""
 from typing import NamedTuple
 import grid_keys
+import loop_launch
 from sound_layers import B_OFFSET
 
 
@@ -57,6 +58,7 @@ def home(panel, now, flags, reduction, wav):
     retry = getattr(getattr(b, 'inputs', None), 'error', '') and b.inputs.auto_retry
     status = (wav.strip() or ('SQ REC' if b.seq.overdub else '') or reduction or b.key_note
               or ('IN RETRY' if retry else '')
+              or loop_launch.countdown(b, compact=True)
               or ('LOCK' if b.pads[b.edit_slot].locked else '')
               or ('MUTE' if pad in b.mute else 'SOLO' if pad in b.solo else '')
               or b.loop_label(i, compact=True).replace('Rest ', '+')

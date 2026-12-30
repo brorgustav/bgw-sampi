@@ -455,6 +455,8 @@ def sample_action(win, bank, i, key):
         path = prompt(win, 'WAV path (e.g. ~/Sampi/kick.wav)')
         if path:
             samples.export_wav(bank, i, path)
+    elif key == 'loop_launch':
+        bank.change_loop_launch(i, 1)
     else:
         value = getattr(pad, key)
         if key == 'mode':
@@ -481,11 +483,11 @@ SAMPLE = dict(stretch='Time stretch', random_pitch='Random pitch ± cents (0–1
               key_voice='Key voice', glide='Glide ms (0–2000)', key_loop='Loop while held',
               transpose='Key Mode semitones (-24 to 24)', cents='Key Mode cents (-100 to 100)',
               choke='Choke group (0 off, 1–16)', crossfade='Loop crossfade ms (0–100)',
-              free_loop='Free loop (ignore Sync)', attack='Attack ms (0–5000)',
+              free_loop='Free loop (ignore Sync)', loop_launch='Loop launch (pad)', attack='Attack ms (0–5000)',
               release='Release ms (0–5000)', pan='Pan (-100 L to 100 R)', trim='Trim start / end',
               copy='Copy directly to empty slot', move='Move to empty slot', **{'import': 'Import WAV by path', 'export': 'Export WAV by path'})
 TABS = {
-    'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade', 'free_loop'),
+    'Playback': ('name', 'mode', 'velocity', 'pan', 'choke', 'crossfade', 'free_loop', 'loop_launch'),
     'Envelope': ('attack', 'release'),
     'Pitch': ('pitch', 'fine', 'transpose', 'cents', 'random_pitch', 'random_velocity'),
     'Key Mode': ('key_voice', 'glide', 'key_loop'),
@@ -574,7 +576,7 @@ def edit_menu(win, controls, master=False):
         pair = None if master else bank.linked_pair(i)
         rows = []
         for field, label in fields.items():
-            value = getattr(settings, field, '')
+            value = bank.loop_launch[layers.pad_number(i)] if field == 'loop_launch' else getattr(settings, field, '')
             if pair and field in layers.SHARED_EDITS:
                 value = layers.pair_text(field, bank.layer_values(field, pair))
             elif isinstance(value, bool):
@@ -599,6 +601,7 @@ def edit_menu(win, controls, master=False):
             'choke': 'A hit stops other pads in the same group. 0 disables it.',
             'crossfade': 'Blend loop edges without changing duration. Try 5 ms.',
             'free_loop': 'On repeats immediately at any pitch. Off follows project Sync.',
+            'loop_launch': 'Now, Next beat or Next bar for A+B. Stopped transport plays immediately. Tap again to cancel.',
             'pitch': 'Changes replay the cut. +12 doubles playback speed.',
             'fine': 'Changes replay the cut. 100 cents = one semitone.',
             'key_voice': 'Poly plays chords. Mono restarts. Legato keeps the playhead on overlapping notes.',
