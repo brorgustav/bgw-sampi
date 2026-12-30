@@ -359,6 +359,7 @@ HELP = {
         '( / )    Edit or record Layer A / B  (CC{layer_a}/{layer_b})',
         'Pad hits play both loaded layers together',
         'Hold Layer B + pad to hear only B (HID or CC{layer_b})',
+        'Key Mode  Hold Layer A or B + note to tune that side',
         '+ / -    Master volume',
         '[ / ]    Slot volume',
         ', / .    Input gain',

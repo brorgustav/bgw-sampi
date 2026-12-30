@@ -241,7 +241,7 @@ class PadLayers(unittest.TestCase):
         self.assertIn('B empty', b.live_notice)
         self.assertFalse(render(b, 32, 2).any())
         hub.disconnect('hid')
-        self.assertFalse(b.layer_b_holds)
+        self.assertFalse(b.layer_holds)
         self.c.press(')')
         b.trigger(0)
         np.testing.assert_array_equal(render(b, 32, 2)[-1], [2000, 0])
@@ -264,7 +264,7 @@ class PadLayers(unittest.TestCase):
         self.assertIn('B empty', b.live_notice)
         self.assertFalse(render(b, 30, 2).any())
         b.stop()
-        self.assertFalse(b.layer_b_holds)
+        self.assertFalse(b.layer_holds)
 
     def test_b_solo_keeps_running_loops_in_phase_and_releases_a_temporary_loop(self):
         b = self.pair()
@@ -290,11 +290,195 @@ class PadLayers(unittest.TestCase):
         self.assertFalse(any(b.looping) or b.solo_loop_pads)
         self.assertFalse(render(b, 32, 2).any())
 
-    def test_solo_key_and_normal_pair_overlap_and_release_independently(self):
+    def test_layer_note_sets_an_absolute_interval_and_auditions_both_without_recording(self):
+        b = self.pair()
+        b.key_mode(True)
+        b.seq.record(True)
+        self.cc('layer_b', 2)
+        note(b, 67, 127)
+        note(b, 67, 0)
+        self.assertEqual((b.pads[0].transpose, b.pads[B].transpose), (0, 7))
+        self.assertEqual(b.transpose_notice[1:], ('Pad 01 B +7 st', 'A C4  >B G4'))
+        version = b.version
+        note(b, 67, 127)
+        note(b, 67, 0)
+        self.assertEqual(b.version, version)
+        self.assertEqual(b.trigger_count, 0)
+        self.assertFalse(b.seq.notes or b.seq.pending or b.key_group.down or b.voices)
+        for i, speed in ((0, 1.), (B, 2**(7/12))):
+            voices = b.balance_preview[i][0].voices
+            self.assertEqual(len(voices), 1)
+            self.assertAlmostEqual(next(iter(voices.values()))[2], speed)
+        self.assertTrue(render(b, 32, 2)[-1].all())
+        self.cc('layer_b', 1)
+        b.seq.record(False)
+        note(b, 60, 127)
+        self.assertFalse(b.balance_preview)
+        self.cc('layer_a')
+        note(b, 57, 127)
+        note(b, 57, 0)
+        self.assertEqual(b.transpose_notice[2], '>A A3  B G4')
+        self.assertEqual(len(b.key_group.down), 2)
+        np.testing.assert_allclose([v[2] for v in b.voices.values()], [2**(-3/12), 2**(7/12)])
+        self.assertTrue(b.restore())
+        np.testing.assert_allclose([v[2] for v in b.voices.values()], [1., 2**(7/12)])
+        self.assertTrue(b.redo())
+        self.cc('layer_a', 0)
+        note(b, 60, 0)
+        self.assertFalse(render(b, 64, 2).any())
+        self.assertFalse(b.voices or b.key_group.down)
+        storage.save(b, 8000, self.file)
+        storage.load(b, 8000, self.file)
+        self.assertEqual((b.pads[0].transpose, b.pads[B].transpose), (-3, 7))
+
+    def test_hid_layer_notes_follow_piano_start_and_octave_and_release_cleanly(self):
+        b = self.pair()
+        b.pad_layout = pad_layout.PIANO
+        b.piano_start = 57
+        b.key_mode(True)
+        hub = controllers.Hub(Controls(b, SimpleNamespace(level=100), True), '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {'nav_enabled':True}, headless=True)
+        profile = controllers.profile('local', True)
+        profile['keys'].update({'Key A':'Layer A', 'Key B':'Layer B',
+                                '1':'Page pad 1', '4':'Page pad 4', '8':'Page pad 8'})
+
+        def send(key):
+            router.handle((key, profile, 'hid'), time.monotonic())
+
+        def hit(key):
+            send(key)
+            send(calculator.KeyUp(key))
+
+        send('Key A')
+        hit('1')
+        self.assertEqual(b.pads[0].transpose, -3)
+        hit('4')
+        self.assertEqual(b.pads[0].transpose, 0)
+        send('Key B')
+        send(calculator.KeyUp('Key A'))
+        hit('8')
+        self.assertEqual(b.pads[B].transpose, 4)
+        b.key_octave = 1
+        hit('8')
+        self.assertEqual(b.pads[B].transpose, 16)
+        self.assertEqual(b.trigger_count, 0)
+        hub.disconnect('hid')
+        self.assertFalse(b.layer_holds)
+        b.key_octave = 0
+        send('4')
+        self.assertEqual(pad_layout.grid(b).sounding(b), (3, {3}))
+        self.assertEqual((b.trigger_count, len(b.voices)), (1, 2))
+        send(calculator.KeyUp('4'))
+        self.assertFalse(render(b, 64, 2).any())
+
+    def test_layer_tuning_uses_the_midi_source_root_before_korg_harmonization(self):
+        b = self.pair()
+        b.key_mode(True)
+        b.chords.configure(b, {'chord_enabled':True, 'chord_preset':'Korg'})
+        self.cc('layer_b')
+        note(b, 61, 100)
+        note(b, 61, 0)
+        self.assertEqual(b.pads[B].transpose, 1)
+        b.device_maps = True
+        profile = dict(mapping=dict(b.mapping, root=72), role='Notes only', channel=0)
+        for v in (90, 0):
+            b.midi(SimpleNamespace(type='note_on', channel=0, note=67, velocity=v), 'BLE', profile)
+        self.assertEqual(b.pads[B].transpose, -5)
+        self.assertEqual(b.transpose_notice[2], 'A C5  >B G4')
+        self.assertFalse(b.voices or b.chords.held or b.key_group.down or b.trigger_count)
+        self.assertTrue(all(len(group.voices) == 1 for group, _ in b.balance_preview.values()))
+
+    def test_layer_note_retunes_only_the_b_voices_of_a_held_chord(self):
+        b = self.pair()
+        b.key_mode(True)
+        b.chords.configure(b, {'chord_enabled':True, 'chord_preset':'Korg'})
+        note(b, 61, 92)
+        render(b, 32, 2)
+        before = {key: v[2] for key, v in b.voices.items()}
+        self.assertGreater(len(before), 2)
+        self.cc('layer_b')
+        note(b, 67, 120)
+        note(b, 67, 0)
+        self.cc('layer_b', 0)
+        self.assertEqual(set(b.voices), set(before))
+        for key, (slot, _, speed, _) in b.voices.items():
+            self.assertAlmostEqual(speed, before[key] * (2**(7/12) if slot == B else 1))
+        self.assertFalse(b.balance_preview)
+        note(b, 61, 0)
+        self.assertFalse(render(b, 64, 2).any())
+        self.assertFalse(b.key_group.down or b.chords.held or b.voices)
+
+    def test_undo_and_blend_previews_replace_the_tuning_note_instead_of_stacking(self):
+        b = self.pair()
+        b.key_mode(True)
+        note(b, 65, 112)
+        note(b, 65, 0)
+        self.cc('layer_b')
+        note(b, 67, 120)
+        note(b, 67, 0)
+        self.assertTrue(b.restore())
+        self.assertTrue(b.redo())
+        for i, (group, _) in b.balance_preview.items():
+            self.assertEqual(list(group.voices), [('internal', i, 65)])
+        np.testing.assert_array_equal(render(b, 32, 2)[-1], [2000, 1000])
+        note(b, 60, 127)
+        for i, (group, _) in b.balance_preview.items():
+            self.assertEqual(list(group.voices), [('internal', i, 60)])
+        b.preview_layers()
+        np.testing.assert_array_equal(render(b, 32, 2)[-1], [2000, 1000])
+
+    def test_single_layers_limits_and_protected_sounds(self):
+        b = self.b
+        b.key_mode(True)
+        self.cc('layer_a')
+        note(b, 36, 90)
+        note(b, 36, 0)
+        self.assertEqual((b.pads[0].transpose, set(b.balance_preview)), (-24, {0}))
+        self.assertFalse(b.has_b)
+        self.assertEqual(b.transpose_notice[2], 'C4 -> C2')
+        version = b.version
+        note(b, 35, 90)
+        self.assertIn('Range', b.live_notice)
+        b.readonly = True
+        note(b, 67, 90)
+        self.assertIn('Read-only', b.live_notice)
+        b.readonly = False
+        b.pads[0] = replace(b.pads[0], locked=True)
+        note(b, 60, 90)
+        self.assertIn('locked', b.live_notice)
+        self.cc('layer_b')
+        note(b, 84, 90)
+        self.assertIn('Layer B empty', b.live_notice)
+        self.assertEqual((b.version, b.pads[0].transpose), (version, -24))
+        self.assertFalse(b.trigger_count or b.voices)
+        b.key_mode(False)
+        self.pair(1)
+        b.key_mode(True)
+        note(b, 84, 90)
+        self.assertEqual((b.pads[1].transpose, b.pads[B+1].transpose), (0, 24))
+        self.assertEqual(set(b.balance_preview), {B+1})
+        self.assertTrue(render(b, 32, 2)[-1, 1])
+
+    def test_tuning_b_targets_a_legacy_pair_and_armed_recording_still_chooses_a_pad(self):
+        b = self.b
+        samples.put(b, 1, self.z, self.other, 100)
+        b.set_key_layers(0, 1)
+        self.cc('layer_b')
+        note(b, 65, 127)
+        self.assertEqual((b.pads[0].transpose, b.pads[1].transpose, b.pads[B].transpose),
+                         (0, 5, 0))
+        self.assertEqual(set(b.balance_preview), {0, 1})
+        b.record_button.press(b, 'mic', False)
+        b.trigger(2)
+        self.assertEqual(b.target, B+2)
+        self.assertEqual(b.pads[1].transpose, 5)
+
+    def test_split_solo_key_and_normal_pair_overlap_and_release_independently(self):
         b = self.pair()
         b.pad_layout = pad_layout.PIANO
         b.pad_balances[0] = 10
-        b.key_mode(True)
+        b.configure_split(True)
         note(b, 60, 127)
         np.testing.assert_array_equal(render(b, 32, 2)[-1], [2000, 200])
         self.cc('layer_b')
@@ -302,7 +486,7 @@ class PadLayers(unittest.TestCase):
         self.cc('layer_b', 0)
         np.testing.assert_array_equal(render(b, 32, 2)[-1], [2000, 1200])
         self.assertEqual(b.key_note, 'E4')
-        self.assertEqual(pad_layout.grid(b).sounding(b), (4, {0, 4}))
+        self.assertEqual(len(b.display_keys(0)), 2)
         note(b, 64, 0)
         self.assertEqual(b.key_note, 'C4')
         np.testing.assert_array_equal(render(b, 32, 2)[-1], [2000, 200])
@@ -313,7 +497,7 @@ class PadLayers(unittest.TestCase):
     def test_solo_chord_and_split_keyboard_bypass_blend_without_paired_overdub(self):
         b = self.pair()
         b.pad_balances[0] = 0
-        b.key_mode(True)
+        b.configure_split(True)
         b.chords.configure(b, {'chord_enabled':True})
         b.seq.record(True)
         self.cc('layer_b')
@@ -327,11 +511,9 @@ class PadLayers(unittest.TestCase):
         self.assertTrue(out[:, 1].any())
         note(b, 61, 0)
         b.chords.configure(b, {'chord_enabled':False})
-        b.key_mode(False)
         self.cc('layer_b')
         b.trigger(0, key=('pad', 1))
         b.release_gate(('pad', 1))
-        b.configure_split(True)
         note(b, 62, 127)
         np.testing.assert_array_equal(render(b, 32, 2)[-1], [0, 1000])
         note(b, 62, 0)

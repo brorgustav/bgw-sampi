@@ -413,12 +413,35 @@ class Standalone(unittest.TestCase):
         self.assertIn('B solo', p.display[0])
         for t in (.15, .20):
             g.update({'X'}, t)
-        self.assertFalse(b.layer_b_holds)
+        self.assertFalse(b.layer_holds)
         self.assertTrue(render(b, 32).any())
         for t in (.25, .30):
             g.update(set(), t)
         self.assertFalse(render(b, 32).any())
         self.assertEqual(b.edit_layer, 'B')
+
+    def test_hat_layer_buttons_tune_and_mark_the_changed_side_on_the_lcd(self):
+        import samples
+        from sound_layers import B_OFFSET
+        from test_sequence_notes import note
+        p, b = self.p, self.b
+        b.stop()
+        b.select_layer('B')
+        samples.put(b, B_OFFSET, np.full(1200, 1000, 'i2'), samples.Pad(), 100)
+        b.key_mode(True)
+        p.options.update(hat_A='Layer A', hat_B='Layer B')
+        g = Gestures(p)
+        g.update(set(), 0)
+        for t, side, n, title, names in ((.1,'A',57,'Pad 01 A -3 st','>A A3  B C4'),
+                                        (.5,'B',67,'Pad 01 B +7 st','A A3  >B G4')):
+            g.update({side}, t)
+            note(b, n, 127)
+            note(b, n, 0)
+            p.poll()
+            self.assertEqual(tuple(line.strip() for line in p.display), (title, names))
+            g.update(set(), t+.1)
+            g.update(set(), t+.2)
+            self.assertFalse(b.layer_holds)
 
     def test_hat_key_mode_uses_press_and_consumes_double_tap_and_hold(self):
         p, b = self.p, self.b

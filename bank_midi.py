@@ -288,7 +288,7 @@ class MidiRouting:
                     self.held_cc.discard(button)
                     self._arrow_release(button)
                     if msg.value < CC_PRESS_MIN:
-                        if button in self.layer_b_holds:
+                        if button in self.layer_holds:
                             self.release_layer(button)
                         if self.chords.buttons:
                             self.chords.button_up(self, button)

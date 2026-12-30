@@ -31,7 +31,7 @@ class DesktopTest(unittest.TestCase):
             self.assertFalse(b.recording)
             np.testing.assert_array_equal(render(b, 32, 2)[-1], [0, 900])
             yield [pg.event.Event(pg.KEYUP, key=k) for k in (pg.K_0, pg.K_LSHIFT, pg.K_1)]
-            self.assertFalse(b.layer_b_holds)
+            self.assertFalse(b.layer_holds)
             self.assertFalse(render(b, 32).any())
             yield [pg.event.Event(pg.KEYDOWN, key=pg.K_1)]
             np.testing.assert_array_equal(render(b, 32, 2)[-1], [900, 0])

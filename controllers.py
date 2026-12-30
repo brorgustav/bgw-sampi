@@ -104,7 +104,7 @@ class Hub:
             # headless Pi use evdev, with learned assignments taking priority.
             pad.piano_keys = calculator.piano_shortcuts(self.shared_keys, config['keys'])
             pad.piano_modifiers = {key for key, action in mapping.items()
-                                   if action in calculator.CLIPBOARD_ACTIONS or action == layers.LAYER_B}
+                                   if action in calculator.CLIPBOARD_ACTIONS or action in layers.ACTIONS}
         if not is_gamepad:
             # Defer Undo only on keyboards that can report all three actions.
             keys = {k: 'Undo' if a == 'Undo latest' else a for k, a in mapping.items()
@@ -361,7 +361,7 @@ class Hub:
         c = self.controls
         if isinstance(key, calculator.KeyUp):
             button = (source, key.key)
-            if c.bank.layer_b_holds:
+            if c.bank.layer_holds:
                 c.bank.release_layer(button)
             if c.bank.library_steps.button == button:
                 with c.bank.lock:

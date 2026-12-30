@@ -1215,7 +1215,7 @@ class PhysicalInputs(TestCase):
         self.assertIsNone(r.hub.poll())
         self.assertEqual(b.trigger_count, 2)
 
-    def test_layer_b_on_a_modifier_accepts_piano_pads_in_the_same_hid_packet(self):
+    def test_layer_modifiers_accept_piano_pads_in_the_same_hid_packet(self):
         from sound_layers import B_OFFSET
         from test_sequence_notes import render
         b = self.bank
@@ -1232,12 +1232,20 @@ class PhysicalInputs(TestCase):
         for _ in range(4):
             router.handle(router.hub.poll(), time.monotonic())
         self.assertEqual(b.trigger_count, 1)
-        self.assertFalse(b.layer_b_holds)
+        self.assertFalse(b.layer_holds)
         self.assertEqual(render(b,16)[-1,0], 700)
         self.send(keyboard, ('Key Z',1), ('Key Z',0))
         for _ in range(2):
             router.handle(router.hub.poll(), time.monotonic())
         self.assertEqual(render(b,16)[-1,0], 1900)
+        router.hub.remap({'Left Ctrl':'Layer A'})
+        b.piano_start = 57
+        b.key_mode(True)
+        self.send(keyboard, ('Left Ctrl',1), ('Key Z',1), ('Key Z',0), ('Left Ctrl',0))
+        for _ in range(4):
+            router.handle(router.hub.poll(), time.monotonic())
+        self.assertEqual((b.pads[0].transpose, b.pads[B_OFFSET].transpose), (-3, 0))
+        self.assertFalse(b.layer_holds)
 
     def test_piano_respects_learned_keys_modifiers_and_local_echo(self):
         keyboard = self.attach(4, ['Key Z', 'Key S', 'Left shift', 'Left Ctrl', 'Comma',

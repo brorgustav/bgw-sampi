@@ -198,7 +198,8 @@ class Controls:
         with b.lock:
             if b.chromatic is None:
                 return
-            if b.record_button.source is not None and 0 <= offset < b.slot_count:
+            if ((b.record_button.source is not None and 0 <= offset < b.slot_count)
+                    or (b.layer_holds and not b.slice_count)):
                 return b.trigger(offset, key=gate)
             if self.physical_key is None and b.chords.latched(b, gate):
                 return b.release_gate(gate)
@@ -360,7 +361,7 @@ class Controls:
             if b.chromatic is not None:
                 return self.play_key(index, ('pad', index))
             self.select(index)
-            if b.pad_ready(index) or b.record_button.source is not None or b.layer_b_holds:
+            if b.pad_ready(index) or b.record_button.source is not None or b.holding_b:
                 identity = index if self.physical_key is None else self.physical_key
                 gate = (self.source, identity)
                 second = b.secondary_sound(index)
@@ -1065,7 +1066,7 @@ class Controls:
             if self.physical_key is None and any(bank.gates[j] == gate for j in bank.sounds(self.selected)):
                 bank.release_gate(gate)
             elif (bank.looping[i] and bank.pads[i].mode != 'loop'
-                  and bank.record_button.source is None and not bank.layer_b_holds):
+                  and bank.record_button.source is None and not bank.holding_b):
                 # P/Space is an explicit audition, separate from hitting a pad.
                 bank.preview(i, key=gate)
             else:

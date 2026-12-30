@@ -424,11 +424,17 @@ to hear both sounds together. Switch sides while editing to compare the
 waveforms and change each sound's settings. Mute and solo affect the
 whole pad. In Key Mode, each note plays both sides too.
 
-**Hold Layer B and hit a pad** to hear B alone at its own level. In
-Key Mode the notes you play use B alone. Release Layer B to play both
-sounds again. The edit side stays on B. Use a mapped button, a momentary
-MIDI CC51 or the desktop **`)`** key. A plain terminal has no key release
-event, so **`)`** there only selects B.
+**In Pad Mode**, hold **Layer B** and hit a pad to hear just B at its
+own level. Release B to play both sounds again. B stays selected for edits.
+
+**In Key Mode**, hold **Layer A** or **Layer B** and press a note to set
+that side's transpose. With the default C4 root, **B + G4** sets a fifth
+and **B + C4** resets it. The **>** marks the changed side. You hear the
+pair on any notes you're holding, or a short preview at the root.
+
+Use mapped buttons, momentary MIDI CC50/51 or the desktop **`(`** and
+**`)`** keys. Over SSH, these characters select the edit side. Use the
+Key Mode strip to change **Transpose A** and **Transpose B**.
 
 You can also combine two A-only pads. With pad 1 in Key Mode, hold **Key Mode** on the controller or
 **K** on the desktop, press pad 4 and release the modifier. **01+04**

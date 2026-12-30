@@ -63,7 +63,7 @@ class PadLayers:
 
     def reset_layers(self):
         self.edit_layer = 'A'
-        self.layer_b_holds = set()
+        self.layer_holds = set()
         self.solo_loop_pads = set()
         self.has_b = False
         self.pad_balances = [50] * MAX_SLOTS
@@ -156,6 +156,10 @@ class PadLayers:
         return bool((self.lengths[slot] and self.sound_level(slot)) or
                     (self.lengths[slot+B_OFFSET] and self.sound_level(slot+B_OFFSET)))
 
+    @property
+    def holding_b(self):
+        return self.edit_layer == 'B' and bool(self.layer_holds)
+
     def select_layer(self, layer, *, button=None):
         """Changing edit focus must never move audio, retrigger or release notes."""
         if layer not in ('A', 'B'):
@@ -165,14 +169,11 @@ class PadLayers:
                 return self.show_layers('Finish recording')
             if layer == 'B':
                 self.ensure_b()
-                # Only a source that reports key-up can solo a subsequent hit.
-                # Menu selections and terminal characters are always taps.
-                if button is not None:
-                    self.layer_b_holds.add(button)
-            elif self.layer_b_holds:
-                self.layer_b_holds.clear()
-                self.end_solo_loops()
             if self.edit_layer != layer:
+                # The last side pressed wins, even if the other button is
+                # still down. Releasing that older button cannot cancel it.
+                self.layer_holds.clear()
+                self.end_solo_loops()
                 self.edit_layer = layer
                 self.pickup_state.clear()
                 self.arrow_holds.clear()
@@ -182,15 +183,18 @@ class PadLayers:
                     self.trim_lock = self.sound_slot(pad_number(self.trim_lock))
                 self.library_steps.cancel()
                 self.preview_generation += 1
+            # Menu selections and terminal characters have no key-up.
+            if button is not None:
+                self.layer_holds.add(button)
             name = self.layer_title(layer)
             return self.show_layers(f'Pad {self.control_slot+1:02}  Layer {layer}'.ljust(16) + name[:16])
 
     def release_layer(self, button):
         """A release ends the modifier, leaving the edit side and sounding notes alone."""
         with self.lock:
-            if button in self.layer_b_holds:
-                self.layer_b_holds.remove(button)
-                if not self.layer_b_holds:
+            if button in self.layer_holds:
+                self.layer_holds.remove(button)
+                if not self.layer_holds:
                     self.end_solo_loops()
 
     def end_solo_loops(self):

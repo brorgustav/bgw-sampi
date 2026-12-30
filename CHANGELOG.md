@@ -4,7 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
-- Hold **Layer B** and hit a pad to audition B at its own level. This also works for Key Mode notes and chords. The next hit after release uses the saved mix.
+- In Key Mode, hold **Layer A** or **Layer B** and play a note to set that layer's transpose. Press the root to reset. The display marks the changed pitch and you hear the pair at its saved blend. Undo and blend previews replace the tuning preview.
+
+- In Pad Mode, hold **Layer B** and hit a pad to audition B at its own level. The next hit after release uses the saved mix.
 
 - A/B blend now moves one percentage point per tap. Hold to sweep faster or use `<` and `>` in the terminal for tenths. The MIDI strip knob uses all 128 positions with 50:50 at value 64. Projects and two-layer presets keep the finer values.
 

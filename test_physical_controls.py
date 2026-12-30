@@ -70,12 +70,13 @@ class PhysicalControls(unittest.TestCase):
                 pins[pin].when_pressed()
                 io.poll()
                 self.assertEqual(self.b.edit_layer, side)
-                self.assertEqual(bool(self.b.layer_b_holds), side == 'B')
+                self.assertTrue(self.b.layer_holds)
+                self.assertEqual(self.b.holding_b, side == 'B')
                 self.assertEqual((pins[22].value, pins[23].value), (side == 'A', side == 'B'))
                 pins[pin].when_released()
                 io.poll()
                 self.assertEqual(self.b.edit_layer, side)
-                self.assertFalse(self.b.layer_b_holds)
+                self.assertFalse(self.b.layer_holds)
             self.assertEqual(self.b.trigger_count, 0)
         self.assertTrue(all(pin.closed for pin in pins.values()))
 
@@ -86,12 +87,12 @@ class PhysicalControls(unittest.TestCase):
         io.events.put(('footswitch', 'down', 1.1))
         io.events.put(('layer_b_pin', 'up', 1.2))
         io.poll()
-        self.assertEqual(len(self.b.layer_b_holds), 1)
+        self.assertEqual(len(self.b.layer_holds), 1)
         self.b.trigger(0)
         self.p.poll()
         self.assertIn('B empty', self.p.display[0])
         io.close()
-        self.assertFalse(self.b.layer_b_holds)
+        self.assertFalse(self.b.layer_holds)
 
     def test_switch_navigation_rotation_pedal_and_cleanup(self):
         pins = FakePin.instances = {}
