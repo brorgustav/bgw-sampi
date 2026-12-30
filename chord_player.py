@@ -45,6 +45,7 @@ class ChordPlayer:
         self.playing = {}    # A CC-triggered chord can outlive its physical keys
         self.owners = {}     # Generated key -> set of contributing physical keys
         self.labels = {}     # Show the chord name without hiding individual pitches
+        self.capacity = ''   # Only when the foreground chord hit the voice limit
         self.buttons = {}    # Physical button -> chord control, in press order
         self.last = None
         self.trigger_types = ()
@@ -227,6 +228,7 @@ class ChordPlayer:
     def _plan(self, bank, attack, edit, released):
         """Reserve low notes of the newest roots first, keeping layers together."""
         wanted, owners = {}, {}
+        self.capacity = ''
         limit = bank.max_voices
         if limit == 1 and any(root.layer is not None for root in self.playing.values()):
             limit = 2
@@ -243,6 +245,9 @@ class ChordPlayer:
                       and root.slot == released.slot and root.layer == released.layer
                       and root.key not in bank.deferred_off)
             slots = (root.slot,) if root.layer is None or limit < 2 else (root.slot, root.layer)
+            foreground = not wanted
+            admitted = 0
+            limited = False
             for n, note in enumerate(chord.notes):
                 # Respect each pad's mono/legato setting even in a mixed layer.
                 active = slots if not n else tuple(i for i in slots if bank.pads[i].key_voice == 'poly')
@@ -261,6 +266,7 @@ class ChordPlayer:
                         owners[key].add(root.key)
                     else:
                         if len(wanted) >= limit or (primary is None and len(wanted)+len(active) > limit):
+                            limited = True
                             break
                         # Do not reattack a stolen poly voice on someone else's
                         # Note Off. Chord mono deliberately recalls older roots.
@@ -271,6 +277,12 @@ class ChordPlayer:
                         wanted[key] = (root, i, pitch, self._label(chord, pad), primary)
                         owners[key] = {root.key}
                     primary = key
+                if primary is not None:
+                    admitted += 1
+            # Count planned pitches, including shared and delayed voices.
+            # Deliberately mono instruments never request the remaining tones.
+            if foreground and limited and admitted < len(chord.notes):
+                self.capacity = f'{admitted}/{len(chord.notes)}'
         return wanted, owners
 
     def _rolled_tones(self, wanted, owners, attack):

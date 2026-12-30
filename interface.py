@@ -804,6 +804,8 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         title = power.reading.badge+'  '+title
     note = b.key_note
     if note and not b.recording:
+        if b.chords.capacity:
+            note += ' ' + b.chords.capacity
         title = note + '  ' + title
     suffix = f' {selected+1:02}{b.layer_label} {dirty}  {c.gain.level}%'
     title = title[:max(1, width-len(suffix)-1)]

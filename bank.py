@@ -1848,18 +1848,20 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         """Pass an empty note for notifications that outlive the current voice."""
         with self.lock:
             chords = ' | ' + self.chords.status() if self.chords.enabled else ''
+            name = self.key_note if note is None else note
+            if name and self.chords.capacity:
+                name += f' · {self.chords.capacity} notes'
             if self.chromatic is None:
                 if not self.channel_split:
                     return ''
                 channel = f'ch{self.keyboard_channel}' if self.keyboard_channel else 'all others'
-                name = self.key_note if note is None else note
                 target = f'Pad {self.split_slot+1:02} {name}'.rstrip() if self.key_slot is not None else 'Play a pad'
                 return f'Split | {target}{chords} | Pads ch{self.pad_channel} | Keys {channel}'
             if self.slice_count:
                 return f'{self.slice_count} slices | Slot {self.chromatic+1:02} | C exits'
             transpose = self.pads[self.display_sound(self.chromatic)].transpose
             offset = f' | {transpose:+d} st' if transpose else ''
-            heading = ('Key Mode ' + (self.key_note if note is None else note)).rstrip()
+            heading = ('Key Mode ' + name).rstrip()
             inputs = f'Pads ch{self.pad_channel}' if self.channel_split else 'All inputs'
             looping = ' | Key loop' if self.pads[self.display_sound(self.chromatic)].key_loop else ''
             return f'{heading}{chords} | Slot {self.key_pad_label()}{offset}{looping} | {inputs} | Numpad +{self.key_octave} oct'

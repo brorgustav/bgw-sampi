@@ -240,6 +240,11 @@ def home(draw, view, colour, accent, *, large=True):
     notes = piano_notes(view.matrix) if piano and grid.pitched else ''
     if notes and status == notes:
         status = ''
+    if data.capacity and view.matrix.key_note:
+        if notes:
+            notes += '  ·  ' + data.capacity
+        elif status == view.matrix.key_note:
+            status = data.capacity
     # Fixed header positions preserve the tempo and master readouts on a hit.
     draw.rounded_rectangle((5,4,70,23),radius=4,fill=accent)
     header = 17 if large else 14

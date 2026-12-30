@@ -114,6 +114,30 @@ class PitchSets(unittest.TestCase):
 
 
 class Player(unittest.TestCase):
+    def test_capacity_counts_pitches_in_paired_chords_and_clears(self):
+        from sound_layers import B_OFFSET
+        b = self.b
+        b.ensure_b()
+        samples.put(b, B_OFFSET, b.audio[0, :b.lengths[0]].copy(), b.pads[0], 100)
+        self.set(chord_preset='Korg')
+        for limit, double, expected in ((4, False, '2/4'), (5, True, '2/8'),
+                                        (8, False, ''), (8, True, '4/8'), (16, True, '')):
+            b.max_voices = limit
+            self.set(chord_double=double)
+            note(b, 61, 110)
+            self.assertEqual(self.player.capacity, expected)
+            if expected:
+                self.assertIn(f'Cmaj7 · {expected} notes', b.key_status())
+            self.assertEqual(b.key_voice_steals, 0)
+            note(b, 61, 0)
+            self.assertFalse(self.player.capacity)
+        b.max_voices = 2
+        for i in (0, B_OFFSET):
+            b.pads[i] = replace(b.pads[i], key_voice='mono')
+        note(b, 61, 110)
+        self.assertFalse(self.player.capacity)
+        b.stop()
+
     def setUp(self):
         self.b = instrument()
         self.player = self.b.chords

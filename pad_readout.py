@@ -39,6 +39,7 @@ class Home(NamedTuple):
     layers: Layers | None
     selecting: bool
     piano_detail: str = ''
+    capacity: str = ''
 
 
 def home(panel, now, flags, reduction, wav):
@@ -79,4 +80,4 @@ def home(panel, now, flags, reduction, wav):
             mode = 'Loop' if b.looping[i] else b.pads[i].mode.capitalize()
             detail = f'{mode}  {(end-start)/(b.sample_rate*b.pads[i].speed):.2f}s'
     return Home(pad, name, badge, status, f'{b.tempo:g}' if b.tempo else '--',
-                f'{panel.gain.level}%', label, value, pair, selecting, detail)
+                f'{panel.gain.level}%', label, value, pair, selecting, detail, b.chords.capacity)
