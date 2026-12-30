@@ -349,6 +349,8 @@ class Settings(Form):
                 hint = 'Session only'
             elif key == 'tempo_steps':
                 hint = STEP_HELP[value]
+            elif key == 'screen_font':
+                hint = 'Pirate LCD, OLED and desktop'
             elif key in schema.SPLIT_HELP:
                 hint = schema.SPLIT_HELP[key]
             elif key in schema.CHORD_KEYS:

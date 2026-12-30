@@ -4,6 +4,7 @@ import multiprocessing
 import signal
 
 from graphic_display import outputs
+from screen_colors import DEFAULT_FONT
 
 
 def _serve(link, options, open_display):
@@ -16,10 +17,11 @@ def _serve(link, options, open_display):
                 link.send(None)
                 while True:
                     try:
-                        lines, view, fps, urgent, theme = link.recv()
+                        lines, view, fps, urgent, theme, font = link.recv()
                     except EOFError:
                         return
                     options['screen_theme'] = theme
+                    options['screen_font'] = font
                     draw(lines, view, fps, urgent=urgent)
                     link.send(None)
         except Exception as exc:
@@ -44,6 +46,7 @@ def pirate_screen(options, *, open_display=outputs):
     ctx = multiprocessing.get_context('spawn')
     display, child = ctx.Pipe()
     initial = dict(screen_rotate=options.get('screen_rotate', 90),
+                   screen_font=options.get('screen_font', DEFAULT_FONT),
                    screen_theme=options.get('screen_theme', 'Mint'))
     process = ctx.Process(target=_serve, args=(child, initial, open_display),
                           name='Sampi Pirate LCD', daemon=True)
@@ -51,7 +54,8 @@ def pirate_screen(options, *, open_display=outputs):
     def show(lines, view=None, fps=5, *, urgent=False):
         # Only startup and hardware.LCD.refresh call this. One frame in flight
         # keeps latency bounded. Input wakes coalesce while the LCD is busy.
-        display.send((lines, view, fps, urgent, options.get('screen_theme', 'Mint')))
+        display.send((lines, view, fps, urgent, options.get('screen_theme', 'Mint'),
+                      options.get('screen_font', DEFAULT_FONT)))
         _ready(display, 2)
 
     with display, child:

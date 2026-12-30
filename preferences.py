@@ -18,7 +18,7 @@ import controllers
 import physical_controls
 import power_monitor
 import quick_settings
-from screen_colors import ACCENTS
+from screen_colors import ACCENTS, DEFAULT_FONT, FONT_SIZES
 from rgb_matrix import MODES, COLORS, STATES, palette
 from pad_layout import AUTO_NOTE, LAYOUTS, ORIGINS, MAX_SLOTS, PIANO_STARTS
 import bgwxchords
@@ -201,6 +201,7 @@ SECTIONS['Screen pages'] = {
        for i,name in enumerate(panel.PAGES,1)},
 }
 SECTIONS['Display power'] = {
+    'screen_font': Field('Font size', DEFAULT_FONT, FONT_SIZES),
     'screen_theme': Field('Screen accent', 'Mint', tuple(ACCENTS)),
     'screen_light': number('Brightness %', 100, 5, 100),
     'screen_rotate': Field('Pirate rotation', 90, (0,90,180,270)),

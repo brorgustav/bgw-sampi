@@ -760,6 +760,19 @@ class Editor(unittest.TestCase):
         self.assertEqual(self.p.options['screen_theme'], 'Pink')
         self.assertEqual(preferences.read_all()['screen_theme'], 'Pink')
 
+    def test_screen_font_switch_saves_live_without_touching_project_or_page(self):
+        panel = self.p
+        version, base = panel.b.version, panel.base
+        self.assertEqual(panel.options['screen_font'], 'Large')
+        self.open('Hardware', 'External hardware', 'Display options')
+        for size in ('Compact', 'Large'):
+            self.open('Font size', size)
+            self.assertEqual(self.s.page.title, 'Display options')
+            self.assertEqual(panel.options['screen_font'], size)
+            self.assertEqual(preferences.load()['screen_font'], size)
+            self.assertEqual((panel.b.version, panel.base), (version, base))
+            self.assertFalse(self.s.changes or self.s.restart_pending)
+
     def test_midi_close_after_live_edit_needs_no_save(self):
         self.open('Hardware','External hardware','Display options','Color theme','mono')
         self.p.midi_menu(False)

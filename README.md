@@ -354,7 +354,7 @@ Use the same paths in `sampi-config`, **V** on the grid and the standalone **Set
 |---|---|
 | Pirate LCD, CrowPi2 LCD, OLED, address or rotation | External hardware → LCD display |
 | RGB mode, brightness, rotation or zigzag wiring | External hardware → RGB matrix |
-| Grid view, opening screen, colors or terminal FPS | External hardware → Display options |
+| Font size, grid view, opening screen, colors or terminal FPS | External hardware → Display options |
 | Default screen or page order | External hardware → Screen pages |
 | Brightness, dimming or sleep | External hardware → Display power |
 | Speaker board or driver check | External hardware → Speaker / DAC or Speaker setup |
@@ -4328,6 +4328,12 @@ Under **Hardware → External hardware → Screen pages**, order Pads, Waveform,
 Recording and Dashboard by rank. Zero hides a page. Keep the default page enabled.
 Default page, Page lock, Follow activity and brightness take effect as you
 save them. To turn the page temporarily, add **Screen page** to **Sample settings**.
+
+Under **Hardware → External hardware → Display options → Font size**, choose
+**Large** (default) or **Compact** (original size) for the Pirate LCD,
+OLED and desktop. Changes made inside Sampi apply immediately and stay
+saved across projects. [Compare the two sizes](UI_GUIDE.md#change-the-font-size).
+
 Choose **Hardware → External hardware → Display options → Screen accent** for Mint, Amber, White
 or Pink. Saving inside Sampi updates the Pirate display, desktop and
 Studio terminal theme together. Studio uses the closest available

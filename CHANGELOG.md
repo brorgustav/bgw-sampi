@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The Pirate LCD, OLED and desktop now use larger text by default. Choose **Hardware → External hardware → Display options → Font size → Compact** for the original size. Changes made inside Sampi take effect immediately and persist across projects. [Compare the sizes](UI_GUIDE.md#change-the-font-size).
+
 - The LCD and OLED keep the pad grid visible when switching A/B layers. Menus show neighboring values, an **EDIT** indicator and button hints for the active keypad or rotated HAT. The terminal adds clickable layer and arrow controls and a paired waveform view. See the [display examples](UI_GUIDE.md#read-the-grid).
 
 - Hold **Tap tempo** and press **+ / −** or **Navigate Up / Down** to browse the edit cursor while playback continues. Switch **Interface → Sequencer keys → Tempo +/-** between **Cursor only** (default), **Preview hits** and **Jump playback**. The display shows the active mode, selected step and moving playhead. **Tap tempo + Left / Right** adjusts tempo by 0.1 BPM.

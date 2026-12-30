@@ -7,24 +7,28 @@ from panel_widgets import wrap_oled_text
 
 
 @lru_cache(maxsize=6)
-def grid_image(matrix, colour):
+def grid_image(matrix, colour, large=True):
     from PIL import Image, ImageDraw
     from graphic_display import draw_matrix
     size = (240,172) if colour else (64,64)
+    if colour and large:
+        # Render the larger lettering directly at LCD resolution. Resampling
+        # a taller grid would soften the small captions under the pad numbers.
+        size = (240,156)
     if matrix.pads and matrix.grid.piano:
         size = (240,156) if colour else (128,44)
     im = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
-    draw_matrix(ImageDraw.Draw(im),matrix,colour)
+    draw_matrix(ImageDraw.Draw(im),matrix,colour,large=large)
     # Keep resampling out of subsequent frames that only move the playhead.
     return im.resize((240,156)) if colour and im.height != 156 else im
 
 
-def render(lines, view, colour, theme='Mint'):
+def render(lines, view, colour, theme='Mint', *, large=True):
     from PIL import Image, ImageDraw
     from graphic_display import fitting_font, frame, font_at
     from screen_colors import ACCENTS
     if view.page == 'Text':
-        return frame(lines, colour, theme=theme)
+        return frame(lines, colour, theme=theme, large=large)
     w,h = (240,240) if colour else (128,64)
     bg = '#101720' if colour else 0
     white = '#edf2fa' if colour else 1
@@ -36,7 +40,16 @@ def render(lines, view, colour, theme='Mint'):
     draw = ImageDraw.Draw(im)
 
     def label(y,text,size=16,ink=white,x=None,limit=None):
-        size = size if colour else 9
+        if not colour:
+            size = 9
+            if large:
+                # The two bottom lines share exactly 20 pixels. Leave a row
+                # below each baseline for descenders such as the y in Empty.
+                size = 10 if y <= 5 or y == 49 or y >= 58 else 11
+                if y in (49,59):
+                    y -= 1
+        elif large:
+            size = (size*5+2)//4
         available = limit or max(1, w-6 if x is None else 2 * min(x, w-x)-4)
         for px in range(size,6,-1):
             font = font_at(px)
@@ -253,7 +266,8 @@ def render(lines, view, colour, theme='Mint'):
             active = i == guide.selected
             draw.rounded_rectangle((left,y0,right,y1), radius=5 if colour else 2,
                                    fill=accent if active else dark)
-            label((y0+y1)//2, name, 15, bg if active else white, (left+right)//2)
+            label((y0+y1)//2, name, 15, bg if active else white, (left+right)//2,
+                  right-left-2 if large else None)
 
     if view.power:
         title, detail, seconds = view.power
@@ -429,13 +443,21 @@ def render(lines, view, colour, theme='Mint'):
             draw.line((6,147,233,147),fill=dark)
             compact = {'Input gain':'Gain', 'Monitor level':'Monitor', 'Playback':'Mode',
                        'Threshold':'Trigger', 'Crossfade':'Fade'}
-            label(165, compact.get(item.previous, item.previous), 12, '#a1b5c9', 34, 60)
-            label(165, item.label, 17, white, limit=88)
-            for x, direction in ((68, 1), (171, -1)):
-                draw.line(((x+4*direction,161), (x,165), (x+4*direction,169)), fill=ink, width=2)
-            label(165, compact.get(item.following, item.following), 12, '#a1b5c9', 206, 60)
-            draw.rounded_rectangle((5,183,234,234), radius=7, fill=ink)
-            label(208, item.value, 32, bg, limit=220)
+            y, arrow, center, width = (161,9,67,96) if large else (165,68,34,60)
+            for name, direction in ((item.previous,1), (item.following,-1)):
+                x = arrow if direction == 1 else w-1-arrow
+                draw.line(((x+4*direction,y-4), (x,y), (x+4*direction,y+4)), fill=ink, width=2)
+                label(y, compact.get(name,name), 14 if large else 12, '#a1b5c9',
+                      center if direction == 1 else w-center, width)
+            if large:
+                # The active name gets a full line, including on long A/B controls.
+                draw.rounded_rectangle((5,175,234,236), radius=7, fill=ink)
+                label(187, item.label, 16, bg, limit=220)
+                label(216, item.value, 30, bg, limit=220)
+            else:
+                label(165, item.label, 17, white, limit=88)
+                draw.rounded_rectangle((5,183,234,234), radius=7, fill=ink)
+                label(208, item.value, 32, bg, limit=220)
         else:
             draw.rectangle((0,50,w-1,h-1), fill=white)
             label(56, item.label+'  '+item.value, ink=bg)
@@ -449,7 +471,7 @@ def render(lines, view, colour, theme='Mint'):
         return im
 
     if view.menu:
-        panel_widgets.menu(draw,view,colour,accent)
+        panel_widgets.menu(draw,view,colour,accent,large=large)
         return im
 
     home = bool(view.home and view.matrix and view.matrix.pads)
@@ -457,23 +479,23 @@ def render(lines, view, colour, theme='Mint'):
         label(14 if colour else 5,view.title,15,red if view.title.startswith(('REC','WAV REC')) else accent)
     if view.matrix:
         height = 156 if colour else 64
-        source = grid_image(view.matrix,colour)
+        source = grid_image(view.matrix,colour,large)
         piano = view.matrix.pads and view.matrix.grid.piano
         im.paste(source, (0,27 if colour else 0))
         if piano and not colour:
             if home:
-                panel_widgets.home(draw,view,colour,accent)
+                panel_widgets.home(draw,view,colour,accent,large=large)
             else:
                 label(49, lines[0])
                 label(59, lines[1])
             return im
         if not (colour or home):
             draw.rectangle((64,0,127,63),fill=0)
-            font = font_at(8)
+            font = font_at(10 if large else 8)
             note = view.matrix.key_note
             if note and note in lines[0].split():
                 heading = lines[0].replace(note, '').strip()
-                draw.text((95, 6), heading[:11], font=font, fill=1, anchor='mm')
+                draw.text((95, 6), heading[:9 if large else 11], font=font, fill=1, anchor='mm')
                 draw.text((96, 26), note, font=fitting_font(draw, note, 21, 58), fill=1, anchor='mm')
                 for k, part in enumerate(wrap_oled_text(lines[1], draw, font, 59)):
                     draw.text((67, 42+k*10), part, font=font, fill=1)
@@ -496,9 +518,12 @@ def render(lines, view, colour, theme='Mint'):
             width = (232 if colour else 64)/v.grid.cols
             x = int(width*c)+(8 if colour else 1)
             y = int(height*(r+1)/v.grid.rows)+(19 if colour else -4)
+            if colour and large:
+                # Place progress in the gap between pads, clear of the caption.
+                y = 28+(height-8)*(r+1)//v.grid.rows
             bar(x,y,int(width)-(16 if colour else 4),3 if colour else 2,pct/100,white)
         if home:
-            panel_widgets.home(draw,view,colour,accent)
+            panel_widgets.home(draw,view,colour,accent,large=large)
             return im
         if not colour:
             return im

@@ -471,6 +471,7 @@ class SharedMenu(unittest.TestCase):
             'screen_rotate': (external, 'LCD display'), 'oled_fps': (external, 'LCD display'),
             'rgb_rotation': (external, 'RGB matrix'), 'rgb_fps': (external, 'RGB matrix'),
             'screen_theme': (external, 'Display options'), 'first_screen': (external, 'Screen pages'),
+            'screen_font': (external, 'Display options'),
             'screen_sleep': (external, 'Display power'), 'audio': (external, 'Speaker / DAC'),
             'pirate_buttons': (buttons, 'Pirate mappings'), 'hat_A': (buttons, 'Pirate mappings'),
             'lcd_hold_ms': (buttons, 'CrowPi2 controls'), 'gpio': (buttons, 'GPIO pins'),

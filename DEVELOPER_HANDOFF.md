@@ -8,6 +8,7 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Interactive display and layers
 
+- `screen_font` is a saved display preference. Missing values use Large. Compact preserves the original sizing. Keep it in `config_schema.DISPLAY_KEYS` for live edits. `display_worker` passes the size to the Pirate child process. Include it in both the final frame and grid cache keys so the same pad view redraws after a change. The desktop rebuilds fonts only when the size changes. See `test_graphic_display`, `test_display_worker`, `test_panel_settings` and `test_desktop`.
 - `pad_readout` captures the selected pad and A/B state under the bank lock. `panel_widgets` draws the grid readout and menus in the display worker. Keep the payload immutable and avoid passing audio arrays into the worker. `docs/display-controls.png` shows simulated frames from both renderers.
 - `standalone.Panel` keeps layer selection on the grid, retains the character LCD message and shows neighboring values in the live submenus. `panel_controls` translates button prompts for the keyboard, rotated Pirate HAT and active HID. Layer and sample names stay intact.
 - `terminal_draw` rebuilds mouse targets every frame. `Controls.press` adjusts for a fixed canvas and dispatches through the existing layer and strip handlers. `input_view` caches separate waveform peaks under linked edits. Start and End use the original full-width preview. Exercise these paths with `test_interactive_display`.

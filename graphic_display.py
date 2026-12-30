@@ -1,11 +1,11 @@
 """Optional graphic mirrors of the shared Sampi menu."""
 from contextlib import contextmanager, ExitStack
 from functools import lru_cache
-from screen_colors import ACCENTS
+from screen_colors import ACCENTS, large_font
 import time
 
 
-@lru_cache(maxsize=40)
+@lru_cache(maxsize=56)
 def font_at(px):
     from PIL import ImageFont
     return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', px)
@@ -53,15 +53,18 @@ TINY_GLYPHS = {
 }
 
 
-def oled_label(draw, label, center, middle, ink):
+def oled_label(draw, label, center, middle, ink, *, tall=False):
+    # Piano keys only have seven pixels across for two digits. Use their
+    # extra height while keeping the five-row digits for the step editor.
+    rows = (0,1,1,2,3,3,4) if tall else (0,1,2,3,4)
     left = center - (2*len(label)-1)
-    draw.point([(left+4*i+x, middle-2+y)
+    draw.point([(left+4*i+x, middle-len(rows)//2+y)
                 for i, char in enumerate(label)
-                for y, bits in enumerate(TINY_GLYPHS[char])
-                for x in range(3) if bits & (4 >> x)], fill=ink)
+                for y, row in enumerate(rows)
+                for x in range(3) if TINY_GLYPHS[char][row] & (4 >> x)], fill=ink)
 
 
-def piano_label(draw, view, slot, state, box, ink, colour):
+def piano_label(draw, view, slot, state, box, ink, colour, *, large=True):
     """Keep the label and live state inside each key, clear of the readout."""
     grid = view.grid
     x, y, right, bottom = box
@@ -70,9 +73,15 @@ def piano_label(draw, view, slot, state, box, ink, colour):
     if not colour:
         if grid.pitched:
             label = label.rstrip('-0123456789')  # Octave appears in the readout below the keys.
-        return oled_label(draw, label, center, (y+bottom)//2, ink)
-    size = min(11, (right-x-2)*5//(3*len(label)))
-    draw.text((center,(y+bottom+1)//2), label, font=font_at(size), fill=ink, anchor='mm')
+        return oled_label(draw, label, center, (y+bottom)//2, ink, tall=large)
+    if large and grid.pitched and len(label) > 2:
+        # A sharp and an octave together would force the entire note down to 7 px.
+        pitch = label.rstrip('-0123456789')
+        label = pitch + '\n' + label[len(pitch):]
+    width = max(map(len,label.splitlines()))
+    size = min(14 if large else 11, (right-x-2)*5//(3*width))
+    draw.text((center,(y+bottom+1)//2), label, font=font_at(size), fill=ink, anchor='mm',
+              align='center', spacing=1)
     if grid.pitched:
         return
     if state in ('M', 'S'):
@@ -80,13 +89,13 @@ def piano_label(draw, view, slot, state, box, ink, colour):
         draw.rectangle((right-7,bottom-9,right-4,bottom-8), fill=f'#{mark:06x}')
     tag = 'KEY' if view.is_key_pad(slot) else state
     if tag not in ('+', '-'):
-        draw.text((center,y+8), tag, font=font_at(7 if tag == 'KEY' else 10),
+        draw.text((center,y+8), tag, font=font_at(7 if tag == 'KEY' else 12 if large else 10),
                   fill=ink, anchor='mm')
 
 
-def draw_matrix(draw, view, colour, *, piano_height=156):
+def draw_matrix(draw, view, colour, *, piano_height=156, large=True):
     """Use logical pad coordinates, or the exact 8x8 matrix for animated views."""
-    width, height = (232, 164) if colour else (64, 64)
+    width, height = (232, piano_height-8 if large else 164) if colour else (64, 64)
     inset = 4 if colour else 0
     if not view.pads:
         step = height // 8
@@ -131,16 +140,16 @@ def draw_matrix(draw, view, colour, *, piano_height=156):
             if selected:
                 draw.line((x,bottom+1,right,bottom+1),fill=1)
         if grid.piano:
-            piano_label(draw, view, slot, state, (x,y,right,bottom), ink, colour)
+            piano_label(draw, view, slot, state, (x,y,right,bottom), ink, colour, large=large)
             continue
         if colour:
             text = f'{slot+1:02}'
             if view.is_key_pad(slot):
                 if slot == view.key_slot:
                     text = view.key_note or text
-                draw.text((x+9,y+9), 'K', font=font_at(12), anchor='mm', fill=ink)
+                draw.text((x+9,y+9), 'K', font=font_at(14 if large else 12), anchor='mm', fill=ink)
             if state not in ('+', '-'):
-                draw.text((right-8,y+9), state, font=font_at(12), anchor='mm', fill=ink)
+                draw.text((right-8,y+9), state, font=font_at(14 if large else 12), anchor='mm', fill=ink)
             if state in ('M','S'):
                 mark = view.pixels[grid.leds(slot)[-1]]
                 draw.rectangle((right-11,bottom-7,right-4,bottom-4), fill=f'#{mark:06x}')
@@ -148,7 +157,7 @@ def draw_matrix(draw, view, colour, *, piano_height=156):
             text = f'{slot+1:02}' if state in ('+', '-') else state
             if view.is_key_pad(slot):
                 text = 'K'
-        named = colour and bool(view.names) and bool(view.names[slot]) and bottom-y >= 35
+        named = colour and bool(view.names) and bool(view.names[slot]) and bottom-y >= (32 if large else 35)
         note = colour and slot == view.key_slot and view.key_note
         if note and bottom-y < 45:
             # Leave room for K, playback state and the progress line on four rows.
@@ -157,20 +166,42 @@ def draw_matrix(draw, view, colour, *, piano_height=156):
         size = 16 if named else 20 if colour else 9
         if note:
             size = min(size, 14 if len(text) > 3 else 16 if bottom-y < 45 else 20)
-        font = fitting_font(draw, text, size, right-x-10) if note else font_at(size)
+        name_size, name_offset = 8, 7
+        available = right-x-10
+        if large and colour:
+            # Keep each number and caption on separate baselines. Dense grids
+            # still leave the top corners free for Key Mode and playback flags.
+            if grid.rows == 4:
+                size, name_size, name_offset = (19 if named else 24), 10, 7
+            elif grid.rows == 3:
+                size, name_size, name_offset = (24 if named else 28), 12, 9
+            else:
+                size, name_size, name_offset = 32, 14, 12
+            center_y = (y+bottom)//2 - (min(8, name_offset-2) if named else 0)
+            if note:
+                if named:
+                    available = right-x-29
+                else:
+                    center_y += 4
+                size = min(size, 20)
+        elif large:
+            size = 10 if grid.cols == 4 or grid.rows == 4 else 13
+        font = fitting_font(draw, text, size, available) if note else font_at(size)
         draw.text(((x+right)//2,center_y), text, font=font, anchor='mm', fill=ink)
         if named:
             name = view.names[slot]
-            font = font_at(8)
-            available = max(1, right-x-10)
+            font = font_at(name_size)
+            # Mute and solo use the lower right corner as a color swatch.
+            reserved = 10 if large and state in ('M','S') else 0
+            available = max(1, right-x-10-reserved)
             if draw.textlength(name, font=font) > available:
                 while name and draw.textlength(name+'…', font=font) > available:
                     name = name[:-1]
                 name += '…'
-            draw.text(((x+right)//2,bottom-7), name, font=font, anchor='mm', fill=ink)
+            draw.text(((x+right-reserved)//2,bottom-name_offset), name, font=font, anchor='mm', fill=ink)
 
 
-def frame(lines, colour, view=None, theme='Mint'):
+def frame(lines, colour, view=None, theme='Mint', *, large=True):
     from PIL import Image, ImageDraw
     size = (240, 240) if colour else (128, 64)
     image = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
@@ -181,24 +212,27 @@ def frame(lines, colour, view=None, theme='Mint'):
     def label(text, y, height, ink):
         # The existing character LCD represents waveform levels with CGRAM codes.
         text = ''.join(' .:-=+#@'[ord(c)] if ord(c) < 8 else c for c in text).strip()
+        if large:
+            height = (height*5+2)//4 if colour else (10 if view else min(height+3, 21))
         font = fitting_font(draw, text, height, w-4)
         draw.text((w//2, y), text, font=font, anchor='mm', fill=ink)
     if view is not None:
-        draw_matrix(draw, view, colour, piano_height=172)
+        draw_matrix(draw, view, colour, piano_height=172, large=large)
         if colour:
             draw.line((6,172,233,172), fill='#354252')
             label(lines[0], 190, 18, white)
             label(lines[1], 219, 23, accent)
         elif view.pads and view.grid.piano:
-            label(lines[0], 49, 9, white)
-            label(lines[1], 59, 9, white)
+            label(lines[0], 48 if large else 49, 9, white)
+            label(lines[1], 58 if large else 59, 9, white)
         else:
             for n, line in enumerate(lines):
                 split = line.rfind(' ', max(0,len(line)-8), 9) if len(line)>8 else 8
                 if split <= 0:
                     split = 8
                 for i, part in enumerate((line[:split], line[split:].lstrip())):
-                    draw.text((67, 2+n*32+i*13), part, font=font_at(11), fill=1)
+                    font = fitting_font(draw, part, 13, 60) if large else font_at(11)
+                    draw.text((67, 2+n*32+i*13), part, font=font, fill=1)
         return image
     label('S A M P I', 27 if colour else 7, 18 if colour else 10, accent)
     edge = 50 if colour else 14
@@ -267,7 +301,8 @@ def outputs(pirate, oled, address, options=None):
                 last = previous.get(colour)
                 light = view.light if isinstance(view,Screen) else 100
                 theme = options.get('screen_theme', 'Mint') if colour else 'Mint'
-                state = (lines, view, light, theme)
+                large = large_font(options)
+                state = (lines, view, light, theme, large)
                 before = last[2] if last else 100
                 if before != light:
                     if colour:
@@ -286,7 +321,7 @@ def outputs(pirate, oled, address, options=None):
                 if not urgent and last and last[2:] == state[2:] and now < next_frame.get(colour,0):
                     continue
                 if isinstance(view,Screen):
-                    picture = render(lines,view,colour,theme)
+                    picture = render(lines,view,colour,theme,large=large)
                     if colour and light < 100:
                         from PIL import ImageEnhance
                         picture = ImageEnhance.Brightness(picture).enhance(light/100)
@@ -294,7 +329,7 @@ def outputs(pirate, oled, address, options=None):
                         picture = picture.rotate(180)
                     next_frame[colour] = now+1/(fps if colour else options.get('oled_fps',5))
                 else:
-                    picture = frame(lines,colour,view,theme)
+                    picture = frame(lines,colour,view,theme,large=large)
                 if colour:
                     _show_pirate(device, picture)
                 else:

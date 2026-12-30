@@ -16,7 +16,7 @@ FIELDS = dict(prefs.FIELDS, input_mode=MODE, monitoring=MONITOR,
               gain=prefs.number('Input gain %', 100, 0, 400))
 # These are read by the panel's control loop. Wiring, drivers and rotation
 # still require a restart. Keep one editor for each live and saved value.
-DISPLAY_KEYS = frozenset((*prefs.SECTIONS['Screen pages'], 'screen_light', 'screen_dim',
+DISPLAY_KEYS = frozenset((*prefs.SECTIONS['Screen pages'], 'screen_font', 'screen_light', 'screen_dim',
                           'screen_sleep', 'sleep_play', 'wake_midi'))
 SPLIT_KEYS = tuple(prefs.SECTIONS[SPLIT_TITLE])
 CHORD_KEYS = tuple(bgwxchords.OPTIONS)
@@ -90,7 +90,7 @@ EXTERNAL = Page('External hardware', children=(
     Page('LCD display', ('lcd','pirate_audio','oled','lcd_view','screen_rotate','oled_rotate',
                          'oled_address','lcd_fps','oled_fps')),
     Page('RGB matrix', ('rgb','rgb_mode','rgb_brightness','rgb_rotation','rgb_zigzag','rgb_fps')),
-    Page('Display options', ('view','startup_view','theme','screen_theme','show_notes','tui_fps')),
+    Page('Display options', ('screen_font','view','startup_view','theme','screen_theme','show_notes','tui_fps')),
     section('Screen pages', 'Screen pages'),
     Page('Display power', ('screen_light','screen_dim','screen_sleep','sleep_play','wake_midi')),
     SPEAKER,

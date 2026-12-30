@@ -65,6 +65,22 @@ nearby settings. Open it to see **EDIT**. The bottom hint shows how to
 adjust and finish. A mapped keypad shows its own buttons when it controls
 the menu. Rotating the Pirate display also changes the button hints.
 
+### Change the font size
+
+Open **Hardware → External hardware → Display options → Font size**.
+**Large** is the default on the Pirate Audio LCD, OLED and desktop.
+Choose **Compact** for the original text size and more menu rows.
+The change takes effect and saves as you adjust it inside Sampi. In
+`sampi-config`, press **S** to save for the next launch. The setting
+follows you across projects.
+
+![Compact and Large on the same Display options page. The Pirate LCD shows six or five rows and the OLED shows four or three.](docs/display-font-size.png)
+
+For SSH, change the font in your terminal app. The 16×2 character
+display has a fixed font.
+
+### Change the colors
+
 **Hardware → External hardware → Display options → Color theme** starts with Studio. On 256-color
 terminals the blue tile follows your active pad, the high-contrast control
 in the strip is the one you can change, and amber marks Record settings.
@@ -870,7 +886,7 @@ MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision
 | Brightness, dimming and sleep | Hardware → External hardware → Display power |
 | Matrix mode, brightness, rotation and wiring | Hardware → External hardware → RGB matrix |
 | LCD, Pirate and OLED setup, rotation and refresh rate | Hardware → External hardware → LCD display |
-| Grid view, theme and screen accent | Hardware → External hardware → Display options |
+| Font size, grid view, theme and screen accent | Hardware → External hardware → Display options |
 | Pirate button mode, tap, hold and combinations | Hardware → Buttons and GPIO → Pirate mappings |
 | Fixed SSH window size | Interface → Terminal size |
 | Layout and colors | Interface → Pad layout, Pad state colors or Loaded pad colors |

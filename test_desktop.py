@@ -277,6 +277,39 @@ class DesktopTest(unittest.TestCase):
             storage.load(restored, 48000, second)
             self.assertEqual(restored.levels[0], 70)
 
+    def test_live_font_change_keeps_pad_targets_and_shortcuts_visible(self):
+        from types import SimpleNamespace
+        import desktop
+        pg = desktop.pg
+        b = Bank(128, 16, 48000)
+        b.panel = SimpleNamespace(options={}, modal=False, restart_request=None)
+        b.pad_layout = 'Piano'
+        pads = dict(desktop.pad_rects(b))
+        sizes = []
+        original = desktop.display_fonts
+        def loaded(large):
+            fonts = original(large)
+            sizes.append(fonts[20].get_height())
+            return fonts
+        def events():
+            yield []
+            yield []
+            self.assertEqual(len(sizes), 1)
+            b.panel.options['screen_font'] = 'Compact'
+            yield []
+            self.assertGreater(sizes[0],sizes[1])
+            self.assertEqual(dict(desktop.pad_rects(b)),pads)
+            yield [pg.event.Event(pg.QUIT)]
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), \
+                patch.object(pg.event, 'get', side_effect=events()), \
+                patch.object(desktop, 'display_fonts', side_effect=loaded), \
+                patch.object(desktop, 'fit_text', wraps=desktop.fit_text) as fit:
+            desktop.run(b, 48000, lambda:True, (0,0))
+            hotkeys = [c.args for c in fit.call_args_list if 'Esc Stop' in c.args[1]]
+            self.assertTrue(hotkeys)
+            for font, text, width in hotkeys:
+                self.assertLessEqual(font.size(text)[0],width)
+
     def test_live_meter_uses_accent_but_preserves_clip_warning(self):
         from types import SimpleNamespace
         from screen_colors import ACCENTS

@@ -313,10 +313,11 @@ class Piano(unittest.TestCase):
                     if pitched:
                         expected = list(view.grid.notes) if color else list(pad_layout.PIANO_NOTES)
                     labels = draw.text if color else tiny
-                    self.assertEqual([call.args[1] for call in labels.call_args_list], expected)
+                    self.assertEqual([call.args[1].replace('\n','') for call in labels.call_args_list], expected)
                     if not color:
                         for (slot, _), call in zip(view.pads, draw.point.call_args_list):
                             x, y, right, bottom = graphic_display.piano_box(view.grid, slot, False)
+                            self.assertEqual(len({py for px, py in call.args[0]}), 7)
                             self.assertTrue(all(x < px < right and y < py < bottom
                                                 for px, py in call.args[0]))
 

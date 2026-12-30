@@ -132,6 +132,7 @@ HINTS = {
     'auto_screen': 'Follow recording, playback and edits unless the page is locked.',
     'lock_screen': 'Keep the chosen screen during recording, trim and playback.',
     'screen_theme': 'Shared accent for Studio, desktop and the Pirate color display. Pad colors and warnings stay independent.',
+    'screen_font': 'Large makes the Pirate LCD, OLED and desktop easier to read. Compact restores the original size. SSH uses your terminal font.',
     'screen_light': 'Pirate uses software dimming. OLED uses contrast. Sleep turns off the backlight.',
     'double_ms': 'Single taps wait this long for a second tap. Set a double action to Off for faster response.',
     'hold_ms': 'B opens the handheld menu. Inside it, A backs out, B confirms and X/Y move.',

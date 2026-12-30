@@ -36,6 +36,14 @@ class Config(unittest.TestCase):
             sampler.main()
         return ui.run.call_args.args
 
+    def test_default_and_saved_font_size_reach_panel_on_launch(self):
+        self.assertEqual(self.launch()[0].panel.options['screen_font'], 'Large')
+        self.save(screen_font='Compact')
+        self.assertEqual(self.launch()[0].panel.options['screen_font'], 'Compact')
+        self.assertEqual(self.launch('--no-defaults')[0].panel.options['screen_font'], 'Large')
+        with self.assertRaises(ValueError):
+            self.save(screen_font='invalid')
+
     def test_tempo_steps_apply_on_launch_and_respect_no_defaults(self):
         self.assertEqual(self.launch()[0].tempo_steps, 'Cursor only')
         self.save(tempo_steps='Jump playback', seq_key_play='1')
