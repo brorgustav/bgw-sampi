@@ -146,6 +146,59 @@ class Persistence(unittest.TestCase):
         with self.assertRaises(ValueError):
             storage.save(self.bank, 48000, self.path)
 
+    def test_strip_autosave_waits_for_idle_and_bounds_continuous_edits(self):
+        b = self.bank
+        s = storage.Autosave(b, 48000, self.path)
+        with patch('storage.publish', wraps=storage.publish) as publish:
+            for tick in range(13):
+                b.change_level(0, 1)
+                s.poll(tick * .5)
+            self.assertFalse(publish.called)
+            s.poll(7.)
+            self.assertEqual(publish.call_count, 1)
+            for tick in range(21):
+                b.change_level(0, 1)
+                s.poll(8. + tick * .5)
+            self.assertEqual(publish.call_count, 2)
+            b.record(3)
+            b.capture(np.array([1, 2, 3], 'i2'), 1)
+            s.poll(18.5)
+            self.assertEqual(publish.call_count, 2)
+            b.release()
+            s.poll(19.)
+            self.assertEqual(publish.call_count, 3)
+            self.assertEqual(b.saved_version, b.version)
+
+    def test_checkpoint_retains_newer_edits_but_rejects_replaced_pcm(self):
+        b = self.bank
+        s = storage.Autosave(b, 48000, self.path)
+        write = storage._write_wav
+        def while_writing(*args):
+            if args[1] == storage.name(1):
+                b.change_level(0, 5)
+            return write(*args)
+        b.change_level(0, 5)
+        with patch('storage._write_wav', side_effect=while_writing):
+            s.flush(checkpoint=True)
+        self.assertNotEqual(b.saved_version, b.version)
+        restored = Bank(16, 8)
+        storage.load(restored, 48000, self.path)
+        self.assertEqual((restored.levels[0], b.levels[0]), (105, 110))
+        before = self.path.read_bytes()
+        def replace_audio(*args):
+            if args[1] == storage.name(1):
+                b.record(0)
+                b.capture(np.array([100, 200], 'i2'), 1)
+                b.release()
+            return write(*args)
+        with patch('storage._write_wav', side_effect=replace_audio):
+            s.flush(checkpoint=True)
+        self.assertEqual(before, self.path.read_bytes())
+        s.flush()
+        storage.load(restored, 48000, self.path)
+        self.assertEqual(restored.lengths[0], 2)
+        self.assertEqual(b.saved_version, b.version)
+
     def test_edit_during_publish_is_saved_next(self):
         import os
         import threading

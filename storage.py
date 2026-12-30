@@ -11,6 +11,7 @@ import sequence_notes
 import project_settings
 from effects import FX, Bus
 import threading
+import time
 import sys
 import os
 from durable import publish, publish_new, remove_created
@@ -122,7 +123,7 @@ def _write_wav(archive, filename, audio, i, rate, size, extra=b''):
     return entry
 
 
-def _save(bank, rate, path, *, mark_saved=True, include_project=True):
+def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint=False):
     with bank.lock:
         project_settings.observe(bank)
         if bank.recording:
@@ -130,6 +131,10 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
         if any(bank.pending_take):
             raise ValueError("Finishing recording, retry shortly")
         version = bank.version
+        if checkpoint:
+            # Rows.publish installs a new clip on every audio replacement.
+            # Retain references, never copy PCM under the audio lock.
+            clips, take = tuple(bank.audio.clips), bank.take_id
         sequence = bank.seq.snapshot(bank.tempo)
         count = _saved_slots(bank, sequence)
         settings = project_settings.snapshot(bank) if include_project else None
@@ -200,7 +205,14 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
             archive.getinfo(name(0)).comment = comment
         with bank.lock:
             project_settings.observe(bank)
-            if bank.version != version or bank.recording or any(bank.pending_take):
+            changed = bank.version != version
+            if changed and checkpoint:
+                # The serialized metadata is a private snapshot. A newer knob
+                # edit stays dirty, but must not starve a long-running save.
+                current = bank.audio.clips
+                changed = (take != bank.take_id or len(current) != len(clips)
+                           or any(a is not b for a, b in zip(clips, current)))
+            if changed or bank.recording or any(bank.pending_take):
                 raise ValueError('Project changed during save. Try again')
         previous, expired = backup(path)
         try:
@@ -451,19 +463,52 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
 
 class Autosave:
     """Save completed edits away from the real-time audio callbacks."""
+    IDLE = 1.0
+    MAX_WAIT = 10.0
+
     def __init__(self, bank, rate, path):
         self.bank, self.rate, self.path = bank, rate, path
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.watch, daemon=True)
+        self.take = bank.take_id
+        self.dirty_since = None
+        self.observed = None
+        self.retry_after = 0.
 
-    def flush(self):
+    def poll(self, now):
+        """Coalesce continuous gestures. Completed takes bypass the quiet period."""
+        b = self.bank
+        project_settings.observe(b)
+        if b.saved_version == b.version:
+            self.take = b.take_id
+            self.dirty_since = None
+            self.retry_after = 0.
+            return
+        if b.recording or any(b.pending_take) or now < self.retry_after:
+            return
+        if self.dirty_since is None:
+            self.dirty_since = self.changed_at = now
+        if self.observed != b.version:
+            self.observed, self.changed_at = b.version, now
+        if (b.take_id == self.take and now - self.changed_at < self.IDLE
+                and now - self.dirty_since < self.MAX_WAIT):
+            return
+        take, saved = b.take_id, b.saved_version
+        self.flush(checkpoint=True)
+        if saved != b.saved_version:
+            self.dirty_since = None
+            self.take = take
+        else:
+            self.retry_after = now + 2.
+
+    def flush(self, *, checkpoint=False):
         b = self.bank
         project_settings.observe(b)
         if not b.recording and not any(b.pending_take) and b.saved_version != b.version:
             try:
                 with b.storage_lock:
                     if b.saved_version != b.version:
-                        _save(b, self.rate, Path(b.project or self.path))
+                        _save(b, self.rate, Path(b.project or self.path), checkpoint=checkpoint)
                 b.save_error = ''
             except (OSError, ValueError, zipfile.BadZipFile) as exc:
                 if isinstance(exc, ValueError) and (b.recording or 'changed' in str(exc)):
@@ -473,8 +518,8 @@ class Autosave:
                 b.save_error = str(exc)
 
     def watch(self):
-        while not self.stop.wait(2):
-            self.flush()
+        while not self.stop.wait(.5):
+            self.poll(time.monotonic())
 
     def __enter__(self):
         self.bank.autosave = True
