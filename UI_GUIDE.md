@@ -841,11 +841,12 @@ editor when available. Use **Enter** to accept a confirmation prompt.
 | Choice | What opens |
 |---|---|
 | Sample settings | Master volume, tempo, input source, monitor mode, Bluetooth devices and Sample lock. Save the project to keep its volume. Source and monitoring changes are temporary. |
-| Pad 05 | The last pad played. Empty pads offer recording, loading and paste when available. |
+| Sample 05 | The last pad played. The layer label shows which sound will be edited. Empty pads offer recording, loading and paste when available. |
 | Record | Arming, input and recording options. The terminal also offers resampling and WAV capture. |
 | Projects | The project browser. **G** is the direct terminal shortcut. |
 | Sequencer | Press **;** (**Ctrl+E** on Piano) for the step editor. **Space** plays or stops, **R** overdubs pad hits, **U** undoes a sequencer edit and **G** toggles click. |
-| Effects | The current project’s master effects. **Y** opens them directly. |
+| Sound | Master volume, Chords and the current project’s master effects. **Y** opens effects directly. |
+| Connections | Bluetooth devices and pairing, MIDI input and Wi-Fi. |
 | Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
 | Back | The parent menu at its previous row, or the pads at the top level. |
 

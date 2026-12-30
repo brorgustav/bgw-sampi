@@ -8,6 +8,8 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Interactive display and layers
 
+- The shared performance menu uses stable internal category IDs. `Effects` is presented as Sound and contains master volume, chord settings and the existing FX controls. Connections opens a `panel_settings.Settings` category built from the existing Bluetooth, MIDI and Wi-Fi pages. The TUI enters those same panel screens. Keep the saved `quick_*` keys and the Sample settings shortcut intact. See `test_standalone` and `test_screen_navigation`.
+
 - [Pirate LCD walkthrough](UI_GUIDE.md#performing-with-the-pirate-lcd) uses simulated pad input and the real 240×240 renderer. The numbered grid gets A/B occupancy from `rgb_matrix.snapshot` before B-only pad fallback. The LED writer and pitched Piano keys skip those marks. `panel_draw.grid_image` includes the layer colors in the cache key.
 - `panel_view._Comparison` snapshots the other clip on Layer balance. Peak reduction runs after releasing the bank lock. A focus switch swaps the caches, and the next non-comparison frame drops the extra reference. Keep PCM out of `Screen`. Only small immutable `LayerWave` tuples cross to the Pirate worker. `panel_strip.layer_edit` keeps the A/B values ordered independently of the visible waveform.
 - `panel_view.Capture` uses the actual take slot after capture starts, including threshold waits and resampling. The Pirate meter uses a −60 to 0 dBFS scale. `panel_controls.menu_buttons` reads the existing keypad or rotated HAT labels. Leave the text hint intact for other displays and specialized actions. Run `test_interactive_display` and `test_strip_preview` after changing these paths.

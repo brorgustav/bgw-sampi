@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The main menu shows the selected pad as **Sample** and groups master volume, chords and effects under **Sound**. **Connections** brings Bluetooth, MIDI input and Wi-Fi together. LCD and terminal use the same screens and retain the configurable Sample settings shortcuts.
+
 - The Pirate LCD now shows loaded A/B sides, separate waveforms on **Layer balance**, and two labeled values for linked edits. The recording page shows the destination, trigger level, time left and clipping. Menu prompts follow the controller. [See the nine screens](UI_GUIDE.md#performing-with-the-pirate-lcd).
 - The terminal labels both blend percentages and shows loaded sides on tall Piano keys. A B-only key now tracks its own playback progress.
 

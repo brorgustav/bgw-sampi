@@ -33,7 +33,7 @@ SHORT_TITLES = {
 # Only evaluate live values for the visible part of a long submenu.
 VALUE_ROWS = frozenset((*lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS, *layers.MENU,
                         *lcd_menu.GROUPS['Effects'], *lcd_menu.GROUPS['Recording'],
-                        'slot','loop','keys','sample_lock','chord_settings','monitor','input','input_gain'))
+                        'slot','loop','keys','sample_lock','chord_settings','monitor','input','input_gain','volume'))
 ACTION_HINTS = {
     'preview': 'B Play sample', 'copy': 'B Copy pad', 'paste': 'B Paste to pad',
     'arm_record': 'B Arm recording', 'record_pad': 'B Choose take',
@@ -52,7 +52,8 @@ class Panel(lcd_menu.Menu):
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
         'Projects': ('browse',),
         'Sequencer': ('steps',),
-        'Effects': lcd_menu.GROUPS['Effects'],
+        'Effects': ('volume', 'chord_settings', *lcd_menu.GROUPS['Effects']),
+        'Connections': (),
         'Settings': (),
     }
     titles = dict(lcd_menu.LABELS, **{k:k for k in layers.MENU}, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
@@ -893,9 +894,9 @@ class Panel(lcd_menu.Menu):
         if pad == 3 and not self.inside:
             if self.category == 'Pad':
                 self.groups['Pad'] = self.pad_items()
-            if self.category == 'Settings':
+            if self.category in ('Settings', 'Connections'):
                 from panel_settings import Settings
-                self.tool = Settings(self)
+                self.tool = Settings(self, category='Connections' if self.category == 'Connections' else None)
                 return
             if self.category in ('Projects', 'Sequencer'):
                 self.tool = Tools(b, self.groups[self.category][0])

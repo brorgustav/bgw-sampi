@@ -36,6 +36,34 @@ class Standalone(unittest.TestCase):
         self.b = self.p.b
         self.addCleanup(self.p.close)
 
+    def test_sound_and_connections_return_to_the_main_menu(self):
+        import live_menu
+        p = self.p
+        p.enter()
+        p.group = live_menu.ROOT.index('Effects')
+        p.navigate('B')
+        self.assertTrue(p.inside)
+        self.assertEqual(p.key, 'volume')
+        p.navigate('B')
+        self.assertTrue(p.edit)
+        before = p.gain.level
+        with patch('audio_settings.adjust_master', return_value=before+1):
+            p.navigate('X')
+        self.assertGreater(p.gain.level, before)
+        p.navigate('A')
+        p.navigate('A')
+        self.assertFalse(p.inside)
+        p.group = live_menu.ROOT.index('Connections')
+        p.navigate('B')
+        self.assertEqual(p.tool.page.title, 'Connections')
+        rows = [item.label for item in p.tool.page.items]
+        self.assertIn('Devices', rows)
+        self.assertIn('MIDI input', rows)
+        self.assertIn('Wi-Fi', rows)
+        p.navigate('A')
+        self.assertIsNone(p.tool)
+        self.assertEqual(p.category, 'Connections')
+
     def test_offline_speaker_hint_clears_and_does_not_cover_settings(self):
         from speaker_boot import SpeakerIssue
         p = self.p

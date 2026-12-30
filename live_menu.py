@@ -5,12 +5,13 @@ from sound_layers import label
 
 # Internal category IDs also drive controller navigation.
 HINTS = {
-    'Quick': 'Sample lock, volume, tempo and input',
+    'Quick': 'Custom shortcuts for frequent settings',
     'Pad': 'Project edits for the last pad played',
     'Record': 'Record a pad or capture the mix',
     'Projects': 'Open or save a project',
     'Sequencer': 'Play and edit steps',
-    'Effects': 'Master effects for this project',
+    'Effects': 'Master volume, chords and effects',
+    'Connections': 'MIDI, Bluetooth and Wi-Fi',
     'Settings': 'Preferences, devices and system tools',
 }
 ROOT = tuple(HINTS)
@@ -31,5 +32,5 @@ def hint(bank, category):
 def labels(bank):
     pad = (f'{bank.control_slot+1:02} {bank.layer_label}' if bank.has_b or bank.layers_linked
            else label(bank.edit_slot))
-    titles = {'Quick': quick_settings.TITLE, 'Pad': f'Pad {pad}'}
+    titles = {'Quick': quick_settings.TITLE, 'Pad': f'Sample {pad}', 'Effects': 'Sound'}
     return tuple(titles.get(key, key) for key in ROOT)

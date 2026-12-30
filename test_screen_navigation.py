@@ -20,6 +20,19 @@ class Screens(unittest.TestCase):
         self.addCleanup(self.panel.close)
         self.controls = Controls(self.panel.b, self.panel.gain, True)
 
+    def test_terminal_opens_shared_sound_and_connections(self):
+        import live_menu
+        p, c = self.panel, self.controls
+        for category in ('Effects', 'Connections'):
+            c.menu.choose(c, live_menu.ROOT.index(category))
+            self.assertTrue(p.open)
+            self.assertEqual(p.category, category)
+            if category == 'Effects':
+                self.assertEqual(p.key, 'volume')
+            else:
+                self.assertEqual(p.tool.page.title, 'Connections')
+            p.midi_menu(False)
+
     def test_ssh_signs_follow_play_and_record_strips(self):
         p, c = self.panel, self.controls
         c.ssh = True

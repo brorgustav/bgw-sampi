@@ -3704,8 +3704,8 @@ Copyright © 2026 bgw (@brorgustav). Sampi is available under the [MIT License](
 ### Performance navigation
 
 Press **Tab** or **Ctrl+G** on the grid to open the [shared menu](UI_GUIDE.md#one-menu-across-screens).
-Choose **Sample settings**, **Pad**, **Record**, **Projects**, **Sequencer**, **Effects**
-or **Settings**. The Pad label shows the last pad played. Empty pads offer
+Choose **Sample settings**, **Sample**, **Record**, **Projects**, **Sequencer**, **Sound**,
+**Connections** or **Settings**. The Sample label shows the last pad played. Empty pads offer
 recording, loading and any available paste actions. **Esc** or **Back**
 returns to the previous selection. **F** pins a favorite in Pad or Record
 for this session. Use **G**, **;**, **Y** and **V** for Projects, Sequencer,

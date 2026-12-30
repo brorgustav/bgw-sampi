@@ -120,7 +120,7 @@ class Status(Form):
 
 
 class Settings(Form):
-    def __init__(self, panel, *, entry_key=None):
+    def __init__(self, panel, *, entry_key=None, category=None):
         super().__init__()
         self.panel = panel
         self.menu = schema.menu_for(panel)
@@ -132,7 +132,13 @@ class Settings(Form):
         self.values = deepcopy(self.original)
         self.notice = ""
         self.pool = self.job = self.operation = None
-        if entry_key:
+        if category == 'Connections':
+            pages = tuple(self.menu.get('Bluetooth', ()))
+            from config_schema import Page, tool
+            pages += (Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
+                      tool('Wi-Fi'))
+            self.push('Connections', partial(self.category, pages, 'Connections'))
+        elif entry_key:
             _, page = schema.path_for(entry_key)
             self.push(page.title, partial(self.fields, page), kind='fields')
         else:

@@ -226,6 +226,12 @@ class Menu:
         self.open = self.parent = self.back.selected = False
         choice = ROOT[index]
         self.group = None
+        if choice in ('Effects', 'Connections') and (panel := getattr(c.bank, 'panel', None)):
+            panel.enter()
+            panel.group = index
+            panel.navigate('B')
+            panel.poll()
+            return
         if choice == 'Pad' and not c.bank.pad_ready(c.selected) and not c.bank.clipboard:
             if c.command('e') == 'sample':
                 return 'empty_pad'
@@ -234,7 +240,7 @@ class Menu:
         elif choice == 'Quick':
             self.edit_general = False
             self.open = 'general'
-        elif choice == 'Settings':
+        elif choice in ('Settings', 'Connections'):
             return 'settings'
         elif choice == 'Sequencer':
             c.command(';')

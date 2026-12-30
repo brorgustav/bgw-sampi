@@ -343,8 +343,8 @@ class MenuFlow(unittest.TestCase):
             launch()
             p.poll()
             self.assertTrue(p.at_root)
-            self.assertEqual(p.detail[1], ('Sample settings', 'Pad 05', 'Record', 'Projects',
-                                          'Sequencer', 'Effects', 'Settings', 'Back'))
+            self.assertEqual(p.detail[1], ('Sample settings', 'Sample 05', 'Record', 'Projects',
+                                          'Sequencer', 'Sound', 'Connections', 'Settings', 'Back'))
             self.assertEqual(p.group, 0)
             p.navigate('Y')
             c.press(curses.KEY_DOWN)
@@ -460,13 +460,13 @@ class MenuFlow(unittest.TestCase):
         b = self.b
         other = b.project.with_name('other.zip')
         storage.save(b, b.sample_rate, other)
-        frames = self.bank_session([9, *([curses.KEY_DOWN]*6), 10, ord('6'), ord('7')])
+        frames = self.bank_session([9, *([curses.KEY_DOWN]*7), 10, ord('6'), ord('7')])
         self.assertEqual(b.project, other)
         self.assertIn('other', frames[-1][0])
         self.assertFalse(self.p.controls.menu.open or self.p.modal or b.dialog_open)
 
     def test_direct_actions_and_return_cursor(self):
-        for title, action in [('Projects','banks'), ('Effects','effects'), ('Settings','settings')]:
+        for title, action in [('Projects','banks'), ('Settings','settings')]:
             self.assertEqual(self.open(title),action)
             self.c.menu.resume(self.c)
             self.assertEqual(self.p.category,title)
