@@ -413,7 +413,7 @@ def edit(bank, i, action, value, expected_version=None):
         if bank.version != version or bank.recording:
             raise ValueError('Project changed. Try again')
         if bank.pads[i].locked and action != 'settings':
-            raise ValueError('Unlock in Sample settings')
+            raise ValueError('Unlock in Shortcuts')
         if action in ('copy', 'move') and bank.valid_sound(value) and bank.pads[value].locked:
             raise ValueError('Destination pad locked')
         size = bank.lengths[i]

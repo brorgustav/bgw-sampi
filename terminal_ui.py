@@ -1068,7 +1068,7 @@ class Controls:
                 i = self.sound
                 target = (bank.load_generation, bank.version, i, bank.layers_linked)
                 if bank.pads[i].locked:
-                    self.say(f'Sample #{layers.label(i, padded=False)} locked. Unlock in Sample settings.')
+                    self.say(f'Sample #{layers.label(i, padded=False)} locked. Unlock in Shortcuts.')
                 elif prior == 'delete' and self.delete_target == target:
                     self.say('Deleted' if bank.edit(i, 'delete') else 'Cannot delete')
                 else:

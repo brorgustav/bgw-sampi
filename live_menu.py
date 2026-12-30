@@ -20,7 +20,7 @@ def hint(bank, category):
         if not bank.pad_ready(bank.control_slot):
             return 'Empty pad. Record or load a sample.'
         if bank.layers_linked:
-            return f'Linked edits. Record to {bank.edit_layer}.'
+            return f'Edit A+B. Record to {bank.edit_layer}.'
         if not bank.lengths[bank.edit_slot]:
             return f'Layer {bank.edit_layer} empty. Record or load.'
         return 'Layers and trim for the last pad'

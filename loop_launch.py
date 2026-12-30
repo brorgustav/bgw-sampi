@@ -67,8 +67,9 @@ def countdown(bank, *, compact=False, slot=None):
                 return ''
             i = next(iter(seq.launches))
         div = seq.launches[i].division
-        steps = div - seq.step % div
+        steps = (1 + (-seq._cue[1] % div) if seq._cue and not seq.bar_take
+                 else div - seq.step % div)
         if compact:
-            return f'Q{i+1:02} {steps}/16'
+            return f'Q{i+1:02}·{steps}'
         unit = 'beat' if div == 4 else 'bar'
         return f'Pad {i+1:02} · Next {unit} in {steps} step' + ('s' if steps != 1 else '')

@@ -45,11 +45,16 @@ def rows(keys, category):
     return tuple(dict.fromkeys(parents.get(k, k) for k in keys)), sections_by_name
 
 
-def heading(bank, section):
+def heading(bank, section, action=None):
     if section == 'Files and presets':
         return f'Files {bank.control_slot+1:02} · To {bank.edit_layer}'
     if section == 'Copy and history':
-        return f'Copy {bank.control_slot+1:02} · To {bank.edit_layer}'
+        if action in ('copy_both', 'paste_both'):
+            verb = 'Copy' if action == 'copy_both' else 'Paste'
+            return f'{verb} {bank.control_slot+1:02} · A+B'
+        if action in ('paste', 'paste_audio'):
+            return f'Paste {bank.control_slot+1:02} · To {bank.edit_layer}'
+        return f'Copy {bank.control_slot+1:02} · {bank.edit_layer}'
     if section:
         return f'{section} {bank.control_slot+1:02} · {bank.layer_label}'
     return f'Sample {bank.control_slot+1:02} · Edit {bank.layer_label}'
@@ -73,5 +78,5 @@ def description(bank, section):
         'Key Mode': 'Chords, glide and tuning',
         'Files and presets': (f'Library and presets to {side}' if bank.lengths[bank.edit_slot]
                               else f'Empty {side}. Record or load here'),
-        'Copy and history': f'Clipboard and edit history · {side}',
+        'Copy and history': f'Copy {side} or both layers. Undo edits.',
     }.get(section, 'More sample actions')

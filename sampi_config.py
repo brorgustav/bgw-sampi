@@ -568,7 +568,7 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         elif key.startswith('letter_'):
             hint = 'Grid only. Enter picks an action and swaps its previous letter. Off unbinds.'
         elif key == 'quick_sample_lock':
-            hint = 'Menu order only. 0 hides it. Use Sample settings in Sampi to lock the last pad played.'
+            hint = 'Menu order only. 0 hides it. Use Shortcuts in Sampi to lock the last pad played.'
         elif key.startswith(('strip_','quick_')):
             hint = '0 hides. Lower numbers appear first. Equal ranks use default order.'
         elif key == 'color_selected':

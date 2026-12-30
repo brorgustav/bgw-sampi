@@ -163,7 +163,7 @@ def _validate_targets(bank, slots, generation, version):
     if bank.readonly or bank.recording or any(bank.pending_take[i] is not None for i in existing):
         raise ValueError('Use a writable project and finish recording')
     if any(bank.pads[i].locked for i in existing):
-        raise ValueError('Unlock in Sample settings')
+        raise ValueError('Unlock in Shortcuts')
     if len(slots) == 2:
         if slots[0] == slots[1] or slots[0] >= B_OFFSET or (
                 slots[1] >= B_OFFSET and slots[1] != slots[0] + B_OFFSET):

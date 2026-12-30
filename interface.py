@@ -209,7 +209,14 @@ class Menu:
         title = labels(controls.bank)[self.group_row]
         if self.group == 'Pad':
             from sample_menu import heading
-            title = heading(controls.bank, self.section)
+            action = self.entries()[self.row][1]
+            title = heading(controls.bank, self.section, 'paste' if action in (chr(16), chr(1)) else action)
+            if action == 'copy_both':
+                hint = 'Copy both sounds, tuning, envelopes, blend and pad chords.'
+            elif action == 'paste_both':
+                pair = controls.bank.pair_clipboard
+                hint = (f'Paste {pair[0]+1:02} A+B to {controls.bank.control_slot+1:02} A+B. Undo restores both.'
+                        if pair else 'Choose Copy both on a pad with A and B loaded first.')
         self.back.draw(win, 'Sampi / ' + title, rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  F pin')
 
@@ -907,7 +914,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         info = grid_keys.hints(c, f'D again deletes pad {layers.label(c.sound, padded=False)}')
     room = height >= grid_rows + 5
     if (room and c.view == 'performance' and not (c.mode or take or take_text
-            or connection_notice or c.until > time.monotonic())):
+            or connection_notice or b.seq.launches or c.until > time.monotonic())):
         import live_dashboard
         info = live_dashboard.snapshot(b,glitches,time.monotonic()).summary(width-1)
     if room:

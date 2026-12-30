@@ -1308,7 +1308,7 @@ class Panel(lcd_menu.Menu):
                     value = str(self.value(self.key))
                 name = self.section or live_menu.labels(self.b)[self.group]
                 if self.category == 'Pad':
-                    name = sample_menu.heading(self.b, self.section)
+                    name = sample_menu.heading(self.b, self.section, self.key)
                 label = rows[self.row]
                 if self.category == 'Quick':
                     name = quick_settings.TITLE

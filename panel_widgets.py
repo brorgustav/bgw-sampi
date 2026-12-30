@@ -238,17 +238,20 @@ def home(draw, view, colour, accent, *, large=True):
         return oled_home(draw, data, view.matrix, status, large=large)
     piano = large and grid.piano
     notes = piano_notes(view.matrix) if piano and grid.pitched else ''
+    badge = data.badge
     if notes and status == notes:
         status = ''
     if data.capacity and view.matrix.key_note:
-        if notes:
+        if notes and len(notes) + len(data.capacity) <= 23:
             notes += '  ·  ' + data.capacity
-        elif status == view.matrix.key_note:
-            status = data.capacity
+        else:
+            # Keep the chord name in the header, even on a compact grid.
+            locked = '*' if data.badge.startswith('*') else ''
+            badge = f'{locked}K{data.pad+1:02} {data.capacity}'
     # Fixed header positions preserve the tempo and master readouts on a hit.
     draw.rounded_rectangle((5,4,70,23),radius=4,fill=accent)
     header = 17 if large else 14
-    text(draw,38,13,data.badge,header,62,BG,'mm',minimum=10)
+    text(draw,38,13,badge,header,62,BG,'mm',minimum=10)
     other = secondary(accent)
     tone = RED if 'REC' in status else other if status and status != page else DIM
     text(draw,100,13,status,header,54,tone,'mm',minimum=10)

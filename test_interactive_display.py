@@ -51,6 +51,19 @@ class InteractiveDisplay(unittest.TestCase):
         self.p.show_strip()
         return self.frame()
 
+    def test_whole_pad_clipboard_names_both_sides_while_editing_b(self):
+        b, p = self.b, self.p
+        b.select_layer('B')
+        p.enter()
+        p.group = tuple(p.groups).index('Pad')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('Copy and history')
+        p.navigate('B')
+        for key, title in [('copy_both', 'Copy 01 · A+B'), ('paste_both', 'Paste 01 · A+B'),
+                           ('paste', 'Paste 01 · To B')]:
+            p.row = p.groups['Pad'].index(key)
+            self.assertEqual(self.frame().menu[0], title)
+
     def test_piano_sides_and_real_b_only_progress(self):
         b = self.b
         b.resize_slots(19)

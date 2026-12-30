@@ -542,11 +542,14 @@ def draw(win, controls, rate, glitches, midi, saving):
             info = f'{name[:18]}   {metadata}'
         if dirty == 'PROJECT UNSAVED' and not info:
             info = grid_keys.hints(controls, 'K Save project')
-        timing = b.loop_label(selected)
+        timing = '' if b.seq.launches else b.loop_label(selected)
         if timing:
             info = (timing + '   ' + info).rstrip()
     elif not b.readonly:
         info = grid_keys.hints(controls, f'Empty layer {b.edit_layer}   R Record   E Load sample' if b.has_b else 'Empty pad   R Record   E Load sample')
+    if b.seq.launches and not (take or b.record_button.source):
+        from loop_launch import countdown
+        info = countdown(b, compact=width < 36)
     if not paired_view:
         controls.second_overview = None
     choosing = (b.layer_focus_notice is not None and b.layer_focus_notice is b.layer_notice

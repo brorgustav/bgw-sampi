@@ -118,7 +118,7 @@ class SlotPresets(Presets):
             if self.generation != b.load_generation:
                 raise ValueError('Project changed. Reopen Slot presets.')
             if b.pads[self.slot].locked:
-                raise ValueError('Unlock pad A in Sample settings')
+                raise ValueError('Unlock pad A in Shortcuts')
             version = b.version
             targets = [(bool(b.lengths[i]), i, b.pads[i].name)
                        for i in range(b.slot_count) if i != self.slot
