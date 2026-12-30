@@ -127,14 +127,17 @@ class Router:
     def plays_sample(self, event):
         key, config, _ = event
         action = config['keys'].get(key, self.c.keymap.get(key, ''))
-        return action.startswith(('Page pad ', 'Play slot ')) or action == 'Play selected'
+        return (isinstance(key, int) or action.startswith(('Page pad ', 'Play slot '))
+                or action == 'Play selected' or (config.get('gamepad') and action in gamepad.GROUP)
+                or (action == 'Disabled' and key in calculator.PIANO_HID and self.c.piano_active
+                    and key in calculator.piano_shortcuts(self.c.keymap, config['keys'])))
 
     def strip_target(self):
         b = self.c.bank
         if (self.owner or self.c.mode or self.c.menu.open or self.c.monitor or
                 getattr(getattr(b, 'panel', None), 'modal', False)):
             return None
-        return (b.control_slot, b.record_button.strip, grid_keys.strip_key(b))
+        return grid_keys.navigation_target(b)
 
     def open_from_event(self, event, now):
         _, config, src = event
@@ -186,9 +189,10 @@ class Router:
         key, config, src = event
         self.activity[src] = now
         previous_press = self.strip_press
-        audition = (self.strip_repeat and not nested and not isinstance(key, calculator.KeyUp)
-                    and self.strip_repeat[1] and self.strip_repeat[1][2] in ('attack', 'release')
-                    and (self.plays_sample(event) or self.hub.menu_performance(config, key)))
+        # A note is independent of a held value adjustment. repeat_strip
+        # checks that the destination still matches before applying each step.
+        audition = (self.strip_repeat and not self.strip_repeat[2] and not nested
+                    and not isinstance(key, calculator.KeyUp) and self.plays_sample(event))
         if previous_press and not audition and (nested or not isinstance(key, calculator.KeyUp)
                                or previous_press[:2] == (src, key.key)):
             self.strip_press = None

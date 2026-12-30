@@ -593,7 +593,11 @@ def navigation_target(bank, slot=None):
     """Identify a strip position, including Menu when resolving queued arrows."""
     if bank.arrow_modifier or getattr(getattr(bank, 'panel', None), 'modal', False):
         return None
-    return (bank.control_slot if slot is None else slot, bank.record_button.strip, strip_key(bank))
+    key = strip_key(bank)
+    # Master belongs to the project. Changing the playing pad must not break
+    # its held arrows, but must still stop repeats from editing another pad.
+    target = bank.control_slot if slot is None else slot
+    return (None if key == 'master' else target, bank.record_button.strip, key)
 
 
 def reset_strip(c, *, slot=None):

@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Playing notes no longer interrupts a held value adjustment. Master volume continues across pad changes. Pad edits remain tied to their original sound.
+
 - Hold **Tap tempo** and press **Undo** to undo a sequencer edit, or press **Sequencer undo** while holding tempo to clear the selected pattern. **Sequencer clear** can also have its own key. One sequencer undo restores all pages.
 
 - Held strip arrows accelerate. Attack, Release and Glide cover their full range in a few seconds. Tap for fine steps. Left and Right still visit every control.

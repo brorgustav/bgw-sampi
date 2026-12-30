@@ -145,6 +145,7 @@ class MidiRouting:
                 self.arrow_holds.clear()
                 moves = [m for m in moves if isinstance(m, StripValue) or m == (0, 0)]
             origin = grid_keys.navigation_target(self)
+            origin_slot = self.control_slot
             now = time.monotonic()
             for button, hold in tuple(self.arrow_holds.items()):
                 if now < hold.deadline:
@@ -182,7 +183,8 @@ class MidiRouting:
                     # An earlier Left/Right in this same batch may have selected
                     # the next control. Never carry a gesture to another pad.
                     current = grid_keys.navigation_target(self)
-                    if move.target != origin or current is None or current[:2] != origin[:2]:
+                    if (move.target != origin or current is None or current[1] != origin[1]
+                            or (current[0] is not None and current[0] != origin_slot)):
                         continue
                     if isinstance(move, StripReset):
                         if not menu.open:

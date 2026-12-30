@@ -21,6 +21,7 @@ class StripHold(unittest.TestCase):
         self.addCleanup(self.panel.close)
         self.b = self.panel.b
         self.c = Controls(self.b, self.panel.gain, True)
+        self.panel.controls = self.c
         hub = controllers.Hub(self.c, '', False, [])
         self.addCleanup(hub.close)
         self.router = Router(hub, {}, headless=True)
@@ -33,6 +34,79 @@ class StripHold(unittest.TestCase):
 
     def send(self, key, now):
         self.router.handle((key, self.pad, 'hid'), now)
+
+    def test_master_hold_survives_hit_and_release_across_pads_and_keeps_acceleration(self):
+        b, p = self.b, self.panel
+        b.strip = ('level', 'master', 'menu')
+        p.gain.project_active = True
+        self.select('master')
+        self.send('-', 0)
+        self.assertEqual(p.gain.level, 74)
+        for i, t in enumerate((.5, 1., 2.), 1):
+            self.send(str(i), t-.1)
+            p.poll()
+            self.assertTrue(p.strip_until)
+            self.assertEqual(b.control_slot, i-1)
+            self.send(calculator.KeyUp(str(i)), t-.05)
+            self.router.tick(t)
+        self.assertEqual(p.gain.level, 70)
+        self.assertEqual(b.trigger_count, 3)
+        self.send(calculator.KeyUp('-'), 2.1)
+        self.router.tick(5)
+        self.assertEqual(p.gain.level, 70)
+        self.assertIsNone(self.router.strip_repeat)
+
+    def test_same_pad_and_key_mode_notes_keep_repeat_but_another_pad_is_protected(self):
+        b = self.b
+        self.select('pan')
+        self.send('+', 0)
+        first = b.pads[0].pan
+        self.send('1', .1)
+        self.panel.poll()
+        self.assertTrue(self.panel.strip_until)
+        self.router.tick(.5)
+        self.assertGreater(b.pads[0].pan, first)
+        self.send('2', .6)
+        self.router.tick(1)
+        self.assertIsNone(self.router.strip_repeat)
+        self.assertEqual(b.pads[1].pan, 0)
+        self.send(calculator.KeyUp('+'), 1.1)
+        b.select_slot(0)
+        b.key_mode(True)
+        b.pad_layout = 'Piano'
+        self.select('pan')
+        self.send('-', 2)
+        before = b.pads[0].pan
+        self.send('Key Z', 2.1)
+        self.send('Key X', 2.15)
+        self.send(calculator.KeyUp('Key Z'), 2.25)
+        self.router.tick(2.5)
+        self.assertLess(b.pads[0].pan, before)
+        self.send(calculator.KeyUp('-'), 2.6)
+        self.send(calculator.KeyUp('Key X'), 2.7)
+        self.assertIsNone(self.router.strip_repeat)
+
+    def test_midi_master_hold_ignores_pad_changes_but_stops_on_strip_change(self):
+        b, p = self.b, self.panel
+        b.strip = ('level', 'master', 'menu')
+        self.select('master')
+        p.gain.project_active = True
+        event = SimpleNamespace(type='control_change', channel=0, control=b.mapping['strip_up'], value=127)
+        with patch('bank_midi.time') as clock:
+            clock.monotonic.return_value = 0
+            b.midi(event)
+            b.trigger(2)
+            b.poll_navigation(p)
+            self.assertEqual(p.gain.level, 76)
+            b.trigger(3)
+            clock.monotonic.return_value = 2
+            b.poll_navigation(p)
+            self.assertEqual(p.gain.level, 78)
+            self.select('level')
+            clock.monotonic.return_value = 3
+            b.poll_navigation(p)
+            self.assertFalse(b.arrow_holds)
+            self.assertEqual(b.levels[3], 100)
 
     def test_release_and_attack_accelerate_both_ways_even_at_ten_polls_per_second(self):
         for key in ('attack', 'release'):

@@ -6,6 +6,10 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 30 sampler changes
 
+### Held value adjustments
+
+- `grid_keys.navigation_target` uses a project-wide target for Master. `pad_navigation.Router` keeps value repeats alive through note presses and checks the destination again before adjusting. See `test_strip_acceleration` for repeated notes, piano keys, pad changes and MIDI.
+
 ### Sequencer shortcuts
 
 - `controllers.Hub` checks the same controller still holds Tap tempo before applying `sequence_controls.TEMPO_ACTIONS`. It consumes the pending tempo tap and handles the local terminal echo. The existing Undo and Sequencer undo bindings stay intact.

@@ -155,14 +155,19 @@ class Panel(lcd_menu.Menu):
                  b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub,
                  b.key_note, b.layer_slot, b.grid_slot, bool(b.key_mode_holds))
         old, self.last = self.last, state
-        # A new hit retargets the visible envelope. Do not revive a timed-out
-        # strip or let a different pad inherit the previous chord screen.
+        # A note must not flash the grid between held edits. A tap still
+        # returns to the grid, and playing alone never prolongs a volume edit.
         if self.strip_until and self.strip_focus != (state[0], state[5]) and not b.recording:
             keep_chord = (b.chord_strip and self.strip_focus and self.strip_focus[1] == state[5]
                           and b.chromatic is not None and not b.slice_count)
+            router = getattr(self.controls, 'keypad_router', None)
+            repeat = getattr(router, 'strip_repeat', None)
             if now < self.strip_until and (key in ('attack', 'release') or keep_chord):
                 self.strip_focus = (state[0], state[5])
                 self.strip_until = now + 1.5
+            elif now < self.strip_until and (key == 'master' or (
+                    repeat and not repeat[2] and repeat[1] == grid_keys.navigation_target(b))):
+                self.strip_focus = (state[0], state[5])
             else:
                 self.strip_until = 0
             self.refresh_pending = True

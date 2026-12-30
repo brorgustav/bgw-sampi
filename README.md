@@ -1529,6 +1529,9 @@ You can also use **L** to map a single key.
   accelerate exponentially on long ranges like Attack, Release and Glide.
   Trim stays relative to the clip length and Pitch moves one semitone at
   a time. Toggles and mode changes fire once per press.
+- Keep holding Up or Down while playing notes. **Master** keeps adjusting
+  across pad changes. A pad setting stops repeating when you select another
+  pad, so you can release and press again to edit the new sound.
 - MIDI navigation buttons, Pirate Audio button repeats and the CrowPi
   joystick also accelerate on the strip. Over SSH, keep the arrow down
   so the terminal sends repeating keys. A pause resets the speed.
