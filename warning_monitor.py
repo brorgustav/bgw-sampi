@@ -3,6 +3,7 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 import time
+from sound_layers import B_OFFSET, has_level
 
 
 FLAGS = ('input_overflow', 'input_underflow', 'output_underflow', 'output_overflow')
@@ -90,19 +91,26 @@ def pad_numbers(mask):
     return ','.join(str(i+1) for i in range(mask.bit_length()) if mask & (1 << i)) or 'none'
 
 
-def reasons(bank):
-    # Read primitive values only. Never acquire the bank lock in telemetry.
+def render_status(bank):
+    # Hold local references. A load can replace the arrays between callback
+    # entry and render, and input warnings can see unfolded B bits mid-render.
+    levels, lengths, balances = bank.levels, bank.lengths, bank.pad_balances
+    size = min(len(levels), len(lengths))
+    count = min(bank.slot_count, size, B_OFFSET)
+    paired = bank.has_b and size >= B_OFFSET + count
+    rendered = bank.rendered_pads & ((1 << count) - 1)
+    rests = bank.grid_rests & rendered
     muted = zero = 0
-    mask = bank.rendered_pads
+    mask = rendered
     while mask:
         bit = mask & -mask
         mask ^= bit
         slot = bit.bit_length()-1
         if not bank.audible(slot):
             muted |= bit
-        elif not bank.pad_has_level(slot):
+        elif not has_level(slot, levels, lengths, balances, paired):
             zero |= bit
-    return muted, zero
+    return rendered, rests, muted, zero
 
 
 def queue_totals(bank):
@@ -173,17 +181,17 @@ class WarningMonitor:
         # A bounded, in-memory marker only. Snapshot and disk work happen later.
         bank = getattr(self, 'bank', None)
         stats = self.stats[direction]
-        context = (bank.control_slot+1, bank.trigger_count, bank.rejected, len(bank.voices),
+        context = (bank.control_slot+1, bank.trigger_count, bank.rejected, bank.key_group.count,
                    bank.bus.fx.reverb) if bank is not None else (0, 0, 0, 0, 0)
         when = time.monotonic() if now is None else now
         gap = (when-stats.last_start if reason in ('underflow', 'overflow')
                and stats.last_start is not None else stats.last_gap)
         extra = None
         if bank is not None:
-            slot = bank.edit_slot
-            muted, zero = reasons(bank)
-            extra = (bank.rendered_pads, bank.grid_rests, muted, zero, bank.clock, bank.cycle,
-                     bank.last_source, bank.pads[slot].pitch, bank.out_peak,
+            slot, pads = bank.edit_slot, bank.pads
+            pitch = pads[slot].pitch if 0 <= slot < len(pads) else 0
+            extra = (*render_status(bank), bank.clock, bank.cycle,
+                     bank.last_source, pitch, bank.out_peak,
                      getattr(getattr(bank, 'output_gain', None), 'level', 100),
                      queue_totals(bank))
         # Keep recording a little after the latest event. Freeze just one
@@ -211,9 +219,9 @@ class WarningMonitor:
         if peak or not bank.active_voices:
             self.zero_frames = 0
             return
-        muted, zero = reasons(bank)
+        rendered, rests, muted, zero = render_status(bank)
         if (not getattr(getattr(bank, 'output_gain', None), 'level', 100)
-                or (bank.rendered_pads and not bank.rendered_pads & ~(muted | zero | bank.grid_rests))):
+                or (rendered and not rendered & ~(muted | zero | rests))):
             self.expected_frames += frames
             self.zero_frames = 0
             return
@@ -224,9 +232,9 @@ class WarningMonitor:
 
     def diagnostics(self, bank, now):
         result = []
-        muted, zero = reasons(bank)
+        _, rests, muted, zero = render_status(bank)
         gain = getattr(getattr(bank, 'output_gain', None), 'level', 100)
-        for label, mask in (('Grid wait', bank.grid_rests), ('Muted or solo excluded', muted),
+        for label, mask in (('Grid wait', rests), ('Muted or solo excluded', muted),
                             ('Pad level zero', zero)):
             if mask:
                 result.append(f'{label} | pads {pad_numbers(mask)}')

@@ -1372,6 +1372,9 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
 
     def _stop_playback(self, replacement_bus=None):
         """Silence all voices and old effects under the lock, retaining pad settings."""
+        # A warning may arrive before the first block of the next project.
+        self.active_voices = self.rendered_pads = self.grid_rests = 0
+        self.out_peak = 0
         self.preview_generation += 1
         self.library_preview = self.cut_preview = None
         self.balance_preview.clear()

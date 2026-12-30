@@ -15,6 +15,46 @@ import terminal_demo
 
 
 class Formats(unittest.TestCase):
+    def test_warning_on_first_block_after_project_switch(self):
+        from types import SimpleNamespace
+        import pad_layout
+        import samples
+        import storage
+        from bank import Bank
+        from sound_layers import B_OFFSET
+
+        def during(bank, rate, active, monitor, project, *args, **kwargs):
+            small, large = Path.home() / 'small.zip', Path.home() / 'large.zip'
+            storage.save(bank, rate, small)
+            other = Bank(rate, 256, rate)
+            other.pad_layout = pad_layout.PIANO
+            other.ensure_b()
+            samples.put(other, B_OFFSET + 18, np.full(4096, 1000, 'i2'),
+                        samples.Pad(mode='gate'), 100)
+            storage.save(other, rate, large)
+            render = self.sd.RawOutputStream.call_args.kwargs['callback']
+            buf = bytearray(4 * 64)
+            storage.switch(bank, rate, large)
+            bank.trigger(18, key=('usb', 18))
+            render(buf, 64, None, None)
+            self.assertTrue(any(buf))
+            self.assertEqual(bank.rendered_pads, 1 << 18)
+            for path, count in ((small, 16), (large, 19)):
+                storage.switch(bank, rate, path)
+                self.assertEqual(bank.slot_count, count)
+                self.assertFalse(bank.rendered_pads or bank.grid_rests or bank.active_voices)
+                # Also exercise a stale selection and a partially folded mask.
+                bank.rendered_pads = (1 << 18) | (1 << (B_OFFSET + 18))
+                monitor.record(0, SimpleNamespace(input_overflow=True))
+                render(buf, 64, None, SimpleNamespace(output_underflow=True))
+                self.assertFalse(any(buf))
+                self.assertFalse(bank.rendered_pads or bank.active_voices)
+            self.assertEqual(list(monitor), [2, 2])
+            self.assertEqual([s.exceptions for s in monitor.stats], [0, 0])
+
+        self.ui.run.side_effect = during
+        self.launch()
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

@@ -133,9 +133,10 @@ class LiveKeys:
 
     @property
     def count(self):
-        if len(self.active) == 1:
-            return len(self.active[0][1].voices)
-        return sum(len(group.voices) for _, group in self.active)
+        active = self.active
+        if len(active) == 1:
+            return len(active[0][1].voices)
+        return sum(len(group.voices) for _, group in active)
 
     def owns(self, key):
         return any(key in group.voices or key in group.held for _, group in self.active)

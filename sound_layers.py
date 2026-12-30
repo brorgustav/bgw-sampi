@@ -89,6 +89,16 @@ def label(sound, *, padded=True):
     return (f'{number:02}' if padded else str(number)) + ('B' if sound >= B_OFFSET else '')
 
 
+def has_level(slot, levels, lengths, balances, paired_storage):
+    """Test the ends of the blend without scaling or dereferencing a live bank."""
+    if not paired_storage:
+        return bool(levels[slot])
+    other = slot + B_OFFSET
+    a, b = lengths[slot], lengths[other]
+    return bool((a and levels[slot] and (not b or balances[slot] < 100)) or
+                (b and levels[other] and (not a or balances[slot] > 0)))
+
+
 def row_start(sound):
     """First sound address on the same side of the pad grid."""
     return B_OFFSET if sound >= B_OFFSET else 0
@@ -233,10 +243,7 @@ class PadLayers:
         return level
 
     def pad_has_level(self, slot):
-        if not self.has_b:
-            return bool(self.levels[slot])
-        return bool((self.lengths[slot] and self.sound_level(slot)) or
-                    (self.lengths[slot+B_OFFSET] and self.sound_level(slot+B_OFFSET)))
+        return has_level(slot, self.levels, self.lengths, self.pad_balances, self.has_b)
 
     @property
     def holding_b(self):
