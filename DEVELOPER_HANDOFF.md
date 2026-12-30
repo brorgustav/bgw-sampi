@@ -4,6 +4,30 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Pirate speaker and output interruptions
+
+- `speaker_boot.py` owns the exact tagged GPIO 25 boot mute for a Bonnet
+  paired with the Pirate Speaker LCD. `hardware_setup.py` and `pi_setup.py`
+  stage it on explicit setup. Ordinary updates leave firmware alone.
+  Dedicated Pirate setup removes that managed mute. Bare Bonnet setup
+  leaves GPIO 25 free. Never infer amplifier ownership from a generic LCD.
+- `pirate_speaker.py` requests the enable line low through libgpiod.
+  `AudioStreams` publishes device changes to the amp and the mixer.
+  Test streams use the same policy. GPIO runs only on startup, stream
+  changes and cleanup. Avoid toggling the pin per note. The Bonnet's own
+  shutdown pad and GPIO 4 are outside this control.
+- `buffer_calibration.py` separates sessions with an offline mic from
+  ordinary duplex sessions. A missing mic can keep retrying while the
+  opened output is measured. Recheck `test_audio_learning` and
+  `test_audio_formats` when changing the retry or stream lifecycle.
+- On the Pi 4, manually holding BCM 25 low silenced the Pirate speaker
+  while the MAX98357A stream remained active. A later output warning
+  coincided with a new ALSA trigger timestamp. These observations address
+  separate problems. Verify a cold boot, the actual libgpiod level, USB
+  override, display and buttons, then compare warnings at 256 and 512
+  frames with the same project and input mode. Offline tests simulate
+  the firmware and GPIO. Power-on and audible transients need hardware.
+
 ## December 30 sampler changes
 
 ### Playback, pad workflow and update review

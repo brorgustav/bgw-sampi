@@ -34,14 +34,21 @@ class AudioStreams:
         self.identities = {}
         self.input_changed = None
         self.output_changed = None
+        self.amplifier = None
 
     def _notify_output(self, side, connected):
-        if side == 'output' and self.output_changed:
+        if side == 'output':
             identity = self.identities.get(side)
-            self.output_changed(identity[0] if connected and identity else None)
+            name = identity[0] if connected and identity else None
+            if self.amplifier:
+                self.amplifier.bind(name)
+            if self.output_changed:
+                self.output_changed(name)
 
     def _open(self, side):
         factory, options = self.specs[side]
+        if side == 'output' and self.amplifier:
+            self.amplifier.before_open(self.sd, options.get('device'))
         # An absent device could not negotiate channels at launch. Resolve it
         # on the opening thread before the first callback can touch a buffer.
         if side in self.first_open:
@@ -276,6 +283,8 @@ class AudioStreams:
 
     def close(self):
         self.worker.shutdown(wait=True)
+        if self.amplifier:
+            self.amplifier.bind(None)
         self.generation.clear()
         for task in self.pending.values():
             if not task.exception():

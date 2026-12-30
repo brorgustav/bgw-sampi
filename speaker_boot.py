@@ -11,6 +11,8 @@ CONFIG = Path('/boot/firmware/config.txt')
 CARDS = Path('/proc/asound/cards')
 PIRATE = 'pirate-dac'
 AMP = 'gpio=25=op,dh'
+MUTE_TAG = '# Sampi mute Pirate speaker for Adafruit Bonnet'
+MUTE = 'gpio=25=op,dl'
 DRIVERS = {PIRATE: 'hifiberry-dac', BONNET: 'max98357a'}
 RULES = {
     PIRATE: ('# Sampi Pirate Audio Speaker DAC', 'dtoverlay=hifiberry-dac', AMP),
@@ -72,14 +74,76 @@ def diagnose(profile):
                         f'{label} configured but absent from ALSA. Reboot if just installed, then check aplay -l.')
 
 
-def plan(profile, original):
+def gpio25(line):
+    """Firmware accepts GPIO lists and ranges, even in a single directive."""
+    if not line.startswith('gpio='):
+        return line.startswith(('dtoverlay=', 'dtparam=')) and bool(re.search(
+            r'(?:,|=)(?:gpio(?:_pin)?|pin|sdmode-pin)=25(?:,|$)', line))
+    for spec in line.split('=', 2)[1].split(','):
+        first, _, last = spec.partition('-')
+        if first.isdecimal() and (last or first).isdecimal():
+            a, b = int(first), int(last or first)
+            if min(a, b) <= 25 <= max(a, b):
+                return True
+    return False
+
+
+def amp_rules(text):
+    """Return only explicit GPIO 25 directives, preserving them for diagnostics."""
+    for raw in text.splitlines():
+        line = ''.join(raw.partition('#')[0].lower().split())
+        if gpio25(line):
+            yield line
+
+
+def managed_block(text, *rules):
+    newline = '\r\n' if '\r\n' in text else '\n'
+    block = newline.join(('[all]', *rules))
+    return re.search(r'(?m)^' + re.escape(block) + r'(?=\r?$)', text)
+
+
+def pirate_mute(text, enabled):
+    """Manage a separate tagged block. The SPI and DAC blocks stay independent."""
+    newline = '\r\n' if '\r\n' in text else '\n'
+    block = newline.join(('[all]', MUTE_TAG, MUTE))
+    owned = managed_block(text, MUTE_TAG, MUTE)
+    remaining = text if not owned else text[:owned.start()] + text[owned.end():]
+    if MUTE_TAG in remaining:
+        raise ValueError('Edited or duplicate Pirate speaker mute block. Review GPIO 25 in config.txt.')
+    if not enabled:
+        if not owned:
+            return text
+        # Remove the added block and leave adjoining user lines intact.
+        end = owned.end()
+        if text.startswith(newline, end):
+            end += len(newline)
+        start = owned.start()
+        if text[:start].endswith(newline * 2):
+            start -= len(newline)
+        return text[:start] + text[end:]
+    for rule in amp_rules(remaining):
+        raise ValueError('GPIO 25 already configured: ' + rule)
+    if owned:
+        return text
+    return text + newline + block + newline
+
+
+def plan(profile, original, *, mute_pirate=None):
     """Return the full config, preserving every unrelated line and comment."""
+    if profile == PIRATE or mute_pirate is False:
+        original = pirate_mute(original, False)
+    text = driver_config(profile, original)
+    if profile == BONNET and mute_pirate:
+        return pirate_mute(text, True)
+    return text
+
+
+def driver_config(profile, original):
     newline = '\r\n' if '\r\n' in original else '\n'
     rules = RULES[profile]
     other = PIRATE if profile == BONNET else BONNET
     # Only a complete, unedited block written by this installer can be switched.
-    block = newline.join(('[all]', *RULES[other]))
-    owned = re.search(r'(?m)^' + re.escape(block) + r'(?=\r?$)', original)
+    owned = managed_block(original, *RULES[other])
     remaining = original if not owned else original[:owned.start()] + original[owned.end():]
     compatible = {DRIVERS[profile]}
     if profile == BONNET:
@@ -95,8 +159,8 @@ def plan(profile, original):
                 raise ValueError(f'Check conflicting I2S overlay in config.txt: {raw.strip()}. '
                                  'Keep only one audio driver. Custom entries are never removed.')
             present = True
-        if profile == PIRATE and line.startswith('gpio=25='):
-            if line != AMP:
+        if profile == PIRATE and gpio25(line):
+            if line != AMP or amp:
                 raise ValueError('GPIO 25 already configured: ' + raw.strip())
             amp = True
     new = [rules[0]]
@@ -112,9 +176,9 @@ def plan(profile, original):
     return original + newline + replacement + newline
 
 
-def prepare(profile, path):
+def prepare(profile, path, *, mute_pirate=None):
     original = path.read_bytes()
-    updated = plan(profile, original.decode()).encode()
+    updated = plan(profile, original.decode(), mute_pirate=mute_pirate).encode()
     if updated != original:
         overlay = path.parent / 'overlays' / (DRIVERS[profile] + '.dtbo')
         if not overlay.is_file():
@@ -124,14 +188,16 @@ def prepare(profile, path):
     return original, updated
 
 
-def configure(profile, run, path=None):
+def configure(profile, run, path=None, *, mute_pirate=None):
     """Back up the boot file, then stage on its own filesystem before renaming."""
     path = CONFIG if path is None else path
-    original, updated = prepare(profile, path)
+    original, updated = prepare(profile, path, mute_pirate=mute_pirate)
     if original == updated:
         print(PROFILE_NAMES[profile], 'I2S already configured. Boot settings unchanged.')
         return
     replace(path, original, updated, run)
+    if MUTE_TAG.encode() in updated:
+        print('Pirate speaker muted on GPIO 25 at boot. LCD and buttons stay independent.')
     print('Reboot to enable the', PROFILE_NAMES[profile] + '.')
 
 

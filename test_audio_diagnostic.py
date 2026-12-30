@@ -67,6 +67,7 @@ class AudioDiagnostic(unittest.TestCase):
         disabled = [self.stack.enter_context(patch(name)) for name in (
             'curses.wrapper','terminal_ui.run','standalone.Panel','hardware.LCD',
             'display_worker.pirate_screen','graphic_display.outputs','rgb_matrix.Matrix',
+            'pirate_speaker.configured',
             'pirate_buttons.buttons','button_matrix.Buttons','joystick.Stick',
             'physical_controls.Controls','hardware_volume.start','power_monitor.Monitor',
             'hardware_volume.DeviceVolume','boot_guard.launch','storage.Autosave','storage.save','sampi_quit.recover_interrupted',

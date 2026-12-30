@@ -110,6 +110,12 @@ def route(bank, monitor, compact=False):
             rows.append('Hardware ' + short.get(profile, profile))
         else:
             rows.append(f'{settings.PRIORITY_LABEL}: {profile}')
+    if amp := getattr(monitor, 'pirate_amp', None):
+        state = 'On' if amp.enabled else 'Muted'
+        if amp.error:
+            rows.extend(('Amp unverified', 'Check GPIO 25') if compact else (amp.error,))
+        else:
+            rows.append('Pirate amp ' + state if compact else 'Pirate speaker (GPIO 25): ' + state)
     perf = getattr(monitor, 'performance', '')
     if perf:
         rows.append(('CPU ' if compact else 'Performance: ') + perf)
@@ -136,7 +142,8 @@ def refresh(bank, monitor, save=True):
         monitor.speaker_issue = None
     inputs = getattr(bank, 'inputs', None)
     state = (*monitor.streams, *monitor.names, getattr(inputs, 'mode', None),
-             bool(getattr(inputs, 'error', '')), getattr(getattr(bank, 'output_gain', None), 'link_status', ''))
+             bool(getattr(inputs, 'error', '')), getattr(getattr(bank, 'output_gain', None), 'link_status', ''),
+             getattr(getattr(monitor, 'pirate_amp', None), 'error', ''))
     if state == getattr(monitor, '_audio_state', None):
         return
     monitor._audio_state = state

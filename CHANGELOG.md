@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Pirate speaker** follows the opened output. Using an Adafruit Bonnet
+  with the Pirate LCD keeps its buttons and screen working and holds the
+  Pirate amplifier muted. Speaker setup can add a backed-up boot mute.
+  Audio status shows the live state or a GPIO conflict.
+
 - **Auto buffer calibration** can learn from a working output while the
   saved mic is disconnected, including in Mix mode. Repeated, spaced-out
   output gaps can also raise the buffer one step on the next matching launch.

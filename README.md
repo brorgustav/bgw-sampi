@@ -180,6 +180,9 @@ overrides the saved selection for that launch.
 selection, set **Audio output** to **Default** and **External hardware** to
 **Auto**. Switching back to Auto leaves installed drivers in place.
 
+**Using a Bonnet with the Pirate LCD still connected?** See
+[Keep the Pirate display and mute its speaker](#keep-the-pirate-display-and-mute-its-speaker).
+
 **Switching between a Pirate Speaker and an Adafruit Bonnet?** Save your project
 and power off the Pi before swapping boards. After boot, run the command for
 the fitted speaker.
@@ -4227,8 +4230,8 @@ and sudo are needed for packages. Run sampi-config before starting sampi.
 
 Use this option for the [Adafruit I²S 3W Stereo Speaker Bonnet, product 3346](https://www.adafruit.com/product/3346).
 Follow [Adafruit’s wiring guide](https://learn.adafruit.com/adafruit-speaker-bonnet-for-raspberry-pi?view=all)
-with the Pi powered off. Connect one speaker per channel. Fit one I²S speaker
-board at a time. Sampi keeps the left and right channels separate.
+with the Pi powered off. Connect one speaker per channel. Sampi keeps the
+left and right channels separate. Use one I²S audio driver at a time.
 
 1. Close Sampi. In `sampi-config` choose **Hardware → External hardware →
    Speaker / DAC → Adafruit Speaker Bonnet**, press **S** and accept installation. Reboot if
@@ -4280,6 +4283,42 @@ Sampi added. For a custom or conflicting driver, inspect the active
 run `sampi-audio pirate-dac`, accept setup and reboot when requested.
 To remove Sampi’s Bonnet overlay, remove only the marked Bonnet entry
 and reboot. Use the printed backup to check the original lines.
+
+### Keep the Pirate display and mute its speaker
+
+When the Adafruit Bonnet and Pirate Audio Speaker share I²S, both amplifiers
+can hear the same signal. Sampi holds the [Pirate amplifier enable](https://shop.pimoroni.com/products/pirate-audio-mini-speaker)
+on BCM 25 low while the Bonnet plays. The LCD, backlight, buttons and
+Bonnet stereo channels keep working. No wire or setting on GPIO 4 changes.
+
+1. Keep **Hardware → External hardware → LCD display → Pirate Audio Speaker LCD**
+   enabled. Select **Adafruit Speaker Bonnet** in **Speaker / DAC** and
+   **Default** in **Audio → Output → Audio output**. A named USB or HDMI
+   output still takes priority and keeps the Pirate speaker muted.
+2. With the Bonnet already selected, run **Hardware → External hardware →
+   Speaker setup** or `sampi-audio adafruit-bonnet` once. Review the
+   preview. Accepting backs up the firmware file before adding a tagged
+   `gpio=25=op,dl` block. An ordinary Sampi update leaves the file alone.
+   Save your project and reboot the Pi when prompted.
+3. Check **Audio status** for **Pirate amp Muted** on the LCD or
+   **Pirate speaker (GPIO 25)** in the terminal. `sampi-audio` shows the
+   saved setup. On the Pi, `pinctrl get 25` should show `lo` during Bonnet
+   playback. If Sampi reports a conflict, check custom boot entries and
+   GPIO assignments. Sampi leaves a busy line with its owner and waits
+   before opening a potentially shared output.
+
+The normal sampler and speaker tests request GPIO 25 low before opening
+audio. Only a recognized Pirate HiFiBerry DAC output turns it on. Losing
+the output mutes it again. Playing or releasing a note never toggles the
+pin. To switch the driver back, run `sampi-audio pirate-dac`, review the
+change and reboot if requested. A stock Bonnet can still play along with
+the Pirate speaker because both receive the same I²S signal.
+
+The [Pi firmware GPIO rule](https://www.raspberrypi.com/documentation/computers/config_txt.html#gpio)
+applies partway through boot. It cannot silence the very first power-on
+transient. For pops during use, check output underflows in **W**. If the
+count increases, save your project and compare the normal block size with
+`sampi --block 512` on a separate launch. This leaves your saved size alone.
 
 ### Pirate Audio Speaker DAC
 

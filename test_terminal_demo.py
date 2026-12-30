@@ -5,6 +5,9 @@ from terminal_demo import run
 
 
 class TerminalDemo(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(unittest.mock.patch('pirate_speaker.configured', return_value=None))
+
     @unittest.mock.patch('audio_settings.volume', return_value=100)
     def test_roundtrip(self, _volume):
         for args, duration in [([],5), (['2'],2)]:

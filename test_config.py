@@ -17,6 +17,7 @@ class Config(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        self.enterContext(patch('speaker_boot.CONFIG', self.root/'config.txt'))
         mock = patch.object(audio_settings, 'ROOT', self.root)
         mock.start()
         self.addCleanup(mock.stop)

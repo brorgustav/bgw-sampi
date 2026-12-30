@@ -138,6 +138,8 @@ class Formats(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         home = Path(directory.name)
+        self.enterContext(patch.object(speaker_boot, 'CONFIG', home/'config.txt'))
+        self.enterContext(patch.object(speaker_boot, 'CARDS', home/'cards'))
         for p in (patch.object(audio, 'ROOT', home/'prefs'), patch('pathlib.Path.home', return_value=home)):
             p.start()
             self.addCleanup(p.stop)
@@ -330,6 +332,36 @@ class Formats(unittest.TestCase):
             self.launch('--block', '256')
             factory.assert_not_called()
             self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['blocksize'], 256)
+
+    def test_paired_speaker_follows_open_output_and_keeps_screen_buttons_and_volume(self):
+        from test_pirate_speaker import BONNET, PIRATE, USB, Line, VALUES
+        audio.save('defaults.json', '{"pirate_audio":true,"pirate_buttons":"standard","alsa_link":true}')
+        for profile, name, override, enabled in (
+                (audio.BONNET, BONNET, '', False),
+                ('pirate-dac', PIRATE, '', True),
+                ('pirate-dac', USB, USB, False)):
+            audio.save('audio', profile)
+            audio.save('output', override)
+            self.output_name = name
+            speaker_boot.CONFIG.write_text(speaker_boot.plan(profile, 'dtparam=spi=on\n'))
+            line = Line()
+
+            def during(bank, rate, active, monitor, project, gain, *args, **kwargs):
+                self.assertEqual(monitor.pirate_amp.enabled, enabled)
+                self.assertFalse(line.released)
+                self.assertEqual(gain.output.name, name)
+                self.assertEqual(line.levels, [0, 1] if enabled else [0])
+
+            self.ui.run.side_effect = during
+            with self.subTest(name=name), patch('pirate_speaker.request_line', return_value=(line, VALUES)), \
+                    patch('hardware.LCD'), patch('display_worker.pirate_screen') as lcd, \
+                    patch('pirate_buttons.buttons') as buttons, patch('hardware_volume.DeviceVolume.sync'):
+                self.launch()
+                lcd.assert_called_once()
+                buttons.assert_called_once()
+                self.assertEqual(buttons.call_args.args[0], 'standard')
+                self.assertTrue(line.released)
+                self.assertEqual(line.levels[-1], 0)
 
     def test_linked_playback_unscaled_once_and_digital_mute(self):
         from hardware_volume import DeviceVolume

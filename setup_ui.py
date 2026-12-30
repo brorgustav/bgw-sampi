@@ -10,6 +10,7 @@ import calculator
 import audio_settings
 import hardware
 import preferences
+from pirate_speaker import output_stream
 from sampler_menu import screen, prompt, CANCEL
 
 AUDIO = ('audio','input','output','auto_rate','rate','block','in_channels','out_channels',
@@ -64,7 +65,7 @@ def test_streams(win, sd, mic, speaker, fmt, block):
             recording.append(mono.copy())
 
     args = dict(samplerate=rate, dtype='int16', blocksize=block, latency='low')
-    with sd.RawOutputStream(device=speaker, channels=fmt['out_channels'], **args) as output, \
+    with output_stream(sd, device=speaker, channels=fmt['out_channels'], **args) as output, \
          sd.RawInputStream(device=mic, channels=fmt['in_channels'], callback=capture, **args) as stream:
         win.timeout(80)
         try:

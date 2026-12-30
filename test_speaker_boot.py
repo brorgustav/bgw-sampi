@@ -74,6 +74,56 @@ class Firmware(unittest.TestCase):
         text = 'dtoverlay=hifiberry-dac,24db_digital_gain\ngpio=25=op,dh\n'
         self.assertEqual(boot.plan(boot.PIRATE, text), text)
 
+    def test_paired_bonnet_drives_only_gpio25_low_and_switches_back_exactly(self):
+        for nl in ('\n', '\r\n'):
+            with self.subTest(newline=nl):
+                initial = nl.join(('gpio=0=op,dl', '[all]', 'dtoverlay=spi0-2cs,no_miso', ''))
+                pirate = boot.plan(boot.PIRATE, initial)
+                paired = boot.plan(BONNET, pirate, mute_pirate=True)
+                self.assertTrue(paired.startswith(initial))
+                self.assertEqual(list(boot.amp_rules(paired)), [boot.MUTE])
+                self.assertIn('dtoverlay=max98357a,no-sdmode', paired)
+                self.assertNotIn('gpio=4=', paired)
+                self.assertNotIn('hifiberry', paired)
+                self.assertEqual(boot.plan(BONNET, paired, mute_pirate=True), paired)
+                self.assertEqual(boot.plan(BONNET, paired), paired)
+                self.assertEqual(boot.plan(boot.PIRATE, paired), pirate)
+                self.assertEqual(boot.plan(BONNET, paired, mute_pirate=False), boot.plan(BONNET, initial))
+                self.assertEqual(boot.plan(boot.PIRATE, paired + '# user' + nl), pirate + '# user' + nl)
+
+    def test_custom_gpio25_declarations_and_edited_mute_are_never_overwritten(self):
+        for line in ('gpio=25=op,dh', 'gpio=25=ip', 'gpio = 4,25 = op,dh',
+                     'gpio=22-27=ip,pu', 'dtoverlay=gpio-shutdown,gpio_pin=25'):
+            self.config.write_text(line + '\n')
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, 'GPIO 25'):
+                boot.configure(BONNET, self.simulate, mute_pirate=True)
+            self.assertEqual(self.config.read_text(), line + '\n')
+        guarded = boot.plan(BONNET, '', mute_pirate=True)
+        for bad in (guarded.replace(boot.MUTE, 'gpio=25=ip'), guarded + '\n' + guarded):
+            with self.assertRaisesRegex(ValueError, 'GPIO 25'):
+                boot.plan(boot.PIRATE, bad)
+        self.assertFalse(self.commands)
+
+    def test_install_pair_preserves_inputs_lcd_buttons_and_skips_boot_changes_on_update(self):
+        before = dict(preferences.defaults(), pirate_audio=True, pirate_buttons='legacy',
+                      output='USB DAC', input='Mic', virtual_input=True, mixed_input=True)
+        preferences.save(before, preferences.defaults())
+        original = self.config.read_bytes()
+        with patch.object(pi_setup, 'run', self.simulate), redirect_stdout(StringIO()):
+            pi_setup.main(['--adafruit-bonnet', '--plan'])
+            self.assertEqual(self.config.read_bytes(), original)
+            self.assertFalse(self.commands)
+            pi_setup.main(['--adafruit-bonnet'])
+            self.assertEqual(preferences.read_all(), dict(before, audio=BONNET))
+            self.assertEqual(list(boot.amp_rules(self.config.read_text())), [boot.MUTE])
+            self.assertTrue(self.config.read_bytes().startswith(original))
+            self.assertEqual([p.read_bytes() for p in self.root.glob('config.txt.sampi-dac-*')], [original])
+            self.commands.clear()
+            pi_setup.main(['--adafruit-bonnet'])
+            with patch.object(boot, 'prepare', side_effect=AssertionError('unexpected boot edit')):
+                pi_setup.main(['--non-interactive'])
+            self.assertFalse(any(c[:2] in (('sudo', 'cp'), ('sudo', 'tee'), ('sudo', 'mv')) for c in self.commands))
+
     def test_custom_or_ambiguous_audio_fails_before_installing(self):
         for lines in ('dtoverlay = hifiberry-dac # manual',
                       'dtoverlay=hifiberry-dacplus', 'dtoverlay=iqaudio-dac',

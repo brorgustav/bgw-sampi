@@ -327,6 +327,13 @@ def main(boot_marker=None, startup_ui=None):
             print('MIDI unavailable:', error)
         return
     profile = settings.read('audio','auto')
+    import pirate_speaker
+    try:
+        amp = None if args.diagnostic else pirate_speaker.configured(profile, args.pirate_audio)
+        if amp:
+            physical_controls.check_amplifier(args.physical, args.gpio)
+    except (OSError, ValueError) as exc:
+        parser.error(f'Pirate speaker: {exc}')
     import audio_status
     automatic = audio_status.automatic(args, profile) if args.bank else ()
     resolvers = {}
@@ -668,6 +675,10 @@ def main(boot_marker=None, startup_ui=None):
             stack.callback(gain.close if linked else gain.done.set)
         from audio_recovery import AudioStreams
         audio = AudioStreams(sd, glitches)
+        if amp:
+            stack.callback(amp.close)
+            audio.amplifier = glitches.pirate_amp = amp
+            amp.acquire()
         if linked:
             audio.output_changed = gain.bind
 

@@ -5,6 +5,7 @@ import threading
 import time
 import audio_settings as settings
 import speaker_boot
+from pirate_speaker import output_stream
 
 
 def model():
@@ -132,7 +133,7 @@ def probe(sd, args, block):
             durations[1].append((time.perf_counter()-start)*args.rate/frames)
 
     opts = dict(samplerate=args.rate, dtype='int16', blocksize=block, latency='low')
-    with sd.RawOutputStream(device=args.output,channels=args.out_channels,callback=render,**opts) as out, \
+    with output_stream(sd,device=args.output,channels=args.out_channels,callback=render,**opts) as out, \
          sd.RawInputStream(device=args.input,channels=args.in_channels,callback=capture,**opts) as mic:
         time.sleep(2)
         latency = (mic.latency+out.latency)*1000
@@ -199,7 +200,7 @@ def measure(sd, args):
 
     options = dict(samplerate=rate,blocksize=args.block,dtype='int16',latency='low')
     with sd.RawInputStream(device=args.input,channels=args.in_channels,callback=lambda *x:callback(0,*x),**options), \
-         sd.RawOutputStream(device=args.output,channels=args.out_channels,callback=lambda *x:callback(1,*x),**options):
+         output_stream(sd,device=args.output,channels=args.out_channels,callback=lambda *x:callback(1,*x),**options):
         time.sleep(2.1)
     if min(cursors)<rate or streams:
         raise SystemExit('Stream was interrupted. Retry with a larger block.')

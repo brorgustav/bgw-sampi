@@ -59,14 +59,23 @@ def bonnet_shutdown_pins(root=Path('/proc/device-tree')):
     return tuple(pins)
 
 
+def control_pins():
+    return ('footswitch', *OUTPUTS, *LAYER_PINS,
+            *(f'{key}_{suffix}' for key in ENCODERS for suffix in ('a', 'b', 'press')))
+
+
+def check_amplifier(options, gpio):
+    """A fitted Pirate speaker can still be present with the display disabled."""
+    if 25 in (gpio or ()) or any(options.get(k) == 25 for k in control_pins()) or 25 in bonnet_shutdown_pins():
+        raise ValueError('Pirate speaker needs GPIO 25. Check button, LED and driver assignments.')
+
+
 def validate(options, *, gpio=(), pirate=False, profile='auto', spi=False, i2c=False, rgb=False):
     """Check both saved options and effective CLI overrides before opening any pins."""
-    pins = ['footswitch', *OUTPUTS, *LAYER_PINS]
     for key in ENCODERS:
         a, b, press = (key+'_'+suffix for suffix in ('a','b','press'))
         if bool(options[a]) != bool(options[b]) or (options[press] and not options[a]):
             raise ValueError('Set both A and B pins for each encoder')
-        pins.extend((a, b, press))
     used = {0:'ID EEPROM', 1:'ID EEPROM'}
     if profile in audio_settings.SPEAKER_PROFILES:
         # The Pi muxes GPIO 18-21 as one I2S bus, including its unused data-in.
@@ -83,7 +92,7 @@ def validate(options, *, gpio=(), pirate=False, profile='auto', spi=False, i2c=F
             (spi, range(7,12), 'CrowPi SPI'), (i2c, (2,3), 'I2C display'), (rgb, (12,), 'RGB matrix')):
         if active:
             used.update(dict.fromkeys(reserved, label))
-    for key in pins:
+    for key in control_pins():
         pin = options.get(key, 0)
         if pin:
             if pin in used:

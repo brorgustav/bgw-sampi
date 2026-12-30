@@ -141,6 +141,8 @@ def summary(p):
     if p['audio'] in audio_settings.SPEAKER_PROFILES:
         print(audio_settings.PROFILE_NAMES[p['audio']], 'uses the I2S bus on GPIO 18-21.')
         print('Explicit setup backs up changed boot settings and replaces a previous Sampi DAC block. Reboot after changes.')
+        if p['audio'] == audio_settings.BONNET and p['pirate_audio']:
+            print('Mute the Pirate speaker on GPIO 25 with the Bonnet. Keep the LCD and buttons.')
     if p['button_matrix']:
         print('Button matrix enables SPI0. Test with sampi-buttons-test.')
     if p['rgb']:
@@ -271,10 +273,13 @@ def packages(p):
     return list(dict.fromkeys(core + [pkg for pkg in optional if pkg not in hardware_setup.SERVER]))
 
 
-def pirate_overlay(path=Path('/boot/firmware/config.txt')):
+def pirate_overlay(path=None, *, mute_pirate=False):
     """Release the display D/C line only on explicit Pirate Audio setup."""
+    path = speaker_boot.CONFIG if path is None else path
     original = path.read_bytes()
     updated = hardware_setup.display_config(path, original, pirate=True)
+    if mute_pirate:
+        updated = speaker_boot.pirate_mute(updated.decode(), True).encode()
     if original != updated:
         speaker_boot.replace(path, original, updated, run)
         print('Reboot before use. SPI0 readback disabled for Pirate Audio.')
@@ -286,9 +291,12 @@ def pirate_dac_overlay(path=None):
 
 def install(p, original, receiver=False, configure_hat=False, configure_dac=False):
     validate(p)
+    mute = p['audio'] == audio_settings.BONNET and p['pirate_audio']
     if configure_dac:
         # Reject custom driver conflicts before installing any packages.
-        speaker_boot.prepare(p['audio'], speaker_boot.CONFIG)
+        speaker_boot.prepare(p['audio'], speaker_boot.CONFIG, mute_pirate=mute)
+    elif configure_hat and mute:
+        speaker_boot.pirate_mute(speaker_boot.CONFIG.read_text(), True)
     if receiver:
         run('python3', 'bluetooth_audio.py', 'preflight')
     required = packages(p)
@@ -321,9 +329,9 @@ def install(p, original, receiver=False, configure_hat=False, configure_dac=Fals
         if p['audio'] == 'pirate-dac':
             pirate_dac_overlay()
         else:
-            speaker_boot.configure(p['audio'], run)
+            speaker_boot.configure(p['audio'], run, mute_pirate=mute)
     if configure_hat:
-        pirate_overlay()
+        pirate_overlay(mute_pirate=mute)
     if (p['oled'] or p['lcd']) and not Path('/dev/i2c-1').exists():
         run('sudo', 'raspi-config', 'nonint', 'do_i2c', '0')
     if (p['button_matrix'] or p['joystick'] or p['pirate_audio']) and not Path('/dev/spidev0.1').exists():

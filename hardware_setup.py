@@ -49,7 +49,9 @@ FEATURES = {
     'virtual': Support('Application audio', ('pulseaudio-utils',)),
     'server': Support('PipeWire user audio', SERVER),
     'receiver': Support('Bluetooth audio receiver', ('libspa-0.2-bluetooth',)),
-    **{p: Support(audio_settings.PROFILE_NAMES[p]) for p in audio_settings.SPEAKER_PROFILES},
+    speaker_boot.PIRATE: Support(audio_settings.PROFILE_NAMES[speaker_boot.PIRATE], ('python3-libgpiod',)),
+    audio_settings.BONNET: Support(audio_settings.PROFILE_NAMES[audio_settings.BONNET]),
+    'pirate_mute': Support('Pirate speaker mute', ('python3-libgpiod',)),
 }
 
 
@@ -99,6 +101,9 @@ def requested(values, previous=None):
             want.add('alsa')
     if enabled('alsa_start', 'alsa_link', 'input', 'output'):
         want.add('alsa')
+    if profile == audio_settings.BONNET and values['pirate_audio'] and (
+            profile in want or changed('pirate_audio')):
+        want.add('pirate_mute')
     if ((changed('route') and values['route'] != 'off') or
             enabled('port', 'usb_filter', 'clock_output', 'led_output', 'ble', 'reconnect')):
         want.add('midi')
@@ -218,10 +223,13 @@ def firmware(features):
     if display and 'spi' in features:
         raise ValueError('Choose the Pirate LCD or CrowPi2 SPI controls. Both need GPIO 9.')
     profile = next((p for p in audio_settings.SPEAKER_PROFILES if p in features), None)
+    mute = 'pirate_mute' in features or (profile == audio_settings.BONNET and display)
     if profile:
-        original, updated = speaker_boot.prepare(profile, path)
+        original, updated = speaker_boot.prepare(profile, path, mute_pirate=mute)
     elif display or ('spi' in features and path.is_file()):
         original = updated = path.read_bytes()
+        if mute:
+            updated = speaker_boot.pirate_mute(original.decode(), True).encode()
     else:
         return None
     if display or 'spi' in features:
@@ -319,8 +327,13 @@ class Plan:
             rows.append('Back up the Pi boot configuration')
         if self.boot:
             for profile in audio_settings.SPEAKER_PROFILES:
-                if profile in self.features:
+                if profile in self.features and speaker_boot.RULES[profile][1].encode() not in self.boot[0]:
                     rows.append('Select ' + FEATURES[profile].title + ' on I2S')
+            tag = speaker_boot.MUTE_TAG.encode()
+            if tag in self.boot[1] and tag not in self.boot[0]:
+                rows.append('Mute Pirate speaker on GPIO 25 at boot. Keep LCD and buttons.')
+            elif tag in self.boot[0] and tag not in self.boot[1]:
+                rows.append('Remove Sampi’s Pirate speaker boot mute on GPIO 25')
             if 'pirate_audio' in self.features:
                 rows.append('Use GPIO 9 for the LCD. SPI0 readback off.')
             if 'spi' in self.features:
@@ -401,6 +414,8 @@ def speaker_features(values):
     profile = values['audio']
     if profile not in audio_settings.SPEAKER_PROFILES:
         raise ValueError('Select Pirate or Adafruit in Hardware > External hardware > Speaker / DAC first.')
+    if profile == audio_settings.BONNET and values.get('pirate_audio'):
+        return {profile, 'pirate_mute'}
     return {profile}
 
 

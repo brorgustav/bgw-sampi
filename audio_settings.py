@@ -363,7 +363,7 @@ def select_priority(profile):
                     raise ValueError('Settings changed during setup. Review and retry.')
                 support.execute(plan)
             if plan.boot:
-                print('Speaker driver configured. Reboot the Pi before use.')
+                print('Speaker boot settings updated. Reboot the Pi to apply them.')
     save('audio', profile)
 
 
@@ -372,6 +372,7 @@ def main(cmd, argv):
     if cmd == 'sampi-audio':
         import subprocess
         import speaker_boot
+        import pirate_speaker
         parser.add_argument('priority', choices=PROFILES, nargs='?', help=PRIORITY_LABEL + ' for the next launch')
         args = parser.parse_args(argv)
         if args.priority:
@@ -390,6 +391,8 @@ def main(cmd, argv):
             print('Set Audio > Output > Audio output to Default to follow External hardware.')
         elif issue := speaker_boot.diagnose(profile):
             print(issue.message)
+        if amp := pirate_speaker.describe(profile):
+            print(amp)
     else:
         parser.add_argument('level', type=int, nargs='?', metavar='0-100')
         args = parser.parse_args(argv)

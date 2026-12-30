@@ -30,6 +30,9 @@ def main():
     print(audio_settings.OUTPUT_LABEL, audio_settings.output_label(dict(audio=profile, output=output)))
     if not output and (issue := speaker_boot.diagnose(profile)):
         print(issue.message)
+    from pirate_speaker import describe
+    if amp := describe(profile):
+        print(amp)
     audio_settings.prepare_audio()
     try:
         import sounddevice as sd

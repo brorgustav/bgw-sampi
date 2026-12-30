@@ -188,6 +188,28 @@ class SimulatedPi(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'External hardware'):
             hw.speaker_features(self.old)
 
+    def test_guard_works_in_either_setup_order_and_speaker_repair(self):
+        both = dict(self.old, audio=audio_settings.BONNET, pirate_audio=True)
+        bonnet = dict(both, pirate_audio=False)
+        lcd = dict(both, audio='auto')
+        self.assertNotIn('pirate_mute', hw.requested(bonnet))
+        self.assertNotIn('pirate_mute', hw.requested(lcd))
+        self.assertIn('pirate_mute', hw.requested(both, bonnet))
+        self.assertIn('pirate_mute', hw.requested(both, lcd))
+        self.assertNotIn('pirate_mute', hw.requested(dict(both, volume=42), both))
+        self.assertEqual(hw.speaker_features(both), {audio_settings.BONNET, 'pirate_mute'})
+        (self.root/'overlays'/'max98357a.dtbo').write_bytes(b'no-sdmode')
+        self.config.write_text(speaker_boot.plan(audio_settings.BONNET, self.original.decode()))
+        before = self.config.read_bytes()
+        plan = hw.inspect(hw.speaker_features(both))
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertTrue(plan.reboot)
+        self.assertIn('GPIO 25', ' '.join(plan.details()))
+        hw.execute(plan)
+        self.assertEqual(list(speaker_boot.amp_rules(self.config.read_text())), [speaker_boot.MUTE])
+        self.assertTrue(self.config.read_bytes().startswith(before))
+        self.assertFalse(hw.inspect(hw.speaker_features(both)).needed)
+
     def test_terminal_check_and_repair_never_change_preferences(self):
         self.mod.return_value = False
         with patch('os.geteuid', return_value=1000), patch('builtins.input', return_value='n') as ask, \

@@ -5,6 +5,7 @@ import sys
 import wave
 
 import audio_settings
+from pirate_speaker import output_stream
 from sampler import device
 from audio_settings import playback_bytes, prepare_audio, output_device
 
@@ -17,7 +18,7 @@ def stereo_test(sd, device):
     frames = rate // 2
     tone = 1600 * np.sin(2 * np.pi * 440 * np.arange(frames) / rate) * np.hanning(frames)
     pcm = np.zeros((frames + rate // 4, 2), dtype=np.int16)
-    with sd.RawOutputStream(device=device, samplerate=rate, channels=2, dtype='int16') as out:
+    with output_stream(sd, device=device, samplerate=rate, channels=2, dtype='int16') as out:
         for index, name in enumerate(('Left', 'Right')):
             pcm.fill(0)
             pcm[:frames, index] = tone
@@ -57,8 +58,8 @@ def run(cmd, argv, sd):
             return stereo_test(sd, args.output)
         path = Path(__file__).with_name('Sampi-preview.wav')
         with wave.open(str(path), 'rb') as wav:
-            with sd.RawOutputStream(device=args.output, samplerate=wav.getframerate(),
-                                    channels=wav.getnchannels(), dtype='int16') as out:
+            with output_stream(sd, device=args.output, samplerate=wav.getframerate(),
+                               channels=wav.getnchannels(), dtype='int16') as out:
                 print('Playing Sampi demo...', flush=True)
                 while data := wav.readframes(4096):
                     if speaker and wav.getnchannels() == 2:
@@ -90,8 +91,8 @@ def run(cmd, argv, sd):
                 print('Input overflow. Some audio was lost.', file=sys.stderr)
             chunk[:] = np.frombuffer(data, dtype=np.int16)[::args.in_channels]
     print('Playing back...', flush=True)
-    with sd.RawOutputStream(device=args.output, samplerate=args.rate,
-                            channels=args.out_channels, dtype='int16') as out:
+    with output_stream(sd, device=args.output, samplerate=args.rate,
+                       channels=args.out_channels, dtype='int16') as out:
         for start in range(0, len(take), 4096):
             out.write(playback_bytes(take[start:start+4096].repeat(args.out_channels).tobytes()))
 
