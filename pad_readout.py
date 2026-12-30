@@ -54,7 +54,9 @@ def home(panel, now, flags, reduction, wav):
         badge += f' {pad+1:02}'
     if panel.locked:
         badge = '*'+badge
+    retry = getattr(getattr(b, 'inputs', None), 'error', '') and b.inputs.auto_retry
     status = (wav.strip() or ('SQ REC' if b.seq.overdub else '') or reduction or b.key_note
+              or ('IN RETRY' if retry else '')
               or ('LOCK' if b.pads[b.edit_slot].locked else '')
               or ('MUTE' if pad in b.mute else 'SOLO' if pad in b.solo else '')
               or b.loop_label(i, compact=True).replace('Rest ', '+')

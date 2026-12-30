@@ -71,6 +71,8 @@ def route(bank, monitor, compact=False):
     source = device(0, mic) if physical else 'Off'
     if virtual:
         app = 'Sampi-Input' if not getattr(inputs, 'error', '') else 'Input offline'
+        if getattr(inputs, 'error', '') and getattr(inputs, 'auto_retry', False):
+            app += ' · Retrying'
         source = source + ' + ' + app if physical else app
     target = device(1, output)
     def mark(key, value):

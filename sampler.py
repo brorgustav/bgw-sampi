@@ -743,7 +743,12 @@ def main(boot_marker=None, startup_ui=None):
             mode = route(args.virtual_input, args.bluetooth_audio, args.mixed_input)
             inputs = Inputs(sampler, args.block, mode, open_mic, open_apps)
             sampler.inputs = inputs
-            inputs.auto_retry = args.headless
+            inputs.auto_retry = args.bank and not args.diagnostic
+            if inputs.auto_retry:
+                # ExitStack joins this worker before closing the virtual sink.
+                from concurrent.futures import ThreadPoolExecutor
+                inputs.retry_executor = stack.enter_context(
+                    ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi input retry'))
             audio.input_changed = inputs.changed
         if args.virtual_input:
             try:
@@ -751,8 +756,12 @@ def main(boot_marker=None, startup_ui=None):
                 if args.mixed_input:
                     mic = open_mic()
             except (RuntimeError, OSError) as exc:
-                parser.error(f'Virtual input failed: {exc}')
-            print('Route an application to Sampi-Input (sampi_input).', flush=True)
+                if inputs is None or not inputs.auto_retry:
+                    parser.error(f'Virtual input failed: {exc}')
+                inputs.unavailable(str(exc))
+                print(f'Input offline · Retrying ({exc})', flush=True)
+            else:
+                print('Route an application to Sampi-Input (sampi_input).', flush=True)
         elif not args.demo and not args.play_only:
             mic = open_mic()
         if inputs:
@@ -845,6 +854,8 @@ def main(boot_marker=None, startup_ui=None):
                 inputs.poll()
                 if sampler.virtual_source is not inputs.virtual:
                     sampler.virtual_source = inputs.virtual
+                    if not inputs.mic:
+                        glitches.names[0] = inputs.virtual.virtual_name if inputs.virtual else 'off'
                     if panel:
                         panel.virtual_source = inputs.virtual
                 return True

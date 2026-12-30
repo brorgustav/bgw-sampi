@@ -64,6 +64,7 @@ class Inputs:
         self.mic = self.virtual = None
         self.online = True
         self.auto_retry = False
+        self.retry_executor = self.retry_job = None
         self.retry_at, self.retry_delay = 0., 2.
         self.error = ''
         self.listen_take = None
@@ -95,9 +96,25 @@ class Inputs:
             return
         if self.error:
             if (self.auto_retry and time.monotonic() >= self.retry_at
-                    and not self.bank.recording and not self.bank.pedal):
+                    and not self.bank.recording and not self.bank.pedal and not self.bank.loop_pass):
                 try:
-                    self.switch(self.mode)
+                    if self.retry_job is not None:
+                        if not self.retry_job.done():
+                            return
+                        job, self.retry_job = self.retry_job, None
+                        self.virtual = job.result()
+                        self.switch(self.mode, reopen=False)
+                    elif self.retry_executor is not None and not self._ready():
+                        # Only the control thread changes modes or opens a mic.
+                        # PipeWire cleanup and discovery can take several seconds.
+                        bluetooth = self.mode in ('Bluetooth', MIX_BT)
+                        if bluetooth:
+                            from bluetooth_power import require_enabled
+                            require_enabled()
+                        self.virtual = None
+                        self.retry_job = self.retry_executor.submit(self.open_apps, bluetooth)
+                    else:
+                        self.switch(self.mode)
                 except (ValueError, RuntimeError, OSError) as exc:
                     self.error = str(exc) or 'Virtual input stopped'
                     self.retry_delay = min(30., self.retry_delay * 2)
@@ -114,6 +131,10 @@ class Inputs:
                 reason = 'Virtual input stopped'
         except (RuntimeError, OSError) as exc:
             reason = str(exc)
+        self.unavailable(reason)
+
+    def unavailable(self, reason):
+        """One offline state for a missing server at launch or a lost reader."""
         b = self.bank
         with self.lock, b.lock:
             self.error = reason or 'Virtual input stopped'
@@ -124,10 +145,19 @@ class Inputs:
             interrupted = b.recording and b.owner != 'resample'
             b.input_changed(False)
             if not interrupted:
-                b.live_notice = 'Input offline. O then Enter to retry.'
+                b.live_notice = ('Input offline · Retrying' if self.auto_retry else
+                                 'Input offline. O then Enter to retry.')
 
-    def switch(self, mode):
+    def _ready(self):
+        try:
+            return self.virtual is not None and self.virtual.active and not self.stale
+        except (RuntimeError, OSError):
+            return False
+
+    def switch(self, mode, *, reopen=True):
         b = self.bank
+        if self.retry_job is not None:
+            raise ValueError('Input reconnecting. Try again shortly.')
         bluetooth = mode in ('Bluetooth', MIX_BT)
         if bluetooth:
             from bluetooth_power import require_enabled
@@ -139,21 +169,19 @@ class Inputs:
                 raise ValueError('Finish recording and release the pedal first')
         if mode in ('Mic', *MIXED) and self.mic is None:
             self.mic = self.open_mic()
-        if mode != 'Mic':
-            try:
-                ready = self.virtual is not None and self.virtual.active and not self.stale
-            except (RuntimeError, OSError):
-                ready = False
-            if not ready:
+        if mode != 'Mic' and not self._ready():
+            if reopen:
                 self.virtual = self.open_apps(bluetooth)
-                if not self.virtual.active:
-                    raise RuntimeError('Virtual input stopped')
+            if not self._ready():
+                raise RuntimeError('Virtual input stopped')
         with self.lock, b.lock:
             if b.recording or b.pedal or b.loop_pass:
                 raise ValueError('Finish recording and release the pedal first')
             if self.virtual is not None:
                 self.virtual.set_bluetooth(bluetooth)
             self.mode = mode
+            if self.error and self.auto_retry:
+                b.live_notice = 'Input online'
             self.error = ''
             self.retry_delay = 2.
             self.mix.clear()

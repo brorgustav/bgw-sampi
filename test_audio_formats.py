@@ -15,6 +15,85 @@ import terminal_demo
 
 
 class Formats(unittest.TestCase):
+    def test_headless_virtual_input_offline_reaches_control_poll(self):
+        import time
+        class Polled(Exception):
+            pass
+
+        with patch('sampler.time', wraps=time) as timer, patch('ble_midi.Inputs'), \
+                patch.dict('sys.modules', mido=MagicMock()), patch('virtual_input.VirtualInput') as source, \
+                patch('controller_discovery.start_pads'), patch('controller_discovery.start'):
+            source.return_value.__enter__.side_effect = RuntimeError('server offline')
+            timer.sleep.side_effect = Polled
+            with self.assertRaises(Polled):
+                self.launch('--headless', '--bank', '--virtual-input')
+            router = source.call_args.args[0]
+            self.assertTrue(router.auto_retry and router.bank.input_offline)
+            self.assertEqual(router.mode, 'Apps')
+            self.sd.RawOutputStream.assert_called_once()
+            self.sd.RawInputStream.assert_not_called()
+
+    def test_virtual_start_offline_keeps_controls_and_recovers_once(self):
+        import threading
+        import samples
+        from terminal_ui import Controls
+        ready, resume = threading.Event(), threading.Event()
+        recovered = MagicMock(active=True, stalled=False, virtual_name='BT input')
+
+        def reconnect(*args):
+            ready.set()
+            if not resume.wait(2):
+                raise RuntimeError('Test timed out')
+            return recovered
+
+        def during(bank, rate, active, monitor, project, gain, *args, **kwargs):
+            r = bank.inputs
+            self.assertTrue(bank.input_offline and r.auto_retry)
+            self.assertEqual(r.mode, 'Bluetooth')
+            self.assertIn('offline', r.error)
+            samples.put(bank, 0, np.full(1024, 2000, 'i2'), samples.Pad(), 100)
+            r.retry_at = 0
+            try:
+                active()
+                self.assertTrue(ready.wait(1))
+                for _ in range(3):
+                    active()
+                Controls(bank, gain).press('1')
+                out = np.zeros((64, 2), 'i2')
+                bank.render(out, 2)
+                self.assertTrue(out.any())
+                bank.record(0)
+                self.assertFalse(bank.recording)
+                self.assertEqual(bank.lengths[0], 1024)
+                with self.assertRaisesRegex(ValueError, 'reconnecting'):
+                    r.switch(r.mode)
+            finally:
+                resume.set()
+            r.retry_job.result(timeout=2)
+            active()
+            self.assertIs(bank.virtual_source, recovered)
+            self.assertFalse(bank.input_offline or r.error)
+            self.assertEqual(r.mode, 'Bluetooth')
+            self.assertEqual(monitor.names[0], 'BT input')
+            bank.record(1)
+            self.assertTrue(bank.recording)
+            bank.release()
+            recovered.active = False
+            active()
+            self.assertTrue(bank.input_offline)
+
+        with patch('virtual_input.VirtualInput') as factory:
+            first, second = MagicMock(), MagicMock()
+            first.__enter__.side_effect = RuntimeError('server offline')
+            second.__enter__.side_effect = reconnect
+            factory.side_effect = [first, second]
+            self.ui.run.side_effect = during
+            self.launch('--bluetooth-audio')
+            self.assertEqual(factory.call_count, 2)
+            self.assertTrue(all(call.kwargs['bluetooth'] for call in factory.call_args_list))
+            second.__exit__.assert_called_once()
+            self.sd.RawInputStream.assert_not_called()
+
     def test_warning_on_first_block_after_project_switch(self):
         from types import SimpleNamespace
         import pad_layout
