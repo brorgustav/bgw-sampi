@@ -113,6 +113,8 @@ class Tools:
         self.project = bank.project
         self.part = 0
         self.step = 0
+        if kind == 'steps':
+            self.focus_cursor()
         self.count = 2
         start = layers.row_start(self.slot)
         self.first = next((i-start for i in range(start, start+bank.slot_count-1) if not any(bank.lengths[i:i+2])
@@ -192,6 +194,16 @@ class Tools:
                 self.wav, self.preview = wav, wav.audio
         except ERRORS as error:
             self.preview_error = explain(error)
+
+    def focus_cursor(self):
+        self.index = self.step = self.b.seq.cursor % PAGE
+
+    def select_row(self, index):
+        self.index = index
+        if self.kind == 'steps' and index < PAGE:
+            with self.b.lock:
+                self.b.seq.cursor = self.b.seq.page*PAGE + index
+                self.step = index
 
     def push(self, kind):
         self.stack.append((self.kind,self.index))
@@ -349,7 +361,7 @@ class Tools:
                 count = len(self.rows()[1])
             else:
                 count = PAGE if self.kind == 'steps' else len(self.screen()[1])-1
-            self.index = min(count-1, raw*count//128)
+            self.select_row(min(count-1, raw*count//128))
             return
         if self.kind == 'steps':
             if self.field < LENGTH_ROW:
@@ -466,7 +478,7 @@ class Tools:
             self.kind,self.index = self.stack.pop()
             return
         if key in 'XY':
-            self.index = (j+(1 if key=='Y' else -1))%(len(self.rows()[1])+1)
+            self.select_row((j+(1 if key=='Y' else -1))%(len(self.rows()[1])+1))
             return
         if k=='confirm':
             if not j:
@@ -538,7 +550,7 @@ class Tools:
                 if j == PATTERN_ROW:
                     self.field = j
                     return
-                self.step = j
+                self.select_row(j)
                 b.seq.toggle_hit(b, b.seq.page*PAGE + j, i)
         elif k=='style':
             if j<3:

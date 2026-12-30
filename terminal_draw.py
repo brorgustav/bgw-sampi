@@ -548,7 +548,9 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.calculator:
         page = f'{b.pad_layout} ({visible.start+1}-{visible.stop})'
         switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
-    interface.draw_strip(line, controls, strip_y, width)
+    browsing_steps = interface.draw_step(line, controls, strip_y, width)
+    if not browsing_steps:
+        interface.draw_strip(line, controls, strip_y, width)
     guide = '← →  Browse setting     ↑ ↓  Adjust'
     if controls.calculator:
         import calculator
@@ -604,6 +606,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         shortcut = controller_hints.current(b, controls)
         if shortcut:
             guide = shortcut.line(width-1)
-    line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
+    if not browsing_steps:
+        line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
     line(strip_y+2, 0, footer.ljust(width-1), curses.A_BOLD | colors.get('footer',0))
     win.refresh()

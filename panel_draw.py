@@ -293,20 +293,77 @@ def render(lines, view, colour, theme='Mint'):
             label(122 if colour else 34, detail, 27)
         return im
 
+    if view.step_focus:
+        step = view.step_focus
+        # A double outline follows the editor. The clock moves underneath
+        # the numbers even if the two happen to be on the same step.
+        if colour:
+            label(15,step.position,16,white,76,144)
+            tone = red if step.transport.startswith('REC') else gold
+            label(15,step.transport,13,tone,195,82)
+            label(196,f'Pad {step.slot+1:02}   {step.detail}',16,accent)
+            label(222,'X/Y Move    B Toggle' if view.editing else
+                  'Tempo   - Prev   + Next',14,'#b1c2d4')
+        else:
+            label(5,step.position + '  ' + step.transport)
+            label(58,f'Pad {step.slot+1:02}  {step.detail}' + ('  B +/-' if view.editing else ''))
+        for j,(used,hit,playing) in enumerate(step.cells):
+            selected = j == step.column
+            x = 7+57*(j%4) if colour else 32*(j%4)
+            y = 31+38*(j//4) if colour else 11+10*(j//4)
+            r,bottom = (x+53,y+33) if colour else (x+29,y+8)
+            box = (x,y,r,bottom)
+            fill = accent if hit else dark if used else '#192533' if colour else bg
+            ink = bg if hit else white if used or selected or not colour else '#a6bace'
+            draw.rounded_rectangle(box, radius=5 if colour else 1, fill=fill)
+            if selected:
+                draw.rounded_rectangle(box,radius=5 if colour else 1,outline=white,
+                                       width=2 if colour else 1)
+                if colour:
+                    draw.rounded_rectangle((x+2,y+2,r-2,bottom-2),radius=3,outline=bg)
+                elif hit:
+                    draw.rectangle((x+1,y+1,r-1,bottom-1),fill=bg)
+                    ink = white
+            number = f'{step.first+j+1:02}'
+            if colour:
+                label(y+16, number,18,ink,x+27,36)
+            else:
+                from graphic_display import oled_label
+                oled_label(draw, number, x+15, y+4, ink)
+            if hit or used:
+                mark = ink if hit else gold
+                if colour:
+                    draw.ellipse((r-10,y+6,r-7,y+9),fill=mark)
+                else:
+                    draw.rectangle((r-5,y+3,r-4,y+4),fill=mark)
+            if playing:
+                if colour:
+                    draw.rounded_rectangle((x+10,bottom-6,r-10,bottom-3),radius=1,
+                                           fill=gold,outline=bg)
+                else:
+                    draw.polygon(((x+2,y+2),(x+5,y+4),(x+2,y+6)),fill=ink)
+        return im
+
     if view.shortcut:
         hint = view.shortcut
         if colour:
             label(23, 'HELD    /    ' + hint.title, 17, accent)
+            spacing = 47 if len(hint.rows) > 3 else 63
             for i, (key, action) in enumerate(hint.rows):
-                y = 44 + 63*i
-                draw.rounded_rectangle((8,y,231,y+55),radius=7,fill=dark)
-                label(y+15, key, 15, accent, limit=212)
-                label(y+37, action, 19, white, limit=212)
+                y = 44 + spacing*i
+                draw.rounded_rectangle((8,y,231,y+spacing-6),radius=7,fill=dark)
+                if len(hint.rows) > 3:
+                    label(y+20, key, 15, accent, 52,80)
+                    label(y+20, action, 15, white, 162,131)
+                else:
+                    label(y+15, key, 15, accent, limit=212)
+                    label(y+37, action, 19, white, limit=212)
         else:
             label(6, 'Hold '+hint.title)
             draw.line((2,12,125,12), fill=white)
             for i, (key, action) in enumerate(hint.rows):
-                label(22+16*i, key+'  '+action)
+                y = 19+12*i if len(hint.rows)>3 else 22+16*i
+                label(y, key+'  '+action)
         return im
 
     if view.dashboard:

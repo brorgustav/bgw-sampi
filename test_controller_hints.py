@@ -48,7 +48,7 @@ class HeldButtons(unittest.TestCase):
         self.assertIsNone(self.screen().shortcut)
         self.assertIsNone(self.b.chromatic)
         self.send('+')
-        self.assertIn(('F3/F4','0.1 BPM'), self.screen().shortcut.rows)
+        self.assertIn(('F3/F4','Jump / cue step'), self.screen().shortcut.rows)
         self.send(calculator.KeyUp('+'))
         self.assertIsNone(self.screen().shortcut)
 
@@ -58,8 +58,9 @@ class HeldButtons(unittest.TestCase):
         self.pad['keys'].update({'Key Q':'Disabled', 'Key G':'Sequencer undo'})
         self.send('+')
         hint = self.screen().shortcut
-        self.assertEqual(hint.rows, (('F3/F4','0.1 BPM'), ('Key U','SQ undo'), ('Key G','Clear P3')))
-        self.assertEqual(hint.short, ('F3/F4 0.1 BPM', 'U undo G clear'))
+        self.assertEqual(hint.rows, (('F3/F4','Jump / cue step'), ('4/6','0.1 BPM'),
+                                     ('Key U','SQ undo'), ('Key G','Clear P3')))
+        self.assertEqual(hint.short, ('F3/F4 step', 'U undo G clear'))
         self.send(calculator.KeyUp('+'))
         self.assertIsNone(self.screen().shortcut)
 

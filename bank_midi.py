@@ -413,8 +413,10 @@ class MidiRouting:
                         self.held_cc.add(button)
                         # Resolve chords before queuing. Both releases can arrive
                         # before the next panel tick. Never repeat into the strip.
+                        panel = getattr(self, 'panel', None)
                         if (arrow_move and not self.dialog_open
-                                and not getattr(getattr(self, 'panel', None), 'modal', False)
+                                and (not getattr(panel, 'modal', False) or
+                                     (self.tempo_holds and getattr(getattr(panel, 'tool', None), 'kind', '') == 'steps'))
                                 and self.modifier_arrow(*arrow_move)):
                             return
                         if arrow == 'panel_menu':

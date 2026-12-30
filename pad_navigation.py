@@ -219,6 +219,18 @@ class Router:
             self.reset()
         face = gamepad.MENU.get(key) if config.get('gamepad') else None
         mapped = config['keys'].get(key, self.c.keymap.get(key))
+        # Consume this chord before the menu translates Left/Right to Back/OK.
+        # It is one step per press, with no pending repeat after either release.
+        b = self.c.bank
+        if (b.tempo_holds and not nested and not typing and not isinstance(key, calculator.KeyUp)
+                and (not in_menu or self.c.sequencer_open) and (src, key) not in b.tempo_holds
+                and (direction := calculator.tempo_direction(key, mapped))):
+            self.last, self.repeat, self.menu_hold = now, None, None
+            self.c.strip_arrow(CODES[direction])
+            if panel:
+                panel.touch()
+                panel.poll()
+            return
         library = self.c.bank.browsing_wavs if nested else getattr(panel, 'library_open', False)
         if library and not typing and not isinstance(key, calculator.KeyUp):
             from sample_library import LibraryClosed, slot_for_key

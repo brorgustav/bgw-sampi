@@ -6,6 +6,12 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 30 sampler changes
 
+### Tempo shortcuts and step display
+
+- Both editors share `Sequencer.cursor`, a session-only page and column per pattern. `Bank.modifier_arrow` sends Tempo + Up/Down to `Sequencer.jump` and reserves Left/Right for fine BPM. The first jump starts at the playhead. Further presses within the same hold use the last destination. A stopped jump cues the next start.
+- `Sequencer.advance` consumes the cue on the audio thread or next external clock pulse. Keep song position, overdub and elapsed gate time intact. Clear old ratchets. Keep count-ins on their original schedule. Ordinary editor navigation stays independent.
+- `sequence_controls.step_view` copies one 16-step page for the terminal and panel. The shortcut follows the playing pattern even when another pattern is open for editing. `test_step_navigation` covers mapped controls, both editors, wrap, MIDI clock, swung audio, song mix and overdub.
+
 ### Two sounds per pad
 
 - Call `select_layer(side, button=...)` on a physical press and `release_layer` on key-up. Two overlapping layer presses enter `layers_linked` until a single layer is selected. If a held layer has already tuned a note, rolling to the opposite button still switches tuning sides. Menus can select `A+B` directly.

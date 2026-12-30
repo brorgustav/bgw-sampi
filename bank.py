@@ -1419,6 +1419,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.layer_notice = None
             self.tempo_holds.clear()
             self.tempo_notice = None
+            self.seq.browsed_at = None
             self.transpose_notice = None
             self.arrow_holds.clear()
             self.strip_moves.clear()
@@ -1587,6 +1588,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         """Use press time for a tap, even though its purpose is known on release."""
         with self.lock:
             if pressed:
+                if not self.tempo_holds:
+                    self.seq.browsed_at = None
                 self.tempo_holds.setdefault(button, time.monotonic())
                 return
             at = self.tempo_holds.pop(button, None)
@@ -1608,11 +1611,22 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                     self.library_steps.move(self, -dy)
                     self.live_notice = 'Next WAV' if dy < 0 else 'Previous WAV'
                     return True
-        if self.tempo_holds and dy:
+        if self.tempo_holds and (dx or dy):
             with self.lock:
+                if not self.tempo_holds:
+                    return False
                 for button in self.tempo_holds:
                     self.tempo_holds[button] = None
-                tempo = min(300., max(30., round((self.tempo or 120) - .1 * dy, 1)))
+                if dy:
+                    q = self.seq
+                    if q.bar_take:
+                        self.show_tempo('Count-in active')
+                        return True
+                    p, step = q.jump(-dy)
+                    self.live_notice = f'P{p+1} Step {step+1:02}/{q.lengths[p]}'
+                    return True
+                self.seq.browsed_at = None
+                tempo = min(300., max(30., round((self.tempo or 120) + .1 * dx, 1)))
                 previous = self.tempo
                 error = live.apply(self, 'tempo', tempo)
                 if self.tempo != previous:

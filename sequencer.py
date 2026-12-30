@@ -47,6 +47,10 @@ class Sequencer:
         self.bars = [[{} for _ in range(MAX_STEPS)] for _ in range(4)]
         self.lengths = [PAGE]*4
         self.pages = [0]*4  # Edit cursors are local to the session.
+        self.columns = [0]*4
+        self.browsed_at = None
+        self.browsed_pattern = None
+        self._cue = None  # (pattern, step) to enter on the next audio block or MIDI clock.
         self.edit = self.pattern = self.swing = self.link = 0
         self.chain = ()
         self.song = ()
@@ -272,6 +276,50 @@ class Sequencer:
     def page(self, value):
         self.pages[self.edit] = value % (self.length // PAGE)
 
+    @property
+    def cursor(self):
+        return self.cursor_for(self.edit)
+
+    def cursor_for(self, pattern):
+        return self.pages[pattern]*PAGE + self.columns[pattern]
+
+    @cursor.setter
+    def cursor(self, value):
+        self.page, self.columns[self.edit] = divmod(value % self.length, PAGE)
+
+    def _first_pattern(self):
+        if self.song and self.song_mode != 'Off':
+            return self.song[0].pattern
+        return self.chain[0] if self.chain else self.edit
+
+    @property
+    def cue(self):
+        return self._cue if not self.running else None
+
+    def jump(self, delta):
+        """One press per step. Only the transport clock may fire the destination."""
+        p = self.pattern if self.running else self._first_pattern()
+        # Anchor the first press on the playing step. While Tempo stays down,
+        # follow the user's last destination even if the clock has moved on.
+        if self.running and self._cue and self._cue[0] == p:
+            origin = self._cue[1]
+        elif self.running and (self.browsed_at is None or self.browsed_pattern != p):
+            origin = max(0, self.step)
+        else:
+            origin = self.cursor_for(p)
+        target = (origin + delta) % self.lengths[p]
+        self.pages[p], self.columns[p] = divmod(target, PAGE)
+        self.browsed_pattern, self.browsed_at = p, time.monotonic()
+        self._cue = p, target
+        if self.running:
+            # Preserve the clock source, held note durations and current song
+            # section. Discard subdivisions and monitoring for the old step.
+            self.rolls.clear()
+            self.monitored.clear()
+            self.click_pos = None
+            self.left = 0
+        return p, target
+
     def display_window(self):
         # The playback screens follow the clock. The editors stay put.
         pattern = self.pattern if self.running else self.edit
@@ -281,6 +329,8 @@ class Sequencer:
     def _resize(self, pattern, length):
         self.lengths[pattern] = length
         self.pages[pattern] = min(self.pages[pattern], length//PAGE-1)
+        if self._cue and self._cue[0] == pattern and self._cue[1] >= length:
+            self._cue = pattern, self.cursor_for(pattern)
 
     def set_length(self, bank, length):
         if type(length) is not int or length not in LENGTHS:
@@ -388,6 +438,7 @@ class Sequencer:
 
     def stop(self):
         self._finish_song()
+        self._cue = None
         self.finish()
         self._pass = None
         self.bar_take = None
@@ -397,6 +448,8 @@ class Sequencer:
         self.source = None
 
     def start(self):
+        if self.running or (self._cue and self._cue[0] != self._first_pattern()):
+            self._cue = None
         self._finish_song()
         self.finish()
         self._pass = None
@@ -410,8 +463,7 @@ class Sequencer:
         self.playlist = self.song if self.song_mode != 'Off' else ()
         self.song_once = self.song_mode == 'Once'
         self.repeat = 0
-        self.pattern = (self.playlist[0].pattern if self.playlist else
-                        self.chain[0] if self.chain else self.edit)
+        self.pattern = self._first_pattern()
 
     def _next_section(self):
         if self.repeat+1 < self.playlist[self.link].repeats:
@@ -453,7 +505,10 @@ class Sequencer:
             amount = velocity if pad.velocity else 127
         note = Note(pitch, velocity, amount, factor, UNITS if gated else 0, delay_ms)
         s = self.step
-        if s < 0 or self.left * 2 <= self.period:
+        if self._cue and not self.bar_take:
+            s = self._cue[1] % self.lengths[self.pattern]
+            self.monitored.add((slot, pitch))
+        elif s < 0 or self.left * 2 <= self.period:
             s += 1
             self.monitored.add((slot, pitch))
         p = self.pattern
@@ -566,7 +621,13 @@ class Sequencer:
 
     def advance(self, bank):
         self.rolls.clear()
-        if self.step+1 >= self.lengths[self.pattern]:
+        cue = None if self.bar_take else self._cue
+        self._cue = None
+        first = self.step < 0
+        if cue:
+            # A seek stays inside the same pattern, including at a wrap.
+            self.step = cue[1] % self.lengths[self.pattern]
+        elif self.step+1 >= self.lengths[self.pattern]:
             if self.playlist:
                 link, repeat = self._next_section()
                 if self.song_once and (link, repeat) == (0, 0):
@@ -581,7 +642,9 @@ class Sequencer:
             self.step = 0
         else:
             self.step += 1
-        if self.playlist and not self.step and not self.repeat:
+        # A cued start needs the opening mix even in the middle of a pattern.
+        # A manual jump back to step one keeps any live mix edits.
+        if self.playlist and (first or (not cue and not self.step and not self.repeat)):
             self._section_mix(bank)
         # Count-in and accents use musical bars, independent of pattern length.
         if self.step % PAGE == 0 and self.bar_take:
@@ -730,7 +793,7 @@ class Sequencer:
             self.stop()
         elif kind in ('start', 'continue'):
             self.source = source
-            if kind == 'start' or self.step < 0:
+            if kind == 'start' or self.step < 0 or self.cue:
                 self.start()
             self.click_pos = None
             self.running = True

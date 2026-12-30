@@ -8,7 +8,7 @@ import sequence_controls as sq
 
 class Hint(NamedTuple):
     title: str
-    rows: tuple  # Up to three (key, action) pairs in priority order.
+    rows: tuple  # Up to four (key, action) pairs in priority order.
     short: tuple  # Two lines for the character LCD.
 
     def line(self, width):
@@ -61,19 +61,19 @@ def _mapping(b, button, controls):
     return (pair('Left', 'Right'), pair('Up', 'Down')), labels
 
 
-def _tempo_hint(ud, labels, pattern):
-    rows = [(ud, '0.1 BPM')]
+def _tempo_hint(lr, ud, labels, pattern):
+    rows = [(ud, 'Jump / cue step'), (lr, '0.1 BPM')]
     compact = []
     for action, text, short in (('Undo', 'SQ undo', 'undo'), (sq.UNDO, f'Clear P{pattern}', 'clear')):
         if action in labels:
             key = labels[action]
             rows.append((key, text))
             compact.append(key.removeprefix('Key ').replace('Row ', '#') + ' ' + short)
-    lines = ('Tap tempo', 'Up/Down 0.1 BPM')
+    lines = ((ud if len(ud) <= 10 else 'Up/Down') + ' step',
+             (lr if len(lr) <= 8 else 'L/R') + ' 0.1 BPM')
     if compact:
         keys = ' '.join(compact)
-        lines = ((ud if len(ud) <= 8 else 'Up/Down') + ' 0.1 BPM',
-                 keys if len(keys) <= 16 else 'Undo / Clear P'+str(pattern))
+        lines = (lines[0], keys if len(keys) <= 16 else 'Undo / Clear P'+str(pattern))
     return Hint('Tap tempo', tuple(rows), lines)
 
 
@@ -118,7 +118,7 @@ def current(b, controls=None):
             return None
         (lr, ud), labels = _mapping(b, button, controls)
         if tempo:
-            return _tempo_hint(ud, labels, b.seq.edit+1)
+            return _tempo_hint(lr, ud, labels, b.seq.edit+1)
         layers = 'Pick layers' if b.max_voices >= 2 else 'Pick sample'
         if b.chromatic is not None and b.layer_slot is None and not b.slice_count and b.max_voices >= 2:
             layers = 'Add layer B'

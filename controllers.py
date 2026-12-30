@@ -164,6 +164,8 @@ class Hub:
     def menu_performance(self, config, key):
         c = self.controls
         action = config['keys'].get(key, c.keymap.get(key, ''))
+        if c.bank.tempo_holds and c.sequencer_open and calculator.tempo_direction(key, action):
+            return True
         if (action in ('Tap tempo', sq.UNDO, sq.CLEAR) or
                 (c.bank.tempo_holds and action in sq.TEMPO_ACTIONS)) and c.sequencer_open:
             return True
@@ -241,8 +243,9 @@ class Hub:
                         continue
                     # The editor owns U again after Tempo is released, but
                     # curses may still have the local copy of this chord.
+                    action = config['keys'].get(key, self.controls.keymap.get(key))
                     if (self.controls.bank.tempo_holds and self.controls.sequencer_open
-                            and config['keys'].get(key, self.controls.keymap.get(key)) in ('Undo', 'Undo latest')
+                            and (action in ('Undo', 'Undo latest') or calculator.tempo_direction(key, action))
                             and pad.consume_echo((key,))):
                         self.editor_echoes.append((key, time.monotonic() + .2))
                 return key, config, source

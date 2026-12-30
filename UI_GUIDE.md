@@ -374,10 +374,31 @@ Local pad hits also select the next sound. Look for the key marker on the
 grid and check **MIDI activity** if the controller channels seem reversed.
 The split is off by default. It leaves CC assignments and project files alone.
 
-### Fine tempo
+### Jump between steps and fine-tune tempo
 
-Hold a physical button mapped to **Tap tempo**. Press **Navigate Up** or
-**Navigate Down** once per 0.1 BPM. The first adjustment starts from 120
+Hold **Tap tempo** on a controller. Press **Navigate Up** for the next step
+or **Navigate Down** for the previous one. To play with **+** and **−**,
+give **Tap tempo** its own key under **Numpad → Learn by action**.
+The usual **+ / −** pair works while holding that key. Learned directions
+take priority.
+
+While a pattern plays, the first press jumps playback from the current
+step. Keep Tempo held and each press jumps one step from your previous
+choice, wrapping at either end of the pattern. Release and hold Tempo
+again to start from the moving playhead. External MIDI follows its next
+clock pulse. A recording count-in keeps its original timing.
+
+When stopped, **CUED** marks where the next Play will start. Stop clears
+the cue. The outlined step is the edit cursor.
+The moving underline on the Pirate LCD or arrow on the OLED is playback.
+Filled cells are hits on the active pad. A small dot on an unfilled
+cell means other pads play there. The terminal uses **[ ]** for the cursor,
+**X** for a hit and **+** for other pads. Open **Sequencer** to keep editing
+there. On the panel, press **B** to toggle the hit. In the terminal press
+**Enter**. Each pattern remembers its own cursor during the session.
+
+Hold **Tap tempo** and press **Left** to slow down or **Right** to speed up
+by 0.1 BPM per press. The first adjustment starts from 120
 BPM if tempo is unset. Release Tap tempo when done. A normal tap still uses
 the moment you pressed the key. Stop pad loops before changing tempo.
 
@@ -575,7 +596,7 @@ Release any key during the countdown to cancel. All four **Navigate** keys
 together still save and shut down.
 
 Hold a modifier to see its available combinations. Key Mode shows pitch
-steps, Tap tempo shows fine adjustment, and Copy and Paste identify the pad
+steps, Tap tempo shows step jumps and fine adjustment, and Copy and Paste identify the pad
 to press. The Pirate Audio Shift button shows the other HAT buttons.
 Release the modifier to return to the strip or grid.
 

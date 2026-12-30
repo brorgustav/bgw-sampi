@@ -19,7 +19,7 @@ class Editor:
         self.keys = {name: default for name, (_, default) in sq.EDITOR.items()}
 
     def sync_cursor(self, q):
-        self.step = q.page*PAGE + self.step%PAGE
+        self.step = q.cursor
 
     def key(self, c, key):
         b = c.bank
@@ -31,8 +31,8 @@ class Editor:
                 result = page.press(key)
                 if result is not None:
                     if isinstance(page, Step) and q is page.origin and q.edit == page.pattern:
-                        self.step = min(page.step, q.length-1)
-                        q.page = self.step//PAGE
+                        q.cursor = min(page.step, q.length-1)
+                        self.sync_cursor(q)
                     page.close()
                     self.page = None
                     if result:
@@ -84,8 +84,8 @@ class Editor:
                 if c.menu.parent:
                     c.menu.resume(c)
             elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
-                self.step = (self.step + (1 if key == curses.KEY_RIGHT else -1)) % q.length
-                q.page = self.step // PAGE
+                q.cursor += 1 if key == curses.KEY_RIGHT else -1
+                self.sync_cursor(q)
             elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE, '<', '>'):
                 q.page += 1 if key in (curses.KEY_NPAGE, '>') else -1
                 self.sync_cursor(q)

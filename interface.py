@@ -452,6 +452,40 @@ def monitor_button(line, c, top=0, compact=False):
     return len(text)+1
 
 
+def draw_step(line, controls, row, width):
+    """Borrow the strip for a 16-step lane while browsing from the grid."""
+    b = controls.bank
+    if b.seq.browsed_at is None or controls.mode:
+        return False
+    from sequence_controls import step_view
+    step = step_view(b, time.monotonic())
+    if not step:
+        return False
+    head = f'{step.position}  Pad {step.slot+1:02}'
+    for extra in (step.detail, step.transport):
+        if len(head)+len(extra)+2 < width:
+            head += '  ' + extra
+    line(row, 0, head, curses.A_BOLD | controls.colors.get('section',0))
+    wide = width >= 58
+    x = 0
+    for j,mark in enumerate(step.marks()):
+        selected = step.column == j
+        playing = step.cells[j][2]
+        if j and j%4 == 0:
+            x += 2 if wide else 1
+        cell = f' {mark} ' if wide else mark
+        if selected:
+            cell = f'[{mark}]'
+        attr = curses.A_REVERSE if selected else curses.A_BOLD if mark=='X' else 0
+        if playing:
+            attr |= curses.A_UNDERLINE | curses.A_BOLD
+        line(row+1,x,cell,attr)
+        x += len(cell)
+    if x+16 < width:
+        line(row+1,x+1,'- Prev  + Next',controls.colors.get('section',0))
+    return True
+
+
 def draw_strip(line, controls, row, width):
     if 'focus' in controls.colors:
         import terminal_style
@@ -805,6 +839,8 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         if page_hint and len(info) + len(page_hint) + 2 < width:
             info = info.ljust(width-1-len(page_hint)) + page_hint
         line(height-3, 0, info, curses.A_BOLD)
+    if draw_step(line, c, height-2, width):
+        return
     draw_strip(line, c, height-2, width)
     guide = '←→ Browse  ↑↓ Adjust  H Help' if width >= 29 else '←→ Pick  ↑↓ Set  H Help'
     if c.view == 'performance':

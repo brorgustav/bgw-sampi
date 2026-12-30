@@ -117,6 +117,7 @@ class Panel(lcd_menu.Menu):
     def show_strip(self):
         if not self.modal:
             self.touch()
+            self.b.seq.browsed_at = None
             self.until = 0
             self.strip_reset = None
             # A new strip gesture takes priority over an earlier layer
@@ -1059,6 +1060,15 @@ class Panel(lcd_menu.Menu):
         if self.editor is not None:
             self.follow_wave_layer()
         self.update_page(now)
+        moved = self.b.seq.browsed_at
+        if moved != getattr(self, 'step_moved', None):
+            self.step_moved = moved
+            if moved is not None:
+                self.touch()
+                self.strip_until = self.until = 0
+                if self.tool and self.tool.kind == 'steps':
+                    self.tool.field = None
+                    self.tool.focus_cursor()
         if power := self.b.power_notice:
             self.display = power.title, power.detail
             self.detail = (power.title, (power.detail,), 0, '')

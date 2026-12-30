@@ -382,6 +382,11 @@ class Controls:
         dy, dx = ARROWS[code]
         if self.bank.modifier_arrow(dx, dy):
             self.terminal_arrow = None
+            if self.bank.seq.browsed_at is not None and self.bank.tempo_holds and dy:
+                self.sequence.sync_cursor(self.bank.seq)
+                self.sequence.back = False
+                self.until = 0
+                return
             self.say(self.bank.live_notice)
             return
         if self.physical_key is None and self.source == 'terminal':
@@ -973,6 +978,8 @@ class Controls:
             self.mode = 'seq'
             self.sequence.lane = self.selected
             self.sequence.page = None
+            self.sequence.back = False
+            self.sequence.sync_cursor(self.bank.seq)
         elif key == 'z':
             self.mode = 'trim'
         elif key == 'v':

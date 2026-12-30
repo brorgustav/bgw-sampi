@@ -349,7 +349,8 @@ HELP = {
         'Hold Key Mode (CC{key_mode} or HID) and tap an arrow',
         'Up/Down  1 octave    Left/Right  1 semitone',
         'B        Tap tempo',
-        'Hold mapped Tap tempo + Up/Down for 0.1 BPM',
+        'Hold Tap tempo + Up/Down to jump or cue a step',
+        'Hold Tap tempo + Left/Right for 0.1 BPM',
         'T        Toggle loop sync',
         ';        Step sequencer',
         'Esc      Stop all from grid',
@@ -404,6 +405,7 @@ HELP = {
         '{seq_key_undo:8} Undo step or overdub  (CC{seq_undo})',
         '{seq_key_clear:8} Clear selected pattern (undoable)',
         'Hold Tap tempo + Undo to undo a sequencer edit',
+        'Tap tempo + Up/Down jumps playback or cues Play',
         'Hold Tap tempo + Sequencer undo to clear the pattern',
         '{seq_key_click:8} Metronome  (CC{metronome})',
         'F1–F19   Play pads while editing',
@@ -598,6 +600,7 @@ def strip_key(bank):
 
 
 def _show_strip(bank):
+    bank.seq.browsed_at = None
     panel = getattr(bank, 'panel', None)
     if panel:
         panel.show_strip()

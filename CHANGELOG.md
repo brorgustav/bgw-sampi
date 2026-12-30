@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold **Tap tempo** and press **+ / −** or **Navigate Up / Down** to jump playback one step forward or back. When stopped, cue the next Play. The display shows the selected step and moving playhead. Fine tempo moves to **Tap tempo + Left / Right**.
+
 - Press both layer buttons together or choose **Pad → Edit A+B** to link sound settings. Tap A or B to edit it individually. The strip shows independent Attack and Release values in A/B order. Graphic displays show both envelope curves. A linked edit takes one Undo, and recording and file operations stay on the last individual side.
 
 - In Key Mode, hold **Layer A** or **Layer B** and play a note to set that layer's transpose. Press the root to reset. The display marks the changed pitch and you hear the pair at its saved blend. Undo and blend previews replace the tuning preview.
@@ -153,9 +155,6 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 - **Record → Record mix to WAV** now works on standalone displays and
   assignable buttons. Choose **Storage → Mix recordings** to change the
   destination. Finishing the file runs in the background.
-
-- Hold a mapped **Tap tempo** key and press **Navigate Up/Down** to
-  adjust by 0.1 BPM per press.
 
 - In Key Mode, editing clip length replays the notes you are holding
   without adding sequencer hits. Release the keys for normal edge previews.

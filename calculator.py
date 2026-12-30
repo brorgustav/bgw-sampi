@@ -89,6 +89,14 @@ DEFAULTS.update({f'F{n}': f'Play slot {n}' for n in range(1, 13)})
 DEFAULTS.update({direction: action for action,direction in NAVIGATE.items()})
 
 
+def tempo_direction(key, action):
+    """Follow learned navigation first. Keep other custom shortcuts intact."""
+    if action in NAVIGATE:
+        return NAVIGATE[action]
+    if key in ('+', '-') and action in (DEFAULTS[key], 'Volume up', 'Volume down'):
+        return 'Up' if key == '+' else 'Down'
+
+
 def piano_shortcuts(mapping, overrides=None):
     """Keep automatic piano notes only for slots without a learned HID key."""
     if overrides:

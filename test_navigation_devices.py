@@ -65,7 +65,7 @@ class Devices(unittest.TestCase):
 
     def test_tap_tempo_modifier_fine_steps_preserve_strip_and_do_not_create_taps(self):
         b = self.b
-        self.pad['keys'].update({'*':'Tap tempo','+':'Navigate Up','-':'Navigate Down'})
+        self.pad['keys'].update({'*':'Tap tempo','+':'Navigate Right','-':'Navigate Left'})
         before = b.version
         self.send('*', 0)
         self.send('+', .01)
@@ -117,7 +117,7 @@ class Devices(unittest.TestCase):
         self.send('+', 0)
         for value in (127, 125, 0):
             b.midi(SimpleNamespace(type='control_change', channel=0,
-                                   control=b.mapping['strip_up'], value=value))
+                                   control=b.mapping['strip_right'], value=value))
         self.send(calculator.KeyUp('+'), .2)
         self.assertEqual(b.tempo, 90.1)
         self.assertFalse(b.arrow_holds or b.strip_moves or b.taps)

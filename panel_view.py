@@ -6,6 +6,7 @@ import sound_layers as layers
 import panel_strip
 import live_dashboard
 import controller_hints
+import sequence_controls as sq
 import rgb_matrix
 from sequence_notes import PAGE
 
@@ -35,6 +36,7 @@ class Screen:
     dashboard: live_dashboard.Dashboard | None = None
     shortcut: controller_hints.Hint | None = None
     power: tuple | None = None
+    step_focus: sq.StepView | None = None
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -81,6 +83,17 @@ def snapshot(panel, now):
     if keypad and light and not panel.modal:
         return Screen('Keypad', light, menu=keypad)
     show_strip = not panel.modal and now < getattr(panel, 'strip_until', 0)
+    if light and not show_strip:
+        tool = panel.tool
+        focus = None
+        if (menu and getattr(tool, 'kind', '') == 'steps' and tool.index < PAGE
+                and not (panel.confirm or panel.pairing or now < panel.until)):
+            focus = sq.step_view(b, now, slot=tool.slot)
+        elif not (panel.modal or menu) and b.seq.browsed_at is not None:
+            focus = sq.step_view(b, now)
+        if focus:
+            return Screen('Sequence', light, focus.position, steps=focus.cells,
+                          step_offset=focus.first, step_focus=focus, editing=bool(tool))
     status = getattr(b, 'hardware_status', None)
     if status and light and not panel.modal and not menu and not show_strip and not b.record_button.source:
         lines = status.lines(now)
@@ -324,6 +337,10 @@ def compact(view,lines):
     # state between reading its lines and taking the waveform snapshot.
     if view.power:
         return view.power.title, view.power.detail
+    if view.step_focus:
+        step = view.step_focus
+        state = 'Hit' if step.cells[step.column][1] else 'Rest'
+        return step.position, f'Pad {step.slot+1:02} {state}' + ('  B +/-' if view.editing else '')
     if view.shortcut:
         return view.shortcut.short
     if view.dashboard:

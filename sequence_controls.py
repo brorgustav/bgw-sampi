@@ -1,4 +1,6 @@
 """Sequencer actions shared by the grid, editor, controllers and front panel."""
+from typing import NamedTuple
+from sequence_notes import PAGE
 
 PLAY = 'Sequencer play/stop'
 RECORD = 'Sequencer record'
@@ -14,6 +16,68 @@ EDITOR = {'seq_key_play': (PLAY, 'Space'), 'seq_key_record': (RECORD, 'R'),
           'seq_key_clear': (CLEAR, 'Off')}
 # The remaining letters already operate the cursor, hit locks, clock or menu.
 KEYS = ('Space', *'DEFGIJLORUWXZ', *'0123456789')
+
+
+class StepView(NamedTuple):
+    """One edit page. Copy only scalar data, never the sequencer's mutable rows."""
+    pattern: int
+    step: int
+    length: int
+    slot: int
+    transport: str
+    cells: tuple
+    detail: str
+
+    @property
+    def column(self):
+        return self.step % PAGE
+
+    @property
+    def position(self):
+        return f'P{self.pattern+1}  Step {self.step+1:02}/{self.length}'
+
+    @property
+    def first(self):
+        return self.step - self.column
+
+    def marks(self):
+        return ''.join('X' if hit else '+' if used else '.' for used,hit,playing in self.cells)
+
+
+def step_view(bank, now, *, slot=None):
+    """A temporary view from the grid, or the lane pinned by the panel editor."""
+    with bank.lock:
+        q = bank.seq
+        p = q.edit
+        if slot is None:
+            if (q.browsed_at is None or bank.recording or bank.record_button.source
+                    or (not bank.tempo_holds and now - q.browsed_at >= 1.6)):
+                return None
+            slot = bank.control_slot
+            if q.browsed_pattern is not None:
+                p = q.browsed_pattern
+        first = q.pages[p]*PAGE
+        cursor = q.cursor_for(p)
+        pattern = q.bars[p]
+        cells = tuple((bool(row), slot in row, q.running and p == q.pattern and q.step == first+j)
+                      for j,row in enumerate(pattern[first:first+PAGE]))
+        row = pattern[cursor]
+        hit = row.get(slot)
+        if hit:
+            notes = len(q.notes.get((p,cursor,slot), ()))
+            detail = (f'{notes} notes' if notes > 1 else 'Hit') + f'  Vel {hit.velocity}'
+            if hit.ratchets > 1:
+                detail += f' x{hit.ratchets}'
+        elif row:
+            detail = 'Other pads'
+        else:
+            detail = 'Empty'
+        transport = ('REC' if q.overdub else 'PLAY') if q.running else 'STOP'
+        if q.cue == (p, cursor):
+            transport = 'CUED'
+        if q.running and q.step >= 0:
+            transport += f' {q.pattern+1}:{q.step+1:02}'
+        return StepView(p, cursor, q.lengths[p], slot, transport, cells, detail)
 
 
 def perform(bank, action, enabled=None, *, button=None):
