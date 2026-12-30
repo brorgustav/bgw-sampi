@@ -131,11 +131,11 @@ class Learning(unittest.TestCase):
     def test_spaced_output_gaps_require_separate_windows_and_a_stable_stream(self):
         for label, sequence, expect in (
                 ('burst', (12, 0, 0, 2, 0, 0), 256),
-                ('expired', (2, 0, 2, 0, 0, 0, 2), 256),
+                ('expired', (2, 0, 2) + (0,)*15 + (2,), 256),
                 ('lost', (2, 0, 2, None, 2, 2), 256),
                 ('recurring', (2, 0, 2, 0, 0, 2), 512)):
             with self.subTest(label=label), patch('buffer_calibration.time.monotonic',
-                                                 side_effect=range(0, 100, 10)):
+                                                 side_effect=range(0, 220, 10)):
                 learner = Calibration(label, 256)
                 m = self.monitor
                 learner.poll(m)
@@ -146,6 +146,34 @@ class Learning(unittest.TestCase):
                     m.stats[1].counts[2] += gaps or 0
                     learner.poll(m)
                 self.assertEqual(Calibration(label, 256).block, expect)
+
+    def test_intermittent_bonnet_underruns_while_waiting_for_usb_mic(self):
+        # Relative gaps from the Pi 4 trace, rounded to seconds. The clusters
+        # shouldn't have to land on one particular side of a poll boundary.
+        times = (10, 19, 53, 69, 169, 172, 173, 175, 176, 178, 195, 196)
+        for offset in range(10):
+            with self.subTest(offset=offset), patch('buffer_calibration.time.monotonic') as clock:
+                key = str(offset)
+                learner = Calibration(key, 256, waiting_for_mic=True)
+                m = self.monitor
+                m.reconnecting = 'input'
+                for tick in range(offset, 220, 10):
+                    clock.return_value = tick
+                    m.stats[1].callbacks += 1875
+                    m.stats[1].counts[2] = sum(t <= tick for t in times)
+                    learner.poll(m)
+                self.assertEqual(Calibration(key, 256).block, 512)
+                self.assertEqual(m.block, 256)
+
+    def test_long_pause_discards_stale_windows(self):
+        learner = Calibration('suspend', 256)
+        m = self.monitor
+        with patch('buffer_calibration.time.monotonic', side_effect=(0, 10, 20, 200, 210)):
+            for gaps in (0, 2, 4, 10, 12):
+                m.stats[1].callbacks += 100
+                m.stats[1].counts[2] = gaps
+                learner.poll(m)
+        self.assertFalse(learner.done)
 
     def test_calibration_identity_ignores_only_alsa_card_index(self):
         sd = Mock(PortAudioError=RuntimeError)

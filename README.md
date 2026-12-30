@@ -977,8 +977,8 @@ off. Save and restart the sampler to apply them.
 - **Auto buffer calibration** watches actual callback deadlines. After two
   consecutive 10-second windows with repeated gaps or late callbacks, it
   learns one larger size for the next launch, up to 2048 frames. It also
-  learns from six or more output gaps spread across at least three of the
-  last six windows. If the selected mic is offline at startup, Sampi can
+  learns from six or more output gaps spread across at least three
+  10-second windows within three minutes. If the selected mic is offline at startup, Sampi can
   still measure the output. It keeps a separate result for the missing mic
   and stops learning for that setup when the mic connects. It never
   switches mid-take. A bigger buffer can add latency. **W** shows a pending

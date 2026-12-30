@@ -6,6 +6,8 @@ import audio_settings
 
 SIZES = (64, 128, 256, 512, 1024, 2048)
 CACHE = 'buffer-calibration.json'
+WINDOW = 10
+HISTORY = 180
 
 
 def identify(sd, args, resolvers):
@@ -53,7 +55,7 @@ class Calibration:
         self.start = None
         self.done = False
         self.strikes = 0
-        self.output_gaps = deque(maxlen=6)
+        self.output_gaps = deque(maxlen=HISTORY // WINDOW)
 
     def poll(self, monitor):
         if self.done:
@@ -63,7 +65,7 @@ class Calibration:
             monitor.calibration = 'Auto buffer: mic connected, recheck on next launch'
             return
         now = time.monotonic()
-        if self.start is not None and now < self.start + 10:
+        if self.start is not None and now < self.start + WINDOW:
             return
         stats = monitor.stats[1:] if self.waiting_for_mic else monitor.stats
         counts = [(s.callbacks, s.over_budget, s.counts[0]+s.counts[2]) for s in stats]
@@ -71,7 +73,7 @@ class Calibration:
         retry = monitor.reconnecting
         if self.waiting_for_mic and retry == 'input':
             retry = ''
-        if self.start is None or identity != self.identity or retry:
+        if self.start is None or identity != self.identity or retry or now - self.start >= 2 * WINDOW:
             self.strikes = 0
             self.output_gaps.clear()
             monitor.calibration = ('Auto buffer: watching output while mic is offline'
@@ -87,8 +89,11 @@ class Calibration:
             # callbacks run quickly. Ignore a single burst and isolated blips.
             calls, _, gaps = counts[-1]
             prev, _, old = self.counts[-1]
-            self.output_gaps.append(gaps-old if calls-prev >= 64 else 0)
-            recurring = sum(self.output_gaps) >= 6 and sum(n > 0 for n in self.output_gaps) >= 3
+            while self.output_gaps and self.output_gaps[0][0] <= now - HISTORY:
+                self.output_gaps.popleft()
+            if calls-prev >= 64 and gaps > old:
+                self.output_gaps.append((now, gaps-old))
+            recurring = len(self.output_gaps) >= 3 and sum(n for _, n in self.output_gaps) >= 6
             if self.strikes >= 2 or recurring:
                 self.done = True
                 target = next((n for n in SIZES if n > self.block), None)
