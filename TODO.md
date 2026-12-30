@@ -20,7 +20,7 @@ are implemented. [Remaining items for Apple Notes](Sampi-Later.txt).
 - [x] 13. Suggest smooth loop points
 - [ ] 14. Compare original and edited audio
 - [x] 15. Overdub audio onto a loop
-- [ ] 16. Launch loops on the next beat or bar
+- [x] 16. [Launch loops on the next beat or bar](UI_GUIDE.md#launch-a-loop-on-the-beat)
 
 ### Interface
 

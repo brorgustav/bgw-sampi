@@ -6,9 +6,35 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 30 sampler changes
 
+### Playback, pad workflow and update review
+
+- **Audio recovery.** Stopping a project clears its last rendered masks and voice counts. `warning_monitor.render_status` uses bounded snapshots even during a 19-to-16 slot change. Keep I/O and waits out of this path. With an unavailable virtual input, a normal project opens in playback mode. `input_router.Inputs` retains the chosen source, blocks capture and retries. `sampler.py` joins the single retry worker before closing the virtual sink. Keep the manual Source retry available. See `test_audio_formats`.
+- **Layer tuning.** New paired Key Mode notes use `Note.factor_b`. The two factors are captured at note-on. Ordinary hits and earlier single-factor projects retain their tuning rules. The ZIP keeps the original note data and adds a checksummed `Sb` field per affected B WAV, including an empty WAV if audio has since been cleared. The order follows the sorted pattern, step and pad rows including any strum timing. Count only A members when decoding note pages. See `test_sequence_notes`.
+- **Pad controls.** `samples.new_sound_mode` applies the configured Gate threshold to new audio. Restoring explicit settings from a project or preset bypasses it. `slot_presets` reuses paired installation for the separate **Copy both** clipboard. Validate both destination locks before mutation and keep one history entry. Controller actions have no default bindings. See `test_sample_library`, `test_slot_presets` and `test_local_hid`.
+- **Feedback.** `live_menu` displays Shortcuts and Edit while keeping the saved IDs. History, recovery and confirmations use the public pad and layer label. `ChordPlayer.capacity` reports admitted pitches on the last constrained polyphonic chord, including reserved strum voices. A+B uses two voices per pitch. See [LCD examples](UI_GUIDE.md#copy-a-whole-instrument), `test_bgwxchords` and `test_interactive_display`.
+- **Launch timing.** The project stores `loop_launch` by logical pad. `seq.launches` is temporary. `loop_launch.due` runs on a sequencer boundary before overdub processing. While queued on internal clock, split render blocks at the next step so a start can land inside one buffer. External clock follows MIDI ticks. The default and stopped-clock behavior are immediate. Preserve independent loop duration sync. See `test_loop_launch`.
+- **Save timing.** Autosave waits for one second of quiet, with a ten-second limit and a bypass for completed takes. Only automatic checkpoints can publish an earlier settings snapshot during further edits. Newer edits stay dirty. Replaced PCM, new takes or active recording invalidate the checkpoint. Explicit saves retain strict version checks. See `test_storage`.
+- **System updates.** `update_menu` passes only current or development requests to `sampi-update`. A live install requires a confirmed, verified project save. It runs without a terminal, never forces local changes and defers the service restart. Choose Restart Sampi separately. The external editor can run an interactive update when no sampler is active. Tests use disposable repositories and setup scripts in `test_update`, `test_shared_config` and `test_panel_settings`.
+
+**Local verification.** The offline suite passed all 1,835 tests. A separate
+comparison against `7c2f01c` matched all 569,652 stereo frames across
+36 playback cases using synthetic PCM, 44.1 and 48 kHz, three block sizes,
+Key Mode, looping, sync and effects. Projects written by the previous build
+reopened with both sounds and strum timing. Dense 16- and 19-pad fixtures
+round-tripped 65,536 and 77,824 notes respectively, including mixed
+single- and dual-pitch data. Use the updated build on both devices when
+sharing projects. An older build cannot preserve the new fields on save.
+
+**Still to verify on a Pi.** Switch between 16- and 19-pad projects on the
+real output. Start offline and reconnect app and Bluetooth inputs twice.
+Check for just one capture process. Try the paired shortcuts on a physical
+keypad, compare both Pirate font sizes, check MIDI clock timing and measure
+callback spikes while saving to an SD card. Test the menu update and
+deferred restart on a spare installation with a backed-up project.
+
 ### Interactive display and layers
 
-- [Menu migration and hardware checklist](#performance-menu-migration) covers the four-way navigation update. `sample_menu.rows` now builds the first Sample screen. The interim Browse by task form has been retired.
+- [Menu migration and hardware checklist](#performance-menu-migration) covers the four-way navigation update. `sample_menu.rows` builds the first Edit screen. The interim Browse by task form has been retired.
 
 - Configuration now places Bluetooth and Wi-Fi in Connectivity, including the live session actions. The performance menu's Connections page reuses those entries and adds the MIDI input page. Preferences and saved keys are unchanged. Test settings, pairing and Wi-Fi navigation when changing this section.
 
@@ -1641,23 +1667,24 @@ map together with that table.
 
 | Previous entry | Current path |
 |---|---|
-| Quick / Sample settings | Sample settings, with the same saved `quick_*` ranks |
-| Pad / Browse by task | Sample NN, shown immediately with Right |
-| Layers | Sample → Layers. Key Mode and Chords moved to Sample → Key Mode |
-| Waveform, Envelope | Same names under Sample |
-| Playback | Sample → Playback. Level and pan moved to Mixer. Key voice, glide, key loop, transpose and cents moved to Key Mode |
-| Files and presets | Sample → Files and presets. Copy and Paste moved to Copy and history |
+| Quick / Sample settings | Shortcuts opens Sample settings, with the same saved `quick_*` ranks |
+| Pad / Browse by task / Sample NN | Edit NN with the current layer, shown immediately with Right |
+| Layers | Edit → Layers. Key Mode and Chords moved to Edit → Key Mode |
+| Waveform, Envelope | Same names under Edit |
+| Playback | Edit → Playback, including Loop launch. Level and pan moved to Mixer. Key voice, glide, key loop, transpose and cents moved to Key Mode |
+| Files and presets | Edit → Files and presets. Copy and Paste moved to Copy and history |
 | Other and More | Mute groups, mute and solo under Mixer. Edit history under Copy and history |
-| Terminal Pad editor, Trim, Control strip, Slot mixer | Enter on Sample. The four editor shortcuts stay at the top |
-| Terminal layer choices, Key Mode and Chords | Enter on Sample → Layers or Key Mode |
-| Terminal Sample tools, Slot presets, Sample lock | Enter on Sample → Files and presets |
-| Terminal Copy pad, Paste pad, Paste sound only, Undo, Redo, Edit history | Enter on Sample → Copy and history |
+| Terminal Pad editor, Trim, Control strip, Slot mixer | Enter on Edit. The four editor shortcuts stay at the top |
+| Terminal layer choices, Key Mode and Chords | Enter on Edit → Layers or Key Mode |
+| Terminal Sample tools, Slot presets, Sample lock | Enter on Edit → Files and presets |
+| Terminal Copy pad, Paste pad, Paste sound only, Undo, Redo, Edit history | Enter on Edit → Copy and history, which also offers Copy both and Paste both |
 | Record | Arm, Take on pad, Input source, Input gain, Monitor mode, Recording settings and WAV capture remain direct. Gate, normalize, trigger, pre-roll, trim and save preferences moved to Take options. Enter retains empty-pad recording and resampling |
 | Projects | Existing project files, save, new, copy and template rows. Import USB WAVs reuses the numbered WAV importer. Enter retains the full browser with Save As, history and delete |
 | Sequencer | Same step editor and transport. Enter retains the terminal sequencer |
 | Effects | Sound → Space and delay or Tone and dynamics. Volume and chords are direct. Y still opens the terminal FX editor |
 | Bluetooth, System → Wi-Fi, MIDI input | Connections in performance mode. Connectivity and MIDI & Controllers in configuration |
 | Settings | Same schema and preferences, with advanced diagnostics in Advanced settings |
+| Check for updates | Settings → System → Update Sampi → Check current or Check dev |
 
 ### Navigation and verification
 

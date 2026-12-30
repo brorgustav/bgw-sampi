@@ -5,6 +5,20 @@ main features implemented before and during the recent UI work. Commit IDs are
 landmarks for source review. Later commits may supersede the behavior described
 in an earlier commit title. Read the current code before making changes.
 
+## December 30 project review
+
+The [handoff](DEVELOPER_HANDOFF.md#playback-pad-workflow-and-update-review)
+describes the project format additions, recovery behavior and Pi checks.
+
+| Commits | Changes | Main regression tests |
+|---|---|---|
+| `9d5a626`, `15bca6f` | Handle warnings during a project switch and retry unavailable virtual inputs with the sampler running | `test_audio_formats` |
+| `c9666da`, `85d497e` | Record the two Key Mode pitches independently and show constrained chord sizes | `test_sequence_notes`, `test_bgwxchords` |
+| `6cb1fe0`, `02cb690`, `2faf9fe` | Apply the Gate threshold to library loads, identify layers in menus and copy a whole instrument | `test_sample_library`, `test_ui_simplicity`, `test_slot_presets` |
+| `ff7a15b` | Combine repeated settings edits into fewer autosaves | `test_storage` |
+| `889c540`, `6c94bfc` | Launch pad loops now, on the next beat or on the next bar | `test_loop_launch` |
+| `137d336` | Check and install updates from the System menu with separate restart confirmation | `test_update`, `test_shared_config`, `test_panel_settings` |
+
 ## December 29 sampler changes
 
 See the [developer handoff](DEVELOPER_HANDOFF.md#december-29-sampler-changes)

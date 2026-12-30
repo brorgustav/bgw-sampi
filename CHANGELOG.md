@@ -4,12 +4,19 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
-- **Sample** now opens eight short groups on the LCD and with Right in the TUI. Back restores the previous row. The heading identifies the pad and edit layer. Linked attack and release show separate A and B values. [See the Large and Compact screens](UI_GUIDE.md#edit-a-sample-with-four-keys).
+- **Copy both** and **Paste both** move two sounds, their settings, blend and pad-specific chords in one step. A lock on either destination protects both. Undo restores the pair. Assign physical keys in Learn by action if you want shortcuts.
+- **Edit → Playback → Loop launch** offers Now, Next beat and Next bar per pad. The grid shows a countdown. Press again to cancel. A stopped clock starts loops immediately. [See the Pirate LCD screens](UI_GUIDE.md#launch-a-loop-on-the-beat).
+- The sequencer remembers both pitches of new layered Key Mode recordings. Projects with just one recorded pitch retain the previous relative tuning behavior. Strummed chords reopen correctly in projects with B sounds.
+- The chord display shows how many pitches fit when a layered chord reaches the polyphony limit. Paste, duplicate and edit history identify the affected pad and layer.
+- WAVs loaded from the library follow the recording Gate threshold. The project autosave groups repeated edits and prioritizes completed takes.
+- Project switches clear stale playback counters before the next audio warning. A missing app or Bluetooth input at startup now leaves the sampler playable while it retries.
+- **Settings → System → Update Sampi** can check or install the current branch or development. Live updates save the project before installation and ask separately about restarting Sampi.
+- **Edit** now opens eight short groups on the LCD and with Right in the TUI. Back restores the previous row. The heading identifies the pad and edit layer. Linked attack and release show separate A and B values. [See the Large and Compact screens](UI_GUIDE.md#edit-a-sample-with-four-keys).
 - **Record** groups take options and keeps the meter visible during temporary status messages. **Sound** groups effects by task. **Projects** can import numbered WAVs from a mounted USB drive via four buttons. The full terminal editors remain available through Enter.
 
 - Configuration groups Bluetooth and Wi-Fi under **Connectivity**. The sampler's Connections page uses the same actions and also offers MIDI input settings.
 
-- The main menu shows the selected pad as **Sample** and groups master volume, chords and effects under **Sound**. **Connections** brings Bluetooth, MIDI input and Wi-Fi together. LCD and terminal use the same screens and retain the configurable Sample settings shortcuts.
+- The main menu shows **Shortcuts** for the saved Sample settings list and **Edit 01 A+B** for the current pad and layer. **Sound** groups master volume, chords and effects. **Connections** brings Bluetooth, MIDI input and Wi-Fi together. LCD and terminal use the same screens.
 
 - The Pirate LCD now shows loaded A/B sides, separate waveforms on **Layer balance**, and two labeled values for linked edits. The recording page shows the destination, trigger level, time left and clipping. Menu prompts follow the controller. [See the nine screens](UI_GUIDE.md#performing-with-the-pirate-lcd).
 - The terminal labels both blend percentages and shows loaded sides on tall Piano keys. A B-only key now tracks its own playback progress.
