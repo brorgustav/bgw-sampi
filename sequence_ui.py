@@ -185,6 +185,8 @@ class Editor:
             page = f'{q.page+1}/{q.length//PAGE}'
             bar = [row.copy() for row in q.bars[q.edit][base:base+PAGE]]
             state = 'REC' if q.overdub else 'PLAY' if q.running else 'STOP'
+            if cue := q.cue:
+                state = f'CUE {cue[0]+1}:{cue[1]+1:02}'
             clock = 'MIDI' if q.external else f'{b.tempo or 120:g} BPM'
             chain = ''.join(str(p+1) for p in q.chain) or '-'
             play = q.step-base if q.running and q.edit == q.pattern else -1

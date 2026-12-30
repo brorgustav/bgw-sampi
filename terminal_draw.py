@@ -48,6 +48,7 @@ def draw(win, controls, rate, glitches, midi, saving):
 
     controls.win = win
     controls.monitor_button = None
+    controls.grid_buttons.clear()
     if power := getattr(controls.bank, 'power_notice', None):
         rows = (power.title, str(power.seconds), 'Release to cancel') if power.seconds else power[:2]
         for j, text in enumerate(rows):
@@ -372,6 +373,9 @@ def draw(win, controls, rate, glitches, midi, saving):
         if performing:
             status += '   ' + '  '.join(f'{i} {label}' for i, label in enumerate(b.mute_labels(), 1))
         line(3, 0, status, colors.get('section', 0))
+    elif cue := b.seq.cue:
+        line(3, 0, f'SQ CUE  P{cue[0]+1}  Step {cue[1]+1:02}   Esc clears cue and stops audio',
+             colors.get('section',0))
     elif layout.piano and not (b.last_midi_note or controls.show_notes):
         line(3, 0, 'Shift + letter for shortcuts   ' + grid_keys.hints(controls, 'C Key Mode'), colors.get('section',0))
     elif b.last_midi_note or controls.show_notes or detailed:
@@ -502,6 +506,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     info = ''
     selected = grid_keys.strip_sound(b, grid_keys.strip_key(b))
     pad = b.pads[selected]
+    paired_view = False
     if take:
         if overview:
             if take.state == 'WAIT':
@@ -518,13 +523,16 @@ def draw(win, controls, rate, glitches, midi, saving):
         metadata = f'{pad.mode.upper()}  {b.levels[selected]}%  {pad.pitch:+}st  {b.lengths[selected]/rate:.2f}s'
         if overview:
             import input_view
+            paired_view = (footer_y-grid_end >= 3 and width >= 64 and
+                           input_view.layer_overview(controls, line, grid_end, width, rate))
+        if overview and not paired_view:
             summary = f'{name[:20]}    {metadata}'
             trim = grid_keys.hints(controls, 'Z trim')
             if len(summary)+len(trim)+4 < width:
                 summary = summary.ljust(width-len(trim)-3) + trim
             line(grid_end, 0, summary, colors.get('section',0) | curses.A_BOLD)
             input_view.waveform(controls, line, grid_end, width, rate, caption=False)
-        else:
+        elif not overview:
             info = f'{name[:18]}   {metadata}'
         if dirty == 'PROJECT UNSAVED' and not info:
             info = grid_keys.hints(controls, 'K Save project')
@@ -533,7 +541,11 @@ def draw(win, controls, rate, glitches, midi, saving):
             info = (timing + '   ' + info).rstrip()
     elif not b.readonly:
         info = grid_keys.hints(controls, f'Empty layer {b.edit_layer}   R Record   E Load sample' if b.has_b else 'Empty pad   R Record   E Load sample')
-    if not (take or b.record_button.source) and controls.until > now:
+    if not paired_view:
+        controls.second_overview = None
+    choosing = (b.layer_focus_notice is not None and b.layer_focus_notice is b.layer_notice
+                and controls.notice == b.layer_focus_notice[1])
+    if not (take or b.record_button.source or choosing) and controls.until > now:
         info = interface.take_hint(controls, width) or controls.notice
     if controls.mode == 'delete':
         info = grid_keys.hints(controls, f'D again to delete pad {layers.label(controls.sound, padded=False)}. Esc cancels.')
@@ -545,13 +557,16 @@ def draw(win, controls, rate, glitches, midi, saving):
     if b.pads[selected].locked:
         info = 'LOCK | ' + info
     line(footer_y, 0, info, curses.A_BOLD)
+    if not take:
+        interface.layer_buttons(line, controls, footer_y, top, width, info)
     if controls.calculator:
         page = f'{b.pad_layout} ({visible.start+1}-{visible.stop})'
         switch = next((k for k, action in controls.keymap.items() if action == 'Switch page'), None)
     browsing_steps = interface.draw_step(line, controls, strip_y, width)
     if not browsing_steps:
         interface.draw_strip(line, controls, strip_y, width)
-    guide = '← →  Browse setting     ↑ ↓  Adjust'
+    normal_guide = '[←] [→] Browse setting   [↓] [↑] Adjust'
+    guide = normal_guide
     if controls.calculator:
         import calculator
         assigned = calculator.navigation_keys(controls.keymap)
@@ -589,7 +604,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         help_key = grid_keys.hints(controls, 'H help')
         footer = footer.replace(help_key+' ', '')
         if len(guide)+len(help_key)+2 >= width:
-            guide = guide.replace('← →  Browse setting     ↑ ↓  Adjust', '← →  Browse  ↑ ↓  Adjust')
+            guide = guide.replace(normal_guide, '← →  Browse  ↑ ↓  Adjust')
         if len(guide)+len(help_key)+2 < width:
             guide += '  ' + help_key
     hub = getattr(b, 'pad_hub', None)
@@ -608,5 +623,11 @@ def draw(win, controls, rate, glitches, midi, saving):
             guide = shortcut.line(width-1)
     if not browsing_steps:
         line(strip_y+1, 0, guide, colors.get('section',curses.A_BOLD))
+        if normal_guide in guide and not controls.mode:
+            for label, action in (('[←]',curses.KEY_LEFT), ('[→]',curses.KEY_RIGHT),
+                                  ('[↓]',curses.KEY_DOWN), ('[↑]',curses.KEY_UP)):
+                x = guide.index(label)
+                if x+len(label) < width:
+                    controls.grid_buttons.append((top+strip_y+1,x,x+len(label),action))
     line(strip_y+2, 0, footer.ljust(width-1), curses.A_BOLD | colors.get('footer',0))
     win.refresh()

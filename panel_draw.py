@@ -2,6 +2,8 @@
 from functools import lru_cache
 
 import panel_strip
+import panel_widgets
+from panel_widgets import wrap_oled_text
 
 
 @lru_cache(maxsize=6)
@@ -13,30 +15,8 @@ def grid_image(matrix, colour):
         size = (240,156) if colour else (128,44)
     im = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
     draw_matrix(ImageDraw.Draw(im),matrix,colour)
-    return im
-
-
-def wrap_oled_text(text, draw, font, width, max_lines=2):
-    """Fit words into a small OLED region without splitting labels."""
-    words = text.split()
-    result = []
-    for word in words:
-        candidate = (result[-1] + ' ' + word) if result else word
-        if result and draw.textlength(candidate, font=font) <= width:
-            result[-1] = candidate
-        elif len(result) < max_lines:
-            result.append(word)
-        else:
-            # Preserve the final value when the label needs more than two rows.
-            result[-1] = '...' + words[-1]
-            break
-    for i, line in enumerate(result):
-        if draw.textlength(line, font=font) > width:
-            suffix = '...'
-            while line and draw.textlength(line + suffix, font=font) > width:
-                line = line[:-1]
-            result[i] = line + suffix
-    return result
+    # Keep resampling out of subsequent frames that only move the playhead.
+    return im.resize((240,156)) if colour and im.height != 156 else im
 
 
 def render(lines, view, colour, theme='Mint'):
@@ -177,7 +157,7 @@ def render(lines, view, colour, theme='Mint'):
         zero = left + round((right-left)/2)
         for n, offset in enumerate(guide.markers(right-left)):
             y = 107+24*n if colour else 35+10*n
-            ink = gold if n else accent
+            ink = panel_widgets.secondary(accent) if n and colour else accent
             x = left+offset
             radius = 4 if colour else 2
             label(y, 'AB'[n], 14, ink, left//2)
@@ -218,7 +198,7 @@ def render(lines, view, colour, theme='Mint'):
         height = 14 if colour else 6
         for n, curve in enumerate(guide.curves):
             active = guide.linked or guide.focus == n
-            ink = gold if n else accent
+            ink = panel_widgets.secondary(accent) if n and colour else accent
             if not active and colour:
                 ink = '#91a4ba'
             y = (107 + n*24) if colour else (35 + n*10)
@@ -302,11 +282,10 @@ def render(lines, view, colour, theme='Mint'):
             tone = red if step.transport.startswith('REC') else gold
             label(15,step.transport,13,tone,195,82)
             label(196,f'Pad {step.slot+1:02}   {step.detail}',16,accent)
-            label(222,'X/Y Move    B Toggle' if view.editing else
-                  'Tempo   - Prev   + Next',14,'#b1c2d4')
+            label(222,view.info if view.editing else 'Tempo   - Prev   + Next',14,'#b1c2d4')
         else:
             label(5,step.position + '  ' + step.transport)
-            label(58,f'Pad {step.slot+1:02}  {step.detail}' + ('  B +/-' if view.editing else ''))
+            label(58,view.info if view.editing else f'Pad {step.slot+1:02}  {step.detail}')
         for j,(used,hit,playing) in enumerate(step.cells):
             selected = j == step.column
             x = 7+57*(j%4) if colour else 32*(j%4)
@@ -470,40 +449,25 @@ def render(lines, view, colour, theme='Mint'):
         return im
 
     if view.menu:
-        title,items,index,hint = view.menu
-        heading = title + (f'  {index+1}/{len(items)}' if len(items) > 1 else '')
-        label(18 if colour else 5,heading,18,accent)
-        # On the OLED give a long hint its own second line. Never shrink it
-        # to a single unreadably small line or cover the selected item.
-        hints = wrap_oled_text(hint, draw, font_at(14 if colour else 9), w-6)
-        rows = 6 if colour else 3 if len(hints) > 1 else 4
-        start = min(max(0,index-rows//2),max(0,len(items)-rows))
-        for j,item in enumerate(items[start:start+rows]):
-            y = 52+j*27 if colour else 16+j*10
-            if j+start==index:
-                half = 12 if colour else 5
-                draw.rectangle((2,y-half,w-3,y+half),fill=accent)
-            label(y,item,16,bg if j+start==index else white)
-        for n, part in enumerate(hints):
-            y = (220 if len(hints) == 1 else 210+n*18) if colour else (58 if len(hints)==1 else 48+n*10)
-            label(y,part,14,accent)
+        panel_widgets.menu(draw,view,colour,accent)
         return im
 
-    label(14 if colour else 5,view.title,15,red if view.title.startswith(('REC','WAV REC')) else accent)
+    home = bool(view.home and view.matrix and view.matrix.pads)
+    if not home:
+        label(14 if colour else 5,view.title,15,red if view.title.startswith(('REC','WAV REC')) else accent)
     if view.matrix:
         height = 156 if colour else 64
         source = grid_image(view.matrix,colour)
         piano = view.matrix.pads and view.matrix.grid.piano
-        if piano:
-            im.paste(source, (0,27 if colour else 0))
-            if not colour:
+        im.paste(source, (0,27 if colour else 0))
+        if piano and not colour:
+            if home:
+                panel_widgets.home(draw,view,colour,accent)
+            else:
                 label(49, lines[0])
                 label(59, lines[1])
-                return im
-        elif colour:
-            im.paste(source.resize((240,height)),(0,27))
-        else:
-            im.paste(source,(0,0))
+            return im
+        if not (colour or home):
             draw.rectangle((64,0,127,63),fill=0)
             font = font_at(8)
             note = view.matrix.key_note
@@ -533,6 +497,9 @@ def render(lines, view, colour, theme='Mint'):
             x = int(width*c)+(8 if colour else 1)
             y = int(height*(r+1)/v.grid.rows)+(19 if colour else -4)
             bar(x,y,int(width)-(16 if colour else 4),3 if colour else 2,pct/100,white)
+        if home:
+            panel_widgets.home(draw,view,colour,accent)
+            return im
         if not colour:
             return im
     elif view.steps:

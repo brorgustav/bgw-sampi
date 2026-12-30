@@ -8,7 +8,7 @@ import calculator
 import controllers
 from bank import Bank
 from pad_navigation import Router
-from panel_tools import Tools
+from panel_tools import LOCKS_ROW, Tools
 from panel_view import compact, snapshot
 from samples import Pad
 from sequencer import Hit, Section
@@ -110,6 +110,32 @@ class StepNavigation(unittest.TestCase):
         self.hub.disconnect('pad:test')
         self.assertFalse(b.tempo_holds or b.taps)
         self.assertEqual(b.tempo,108)
+
+    def test_scrolling_to_step_settings_preserves_the_jump_target(self):
+        p,q = self.panel,self.q
+        p.enter()
+        p.open_tool(Tools(self.b,'steps'))
+        self.press('Tab')
+        self.tap('F3')
+        self.press(calculator.KeyUp('Tab'))
+        self.assertEqual(self.view().step_focus.transport, 'CUED')
+        for _ in range(LOCKS_ROW-1):
+            p.navigate('Y')
+        p.navigate('B')
+        self.assertEqual((p.tool.kind,p.tool.step),('step_locks',1))
+
+    def test_idle_cue_remains_visible_until_play_or_stop(self):
+        p,q = self.panel,self.q
+        self.press('Tab')
+        self.tap('F3')
+        self.press(calculator.KeyUp('Tab'))
+        q.browsed_at -= 2
+        self.assertEqual(self.view().home.status, 'CUE 02')
+        win = Screen()
+        draw(win,self.c,12000,p.monitor,'USB',False)
+        self.assertIn('SQ CUE  P1  Step 02','\n'.join(win.rows))
+        self.c.press(chr(27))
+        self.assertIsNone(q.cue)
 
     def test_step_hints_follow_selected_pad_and_clock_then_restore_the_grid(self):
         p, b, q = self.panel, self.b, self.q

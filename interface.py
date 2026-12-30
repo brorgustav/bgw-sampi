@@ -452,6 +452,42 @@ def monitor_button(line, c, top=0, compact=False):
     return len(text)+1
 
 
+def layer_buttons(line, c, row, top, width, info):
+    """Keep warnings and edit prompts. Fit the layer selectors in the remaining space."""
+    import pad_readout
+    b = c.bank
+    if c.mode or b.recording or b.record_button.source or b.loop_pass or b.seq.bar_take:
+        return
+    with b.lock:
+        pair = pad_readout.layers(b, include_empty=True)
+    if not pair or not (pair.a or pair.b or b.has_b or b.layers_linked):
+        return
+    x = len(info) + 2 if info else 0
+    room = width-1-x
+    if room < 21:
+        return
+    middle = 'A+B' + ('  '+pair.ratio if room >= 48 and pair.ratio else '')
+    middle = ' '+middle+' '
+    side = min(28,(room-len(middle)-8)//2)
+    def caption(letter, name):
+        if side < 9:
+            return f' {letter} '
+        name = name or 'Empty'
+        if len(name) > side-4:
+            name = name[:side-5]+'…'
+        return f' {letter} {name} '
+    entries = (('A', caption('A', pair.a)),('A+B',middle),('B',caption('B',pair.b)))
+    size = 8+sum(len(label) for _,label in entries)
+    x += max(0,(room-size)//2)
+    for action, label in entries:
+        active = pair.focus == action
+        attr = c.colors.get('focus',curses.A_REVERSE) if active else c.colors.get('card_detail',0)
+        text = '['+label+']'
+        line(row,x,text,attr | (curses.A_BOLD if active else 0))
+        c.grid_buttons.append((top+row,x,x+len(text),action))
+        x += len(text)+1
+
+
 def draw_step(line, controls, row, width):
     """Borrow the strip for a 16-step lane while browsing from the grid."""
     b = controls.bank

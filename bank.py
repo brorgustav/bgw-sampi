@@ -1484,9 +1484,11 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.record_button.strip = False
             return self.show_layers('Key Mode ' + self.key_pad_label())
 
-    def show_layers(self, text):
+    def show_layers(self, text, *, focus=False):
         self.live_notice = text
         self.last_adjustment = self.layer_notice = (time.monotonic(), text)
+        if focus:
+            self.layer_focus_notice = self.layer_notice
         return text
 
     def choose_layer(self, slot):

@@ -53,6 +53,18 @@ Mode control to exit.
 
 ## Read the grid
 
+![Pirate LCD above each OLED. From left to right, the linked grid, two attack curves, an active edit and a playback jump.](docs/display-controls.png)
+
+The display examples use simulated inputs. On a two-sound pad, filled **A**
+and **B** badges show the edit target. The line under the names shows the
+blend. When both sides are linked, **Rec/file B** means the next recording
+or file load still goes to B. The 16×2 display keeps the two-line message.
+
+In the menu, browse to a row to see its current value alongside the
+nearby settings. Open it to see **EDIT**. The bottom hint shows how to
+adjust and finish. A mapped keypad shows its own buttons when it controls
+the menu. Rotating the Pirate display also changes the button hints.
+
 **Hardware → External hardware → Display options → Color theme** starts with Studio. On 256-color
 terminals the blue tile follows your active pad, the high-contrast control
 in the strip is the one you can change, and amber marks Record settings.
@@ -74,8 +86,10 @@ and physical screens. Set entries to zero to hide them.
 
 The header shows the project and save state. The last pad you play becomes the
 active pad. The grid keeps loaded pads quiet until they play, loop or record.
-At 80×24 the selected sound has one summary with mode, level, pitch, duration
-and waveform. To see the extra information on each pad, select **Hardware → External hardware →
+At 80×24 the selected sound shows mode, level, pitch, duration and a waveform.
+When both sounds are linked or you're setting their balance, the grid
+shows A and B waveforms if three rows are free. Start and End keep the
+single full-width view for accurate trimming. To see the extra information on each pad, select **Hardware → External hardware →
 Display options → Grid view → detailed**. The large logo appears at 36 rows or more
 when it fits. The color display shows loaded sample names on its grid.
 
@@ -89,6 +103,9 @@ Dashboard** for meters and playing notes. Set LCD view to **matrix**
 if you previously selected the two-line text home screen.
 
 Use **Left/Right** to browse the strip and **Up/Down** to adjust.
+Mouse-enabled terminals can also click the bracketed arrows and the
+**A**, **A+B** and **B** buttons above the strip. The buttons give way
+to recording instructions and longer alerts on small screens.
 The strip stays on the same row while you arm, record and finish.
 
 | Strip | Default order |
@@ -389,7 +406,8 @@ again to start from the moving playhead. External MIDI follows its next
 clock pulse. A recording count-in keeps its original timing.
 
 When stopped, **CUED** marks where the next Play will start. Stop clears
-the cue. The outlined step is the edit cursor.
+the cue. On the main terminal grid, **Esc** clears it and stops all audio.
+The outlined step is the edit cursor.
 The moving underline on the Pirate LCD or arrow on the OLED is playback.
 Filled cells are hits on the active pad. A small dot on an unfilled
 cell means other pads play there. The terminal uses **[ ]** for the cursor,

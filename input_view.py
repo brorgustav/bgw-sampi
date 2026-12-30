@@ -209,13 +209,36 @@ def draw(c, line, height, width):
         line(height-1, 0, 'B Pair  A Apps  Esc Back' if narrow else '↑↓ Move   B Pair   A Apps   Esc Back')
 
 
-def waveform(c, line, y, width, rate, *, caption=True):
+def layer_overview(c, line, y, width, rate):
+    """Compare two loaded sounds using the same peak, trim and cursor logic as a single."""
+    import grid_keys
+    b = c.bank
+    with b.lock:
+        key = grid_keys.strip_key(b)
+        if (key in ('trim_start','trim_end') or b.record_button.strip or b._legacy_layer is not None
+                or not (b.layers_linked or key == 'layer_balance') or b.mix_partner is None):
+            return False
+        slots = b.control_slot, b.mix_partner
+        labels = [f'{side}  {b.pads[i].mode.upper()}  {b.levels[i]}%  {b.pads[i].pitch:+}st  {b.lengths[i]/rate:.2f}s'
+                  for side,i in zip('AB',slots)]
+    line(y,0,'    |    '.join(labels),c.colors.get('section',0) | curses.A_BOLD)
+    def inset(row,x,text,attr=0):
+        line(row,x+3,text,attr)
+    for j, slot in enumerate(slots):
+        line(y+j+1,0,'AB'[j],c.colors.get('accent' if not j else 'section',0) | curses.A_BOLD)
+        waveform(c, inset, y+j, width-3, rate, caption=False, layer=slot, second=bool(j))
+    return True
+
+
+def waveform(c, line, y, width, rate, *, caption=True, layer=None, second=False):
     import grid_keys
     b = c.bank
     cols = max(1, min(180, width-2))
     with b.lock:
         key = grid_keys.strip_key(b)
-        slot = grid_keys.strip_sound(b, key)
+        slot = grid_keys.strip_sound(b, key) if layer is None else layer
+        if not b.valid_sound(slot):
+            return  # The project can change between the two overview rows.
         n = b.lengths[slot]
         if not n or slot == b.target:
             return
@@ -233,13 +256,15 @@ def waveform(c, line, y, width, rate, *, caption=True):
         if window.zoomed:
             cols = max(1, cols-len(window.label)-1)
             window = strip_window(b, slot, key, cols, now)
-    cache = getattr(c, 'overview', None)
+    field = 'second_overview' if second else 'overview'
+    cache = getattr(c, field, None)
     frame = preview(data, window.first, window.stop, cols, len(GLYPHS)-1, bounds=(start, end),
                     cache=cache[4] if cache else None)
     if not cache or frame is not cache[4]:
         wave = ''.join(GLYPHS[i] for i in frame.bars)
-        c.overview = data, n, cols, wave, frame
-    wave = c.overview[3]
+        cache = data, n, cols, wave, frame
+        setattr(c,field,cache)
+    wave = cache[3]
     left, right = window.column(start, cols), window.column(end-1, cols)
     label = f'Pad {sound_label(slot)}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim'
     if caption:

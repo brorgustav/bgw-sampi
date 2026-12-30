@@ -294,7 +294,9 @@ class Sequencer:
 
     @property
     def cue(self):
-        return self._cue if not self.running else None
+        """A stopped transport's next starting point, if still in the same pattern."""
+        if not self.running and self._cue and self._cue[0] == self._first_pattern():
+            return self._cue
 
     def jump(self, delta):
         """One press per step. Only the transport clock may fire the destination."""
@@ -448,8 +450,7 @@ class Sequencer:
         self.source = None
 
     def start(self):
-        if self.running or (self._cue and self._cue[0] != self._first_pattern()):
-            self._cue = None
+        self._cue = self.cue
         self._finish_song()
         self.finish()
         self._pass = None

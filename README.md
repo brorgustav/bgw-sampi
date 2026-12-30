@@ -1039,6 +1039,12 @@ separate armed state on 256-color terminals. It falls back to basic colors
 when needed. You can still identify states by their labels. The active pad
 keeps its playback color and gains a highlighted background.
 
+On the full grid, click **A**, **A+B** or **B** above the strip to edit
+one layer or both. Click the bracketed arrows to browse and adjust.
+Mouse support depends on your terminal. Keyboard and controller shortcuts
+work alongside it. When space permits, linking two sounds or adjusting
+their balance shows both waveforms. Trimming uses the full width.
+
 ### Fast sampling and pad editing
 
 Use these shortcuts on the local grid. Over SSH, open **Tab → Pad** for
@@ -4267,6 +4273,11 @@ If the display fails, Sampi reports the error and keeps audio running.
 
 Enable your display in **sampi-config → Hardware → External hardware → LCD display** and run
 `sampi --headless` or `sampi`. Release all buttons once after startup.
+
+On the Pads screen, the filled A and B badges mark the sounds you are
+editing. In a menu, **EDIT** means Up and Down change a value. The bottom
+line shows which button finishes the edit. See the [LCD and OLED examples](UI_GUIDE.md#read-the-grid).
+The physical HAT button names below refer to the default button mappings.
 
 | Gesture | Action |
 | --- | --- |

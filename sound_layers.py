@@ -89,6 +89,7 @@ class PadLayers:
     def reset_layers(self):
         self.edit_layer = 'A'
         self.layers_linked = False
+        self.layer_focus_notice = None
         self._before_layer_hold = 'A'
         self._layer_note_used = False
         self.layer_holds = set()
@@ -268,11 +269,11 @@ class PadLayers:
             if link:
                 target = 'B' if self.edit_slot >= B_OFFSET else 'A'
                 detail = f'Rec / files on {target}'
-                return self.show_layers(f'Pad {self.control_slot+1:02} Edit A+B'.ljust(16) + detail)
+                return self.show_layers(f'Pad {self.control_slot+1:02} Edit A+B'.ljust(16) + detail, focus=True)
             if button is not None:
                 self.layer_holds.add(button)
             name = self.layer_title(layer)
-            return self.show_layers(f'Pad {self.control_slot+1:02}  Layer {layer}'.ljust(16) + name[:16])
+            return self.show_layers(f'Pad {self.control_slot+1:02}  Layer {layer}'.ljust(16) + name[:16], focus=True)
 
     def release_layer(self, button):
         """A release ends the modifier, leaving the edit side and sounding notes alone."""

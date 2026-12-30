@@ -201,9 +201,10 @@ class Tools:
     def select_row(self, index):
         self.index = index
         if self.kind == 'steps' and index < PAGE:
+            # Passing through the other cells on the way to Step settings
+            # must leave its target on the last toggled or jumped-to step.
             with self.b.lock:
                 self.b.seq.cursor = self.b.seq.page*PAGE + index
-                self.step = index
 
     def push(self, kind):
         self.stack.append((self.kind,self.index))
@@ -406,6 +407,7 @@ class Tools:
                     self.slot = (self.slot+d)%b.slot_count
                 elif not b.readonly:
                     b.seq.edit = (b.seq.edit+d)%4
+                    self.step = b.seq.cursor % PAGE
                     b.version += 1
             return
         if self.kind == 'slices':
@@ -551,6 +553,7 @@ class Tools:
                     self.field = j
                     return
                 self.select_row(j)
+                self.step = j
                 b.seq.toggle_hit(b, b.seq.page*PAGE + j, i)
         elif k=='style':
             if j<3:

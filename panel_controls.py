@@ -1,4 +1,5 @@
 """Physical gestures delivered by the main loop, never by the render callback."""
+import re
 import time
 import grid_keys
 import sequence_controls as sq
@@ -21,13 +22,40 @@ IMMEDIATE = ('Play','Record','Stop', *layers.ACTIONS)
 BUTTON = {'Up':'X', 'Down':'Y', 'Left':'A', 'Right':'B', 'OK':'B', 'Back':'A'}
 
 
+def directions(options):
+    """Map physical HAT buttons to logical directions after screen rotation."""
+    turns = (options.get('screen_rotate', 90) - 90) // 90
+    ring = 'AXBY'  # left, up, right, down
+    return {key: ring[(i + turns) % 4] for i, key in enumerate(ring)}
+
+
+def menu_keys(panel):
+    """Use the active controller's buttons without changing the shared menu model."""
+    router = getattr(panel.controls, 'keypad_router', None)
+    if router and router.owner:
+        if router.owner.startswith('gamepad:'):
+            return dict(A='Right face', B='Bottom', X='Up', Y='Down')
+        return {BUTTON[action]: key for action, key in router.menu_labels().items()}
+    return {logical: physical for physical, logical in directions(panel.options).items()}
+
+
+def button_hint(hint, keys):
+    # Only action hints begin with a button. "Layer B empty" and "Record to A"
+    # describe sounds and must survive keyboard and keypad translation intact.
+    if not re.match(r'[ABXY](?:/[ABXY])? ', hint):
+        return hint
+    return re.sub(r'(?<!\S)[ABXY](?=[ /])|(?<=/)[ABXY](?= )',
+                  lambda token: keys.get(token[0], token[0]), hint)
+
+
+def menu_detail(detail, keys):
+    title, rows, selected, hint = detail
+    return title, rows, selected, button_hint(hint, keys)
+
+
 def keyboard_menu(detail):
     """Use the same selection and actions as the small display, with keyboard labels."""
-    import re
-    title, rows, selected, hint = detail
-    keys = {'A':'Esc','B':'Enter','X':'Up','Y':'Down'}
-    hint = re.sub(r'\b[ABXY]\b', lambda token: keys[token[0]], hint)
-    return title, rows, selected, hint
+    return menu_detail(detail, dict(A='Esc', B='Enter', X='Up', Y='Down'))
 
 
 
@@ -42,9 +70,7 @@ class Gestures:
         self.panel = panel
         # ST7789 rotates the image counterclockwise. Rotate physical
         # directions clockwise relative to the standard 90-degree mount.
-        turns = (panel.options.get('screen_rotate', 90) - 90) // 90
-        ring = 'AXBY'  # left, up, right, down
-        self.directions = {key: ring[(i + turns) % 4] for i, key in enumerate(ring)}
+        self.directions = directions(panel.options)
         self.actions = {TAPS[k]: TAPS[v] for k, v in self.directions.items()}
         self.ready = set()
         self.down = {}

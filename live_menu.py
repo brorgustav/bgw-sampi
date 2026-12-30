@@ -17,12 +17,19 @@ ROOT = tuple(HINTS)
 
 
 def hint(bank, category):
-    if category == 'Pad' and not bank.lengths[bank.edit_slot]:
-        return 'Empty pad. Record or load a sample.'
+    if category == 'Pad':
+        if not bank.pad_ready(bank.control_slot):
+            return 'Empty pad. Record or load a sample.'
+        if bank.layers_linked:
+            return f'Linked edits. Record to {bank.edit_layer}.'
+        if not bank.lengths[bank.edit_slot]:
+            return f'Layer {bank.edit_layer} empty. Record or load.'
+        return 'Layers and trim for the last pad'
     return HINTS[category]
 
 
 def labels(bank):
-    pad = f'{bank.control_slot+1:02} A+B' if bank.layers_linked else label(bank.edit_slot)
+    pad = (f'{bank.control_slot+1:02} {bank.layer_label}' if bank.has_b or bank.layers_linked
+           else label(bank.edit_slot))
     titles = {'Quick': quick_settings.TITLE, 'Pad': f'Pad {pad}'}
     return tuple(titles.get(key, key) for key in ROOT)

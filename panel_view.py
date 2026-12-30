@@ -3,9 +3,11 @@ from dataclasses import dataclass
 import waveform
 import grid_keys
 import sound_layers as layers
+import panel_controls
 import panel_strip
 import live_dashboard
 import controller_hints
+import pad_readout
 import sequence_controls as sq
 import rgb_matrix
 from sequence_notes import PAGE
@@ -37,6 +39,8 @@ class Screen:
     shortcut: controller_hints.Hint | None = None
     power: tuple | None = None
     step_focus: sq.StepView | None = None
+    home: pad_readout.Home | None = None
+    menu_kind: str = ''
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -92,15 +96,28 @@ def snapshot(panel, now):
         elif not (panel.modal or menu) and b.seq.browsed_at is not None:
             focus = sq.step_view(b, now)
         if focus:
+            hint = panel_controls.button_hint('X/Y Move  B Toggle', panel_controls.menu_keys(panel)) if tool else ''
             return Screen('Sequence', light, focus.position, steps=focus.cells,
-                          step_offset=focus.first, step_focus=focus, editing=bool(tool))
+                          step_offset=focus.first, step_focus=focus, editing=bool(tool), info=hint)
     status = getattr(b, 'hardware_status', None)
     if status and light and not panel.modal and not menu and not show_strip and not b.record_button.source:
         lines = status.lines(now)
         if lines:
             return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
-        return Screen('Menu',light,menu=menu)
+        kind = ''
+        if menu and menu[0] == 'Sampi' and not menu[3]:
+            kind = 'notice'
+        elif panel.open and not (panel.confirm or panel.pairing or panel.missing_sample):
+            if panel.tool:
+                kind = panel.tool.kind
+            elif panel.inside:
+                kind = 'edit' if panel.edit else 'fields'
+            else:
+                kind = 'root'
+        if menu and kind != 'notice':
+            menu = panel_controls.menu_detail(menu, panel_controls.menu_keys(panel))
+        return Screen('Menu',light,menu=menu,menu_kind=kind)
     shortcut = getattr(panel, 'shortcut', None)
     if shortcut and not panel.modal and not b.recording and not show_strip:
         return Screen('Shortcuts', light, shortcut=shortcut)
@@ -169,6 +186,8 @@ def snapshot(panel, now):
             steps = tuple((bool(row),layers.pad_number(i) in row,seq.running and seq.step==first+j)
                           for j,row in enumerate(bar))
             transport = 'SQ REC' if seq.overdub else 'RUN' if seq.running else 'STOP'
+            if cue := seq.cue:
+                transport = f'CUE {cue[0]+1}:{cue[1]+1:02}'
             pages = seq.lengths[pattern]//PAGE
             location = f' Pg{first//PAGE+1}/{pages}' if pages > 1 else ''
             title = wav + f'P{pattern+1}{location}  {tempo or "--"} BPM  {transport}'
@@ -179,6 +198,8 @@ def snapshot(panel, now):
         if page == 'Mixer':
             return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {layers.label(i)}   {b.levels[i]}%')
         if page == 'Pads':
+            home = (pad_readout.home(panel, now, flags, reduction, wav)
+                    if not (b.recording or b.record_button.source) else None)
             progress = []
             for number in range(b.slot_count):
                 slot = b.display_sound(number)
@@ -278,7 +299,8 @@ def snapshot(panel, now):
     if strip and wav:
         status_text = ('WAV ' + status_text).strip()
     if page == 'Pads':
-        return Screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),progress=tuple(progress))
+        return Screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),
+                      progress=tuple(progress),home=home)
     if page == 'Recording':
         return Screen('Strip' if strip else page, light, strip_title if strip else title,
                       levels=(peak,), info=info, progress=(100*n//capacity,),
@@ -340,7 +362,7 @@ def compact(view,lines):
     if view.step_focus:
         step = view.step_focus
         state = 'Hit' if step.cells[step.column][1] else 'Rest'
-        return step.position, f'Pad {step.slot+1:02} {state}' + ('  B +/-' if view.editing else '')
+        return step.position, f'Pad {step.slot+1:02} {state}' + ('  +/-' if view.editing else '')
     if view.shortcut:
         return view.shortcut.short
     if view.dashboard:
@@ -363,6 +385,8 @@ def compact(view,lines):
         return lines
     if view.matrix:
         from hardware import character_lines
+        if view.home and view.home.selecting:
+            return lines
         top, bottom = character_lines(lines,view.matrix)
         if view.title.startswith('WAV REC'):
             bottom = 'WAV REC ' + bottom[:8]

@@ -6,11 +6,18 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 30 sampler changes
 
+### Interactive display and layers
+
+- `pad_readout` captures the selected pad and A/B state under the bank lock. `panel_widgets` draws the grid readout and menus in the display worker. Keep the payload immutable and avoid passing audio arrays into the worker. `docs/display-controls.png` shows simulated frames from both renderers.
+- `standalone.Panel` keeps layer selection on the grid, retains the character LCD message and shows neighboring values in the live submenus. `panel_controls` translates button prompts for the keyboard, rotated Pirate HAT and active HID. Layer and sample names stay intact.
+- `terminal_draw` rebuilds mouse targets every frame. `Controls.press` adjusts for a fixed canvas and dispatches through the existing layer and strip handlers. `input_view` caches separate waveform peaks under linked edits. Start and End use the original full-width preview. Exercise these paths with `test_interactive_display`.
+
 ### Tempo shortcuts and step display
 
 - Both editors share `Sequencer.cursor`, a session-only page and column per pattern. `Bank.modifier_arrow` sends Tempo + Up/Down to `Sequencer.jump` and reserves Left/Right for fine BPM. The first jump starts at the playhead. Further presses within the same hold use the last destination. A stopped jump cues the next start.
 - `Sequencer.advance` consumes the cue on the audio thread or next external clock pulse. Keep song position, overdub and elapsed gate time intact. Clear old ratchets. Keep count-ins on their original schedule. Ordinary editor navigation stays independent.
 - `sequence_controls.step_view` copies one 16-step page for the terminal and panel. The shortcut follows the playing pattern even when another pattern is open for editing. `test_step_navigation` covers mapped controls, both editors, wrap, MIDI clock, swung audio, song mix and overdub.
+- The standalone Step settings target follows the last step toggled or reached with a jump. Scrolling past other steps to reach the settings row leaves the target in place.
 
 ### Two sounds per pad
 

@@ -69,13 +69,16 @@ class Router:
             if hasattr(bank, 'lcd_wake'):
                 bank.lcd_wake.set()
 
+    def menu_labels(self):
+        assigned = calculator.navigation_keys(self.c.keymap, self.device_keys)
+        arrows = {'Up':'^', 'Down':'v', 'Left':'<', 'Right':'>'}
+        return {MENU_ACTIONS[a]: arrows.get(k, k) for a, k in assigned.items()}
+
     def guide(self, title, rows, selected, typing):
         if typing:
             self.mirror(('Text entry', ('Use terminal',), 0, 'Enter OK / Back'))
             return 'Enter apply  / cancel  * clear  - delete'
-        assigned = calculator.navigation_keys(self.c.keymap, self.device_keys)
-        arrows = {'Up':'^', 'Down':'v', 'Left':'<', 'Right':'>'}
-        keys = {MENU_ACTIONS[a]: arrows.get(k, k) for a, k in assigned.items()}
+        keys = self.menu_labels()
         labels = [f'{keys[a]} {a}' for a in ('Up','Down','OK','Back') if a in keys]
         if self.owner and self.owner.startswith('gamepad:'):
             labels = ['D-pad move', 'Bottom OK', 'Right face Back']

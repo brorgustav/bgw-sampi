@@ -30,6 +30,17 @@ SHORT_TITLES = {
     'wave_editor': 'Wave edit', 'mix_wave': 'Mix WAV',
 }
 
+# Only evaluate live values for the visible part of a long submenu.
+VALUE_ROWS = frozenset((*lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS, *layers.MENU,
+                        *lcd_menu.GROUPS['Effects'], *lcd_menu.GROUPS['Recording'],
+                        'slot','loop','keys','sample_lock','chord_settings','monitor','input','input_gain'))
+ACTION_HINTS = {
+    'preview': 'B Play sample', 'copy': 'B Copy pad', 'paste': 'B Paste to pad',
+    'arm_record': 'B Arm recording', 'record_pad': 'B Choose take',
+    'save_defaults': 'B Save preferences', 'stop_all': 'B Stop sounds',
+    'save_bank': 'B Save project', 'pair_phone': 'B Pair device',
+}
+
 
 class Panel(lcd_menu.Menu):
     groups = {
@@ -155,9 +166,9 @@ class Panel(lcd_menu.Menu):
         state = (b.trigger_count, b.target, b.seq.running, key, self.gain.level,
                  b.edit_slot, b.bounds(b.edit_slot), getattr(b,'midi_activity',0),
                  b.record_button.source, b.input_gain, b.levels[b.edit_slot], b.take_id, b.seq.overdub,
-                 b.key_note, b.layer_slot, b.grid_slot, bool(b.key_mode_holds))
+                 b.key_note, b.layer_slot, b.grid_slot, bool(b.key_mode_holds), b.layer_label)
         old, self.last = self.last, state
-        if (old and now < self.strip_until and old[5] != b.edit_slot
+        if (old and now < self.strip_until and (old[5] != b.edit_slot or old[-1] != b.layer_label)
                 and layers.pad_number(old[5]) == b.control_slot):
             # Compare A and B on the same strip without a modal popup covering
             # the waveform. The next adjustment must use the new side.
@@ -402,7 +413,7 @@ class Panel(lcd_menu.Menu):
                 message = b.select_layer('A+B' if action == layers.LINK else action[-1], button=layer_button)
                 if self.editor is not None and b.layer_label == action[-1]:
                     self.follow_wave_layer()
-                else:
+                elif not (self.open and b.layer_notice is b.layer_focus_notice):
                     self.notice(message)
             elif action in ('Undo latest', 'Redo latest'):
                 self.notice(b.latest_edit(action == 'Redo latest'))
@@ -1016,6 +1027,18 @@ class Panel(lcd_menu.Menu):
             return f'{label}  {self.value(key)}'
         return label
 
+    def value_rows(self, rows, selected):
+        labels = list(rows)
+        keys = self.groups[self.category]
+        start = min(max(0,self.row-3),max(0,len(keys)-5))
+        with self.b.lock:
+            for j in range(start,min(len(keys),start+6)):
+                key = keys[j]
+                if key in VALUE_ROWS:
+                    value = selected if j == self.row else self.value(key)
+                    labels[j] += '  ' + str(value)
+        return tuple(labels)
+
     def sync_bank(self):
         if self.load_generation == self.b.load_generation:
             return False
@@ -1086,6 +1109,8 @@ class Panel(lcd_menu.Menu):
                 self.touch()
                 self.strip_until = 0
                 self.notice(event[1])
+                if event is self.b.layer_focus_notice:
+                    self.layer_focus_until = self.until
             elif not event:
                 self.until = 0
         event = self.b.tempo_notice
@@ -1170,6 +1195,10 @@ class Panel(lcd_menu.Menu):
                 op, f'{op.title()} pad {layers.label(slot)}?')
             self.display = (text,'A Back  B Yes')
             self.detail = ('Confirm', (text,), 0, self.display[1])
+        elif (now < self.until and self.until == getattr(self, 'layer_focus_until', None)
+              and not self.modal and self.page == 'Pads' and self.b.lcd_view != 'text'):
+            # Keep the character message, but leave the interactive grid in view.
+            self.detail = ()
         elif now < self.until:
             self.detail = ('Sampi',self.display,0,'')
         elif self.editor is not None:
@@ -1194,8 +1223,22 @@ class Panel(lcd_menu.Menu):
                 label = rows[self.row]
                 if self.category == 'Quick':
                     rows = tuple(self.quick_label(k) for k in self.groups['Quick'])
+                else:
+                    rows = self.value_rows(rows, value)
                 info = ('Edit  ' if self.edit else '')+value
                 hint = info
+                if self.key in VALUE_ROWS:
+                    hint = 'X/Y adjust  B done' if self.edit else 'A Back  B adjust'
+                    if self.key in layers.MENU:
+                        hint = 'B Link edits' if self.key == layers.LINK else 'B Edit this layer'
+                    elif self.key == 'chord_settings':
+                        hint = 'A Back  B Open'
+                    elif self.key == 'input' and self.edit:
+                        hint = 'X/Y adjust  B apply'
+                elif value == 'Select':
+                    hint = ACTION_HINTS.get(self.key, 'A Back  B Open')
+                    if self.key in ('arm_record','record_pad') and self.b.record_button.source:
+                        hint = 'B Finish take' if self.b.recording else 'B Cancel arm'
                 if self.key == 'sample_lock':
                     verb = 'Unlock' if self.b.pads[self.b.edit_slot].locked else 'Lock'
                     hint = f'B {verb} sample #{layers.label(self.b.edit_slot, padded=False)}'

@@ -116,6 +116,7 @@ class Controls:
         self.slot_page = False
         self.store_mutes = None
         self.monitor_button = None
+        self.grid_buttons = []
         self.monitor = False
         self.monitor_notice = ''
         self.monitor_offset = 0
@@ -762,11 +763,17 @@ class Controls:
                     y, x = y-top, x-left
             except curses.error:
                 return
-            if (self.monitor_button and not self.menu.open and not self.mode and not self.monitor
-                    and state & curses.BUTTON1_PRESSED):
+            if not self.on_grid or not state & curses.BUTTON1_PRESSED:
+                return
+            if self.monitor_button:
                 row, start, end = self.monitor_button
                 if row == y and start <= x < end:
-                    self.toggle_input()
+                    return self.toggle_input()
+            for row, start, end, action in self.grid_buttons:
+                if row == y and start <= x < end:
+                    if action in ('A','B','A+B'):
+                        return self.controller_notice(self.bank.select_layer(action))
+                    return self.strip_arrow(action)
             return
         if self.menu.open:
             return self.menu.press(self, chr(10) if key == 'Enter' else key)
@@ -1305,7 +1312,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
 
     def session(win):
         nonlocal local, exclusive
-        if getattr(bank, 'inputs', None) and hasattr(curses, 'mousemask'):
+        if hasattr(curses, 'mousemask'):
             try:
                 curses.mousemask(curses.BUTTON1_PRESSED)
             except curses.error:
