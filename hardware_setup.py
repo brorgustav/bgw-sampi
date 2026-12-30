@@ -86,7 +86,7 @@ def requested(values, previous=None):
         want.add('pirate_audio')
     if enabled('joystick', 'button_matrix'):
         want.add('spi')
-    if enabled('gpio', 'footswitch', *physical_controls.OUTPUTS,
+    if enabled('gpio', 'footswitch', *physical_controls.LAYER_PINS, *physical_controls.OUTPUTS,
                *(k+'_a' for k in physical_controls.ENCODERS)):
         want.add('gpio')
     profile = values['audio']

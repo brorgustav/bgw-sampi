@@ -1,5 +1,6 @@
 """Nonblocking input controls and a cached waveform overview."""
 import curses
+from sound_layers import label as sound_label
 import time
 from waveform import GLYPHS, preview, strip_window
 from interface import meter, progress
@@ -28,7 +29,7 @@ def recovery_offer(c, key):
         try:
             if pending == 'k':
                 take.keep(b)
-                c.say(f'Partial take on pad {take.slot+1:02}. U undoes.')
+                c.say(f'Partial take on pad {sound_label(take.slot)}. U undoes.')
             else:
                 take.discard(b)
                 c.say('Partial take discarded. Original kept.')
@@ -39,7 +40,7 @@ def recovery_offer(c, key):
 
 def recovery_view(c, line, height, width):
     take = c.recovery
-    line(0, 0, f'Interrupted take · Pad {take.slot+1:02}', curses.A_BOLD)
+    line(0, 0, f'Interrupted take · Pad {sound_label(take.slot)}', curses.A_BOLD)
     line(1, 0, f'{len(take.audio)/take.rate:.2f}s   Original restored')
     state = 'Library / Recovered' if take.path else 'In memory'
     if take.job and not take.job.done():
@@ -156,13 +157,13 @@ def draw(c, line, height, width):
     source = input_modes.label(c.input_choice if pending else r.mode, narrow)
     header = input_modes.label(r.mode, narrow) + '  '
     if take:
-        header += f'{take.state} {take.slot+1:02}'
+        header += f'{take.state} {sound_label(take.slot)}'
         if width >= 36:
             header += f'   {take.elapsed:.1f}s   {take.remaining:.1f}s left'
     elif b.record_button.source is not None:
         header += 'LATCH' if b.record_button.latched else 'ARMED'
     else:
-        header += f'Pad {c.selected+1:02}   Live'
+        header += f'Pad {sound_label(c.sound)}   Live'
     line(0, 0, header, curses.A_BOLD | c.colors.get('header', 0))
     # Keep alerts, the finish gesture and the source on separate rows even at 25x8.
     size = min(20, max(4, width-14))
@@ -210,9 +211,11 @@ def draw(c, line, height, width):
 
 def waveform(c, line, y, width, rate, *, caption=True):
     import grid_keys
-    b, slot = c.bank, c.selected
+    b = c.bank
     cols = max(1, min(180, width-2))
     with b.lock:
+        key = grid_keys.strip_key(b)
+        slot = grid_keys.strip_sound(b, key)
         n = b.lengths[slot]
         if not n or slot == b.target:
             return
@@ -225,7 +228,6 @@ def waveform(c, line, y, width, rate, *, caption=True):
             pos = b.key_bounds(slot)[0] + next(reversed(group.voices.values()))[1]
         if pos is None:
             pos = b.seq.position(b, slot)
-        key = grid_keys.strip_key(b)
         now = time.monotonic()
         window = strip_window(b, slot, key, cols, now)
         if window.zoomed:
@@ -239,7 +241,7 @@ def waveform(c, line, y, width, rate, *, caption=True):
         c.overview = data, n, cols, wave, frame
     wave = c.overview[3]
     left, right = window.column(start, cols), window.column(end-1, cols)
-    label = f'Pad {slot+1:02}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim'
+    label = f'Pad {sound_label(slot)}   [ {start/rate:.3f}s - {end/rate:.3f}s ]   {n/rate:.3f}s   Z trim'
     if caption:
         line(y, 0, grid_keys.hints(c,label), c.colors.get('muted',0))
     line(y+1, 0, wave, curses.A_DIM)

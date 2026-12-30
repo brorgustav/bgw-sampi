@@ -2,6 +2,7 @@
 from functools import partial
 
 import chord_presets as chords
+from sound_layers import B_OFFSET, label as sound_label, pad_number
 from panel_forms import Form, Item
 
 
@@ -55,10 +56,10 @@ class SlotPresets(Presets):
         self.files = slot_presets.FILES
         self.bank, self.slot = bank, slot
         self.generation = bank.load_generation
-        self.push(f'Pad {slot+1:02} presets', self.rows)
+        self.push(f'Pad {sound_label(slot)} presets', self.rows)
 
     def suggestion(self):
-        return self.files.suggest(self.bank.pads[self.slot].name or f'Pad {self.slot+1:02}')
+        return self.files.suggest(self.bank.pads[self.slot].name or f'Pad {sound_label(self.slot)}')
 
     def save(self, name, replace=False, *, second=None):
         import slot_presets
@@ -74,8 +75,9 @@ class SlotPresets(Presets):
             yield Item('Save current', self.save_as, 'Full WAV, pad settings and chords')
             second = slot_presets.layer_b(self.bank, self.slot)
             if second is not None and self.bank.lengths[second]:
-                pads = f'{self.slot+1:02}-{second+1:02}'
-                yield Item('Save both layers', partial(self.save_as, proposed='Pads '+pads,
+                native = second >= B_OFFSET
+                pads = f'{pad_number(self.slot)+1:02} AB' if native else f'{self.slot+1:02}-{second+1:02}'
+                yield Item('Save both layers', partial(self.save_as, proposed=('Pad ' if native else 'Pads ')+pads,
                                                        writer=partial(self.save, second=second)),
                            f'{pads}  Both WAVs, tuning, balance and chords')
         if self.bank.pads[self.slot].chord_setup:
@@ -85,7 +87,7 @@ class SlotPresets(Presets):
             yield Item('No presets yet', self.back, 'Save from a recorded pad')
         for name in names:
             yield Item(name, partial(self.push, name, partial(self.actions, name)),
-                       f'Load on pad {self.slot+1:02}')
+                       f'Load on pad {sound_label(self.slot)}')
 
     def actions(self, name):
         import slot_presets
@@ -96,13 +98,17 @@ class SlotPresets(Presets):
             yield from self.manage(name, allow_replace=False)
             return
         if pair:
-            yield Item(f'Load layers A {self.slot+1:02}', partial(self.choose_second, name),
-                       'Choose another pad for B')
+            pad = pad_number(self.slot)
+            yield Item('Load A+B here', partial(self.load_pair, name, pad+B_OFFSET, self.bank.version),
+                       f'Both sounds on pad {pad+1:02}')
+            if self.slot == pad and self.bank.secondary_sound(pad) is None:
+                yield Item(f'Load layers A {self.slot+1:02}', partial(self.choose_second, name),
+                           'Choose another pad for B')
             second = slot_presets.layer_b(self.bank, self.slot)
             yield from self.manage(name, writer=partial(self.save, second=second),
                                    allow_replace=second is not None)
         else:
-            yield Item(f'Load to pad {self.slot+1:02}', partial(self.load, name),
+            yield Item(f'Load to pad {sound_label(self.slot)}', partial(self.load, name),
                        'Replace audio and settings. Undo available.')
             yield from self.manage(name)
 
@@ -116,7 +122,7 @@ class SlotPresets(Presets):
             version = b.version
             targets = [(bool(b.lengths[i]), i, b.pads[i].name)
                        for i in range(b.slot_count) if i != self.slot
-                       and not b.pads[i].locked and b.pending_take[i] is None]
+                       and b.secondary_sound(i) is None and not b.pads[i].locked and b.pending_take[i] is None]
         if not targets:
             raise ValueError('Unlock a second pad for layer B')
 
@@ -130,10 +136,12 @@ class SlotPresets(Presets):
 
     def load_pair(self, name, second, version):
         import slot_presets
-        pads = f'{self.slot+1:02}+{second+1:02}'
+        first = pad_number(self.slot)
+        native = second >= B_OFFSET
+        pads = f'{first+1:02} A+B' if native else f'{first+1:02}+{second+1:02}'
 
         def apply():
-            slot_presets.load(self.bank, self.slot, name, second=second, generation=self.generation,
+            slot_presets.load(self.bank, first, name, second=second, generation=self.generation,
                               expected_version=version)
             self.direct = True
             return 'Loaded layers '+pads
@@ -141,9 +149,10 @@ class SlotPresets(Presets):
         with self.bank.lock:
             if version != self.bank.version or self.generation != self.bank.load_generation:
                 raise ValueError('Project changed. Reopen Slot presets.')
-            used = [f'{i+1:02}' for i in (self.slot, second) if self.bank.lengths[i]]
+            used = [sound_label(i) for i in (first, second)
+                    if self.bank.valid_sound(i) and self.bank.lengths[i]]
         if used:
-            return self.confirm('Replace ' + '+'.join(used) + '?', 'Load '+pads, apply,
+            return self.confirm('Replace ' + (pads if native else '+'.join(used)) + '?', 'Load '+pads, apply,
                                 'Undo restores both')
         return apply()
 
@@ -163,10 +172,10 @@ class SlotPresets(Presets):
             slot_presets.load(self.bank, self.slot, name, generation=self.generation,
                               expected_version=version)
             self.direct = True
-            return f'Loaded {name} on pad {self.slot+1:02}'
+            return f'Loaded {name} on pad {sound_label(self.slot)}'
 
         if self.bank.confirm_paste and self.bank.lengths[self.slot]:
-            return self.confirm(f'Replace pad {self.slot+1:02}?', 'Load', apply, name)
+            return self.confirm(f'Replace pad {sound_label(self.slot)}?', 'Load', apply, name)
         return apply()
 
 

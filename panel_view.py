@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import waveform
 import grid_keys
+import sound_layers as layers
 import panel_strip
 import live_dashboard
 import controller_hints
@@ -101,6 +102,8 @@ def snapshot(panel, now):
         panel.levels = tuple(max(int(ch.max()),-int(ch.min())) for ch in
                              (samples[:,0],samples[:,-1]))
     with b.lock:
+        if editor is not None and not b.valid_sound(editor):
+            return Screen('Text', light)  # Pending panel refresh after a project switch.
         strip = grid_keys.strip_view(panel) if show_strip else None
         if strip:
             # Temporarily combine the control with the real wave/recording
@@ -110,9 +113,7 @@ def snapshot(panel, now):
             page = 'Recording' if b.record_button.source is not None or b.recording else 'Waveform'
             section = grid_keys.strip_heading(b)[0]
             strip_title = 'CHORD SETTINGS' if section == 'Chord' else section.upper() + ' STRIP'
-        i = editor if editor is not None else b.target if b.target is not None else b.control_slot
-        if strip and strip.key == 'transpose_b' and b.layer_slot is not None and b.target is None:
-            i = b.layer_slot  # Show the waveform and cursor of the pad being tuned.
+        i = editor if editor is not None else grid_keys.strip_sound(b, strip.key if strip else None)
         n = b.lengths[i]
         a,z = b.bounds(i)
         if strip and strip.key == 'master':
@@ -123,7 +124,11 @@ def snapshot(panel, now):
         peak = int(b.peak)
         seq = b.seq
         tempo = b.tempo
-        tag = b.key_pad_label() if b.layer_slot is not None and i == b.key_slot else f'{i+1:02}'
+        tag = b.key_pad_label() if b._legacy_layer is not None and i == b.key_slot else layers.label(i)
+        if b.has_b and b._legacy_layer is None:
+            tag = f'{layers.pad_number(i)+1:02} [{b.edit_layer}]'
+            if b.paired(layers.pad_number(i)):
+                tag += ' A+B'
         title = f'{tag}   {tempo or "--"} BPM   {panel.gain.level}%'
         midi = getattr(panel, 'midi_host', None)
         source = getattr(getattr(b, 'inputs', None), 'virtual', getattr(panel, 'virtual_source', None))
@@ -143,24 +148,28 @@ def snapshot(panel, now):
             title = wav + title.replace('   ', ' ')
         if page == 'Sequence':
             pattern, first, bar = seq.display_window()
-            steps = tuple((bool(row),i in row,seq.running and seq.step==first+j)
+            steps = tuple((bool(row),layers.pad_number(i) in row,seq.running and seq.step==first+j)
                           for j,row in enumerate(bar))
             transport = 'SQ REC' if seq.overdub else 'RUN' if seq.running else 'STOP'
             pages = seq.lengths[pattern]//PAGE
             location = f' Pg{first//PAGE+1}/{pages}' if pages > 1 else ''
             title = wav + f'P{pattern+1}{location}  {tempo or "--"} BPM  {transport}'
-            info = ('SQ REC  ' if seq.overdub else '') + f'Pad {i+1:02}'
+            info = ('SQ REC  ' if seq.overdub else '') + f'Pad {layers.pad_number(i)+1:02}'
             if seq.playlist:
                 info += f' Song {seq.link+1}/{len(seq.playlist)} x{seq.repeat+1}'
             return Screen(page, light, title, steps=steps, info=info, step_offset=first)
         if page == 'Mixer':
-            return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {i+1:02}   {b.levels[i]}%')
+            return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {layers.label(i)}   {b.levels[i]}%')
         if page == 'Pads':
             progress = []
-            for slot in range(b.slot_count):
+            for number in range(b.slot_count):
+                slot = b.display_sound(number)
                 pos = playhead(b,slot)
+                if pos < 0 and b.paired(number):
+                    slot = number if slot != number else number + layers.B_OFFSET
+                    pos = playhead(b,slot)
                 start,end = b.loop_bounds(slot) if b.looping[slot] else b.bounds(slot)
-                if slot in (b.key_slot, b.layer_slot):
+                if slot in (b.key_slot, b.layer_slot) or number == b.key_slot:
                     start,end = b.key_bounds(slot)
                 progress.append(-1 if pos < 0 else min(100,max(0,int(100*(pos-start)/max(1,end-start)))))
         else:
@@ -194,7 +203,7 @@ def snapshot(panel, now):
                     capacity = feedback.limit
                 state = feedback.state if feedback else 'LATCH' if b.record_button.latched else 'ARM' if b.armed or b.record_button.source else 'READY'
                 n = n if raw else 0
-                title = f'{state} {i+1:02}  {n/rate:.1f}s  {(capacity-n)/rate:.1f}s left'
+                title = f'{state} {layers.label(i)}  {n/rate:.1f}s  {(capacity-n)/rate:.1f}s left'
                 if not feedback and b.record_button.source is not None:
                     title = state
                 elif wav:
@@ -214,14 +223,16 @@ def snapshot(panel, now):
                 status_text = ''
                 if strip and n:
                     mode = 'LOOP' if b.looping[i] else b.pads[i].mode.upper()
-                    if b.key_slot == i:
+                    if b.key_slot == layers.pad_number(i):
                         mode = ('KEY ' + b.key_note).rstrip()
                     # Header shows the playable duration. Markers stay in source time.
                     seconds = (z-a)/(rate*b.pads[i].speed)
                     status_text = f'{mode} {seconds:.2f}s'
-                    if b.layer_slot is not None and strip.key in (
+                    if b.mix_partner is not None and strip.key in (
                             'layer_balance','transpose_a','transpose_b','transpose_both','key_loop'):
-                        status_text = f'A {b.control_slot+1:02} / B {b.layer_slot+1:02}'
+                        status_text = (f'A {b.control_slot+1:02} / B {b.layer_slot+1:02}'
+                                       if b._legacy_layer is not None else
+                                       f'Layer {"B" if i >= layers.B_OFFSET else "A"}  {seconds:.2f}s')
                         if strip.key == 'transpose_both':
                             gap = b.pads[b.layer_slot].transpose-b.pads[b.control_slot].transpose
                             status_text = f'B-A {gap:+d} st'
@@ -231,9 +242,11 @@ def snapshot(panel, now):
                             status_text = 'Hold a note'
                     elif strip.key == 'key_loop' and b.pads[i].key_loop and not b.key_note:
                         status_text = 'Hold a note'
-                if strip and getattr(panel, 'strip_reset', None) == (b.control_slot, b.record_button.strip, strip.key):
+                if strip and not n and b.has_b:
+                    status_text = f'Layer {b.edit_layer} empty'
+                if strip and getattr(panel, 'strip_reset', None) == (b.edit_slot, b.record_button.strip, strip.key):
                     status_text = 'RESET'
-                title = wav + f'PAD {i+1:02}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
+                title = wav + f'PAD {layers.label(i)}   {n/rate:.2f}s  '+(window.label if editor is not None else '')
                 info = f'{a/rate:.3f} - {z/rate:.3f}s'
                 if window.zoomed:
                     if editor is not None:

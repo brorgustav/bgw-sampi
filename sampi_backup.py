@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 from durable import publish_new
-from pad_layout import BANK_SIZES
+from project_files import archive_slots
 from sample_library import STARS, portable_stars
 
 
@@ -55,10 +55,9 @@ def bank_file(path):
         return False
     try:
         with zipfile.ZipFile(path) as bank:
-            names = bank.namelist()
-            return len(names) in BANK_SIZES and sorted(names) == [
-                f'pad-{i:02}.wav' for i in range(1, len(names)+1)]
-    except (OSError, zipfile.BadZipFile):
+            archive_slots(bank)
+            return True
+    except (OSError, ValueError, zipfile.BadZipFile):
         return False
 
 

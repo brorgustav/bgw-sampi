@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from control_page import Page
+from sound_layers import label as sound_label
 from midi_settings import note_name
 from pad_audio import LoopPass, Source
 import sample_analysis as analyze
@@ -102,7 +103,7 @@ class SampleTools(Page):
         return title[:16], (self.message if self.until > now else rows[index])[:16]
 
     def rows(self):
-        title = f'Pad {self.src.slot+1:02}'
+        title = f'Pad {sound_label(self.src.slot)}'
         if self.mode == 'main':
             return title+' tools', self.titles
         if self.mode == 'error':
@@ -117,7 +118,7 @@ class SampleTools(Page):
             rows += [f'Slices   {self.count}/{len(self.points)}', f'Listen  {self.part+1:02} / {self.count:02}',
                      f'Write {self.count} pads']
             for start in range(0,self.count,4):
-                rows.append('To '+' '.join(f'{i+1:02}' for i in self.targets[start:min(start+4,self.count)]))
+                rows.append('To '+' '.join(f'{sound_label(i)}' for i in self.targets[start:min(start+4,self.count)]))
             return title+' chop', rows
         if self.mode == 'loop':
             if not self.matches:

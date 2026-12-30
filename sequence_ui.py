@@ -118,7 +118,7 @@ class Editor:
                 length = round(b.sample_rate * 240 * self.bars / (b.tempo or 120)) if self.bars else b.audio.shape[1]
                 if b.input_offline or b.readonly:
                     return c.say(b.no_record_input())
-                if q.external or b.recording or b.lengths[self.lane]:
+                if q.external or b.recording or b.lengths[b.sound_slot(self.lane)]:
                     return c.say('Choose an empty lane, internal clock and available input')
                 if length > b.audio.shape[1]:
                     return c.say('Increase recording capacity or choose fewer bars')

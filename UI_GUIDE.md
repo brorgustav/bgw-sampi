@@ -265,11 +265,12 @@ Switching pads recalls the attached chords. Choose **Use project chords**
 to remove that override. The project mix stays intact. The terminal pad
 editor also has **Library → Slot presets**.
 
-With two sounds active in Key Mode, choose **Pad → Slot presets → Save both
-layers** to keep both recordings, settings, balance, octave and chords.
-To load the pair, select the pad for A, choose the saved preset, then
-**Load layers** and a pad for B. Empty pads appear first. Sampi asks
-before replacing a sound. Undo restores both destinations together.
+Choose **Pad → Slot presets → Save both layers** on an A+B pad or a
+pair in Key Mode. This saves both recordings, settings, balance and chords.
+Select the destination pad and choose the preset → **Load A+B here**.
+**Save current** stores just the side you are editing. To spread the pair
+over two A-only pads, choose **Load layers A** and a second pad. Undo
+restores both sounds together.
 
 Choose **Projects → New project** on the display. Confirm the next free number
 or cancel to stay in the current project. In the terminal, choose **G → + New
@@ -412,14 +413,26 @@ tap to release. Press **K** on the grid to save these per-pad choices.
 
 ### Layer two samples
 
-With pad 1 already in Key Mode, hold **Key Mode** on the controller or
+Each pad can hold A and B. Press **(** for A or **)** for B on the
+terminal grid. On the display, choose **Pad → Layer A** or **Layer B**.
+You can also learn two **Layer A** and **Layer B** keys under **Numpad**
+or use MIDI **CC50** and **CC51**. The choice follows you from pad to pad.
+Projects open on A.
+
+Play pad 1, select B and record or load a WAV into pad 1. Play it again
+to hear both sounds together. Switch sides while editing to compare the
+waveforms and change each sound's settings. Mute and solo affect the
+whole pad. In Key Mode, each note plays both sides too.
+
+You can also combine two A-only pads. With pad 1 in Key Mode, hold **Key Mode** on the controller or
 **K** on the desktop, press pad 4 and release the modifier. **01+04**
 means both pads now play together. To pick a new pair, hold the button
 and press two loaded pads. With a pair active, hold and pick just one pad
-to play it alone. Tap Key Mode to exit. Normal pad controls still edit A.
+to play it alone. Tap Key Mode to exit.
 
 - **Layer balance** blends the sounds while you play. **50:50** leaves
-  both levels unchanged. It resets when you leave Key Mode.
+  both levels unchanged. Each A+B pad keeps its balance. Only a temporary
+  pair of separate pads resets its balance when you leave Key Mode.
 - **Transpose A** and **Transpose B** tune the two pads separately.
   **Transpose both** moves them by the same amount, preserving the
   interval. For example, 0 and +7 become −2 and +5 after two taps Down.
@@ -428,8 +441,9 @@ to play it alone. Tap Key Mode to exit. Normal pad controls still edit A.
   by semitones or octaves. Changing balance or tuning replays both
   layers at once. Hold keys to hear them again, or release them for a
   short replay of the last note or chord. The first preview uses the root.
-- **Key loop** repeats the held pitches on both pads using their own
-  loop points. **A only** or **B only** means the pad settings differ.
+- **Key loop** follows the selected A or B sound. For a temporary pair of
+  separate pads, it controls both. **A only** or **B only** means the
+  two pads have different settings.
 - Under **Chord settings → Chord voices**, **Poly-chords** lets chords
   overlap and **Mono-chords** plays the newest chord. Korg white keys
   still play independently.

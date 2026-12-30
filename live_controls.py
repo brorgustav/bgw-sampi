@@ -141,7 +141,7 @@ def read(bank, key):
         return round(127 * (bank.bounds(i)[offset]-offset) / max(1, bank.lengths[i]-1)) if bank.lengths[i] else 0
     if key not in SLOTS:
         return getattr(bank, key)
-    i = bank.control_slot
+    i = bank.control_slot if key in ('slot', 'mute', 'solo') else bank.edit_slot
     if key == 'slot':
         return i+1
     if key == 'level':
@@ -152,7 +152,7 @@ def read(bank, key):
 
 
 def apply_slot(bank, key, value):
-    i = bank.control_slot
+    i = bank.control_slot if key in ('slot', 'mute', 'solo') else bank.edit_slot
     if key == 'slot':
         if bank.chromatic is not None:
             return 'Exit Key Mode to select another sample'

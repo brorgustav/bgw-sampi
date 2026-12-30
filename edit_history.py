@@ -72,12 +72,17 @@ class EditHistory:
         if not self.readonly and not self.recording:
             self.remember_edit([], key, merge=merge, state=(key, value))
 
-    def _layer_state(self):
-        return (self.selected, self.chromatic, self.layer_slot, self.layer_balance,
-                self.key_octave, self.slice_count)
+    def _layer_state(self, pad=None):
+        # A native B is inferred from the restored WAV. Snapshot the explicit
+        # cross-pad pairing separately and only the affected pad's mix.
+        mix = None if pad is None else (pad, self.pad_balances[pad])
+        return (self.selected, self.chromatic, self._legacy_layer, self._legacy_balance,
+                self.key_octave, self.slice_count, mix)
 
     def remember_layers(self, rows):
-        self.remember_edit(rows, 'Layer preset', state=('Key Mode', self._layer_state()))
+        from sound_layers import B_OFFSET
+        pad = rows[0][0] if rows[1][0] >= B_OFFSET else None
+        self.remember_edit(rows, 'Layer preset', state=('Key Mode', self._layer_state(pad)))
 
     def _apply_metadata(self, i, pad, level, restart):
         old = self.pads[i]
@@ -108,7 +113,7 @@ class EditHistory:
             self.pads[i] = old
         self.apply_pad_settings(i, pad, restart=restart)
 
-    def _swap_bank(self, state, prepared):
+    def _swap_bank(self, state, prepared, prior_layers=None):
         key, value = state
         if key == 'Effects':
             inverse = self.bus.fx
@@ -117,15 +122,21 @@ class EditHistory:
             inverse = self.tempo
             self.tempo = value
             self.taps.clear()
+        elif key == 'Layer balance':
+            slot, balance = value
+            inverse = slot, self.pad_balances[slot]
+            self.pad_balances[slot] = balance
         elif key == 'Key Mode':
-            inverse = self._layer_state()
-            selected, primary, secondary, balance, octave, slices = value
+            selected, primary, secondary, balance, octave, slices, mix = value
+            inverse = prior_layers
+            if mix:
+                self.pad_balances[mix[0]] = mix[1]
             if primary is None:
                 self.key_mode(False)
                 self.select_slot(selected)
             else:
                 self.set_key_layers(primary, secondary)
-            self.layer_balance, self.key_octave, self.slice_count = balance, octave, slices
+            self._legacy_balance, self.key_octave, self.slice_count = balance, octave, slices
         else:
             index, mix = value
             inverse = index, self.seq.mute_groups[index]
@@ -156,6 +167,12 @@ class EditHistory:
                         or (edit.state[1][2] is not None and self.max_voices < 2)):
                     return False
             inverse = Edit([], edit.label)
+            prior_layers = None
+            # Replacing a sound can end an old cross-pad pair. Snapshot the
+            # attachment before replacing either row, so redo can recover it.
+            if edit.state and edit.state[0] == 'Key Mode':
+                mix = edit.state[1][-1]
+                prior_layers = self._layer_state(mix[0] if mix else None)
             for i, data, pad, level in edit:
                 if data is None:
                     inverse.append((i, None, self.pads[i], self.levels[i]))
@@ -170,7 +187,7 @@ class EditHistory:
                     self.raw = None
             # Key Mode can only select the restored pair once both pads exist.
             if edit.state:
-                inverse.state = self._swap_bank(edit.state, prepared)
+                inverse.state = self._swap_bank(edit.state, prepared, prior_layers)
             self._finish_pad_edits(inverse, restart)
             if redo:
                 self.redo_stack.pop()

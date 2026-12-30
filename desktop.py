@@ -9,6 +9,7 @@ import waveform
 from bank import KEYS
 from midi_settings import ARROWS
 import pad_layout
+import sound_layers as layers
 from screen_colors import ACCENTS
 
 PLAY, RED, WHITE, MUTED = '#71edbe', '#ff7866', '#f6f7ef', '#a7b3bd'
@@ -168,6 +169,9 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     if panel and e.key == pg.K_TAB:
                         panel.action('Menu')
                         continue
+                    if not (panel and panel.modal) and getattr(e, 'unicode', '') in ('(', ')'):
+                        bank.select_layer('A' if e.unicode == '(' else 'B')
+                        continue
                     if (panel and panel.library_open and not command and
                             (pg.K_F1 <= e.key <= pg.K_F12 or e.key == pg.K_SPACE
                              or e.key in map(ord, KEYS)
@@ -258,7 +262,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     for i, rect in pad_rects(bank):
                         if rect.collidepoint(e.pos):
                             if e.button == 3:
-                                bank.toggle_loop(i)
+                                bank.toggle_loop(bank.sound_slot(i))
                             else:
                                 press(i, 'mouse')
                 if e.type == pg.MOUSEBUTTONUP and e.button == 1:
@@ -286,7 +290,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             if error and time.monotonic() - error[0] < 2:
                 label(error[1], 188, 31, RED)
             elif blocked and time.monotonic() - blocked[0] < 2:
-                label(f'Sample #{blocked[1]+1} locked', 188, 31, RED)
+                label(f'Sample #{layers.label(blocked[1], padded=False)} locked', 188, 31, RED)
             else:
                 label('Saving...' if pending else state, 188, 31, MUTED)
             label('MIC OFF' if bank.readonly else 'INPUT', 426, 31, MUTED)
@@ -307,14 +311,16 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 target = bank.target
                 take = record_feedback.snapshot(bank)
                 warning = record_feedback.warning(bank)
-                selected = bank.selected if target is None else target
+                selected = bank.edit_slot if target is None else target
+                side, locked = bank.edit_layer, bank.pads[selected].locked
+                target = layers.pad_number(target)
                 lengths, positions = bank.lengths[:], list(map(int, bank.positions))
                 source = bank.audio.clips[selected]
                 bounds = bank.bounds(selected)
                 recording = target is not None and not bank.armed
                 loops = bank.looping[:]
                 sync, cycle, frame = bank.sync, bank.cycle, bank.clock
-                queued = [False]*bank.slot_count
+                queued = [False]*len(lengths)
                 for i, start in enumerate(bank.starts):
                     if start is not None:
                         queued[i] = frame < start
@@ -322,19 +328,28 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                             positions[i] = min(lengths[i], int(((frame-start) % bank.period(bank.duration(i, lengths[i]))) * bank.pads[i].speed))
                 if bank.cut_preview is not None:
                     positions[bank.cut_preview.slot] = int(bank.cut_preview.position)
+                sounds = [bank.display_sound(i) for i in range(bank.slot_count)]
+                if bank.has_b:
+                    for i, current in enumerate(sounds):
+                        if not loops[current] and positions[current] >= lengths[current]:
+                            for j in bank.sounds(i):
+                                if loops[j] or positions[j] < lengths[j]:
+                                    sounds[i] = j
+                                    break
+                titles = [bank.pads[j].name or (bank.names[j] if bank.names else '') for j in sounds]
             n = lengths[selected]
             color = RED if target is not None else accent
             pg.draw.rect(screen, '#1c242c', (28,70,646,130), border_radius=10)
             status = take.state if take else 'PLAY' if positions[selected]<n else 'READY' if n else 'EMPTY'
             if loops[selected] and not take:
                 status = 'QUEUED' if queued[selected] else 'LOOP'
-            if bank.pads[selected].locked and not take:
+            if locked and not take:
                 status += ' LOCK'
             label('T   SYNC ON' if sync else 'T   SYNC OFF', 220,84,accent if sync else MUTED)
             if cycle:
                 pg.draw.rect(screen, '#43505a', (330,89,230,6))
                 pg.draw.rect(screen, accent, (330,89,230*(frame%cycle)//cycle,6))
-            label(f'PAD {selected+1:02}    /    {status}', 44,84,color)
+            label(f'PAD {layers.pad_number(selected)+1:02}{side}   /   {status}', 44,84,color)
             label(f'{n/rate:.2f} s', 590,84)
             pg.draw.line(screen, '#43505a', (44,149),(658,149))
             if n:
@@ -365,12 +380,13 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             elif reduction := bank.gain_label():
                 label(reduction, 570, 202, accent)
             grid = pad_layout.grid(bank)
-            focus, sounding = grid.sounding(bank) if grid.pitched else (selected, ())
+            focus, sounding = grid.sounding(bank) if grid.pitched else (layers.pad_number(selected), ())
             radius = 5 if grid.piano else 9
             for i, rect in pad_rects(bank):
-                playing = i in sounding if grid.pitched else positions[i] < lengths[i]
-                waiting = queued[i] and not grid.pitched
-                loaded = grid.pitched or lengths[i]
+                sound = sounds[i]
+                playing = i in sounding if grid.pitched else positions[sound] < lengths[sound]
+                waiting = queued[sound] and not grid.pitched
+                loaded = grid.pitched or lengths[sound]
                 bg = RED if i == target else PLAY if playing else '#253e3b' if loaded else '#232b34'
                 if waiting:
                     bg = '#f6c26c'
@@ -388,15 +404,15 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                             caption = 'REC'
                         elif i in (bank.key_slot, bank.layer_slot):
                             caption = 'KEY'
-                        elif loops[i]:
+                        elif loops[sound]:
                             caption = 'WAIT' if waiting else 'LOOP'
-                        elif lengths[i]:
-                            name = bank.pads[i].name or (bank.names[i] if bank.names else '')
-                            caption = name[:12] if name else f'{lengths[i]/rate:.2f} s'
+                        elif lengths[sound]:
+                            name = titles[i]
+                            caption = name[:12] if name else f'{lengths[sound]/rate:.2f} s'
                         else:
                             caption = 'Empty'
                         if playing and not waiting:
-                            pg.draw.rect(screen,ink,(x+6,rect.bottom-5,int((rect.w-12)*positions[i]/lengths[i]),2))
+                            pg.draw.rect(screen,ink,(x+6,rect.bottom-5,int((rect.w-12)*positions[sound]/lengths[sound]),2))
                     while caption and fonts[20].size(caption)[0] > rect.width-6:
                         caption = caption[:-1]
                     caption_ink = ink if ink != WHITE else color if focus == i else MUTED
@@ -406,11 +422,11 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 label(KEYS[i].upper() if i < len(KEYS) else '',x+13,y+11,ink,34)
                 if i in (bank.key_slot, bank.layer_slot):
                     label('KEY',x+60,y+13,ink)
-                if loops[i]:
-                    label('WAIT' if queued[i] else 'LOOP',x+60,y+13,ink)
-                    pg.draw.rect(screen,ink,(x+12,y+68,0 if queued[i] else int(130*positions[i]/lengths[i]),3))
+                if loops[sound]:
+                    label('WAIT' if queued[sound] else 'LOOP',x+60,y+13,ink)
+                    pg.draw.rect(screen,ink,(x+12,y+68,0 if queued[sound] else int(130*positions[sound]/lengths[sound]),3))
                 label(f'{i+1:02}',x+120,y+13,ink)
-                label(bank.pads[i].name[:13] or (bank.names[i] if bank.names else f'{lengths[i]/rate:.2f} s' if lengths[i] else 'Empty'),x+13,y+49,ink)
+                label(titles[i][:13] or (f'{lengths[sound]/rate:.2f} s' if lengths[sound] else 'Empty'),x+13,y+49,ink)
             loop_key = 'Ctrl+L' if grid.piano else 'L'
             if bank.chromatic is not None:
                 label(bank.key_status(note=''), 28, 583)

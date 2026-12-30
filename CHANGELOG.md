@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Every pad now holds two independent sounds. A and B choose which sound to edit, load or record across all pads. Pads and Key Mode play both together. The waveform follows the side, and each pad keeps its own balance. Use **(** and **)**, learn two controller buttons or assign GPIO switches. MIDI defaults to CC50 and CC51.
+
+- Use **Save both layers** on a pad and **Load A+B here** to recall an instrument on one pad. Existing projects open on A. Projects using B require an updated build.
+
 - Playing notes no longer interrupts a held value adjustment. Master volume continues across pad changes. Pad edits remain tied to their original sound.
 
 - Hold **Tap tempo** and press **Undo** to undo a sequencer edit, or press **Sequencer undo** while holding tempo to clear the selected pattern. **Sequencer clear** can also have its own key. One sequencer undo restores all pages.

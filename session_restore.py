@@ -27,7 +27,7 @@ def restore(bank, path, panel):
     if not isinstance(state, dict) or state.get('bank') != str(Path(path).absolute()):
         return
     slot = state.get('slot')
-    if type(slot) is int and 0 <= slot < len(bank.lengths):
+    if type(slot) is int and 0 <= slot < bank.slot_count:
         bank.select_slot(slot)
     items = control_items(bank)
     bank.strip_index = strip_position(items, state.get('strip'), bank.strip_index)

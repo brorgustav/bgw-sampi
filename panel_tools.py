@@ -10,6 +10,7 @@ import zipfile
 import numpy as np
 
 import bluetooth_audio as bt
+import sound_layers as layers
 import pad_layout
 import preferences
 import rgb_matrix
@@ -29,9 +30,9 @@ PREVIEW_DELAY = .08
 def bank_preview(path, rate):
     """Audition up to two seconds of the first occupied slot without switching."""
     with zipfile.ZipFile(path) as archive:
-        for i in range(storage.archive_slots(archive)):
+        for filename in storage.archive_sounds(archive):
             try:
-                with archive.open(storage.name(i)) as stream, wave.open(stream, 'rb') as wav:
+                with archive.open(filename) as stream, wave.open(stream, 'rb') as wav:
                     if not wav.getnframes():
                         continue
                     if wav.getparams()[:3] != (1, 2, rate):
@@ -49,6 +50,7 @@ def split(bank, source, count, first, version):
             raise ValueError('Project busy or changed')
         if not (2 <= count < bank.slot_count and 0 <= first <= bank.slot_count-count):
             raise ValueError('Invalid pad range')
+        first += layers.row_start(source)
         targets = range(first, first+count)
         if source in targets or any(bank.lengths[i] or bank.pads[i].locked for i in targets):
             raise ValueError('Need empty unlocked pads')
@@ -97,7 +99,7 @@ TRANSPORT_ROW = PATTERN_ROW + 1
 class Tools:
     def __init__(self, bank, kind):
         self.b = bank
-        self.slot = bank.control_slot
+        self.slot = bank.edit_slot if kind in ('slices','library','usb_files') else bank.control_slot
         self.stack = []
         self.index = 0
         self.job = self.pool = None
@@ -112,7 +114,8 @@ class Tools:
         self.part = 0
         self.step = 0
         self.count = 2
-        self.first = next((i for i in range(bank.slot_count-1) if not any(bank.lengths[i:i+2])
+        start = layers.row_start(self.slot)
+        self.first = next((i-start for i in range(start, start+bank.slot_count-1) if not any(bank.lengths[i:i+2])
                            and not any(p.locked for p in bank.pads[i:i+2])),0)
         if kind == 'slices' and not bank.lengths[self.slot]:
             raise ValueError('Select a loaded pad')
@@ -207,7 +210,7 @@ class Tools:
 
     def rows(self):
         if self.library:
-            self.slot = self.b.control_slot
+            self.slot = self.b.edit_slot
         b,i = self.b,self.slot
         k = self.kind
         if k == 'power':
@@ -238,7 +241,7 @@ class Tools:
         if k == 'bank_changes':
             return 'Unsaved project', ['Cancel', 'Save and open', 'Discard and open']
         if k == 'usb_files':
-            return f'USB > pad {i+1:02}', [f'{p.stem} / {p.parent.name}' for p in self.files]
+            return f'USB > pad {layers.label(i)}', [f'{p.stem} / {p.parent.name}' for p in self.files]
         if k == 'browse':
             return 'Project files', ['Save project', 'New project', *(p.stem for p in self.files),
                                   'Copy current', 'Templates']
@@ -251,16 +254,16 @@ class Tools:
             return 'Templates', ['Save template', *(p.stem for p in self.templates)]
         if k == 'library':
             group = self.library.filters[self.library.index]
-            return f'Pad {i+1:02}  {group}', [
-                f'Save pad {i+1:02} WAV', *self.library.labels, 'Filter files']
+            return f'Pad {layers.label(i)}  {group}', [
+                f'Save pad {layers.label(i)} WAV', *self.library.labels, 'Filter files']
         if k == 'filters':
             return 'Show samples', self.library.filters
         if k == 'file':
-            rows = ['Preview', 'Load project' if self.is_bank else f'Load to pad {i+1:02}']
+            rows = ['Preview', 'Load project' if self.is_bank else f'Load to pad {layers.label(i)}']
             if self.library:
                 rows.append('Remove favorite' if self.library.starred(self.path) else 'Add favorite')
                 rows.append('Copy sound')
-            return (f'Pad {i+1:02}  {self.path.stem}' if self.library else self.path.stem), rows
+            return (f'Pad {layers.label(i)}  {self.path.stem}' if self.library else self.path.stem), rows
         if k == 'steps':
             q = b.seq
             with b.lock:
@@ -275,23 +278,23 @@ class Tools:
                     if hit.ratchets > 1 or hit.chance < 100:
                         return f'{hit.chance}% x{hit.ratchets}'
                     return f'{count} notes' if count > 1 else 'HIT'
-                return f'P{q.edit+1} Pad {i+1:02} {page}', [
+                return f'P{q.edit+1} Pad {layers.label(i)} {page}', [
                     f'{j+1:02}  {hit_label(j, row)}'+
                     ('  >' if q.running and q.pattern==q.edit and q.step==j else '')
                     for j,row in enumerate(bar, base)] + [
                     f'{b.panel.title(key)}  {b.panel.value(key)}' for key in STEP_CONTROLS
                 ] + [f'Length  {q.length} steps', f'Page  {page}',
                      f'Step settings {base+self.step+1:02}', 'Song arranger', 'Sequencer redo', 'Sequencer undo',
-                     f'Pad {i+1:02}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
+                     f'Pad {layers.label(i)}', f'Pattern {q.edit+1}', 'Stop' if q.running else 'Start']
         if k == 'slices':
-            return f'Slice pad {i+1:02}', [f'Slices   {self.count}',f'First pad  {self.first+1:02}',
+            return f'Slice pad {layers.label(i)}', [f'Slices   {self.count}',f'First pad  {self.first+1:02}',
                     f'Listen {self.part+1:02} / {self.count:02}',
                     f'Write {self.first+1:02}-{self.first+self.count:02}']
         name = next((n for n,c in rgb_matrix.COLORS.items() if c==b.pad_colors.get(f'pad_{i+1}')),'Default')
         first = b.pad_origin
         if b.pad_layout == pad_layout.PIANO:
             first = 'Pad 1 note ' + preferences.FIELDS['piano_start'].label(b.piano_start)
-        return 'Pad appearance', [f'Layout {b.pad_layout}', first, f'Pad {i+1:02} {name}', 'Save defaults']
+        return 'Pad appearance', [f'Layout {b.pad_layout}', first, f'Pad {layers.label(i)} {name}', 'Save defaults']
 
     def layout_key(self):
         if self.field == 0:
@@ -437,7 +440,7 @@ class Tools:
     def key(self,key):
         """Return a notice when the tool should close. None keeps it open."""
         if self.library:
-            self.slot = self.b.control_slot
+            self.slot = self.b.edit_slot
         b,i,k,j = self.b,self.slot,self.kind,self.index
         if self.job or k=='result':
             if k=='result' and key in 'XY':
@@ -588,7 +591,7 @@ class Tools:
                 if k=='browse':
                     self.ask('Save project?',self.save_bank)
                 else:
-                    path = samples.save_sample(b, i, time.strftime(f'Pad-{i+1:02}-%Y%m%d-%H%M%S'),
+                    path = samples.save_sample(b, i, time.strftime(f'Pad-{layers.label(i)}-%Y%m%d-%H%M%S'),
                                                category=self.library.category)
                     return path.name
             else:
@@ -617,7 +620,7 @@ class Tools:
                         self.discard_version = b.version
                     self.push('bank_changes')
                 else:
-                    self.ask('Load project?' if self.is_bank else f'Replace pad {i+1:02}?',self.load)
+                    self.ask('Load project?' if self.is_bank else f'Replace pad {layers.label(i)}?',self.load)
             else:
                 if self.is_bank:
                     self.preview = bank_preview(self.path, b.sample_rate)
@@ -647,7 +650,7 @@ class Tools:
         return samples.WavPreview.read(self.b, path)
 
     def paste_sound(self):
-        slot = self.b.control_slot
+        slot = self.b.edit_slot
         message = self.library.load(slot, self.highlighted_wav())
         self.silence()
         return message

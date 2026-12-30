@@ -2,6 +2,7 @@
 import time
 import grid_keys
 import sequence_controls as sq
+import sound_layers as layers
 import bgwxchords
 
 PAGES = ('Pads', 'Waveform', 'Mixer', 'Sequence', 'Recording', 'Dashboard')
@@ -13,7 +14,7 @@ GESTURES = {**TAPS, **{'hold_'+k:v for k,v in HOLDS.items()},
             **{'double_'+k:v for k,v in DOUBLES.items()}, **CHORDS}
 ACTIONS = (*TAPS.values(), 'Menu', 'Next page', 'Previous page', 'Page lock',
            'Wave editor', 'Play', 'Record', 'Stop', 'Loop', 'Monitor', 'Copy',
-           'Paste', 'Undo latest', 'Redo latest', 'Next pad', 'Previous pad', 'Sample library', 'Record mix to WAV', *sq.ACTIONS, *bgwxchords.TAPS, 'Off')
+           'Paste', 'Undo latest', 'Redo latest', 'Next pad', 'Previous pad', 'Sample library', 'Record mix to WAV', *layers.ACTIONS, *sq.ACTIONS, *bgwxchords.TAPS, 'Off')
 IMMEDIATE = ('Play','Record','Stop')
 
 # A/B/X/Y are logical directions after the display rotation is applied.

@@ -102,6 +102,8 @@ HINTS = {
     'power_mode': 'Read Linux system batteries and INA sensors. No I2C probing. Requires a sensor driver.',
     'battery_low': 'Show LOW at this percentage or below. No automatic shutdown.',
     'footswitch': 'Momentary switch. BCM GPIO number, 0 disables. Check unused pins before enabling.',
+    'layer_a_pin': 'Momentary switch for editing and recording A on every pad. Set an unused BCM pin or 0 to disable.',
+    'layer_b_pin': 'Momentary switch for editing and recording B on every pad. Set an unused BCM pin or 0 to disable.',
     'foot_action': 'Record arms a pad. Hold to record pad writes directly to the current pad until release.',
     'encoder_press': 'Click to switch browse/adjust or accept a choice. Hold 0.6 s for menu or Back.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',

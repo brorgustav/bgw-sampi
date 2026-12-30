@@ -6,12 +6,14 @@ from queue import SimpleQueue
 import time
 import audio_settings
 import sequence_controls as sq
+import sound_layers as layers
 
 ENCODERS = ('encoder', 'encoder2')
 MODES = ('Navigate', 'Adjust', 'Volume', 'Pad', 'Tempo')
-PEDALS = ('Record', 'Hold to record pad', 'Play', 'Loop', 'Stop', *sq.ACTIONS, 'Monitor', 'Menu')
-LIGHTS = ('Record', 'Arm', 'Play', 'Loop', 'Beat', 'Clip', 'Monitor', 'Low battery', 'Ready')
+PEDALS = ('Record', 'Hold to record pad', 'Play', 'Loop', 'Stop', *layers.ACTIONS, *sq.ACTIONS, 'Monitor', 'Menu')
+LIGHTS = ('Record', 'Arm', 'Play', 'Loop', 'Beat', 'Clip', 'Monitor', 'Low battery', 'Ready', *layers.ACTIONS)
 OUTPUTS = ('led1', 'led2', 'led3')
+LAYER_PINS = {'layer_a_pin': layers.LAYER_A, 'layer_b_pin': layers.LAYER_B}
 FOOT_KEY = ('footswitch', 'play')
 
 
@@ -20,6 +22,8 @@ def fields(field, number):
         return number(name + ' (0 off)', 0, 0, 27)
 
     options = {'footswitch': pin('Footswitch BCM'), 'foot_action': field('Foot action', 'Record', PEDALS)}
+    for key, action in LAYER_PINS.items():
+        options[key] = pin(action + ' button BCM')
     for n, key in enumerate(ENCODERS, 1):
         for suffix in ('a', 'b', 'press'):
             options[f'{key}_{suffix}'] = pin(f'Knob {n} {suffix.upper()} BCM')
@@ -32,7 +36,8 @@ def fields(field, number):
 
 
 def controls(options):
-    return any(options[k+'_a'] for k in ENCODERS) or bool(options['footswitch'])
+    return (any(options[k+'_a'] for k in ENCODERS) or bool(options['footswitch'])
+            or any(options.get(k) for k in LAYER_PINS))
 
 
 def enabled(options):
@@ -56,7 +61,7 @@ def bonnet_shutdown_pins(root=Path('/proc/device-tree')):
 
 def validate(options, *, gpio=(), pirate=False, profile='auto', spi=False, i2c=False, rgb=False):
     """Check both saved options and effective CLI overrides before opening any pins."""
-    pins = ['footswitch', *OUTPUTS]
+    pins = ['footswitch', *OUTPUTS, *LAYER_PINS]
     for key in ENCODERS:
         a, b, press = (key+'_'+suffix for suffix in ('a','b','press'))
         if bool(options[a]) != bool(options[b]) or (options[press] and not options[a]):
@@ -79,7 +84,7 @@ def validate(options, *, gpio=(), pirate=False, profile='auto', spi=False, i2c=F
         if active:
             used.update(dict.fromkeys(reserved, label))
     for key in pins:
-        pin = options[key]
+        pin = options.get(key, 0)
         if pin:
             if pin in used:
                 raise ValueError(f'BCM {pin} already used by {used[pin]}')
@@ -96,7 +101,7 @@ def indicators(bank, now):
             'Clip': bool(warning(bank, now)),
             'Monitor': bool(getattr(getattr(bank, 'inputs', None), 'level', 0)),
             'Low battery': bool(getattr(getattr(bank, 'power', None), 'low', False)),
-            'Ready': True}
+            'Ready': True, layers.LAYER_A: bank.edit_layer == 'A', layers.LAYER_B: bank.edit_layer == 'B'}
 
 
 class Controls:
@@ -141,6 +146,9 @@ class Controls:
                 status.attempt(key.title(), lambda: self.encoder(stack, key))
         if self.options['footswitch']:
             status.attempt('Footswitch', lambda: self.button(stack, 'footswitch', self.options['footswitch']))
+        for key, action in LAYER_PINS.items():
+            if self.options.get(key):
+                status.attempt(action, lambda k=key: self.button(stack, k, self.options[k]))
         for key in OUTPUTS:
             if self.options[key]:
                 status.attempt(key.upper(), lambda: self.led(stack, key))
@@ -235,12 +243,14 @@ class Controls:
                         if key == 'footswitch':
                             self.panel.touch()
                             self.foot(True)
+                        elif key in LAYER_PINS:
+                            self.panel.action(LAYER_PINS[key])
                 elif change == 'up':
                     pressed = self.down.pop(key, None)
                     if pressed is not None:
                         if key == 'footswitch':
                             self.foot(False)
-                        else:
+                        elif key not in LAYER_PINS:
                             self.switch(key, now-pressed >= .6)
                 else:
                     self.turn(key, change)

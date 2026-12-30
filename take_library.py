@@ -10,6 +10,7 @@ import time
 import numpy as np
 
 from durable import publish_wav
+from sound_layers import label
 from samples import DEFAULT_LIBRARY, Pad, link_recording
 
 
@@ -30,7 +31,7 @@ class Draft:
     def save(self):
         seconds, ns = divmod(self.timestamp, 1_000_000_000)
         stamp = datetime.fromtimestamp(seconds).strftime('%Y%m%d-%H%M%S')
-        name = f'{stamp}-{ns//1000:06} Pad {self.slot+1:02}.wav'
+        name = f'{stamp}-{ns//1000:06} Pad {label(self.slot)}.wav'
         folder = Path(self.root).expanduser() / 'Recordings'
         return publish_wav(folder / name, self.audio, self.rate)
 
@@ -76,11 +77,11 @@ class LibraryWriter:
         b = self.bank
         if error:
             b.library_missed += 1
-            b.library_error = f'Pad {slot+1:02} · {error}'
+            b.library_error = f'Pad {label(slot)} · {error}'
         # A late success must not erase a newer storage-busy warning.
         if error or not b.library_notice or take_id >= b.library_notice[0]:
             title = 'WAV not saved' if error else 'WAV saved'
-            b.library_notice = (take_id, f'{title} {slot+1:02}', error or 'Recordings')
+            b.library_notice = (take_id, f'{title} {label(slot)}', error or 'Recordings')
 
     def _run(self):
         while (job := self.jobs.get()) is not None:

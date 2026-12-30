@@ -6,6 +6,7 @@ import time
 import live_controls as live
 import pad_layout
 import grid_keys
+import sound_layers as layers
 import performance_cc
 import sequence_controls as sq
 
@@ -46,6 +47,7 @@ class Menu:
         button = self.bank.record_button
         target = self.bank.target
         _, slot, label, value = grid_keys.strip_parts(self)
+        sound = self.bank.sound_slot(slot-1)
         status = 'Setup' if button.strip else ''
         if button.source is not None and not button.used:
             status = 'LATCH' if button.latched else 'ARM'
@@ -55,9 +57,9 @@ class Menu:
             if take:
                 status = 'CLIP' if take.clipped else 'WAIT' if self.bank.armed else f'{take.percent}%'
         if not status:
-            status = 'SQ REC' if self.bank.seq.overdub else self.bank.loop_label(slot-1, compact=True).replace('Rest ', '+')
+            status = 'SQ REC' if self.bank.seq.overdub else self.bank.loop_label(sound, compact=True).replace('Rest ', '+')
         if button.source is None and target is None:
-            if self.bank.pads[slot-1].locked:
+            if self.bank.pads[sound].locked:
                 status = ('LOCK ' + status).rstrip()
             reduction = self.bank.gain_label(short=True)
             if reduction:
@@ -70,11 +72,15 @@ class Menu:
                 status = pad_layout.octave(self.bank.piano_root).notes[slot-1]
         if getattr(getattr(self.bank, 'mix_writer', None), 'active', False):
             status = ('WAV REC ' + status).rstrip()
-        heading = f'Sample #{slot} {status}'.rstrip()
+        side = self.bank.edit_layer if self.bank.has_b else ''
+        heading = f'Sample #{slot}{side} {status}'.rstrip()
         if len(heading) > 16:
-            heading = f'#{slot} {status}'
-        if self.bank.layer_slot is not None:
+            heading = f'#{slot}{side} {status}'
+        if self.bank._legacy_layer is not None:
             heading = f'K {self.bank.key_pad_label()} {status}'.rstrip()
+        elif self.bank.has_b:
+            prefix = 'K' if self.bank.chromatic is not None else 'Pad'
+            heading = f'{prefix} {slot:02} {side} {status or self.bank.layer_title(side)}'.rstrip()
         if button.source is not None and not button.used:
             heading = status + '  Choose pad' if status == 'ARM' else 'LATCH  Tap pad'
         if (button.source is not None and getattr(self.bank, 'lcd_view', 'text') == 'text'
@@ -143,7 +149,7 @@ class Menu:
 
     def value(self, k):
         b = self.b
-        i = b.control_slot
+        i = b.edit_slot
         if k in live.TRIM:
             frame = b.bounds(b.trim_slot)[int(k == 'trim_end')]
             return f'{frame} fr'
@@ -180,7 +186,7 @@ class Menu:
         target = self.b.target
         if target is not None and self.b.owner == ('record-button', 'lcd'):
             state = 'ARM' if self.b.armed else 'REC'
-            self.display = (f'{state} slot {target+1:02}', '5 Finish')
+            self.display = (f'{state} slot {layers.label(target)}', '5 Finish')
             return
         if not self.inside:
             self.display = (f'{self.group+1}/{len(self.groups)} {self.category}', '1< 2- 3+ 4Open')
@@ -188,9 +194,9 @@ class Menu:
         k = self.key
         label = live.CONTROLS[k].label if k in live.CONTROLS else LABELS.get(k, k.title())
         with self.b.lock:
-            slot = self.b.control_slot + 1
+            slot = self.b.edit_slot
             value = self.value(k)
-        self.display = (f'{slot:02} {label}'[:16], (('-+ ' if self.edit else '> ') + value)[:16])
+        self.display = (f'{layers.label(slot)} {label}'[:16], (('-+ ' if self.edit else '> ') + value)[:16])
 
     def press(self, pad):
         b = self.b
@@ -242,7 +248,7 @@ class Menu:
             if pad == 4:
                 self.notice(b.record_button.press(b, 'lcd', release_events=False))
             elif pad == 5:
-                b.preview(b.control_slot)
+                b.preview(b.edit_slot)
             elif pad == 6:
                 if b.recording and b.owner != ('record-button', 'lcd'):
                     raise ValueError('Other recorder')
@@ -272,7 +278,7 @@ class Menu:
             b.set_effects(replace(fx, **{k: max(low, min(high, getattr(fx,k)+d*step))}))
             return
         with b.lock:
-            i = b.control_slot
+            i = b.edit_slot
             if k in live.TRIM:
                 error = live.move_trim(b, b.trim_slot, k, d)
                 if error:

@@ -5,6 +5,7 @@ from pathlib import Path
 import wave
 
 import numpy as np
+from sound_layers import pad_number
 
 
 KEY_VOICES = ('poly', 'mono', 'legato')
@@ -124,7 +125,7 @@ def library_file(bank, path):
 def link_recording(bank, i, pad, path):
     """Only attach a finished export to the take that actually produced it."""
     with bank.lock:
-        if (bank.readonly or i >= bank.slot_count or bank.pads[i] is not pad
+        if (bank.readonly or not bank.valid_sound(i) or bank.pads[i] is not pad
                 or pad.library_file != '' or not path):
             return
         ref = library_file(bank, path)
@@ -175,7 +176,7 @@ def save_sample(bank, i, name, *, category=None):
 
 def copy_slot(bank, i):
     with bank.lock:
-        if not 0 <= i < len(bank.lengths) or bank.target == i or not bank.lengths[i]:
+        if not bank.valid_sound(i) or bank.target == i or not bank.lengths[i]:
             raise ValueError('Choose a finished sample')
         bank.clipboard = snapshot(bank, i)
         bank.clipboard_location = None
@@ -344,8 +345,7 @@ def put(bank, i, data, pad, level):
     bank.lengths[i] = bank.positions[i] = len(data)
     bank.variation[i] = 1.0
     bank.pads[i], bank.levels[i] = pad, level
-    if i == bank.control_slot:
-        bank.chords.follow(bank)
+    bank.sound_replaced(i)
 
 
 def time_stretch(data, rate, length):
@@ -378,9 +378,9 @@ def time_stretch(data, rate, length):
 def edit(bank, i, action, value, expected_version=None):
     """Destructive operations retain undo history, including both ends of a move."""
     location = None
-    if not 0 <= i < bank.slot_count:
-        raise ValueError('Invalid slot')
     with bank.lock:
+        if not bank.valid_sound(i):
+            raise ValueError('Invalid slot')
         version = bank.version
         if expected_version is not None and version != expected_version:
             raise ValueError("Project changed. Retry the edit.")
@@ -399,11 +399,14 @@ def edit(bank, i, action, value, expected_version=None):
     if action == 'import':
         wav = value if isinstance(value, WavPreview) else WavPreview.read(bank, value)
     with bank.lock:
+        if (expected_version is not None and action in ('paste', 'paste_audio', 'import')
+                and i != bank.sound_slot(pad_number(i))):
+            raise ValueError('Layer changed. Try again.')
         if bank.version != version or bank.recording:
             raise ValueError('Project changed. Try again')
         if bank.pads[i].locked and action != 'settings':
             raise ValueError('Unlock in Sample settings')
-        if action in ('copy', 'move') and 0 <= value < bank.slot_count and bank.pads[value].locked:
+        if action in ('copy', 'move') and bank.valid_sound(value) and bank.pads[value].locked:
             raise ValueError('Destination pad locked')
         size = bank.lengths[i]
         if action == 'stretch':
@@ -454,7 +457,7 @@ def edit(bank, i, action, value, expected_version=None):
             bank.remember_edit([original], 'Trim')
             put(bank, i, original[1][start:end], replace(original[2], trim_start=0, trim_end=0, loop_start=0, loop_end=0), original[3])
         elif action in ('copy', 'move'):
-            if not 0 <= value < bank.slot_count or value == i:
+            if not bank.valid_sound(value) or value == i:
                 raise ValueError('Choose a different destination slot')
             if bank.lengths[value]:
                 raise ValueError('Destination occupied. Choose an empty slot')

@@ -1,5 +1,6 @@
 """Snapshot a take for any screen, including threshold and timed recordings."""
 from dataclasses import dataclass
+from sound_layers import label as sound_label
 import time
 
 
@@ -27,12 +28,12 @@ class Take:
 
     def short(self):
         clip = ' CLIP' if self.clipped else ''
-        return f'{self.state} {self.slot+1:02} {self.percent}%{clip}'
+        return f'{self.state} {sound_label(self.slot)} {self.percent}%{clip}'
 
     def detail(self):
         if self.state == 'WAIT':
-            return f'WAIT {self.slot+1:02}  Listening for sound'
-        return f'{self.state} {self.slot+1:02}  {self.elapsed:.1f}s  {self.remaining:.1f}s left'
+            return f'WAIT {sound_label(self.slot)}  Listening for sound'
+        return f'{self.state} {sound_label(self.slot)}  {self.elapsed:.1f}s  {self.remaining:.1f}s left'
 
 
 def snapshot(bank, now=None):

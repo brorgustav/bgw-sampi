@@ -103,6 +103,7 @@ BUTTONS = Page('Buttons and GPIO', children=(
     PIRATE,
     Page('CrowPi2 controls', ('button_matrix','lcd_hold_ms','joystick','joystick_threshold')),
     Page('GPIO pins', ('gpio',)),
+    Page('Layer buttons', ('layer_a_pin', 'layer_b_pin')),
     Page('Rotary encoders', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('encoder'))),
     Page('Footswitch', ('footswitch','foot_action')),
 ))

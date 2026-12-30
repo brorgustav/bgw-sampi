@@ -37,6 +37,23 @@ class RecordingLibrary(unittest.TestCase):
         b.set_sample_autosave(True)
         return b
 
+    def test_layer_b_exports_under_its_pad_number_and_only_links_to_b(self):
+        from sound_layers import B_OFFSET
+        b = self.bank(rate=48000, preroll_ms=0)
+        original = samples.Pad(name='Keep')
+        samples.put(b, 4, np.full(1200, 1000, 'i2'), original, 75)
+        b.select_layer('B')
+        b.record(4)
+        b.capture(np.full(980, 3500, 'i2'), 1)
+        b.release()
+        b.select_layer('A')
+        b.close_library()
+        path, = samples.library_files(b)
+        self.assertIn('Pad 05B', path.name)
+        self.assertEqual((b.pads[4], b.levels[4]), (original, 75))
+        self.assertEqual(b.pads[B_OFFSET+4].library_file, 'Recordings/'+path.name)
+        np.testing.assert_array_equal(read(path), b.audio[B_OFFSET+4])
+
     def test_inactive_cost_and_unfinished_takes(self):
         b = Bank(128, 16)
         b.sample_dir = str(self.root)

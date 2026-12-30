@@ -8,6 +8,7 @@ import grid_keys
 from grid_keys import MAX_REPEAT_SECONDS, STRIP_DELAY
 import hid_shutdown
 import sequence_controls as sq
+import sound_layers as layers
 
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Right':curses.KEY_RIGHT, 'OK':10, 'Back':27}
@@ -249,7 +250,7 @@ class Router:
                 if nested:
                     raise LibraryClosed()
                 return
-        if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] == 'paste':
+        if not nested and getattr(panel, 'confirm', None) and panel.confirm[0] in ('paste', 'paste_audio'):
             # Enter normally arms recording. In this prompt it confirms, just
             # like the TUI. Keep explicitly learned navigation keys intact.
             if mapped == 'Escape':
@@ -388,7 +389,7 @@ class Router:
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
                 and (mapped in ('Record / finish', 'Key Mode', 'Tap tempo', 'Sample library',
-                                sq.PLAY, sq.UNDO, sq.CLEAR, *calculator.CLIPBOARD_ACTIONS, *bgwxchords.ACTIONS)
+                                sq.PLAY, sq.UNDO, sq.CLEAR, *layers.ACTIONS, *calculator.CLIPBOARD_ACTIONS, *bgwxchords.ACTIONS)
                      or (self.c.bank.tempo_holds and mapped in sq.TEMPO_ACTIONS))):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):

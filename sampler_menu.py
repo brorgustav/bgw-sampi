@@ -7,6 +7,7 @@ import wave
 import zipfile
 
 from effects import FX
+import sound_layers as layers
 import samples
 import storage
 import project_settings
@@ -237,10 +238,13 @@ def pick_layer(win, bank):
     with bank.lock:
         first = bank.control_slot
         generation = bank.load_generation
-        slots = [i for i, size in enumerate(bank.lengths) if size and i != first]
+        if bank.secondary_sound(first) is not None:
+            return 'This pad already has B. Use Key Mode.'
+        slots = [i for i in range(bank.slot_count) if bank.lengths[i] and i != first
+                 and bank.secondary_sound(i) is None]
         if not bank.lengths[first] or not slots:
             return 'Select a pad in a project with two sounds'
-        labels = [f'{i+1:02}  {bank.pads[i].name or "Sample"}' for i in slots]
+        labels = [f'{layers.label(i)}  {bank.pads[i].name or "Sample"}' for i in slots]
     choice = choose(win, f'Layer with pad {first+1:02}', labels)
     if choice is None:
         return 'Layer cancelled'
@@ -293,7 +297,7 @@ def pick_sample(win, bank, slot=None):
                              f'{path.name}  {(preview.full_frames or len(preview.audio))/preview.rate:.2f}s')
             if not error and preview is not None and preview.full_frames:
                 hint += f'  {samples.PREVIEW_SECONDS}s preview'
-            target = bank.control_slot
+            target = bank.edit_slot
             def read(screen):
                 code = screen.getch()
                 key = chr(code) if 0 <= code < 128 else code
@@ -302,8 +306,8 @@ def pick_sample(win, bank, slot=None):
                 if library.interrupted:
                     return 27
                 # Redraw when the destination page changes.
-                return curses.KEY_RESIZE if code == -1 and bank.control_slot != target else code
-            title = f'Pad {target+1:02}  |  {library.filters[library.index]}'
+                return curses.KEY_RESIZE if code == -1 and bank.edit_slot != target else code
+            title = f'Pad {layers.label(target)}  |  {library.filters[library.index]}'
             code = menu_key(win, title, library.labels or ['No favorites'], index, message or hint,
                             read=read, footer='Play exits  V paste  Enter load  C copy  F star  Tab filter  P play  S stop  Esc back')
             message = ''
@@ -360,7 +364,7 @@ def pick_sample(win, bank, slot=None):
 def confirm_sample(win, bank, i, preview, *, play=False):
     """Offer replay and a safe default before replacing an occupied pad."""
     occupied = bool(bank.lengths[i])
-    label = ('Replace' if occupied else 'Load to') + f' pad {i+1:02}'
+    label = ('Replace' if occupied else 'Load to') + f' pad {layers.label(i)}'
     rows = ['Keep current pad', label] if occupied else [label]
     index = 0
     if play:
@@ -405,9 +409,9 @@ def sample_action(win, bank, i, key):
         return bank.key_status()
     if key == 'clipboard':
         samples.copy_slot(bank, i)
-        return f'Copied slot {i+1}. Select a destination and use E then V.'
+        return f'Copied slot {layers.label(i, padded=False)}. Select a destination and use E then V.'
     if key == 'save_sample':
-        name = prompt(win, 'Save WAV as', pad.name or f'Slot {i+1:02}',
+        name = prompt(win, 'Save WAV as', pad.name or f'Slot {layers.label(i)}',
                       'Use Drums/Kick to save in a category folder.')
         if name is not None:
             return 'Saved ' + str(samples.save_sample(bank, i, name))
@@ -423,14 +427,15 @@ def sample_action(win, bank, i, key):
         if not confirm_sample(win, bank, i, preview, play=True):
             return 'Cancelled'
         samples.edit(bank, i, 'import', preview, expected_version=version)
-        return f'Updated pad {i+1}. U on grid undoes. K saves project.'
+        return f'Updated pad {layers.label(i, padded=False)}. U on grid undoes. K saves project.'
     if key in ('paste', 'paste_audio'):
         if bank.clipboard is None:
             raise ValueError('Copy a slot first')
-        if bank.confirm_paste and bank.lengths[i] and prompt(win, f'Replace slot {i+1}? Type yes') != 'yes':
+        version = bank.version
+        if bank.confirm_paste and bank.lengths[i] and prompt(win, f'Replace slot {layers.label(i, padded=False)}? Type yes') != 'yes':
             return 'Cancelled'
-        samples.edit(bank, i, key, None)
-        return f'Updated slot {i+1}. U on grid undoes. K saves project.'
+        samples.edit(bank, i, key, None, expected_version=version)
+        return f'Updated slot {layers.label(i, padded=False)}. U on grid undoes. K saves project.'
     if key == 'stretch':
         value = prompt(win, 'Duration % (50–200). Replaces audio with stretched trim', 100)
         if value is not None:
@@ -443,7 +448,9 @@ def sample_action(win, bank, i, key):
     elif key in ('copy', 'move'):
         slot = prompt(win, f'Empty destination slot (1–{bank.slot_count})')
         if slot is not None:
-            samples.edit(bank, i, key, int(slot)-1)
+            if not 1 <= int(slot) <= bank.slot_count:
+                raise ValueError('Choose a numbered pad')
+            samples.edit(bank, i, key, layers.row_start(i)+int(slot)-1)
     elif key == 'export':
         path = prompt(win, 'WAV path (e.g. ~/Sampi/kick.wav)')
         if path:
@@ -499,15 +506,19 @@ def empty_sample(win, bank, slot, *, from_menu=False):
         choices.extend([('Paste sample', 'paste'), ('Paste audio only', 'paste_audio')])
     if from_menu:
         choices.append(choices.pop(0))
+        other = 'B' if bank.edit_layer == 'A' else 'A'
+        choices.append((f'Edit Layer {other}', 'layer'))
     index = 0
-    title = f'Pad {slot+1:02} / Empty' if from_menu else 'ERROR 404'
-    message = 'Record arms the input. Press a pad to start.' if from_menu else f'Pad {slot+1:02} is empty.'
+    title = f'Pad {layers.label(slot)} / Empty' if from_menu else 'ERROR 404'
+    message = 'Record arms the input. Press a pad to start.' if from_menu else f'Pad {layers.label(slot)} is empty.'
     generation = bank.load_generation
-    while not bank.lengths[slot]:
+    while bank.load_generation == generation and bank.valid_sound(slot) and not bank.lengths[slot]:
         screen(win, title, [item[0] for item in choices], index,
                message if from_menu else 'SAMPLE NOT FOUND  ' + message,
                footer='Enter select  Esc back  L library' + ('  V paste' if bank.clipboard else ''))
         code = win.getch()
+        if bank.load_generation != generation or bank.sound_slot(layers.pad_number(slot)) != slot:
+            return False
         if code in CANCEL:
             return False
         if code in NAV:
@@ -533,23 +544,28 @@ def empty_sample(win, bank, slot, *, from_menu=False):
                 if bank.record_button.source is not None:
                     return False
             continue
+        if action == 'layer':
+            bank.select_layer(other)
+            return False
         try:
             sample_action(win, bank, slot, action)
-            if bank.load_generation != generation or (action == 'load_sample' and bank.control_slot != slot):
+            if bank.load_generation != generation or (action == 'load_sample' and bank.edit_slot != slot):
                 return False  # Return to the grid after a library load or retarget.
         except ERRORS as exc:
             message = explain(exc)
-    return True
+    return bank.load_generation == generation and bank.valid_sound(slot)
 
 
 def edit_menu(win, controls, master=False):
-    bank, i = controls.bank, controls.selected
+    bank, i = controls.bank, controls.bank.sound_slot(controls.selected)
     if controls.mode == 'trim' and controls.clip.locked is not None:
-        i = controls.clip.locked
+        i = bank.trim_slot
     index, message = 0, ''
     tab = 0
     generation = bank.load_generation
     while bank.load_generation == generation:
+        if not master:
+            i = bank.sound_slot(layers.pad_number(i))
         if not master and not bank.lengths[i] and not empty_sample(win, bank, i):
             return
         title_tab = list(TABS)[tab]
@@ -561,7 +577,7 @@ def edit_menu(win, controls, master=False):
             if isinstance(value, bool):
                 value = 'on' if value else 'off'
             rows.append(columns(win, label, str(value)))
-        title = 'Project / Master FX | 0 = off' if master else f'Project / Pad {i+1:02} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
+        title = 'Project / Master FX | 0 = off' if master else f'Project / Pad {layers.label(i)} / {title_tab}  {tab+1}/{len(TABS)}  {bank.lengths[i]/bank.sample_rate:.3f}s'
         import grid_keys
         hint = grid_keys.hints(controls, 'K on the grid saves this project.')
         if bank.readonly:
@@ -600,24 +616,28 @@ def edit_menu(win, controls, master=False):
         if not master:
             footer = 'Enter edit  Esc back  Tab next  L library  C copy  V paste  H help'
         envelope = (not master and key in ('attack', 'release') and controls.clip.locked is None
-                    and bank.control_slot == i)
+                    and bank.edit_slot == i)
         if envelope:
-            controls.envelope_slot = i
+            controls.envelope_slot = layers.pad_number(i)
         try:
             if envelope and controls.envelope_preview:
                 footer = '+/- adjust  Play keys to preview  Enter type ms  Esc back'
             def read_pad(window):
                 result = window.getch()
                 # MIDI/HID input can move to another pad during a timed key read.
-                return -2 if result == -1 and bank.control_slot != i else result
+                if bank.load_generation != generation or bank.sound_slot(layers.pad_number(i)) != i:
+                    return -2
+                return -2 if envelope and result == -1 and bank.edit_slot != i else result
             code = menu_key(win, title, rows, index, message or detail or hint,
-                            footer=footer, read=read_pad if envelope else None)
+                            footer=footer, read=read_pad if not master else None)
+            if code == -2:
+                if envelope:
+                    i = bank.edit_slot
+                continue
             if envelope and controls.envelope_preview:
-                i = bank.control_slot
-                if code == -2:
-                    continue
+                i = bank.edit_slot
                 if controls.preview_note(chr(code) if 0 <= code < 128 else code):
-                    i = bank.control_slot
+                    i = bank.edit_slot
                     continue
                 if code in (ord('+'), ord('='), ord('-')):
                     grid_keys.adjust_strip(controls, -1 if code == ord('-') else 1, key=key)
@@ -650,7 +670,7 @@ def edit_menu(win, controls, master=False):
             continue
         if not master and code in (ord('z'), ord('Z')):
             if controls.clip.locked is None:
-                controls.selected = i
+                controls.selected = layers.pad_number(i)
             controls.mode = 'trim'
             return 'waveform'
         if code in CANCEL:
@@ -659,7 +679,7 @@ def edit_menu(win, controls, master=False):
             bank.preview(i)
         if code in (ord('s'), ord('S')):
             previous = controls.private_slot
-            controls.private_slot = i
+            controls.private_slot = layers.pad_number(i)
             try:
                 controls.command('s')
             finally:
@@ -681,7 +701,7 @@ def edit_menu(win, controls, master=False):
             else:
                 message = sample_action(win, bank, i, key) or ''
                 if key == 'load_sample':
-                    i = bank.control_slot
+                    i = bank.edit_slot
                 continue
             message = ''
         except ERRORS as error:

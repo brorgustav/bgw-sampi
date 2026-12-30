@@ -5,6 +5,7 @@ import grid_keys
 import interface
 import live_controls as live
 import pad_layout
+import sound_layers as layers
 from midi_settings import note_ranges
 import waveform
 import terminal_size
@@ -101,7 +102,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         input_view.draw(controls, line, height, width)
         win.refresh()
         return
-    if controls.mode == 'trim' and not controls.bank.lengths[controls.selected]:
+    if controls.mode == 'trim' and not controls.bank.lengths[controls.sound]:
         from sampler_menu import screen
         screen(win, 'ERROR 404', ['Back'], message='SAMPLE NOT FOUND',
                footer='Enter Back   E load sample')
@@ -164,8 +165,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         title = 'Slot mixer | Tab session' if controls.slot_page else 'Session adjustments | Tab slot mixer'
         line(0, 0, title + ' | V or Esc returns', curses.A_BOLD)
         with b.lock:
-            if controls.slot_page:
-                selected = b.control_slot
+            selected = b.edit_slot
             rows = [(spec.label, b.mapping[k], spec.format(live.read(b, k)))
                     for k, spec in fields.items()]
             state = 'ARM' if b.armed else 'REC' if b.recording else 'Ready'
@@ -177,10 +177,10 @@ def draw(win, controls, rate, glitches, midi, saving):
             line(i+2, 0, f'{label:15} {value:14} CC {cc}',
                  curses.A_REVERSE if i == controls.live_row else 0)
         line(2+len(rows), 0, 'Back', curses.A_REVERSE if controls.live_row == len(rows) else 0)
-        line(11, 0, f'{state} slot {slot+1:02} | Input {peak*100/32768:.0f}% | R record P play S stop')
+        line(11, 0, f'{state} slot {layers.label(slot)} | Input {peak*100/32768:.0f}% | R record P play S stop')
 
         if controls.slot_page:
-            line(1, 0, f'Slot {selected+1:02} | {b.pads[selected].name or "Unnamed"}')
+            line(1, 0, f'Slot {layers.label(selected)} | {b.pads[selected].name or "Unnamed"}')
             groups = '   '.join(f'{i} {label}' for i, label in enumerate(b.mute_labels(), 1))
             line(10, 0, groups, controls.colors.get('accent', curses.A_BOLD))
             line(12, 0, 'Enter trim   Z clear mute/solo   1-4 recall group')
@@ -224,7 +224,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         if target is not None:
             import record_feedback
             state = 'WAIT' if controls.bank.armed else 'REC'
-            footer = f'{state} {target+1:02}  ' + record_feedback.instruction(controls.bank, controls)
+            footer = f'{state} {layers.label(target)}  ' + record_feedback.instruction(controls.bank, controls)
         elif not controls.monitor_notice and controls.until > now:
             footer = controls.notice
         line(height-1, 0, footer, curses.A_BOLD)
@@ -291,6 +291,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     if layout.piano:
         notes = layout.notes if layout.pitched else pad_layout.octave(b.piano_root).notes
         page = f'Piano  {notes[0]}–{notes[-1]}'
+    page = f'Layer {b.edit_layer}  {page}'
     route = title
     if detailed or controls.view in ('beginner','performance'):
         route += f'  |  {loaded}/{b.slot_count} pads'
@@ -352,7 +353,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         bars = waveform.text(recent, cols)
         line(3, 0, progress+bars, curses.A_BOLD | colors.get('REC',0))
     elif take:
-        line(3, 0, f'WAIT {target+1:02}  Threshold {b.trigger_db} dBFS  |  Listening', curses.A_BOLD)
+        line(3, 0, f'WAIT {layers.label(target)}  Threshold {b.trigger_db} dBFS  |  Listening', curses.A_BOLD)
     elif b.seq.bar_take:
         step = max(0, b.seq.step)
         beats = 4 - (step % 16)//4 + (4 if b.seq.bar_take[2] and b.seq.step >= 0 else 0)
@@ -396,6 +397,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         interface.piano_grid(line, controls, layout, pads, selected, width, grid_top, stride)
     for i in (() if layout.piano else visible):
         state, size = pads[i]
+        sound = b.display_sound(i)
         row, col = layout.cell(i)
         y, x = grid_top+stride*row, cell*col
         attr = interface.pad_attr(controls,i,state,i==selected)
@@ -404,12 +406,16 @@ def draw(win, controls, rate, glitches, midi, saving):
         if state in ('ARM', 'REC', 'PLAY','LOOP'):
             attr |= curses.A_BOLD
         mark = f'[{i+1:02}]' if i == selected else f' {i+1:02} '
+        if b.paired(i):
+            mark += 'AB'
+        elif sound >= layers.B_OFFSET:
+            mark += 'B'
         tail = f'{first+i:2}' if controls.show_notes else ''
-        recording = target == i and take and take.state != 'WAIT'
+        recording = layers.pad_number(target) == i and take and take.state != 'WAIT'
         if recording:
             tail = interface.bar(take.frames/max(1,take.limit),max(1,cell-12))
         elif state in ('PLAY', 'LOOP') and not tail:
-            tail = interface.bar(interface.progress(b,i),max(1,cell-12))
+            tail = interface.bar(interface.progress(b,sound),max(1,cell-12))
         status = state
         if i == b.layer_slot:
             status = 'KEY'
@@ -418,12 +424,12 @@ def draw(win, controls, rate, glitches, midi, saving):
         key = keys.get(i)
         if key and key != str(i+1):
             mark = f'{mark} {key}→' if cell < 18 else f'{mark} Key {key}'
-        if status == 'READY' and b.pads[i].locked:
+        if status == 'READY' and b.pads[sound].locked:
             status = 'LOCK'
         elif status == 'READY' and not detailed:
             status = ''
         if performing:
-            name = b.pads[i].name or (b.names[i] if b.names else f'{size/rate:.2f}s')
+            name = b.pads[sound].name or (b.names[sound] if b.names else f'{size/rate:.2f}s')
             if not recording and state not in ('ARM', 'EMPTY') and size:
                 if i in b.mute:
                     status = 'MUTE'
@@ -439,7 +445,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             label = take.short() if recording else name if size else ''
             active = recording or state in ('PLAY', 'LOOP')
             fraction = take.frames / max(1, take.limit) if recording else (
-                interface.progress(b, i) if active else 0)
+                interface.progress(b, sound) if active else 0)
             rows = stride - int(stride >= 4)
             middle = max(1, (rows-1)//2)
             for offset in range(rows):
@@ -460,12 +466,12 @@ def draw(win, controls, rate, glitches, midi, saving):
         heading = ' '.join(x for x in (mark, status, tail) if x)
         line(y, x, heading[:cell-1].ljust(cell-1), attr)
         flag = 'M' if i in b.mute else 'S' if i in b.solo else '-' if b.solo else ' '
-        desc = b.pads[i].name or (b.names[i] if b.names else f'{size/rate:.2f}s')
+        desc = b.pads[sound].name or (b.names[sound] if b.names else f'{size/rate:.2f}s')
         if state == 'EMPTY':
             desc = grid_keys.hints(controls,'R record') if i == selected and not b.readonly else ''
-        elif target == i and take:
+        elif layers.pad_number(target) == i and take:
             desc = f'{take.elapsed:.1f}s' if not b.armed else 'Listening...'
-        elif detailed and b.pads[i].name and cell >= 20:
+        elif detailed and b.pads[sound].name and cell >= 20:
             duration = f'{size/rate:.2f}s'
             desc = desc[:cell-5-len(duration)].ljust(cell-4-len(duration)) + duration
         detail = (f' {flag} ' + desc[:cell-4]).ljust(cell-1)
@@ -476,7 +482,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 detail_style |= curses.A_BOLD
         line(y+1, x, detail, attr if i == selected and not studio else detail_style)
         if stride >= 3 and (size or studio or recording):
-            pad = b.pads[i]
+            pad = b.pads[sound]
             extra = ''
             extra_style = (colors['selected_detail' if i==selected else 'card_detail' if size else 'empty']
                            if studio else attr if i==selected else curses.A_DIM)
@@ -485,11 +491,12 @@ def draw(win, controls, rate, glitches, midi, saving):
                 extra = interface.bar(fraction,cell-4)
                 extra_style = attr
             elif detailed and size:
-                extra = f'{pad.mode.upper()}  {b.levels[i]}%  {pad.pitch:+}st'
+                extra = f'{pad.mode.upper()}  {b.levels[sound]}%  {pad.pitch:+}st'
                 if len(extra)+3 >= cell:
-                    extra = f'{pad.mode[:4].upper()} {b.levels[i]}% {pad.pitch:+}st'
+                    extra = f'{pad.mode[:4].upper()} {b.levels[sound]}% {pad.pitch:+}st'
             line(y+2, x, ('  ' + extra)[:cell-1].ljust(cell-1),extra_style)
     info = ''
+    selected = grid_keys.strip_sound(b, grid_keys.strip_key(b))
     pad = b.pads[selected]
     if take:
         if overview:
@@ -521,11 +528,11 @@ def draw(win, controls, rate, glitches, midi, saving):
         if timing:
             info = (timing + '   ' + info).rstrip()
     elif not b.readonly:
-        info = grid_keys.hints(controls, 'Empty pad   R Record   E Load sample')
+        info = grid_keys.hints(controls, f'Empty layer {b.edit_layer}   R Record   E Load sample' if b.has_b else 'Empty pad   R Record   E Load sample')
     if not (take or b.record_button.source) and controls.until > now:
         info = interface.take_hint(controls, width) or controls.notice
     if controls.mode == 'delete':
-        info = grid_keys.hints(controls, f'D again to delete pad {selected+1}. Esc cancels.')
+        info = grid_keys.hints(controls, f'D again to delete pad {layers.label(controls.sound, padded=False)}. Esc cancels.')
     elif controls.mode == 'quit':
         info = grid_keys.hints(controls, 'Q again to discard changes. K saves. Esc cancels.')
     writer = getattr(b, 'mix_writer', None)

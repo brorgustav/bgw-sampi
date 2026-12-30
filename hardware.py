@@ -274,6 +274,7 @@ class LCD:
 
     def lines(self, now):
         import trim_display
+        from sound_layers import label
         b = self.bank
         menu = getattr(b, 'lcd_menu', None)
         if menu:
@@ -284,11 +285,11 @@ class LCD:
         if wave is not None:
             return trim_display.lcd_lines(wave)
         with b.lock:
-            i = b.target if b.recording else b.selected
+            i = b.target if b.recording else b.edit_slot
             state = ('ARM' if b.armed else 'REC' if b.recording else 'LOOP' if b.looping[i]
                      else 'PLAY' if b.display_position(i) < b.lengths[i] else 'STOP')
             duration = b.lengths[i]/b.sample_rate
-        return f'Sampi {i+1:02} {state}', f'{duration:.1f}s Vol {self.gain.level}%'
+        return f'Sampi {label(i)} {state}', f'{duration:.1f}s Vol {self.gain.level}%'
 
     def refresh(self):
         # CGRAM slots 1..7 hold bottom-aligned waveform bars.

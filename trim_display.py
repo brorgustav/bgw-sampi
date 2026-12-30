@@ -1,5 +1,6 @@
 """Waveform shared by the two CrowPi2 display threads."""
 from dataclasses import dataclass
+from sound_layers import label as sound_label
 
 
 @dataclass(frozen=True)
@@ -21,7 +22,7 @@ def snapshot(bank, now, *, matrix=False):
         flash = bank.trim_flash
         if editing:
             i = bank.trim_slot
-        elif flash and now < flash[1] and flash[0] == bank.control_slot:
+        elif flash and now < flash[1] and flash[0] == bank.edit_slot:
             i = flash[0]
         else:
             return None
@@ -57,4 +58,4 @@ def lcd_lines(wave):
             bars[x] = marker
     if wave.start == wave.end:
         bars[wave.start] = '|'
-    return (f'{wave.slot+1:02} {label} {wave.frame:8}f', ''.join(bars))
+    return (f'{sound_label(wave.slot)} {label} {wave.frame:8}f', ''.join(bars))

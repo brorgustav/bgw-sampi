@@ -112,9 +112,10 @@ def snapshot(bank, now, *, leds=False):
         return Display(tuple(waveform(wave)), bank.rgb_brightness, 'trim')
     with bank.lock:
         selected = bank.grid_slot
-        key_slot, layer_slot = bank.key_slot, bank.layer_slot
+        key_slot, layer_slot = bank.key_slot, bank._legacy_layer
         note = '' if leds else bank.key_note
-        names = tuple(p.name if bank.lengths[i] else '' for i, p in enumerate(bank.pads)) if not leds else ()
+        names = tuple(bank.pads[bank.display_sound(i)].name if bank.pad_ready(i) else ''
+                      for i in range(bank.slot_count)) if not leds else ()
         grid = pad_layout.grid(bank)
         colors = bank.pad_colors
         muted, solo = bank.mute.copy(), bank.solo.copy()
@@ -136,6 +137,17 @@ def snapshot(bank, now, *, leds=False):
         voices.update(seq.keys)
         if bank.cut_preview is not None:
             voices.add(bank.cut_preview.slot)
+        if bank.has_b:
+            from sound_layers import B_OFFSET, pad_number
+            voices = {pad_number(i) for i in voices}
+            for i in range(bank.slot_count):
+                j = i + B_OFFSET
+                if pos[j] < lengths[j]:
+                    voices.add(i)
+                if not lengths[i] and target != i:
+                    lengths[i], pos[i] = lengths[j], pos[j]
+                if loops[j] and (not loops[i] or starts[j] is None or starts[j] <= bank.clock):
+                    loops[i], starts[i] = True, starts[j]
         peak, clock, cycle = bank.peak, bank.clock, bank.cycle
         rate, tempo, capacity = bank.sample_rate, bank.tempo, bank.audio.shape[1]
     pixels = [BLACK]*64

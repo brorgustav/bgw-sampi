@@ -35,8 +35,10 @@ class Source:
         return self.clip[self.start:self.end]
 
     def empty(self, bank):
-        return tuple(j for j, n in enumerate(bank.lengths)
-                     if j != self.slot and not n and j != bank.target and not bank.pads[j].locked)
+        from sound_layers import row_start
+        start = row_start(self.slot)
+        return tuple(j for j in range(start, start+bank.slot_count)
+                     if j != self.slot and not bank.lengths[j] and j != bank.target and not bank.pads[j].locked)
 
     def chop(self, bank, spans, targets):
         with bank.lock:

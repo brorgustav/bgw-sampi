@@ -190,6 +190,8 @@ class SlotPresetsTest(unittest.TestCase):
         p.navigate('B')  # Custom
         self.assertNotIn('Replace',p.tool.screen()[1])
         with patch.object(samples,'read_pcm',side_effect=AssertionError('premature WAV read')):
+            self.assertEqual(p.tool.screen()[1][0], 'Load A+B here')
+            p.navigate('Y')  # Legacy two-pad route.
             p.navigate('B')  # Choose B without decoding either WAV.
             self.assertEqual(p.tool.screen()[1][0],'06  Empty')
             self.assertFalse(any(r.startswith('08  ') for r in p.tool.screen()[1]))

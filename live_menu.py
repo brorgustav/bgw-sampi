@@ -1,5 +1,6 @@
 """Main performance menu shared by the terminal and standalone displays."""
 import quick_settings
+from sound_layers import label
 
 
 # Internal category IDs also drive controller navigation.
@@ -16,11 +17,11 @@ ROOT = tuple(HINTS)
 
 
 def hint(bank, category):
-    if category == 'Pad' and not bank.lengths[bank.control_slot]:
+    if category == 'Pad' and not bank.lengths[bank.edit_slot]:
         return 'Empty pad. Record or load a sample.'
     return HINTS[category]
 
 
 def labels(bank):
-    titles = {'Quick': quick_settings.TITLE, 'Pad': f'Pad {bank.control_slot+1:02}'}
+    titles = {'Quick': quick_settings.TITLE, 'Pad': f'Pad {label(bank.edit_slot)}'}
     return tuple(titles.get(key, key) for key in ROOT)

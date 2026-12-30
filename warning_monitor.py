@@ -100,7 +100,7 @@ def reasons(bank):
         slot = bit.bit_length()-1
         if not bank.audible(slot):
             muted |= bit
-        elif not bank.levels[slot]:
+        elif not bank.pad_has_level(slot):
             zero |= bit
     return muted, zero
 
@@ -180,7 +180,7 @@ class WarningMonitor:
                and stats.last_start is not None else stats.last_gap)
         extra = None
         if bank is not None:
-            slot = bank.control_slot
+            slot = bank.edit_slot
             muted, zero = reasons(bank)
             extra = (bank.rendered_pads, bank.grid_rests, muted, zero, bank.clock, bank.cycle,
                      bank.last_source, bank.pads[slot].pitch, bank.out_peak,

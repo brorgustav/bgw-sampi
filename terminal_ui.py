@@ -10,6 +10,7 @@ from terminal_draw import draw, draw_trim, LOGO
 import grid_keys
 import key_strip
 import sequence_controls as sq
+import sound_layers as layers
 import clip_editor
 import terminal_size
 import calculator
@@ -84,6 +85,7 @@ class Controls:
         self.physical_key = None
         self.terminal_arrow = None
         self.envelope_slot = None
+        self.delete_target = None
         self.clipboard_actions = ()
         from local_hid import via_ssh
         self.ssh = via_ssh()
@@ -164,7 +166,11 @@ class Controls:
             return self.bank.chromatic
         if self.private_slot is not None:
             return self.private_slot
-        return self.bank.trim_slot if self.mode == 'trim' else self.bank.control_slot
+        return layers.pad_number(self.bank.trim_slot) if self.mode == 'trim' else self.bank.control_slot
+
+    @property
+    def sound(self):
+        return self.bank.sound_slot(self.selected)
 
     @selected.setter
     def selected(self, value):
@@ -204,7 +210,7 @@ class Controls:
                 if b.pads[b.layer_slot].key_gate and (
                         other in b.key_group.held or (second and second[3].release_at is None)):
                     return b.release_gate(gate)
-            if (self.physical_key is None and b.pads[b.control_slot].key_gate
+            if (self.physical_key is None and b.pads[b.primary_sound(b.control_slot)].key_gate
                     and (gate in b.key_group.held or (voice and voice[3].release_at is None))):
                 b.release_gate(gate)
             else:
@@ -287,6 +293,9 @@ class Controls:
             return False
         if self.calculator and self.keymap.get(key) in calculator.NAVIGATE:
             return False
+        if not settings and key in ('(', ')'):
+            self.controller_notice(self.bank.select_layer('A' if key == '(' else 'B'))
+            return True
         piano = self.bank.pad_layout == pad_layout.PIANO
         if ((not settings and self.calculator and self.keymap.get(key) == 'Key Mode')
                 or (isinstance(key, str) and self.letters.get(key.lower()) == 'Key Mode'
@@ -351,10 +360,12 @@ class Controls:
             if b.chromatic is not None:
                 return self.play_key(index, ('pad', index))
             self.select(index)
-            if b.lengths[index] or b.record_button.source is not None:
+            if b.pad_ready(index) or b.record_button.source is not None:
                 identity = index if self.physical_key is None else self.physical_key
                 gate = (self.source, identity)
-                if terminal_digit and b.record_button.source is None and b.pads[index].mode == 'gate' and b.gates[index] == gate:
+                second = b.secondary_sound(index)
+                if (terminal_digit and b.record_button.source is None
+                        and (b.gates[index] == gate or (second is not None and b.gates[second] == gate))):
                     b.release_gate(gate)
                 else:
                     b.trigger(index, key=gate)
@@ -422,6 +433,8 @@ class Controls:
 
     def pad(self, key, *, fine=False, held=0):
         action = self.keymap[key]
+        if action in layers.ACTIONS:
+            return self.controller_notice(self.bank.select_layer(action[-1]))
         if (action == 'Disabled' and key in calculator.PIANO_HID
                 and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO
                                           and (self.menu_notes or self.bank.browsing_wavs)))
@@ -527,7 +540,7 @@ class Controls:
     def open_tools(self):
         from sample_tools import SampleTools
         try:
-            self.sample_tools = SampleTools(self.bank, self.selected)
+            self.sample_tools = SampleTools(self.bank, self.sound)
         except ValueError as exc:
             self.say(str(exc))
             return False
@@ -538,7 +551,7 @@ class Controls:
         bank = self.bank
         if key in ('j', 'J'):
             try:
-                self.clip.join.play(bank, self.selected)
+                self.clip.join.play(bank, self.sound)
                 self.say('Loop join · seam only · J replay · S stop')
             except ValueError as exc:
                 self.say(str(exc))
@@ -560,21 +573,21 @@ class Controls:
         import samples
         try:
             samples.edit(self.bank, dest, kind, None, expected_version=version)
-            self.say(f'Pasted pad {dest+1:02}' if mapped else f'Pasted to pad {dest+1:02}. U undoes.')
+            self.say(f'Pasted pad {layers.label(dest)}' if mapped else f'Pasted to pad {layers.label(dest)}. U undoes.')
         except ValueError as exc:
             self.say(str(exc))
 
     def shortcut(self, key, *, slot=None):
         import samples
         mapped = slot is not None
-        b, i = self.bank, slot if mapped else self.selected
+        b, i = self.bank, self.bank.sound_slot(slot) if mapped else self.sound
         panel = getattr(b, 'panel', None) if mapped else None
         if panel:
             panel.touch()
         try:
             if key == chr(25):
                 samples.copy_slot(b, i)
-                self.say(f'Copied pad {i+1:02}' + ('' if mapped or self.ssh else '. Ctrl+P pad / Ctrl+A sound'))
+                self.say(f'Copied pad {layers.label(i)}' + ('' if mapped or self.ssh else '. Ctrl+P pad / Ctrl+A sound'))
             elif key in (chr(16), chr(1)):
                 if not b.clipboard:
                     raise ValueError('Copy a pad first' if mapped or self.ssh else 'Copy a pad with Ctrl+Y first')
@@ -598,7 +611,7 @@ class Controls:
                     return
                 slot = b.record_empty(owner, i)
                 label = 'Resampling' if owner == 'resample' else 'Recording'
-                self.say(f'{label} pad {slot+1:02}. R finishes.')
+                self.say(f'{label} pad {layers.label(b.sound_slot(slot))}. R finishes.')
             else:
                 return 'next_bank' if key == '}' else 'previous_bank'
         except (ValueError, OSError) as exc:
@@ -638,6 +651,8 @@ class Controls:
             return
         if keyboard and not store_mutes and self.envelope_preview and self.preview_note(key):
             return
+        if keyboard and self.on_grid and key in ('(', ')'):
+            return self.controller_notice(self.bank.select_layer('A' if key == '(' else 'B'))
         if keyboard and isinstance(key, str) and len(key) == 1 and self.piano_active:
             if key == chr(5):  # Ctrl+E opens the sequencer when semicolon is a pad.
                 return self.command(';')
@@ -949,7 +964,7 @@ class Controls:
         if prior != 'trim':
             self.mode = ''
         self.until = 0
-        i = self.selected
+        i = self.sound
         if key == "'":
             self.toggle_input()
         elif key == ';':
@@ -986,14 +1001,19 @@ class Controls:
             else:
                 return 'audio' if key == 'a' else 'midi'
         elif key == 'd':
-            if bank.pads[i].locked:
-                self.say(f'Sample #{i+1} locked. Unlock in Sample settings.')
-            elif prior == 'delete':
-                self.say('Deleted' if bank.edit(i, 'delete') else 'Cannot delete')
-            else:
-                self.mode = 'delete'
+            with bank.lock:
+                # MIDI/HID can switch pads or sides between the two D presses.
+                i = self.sound
+                target = (bank.load_generation, bank.version, i)
+                if bank.pads[i].locked:
+                    self.say(f'Sample #{layers.label(i, padded=False)} locked. Unlock in Sample settings.')
+                elif prior == 'delete' and self.delete_target == target:
+                    self.say('Deleted' if bank.edit(i, 'delete') else 'Cannot delete')
+                else:
+                    self.delete_target = target
+                    self.mode = 'delete'
         elif key in ('[', ']'):
-            self.say(f'Slot {i+1} volume {bank.change_level(i, 5 if key == "]" else -5)}%')
+            self.say(f'Slot {layers.label(i, padded=False)} volume {bank.change_level(i, 5 if key == "]" else -5)}%')
         elif key in (',', '.'):
             bank.input_gain = max(0,min(400,bank.input_gain+(10 if key == '.' else -10)))
             self.say(f'Input gain {bank.input_gain}%')
@@ -1034,32 +1054,33 @@ class Controls:
         elif key == 'l':
             if bank.chromatic is not None:
                 self.say('Loop disabled in Key Mode')
-            elif not bank.toggle_loop(self.selected):
+            elif not bank.toggle_loop(i):
                 self.say('Choose a recorded slot')
         elif key in ('p', ' '):
             if bank.chromatic is not None:
                 return self.play_key(0, 'play')
             # SSH terminals have no portable key-up event. Tap again to release.
             gate = (self.source, self.selected if self.physical_key is None else self.physical_key)
-            if self.physical_key is None and bank.gates[self.selected] == gate:
+            if self.physical_key is None and any(bank.gates[j] == gate for j in bank.sounds(self.selected)):
                 bank.release_gate(gate)
-            elif (bank.looping[self.selected] and bank.pads[self.selected].mode != 'loop'
+            elif (bank.looping[i] and bank.pads[i].mode != 'loop'
                   and bank.record_button.source is None):
                 # P/Space is an explicit audition, separate from hitting a pad.
-                bank.preview(self.selected, key=gate)
+                bank.preview(i, key=gate)
             else:
                 bank.trigger(self.selected, key=gate)
         elif key == 's':
             with bank.lock:
-                if bank.target == self.selected:
+                if layers.pad_number(bank.target) == self.selected:
                     if bank.owner == owner:
                         bank.release(owner)
                     else:
                         self.say('Release the recording control first')
                 else:
-                    bank.forget_voices(self.selected)
-                    bank._remove_loop(self.selected)
-                    bank.positions[self.selected] = bank.lengths[self.selected]
+                    for j in bank.sounds(self.selected):
+                        bank.forget_voices(j)
+                        bank._remove_loop(j)
+                        bank.positions[j] = bank.lengths[j]
         elif key == 't':
             if not bank.set_sync(not bank.sync):
                 self.say('Stop loops before switching sync')
@@ -1082,13 +1103,17 @@ class Controls:
         b = self.bank
         with b.lock:
             pads = []
-            for i, size in enumerate(b.lengths):
+            voices = {layers.pad_number(v[0]) for v in b.voices.values()}
+            for i in range(b.slot_count):
+                size = b.lengths[b.display_sound(i)]
                 state = 'READY' if size else 'EMPTY'
-                if i == b.target:
+                if i == layers.pad_number(b.target):
                     state = 'ARM' if b.armed else 'REC'
-                elif b.looping[i]:
-                    state = 'WAIT' if b.starts[i] is not None and b.starts[i] > b.clock else 'LOOP'
-                elif b.display_position(i) < size or any(v[0] == i for v in b.voices.values()):
+                    size = b.lengths[b.target]
+                elif any(b.looping[j] for j in b.sounds(i)):
+                    state = 'LOOP' if any(b.looping[j] and (b.starts[j] is None or b.starts[j] <= b.clock)
+                                          for j in b.sounds(i)) else 'WAIT'
+                elif i in voices or any(b.display_position(j) < b.lengths[j] for j in b.sounds(i)):
                     state = 'PLAY'
                 pads.append((state, size))
             return pads, self.selected, b.sync, b.clock, b.cycle, b.pedal, b.peak, b.version
@@ -1463,10 +1488,10 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                             elif action == 'layer':
                                 controls.say(sampler_menu.pick_layer(dialog, bank))
                             elif action == 'empty_pad':
-                                sampler_menu.empty_sample(dialog, bank, controls.selected, from_menu=True)
+                                sampler_menu.empty_sample(dialog, bank, controls.sound, from_menu=True)
                             elif action == 'slot_presets':
                                 from preset_menu import SlotPresets, terminal
-                                form = SlotPresets(bank, controls.selected)
+                                form = SlotPresets(bank, controls.sound)
                                 result = terminal(dialog, form)
                                 if result:
                                     controls.say(result)

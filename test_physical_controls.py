@@ -53,6 +53,30 @@ class PhysicalControls(unittest.TestCase):
         self.assertIn('python3-gpiozero',pi_setup.packages(p))
         self.assertFalse(hw.enabled(preferences.defaults()))
 
+    def test_layer_buttons_switch_on_press_and_optional_leds_follow(self):
+        config = dict(preferences.defaults(), layer_a_pin=17, layer_b_pin=27,
+                      led1=22, led1_role='Layer A', led2=23, led2_role='Layer B')
+        preferences.validate(config)
+        self.assertTrue(hw.controls(config))
+        for override in (dict(layer_a_pin=27), dict(led1=17), dict(gpio='27,5')):
+            with self.assertRaises(ValueError):
+                preferences.validate(dict(config, **override))
+        pins = FakePin.instances = {}
+        io = hw.Controls(self.b, self.p, config)
+        gpio = SimpleNamespace(Button=FakePin, LED=FakePin)
+        with patch.dict('sys.modules', gpiozero=gpio), contextlib.ExitStack() as stack:
+            io.start(stack, Status(self.b))
+            for pin, side in ((27, 'B'), (17, 'A')):
+                pins[pin].when_pressed()
+                io.poll()
+                self.assertEqual(self.b.edit_layer, side)
+                self.assertEqual((pins[22].value, pins[23].value), (side == 'A', side == 'B'))
+                pins[pin].when_released()
+                io.poll()
+                self.assertEqual(self.b.edit_layer, side)
+            self.assertEqual(self.b.trigger_count, 0)
+        self.assertTrue(all(pin.closed for pin in pins.values()))
+
     def test_switch_navigation_rotation_pedal_and_cleanup(self):
         pins = FakePin.instances = {}
         gpio = SimpleNamespace(Button=FakePin, LED=FakePin, RotaryEncoder=FakePin)

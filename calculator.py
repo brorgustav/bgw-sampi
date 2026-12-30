@@ -9,6 +9,7 @@ import re
 import time
 import pad_layout
 import sequence_controls as sq
+import sound_layers as layers
 import bgwxchords
 
 KeyUp = namedtuple("KeyUp", "key")
@@ -39,7 +40,7 @@ NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',
 CLIPBOARD_ACTIONS = ('Copy pad', 'Paste pad')
 REBOOT_ACTIONS = (*CLIPBOARD_ACTIONS, 'Undo')
 ACTIONS = ('Disabled', 'Escape', 'Open menu', *NAVIGATE, 'Switch page', 'Next slot', 'Previous slot',
-           *CLIPBOARD_ACTIONS, 'Undo latest', 'Redo latest', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, *bgwxchords.ACTIONS,
+           *layers.ACTIONS, *CLIPBOARD_ACTIONS, 'Undo latest', 'Redo latest', 'Sample library', 'Record mix to WAV', *COMMANDS, *sq.ACTIONS, *bgwxchords.ACTIONS,
            *(f'Page pad {n}' for n in range(1, pad_layout.MAX_PAGE_SIZE + 1)),
            *(f'Play slot {n}' for n in range(1, pad_layout.MAX_SLOTS + 1)))
 LABELS = {'.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus'}

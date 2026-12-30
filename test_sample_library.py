@@ -450,7 +450,7 @@ class Browser(unittest.TestCase):
         router = Router(hub, {'nav_enabled':True}, headless=True)
         pad = controllers.profile('test', True)
         pad['keys'].update({'/':'Sample library', '-':'Paste pad', '*':'Navigate Down',
-                            '8':'Play slot 16', '9':'Navigate Up'})
+                            '8':'Play slot 16', '9':'Navigate Up', 'Key A':'Layer A', 'Key B':'Layer B'})
         def tap(key):
             for event in (key, calculator.KeyUp(key)):
                 router.handle((event, pad, 'pad:a'), 1)
@@ -459,6 +459,11 @@ class Browser(unittest.TestCase):
         tap('*')
         tap('9')
         self.assertEqual(router.owner, 'pad:a')
+        tap('Key B')
+        self.assertEqual(b.edit_layer, 'B')
+        self.assertIn('Pad 01B', p.tool.rows()[0])
+        tap('Key A')
+        self.assertEqual(b.edit_layer, 'A')
         tap('4')
         self.assertEqual(b.control_slot, 3)
         self.assertEqual(b.trigger_count, 1)

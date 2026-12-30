@@ -16,7 +16,8 @@ LABELS = {
 
 
 def lock_value(bank, slot):
-    return f'#{slot+1} {"On" if bank.pads[slot].locked else "Off"}'
+    from sound_layers import label
+    return f'#{label(slot, padded=False)} {"On" if bank.pads[slot].locked else "Off"}'
 
 
 def fields(number):

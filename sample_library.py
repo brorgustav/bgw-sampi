@@ -7,6 +7,7 @@ from threading import Lock
 import wave
 
 import audio_settings
+from sound_layers import label as sound_label
 import samples
 from ui_errors import ERRORS, explain
 
@@ -106,10 +107,11 @@ def play_pad(bank, slot, gate=None):
         if bank.chromatic is not None:
             return bank.trigger(slot, key=gate or ('terminal', slot))
         bank.select_slot(slot)
-        if bank.lengths[slot]:
+        if bank.pad_ready(slot):
             # SSH has no key-up. A second press releases a gate as on the grid.
             button = gate or ('terminal', slot)
-            if gate is None and bank.gates[slot] == button:
+            second = bank.secondary_sound(slot)
+            if gate is None and (bank.gates[slot] == button or (second is not None and bank.gates[second] == button)):
                 bank.release_gate(button)
             else:
                 bank.trigger(slot, key=button)
@@ -147,10 +149,10 @@ class Library:
 
     def follow_pad(self):
         """A page change retargets the marker without moving the browse cursor."""
-        if self.bank.control_slot == self.slot:
+        if self.bank.edit_slot == self.slot:
             return
         with self.bank.lock:
-            self.slot = self.bank.control_slot
+            self.slot = self.bank.edit_slot
             pad = self.bank.pads[self.slot]
             length = self.bank.lengths[self.slot]
         self.source = self._source(pad, length) if length else None
@@ -232,12 +234,12 @@ class Library:
         with bank.lock:
             self.install(slot, wav)
         remember(bank, location)
-        return f'Loaded pad {slot+1:02}'
+        return f'Loaded pad {sound_label(slot)}'
 
     def install(self, slot, wav):
         """Publish a fully decoded WAV under the caller's bank lock."""
         bank = self.bank
-        if bank.project != self.project or bank.control_slot != slot:
+        if bank.project != self.project or bank.edit_slot != slot:
             raise ValueError('Project or pad changed. Try again.')
         if bank.record_button.source is not None or bank.pending_take[slot] is not None:
             raise ValueError('Finish recording first')
@@ -266,7 +268,7 @@ class Library:
         label = path.stem
         if self.category is None and path.parent != self.root:
             label = path.parent.name + '/' + label
-        source = f'[{self.slot+1:02}] ' if path == self.source else ''
+        source = f'[{sound_label(self.slot)}] ' if path == self.source else ''
         return source + ('* ' if self.starred(path) else '') + label
 
     def toggle(self, path):
@@ -334,7 +336,7 @@ class LibrarySteps:
     def move(self, bank, delta):
         """Called under the bank lock, including from MIDI. No disk I/O here."""
         self.used = True
-        slot = bank.control_slot
+        slot = bank.edit_slot
         try:
             bank.check_library_preview()
             if bank.pending_take[slot] is not None:
@@ -345,7 +347,7 @@ class LibrarySteps:
                 raise ValueError('Read-only project')
         except ValueError as error:
             self.pending = None
-            bank.library_notice = (bank.take_id, f'Pad {slot+1:02} unchanged', str(error))
+            bank.library_notice = (bank.take_id, f'Pad {sound_label(slot)} unchanged', str(error))
             return
         target = self.token(bank)
         if self.target != target:
@@ -383,7 +385,7 @@ class LibrarySteps:
             self.pending = None
             if self.reading.target != self.token(bank):
                 return
-            slot = bank.control_slot
+            slot = bank.edit_slot
             try:
                 library, index, wav, cue = job.result()
                 if self.button == self.reading.button:
@@ -396,9 +398,9 @@ class LibrarySteps:
                 bank.audition_library(cue, slot=slot)
                 library.version = bank.version
                 self.target = self.token(bank)
-                bank.library_notice = (bank.take_id, f'Pad {slot+1:02}', wav.path.stem)
+                bank.library_notice = (bank.take_id, f'Pad {sound_label(slot)}', wav.path.stem)
             except ERRORS as error:
-                bank.library_notice = (bank.take_id, f'Pad {slot+1:02} unchanged', explain(error))
+                bank.library_notice = (bank.take_id, f'Pad {sound_label(slot)} unchanged', explain(error))
                 return
         remember(bank, library.location(wav.path))
 

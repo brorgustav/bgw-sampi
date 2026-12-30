@@ -6,12 +6,14 @@ from live_menu import ROOT, labels
 import quick_settings
 import key_strip
 import pad_layout
+import sound_layers as layers
 
 GROUPS = {
     'Pad': (
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
         ('Sample tools', 'sample_tools'), ('Slot presets', 'slot_presets'),
+        ('Layer A', 'layer_a'), ('Layer B', 'layer_b'),
         ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
         ('Key Mode', 'c'), ('Chords', 'chord_settings'), (quick_settings.LABELS['sample_lock'], 'lock'),
         ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
@@ -112,7 +114,7 @@ class Menu:
             for key in grid_keys.GENERAL_SETTINGS:
                 if key == 'sample_lock':
                     label = quick_settings.LABELS[key]
-                    value = quick_settings.lock_value(controls.bank, controls.selected)
+                    value = quick_settings.lock_value(controls.bank, controls.sound)
                 else:
                     _, _, label, value = grid_keys.strip_parts(controls, key)
                 rows.append(f'{label:<15} {value}')
@@ -168,13 +170,17 @@ class Menu:
             if key == 'chord_settings':
                 tag = controls.bank.chords.preset if controls.bank.chords.enabled else 'Off'
             if key == 'lock':
-                name += '  ' + quick_settings.lock_value(controls.bank, controls.selected)
+                name += '  ' + quick_settings.lock_value(controls.bank, controls.sound)
+            if key in ('layer_a', 'layer_b'):
+                side = key[-1].upper()
+                name += '  ' + controls.bank.layer_title(side)
+                tag = 'Editing' if controls.bank.edit_layer == side else ('(' if side == 'A' else ')')
             rows.append(('* ' if key == self.favorite else '  ') + name.ljust(21) + ' ' + tag)
         hint = grid_keys.hints(controls, 'Project edits  •  K on the grid saves this project.')
         if self.group == 'Pad' and controls.bank.clipboard:
             source, _, pad, _ = controls.bank.clipboard
-            origin = 'WAV' if source is None else f'pad {source+1:02}'
-            hint = f'Copied {origin} {pad.name or ""} | destination {controls.selected+1:02}'
+            origin = 'WAV' if source is None else f'pad {layers.label(source)}'
+            hint = f'Copied {origin} {pad.name or ""} | destination {layers.label(controls.sound)}'
 
         if self.group == 'Pad' and self.entries()[self.row][1] == 'chord_settings':
             hint = 'Sampler / Chords. Play chords in Key Mode or with a split keyboard.'
@@ -196,7 +202,7 @@ class Menu:
 
     def toggle_lock(self, c):
         try:
-            c.say(c.bank.toggle_sample_lock(c.selected))
+            c.say(c.bank.toggle_sample_lock(c.sound))
         except ValueError as exc:
             c.say(str(exc))
 
@@ -218,7 +224,7 @@ class Menu:
         self.open = self.parent = self.back.selected = False
         choice = ROOT[index]
         self.group = None
-        if choice == 'Pad' and not c.bank.lengths[c.selected] and not c.bank.clipboard:
+        if choice == 'Pad' and not c.bank.lengths[c.sound] and not c.bank.clipboard:
             if c.command('e') == 'sample':
                 return 'empty_pad'
         elif choice in GROUPS:
@@ -350,7 +356,9 @@ class Menu:
         if code not in ENTER:
             return
         self.open = False
-        if action == 'sample_tools':
+        if action in ('layer_a','layer_b'):
+            c.say(c.bank.select_layer(action[-1].upper()))
+        elif action == 'sample_tools':
             if c.open_tools():
                 self.parent = True
         elif action == 'history':
@@ -397,7 +405,7 @@ def update(c, midi):
             c.say('Controllers updated  ' + c.pad_status + '  ' + str(midi or ''))
         c.connections = state
     if b.target != c.take:
-        if c.take is not None and b.target is None and b.lengths[c.take] and c.capturing:
+        if c.take is not None and b.target is None and b.valid_sound(c.take) and b.lengths[c.take] and c.capturing:
             c.say('Take finished')
         c.take = b.target
     c.capturing = b.recording and not b.armed
@@ -519,7 +527,8 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
         heading = number
         if chosen:
             heading = f'[{number}]' if space >= 4 else '>'+number
-        desc = b.pads[i].name or (b.names[i] if b.names else '') or f'{size/b.sample_rate:.2f}s'
+        sound = b.display_sound(i)
+        desc = b.pads[sound].name or (b.names[sound] if b.names else '') or f'{size/b.sample_rate:.2f}s'
         if grid.pitched:
             detail = grid.notes[i]
         elif i in (b.key_slot, b.layer_slot):
@@ -527,7 +536,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
         elif i in b.mute or i in b.solo:
             detail = 'MUTE' if i in b.mute else 'SOLO'
         elif state == 'READY':
-            detail = 'LOCK' if b.pads[i].locked else desc
+            detail = 'LOCK' if b.pads[sound].locked else ('AB ' if b.paired(i) else '') + desc
         else:
             detail = state
         style = 'selected' if chosen else 'empty' if state == 'EMPTY' else 'card'
@@ -660,16 +669,18 @@ def compact_detail(line, c, start, space, width, selected, pad, take):
         import grid_keys
         guide = 'R arm  O inputs  G projects  Tab menu' if width >= 35 else 'R arm  O inputs  G projects'
         line(start+space-1, 0, grid_keys.hints(c, guide), detail)
+    selected = b.sound_slot(selected)
+    n = b.lengths[selected]
     name = b.pads[selected].name or (b.names[selected] if b.names else '')
     if not n:
         name = 'Empty'
     speed = max(b.sample_rate,1)
     right = f' {n/speed:.2f}s' if n else ''
-    title = f'{selected+1:02}  ' + (name or 'Sample')
+    title = f'{layers.label(selected)}  ' + (name or 'Sample')
     line(start,0,title[:cols-len(right)].ljust(cols-len(right)) + right, strong)
     if space >= 2 and n:
         settings = b.pads[selected]
-        mode = 'KEY' if selected == b.key_slot else settings.mode.upper()
+        mode = 'KEY' if layers.pad_number(selected) == b.key_slot else settings.mode.upper()
         line(start+1,0,f'{mode}  {b.levels[selected]}%  {settings.pitch:+}st',detail)
     if space >= 3 and state in ('PLAY','LOOP'):
         line(start+2,0,bar(progress(b,selected),cols),c.colors.get('meter',0))
@@ -679,7 +690,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     b = c.bank
     writer = getattr(b, 'mix_writer', None)
     title = 'WAV REC' if writer and writer.active else (getattr(b.project, 'stem', '') or 'Sampi')
-    if b.pads[selected].locked:
+    if b.pads[b.sound_slot(selected)].locked:
         title += ' LOCK'
     if width < 36 and dirty == 'PROJECT UNSAVED':
         dirty = 'UNSAVED'
@@ -689,7 +700,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     note = b.key_note
     if note and not b.recording:
         title = note + '  ' + title
-    suffix = f' {selected+1:02} {dirty}  {c.gain.level}%'
+    suffix = f' {selected+1:02}{b.edit_layer} {dirty}  {c.gain.level}%'
     title = title[:max(1, width-len(suffix)-1)]
     line(0, 0, (title + suffix).ljust(width-1), curses.A_BOLD | c.colors.get('header',0))
     x = monitor_button(line, c, compact=True)
@@ -702,7 +713,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         if len(status) + len(detail) < width-x:
             status += detail
         if take.clipped and width-x <= len(status):
-            status = f'{take.state} {take.slot+1:02} CLIP'
+            status = f'{take.state} {layers.label(take.slot)} CLIP'
             if len(status) >= width-x:
                 status = f'{take.state} CLIP'
         line(1, x, status, curses.A_BOLD | c.colors.get('REC',0))
@@ -726,7 +737,8 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         tag = '>' if i == selected else ' '
         # Ready pads use their sound name. Keep a distinct empty marker in mono.
         if role == 'READY':
-            role = b.pads[i].name or (b.names[i] if b.names else '+')
+            sound = b.display_sound(i)
+            role = 'A+B' if b.paired(i) else b.pads[sound].name or (b.names[sound] if b.names else '+')
         elif role == 'EMPTY':
             role = '-'
         if i in b.mute or i in b.solo:
@@ -775,13 +787,13 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
         page_hint = f'{switch} Page  {selected//grid.size+1}/{grid.pages}'
     info = (take_text or connection_notice or
             (c.notice if c.until > time.monotonic() else '') or
-            b.loop_label(selected, compact=width < 36) or
-            grid_keys.hints(c, 'Empty | R record' if not b.lengths[selected] and not b.readonly else
+            b.loop_label(c.sound, compact=width < 36) or
+            grid_keys.hints(c, 'Empty | R record' if not b.lengths[c.sound] and not b.readonly else
                             'K Save project' if dirty == 'PROJECT UNSAVED' or dirty == 'UNSAVED' else 'P play  E edit'))
     if c.mode == 'quit':
         info = grid_keys.hints(c, 'Q discard  K save project')
     elif c.mode == 'delete':
-        info = grid_keys.hints(c, f'D again deletes pad {selected+1}')
+        info = grid_keys.hints(c, f'D again deletes pad {layers.label(c.sound, padded=False)}')
     room = height >= grid_rows + 5
     if (room and c.view == 'performance' and not (c.mode or take or take_text
             or connection_notice or c.until > time.monotonic())):

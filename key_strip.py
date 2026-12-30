@@ -28,7 +28,7 @@ def chord_items(bank):
 
 def items(bank, order):
     """Expand only relevant controls, leaving a saved custom order untouched."""
-    pad = bank.pads[bank.key_slot]
+    pad = bank.pads[bank.edit_slot]
     seen = set()
     for key in order:
         if key == 'menu' or key in seen:
@@ -81,7 +81,7 @@ def display(bank, key):
 
 def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
     """Called with the bank lock. These controls have no disk or port I/O."""
-    if bank.chromatic is None or bank.slice_count:
+    if (bank.chromatic is None and key != BALANCE) or bank.slice_count:
         return
     if key in PAGES:
         if key == PRESETS:
@@ -104,10 +104,14 @@ def adjust(bank, key, delta=0, *, fine=False, raw=None, reset=False):
             edit(bank, slot, 'settings', {'transpose':target})
         return
     if key == BALANCE:
-        if bank.layer_slot is not None:
+        if bank.mix_partner is not None:
             value = (50 if reset else round(raw*100/127) if raw is not None
                      else min(100, max(0, bank.layer_balance + delta*(1 if fine else 5))))
             if value != bank.layer_balance:
+                if bank._legacy_layer is None and not bank.readonly:
+                    bank.remember_bank('Layer balance', (bank.control_slot, bank.layer_balance),
+                                       merge=(bank.control_slot, 'layer_balance'))
+                    bank.version += 1
                 bank.layer_balance = value
                 bank.preview_layers()
         return

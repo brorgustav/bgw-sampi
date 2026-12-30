@@ -60,14 +60,16 @@ class Feedback:
             rendered = b.led_hits or 0
             if b.led_hits is not None:
                 b.led_hits = 0
-            selected, layer = b.grid_slot, b.layer_slot
+            selected, layer = b.grid_slot, b._legacy_layer
             target, armed = b.target, b.armed
             if b.loop_pass and target is None:
                 target = b.loop_pass.source.slot
                 armed = bool(b.loop_pass.wait)
-            loaded = tuple(b.lengths)
+            from sound_layers import pad_number
+            target = pad_number(target)
+            loaded = tuple(b.pad_ready(i) for i in range(count))
             muted, solo = b.mute.copy(), b.solo.copy()
-            loops = tuple(b.looping)
+            loops = tuple(any(b.looping[j] for j in b.sounds(i)) for i in range(count))
         if base < 0 or base + count > (128 if self.notes else 120):
             raise ValueError('LED range exceeds note or controller limits')
         result = {}

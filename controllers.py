@@ -6,6 +6,7 @@ import time
 import calculator
 import gamepad
 import sequence_controls as sq
+import sound_layers as layers
 
 
 def identity(path):
@@ -166,7 +167,7 @@ class Hub:
         if (action in ('Tap tempo', sq.UNDO, sq.CLEAR) or
                 (c.bank.tempo_holds and action in sq.TEMPO_ACTIONS)) and c.sequencer_open:
             return True
-        if action == 'Key Mode':
+        if action == 'Key Mode' or action in layers.ACTIONS:
             return c.menu_performance
         if not c.menu_notes:
             return False

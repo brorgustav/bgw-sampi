@@ -21,9 +21,11 @@ def _master(bank):
 
 def _layers(bank):
     primary = bank.chromatic
-    if primary is None or not bank.lengths[primary]:
+    if primary is None or not bank.pad_ready(primary):
         return None, None, 50, 0, 0
-    second = bank.layer_slot
+    # Native A+B is already attached to this pad. Only the older cross-pad
+    # pairing belongs in the list of numbered Key Mode assignments.
+    second = bank._legacy_layer
     if second is not None and not bank.lengths[second]:
         second = None
     return (primary, second, bank.layer_balance if second is not None else 50,
@@ -44,10 +46,10 @@ def _signature(bank):
     layers = _layers(bank)
     # A solo pad audition is a performance gesture, like selecting a pad.
     # Save it on explicit Save, without blocking the next Program Change.
-    if layers[1] is None and not layers[4]:
+    if layers[1] is None and bank.layer_slot is None and not layers[4]:
         layers = None
     return (_master(bank), bank.sync, bank.muted_choke, bank.seq.metronome,
-            frozenset(mute), frozenset(solo), layers,
+            frozenset(mute), frozenset(solo), layers, tuple(bank.pad_balances),
             tuple(bank.chords.project_settings.values()))
 
 
@@ -70,7 +72,7 @@ def launch(bank, keys, sync, chords):
         if keys > bank.slot_count:
             bank.resize_slots(MAX_SLOTS)
         bank.selected = bank.chromatic = keys - 1
-        bank.layer_slot, bank.layer_balance = None, 50
+        bank.layer_slot, bank._legacy_balance = None, 50
         bank.key_octave = bank.slice_count = 0
         bank.chords.follow(bank)
     if sync is not None:
@@ -133,7 +135,7 @@ def install(bank, data):
     bank.seq.metronome = values['metronome']
     bank.chromatic, bank.layer_slot = values['primary'], values['secondary']
     bank.selected = bank.chromatic if bank.chromatic is not None else 0
-    bank.layer_balance = values['balance']
+    bank._legacy_balance = values['balance']
     bank.key_octave, bank.slice_count = values['octave'], values['slices']
     bank.chord_strip = False
     bank.chords.shared = bank.chords.bound = None

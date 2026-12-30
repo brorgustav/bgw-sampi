@@ -6,12 +6,13 @@ import wave
 
 from durable import publish_wav
 import samples
+from sound_layers import label as sound_label
 
 
 def report(bank, slot, status, partial=False):
     # The TUI and the standalone panel consume this event independently.
-    bank.capture_notice = (f'Input lost {slot+1:02}', status, partial)
-    bank.live_notice = f'Input lost on pad {slot+1:02}. {status}.'
+    bank.capture_notice = (f'Input lost {sound_label(slot)}', status, partial)
+    bank.live_notice = f'Input lost on pad {sound_label(slot)}. {status}.'
     if partial:
         bank.live_notice += ' O then V for partial take.'
 
@@ -35,7 +36,7 @@ class InterruptedTake:
     def archive(self, root, bank):
         """Only run on the take worker. A stalled USB drive must not hold the bank."""
         folder = root / 'Recovered'
-        path = folder / f'Pad {self.slot+1:02} interrupted {time.time_ns()}.wav'
+        path = folder / f'Pad {sound_label(self.slot)} interrupted {time.time_ns()}.wav'
         try:
             path = publish_wav(path, self.audio, self.rate)
             self.identity = self._identity(path)

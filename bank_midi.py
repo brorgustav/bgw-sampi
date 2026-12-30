@@ -145,7 +145,7 @@ class MidiRouting:
                 self.arrow_holds.clear()
                 moves = [m for m in moves if isinstance(m, StripValue) or m == (0, 0)]
             origin = grid_keys.navigation_target(self)
-            origin_slot = self.control_slot
+            origin_slot = self.edit_slot
             now = time.monotonic()
             for button, hold in tuple(self.arrow_holds.items()):
                 if now < hold.deadline:
@@ -199,7 +199,7 @@ class MidiRouting:
                 # Respect arrow/knob order even when both arrived in one tick.
                 if getattr(menu, 'modal', False):
                     menu.menu_knob(move.raw)
-                elif (not menu.open and move.slot == self.control_slot
+                elif (not menu.open and move.slot == self.edit_slot
                       and move.recording_strip == self.record_button.strip):
                     with self.lock:
                         accept = midi_pickup.allow(self, move.button, grid_keys.strip_key(self),
@@ -333,7 +333,7 @@ class MidiRouting:
                         return self.trigger(offset, msg.velocity, key, midi_note=msg.note)
                     # Keyboard notes never stand in for pad presses while armed.
                     slot = self.split_slot
-                    if self.lengths[slot] and self.record_button.source is None:
+                    if self.pad_ready(slot) and self.record_button.source is None:
                         self.record_button.strip = False
                     return self._pitch(offset, msg.velocity, key, msg.note, slot=slot)
                 if self.chromatic is not None and (first <= msg.note < first + self.slot_count
@@ -342,6 +342,11 @@ class MidiRouting:
                     # still belong to their original pad until their Note Off.
                     self.key_mode(False)
                     self.key_octave = 0
+            if msg.type == 'control_change' and msg.control in (mapping['layer_a'], mapping['layer_b']):
+                if msg.value >= CC_PRESS_MIN and button not in self.held_cc:
+                    self.held_cc.add(button)
+                    self.select_layer('A' if msg.control == mapping['layer_a'] else 'B')
+                return
             if msg.type == 'control_change' and msg.control == mapping['sync']:
                 enabled = self._cc_switch(button, msg.value, self.sync)
                 if enabled is not None:
@@ -394,7 +399,7 @@ class MidiRouting:
                         return self.chords.control(self, button, chord, msg.value, CC_PRESS_MIN)
                 if msg.control == mapping.get('strip_knob'):
                     # Collapse a sweep between navigation events to its final value.
-                    event = StripValue(msg.value, self.control_slot, self.record_button.strip, button)
+                    event = StripValue(msg.value, self.edit_slot, self.record_button.strip, button)
                     if (not self.knob_pickup and self.strip_moves and isinstance(self.strip_moves[-1], StripValue)):
                         self.strip_moves[-1] = event
                     else:
@@ -437,7 +442,7 @@ class MidiRouting:
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
                         break
             elif msg.type == 'note_on' and loop <= msg.note < loop + self.slot_count and msg.velocity:
-                i = msg.note - loop
+                i = self.sound_slot(msg.note - loop)
                 self._count_trigger(i, stopping=self.looping[i])
                 if self.pads[i].velocity:
                     self.toggle_loop(i, msg.velocity)
@@ -448,6 +453,10 @@ class MidiRouting:
             elif msg.type == 'note_on' and first <= msg.note < first + self.slot_count:
                 slot = msg.note - first
                 previous = self.envelopes[slot]
+                other = self.secondary_sound(slot)
+                previous_b = self.envelopes[other] if other is not None else None
                 self.trigger(slot, msg.velocity, key)
                 if self.envelopes[slot] is not previous:
                     self.envelopes[slot].midi_channel = channel_key
+                if other is not None and self.envelopes[other] is not previous_b:
+                    self.envelopes[other].midi_channel = channel_key

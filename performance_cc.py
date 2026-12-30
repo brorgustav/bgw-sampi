@@ -32,7 +32,7 @@ def decode(key, raw):
 def apply(bank, key, button, raw):
     label = FIELDS[key][1]
     value = decode(key, raw)
-    i = bank.control_slot
+    i = bank.edit_slot
     if key in PAD:
         from samples import edit
         if key == 'mode':

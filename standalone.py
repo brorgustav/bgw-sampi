@@ -11,6 +11,7 @@ import panel_controls
 import controller_hints
 import quick_settings
 import sequence_controls as sq
+import sound_layers as layers
 import waveform
 import bgwxchords
 from panel_tools import Tools, TOOLS
@@ -33,7 +34,7 @@ SHORT_TITLES = {
 class Panel(lcd_menu.Menu):
     groups = {
         'Quick': quick_settings.DEFAULT,
-        'Pad': ('slot', 'preview', 'wave_editor', 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
+        'Pad': ('slot', 'preview', 'wave_editor', *layers.ACTIONS, 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
                 'sample_tools', 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
                 'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
@@ -43,7 +44,7 @@ class Panel(lcd_menu.Menu):
         'Effects': lcd_menu.GROUPS['Effects'],
         'Settings': (),
     }
-    titles = dict(lcd_menu.LABELS, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
+    titles = dict(lcd_menu.LABELS, **{k:k for k in layers.ACTIONS}, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', sample_tools='Sample tools', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save project', save_defaults='Save rec prefs',
@@ -122,7 +123,7 @@ class Panel(lcd_menu.Menu):
             # selection or transpose received in this same control tick.
             self.layer_notice = self.b.layer_notice
             self.transpose_notice = self.b.transpose_notice
-            self.strip_focus = (self.b.trigger_count, self.b.control_slot)
+            self.strip_focus = (self.b.trigger_count, self.b.edit_slot)
             self.strip_until = self.activity + 1.5
 
     def select_page(self, page):
@@ -151,10 +152,15 @@ class Panel(lcd_menu.Menu):
         b = self.b
         key = grid_keys.strip_key(b)
         state = (b.trigger_count, b.target, b.seq.running, key, self.gain.level,
-                 b.control_slot, b.bounds(b.control_slot), getattr(b,'midi_activity',0),
-                 b.record_button.source, b.input_gain, b.levels[b.control_slot], b.take_id, b.seq.overdub,
+                 b.edit_slot, b.bounds(b.edit_slot), getattr(b,'midi_activity',0),
+                 b.record_button.source, b.input_gain, b.levels[b.edit_slot], b.take_id, b.seq.overdub,
                  b.key_note, b.layer_slot, b.grid_slot, bool(b.key_mode_holds))
         old, self.last = self.last, state
+        if (old and now < self.strip_until and old[5] != b.edit_slot
+                and layers.pad_number(old[5]) == b.control_slot):
+            # Compare A and B on the same strip without a modal popup covering
+            # the waveform. The next adjustment must use the new side.
+            self.show_strip()
         # A note must not flash the grid between held edits. A tap still
         # returns to the grid, and playing alone never prolongs a volume edit.
         if self.strip_until and self.strip_focus != (state[0], state[5]) and not b.recording:
@@ -179,7 +185,8 @@ class Panel(lcd_menu.Menu):
             if b.seq.overdub and not old[12]:
                 self.strip_until = 0
                 self.follow('Sequence', now)
-            elif old[1] is not None and b.target is None and old[11] == b.take_id and b.lengths[old[1]]:
+            elif (old[1] is not None and b.target is None and old[11] == b.take_id
+                  and b.valid_sound(old[1]) and b.lengths[old[1]]):
                 self.follow('Waveform', now)
             elif old[0] != state[0] or old[5] != state[5]:
                 self.follow('Pads', now)
@@ -390,7 +397,13 @@ class Panel(lcd_menu.Menu):
         i = b.control_slot
         self.until = 0
         try:
-            if action in ('Undo latest', 'Redo latest'):
+            if action in layers.ACTIONS:
+                message = b.select_layer(action[-1])
+                if self.editor is not None and b.edit_layer == action[-1]:
+                    self.follow_wave_layer()
+                else:
+                    self.notice(message)
+            elif action in ('Undo latest', 'Redo latest'):
                 self.notice(b.latest_edit(action == 'Redo latest'))
             elif action in panel_controls.TAPS.values():
                 from pirate_buttons import MOVES
@@ -423,7 +436,7 @@ class Panel(lcd_menu.Menu):
             elif action == 'Stop':
                 b.stop()
             elif action == 'Loop':
-                self.adjust('loop', -1 if b.looping[i] else 1)
+                self.adjust('loop', -1 if b.looping[b.edit_slot] else 1)
             elif action == 'Monitor':
                 if not getattr(b,'inputs',None):
                     raise ValueError('Input disabled')
@@ -450,13 +463,14 @@ class Panel(lcd_menu.Menu):
                 self.finish_tool(self.tool, self.tool.copy_sound())
             elif action == 'Copy':
                 import samples
-                samples.copy_slot(b,i)
-                self.notice(f'Copied pad {i+1:02}')
+                samples.copy_slot(b, b.edit_slot)
+                self.notice(f'Copied pad {layers.label(b.edit_slot)}')
             elif action == 'Shutdown':
                 self.confirm = ('shutdown', i, b.version)
             elif action == 'Paste':
-                self.paste(i)
+                self.paste(b.edit_slot)
             elif action == 'Wave editor':
+                i = b.edit_slot
                 if b.recording:
                     raise ValueError('Finish recording')
                 if not b.lengths[i]:
@@ -478,13 +492,13 @@ class Panel(lcd_menu.Menu):
         else:
             self.finish_paste(i, self.b.version)
 
-    def finish_paste(self, i, version, cancel=False):
+    def finish_paste(self, i, version, cancel=False, kind='paste'):
         import samples
         message = 'Paste cancelled'
         if not cancel:
             try:
-                samples.edit(self.b, i, 'paste', None, expected_version=version)
-                message = f'Pasted pad {i+1:02}'
+                samples.edit(self.b, i, kind, None, expected_version=version)
+                message = f'Pasted pad {layers.label(i)}'
             except ERRORS as exc:
                 message = str(exc)
         if self.controls:
@@ -519,7 +533,7 @@ class Panel(lcd_menu.Menu):
                 raise ValueError(message or 'Recording unavailable')
             self.open = False
         elif action == 1:
-            self.paste(self.b.control_slot)
+            self.paste(self.b.edit_slot)
         elif action == 2:
             self.tool = Tools(self.b, 'usb_files')
         self.missing_sample = self.missing_options = False
@@ -547,8 +561,8 @@ class Panel(lcd_menu.Menu):
                 if key not in ('A','B'):
                     return
                 self.confirm = None
-                if op == 'paste':
-                    self.finish_paste(i, version, cancel=key != 'B')
+                if op in ('paste', 'paste_audio'):
+                    self.finish_paste(i, version, cancel=key != 'B', kind=op)
                     return
                 if key == 'B':
                     if op == 'shutdown':
@@ -569,11 +583,12 @@ class Panel(lcd_menu.Menu):
                         self.notice('Project saved')
                     else:
                         with self.b.lock:
-                            if self.b.version != version or self.b.recording or self.b.record_button.source:
+                            if (self.b.version != version or self.b.recording or self.b.record_button.source
+                                    or i != self.b.sound_slot(layers.pad_number(i))):
                                 raise ValueError('Recorder changed')
                             message = self.b.record_button.press(self.b,'hat-latch',False)
                             if self.b.record_button.source == 'hat-latch':
-                                self.b.trigger(i)
+                                self.b.trigger(layers.pad_number(i))
                                 self.open = False
                             else:
                                 raise ValueError(message or 'Input disabled')
@@ -636,7 +651,27 @@ class Panel(lcd_menu.Menu):
         elif key in lcd_menu.live.CONTROLS or key in grid_keys.KEY_CONTROLS or key in ('pitch','fine','mode','loop','volume'):
             grid_keys.set_strip_value(self, raw, 'master' if key == 'volume' else key)
 
+    def follow_wave_layer(self):
+        """Switch the wave editor on a layer press, even before the next poll."""
+        b, i = self.b, self.editor
+        with b.lock:
+            if i is None or not b.valid_sound(i) or b.audio.clips[i] is not self.editor_source:
+                self.editor = None
+                return False
+            target = b.sound_slot(layers.pad_number(i))
+            if target != i:
+                self.join.stop(b)
+                if not b.lengths[target]:
+                    self.editor = None
+                    self.notice(f'Layer {b.edit_layer} empty')
+                    return False
+                self.editor, self.editor_source = target, b.audio.clips[target]
+                self.zoom = 1
+            return True
+
     def wave_press(self,key,raw=None):
+        if not self.follow_wave_layer():
+            return
         b,i = self.b,self.editor
         if key == 'A':
             self.join.stop(b)
@@ -653,7 +688,7 @@ class Panel(lcd_menu.Menu):
         if op in ('Done', 'Preview') and key != 'B':
             self.join.stop(b)
         with b.lock:
-            if b.recording or not b.lengths[i] or b.audio.clips[i] is not self.editor_source:
+            if b.recording or not b.valid_sound(i) or not b.lengths[i] or b.audio.clips[i] is not self.editor_source:
                 self.editor = None
                 return
             if b.pending_take[i] is not None:
@@ -760,8 +795,10 @@ class Panel(lcd_menu.Menu):
 
     def value(self,k):
         b = self.b
+        if k in layers.ACTIONS:
+            return ('* ' if b.edit_layer == k[-1] else '') + b.layer_title(k[-1])
         if k == 'sample_lock':
-            return quick_settings.lock_value(b, b.control_slot)
+            return quick_settings.lock_value(b, b.edit_slot)
         if k == 'monitor':
             router = getattr(b, 'inputs', None)
             return router.monitor_mode if router else 'Disabled'
@@ -788,14 +825,14 @@ class Panel(lcd_menu.Menu):
         return super().value(k)
 
     def record_blocked(self, slot):
-        self.notice(f'Sample #{slot+1} LOCK'.ljust(16) + 'Record blocked')
+        self.notice(f'Sample #{layers.label(slot, padded=False)} LOCK'.ljust(16) + 'Record blocked')
 
     def pad_items(self):
-        if self.b.lengths[self.b.control_slot]:
+        if self.b.lengths[self.b.edit_slot]:
             return type(self).groups['Pad']
         paste = ('paste',) if self.b.clipboard else ()
-        unlock = ('sample_lock',) if self.b.pads[self.b.control_slot].locked else ()
-        return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files', *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
+        unlock = ('sample_lock',) if self.b.pads[self.b.edit_slot].locked else ()
+        return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files', *layers.ACTIONS, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
 
     def press(self,pad):
         b = self.b
@@ -846,18 +883,20 @@ class Panel(lcd_menu.Menu):
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
-        if key in ('slices','trim_start','trim_end') and not b.lengths[b.control_slot]:
+        if key in layers.ACTIONS:
+            self.action(key)
+        elif key in ('slices','trim_start','trim_end') and not b.lengths[b.edit_slot]:
             self.missing_sample = True
             self.missing_started = time.monotonic()
             self.missing_options = False
         elif key == 'sample_lock':
-            b.toggle_sample_lock(b.control_slot)
+            b.toggle_sample_lock(b.edit_slot)
         elif key == 'slot_presets':
             from preset_menu import SlotPresets
-            self.open_tool(SlotPresets(b, b.control_slot))
+            self.open_tool(SlotPresets(b, b.edit_slot))
         elif key == 'sample_tools':
             from sample_tools import SampleTools
-            self.open_tool(SampleTools(b, b.control_slot))
+            self.open_tool(SampleTools(b, b.edit_slot))
         elif key == 'mix_wave':
             self.midi_menu(False)
             self.action('Record mix to WAV')
@@ -869,7 +908,7 @@ class Panel(lcd_menu.Menu):
                                       'sleep','stop_all','audio_status','connections'):
             self.open_action(key)
         elif key == 'preview':
-            b.preview(b.control_slot)
+            b.preview(b.edit_slot)
         elif key in ('copy','paste','wave_editor'):
             self.action({'copy':'Copy','paste':'Paste','wave_editor':'Wave editor'}[key])
         elif key in ('arm_record','record_pad'):
@@ -877,7 +916,7 @@ class Panel(lcd_menu.Menu):
                 b.record_button.disarm()
                 self.open = False
             elif key == 'record_pad' and not b.recording:
-                slot = b.control_slot
+                slot = b.edit_slot
                 if b.readonly or b.input_offline:
                     b.no_record_input()
                 elif b.pads[slot].locked:
@@ -1008,6 +1047,8 @@ class Panel(lcd_menu.Menu):
     def _update(self):
         self.offline_menu = False
         now = time.monotonic()
+        if self.editor is not None:
+            self.follow_wave_layer()
         self.update_page(now)
         if power := self.b.power_notice:
             self.display = power.title, power.detail
@@ -1107,7 +1148,7 @@ class Panel(lcd_menu.Menu):
         elif self.confirm:
             op, slot, _ = self.confirm
             text = {'shutdown': 'Power off Pi?', 'save_bank': 'Save project?'}.get(
-                op, f'{op.title()} pad {slot+1:02}?')
+                op, f'{op.title()} pad {layers.label(slot)}?')
             self.display = (text,'A Back  B Yes')
             self.detail = ('Confirm', (text,), 0, self.display[1])
         elif now < self.until:
@@ -1115,7 +1156,7 @@ class Panel(lcd_menu.Menu):
         elif self.editor is not None:
             b,i = self.b,self.editor
             op = self.editor_items[self.wave_index]
-            if b.recording or not b.lengths[i] or b.audio.clips[i] is not self.editor_source:
+            if b.recording or not b.valid_sound(i) or not b.lengths[i] or b.audio.clips[i] is not self.editor_source:
                 self.editor = None
                 return
             a,z = b.bounds(i)
@@ -1123,7 +1164,7 @@ class Panel(lcd_menu.Menu):
             value = {'Start':a,'End':z,'Loop start':lo,'Loop end':hi,'Zoom':str(self.zoom)+'x',
                      'Fine':self.fine,'Snap':self.trim_snap,
                      'Hear join':'X play  Y stop'}.get(op,'X apply')
-            self.display = (f'{i+1:02} {op}',str(value))
+            self.display = (f'{layers.label(i)} {op}',str(value))
             self.detail = ()
         elif self.open:
             if self.inside:
@@ -1137,8 +1178,8 @@ class Panel(lcd_menu.Menu):
                 info = ('Edit  ' if self.edit else '')+value
                 hint = info
                 if self.key == 'sample_lock':
-                    verb = 'Unlock' if self.b.pads[self.b.control_slot].locked else 'Lock'
-                    hint = f'B {verb} sample #{self.b.control_slot+1}'
+                    verb = 'Unlock' if self.b.pads[self.b.edit_slot].locked else 'Lock'
+                    hint = f'B {verb} sample #{layers.label(self.b.edit_slot, padded=False)}'
                     info += f'  B {verb}'
                 if self.category == 'Quick' and self.key in ('volume', 'tempo', 'input', 'monitor'):
                     if self.edit:

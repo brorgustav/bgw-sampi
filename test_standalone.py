@@ -554,6 +554,23 @@ class Standalone(unittest.TestCase):
         p.navigate('B')
         self.assertEqual(b.lengths[6],12000)
 
+    def test_changing_layers_cancels_pending_paste_and_audio_paste_cannot_record(self):
+        from sound_layers import B_OFFSET
+        p,b = self.p,self.b
+        b.confirm_paste = True
+        p.action('Copy')
+        b.select_slot(6)
+        p.action('Paste')
+        b.select_layer('B')
+        p.navigate('B')
+        self.assertEqual((b.lengths[6], b.lengths[6+B_OFFSET]), (0, 0))
+        p.confirm = 'paste_audio', 6+B_OFFSET, b.version
+        p.navigate('B')
+        self.assertFalse(b.recording)
+        start, end = b.bounds(0)
+        self.assertEqual((b.lengths[6], b.lengths[6+B_OFFSET]), (0, end-start))
+        np.testing.assert_array_equal(b.audio[6+B_OFFSET, :end-start], b.audio[0, start:end])
+
     def require_fonts(self):
         try:
             from PIL import ImageFont

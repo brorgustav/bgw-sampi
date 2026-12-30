@@ -14,7 +14,8 @@ def target(bank, key, strip=False):
         return (key, (slot, bank.layer_slot)), round(64+value*(64 if value<0 else 63)/24), value
     if key == 'layer_balance':
         value = bank.layer_balance
-        return (key, (slot, bank.layer_slot)), round(value*127/100), value
+        return (key, (slot, bank.mix_partner)), round(value*127/100), value
+    slot = bank.edit_slot
     if key == 'glide':
         from samples import MAX_GLIDE
         value = bank.pads[slot].glide

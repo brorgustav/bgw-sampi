@@ -331,7 +331,7 @@ class Runtime:
             slot = values['chromatic'] - 1
             if b.recording or b.record_button.source is not None:
                 raise ValueError('Finish recording before changing Key Mode.')
-            if slot >= 0 and (slot >= b.slot_count or not b.lengths[slot]):
+            if slot >= 0 and (slot >= b.slot_count or not b.pad_ready(slot)):
                 raise ValueError('Choose a recorded pad for Key Mode.')
         if not restart or confirm is None:
             if {'sample_autosave', 'sample_dir'}.intersection(changes) and b.recording:
@@ -360,8 +360,8 @@ class Runtime:
             seconds = values['seconds'] if 'seconds' in launch else b.audio.shape[1]/b.sample_rate
             try:
                 with zipfile.ZipFile(path) as archive:
-                    for i in range(storage.archive_slots(archive)):
-                        with archive.open(storage.name(i)) as f, wave.open(f) as wav:
+                    for filename in storage.archive_sounds(archive):
+                        with archive.open(filename) as f, wave.open(f) as wav:
                             if wav.getnframes() > round(seconds * wav.getframerate()):
                                 raise ValueError('Seconds per pad is too short for this project.')
             except (KeyError, wave.Error, EOFError, zipfile.BadZipFile) as exc:

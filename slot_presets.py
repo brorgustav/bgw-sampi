@@ -9,6 +9,7 @@ import chord_presets
 from preset_files import PresetFiles
 import samples
 from storage import rescale_ranges
+from sound_layers import B_OFFSET, pad_number
 
 
 FILES = PresetFiles('slot-presets', '.sampislot')
@@ -18,17 +19,20 @@ WAVS = ('sample.wav', 'layer-b.wav')
 
 
 def layer_b(bank, slot):
+    i = pad_number(slot)
+    if bank.paired(i):
+        return i + B_OFFSET
     if bank.chromatic == slot and not bank.slice_count:
         return bank.layer_slot
 
 
 def _snapshot(bank, slot):
-    if not 0 <= slot < bank.slot_count or not bank.lengths[slot]:
+    if not bank.valid_sound(slot) or not bank.lengths[slot]:
         raise ValueError('Choose a recorded slot')
     if bank.target == slot or bank.pending_take[slot] is not None:
         raise ValueError('Finish recording this pad first')
     _, pcm, pad, level = samples.snapshot(bank, slot)
-    chords = bank.chords.settings if slot == bank.control_slot else (
+    chords = bank.chords.settings if slot == bank.primary_sound(bank.control_slot) else (
         pad.chord_setup or bank.chords.project_settings)
     return pcm, pad, level, dict(chords)
 
@@ -48,6 +52,8 @@ def save(bank, slot, name, *, second=None, replace=False, generation=None):
     with bank.lock:
         if generation is not None and bank.load_generation != generation:
             raise ValueError('Project changed. Reopen Slot presets.')
+        if second is not None:
+            slot = pad_number(slot)
         if second is not None and (second == slot or layer_b(bank, slot) != second):
             raise ValueError('Layers changed. Choose two pads in Key Mode.')
         slots = (slot,) if second is None else (slot, second)
@@ -55,6 +61,9 @@ def save(bank, slot, name, *, second=None, replace=False, generation=None):
         rate = bank.sample_rate
         capacity = bank.audio.shape[1]
         balance, octave = bank.layer_balance, bank.key_octave
+        if second is not None and second >= B_OFFSET:
+            balance = bank.pad_balances[slot]
+            octave = bank.key_octave if bank.chromatic == slot else 0
     if replace and is_pair(name, capacity) != (second is not None):
         raise ValueError('Save a new name to change the number of layers')
     settings = [_settings(*row[1:]) for row in rows]
@@ -142,18 +151,25 @@ def read_pair(name, rate, capacity):
 
 
 def _validate_targets(bank, slots, generation, version):
+    pair = len(slots) == 2 and slots[1] == slots[0] + B_OFFSET
+    # A native pair can be the first B in an old project. Only allocate the
+    # new rows once both WAVs have decoded and every destination is still safe.
+    existing = slots[:1] if pair and not bank.has_b else slots
     if ((generation is not None and bank.load_generation != generation)
             or (version is not None and bank.version != version)
-            or any(not 0 <= i < bank.slot_count for i in slots)):
+            or any(not bank.valid_sound(i) for i in existing)):
         raise ValueError('Project changed. Reopen Slot presets.')
-    if bank.readonly or bank.recording or any(bank.pending_take[i] is not None for i in slots):
+    if bank.readonly or bank.recording or any(bank.pending_take[i] is not None for i in existing):
         raise ValueError('Use a writable project and finish recording')
-    if any(bank.pads[i].locked for i in slots):
+    if any(bank.pads[i].locked for i in existing):
         raise ValueError('Unlock in Sample settings')
     if len(slots) == 2:
-        if slots[0] == slots[1]:
+        if slots[0] == slots[1] or slots[0] >= B_OFFSET or (
+                slots[1] >= B_OFFSET and slots[1] != slots[0] + B_OFFSET):
             raise ValueError('Choose two different pads')
-        if bank.max_voices < 2:
+        if not pair and any(bank.secondary_sound(i) is not None for i in slots):
+            raise ValueError('Choose pads without B or load A+B here')
+        if not pair and bank.max_voices < 2:
             raise ValueError('Set maximum voices to at least 2')
         if bank.record_button.source is not None or bank.key_mode_holds:
             raise ValueError('Finish recording and release Key Mode')
@@ -177,10 +193,21 @@ def load(bank, slot, name, *, second=None, generation=None, expected_version=Non
             return
         # Both recordings are decoded and both targets still valid. Publish
         # together so an audio callback can never observe half the instrument.
+        if second >= B_OFFSET:
+            bank.ensure_b()
         bank.remember_layers([samples.snapshot(bank, i) for i in slots])
         for i, row in zip(slots, rows, strict=True):
             samples.put(bank, i, *row)
         bank.raw = None
-        bank.set_key_layers(slot, second)
-        bank.layer_balance, bank.key_octave = balance, octave
+        if second >= B_OFFSET:
+            # Keep ordinary pads playable as pads. Key Mode stays chromatic.
+            bank.pad_balances[slot] = balance
+            if bank.chromatic is None:
+                bank.select_slot(slot)
+            else:
+                bank.set_key_layers(slot, second)
+                bank.key_octave = octave
+        else:
+            bank.set_key_layers(slot, second)
+            bank.layer_balance, bank.key_octave = balance, octave
         bank.version += 1

@@ -35,6 +35,16 @@ class StripHold(unittest.TestCase):
     def send(self, key, now):
         self.router.handle((key, self.pad, 'hid'), now)
 
+    def test_holding_adjustment_does_not_spill_onto_another_layer(self):
+        from sound_layers import B_OFFSET
+        self.select('pan')
+        self.send('+', 0)
+        initial = self.b.pads[0].pan
+        self.b.select_layer('B')
+        self.router.tick(.6)
+        self.assertIsNone(self.router.strip_repeat)
+        self.assertEqual((self.b.pads[0].pan, self.b.pads[B_OFFSET].pan), (initial, 0))
+
     def test_master_hold_survives_hit_and_release_across_pads_and_keeps_acceleration(self):
         b, p = self.b, self.panel
         b.strip = ('level', 'master', 'menu')

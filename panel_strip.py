@@ -3,6 +3,7 @@ from typing import NamedTuple
 
 import live_controls as live
 import performance_cc
+from sound_layers import pad_number
 
 
 class Scale(NamedTuple):
@@ -55,14 +56,16 @@ class Choices(NamedTuple):
 def guide(bank, slot, key, frames):
     """Snapshot only scalar values under the bank lock. No text parsing or DSP."""
     pad = bank.pads[slot]
-    if key == 'layer_balance' and bank.layer_slot is not None:
+    if key == 'layer_balance' and bank.mix_partner is not None:
+        if bank._legacy_layer is None:
+            return Scale(bank.layer_balance/100, 'A', 'B', '50:50')
         return Scale(bank.layer_balance/100, f'A {slot+1:02}', f'B {bank.layer_slot+1:02}', '50:50')
     if key.startswith('transpose_') and bank.layer_slot is not None:
         if key == 'transpose_both':
             return LayerPitch(pad.transpose, bank.pads[bank.layer_slot].transpose)
         i = bank.layer_slot if key == 'transpose_b' else slot
         return Scale((bank.pads[i].transpose+24)/48, '-24', '+24', '0')
-    if key == 'key_loop' and bank.layer_slot is not None and pad.key_loop != bank.pads[bank.layer_slot].key_loop:
+    if key == 'key_loop' and bank._legacy_layer is not None and pad.key_loop != bank.pads[bank.layer_slot].key_loop:
         return Choices(('A', 'B'), int(not pad.key_loop))
     if key.startswith('chord_') and key in bank.chords.settings:
         import bgwxchords
@@ -107,7 +110,7 @@ def guide(bank, slot, key, frames):
         return Scale((pad.glide/MAX_GLIDE)**.5, 'Off', '2s')
     if key in ('velocity', 'key_loop', 'free_loop', 'mute', 'solo', 'loop'):
         if key in ('mute', 'solo'):
-            on = slot in getattr(bank, key)
+            on = pad_number(slot) in getattr(bank, key)
         elif key == 'loop':
             on = bank.looping[slot]
         else:

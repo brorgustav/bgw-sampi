@@ -7,6 +7,7 @@ from random import random
 
 from effects import Envelope, pan
 from edit_history import stamp
+from sound_layers import pad_number
 from key_voices import Group
 import sequence_notes as recorded
 from pad_layout import STANDARD_SLOTS, MAX_SLOTS
@@ -435,15 +436,18 @@ class Sequencer:
         return self.chain[(self.link+1) % len(self.chain)]
 
     def capture(self, bank, slot, velocity, pitch=None, *, key=None, factor=1., amount=None, delay_ms=0):
-        if not (self.running and self.overdub) or bank.readonly or not bank.lengths[slot] or bank.target == slot:
+        if not (self.running and self.overdub) or bank.readonly or not bank.pad_ready(slot) or bank.target == slot:
             return
         # A retrigger closes the previous gate. Different pitches remain independent.
         if self.pending:
             self.release(key)
             if pitch is None:
                 self.finish(slot=slot)
-        pad = bank.pads[slot]
-        gated = pad.key_gate if pitch is not None else pad.mode == 'gate'
+        pad = bank.pads[bank.primary_sound(slot)]
+        # A single lane records the release if either sound needs it. Replay
+        # applies it only to the gated sound, leaving a one-shot free to ring.
+        gated = any(bank.lengths[i] and (bank.pads[i].key_gate if pitch is not None
+                    else bank.pads[i].mode == 'gate') for i in bank.sounds(slot))
         gated = gated and key is not None
         if amount is None:
             amount = velocity if pad.velocity else 127
@@ -482,7 +486,7 @@ class Sequencer:
         p, s, slot = pos
         hit = self.bars[p][s][slot]
         if note.delay_ms:
-            group = bank.key_group.groups.get(slot)
+            group = bank.key_group.groups.get(bank.primary_sound(slot))
             voice = group.voices.get(key) if group else None
             if voice and voice[3].delay is not None and not tap:
                 # The root was released before this tone sounded. Keep the
@@ -527,7 +531,10 @@ class Sequencer:
     def limit_keys(self, bank):
         # The configured polyphony budget is shared across pitched lanes.
         # A live controller has priority over recorded accompaniment.
-        room = max(0, bank.max_voices-bank.key_group.count)
+        limit = bank.max_voices
+        if limit == 1 and any(bank.key_limit(i) == 2 for i in self.keys):
+            limit = 2
+        room = max(0, limit-bank.key_group.count)
         while self.voice_count-len(self.voices) > room:
             def priority(item):
                 slot, pitch = item
@@ -535,13 +542,17 @@ class Sequencer:
                 return bank.audible(slot), env.release_at is None, -env.age
             candidates = ((i, pitch) for i, (group, _) in self.keys.items() for pitch in group.voices)
             slot, pitch = min(candidates, key=priority)
-            group, _ = self.keys[slot]
-            del group.voices[pitch]
-            group.held.pop(pitch, None)
-            self.ends.pop((slot, pitch), None)
-            if not group.voices:
-                del self.keys[slot]
-            bank.key_voice_steals += 1
+            # Retire an A+B pitch together under an odd voice budget.
+            for i in bank.sounds(pad_number(slot)):
+                if i not in self.keys or pitch not in self.keys[i][0].voices:
+                    continue
+                group, _ = self.keys[i]
+                del group.voices[pitch]
+                group.held.pop(pitch, None)
+                self.ends.pop((i, pitch), None)
+                if not group.voices:
+                    del self.keys[i]
+                bank.key_voice_steals += 1
 
     def position(self, bank, slot):
         if slot in self.keys:
@@ -579,7 +590,8 @@ class Sequencer:
                 self.bar_take = (slot, length, False)
             else:
                 self.bar_take = None
-                if not bank.recording and not bank.loop_pass and not bank.input_offline and not bank.lengths[slot]:
+                if (not bank.recording and not bank.loop_pass and not bank.input_offline
+                        and not bank.lengths[bank.sound_slot(slot)]):
                     bank.available = 0
                     bank.record(slot, ('bar-take', length))
                     if bank.armed:
@@ -595,7 +607,7 @@ class Sequencer:
             self.period = max(1, bank.sample_rate * 15 / (bank.tempo or 120) * (1 + sign*self.swing/100))
         self.left += self.period
         for i, hit in self.bars[self.pattern][self.step].items():
-            if not bank.lengths[i] or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
+            if not bank.pad_ready(i) or i == bank.target or (hit.chance < 100 and random()*100 >= hit.chance):
                 continue
             notes = self.notes.get((self.pattern, self.step, i))
             self._play_hit(bank, i, hit, notes)
@@ -615,7 +627,7 @@ class Sequencer:
     def _repeat_due(self, bank):
         while self.rolls and self.left < self.rolls[-1][0]+.5:
             _, i, hit, notes = self.rolls.pop()
-            if bank.lengths[i] and bank.target != i:
+            if bank.pad_ready(i) and bank.target != i:
                 self._play_hit(bank, i, hit, notes)
 
     def _play_hit(self, bank, i, hit, notes):
@@ -635,6 +647,22 @@ class Sequencer:
             self._sound(bank, i, hit, None, 2**(hit.pitch/12), hit.velocity)
 
     def _sound(self, bank, i, hit, note, speed, amount):
+        # A step always addresses one grid pad, even when it plays two sounds.
+        # Keep a recorded bend/velocity but apply B's independent key tuning.
+        other = bank.secondary_sound(i)
+        if bank.lengths[i]:
+            self._sound_layer(bank, i, hit, note, speed, amount)
+        if other is not None and bank.target != other:
+            if note and note.pitch is not None and bank.lengths[i]:
+                root = bank.mapping['root'] + note.pitch
+                a, b = bank.pads[i], bank.pads[other]
+                # _sound_layer applies each sample's own playback speed.
+                speed *= (b.key_speed(note.pitch, root) / b.speed) / (a.key_speed(note.pitch, root) / a.speed)
+            if note and bank.lengths[i] and bank.pads[other].velocity != bank.pads[i].velocity:
+                amount = note.velocity if bank.pads[other].velocity else 127
+            self._sound_layer(bank, other, hit, note, speed, amount)
+
+    def _sound_layer(self, bank, i, hit, note, speed, amount):
         bank.choke(i)
         pad = bank.pads[i]
         if hit.balance is not None:
@@ -642,7 +670,9 @@ class Sequencer:
         pitch = note.pitch if note else None
         identity = i, pitch
         self.ends.pop(identity, None)
-        if note and note.length:
+        gated = pad.key_gate if pitch is not None else pad.mode == 'gate'
+        retain_gate = gated or not bank.paired(pad_number(i))
+        if note and note.length and retain_gate:
             self.ends[identity] = self.elapsed + note.length / UNITS
         speed *= pad.speed
         if pitch is None:
@@ -651,7 +681,7 @@ class Sequencer:
             env = Envelope(127, prior[-1] if prior else None)
             self.voices[i] = (start, end, speed, amount, pad, env)
             return
-        if note.length and not pad.key_gate:
+        if note.length and not pad.key_gate and retain_gate:
             pad = replace(pad, mode='gate')
         if i not in self.keys:
             group = Group()
@@ -667,7 +697,7 @@ class Sequencer:
         delay = round(note.delay_ms * bank.sample_rate / 1000)
         if delay and identity in self.ends:
             self.ends[identity] += delay * (bank.tempo or 120) / (15 * bank.sample_rate)
-        stolen = group.press(i, pad, pitch, speed, amount, '', bank.sample_rate, bank.max_voices, delay=delay)
+        stolen = group.press(i, pad, pitch, speed, amount, '', bank.sample_rate, bank.key_limit(i), delay=delay)
         if stolen is not None:
             bank.key_voice_steals += 1
             self.ends.pop((i, stolen), None)
@@ -758,7 +788,7 @@ class Sequencer:
                     wave = bank.interpolator.render(bank.audio[i, :end], bank.frames[:n], pos, speed, False)
                     env.apply(wave, bank.frames[:len(wave)], pad, bank.sample_rate, (end-pos)/speed)
                     dest = bank.pad_output(i, total)
-                    pan(dest[offset:offset+len(wave)], wave, pad, bank.levels[i]*velocity/127, stereo)
+                    pan(dest[offset:offset+len(wave)], wave, pad, bank.sound_level(i)*velocity/127, stereo)
                 else:
                     env.age += n
                     env.transition = env.last = None

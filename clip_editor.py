@@ -4,6 +4,7 @@ import time
 import numpy as np
 import waveform
 from live_controls import trim_step
+from sound_layers import label as sound_label, pad_number
 
 
 def snap(audio, frame, low, high, radius=256):
@@ -75,7 +76,7 @@ class Editor:
 
     def key(self, c, key):
         b = c.bank
-        i = c.selected if self.locked is None else b.trim_slot
+        i = b.sound_slot(c.selected) if self.locked is None else b.trim_slot
         if not b.lengths[i] and key != 't':
             return
         if key in ('p', ' ', 's', 'i', '[', ']'):
@@ -104,7 +105,7 @@ class Editor:
             b.trim_lock = self.locked
             b.follow_trim = self.locked is None
             if self.locked is None:
-                c.selected = i
+                c.selected = pad_number(i)
         elif key == 'u':
             b.undo_trim(i)
         elif key == 'b':
@@ -163,7 +164,7 @@ class Editor:
                 line(y, 0, text)
             return
         with b.lock:
-            i = c.selected if self.locked is None else b.trim_slot
+            i = b.sound_slot(c.selected) if self.locked is None else b.trim_slot
             n = b.lengths[i] if b.target != i else 0
             start, end = b.bounds(i)
             pad = b.pads[i]
@@ -184,9 +185,9 @@ class Editor:
         first, span = window.first, window.span
         if columns < 55 or height < 11:
             active = ('Start', 'End')[edge]
-            line(0, 0, f'{i+1:02} {active} {(start,end)[edge]}fr {window.label}', curses.A_BOLD)
+            line(0, 0, f'{sound_label(i)} {active} {(start,end)[edge]}fr {window.label}', curses.A_BOLD)
         else:
-            line(0, 0, f'Clip {i+1:02}  {pad.name[:12]}  {pad.mode}  {window.label}  ' +
+            line(0, 0, f'Clip {sound_label(i)}  {pad.name[:12]}  {pad.mode}  {window.label}  ' +
                  ('LOCK' if self.locked is not None else 'FOLLOW') + '  H help', curses.A_BOLD)
         if not n:
             line(3, 0, 'ERROR 404 SAMPLE NOT FOUND   Enter Back')

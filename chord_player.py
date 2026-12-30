@@ -71,7 +71,7 @@ class ChordPlayer:
 
     def follow(self, bank):
         """Switch the chord generator only when the controlling sample changes."""
-        slot = bank.control_slot
+        slot = bank.primary_sound(bank.control_slot)
         setup = bank.pads[slot].chord_setup
         if not setup and self.bound is None:
             return
@@ -228,6 +228,8 @@ class ChordPlayer:
         """Reserve low notes of the newest roots first, keeping layers together."""
         wanted, owners = {}, {}
         limit = bank.max_voices
+        if limit == 1 and any(root.layer is not None for root in self.playing.values()):
+            limit = 2
         mono = self.preset in bgw.SCALED and self.settings['chord_mono']
         for root in self._active_roots():
             if len(wanted) == limit and not bank.deferred_off:

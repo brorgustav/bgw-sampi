@@ -37,6 +37,50 @@ class StripPreview(unittest.TestCase):
         self.p.poll()
         return snapshot(self.p, now+.05)
 
+    def test_layer_buttons_switch_the_displayed_wave_without_leaving_the_strip(self):
+        import samples
+        from sound_layers import B_OFFSET
+        b = self.b
+        self.pad['keys'].update({'Key A': 'Layer A', 'Key B': 'Layer B'})
+        self.key('Key B')
+        self.assertIn('Empty', self.p.display[1])
+        samples.put(b, B_OFFSET, np.full(1800, 1000, 'i2'),
+                    samples.Pad(name='Second', trim_start=30, trim_end=1710), 75)
+        first = self.key('+')
+        self.assertEqual((first.strip.target, first.bounds), ('Sample #1 B', (30, 1710)))
+        other = self.key('Key A')
+        self.assertEqual((other.page, other.strip.target, other.bounds),
+                         ('Strip', 'Sample #1 A', (300, 11000)))
+        self.assertNotEqual(first.wave, other.wave)
+        self.assertEqual(self.key('Key B').wave, first.wave)
+        balance = self.key('*').strip
+        self.assertEqual((balance.key, balance.target), ('layer_balance', 'Sample #1 A+B'))
+        self.key('Key A')
+        b.key_mode(True)
+        b.strip_index = grid_keys.control_items(b).index('transpose_a')
+        self.p.show_strip()
+        second = self.key('Key B')
+        self.assertEqual((second.strip.key, second.bounds), ('transpose_b', (30, 1710)))
+        self.key('+')
+        self.assertEqual((b.pads[0].transpose, b.pads[B_OFFSET].transpose), (0, 1))
+
+    def test_wave_editor_changes_layer_before_a_quick_knob_turn(self):
+        import samples
+        from sound_layers import B_OFFSET
+        b, p = self.b, self.p
+        p.action('Wave editor')
+        p.trim_snap = False
+        b.select_layer('B')
+        samples.put(b, B_OFFSET, np.full(1200, 300, 'i2'), samples.Pad(), 100)
+        p.wave_press(None, 64)
+        self.assertEqual(p.editor, B_OFFSET)
+        self.assertGreater(b.bounds(B_OFFSET)[0], 500)
+        self.assertEqual(b.bounds(0), (300, 11000))
+        p.action('Layer A')
+        p.poll()
+        self.assertEqual(p.editor, 0)
+        self.assertEqual(snapshot(p, time.monotonic()).bounds, (300, 11000))
+
     def test_custom_loop_uses_the_same_buttons_in_pad_and_key_mode(self):
         b = self.b
         b.pad_layout = 'Piano'

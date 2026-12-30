@@ -56,11 +56,17 @@ class SlotMixer(unittest.TestCase):
         self.assertEqual(self.render()[0,0], 104)
 
     def test_headless_selection_and_storage(self):
+        from samples import put
+        from sound_layers import B_OFFSET
         self.b.play(0)
         self.cc(77, 8)
         for key in (79,78,80,81,23,94,95):
             self.cc(key, 127)
         self.assertEqual(self.b.pads[0].pan, 0)
+        self.cc(51, 127)
+        self.assertEqual(self.b.edit_slot, 1 + B_OFFSET)
+        put(self.b, self.b.edit_slot, np.full(64, 500, 'i2'), Pad(), 75)
+        self.cc(79, 0)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/'pads.zip'
             storage.save(self.b, 1000, path)
@@ -68,7 +74,10 @@ class SlotMixer(unittest.TestCase):
         self.assertEqual(self.b.levels[1], 150)
         p = self.b.pads[1]
         self.assertEqual((p.pan,p.attack,p.release,p.velocity), (100,5000,5000,True))
-        self.assertFalse(self.b.solo or self.b.mute)
+        # Mute and solo belong to the numbered pad and persist in a project.
+        self.assertEqual((self.b.mute, self.b.solo), ({1}, {1}))
+        self.assertEqual((self.b.pads[B_OFFSET+1].pan, self.b.levels[B_OFFSET+1]), (-100, 75))
+        self.assertFalse(self.b.audible(B_OFFSET+1))
         self.assertEqual(self.b.control_slot, 0)
 
     def test_ui_and_cc(self):

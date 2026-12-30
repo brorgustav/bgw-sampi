@@ -1,0 +1,427 @@
+"""A and B are sound addresses, never extra MIDI pads or step lanes."""
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import numpy as np
+
+import audio_settings
+from bank import Bank
+import calculator
+import controllers
+import grid_keys
+import live_controls as live
+import midi_settings
+import pad_layout
+from pad_navigation import Router
+from preset_menu import SlotPresets
+import sample_library
+import samples
+import slot_presets
+from sound_layers import B_OFFSET as B
+import storage
+from terminal_ui import Controls
+from test_sequence_notes import note, render
+
+
+class PadLayers(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.object(audio_settings, 'ROOT', self.root))
+        self.file = self.root/'Pair.zip'
+        b = self.b = Bank(8000, 64, 8000, preroll_ms=0, trim_db=0)
+        self.pad = samples.Pad(name='A', mode='gate', pan=-100)
+        self.other = samples.Pad(name='B', mode='gate', pan=100)
+        self.a = np.full(4000, 2000, 'i2')
+        self.z = np.full(4000, 1000, 'i2')
+        samples.put(b, 0, self.a, self.pad, 100)
+        self.c = Controls(b, SimpleNamespace(level=90))
+
+    def pair(self, slot=0):
+        b = self.b
+        b.select_layer('B')
+        samples.put(b, slot+B, self.z, self.other, 100)
+        b.select_slot(slot)
+        return b
+
+    def cc(self, key, value=127):
+        self.b.midi(SimpleNamespace(type='control_change', channel=0,
+                                    control=self.b.mapping[key], value=value), 'USB')
+
+    def test_one_pad_hit_fires_and_releases_both_even_after_switching(self):
+        b = self.pair()
+        note(b, 48, 100)
+        np.testing.assert_array_equal(render(b, 20, 2)[-1], [2000, 1000])
+        self.assertEqual((b.trigger_count, b.rendered_pads, b.selected), (1, 1, 0))
+        b.select_layer('A')
+        self.assertEqual(b.positions[B], 20)
+        note(b, 48, 0)
+        self.assertFalse(render(b, 12, 2).any())
+        self.assertFalse(any(b.gates))
+        b.select_layer('B')
+        b.mute.add(0)
+        b.trigger(0)
+        self.assertFalse(render(b, 12, 2).any())
+        b.mute.clear()
+        b.solo.add(0)
+        self.assertTrue(render(b, 12, 2).all())
+
+    def test_key_mode_mixes_both_and_follows_release_of_chords(self):
+        b = self.pair()
+        b.key_mode(True)
+        self.assertEqual((b.chromatic, b.layer_slot), (0, B))
+        for n in (60, 64, 67):
+            note(b, n, 127)
+        self.assertEqual(len(b.voices), 6)
+        self.assertTrue(render(b, 32, 2).all())
+        self.cc('layer_a')
+        self.assertEqual((b.edit_slot, len(b.voices)), (0, 6))
+        for n in (67, 60, 64):
+            note(b, n, 0)
+        self.assertFalse(render(b, 64, 2).any())
+        self.assertFalse(b.voices)
+
+    def test_paired_note_survives_small_or_odd_voice_limits_and_chords(self):
+        b = self.pair()
+        b.key_mode(True)
+        for limit in (1, 2, 3, 5):
+            for enabled in (False, True):
+                with self.subTest(limit=limit, chords=enabled):
+                    b.max_voices = limit
+                    b.chords.configure(b, {'chord_enabled': enabled})
+                    for n in (61, 63, 66):
+                        note(b, n, 127)
+                        self.assertTrue(render(b, 18, 2)[-1].all())
+                        self.assertLessEqual(b.key_group.count, max(2, limit))
+                        self.assertEqual(len(b.key_group.groups[0].voices), len(b.key_group.groups[B].voices))
+                    for n in (63, 66, 61):
+                        note(b, n, 0)
+                    self.assertFalse(render(b, 64, 2).any())
+                    self.assertFalse(b.voices or b.chords.held)
+
+    def test_split_midi_releases_both_even_after_switching_pads(self):
+        b = self.pair()
+        b.configure_split(True)
+        note(b, 61, 127)
+        self.assertTrue(render(b, 32, 2).all())
+        b.select_layer('A')
+        samples.put(b, 1, self.z, self.other, 100)
+        b.trigger(1, key=('HID', 1))
+        b.release_gate(('HID', 1))
+        note(b, 61, 0)
+        self.assertFalse(render(b, 32, 2).any())
+        self.assertFalse(b.voices or b.key_group.down)
+
+    def test_mixed_one_shot_gate_and_loop_keep_independent_playback(self):
+        b = self.pair()
+        b.pads[0] = replace(self.pad, mode='one-shot')
+        note(b, 48, 127)
+        self.assertTrue(render(b, 32, 2).all())
+        note(b, 48, 0)
+        np.testing.assert_array_equal(render(b, 10, 2)[-1], [2000, 0])
+        b.stop()
+        b.pads[B] = replace(self.other, mode='loop')
+        b.trigger(0)
+        self.assertTrue(render(b, 32, 2).all())
+        self.assertTrue(b.looping[B])
+        b.select_layer('A')
+        b.trigger(0)
+        self.assertFalse(b.looping[B])
+        self.assertEqual(b.positions[0], 32)
+        b.trigger(0)
+        self.assertTrue(b.looping[B])
+        self.assertEqual(b.positions[0], 0)
+
+    def test_temporary_pair_cannot_hide_a_loaded_b(self):
+        b = self.b
+        samples.put(b, 1, self.z, self.other, 100)
+        b.set_key_layers(0, 1)
+        self.assertEqual(b.layer_slot, 1)
+        self.pair()
+        self.assertEqual(b.layer_slot, B)
+        self.assertIn('without B', b.set_key_layers(0, 1))
+        self.assertEqual(b.layer_slot, B)
+        b.key_mode(False)
+        b.select_slot(1)
+        b.key_mode(True)
+        b.key_mode_button('K', True)
+        b.trigger(0)
+        b.key_mode_button('K', False)
+        self.assertEqual((b.chromatic, b.layer_slot), (0, B))
+
+    def test_slices_and_trim_lock_follow_the_selected_side(self):
+        b = self.pair()
+        b.key_mode(True)
+        b.slice_count = 4
+        b.trigger(1)
+        np.testing.assert_array_equal(render(b, 24, 2)[-1], [0, 1000])
+        b.key_mode(False)
+        b.trim_lock = B
+        b.select_layer('A')
+        self.assertEqual(b.trim_slot, 0)
+        b.select_layer('B')
+        self.assertEqual(b.trim_slot, B)
+
+    def test_delete_armed_on_a_cannot_remove_b_after_midi_changes_side(self):
+        b = self.pair()
+        self.cc('layer_a')
+        self.c.command('d')
+        self.cc('layer_b')
+        self.c.command('d')
+        self.assertTrue(b.paired(0))
+        self.c.command('d')
+        self.assertEqual((b.lengths[0], b.lengths[B]), (4000, 0))
+        self.assertTrue(b.restore())
+        self.assertTrue(b.paired(0))
+
+    def test_custom_cc_assignments_survive_the_upgrade(self):
+        old = {k:v for k,v in midi_settings.DEFAULTS.items() if k not in ('layer_a','layer_b')}
+        old.update(pedal=50, sync=51)
+        new = midi_settings.upgrade(old.copy())
+        self.assertTrue(old.items() <= new.items())
+        self.assertNotEqual(new['layer_a'], new['layer_b'])
+        self.assertFalse({50, 51} & {new['layer_a'], new['layer_b']})
+
+    def test_mapped_buttons_and_tui_keep_the_side_when_changing_pads(self):
+        b = self.pair()
+        c = Controls(b, SimpleNamespace(level=100), True)
+        hub = controllers.Hub(c, '', False, [])
+        self.addCleanup(hub.close)
+        router = Router(hub, {'nav_enabled':True}, headless=True)
+        profile = controllers.profile('local', True)
+        profile['keys'].update({'Key A':'Layer A', 'Key B':'Layer B', '2':'Page pad 2'})
+        def tap(key):
+            for event in (key, calculator.KeyUp(key)):
+                router.handle((event, profile, 'hid'), time.monotonic())
+        tap('Key A')
+        self.assertEqual(b.edit_slot, 0)
+        tap('Key B')
+        tap('2')
+        self.assertEqual((b.edit_layer, b.control_slot, b.edit_slot), ('B', 1, B+1))
+        self.c.press('(')
+        self.assertEqual(b.edit_slot, 1)
+        self.c.press(')')
+        self.assertEqual(b.edit_slot, B+1)
+
+    def test_ccs_trim_volume_lock_copy_and_undo_target_only_the_edit_side(self):
+        b = self.pair()
+        for key in ('layer_a','layer_b'):
+            self.cc(key, 2)
+            self.cc(key, 0)
+        self.assertEqual(b.edit_slot, B)
+        self.cc('pan', 0)
+        self.assertEqual(b.pads[B].pan, -100)
+        grid_keys.adjust_strip(self.c, 1, key='attack')
+        grid_keys.adjust_strip(self.c, -1, key='level')
+        grid_keys.adjust_strip(self.c, 1, key='trim_start')
+        self.assertGreater(b.pads[B].attack, 0)
+        self.assertGreater(b.bounds(B)[0], 0)
+        self.assertEqual((b.levels[0], b.levels[B]), (100, 95))
+        self.assertEqual(b.pads[0], self.pad)
+        self.assertEqual(live.read(b, 'level'), 95)
+        self.c.shortcut(chr(25), slot=0)
+        b.select_layer('A')
+        self.c.shortcut(chr(16), slot=1)
+        self.assertEqual((b.pads[1], b.levels[1]), (b.pads[B], 95))
+        self.assertTrue(b.restore())
+        self.assertFalse(b.lengths[1])
+        self.assertEqual(b.lengths[B], len(self.z))
+
+    def test_record_to_b_lock_armed_side_and_restore(self):
+        b = self.pair()
+        b.toggle_sample_lock(B)
+        b.record(0)
+        self.assertFalse(b.recording)
+        self.assertIn('1B', b.live_notice)
+        b.toggle_sample_lock(B)
+        b.record_button.press(b, 'mic', False)
+        self.assertIn('Finish', b.select_layer('A'))
+        b.trigger(0)
+        self.assertEqual(b.target, B)
+        b.capture(np.full(180, 400, dtype='i2'), 1)
+        b.release(b.owner)
+        self.assertEqual((b.lengths[B], b.lengths[0]), (180, len(self.a)))
+        self.assertTrue(b.restore())
+        np.testing.assert_array_equal(b.audio[B,:4000], self.z)
+        np.testing.assert_array_equal(b.audio[0,:4000], self.a)
+
+    def test_library_on_b_delayed_action_cannot_edit_the_new_target(self):
+        b = self.b
+        b.sample_dir = str(self.root/'WAVs')
+        path = samples.save_sample(b, 0, 'Reed')
+        a = b.pads[0]
+        b.select_layer('B')
+        library = sample_library.Library(b)
+        clip = samples.WavPreview.read(b, path)
+        token = b.preview_token()
+        b.select_layer('A')
+        self.assertFalse(b.audition_library(clip.audio, token))
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            library.load(B, clip)
+        b.select_layer('B')
+        self.assertEqual(library.load(B, clip), 'Loaded pad 01B')
+        self.assertEqual((b.pads[0], b.pads[B].name), (a, 'Reed'))
+        self.assertEqual(sample_library.Library(b).slot, B)
+
+    def test_b_only_pad_stays_numbered_and_midi_gated(self):
+        b = self.pair(2)
+        b.select_layer('A')
+        self.c.hit_slot(2, terminal_digit=True)
+        self.assertTrue(render(b, 21, 2)[:,1].all())
+        self.assertEqual((b.rendered_pads, b.selected, b.last_played_slot), (4, 2, 2))
+        self.assertEqual(len(self.c.snapshot()[0]), 16)
+        self.c.hit_slot(2, terminal_digit=True)
+        self.assertFalse(render(b, 8).any())
+        b.key_mode(True)
+        note(b, 60, 127)
+        self.assertTrue(render(b, 33, 2)[:,1].all())
+        note(b, 60, 0)
+        self.assertFalse(render(b, 12).any())
+        storage.save(b, 8000, self.file)
+        storage.load(b, 8000, self.file)
+        self.assertEqual((b.chromatic, b.layer_slot, b.primary_sound(2)), (2, None, B+2))
+
+    def test_layer_balance_is_per_pad_and_persists_after_leaving_key_mode(self):
+        b = self.pair()
+        self.assertIn('layer_balance', grid_keys.control_items(b))
+        grid_keys.set_strip_value(self.c, 127, key='layer_balance')
+        self.assertEqual(b.layer_balance, 100)
+        b.stop()
+        b.trigger(0)
+        np.testing.assert_array_equal(render(b, 20, 2)[-1], [0, 1000])
+        b.key_mode(True)
+        b.key_mode(False)
+        self.assertEqual(b.layer_balance, 100)
+        samples.put(b, 1, self.a, self.pad, 100)
+        self.pair(1)
+        self.assertEqual(b.layer_balance, 50)
+        b.select_slot(0)
+        self.assertEqual(b.layer_balance, 100)
+        self.assertTrue(b.restore())
+        self.assertEqual(b.layer_balance, 50)
+
+    def test_sequence_roundtrip_one_lane_keeps_independent_tuning_and_gates(self):
+        b = self.pair()
+        pcm = np.arange(4000, dtype='i2')
+        samples.put(b, 0, pcm, replace(self.pad, pitch=4, transpose=-2), 100)
+        samples.put(b, B, pcm, replace(self.other, pitch=-7, transpose=4), 100)
+        b.key_mode(True)
+        b.seq.record(True)
+        note(b, 63, 96)
+        held = render(b, 350, 2)
+        note(b, 63, 0)
+        b.stop()
+        b.key_mode(False)
+        self.assertEqual(list(b.seq.notes), [(0, 0, 0)])
+        self.assertEqual(len(b.seq.notes[0,0,0]), 1)
+        storage.save(b, 8000, self.file)
+        storage.load(b, 8000, self.file)
+        b.seq.start()
+        replay = render(b, 380, 2)
+        np.testing.assert_allclose(held[:-1], replay[:349], atol=1)
+        self.assertFalse(replay[-20:].any())
+
+    def test_legacy_inventory_stable_and_19th_pad_cannot_collide_with_b(self):
+        b = self.b
+        b.select_layer('B')
+        storage.save(b, 8000, self.file)
+        with ZipFile(self.file) as z:
+            self.assertEqual(len(z.namelist()), 16)
+        self.pair()
+        b.pad_layout = pad_layout.PIANO
+        self.assertEqual(b.slot_count, 19)
+        self.assertEqual(b.edit_slot, B)
+        storage.save(b, 8000, self.file)
+        with ZipFile(self.file) as z:
+            self.assertEqual(storage.archive_slots(z), 16)
+        samples.put(b, 18, self.a, self.pad, 100)
+        samples.put(b, 18+B, self.z, replace(self.other, trim_start=12, pitch=7), 65)
+        b.pad_balances[18] = 37
+        b.select_slot(18)
+        b.key_mode(True)
+        storage.save(b, 8000, self.file)
+        fresh = Bank(10000, 64, 16000)
+        storage.load(fresh, 16000, self.file)
+        self.assertEqual((fresh.slot_count, fresh.chromatic, fresh.layer_slot), (19, 18, 18+B))
+        self.assertEqual((fresh.levels[18+B], fresh.pads[18+B].trim_start, fresh.layer_balance), (65, 24, 37))
+        self.assertEqual(fresh.pads[B].name, 'B')
+
+    def test_missing_b_file_refuses_switch_without_publishing_half_a_project(self):
+        b = self.pair()
+        storage.save(b, 8000, self.file)
+        bad = self.root/'Broken.zip'
+        with ZipFile(self.file) as original, ZipFile(bad, 'w') as archive:
+            for entry in original.infolist():
+                if not entry.filename.endswith('-b.wav'):
+                    archive.writestr(entry, original.read(entry))
+        with self.assertRaises(ValueError):
+            storage.load(b, 8000, bad)
+        self.assertEqual(b.edit_slot, B)
+        self.assertEqual(b.lengths[B], 4000)
+
+    def test_full_piano_project_preserves_all_38_sounds_and_is_backed_up(self):
+        import sampi_backup
+        b = self.b
+        b.pad_layout = pad_layout.PIANO
+        b.select_layer('B')
+        for i in range(19):
+            for j in b.sounds(i):
+                samples.put(b, j, np.full(31+j, j+1, 'i2'),
+                            replace(self.pad, name=f'Voice {j}', pan=j-19, locked=bool(j%2)),
+                            100+j)
+            b.pad_balances[i] = i*5
+        storage.save(b, 8000, self.file)
+        self.assertTrue(sampi_backup.bank_file(self.file))
+        with ZipFile(self.file) as z:
+            self.assertEqual(len(set(storage.archive_sounds(z))), 38)
+        fresh = Bank(8000, 64, 8000)
+        storage.load(fresh, 8000, self.file)
+        self.assertEqual(fresh.slot_count, 19)
+        self.assertEqual((fresh.pads, fresh.levels, fresh.pad_balances),
+                         (b.pads, b.levels, b.pad_balances))
+        for i, size in enumerate(fresh.lengths):
+            self.assertEqual(size, 31+i)
+            np.testing.assert_array_equal(fresh.audio[i, :size], b.audio[i, :size])
+
+    def test_project_switch_drops_previous_rows_and_failed_load_does_not_allocate_b(self):
+        b = self.b
+        storage.save(b, 8000, self.file)
+        self.pair()
+        slot_presets.save(b, 0, 'Single')
+        b.trigger(0)
+        b.trim_lock = B
+        b.pad_balances[0] = 100
+        storage.load(b, 8000, self.file)
+        self.assertFalse(b.has_b)
+        self.assertEqual((b.edit_layer, b.edit_slot, b.trim_slot), ('A', 0, 0))
+        self.assertEqual((len(b.pads), b.pad_balances[0]), (16, 50))
+        with self.assertRaises(ValueError):
+            slot_presets.load(b, 0, 'Single', second=B)
+        self.assertFalse(b.has_b)
+        b.select_layer('B')
+        self.assertFalse(b.lengths[B] or b.pads[B].name)
+
+    def test_preset_saved_from_b_loads_both_here_and_undo_restores_both(self):
+        b = self.pair()
+        b.pad_balances[0] = 75
+        form = SlotPresets(b, B)
+        self.assertIn('Save both layers', form.screen()[1])
+        form.save('Instrument', second=B)
+        b.select_slot(3)
+        form = SlotPresets(b, B+3)
+        self.assertEqual(form.load_pair('Instrument', B+3, b.version), 'Loaded layers 04 A+B')
+        self.assertIsNone(b.chromatic)
+        self.assertEqual((b.pads[3].name, b.pads[B+3].name, b.layer_balance), ('A', 'B', 75))
+        self.assertTrue(b.restore())
+        self.assertFalse(b.pad_ready(3))
+        self.assertEqual((b.pad_balances[0], b.pad_balances[3]), (75, 50))
+        self.assertTrue(b.redo())
+        self.assertEqual((b.pads[B+3].name, b.layer_balance), ('B', 75))
+        b.toggle_sample_lock(B+3)
+        with self.assertRaisesRegex(ValueError, 'Unlock'):
+            slot_presets.load(b, 3, 'Instrument', second=B+3)

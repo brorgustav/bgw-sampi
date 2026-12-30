@@ -2,6 +2,7 @@
 from typing import NamedTuple
 from midi_settings import note_name
 from key_voices import source_key
+from sound_layers import label as sound_label
 
 
 def fit(items, width):
@@ -67,17 +68,17 @@ def snapshot(bank, monitor, now):
         levels = (-1 if bank.input_offline or bank.readonly else int(bank.peak), int(bank.out_peak))
         clips = (now < bank.input_clip_until, now < bank.output_clip_until)
         if bank.target is not None:
-            status = f'{"ARM" if bank.armed else "REC"} {bank.target+1:02}'
+            status = f'{"ARM" if bank.armed else "REC"} {sound_label(bank.target)}'
         elif bank.loop_pass:
-            status = f'DUB {bank.loop_pass.source.slot+1:02}'
+            status = f'DUB {sound_label(bank.loop_pass.source.slot)}'
         elif q.running:
             status = f'{"REC" if q.overdub else "PLAY"} P{q.pattern+1} Step {max(q.step+1,1):02}'
         elif bank.chromatic is not None and not bank.slice_count:
             status = 'Keys ' + bank.key_pad_label()
-            if bank.pads[bank.chromatic].key_loop:
+            if any(bank.pads[j].key_loop for j in bank.sounds(bank.chromatic)):
                 status += ' Loop'
         else:
-            status = f'Pad {bank.control_slot+1:02}   Loops {sum(bank.looping)}'
+            status = f'Pad {sound_label(bank.edit_slot)}   Loops {sum(bank.looping)}'
         if getattr(getattr(bank,'mix_writer',None),'active',False):
             status = 'WAV ' + status
     return Dashboard(voices, notes, held, cpu, audio, levels, clips, status)

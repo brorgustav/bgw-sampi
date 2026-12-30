@@ -6,6 +6,14 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ## December 30 sampler changes
 
+### Two sounds per pad
+
+- `sound_layers.PadLayers` keeps MIDI, the grid, mute/solo and sequencer lanes at 16 or 19 pad numbers. A uses the original row. B uses `B_OFFSET + pad`, where the offset is always 19. The gap in a 16-pad grid prevents address changes on Piano expansion. B rows are allocated on first use. Check `valid_sound` before using a retained physical address after a project switch.
+- `control_slot` is the numbered pad. Use `edit_slot` or `sound_slot(pad)` for editing, recording and waveform display. `pad_number` maps back to the grid. `pad_ready` includes B-only pads. A fresh project load resets the edit side to A. Changing pads keeps the chosen side. Switching sides during an armed or active recording is blocked.
+- `Bank.trigger` and `Bank._pitch` dispatch both rows. A+B sounds share one input identity and one recorded sequencer lane. Preserve the two rows' own envelopes, pitch, key loops and gates on playback. A one-voice limit allows one complete paired note. The older Key Mode shortcut between two numbered A-only pads still records two lanes. A new B on that instrument replaces the temporary pairing.
+- `project_files.archive_slots` checks the exact ZIP inventory for both storage and portable backups. The existing first WAV comment can list zero-based `layer_b` pad IDs. Each declared `pad-NN-b.wav` has its own `Sampi-B-1` comment with sound settings, level and pad balance. Undeclared, duplicate or missing members reject the whole load. A-only projects keep the old layout. Use the existing two-WAV slot preset format for interchange.
+- `test_sound_layers` exercises stereo output, MIDI, HID, recording, transitions, project and preset round trips, and compatibility. `test_strip_preview` checks physical key events through the panel waveform. `test_physical_controls` uses simulated GPIO. For a hardware check, assign two free switches in **Hardware → Buttons and GPIO → Layer buttons**, record B over a pad with A, hold a chord while switching sides, then save and reopen the project. Verify the two sounds, balance and independent key releases.
+
 ### Held value adjustments
 
 - `grid_keys.navigation_target` uses a project-wide target for Master. `pad_navigation.Router` keeps value repeats alive through note presses and checks the destination again before adjusting. See `test_strip_acceleration` for repeated notes, piano keys, pad changes and MIDI.

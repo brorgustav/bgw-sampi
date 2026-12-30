@@ -1,0 +1,169 @@
+"""Sound addresses for A/B pads. Grid, MIDI and sequence IDs stay logical."""
+from pad_layout import MAX_SLOTS
+
+LAYER_A = 'Layer A'
+LAYER_B = 'Layer B'
+ACTIONS = (LAYER_A, LAYER_B)
+# Never relocate B when a 16-pad project is expanded to the 19-key layout.
+B_OFFSET = MAX_SLOTS
+SOUND_LIMIT = 2 * MAX_SLOTS
+
+
+def pad_number(sound):
+    """Zero-based pad ID for a sound address, including an optional target."""
+    return sound - B_OFFSET if sound is not None and sound >= B_OFFSET else sound
+
+
+def label(sound, *, padded=True):
+    number = pad_number(sound) + 1
+    return (f'{number:02}' if padded else str(number)) + ('B' if sound >= B_OFFSET else '')
+
+
+def row_start(sound):
+    """First sound address on the same side of the pad grid."""
+    return B_OFFSET if sound >= B_OFFSET else 0
+
+
+class PadLayers:
+    """A is the original sound. Allocate the B rows only when first needed."""
+
+    def reset_layers(self):
+        self.edit_layer = 'A'
+        self.has_b = False
+        self.pad_balances = [50] * MAX_SLOTS
+        self._legacy_layer = None
+        self._legacy_balance = 50
+
+    def ensure_b(self):
+        with self.lock:
+            if not self.has_b:
+                self.resize_slots(self.slot_count, include_b=True)
+
+    def sound_slot(self, slot):
+        """Resolve a pad for recording/editing. Playback uses both sounds."""
+        return slot + B_OFFSET if self.edit_layer == 'B' and slot < B_OFFSET else slot
+
+    @property
+    def edit_slot(self):
+        return self.sound_slot(self.control_slot)
+
+    def valid_sound(self, sound):
+        return (0 <= sound < self.slot_count or
+                self.has_b and B_OFFSET <= sound < B_OFFSET + self.slot_count)
+
+    def secondary_sound(self, slot):
+        if self.has_b and slot < B_OFFSET and self.lengths[slot + B_OFFSET]:
+            return slot + B_OFFSET
+
+    def primary_sound(self, slot):
+        """A pad with only B recorded is still playable."""
+        if self.lengths[slot]:
+            return slot
+        return self.secondary_sound(slot) or slot
+
+    def pad_ready(self, slot):
+        return bool(self.lengths[slot] or self.secondary_sound(slot) is not None)
+
+    def paired(self, slot):
+        return bool(self.lengths[slot] and self.secondary_sound(slot) is not None)
+
+    def key_limit(self, sound):
+        """One playable note still needs both voices of its A+B pad."""
+        if self.max_voices == 1 and self.has_b and self.paired(pad_number(sound)):
+            return 2
+        return self.max_voices
+
+    def sound_replaced(self, sound):
+        """A new B takes precedence over the old two-numbered-pad shortcut."""
+        if self._legacy_layer is not None and pad_number(sound) in (self.chromatic, self._legacy_layer):
+            if not self.lengths[sound] or sound >= B_OFFSET:
+                self.forget_voices(self._legacy_layer)
+                self._legacy_layer = None
+                self._legacy_balance = 50
+        if pad_number(sound) == self.control_slot:
+            self.chords.follow(self)
+
+    def sounds(self, slot):
+        """Address both rows of a logical pad, including an empty recording target."""
+        return (slot, slot + B_OFFSET) if self.has_b else (slot,)
+
+    def display_sound(self, slot):
+        """A grid can show the only occupied side even when the editor is empty."""
+        i = self.sound_slot(slot)
+        return i if self.lengths[i] or i == self.target else self.primary_sound(slot)
+
+    def layer_title(self, side):
+        i = self.control_slot + (B_OFFSET if side == 'B' else 0)
+        return (self.pads[i].name or 'Ready') if self.valid_sound(i) and self.lengths[i] else 'Empty'
+
+    @property
+    def mix_partner(self):
+        """A permanent pair can be balanced even outside Key Mode."""
+        if self._legacy_layer is not None:
+            return self._legacy_layer
+        if not self.slice_count and self.paired(self.control_slot):
+            return self.control_slot + B_OFFSET
+
+    def sound_level(self, sound):
+        """Balance a pad's own two sounds, with unity gain at the middle."""
+        level = self.levels[sound]
+        if self.has_b:
+            i = pad_number(sound)
+            balance = self.pad_balances[i]
+            if balance != 50 and self.lengths[i] and self.lengths[i + B_OFFSET]:
+                return level * min(1., (balance if sound >= B_OFFSET else 100-balance) / 50)
+        return level
+
+    def pad_has_level(self, slot):
+        if not self.has_b:
+            return bool(self.levels[slot])
+        return bool((self.lengths[slot] and self.sound_level(slot)) or
+                    (self.lengths[slot+B_OFFSET] and self.sound_level(slot+B_OFFSET)))
+
+    def select_layer(self, layer):
+        """Changing edit focus must never move audio, retrigger or release notes."""
+        if layer not in ('A', 'B'):
+            raise ValueError('Choose Layer A or Layer B')
+        with self.lock:
+            if self.recording or self.record_button.source is not None or self.loop_pass or self.seq.bar_take:
+                return self.show_layers('Finish recording')
+            if layer == 'B':
+                self.ensure_b()
+            if self.edit_layer != layer:
+                self.edit_layer = layer
+                self.pickup_state.clear()
+                self.arrow_holds.clear()
+                self.strip_moves.clear()
+                self.trim_flash = None
+                if self.trim_lock is not None:
+                    self.trim_lock = self.sound_slot(pad_number(self.trim_lock))
+                self.library_steps.cancel()
+                self.preview_generation += 1
+            name = self.layer_title(layer)
+            return self.show_layers(f'Pad {self.control_slot+1:02}  Layer {layer}'.ljust(16) + name[:16])
+
+    @property
+    def layer_slot(self):
+        # Older projects can still pair two separate grid pads in Key Mode.
+        if self._legacy_layer is not None:
+            return self._legacy_layer
+        i = self.chromatic
+        if i is not None and not self.slice_count and self.lengths[i]:
+            return self.secondary_sound(i)
+
+    @layer_slot.setter
+    def layer_slot(self, value):
+        self._legacy_layer = value if value is None or value < B_OFFSET else None
+
+    @property
+    def layer_balance(self):
+        if self._legacy_layer is None and self.mix_partner is not None:
+            return self.pad_balances[self.control_slot]
+        return self._legacy_balance
+
+    @layer_balance.setter
+    def layer_balance(self, value):
+        if self._legacy_layer is None and self.mix_partner is not None:
+            self.pad_balances[self.control_slot] = value
+        else:
+            self._legacy_balance = value

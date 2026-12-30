@@ -4,6 +4,7 @@ import time
 import numpy as np
 from effects import pan
 from key_voices import glide
+from sound_layers import B_OFFSET
 
 
 class CutPreview:
@@ -65,7 +66,7 @@ class CutPreview:
                 wave[n-tail:n] *= fade[::-1][offset:offset+tail]
             self.last = float(wave[-1])
             total += bed
-            pan(total[:n], wave, bank.pads[i], bank.levels[i], stereo)
+            pan(total[:n], wave, bank.pads[i], bank.sound_level(i), stereo)
         self.age += n
         return self.age >= self.length
 
@@ -130,7 +131,9 @@ class Renderer:
         # Group once per layer so the short balance ramp advances once per
         # output frame, regardless of chord size. Other sources bypass it.
         blend = None
+        level = self.sound_level(i)
         if live and self.layer_slot is not None and i in (self.chromatic, self.layer_slot):
+            level = self.levels[i]  # The live pair uses the smoothed balance below.
             target = self.layer_gain(i)
             lane = self.layer_gains[int(i == self.layer_slot)]
             if target != 1. or lane.value != 1. or lane.left:
@@ -174,7 +177,7 @@ class Renderer:
                 if grouped:
                     mix[offset:offset+len(wave)] += wave
                 else:
-                    pan(dest[offset:offset+len(wave)], wave, pad, self.levels[i], stereo)
+                    pan(dest[offset:offset+len(wave)], wave, pad, level, stereo)
             if done or (following >= size and not pad.key_loop):
                 del voices[key]
                 if not voices:
@@ -182,19 +185,19 @@ class Renderer:
             else:
                 voices[key] = (i, following % size if pad.key_loop else following, step, env)
         if audible and grouped:
-            if count > 1 and self.levels[i] > 0:
+            if count > 1 and level > 0:
                 self._polyphonic_mix = True
-            guard.apply(mix, self.sample_rate, level=self.levels[i],
+            guard.apply(mix, self.sample_rate, level=level,
                         fresh=fresh, recover=count == 1, polyphonic=count > 1)
             if blend is not None:
                 if fresh:
                     blend.value = blend.target = target
                     blend.left = 0
                 blend.apply(mix[:,None], target)
-            pan(dest, mix, pad, self.levels[i], stereo)
+            pan(dest, mix, pad, level, stereo)
         if live and not fresh:
             self._fresh_mix = False
-        return audible and self.levels[i] > 0
+        return audible and level > 0
 
     def gain_label(self, short=False, now=None):
         # Log conversion and formatting belong to the displays, not the mixer.
@@ -297,11 +300,12 @@ class Renderer:
                 if width and whole and width <= pos and pos+len(out) <= size-width:
                     width = 0
                 attack_done = not pad.attack or env.age >= round(pad.attack*self.sample_rate/1000)
+                level = self.sound_level(i)
                 before_release = (not pad.release or self.looping[i] or
                                   size-pos > round(pad.release*self.sample_rate/1000) + len(out))
                 if (not width and whole and self.starts[i] is None and pos+len(out) < size
                         and attack_done and before_release and not pad.velocity and not pad.random_velocity
-                        and env.release_at is None and env.transition is None and self.levels[i] == 100 and not pad.pan):
+                        and env.release_at is None and env.transition is None and level == 100 and not pad.pan):
                     chunk = source[pos:pos+len(out)]
                     self.positions[i] = start + pos + len(out)
                     env.age += len(out)
@@ -347,7 +351,7 @@ class Renderer:
                     self.auditions[i] = None
                     self.gates[i] = None
                 if self.audible(i):
-                    pan(self.pad_output(i, total), mix, pad, self.levels[i], channels == 2)
+                    pan(self.pad_output(i, total), mix, pad, level, channels == 2)
             key_gain = 1.
             # Both live and sequenced groups contribute to this block. Keep
             # the final linked guard from undoing the steadier per-layer gain.
@@ -396,6 +400,13 @@ class Renderer:
             if self.cycle:
                 self.clock += len(out)
             self.active_voices = active + self.seq.voice_count
+            if self.has_b:
+                # Meter and LED consumers address pads. A pad is resting only
+                # when neither of its two rendered sounds is playing.
+                active_mask = self.rendered_pads & ~self.grid_rests
+                mask = (1 << self.slot_count) - 1
+                self.rendered_pads = (self.rendered_pads | self.rendered_pads >> B_OFFSET) & mask
+                self.grid_rests = self.rendered_pads & ~(active_mask | active_mask >> B_OFFSET)
             if self.led_hits is not None:
                 # A short sample can finish between two LED refreshes. The
                 # worker drains this mask under the same lock, then sends it.
