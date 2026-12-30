@@ -90,6 +90,9 @@ class Settings(unittest.TestCase):
         from terminal_ui import Controls
         audio.adjust('v 99')
         c = Controls(Bank(16, 8), MagicMock())
+        # Typed signs now adjust the highlighted strip item. Explicitly put
+        # Master first here so this test continues to exercise 1% changes.
+        c.bank.strip = ('master', 'menu')
         for key, level in [('-', 98), ('=', 99), ('+', 100), ('+', 100)]:
             c.press(key)
             self.assertEqual((c.gain.level, audio.volume()), (level, level))

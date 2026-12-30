@@ -446,10 +446,16 @@ class MidiRouting:
                                                     f'{spec.label}  {spec.format(live.read(self, key))}')
                         break
             elif msg.type == 'note_on' and loop <= msg.note < loop + self.slot_count and msg.velocity:
-                i = self.sound_slot(msg.note - loop)
-                self._count_trigger(i, stopping=self.looping[i] or msg.note - loop in self.seq.launches)
-                self.toggle_loop(i, msg.velocity if self.pads[i].velocity else 127, launch_key=key)
-                if self.looping[i]:
+                slot = msg.note - loop
+                i = self.sound_slot(slot)
+                self._count_trigger(i, stopping=self.looping[i] or slot in self.seq.launches)
+                if self.pads[i].velocity:
+                    self.toggle_loop(i, msg.velocity)
+                else:
+                    self.toggle_loop(i)
+                if slot in self.seq.launches:
+                    self.seq.launches[slot].key = key
+                elif self.looping[i]:
                     self.envelopes[i].midi_channel = channel_key
             elif msg.type == 'note_on' and first <= msg.note < first + self.slot_count:
                 slot = msg.note - first

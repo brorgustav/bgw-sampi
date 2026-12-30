@@ -110,7 +110,8 @@ class LoopPass:
                 raise ValueError('Pitched loop exceeds recording capacity')
             if self.started:
                 bank.positions[i] = bank.lengths[i]
-                if not bank.toggle_loop(i):
+                # The overdub must own an active envelope before measuring it.
+                if not bank.toggle_loop(i, immediate=True):
                     raise ValueError('Cannot start loop')
             self.envelope = bank.envelopes[i]
             self.speed = bank.pads[i].speed*bank.variation[i]

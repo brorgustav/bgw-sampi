@@ -1411,10 +1411,10 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 if not enabled:
                     self.loop_ready.discard(j)
                 if self.looping[j] != enabled:
-                    self.toggle_loop(j)
+                    self.toggle_loop(j, immediate=True)
             return True
 
-    def toggle_loop(self, pad=None, velocity=127, *, launch_key=None):
+    def toggle_loop(self, pad=None, velocity=127, *, immediate=False):
         """Latch a playing pad in place or start an idle pad from frame zero."""
         with self.lock:
             i = self.edit_slot if pad is None or self.chromatic is not None else pad
@@ -1422,14 +1422,14 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 return False
             self.select_slot(i)
             cancelled = self.seq.launches.pop(pad_number(i), None)
-            if cancelled is not None and launch_key is not None:
+            if cancelled is not None and not immediate:
                 return True
             if self.looping[i]:
                 self._cancel_cut(i)
                 self._remove_loop(i)
                 self.positions[i] = self.lengths[i]
                 return True
-            if launch_key is None or not loop_launch.schedule(self, (i,), velocity, launch_key):
+            if immediate or not loop_launch.schedule(self, (i,), velocity):
                 self._start_loop(i, velocity)
             return True
 
