@@ -3,7 +3,7 @@ from typing import NamedTuple
 
 import live_controls as live
 import performance_cc
-from sound_layers import pad_number
+from sound_layers import B_OFFSET, LINK_CONTROLS, pad_number, pair_labels
 
 
 class Scale(NamedTuple):
@@ -27,6 +27,33 @@ class LayerPitch(NamedTuple):
 
     def markers(self, span):
         return tuple(round((st+24)*span/48) for st in self)
+
+
+class LayerWave(NamedTuple):
+    """A fixed-size preview, with cut points and cursor in its own time base."""
+    name: str
+    bars: tuple
+    start: float
+    end: float
+    cursor: float
+
+
+class LayerEdit(NamedTuple):
+    side: str
+    values: tuple = ()
+
+
+def layer_edit(bank, slot, key):
+    """Name the waveform source even when an adjustment changes both sounds."""
+    if key not in LINK_CONTROLS and key not in ('transpose_a','transpose_b','transpose_both'):
+        return
+    side = 'B' if slot >= B_OFFSET or slot == bank._legacy_layer else 'A'
+    if key == 'transpose_both' and bank.layer_slot is not None:
+        pair = bank.control_slot, bank.layer_slot
+        return LayerEdit(side, tuple(f'{bank.pads[i].transpose:+d} st' for i in pair))
+    if key in LINK_CONTROLS and (pair := bank.linked_pair(slot)):
+        return LayerEdit(side, pair_labels(key,bank.layer_values(key,pair)))
+    return LayerEdit(side)
 
 
 class Fades(NamedTuple):

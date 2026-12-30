@@ -935,12 +935,17 @@ class StripView(NamedTuple):
     following: str
 
 
-def strip_view(c):
+def strip_view(c, *, terminal_width=0):
     """One snapshot of the active control and its neighbors for every display."""
     b = c.bank
     with b.lock:
         current = strip_key(b)
         _, slot, label, value = strip_parts(c, current)
+        if current == key_strip.BALANCE and terminal_width >= 54:
+            balance = b.layer_balance
+            value = f'A {100-balance:g}%  B {balance:g}%'
+            if terminal_width < 72:
+                label = 'Blend'
         keys = strip_items(b)
         index = keys.index(current)
         return StripView(current, strip_target(b, slot, current), strip_label(keys[index-1]),
@@ -948,7 +953,7 @@ def strip_view(c):
 
 
 def strip_text(c, width=None):
-    _, sample, previous, label, value, following = strip_view(c)
+    _, sample, previous, label, value, following = strip_view(c, terminal_width=width or 0)
     short = f'{sample}  {label}  {value}'
     full = f'{sample}  |  {previous}  < {label}  {value} >  {following}'
     if width and len(full) >= width:

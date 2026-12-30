@@ -1102,10 +1102,16 @@ class Panel(lcd_menu.Menu):
             if blocked and not self.modal and now - blocked[0] < 2:
                 self.touch()
                 self.record_blocked(blocked[1])
+        # The recorder already names its destination. Changing to B just before
+        # arming must not cover the meter, even if both events arrive in one poll.
+        taking = self.page == 'Recording' and (self.b.recording or self.b.record_button.source is not None)
+        if taking and self.until == getattr(self, 'layer_focus_until', None):
+            self.until = 0
         event = self.b.layer_notice
         if event is not getattr(self, 'layer_notice', None):
             self.layer_notice = event
-            if event and not self.modal and now - event[0] < 2:
+            redundant = taking and event is self.b.layer_focus_notice
+            if event and not redundant and not self.modal and now - event[0] < 2:
                 self.touch()
                 self.strip_until = 0
                 self.notice(event[1])

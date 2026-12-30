@@ -4305,9 +4305,12 @@ If the display fails, Sampi reports the error and keeps audio running.
 Enable your display in **sampi-config → Hardware → External hardware → LCD display** and run
 `sampi --headless` or `sampi`. Release all buttons once after startup.
 
-On the Pads screen, the filled A and B badges mark the sounds you are
-editing. In a menu, **EDIT** means Up and Down change a value. The bottom
-line shows which button finishes the edit. See the [LCD and OLED examples](UI_GUIDE.md#read-the-grid).
+On the Pirate LCD, the two small marks on a pad show which sides have
+audio. Left is **A**, right is **B**. The filled letter badges below the
+grid show which sides you are editing. Open **Layer balance** to compare
+the two waveforms. In a menu, **EDIT** means Up and Down change a value.
+The bottom row shows which button finishes the edit.
+See the [nine-screen walkthrough](UI_GUIDE.md#performing-with-the-pirate-lcd).
 The physical HAT button names below refer to the default button mappings.
 
 | Gesture | Action |

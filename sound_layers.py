@@ -58,6 +58,20 @@ def pad_number(sound):
     return sound - B_OFFSET if sound is not None and sound >= B_OFFSET else sound
 
 
+PAIR_UNITS = {'trim_start':'%', 'trim_end':'%', 'level':'%', 'attack':' ms', 'release':' ms',
+              'glide':' ms', 'crossfade':' ms', 'pitch':' st', 'transpose':' st',
+              'fine':' ct', 'cents':' ct'}
+
+
+def pair_labels(key, values):
+    """A readable unit on each side when the display has room for two columns."""
+    if type(values[0]) is bool:
+        return tuple('On' if value else 'Off' for value in values)
+    if isinstance(values[0], str):
+        return values
+    return tuple(f'{value:g}' + PAIR_UNITS.get(key, '') for value in values)
+
+
 def pair_text(key, values):
     """Keep A first and show the unit once, even on a two-line display."""
     a, b = values
@@ -67,10 +81,7 @@ def pair_text(key, values):
         return ('On' if a else 'Off') if a == b else ('A only' if a else 'B only')
     if isinstance(a, str):
         return a if a == b else f'{a}/{b}'
-    suffix = {'level':'%', 'attack':' ms', 'release':' ms', 'glide':' ms',
-              'crossfade':' ms', 'pitch':' st', 'transpose':' st',
-              'fine':' ct', 'cents':' ct'}.get(key, '')
-    return f'{a}/{b}{suffix}'
+    return f'{a}/{b}' + PAIR_UNITS.get(key, '')
 
 
 def label(sound, *, padded=True):

@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The Pirate LCD now shows loaded A/B sides, separate waveforms on **Layer balance**, and two labeled values for linked edits. The recording page shows the destination, trigger level, time left and clipping. Menu prompts follow the controller. [See the nine screens](UI_GUIDE.md#performing-with-the-pirate-lcd).
+- The terminal labels both blend percentages and shows loaded sides on tall Piano keys. A B-only key now tracks its own playback progress.
+
 - In the TUI, **+ / −** now work like **Up / Down** on the strip and in menus. **Right** opens the same submenu as the LCD and **Left** returns one level. Use **Enter** for confirmations and full terminal editors. Master volume is under **Tab → Sample settings**.
 
 - On the Pirate Audio LCD, **Piano** with **Large** text stacks the A and B names below the keys. The line above shows the pad's blend or the highlighted pitches in Key Mode. [See the LCD preview](UI_GUIDE.md#pirate-audio-lcd).

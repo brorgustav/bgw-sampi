@@ -454,19 +454,23 @@ def monitor_button(line, c, top=0, compact=False):
 
 def layer_buttons(line, c, row, top, width, info):
     """Keep warnings and edit prompts. Fit the layer selectors in the remaining space."""
+    import grid_keys
     import pad_readout
     b = c.bank
     if c.mode or b.recording or b.record_button.source or b.loop_pass or b.seq.bar_take:
         return
     with b.lock:
         pair = pad_readout.layers(b, include_empty=True)
+        blending = grid_keys.strip_key(b) == 'layer_balance'
     if not pair or not (pair.a or pair.b or b.has_b or b.layers_linked):
         return
     x = len(info) + 2 if info else 0
     room = width-1-x
     if room < 21:
         return
-    middle = 'A+B' + ('  '+pair.ratio if room >= 48 and pair.ratio else '')
+    middle = 'A+B'
+    if room >= 48 and pair.ratio:
+        middle += '  ' + ('Edit both' if blending and width >= 54 else pair.ratio)
     middle = ' '+middle+' '
     side = min(28,(room-len(middle)-8)//2)
     def caption(letter, name):
@@ -602,6 +606,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             heading = f'[{number}]' if space >= 4 else '>'+number
         sound = b.display_sound(i)
         desc = b.pads[sound].name or (b.names[sound] if b.names else '') or f'{size/b.sample_rate:.2f}s'
+        marks = b.has_b and not grid.pitched and stride >= 5
         if grid.pitched:
             detail = grid.notes[i]
         elif i in (b.key_slot, b.layer_slot):
@@ -609,7 +614,9 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
         elif i in b.mute or i in b.solo:
             detail = 'MUTE' if i in b.mute else 'SOLO'
         elif state == 'READY':
-            detail = 'LOCK' if b.pads[sound].locked else ('AB ' if b.paired(i) else '') + desc
+            detail = 'LOCK' if b.pads[sound].locked else ('AB ' if not marks and b.paired(i) else '') + desc
+        elif state == 'EMPTY':
+            detail = '·'
         else:
             detail = state
         style = 'selected' if chosen else 'empty' if state == 'EMPTY' else 'card'
@@ -617,6 +624,8 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
         line(y, x, heading.center(space), attr)
         for offset in body:
             text = detail if offset == middle else ''
+            if marks and size and offset == middle+1:
+                text = ('A' if b.lengths[i] else '·') + ' ' + ('B' if b.secondary_sound(i) else '·')
             line(y+offset, x, text[:space].center(space), fill)
         if stride >= 4:
             extra = ''
@@ -625,7 +634,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             if grid.pitched:
                 extra = 'PLAY' if i in playing else ''
             elif state in ('PLAY', 'LOOP'):
-                extra, ink = bar(progress(b, i), space), attr
+                extra, ink = bar(progress(b, sound), space), attr
             elif size and detail != desc:
                 extra = desc
             elif c.show_notes:

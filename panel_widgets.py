@@ -1,4 +1,5 @@
 """Drawing helpers for the live grid and menus. Used only in the display worker."""
+import math
 
 BG = '#101720'
 CARD = '#223144'
@@ -52,6 +53,143 @@ def text(draw, x, y, value, size, width, ink, anchor='lm', *, minimum=None):
             stop -= 1
         value = value[:stop].rstrip()+'…'
     draw.text((x,y),value,font=font,fill=ink,anchor=anchor)
+
+
+def blend(draw, view, accent, *, large=True):
+    """Keep A on the left and B on the right, independent of edit focus."""
+    guide, item = view.guide, view.strip
+    title = item.target.replace('Sample #', 'Pad ')
+    status = view.status.replace('Blend A / B', '').strip()
+    text(draw,6,14,title,18 if large else 15,104,INK,minimum=12)
+    text(draw,234,14,status or item.label,17 if large else 14,118,
+         AMBER if status else DIM,'rm',minimum=12)
+    draw.line((6,28,233,28),fill=CARD)
+    draw.rounded_rectangle((5,175,234,236),radius=7,fill=CARD)
+    for k, (wave, side, color) in enumerate(zip(view.blend, 'AB', (accent,secondary(accent)))):
+        y = 42 + 58*k
+        draw.rounded_rectangle((6,y-10,27,y+10),radius=4,fill=color)
+        text(draw,17,y,side,18 if large else 15,20,BG,'mm')
+        text(draw,33,y,wave.name or 'Ready',18 if large else 15,201,INK,minimum=14)
+        mid = y+29
+        draw.line((6,mid,233,mid),fill=CARD)
+        for j, peak in enumerate(wave.bars):
+            position = j*100/max(1,len(wave.bars)-1)
+            x = 6+round(position*2.27)
+            dy = round(peak*0.15)
+            ink = color if wave.start <= position <= wave.end else '#45596f'
+            draw.line((x,mid-dy,x,mid+dy),fill=ink,width=2)
+        if wave.cursor >= 0:
+            x = 6+round(wave.cursor*2.27)
+            draw.line((x,mid-15,x,mid+15),fill=BG,width=5)
+            draw.line((x,mid-15,x,mid+15),fill=INK,width=2)
+        # These numbers describe the blend position, not measured output levels.
+        amount = 100*(guide.position if k else 1-guide.position)
+        text(draw,63+k*114,195,f'{side} {amount:g}%',24 if large else 20,107,color,'mm',
+             minimum=18)
+    x = 17 + guide.offset(206)
+    draw.rounded_rectangle((17,218,223,224),radius=3,fill='#435970')
+    if x != 120:
+        draw.rectangle((min(x,120),218,max(x,120),224),
+                       fill=accent if x<120 else secondary(accent))
+    draw.line((120,215,120,227),fill=DIM)
+    draw.rounded_rectangle((x-4,212,x+4,230),radius=3,fill=INK,outline=BG)
+
+
+def linked_values(draw, view, accent, *, large=True):
+    """Two per-layer readouts for one shared adjustment."""
+    name = 'Transpose' if view.strip.key == 'transpose_both' else view.strip.label
+    for k,(side,value,tone) in enumerate(zip('AB',view.layer_edit.values,(accent,secondary(accent)))):
+        x = 5 + 117*k
+        draw.rounded_rectangle((x,175 if large else 183,x+112,235),radius=6,fill=CARD)
+        if large:
+            text(draw,x+56,188,side+'  '+name,16,104,tone,'mm',minimum=11)
+            text(draw,x+56,216,value,27,105,INK,'mm',minimum=14)
+        else:
+            text(draw,x+56,209,side+' '+value,20,104,tone,'mm',minimum=13)
+
+
+def level_meter(draw, view, accent, y, height, size):
+    """The threshold tick and peak bar share a -60 to 0 dBFS scale."""
+    data = view.capture
+    peak = data.peak
+    db = 20*math.log10(max(1,peak)/32768)
+    value = 'Off' if peak<0 else 'Silent' if not peak else f'{round(db,1) or 0:.1f} dBFS'
+    warning = peak >= 32767 or view.clipped
+    text(draw,6,y,'Output' if data.state == 'MIX' else 'Input',size,66,DIM)
+    if warning:
+        draw.rounded_rectangle((76,y-9,121,y+9),radius=3,fill=RED)
+        text(draw,99,y,'CLIP',16,44,BG,'mm')
+    text(draw,234,y,value,size,108,RED if warning else INK,'rm',minimum=14)
+    top = y+size//2+5
+    def pos(level):
+        return 6+round(227*min(1,max(0,1+level/60)))
+    draw.rectangle((6,top,233,top+height-1),fill=CARD)
+    if peak and db > -60:
+        for start,end,color in ((-60,-12,accent),(-12,-3,AMBER),(-3,0,RED)):
+            if db > start:
+                draw.rectangle((pos(start),top,pos(min(db,end)),top+height-1),fill=color)
+    if data.trigger and data.state not in ('REC','MIX'):
+        x = pos(data.trigger)
+        draw.rectangle((x-2,top-3,x+2,top+height+2),fill=BG)
+        draw.line((x,top-2,x,top+height+1),fill=INK,width=2)
+
+
+def recording(draw, view, accent, waveform, *, large=True):
+    """A pad doesn't become a recording destination until it is pressed."""
+    data = view.capture
+    take = data.take
+    strip = bool(view.strip)
+    running = data.state in ('REC','MIX')
+    title = {'ARM':'ARMED','LATCH':'LATCHED'}.get(data.state,data.state)
+    if data.peak < 0:
+        title = 'OFFLINE'
+    tone = RED if running or data.peak < 0 else AMBER if title != 'READY' else accent
+    size = 18 if large else 15
+    draw.rounded_rectangle((5,4,91,26),radius=5,fill=tone)
+    text(draw,48,15,title,size,82,BG,'mm',minimum=14)
+    if data.wav:
+        text(draw,116,15,'WAV',15,43,RED,'mm')
+    text(draw,234,15,data.target,20 if large else 17,94,INK,'rm',minimum=16)
+    if not strip or not running:
+        text(draw,6,43,data.source,size,117 if data.monitor else 228,INK,minimum=14)
+        text(draw,234,43,data.monitor,size,106,DIM,'rm',minimum=13)
+    if running:
+        waveform(32 if strip else 58, 61 if strip else 108, True)
+        y = 74 if strip else 122
+        text(draw,6,y,f'{take.elapsed:.1f}s',size,87,INK,minimum=14)
+        text(draw,234,y,f'{take.remaining:.1f}s left',size,135,DIM,'rm',minimum=14)
+        top = y+12
+        draw.rectangle((6,top,233,top+5),fill=CARD)
+        if take.frames:
+            draw.rectangle((6,top,6+round(227*take.frames/take.limit),top+5),fill=RED)
+        level_meter(draw,view,accent,107 if strip else 158,6 if strip else 10,16 if strip else size)
+    else:
+        trigger = f'Trigger {data.trigger:g} dBFS' if data.trigger else 'Manual start'
+        if strip:
+            text(draw,120,70,trigger,size,225,AMBER if data.trigger else DIM,'mm')
+            level_meter(draw,view,accent,98,10,size)
+        else:
+            level_meter(draw,view,accent,74,16,size)
+            for x, label, anchor in ((6,'-60','lm'),(119,'-30','mm'),(188,'-12','mm'),(234,'0','rm')):
+                text(draw,x,117,label,13,35,DIM,anchor)
+            text(draw,120,145,trigger,size,225,AMBER if data.trigger else INK,'mm')
+            info = 'Waiting for sound' if data.state == 'WAIT' else f'Up to {data.limit:g}s'
+            text(draw,120,170,info,size,225,DIM,'mm')
+    action = data.action or 'Press Record'
+    if action == 'Release pad':
+        action = 'Release to cancel' if data.state == 'WAIT' else 'Release to finish'
+    if data.peak < 0:
+        action = 'Check input settings'
+    if strip:
+        text(draw,120,135,action,size,230,INK,'mm',minimum=13)
+    else:
+        draw.rounded_rectangle((5,192,234,235),radius=7,fill=CARD)
+        if take and take.silence_ms:
+            text(draw,120,204,action,size,219,INK,'mm',minimum=14)
+            text(draw,120,224,f'Auto stop {take.silence_ms}ms',15,219,DIM,'mm')
+        else:
+            text(draw,120,213,action,24 if large else 19,218,INK,'mm',minimum=15)
+    return tone
 
 
 def piano_notes(matrix):
@@ -126,6 +264,8 @@ def home(draw, view, colour, accent, *, large=True):
         text(draw,5,42,f'A {100-pair.balance:g}%',19,84,accent,minimum=15)
         text(draw,120,42,'Blend',16,56,DIM,'mm',minimum=14)
         text(draw,235,42,f'{pair.balance:g}% B',19,84,other,'rm',minimum=15)
+    elif piano and data.piano_detail:
+        text(draw,120,42,data.piano_detail,19,228,DIM,'mm',minimum=14)
     if pair:
         layer_rows(draw, pair, accent, other, large=large, stacked=piano)
     else:
@@ -134,8 +274,11 @@ def home(draw, view, colour, accent, *, large=True):
     if not data.selecting:
         for x,d in ((7,1),(232,-1)):
             draw.line(((x+4*d,221),(x,225),(x+4*d,229)),fill=DIM,width=2)
-    text(draw,19,225,data.label,19 if large else 15,100,DIM,minimum=12)
-    text(draw,221,225,data.value,23 if large else 18,98,accent,'rm',minimum=11)
+    label = {'Layer balance':'Blend', 'Master volume':'Master', 'Transpose both':'Tune A+B',
+             'Transpose A':'Tune A', 'Transpose B':'Tune B'}.get(data.label, data.label)
+    left = 74 if label == 'Blend' else 100
+    text(draw,19,225,label,19 if large else 15,left,DIM,minimum=12)
+    text(draw,221,225,data.value,23 if large else 18,198-left,accent,'rm',minimum=11)
 
 
 def oled_home(draw, data, matrix, status, *, large=True):
@@ -182,11 +325,44 @@ def focus_lines(draw, item, fields, root, width, font):
     return name[:split], name[split:].lstrip()
 
 
+def button_cards(draw, buttons, ink, *, large=True):
+    """Use the whole key name, including compound or remapped controls."""
+    for (key,verb),(x,width) in zip(buttons, ((37,64),(120,92),(203,64))):
+        if len(key) > 7:
+            key = key.replace('Left ','L').replace('Right ','R').replace('Key ','')
+        draw.rounded_rectangle((x-width//2,198,x+width//2,236),radius=5,fill=CARD)
+        text(draw,x,208,key,17 if large else 15,width-4,ink,'mm',minimum=10)
+        text(draw,x,226,verb,15 if large else 13,width-4,INK,'mm')
+
+
+def decision(draw, view, *, large=True):
+    """A two-button question has no list cursor or default selection."""
+    title, items, _, _ = view.menu
+    text(draw,120,23,title,20 if large else 16,218,AMBER,'mm')
+    draw.line((8,43,231,43),fill=CARD)
+    text(draw,120,72 if view.title else 83,items[0],26 if large else 21,226,INK,'mm',minimum=14)
+    if view.title:
+        text(draw,120,104,view.title,19 if large else 16,218,AMBER,'mm')
+    for i,(key,verb) in enumerate(view.buttons):
+        y = 144+i*57
+        tone = DIM if not i else AMBER
+        draw.rounded_rectangle((6,y-23,233,y+23),radius=6,fill=CARD)
+        draw.rounded_rectangle((12,y-17,123,y+17),radius=4,fill=tone)
+        text(draw,68,y,key or '—',22 if large else 18,101,BG,'mm',minimum=12)
+        text(draw,137,y,verb,22 if large else 18,90,INK)
+
+
 def menu(draw, view, colour, accent, *, large=True):
     """Keep the selected row and its value visible on both displays."""
     from graphic_display import font_at
     title, items, index, hint = view.menu
     w, ink, muted, bg = (240,INK,DIM,BG) if colour else (128,1,1,0)
+    buttons = colour and view.buttons
+    if buttons and view.menu_kind == 'decision':
+        return decision(draw,view,large=large)
+    description = buttons and view.menu_kind == 'root'
+    if description and items[index] == 'Back':
+        hint = 'Close the menu'
     if view.menu_kind == 'notice':
         # A two-line notification has no selectable items or position.
         parts = [s for s in items if s.strip()]
@@ -235,6 +411,9 @@ def menu(draw, view, colour, accent, *, large=True):
         if 0 <= index < len(items):
             focus = focus_lines(draw,items[index],fields,view.menu_kind=='root',
                                 213 if colour else 119,font_at(minimum+1))
+    if description:
+        # Leave room for the category description above the navigation keys.
+        first,pitch,radius = (46,26,12) if large else (43,21,10)
     extra = int(focus is not None)
     count -= extra
     start = min(max(0,index-count//2),max(0,len(items)-count))
@@ -242,7 +421,7 @@ def menu(draw, view, colour, accent, *, large=True):
     left = 11 if colour else 2
     right = (226 if scroll else 229) if colour else (123 if scroll else 126)
     if scroll:
-        x,y,span = (235,34,158) if colour else (127,11,pitch*(count+extra)-1)
+        x,y,span = (235,34,126 if description else 158) if colour else (127,11,pitch*(count+extra)-1)
         height = max(10 if colour else 3,round(span*count/len(items)))
         pos = round((span-height)*start/(len(items)-count))
         if colour:
@@ -285,10 +464,16 @@ def menu(draw, view, colour, accent, *, large=True):
             space -= 13
             text(draw,right,y,'<' if back else '>',size,13 if large else 11,fg if active else muted,'rm')
         text(draw,left,y,name,size,space,fg,minimum=minimum)
-    if colour:
+    if buttons:
+        button_cards(draw,view.buttons,tone,large=large)
+        if not description:
+            return
+    elif colour:
         draw.line((7,196,232,196),fill=CARD)
     for j,part in enumerate(hints):
         y = (218 if len(hints)==1 else 209+j*18) if colour else (57 if len(hints)==1 else 46+j*11)
+        if description:
+            y = 178 if len(hints)==1 else 170+j*17
         if large and not colour and len(hints)>1:
             # DejaVu's 9 px baseline sits one pixel higher than at 10 px.
             y = (49 if hint_size == 9 else 48) + j*10

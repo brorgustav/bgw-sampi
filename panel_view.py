@@ -8,9 +8,40 @@ import panel_strip
 import live_dashboard
 import controller_hints
 import pad_readout
+import record_feedback
 import sequence_controls as sq
 import rgb_matrix
 from sequence_notes import PAGE
+
+
+@dataclass(frozen=True)
+class Capture:
+    """LCD hints for an armed pad, a threshold wait or an active take."""
+    state: str
+    target: str
+    source: str
+    monitor: str
+    action: str
+    peak: int
+    limit: float
+    trigger: int
+    wav: bool
+    take: record_feedback.Take | None
+
+    @classmethod
+    def from_bank(cls, b, state, take, route, monitor, action, peak, capacity, wav):
+        if take:
+            side = 'B' if take.slot >= layers.B_OFFSET else 'A'
+            target = f'Pad {layers.pad_number(take.slot)+1:02} {side}'
+        else:
+            target = 'Layer '+b.edit_layer
+        if state == 'MIX':
+            route, monitor, peak = 'Resampling', '', int(b.out_peak)
+        elif not take and (b.input_offline or b.readonly):
+            route, monitor = ('Playback only' if b.readonly else 'Input offline'), ''
+            peak = -1
+        return cls(state,target,route,monitor,action,peak,capacity/b.sample_rate,
+                   b.trigger_db if b.trigger_level else 0,bool(wav),take)
 
 
 @dataclass(frozen=True)
@@ -41,6 +72,10 @@ class Screen:
     step_focus: sq.StepView | None = None
     home: pad_readout.Home | None = None
     menu_kind: str = ''
+    buttons: tuple = ()
+    blend: tuple[panel_strip.LayerWave, panel_strip.LayerWave] | None = None
+    layer_edit: panel_strip.LayerEdit | None = None
+    capture: Capture | None = None
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -78,8 +113,52 @@ def playhead(b,i):
     return -1
 
 
+@dataclass
+class _Comparison:
+    """Local only. Never pass the PCM reference through the display pipe."""
+    edited_a: bool
+    edited_name: str
+    other_name: str
+    source: object
+    length: int
+    bounds: tuple
+    cursor: float
+
+    @classmethod
+    def capture(cls, bank, slot):
+        first, second = bank.control_slot, bank.mix_partner
+        if second is None or slot not in (first,second):
+            return None
+        other = second if slot == first else first
+        return cls(slot == first, bank.pads[slot].name, bank.pads[other].name,
+                   bank.audio.clips[other], bank.lengths[other], bank.bounds(other),
+                   playhead(bank,other))
+
+    def reduce(self, panel, bars, marks, cache):
+        # Both waveforms span their original clips. Playheads and cuts must
+        # use the corresponding clip's time base, not its partner's length.
+        n = self.length
+        frame = waveform.preview(self.source,0,n,min(waveform.PANEL_COLUMNS,n),100,
+                                 bounds=self.bounds,cache=cache)
+        panel.blend_cache = frame
+        if not frame:
+            return None
+        window = waveform.Window(n,0,n,'1x')
+        a,z = self.bounds
+        main = panel_strip.LayerWave(self.edited_name,bars,marks[0],marks[1],marks[4])
+        peer = panel_strip.LayerWave(self.other_name,frame.bars,window.marker(a),
+                                     window.marker(z,end=True),window.marker(self.cursor))
+        return (main,peer) if self.edited_a else (peer,main)
+
+
 def snapshot(panel, now):
     b = panel.b
+    # Keep a second peak cache only while comparing layers. A menu, project
+    # change or return to the grid must release the other clip immediately.
+    previous = getattr(panel, 'blend_cache', None)
+    if previous is not None:
+        panel.blend_cache = None
+    comparison = None
     page,light,menu = panel.page,panel.light,panel.detail
     if power := getattr(b, 'power_notice', None):
         return Screen('Power', light, power=power)
@@ -106,8 +185,16 @@ def snapshot(panel, now):
             return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
         kind = ''
+        buttons = ()
+        target = ''
         if menu and menu[0] == 'Sampi' and not menu[3]:
             kind = 'notice'
+        elif menu and menu[0] == 'Confirm' and (confirm := panel.confirm):
+            kind = 'decision'
+            operation,slot,_ = confirm
+            if operation in ('paste','paste_audio','record') and b.has_b:
+                # Even with linked edits, these actions only write one sound.
+                target = 'Layer B' if slot >= layers.B_OFFSET else 'Layer A'
         elif panel.open and not (panel.confirm or panel.pairing or panel.missing_sample):
             if panel.tool:
                 kind = panel.tool.kind
@@ -116,8 +203,10 @@ def snapshot(panel, now):
             else:
                 kind = 'root'
         if menu and kind != 'notice':
-            menu = panel_controls.menu_detail(menu, panel_controls.menu_keys(panel))
-        return Screen('Menu',light,menu=menu,menu_kind=kind)
+            keys = panel_controls.menu_keys(panel)
+            buttons = panel_controls.menu_buttons(kind, menu[3], keys)
+            menu = panel_controls.menu_detail(menu, keys)
+        return Screen('Menu',light,title=target,menu=menu,menu_kind=kind,buttons=buttons)
     shortcut = getattr(panel, 'shortcut', None)
     if shortcut and not panel.modal and not b.recording and not show_strip:
         return Screen('Shortcuts', light, shortcut=shortcut)
@@ -234,7 +323,6 @@ def snapshot(panel, now):
             else:
                 window = waveform.Window(n, 0, n, '1x')
             if page == 'Recording':
-                import record_feedback
                 feedback = record_feedback.snapshot(b,now)
                 clipping = record_feedback.clipped(b,now)
                 router = getattr(b,'inputs',None)
@@ -248,8 +336,11 @@ def snapshot(panel, now):
                 elif wav:
                     title = state + '  WAV REC' + f'  {n/rate:.1f}s'
                 import input_modes
-                source_info = (input_modes.label(router.mode, compact=True)+'  Mon '+router.monitor_label) if router else 'No input'
+                route = input_modes.label(router.mode, compact=True) if router else 'No input'
+                monitor = 'Mon '+router.monitor_label if router else ''
+                source_info = (route+'  '+monitor).strip()
                 action = record_feedback.instruction(b, getattr(panel, 'controls', None))
+                capture = Capture.from_bank(b,state,feedback,route,monitor,action,peak,capacity,wav)
                 if b.armed:
                     source_info = f'Wait {b.trigger_db} dBFS'
                 elif feedback and feedback.silence_ms:
@@ -260,6 +351,7 @@ def snapshot(panel, now):
                     status_text = source_info
             else:
                 status_text = ''
+                edit = panel_strip.layer_edit(b,i,strip.key) if strip else None
                 if strip and n:
                     mode = 'LOOP' if b.looping[i] else b.pads[i].mode.upper()
                     if b.key_slot == layers.pad_number(i):
@@ -277,6 +369,8 @@ def snapshot(panel, now):
                             status_text = f'B-A {gap:+d} st'
                         elif strip.key == 'layer_balance':
                             status_text = 'Blend A / B'
+                            if getattr(b, 'launch_settings', {}).get('pirate_audio', True):
+                                comparison = _Comparison.capture(b,i)
                         elif strip.key == 'key_loop' and b.pads[i].key_loop and not b.key_note:
                             status_text = 'Hold a note'
                     elif strip.key == 'key_loop' and b.pads[i].key_loop and not b.key_note:
@@ -304,12 +398,17 @@ def snapshot(panel, now):
     if page == 'Recording':
         return Screen('Strip' if strip else page, light, strip_title if strip else title,
                       levels=(peak,), info=info, progress=(100*n//capacity,),
-                      wave=peaks(panel,source,0,n,True), clipped=clipping, strip=strip,
+                      wave=peaks(panel,source,0,n,True), clipped=clipping, strip=strip, capture=capture,
                       status=status_text if strip else '')
     marks = tuple(window.marker(x, end=index in (1, 3))
                   for index, x in enumerate((a,z,*loop,cursor)))
+    if previous is not None and previous.source is source:
+        # Switching from A to B just swaps the two caches.
+        panel.wave_cache, previous = previous, panel.wave_cache
+    bars = peaks(panel, source, window.first, window.stop, raw, (a, z))
+    blend = comparison.reduce(panel,bars,marks,previous) if comparison else None
     return Screen('Strip' if strip else page, light, strip_title if strip else title,
-                  wave=peaks(panel, source, window.first, window.stop, raw, (a, z)),
+                  wave=bars, blend=blend, layer_edit=edit,
                   markers=marks, info=info, window=window, bounds=(a, z), focus=focus,
                   editing=editor is not None, strip=strip, status=status_text, guide=guide)
 

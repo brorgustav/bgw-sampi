@@ -64,7 +64,7 @@ def oled_label(draw, label, center, middle, ink, *, tall=False):
                 for x in range(3) if TINY_GLYPHS[char][row] & (4 >> x)], fill=ink)
 
 
-def piano_label(draw, view, slot, state, box, ink, colour, *, large=True):
+def piano_label(draw, view, slot, state, box, ink, colour, *, large=True, marked=False):
     """Keep the label and live state inside each key, clear of the readout."""
     grid = view.grid
     x, y, right, bottom = box
@@ -86,14 +86,26 @@ def piano_label(draw, view, slot, state, box, ink, colour, *, large=True):
         return
     if state in ('M', 'S'):
         mark = view.pixels[grid.leds(slot)[-1]]
-        draw.rectangle((right-7,bottom-9,right-4,bottom-8), fill=f'#{mark:06x}')
+        if marked:
+            draw.line((center-3,y+3,center+3,y+3), fill=f'#{mark:06x}')
+        else:
+            draw.rectangle((right-7,bottom-9,right-4,bottom-8), fill=f'#{mark:06x}')
     tag = 'KEY' if view.is_key_pad(slot) else state
     if tag not in ('+', '-'):
         draw.text((center,y+8), tag, font=font_at(7 if tag == 'KEY' else 12 if large else 10),
                   fill=ink, anchor='mm')
 
 
-def draw_matrix(draw, view, colour, *, piano_height=156, large=True):
+def layer_marks(draw, x, y, sides, colors, *, narrow=False):
+    """Two fixed positions so the loaded side is readable even without color."""
+    width = 2 if narrow else 4
+    draw.rectangle((x,y,x+2*width+3,y+4), fill='#09111b')
+    for offset, name, ink in zip((1,width+3), 'AB', colors):
+        draw.rectangle((x+offset,y+1,x+offset+width-1,y+3),
+                       fill=ink if name in sides else '#354456')
+
+
+def draw_matrix(draw, view, colour, *, piano_height=156, large=True, layer_colors=None):
     """Use logical pad coordinates, or the exact 8x8 matrix for animated views."""
     width, height = (232, piano_height-8 if large else 164) if colour else (64, 64)
     inset = 4 if colour else 0
@@ -124,6 +136,8 @@ def draw_matrix(draw, view, colour, *, piano_height=156, large=True):
             fill = f'#{rgb:06x}' if rgb else '#192331'
             light = 299*(rgb>>16) + 587*((rgb>>8)&255) + 114*(rgb&255) > 140000
             ink = '#09111b' if light else '#ffffff'
+            if state == '-' and not selected and not rgb:
+                ink = '#899fb8'
             draw.rounded_rectangle((x,y,right,bottom), radius=radius, fill=fill)
             if selected:
                 # Contrast line keeps the border visible on matching pad colours.
@@ -139,8 +153,12 @@ def draw_matrix(draw, view, colour, *, piano_height=156, large=True):
             ink = int(not filled)
             if selected:
                 draw.line((x,bottom+1,right,bottom+1),fill=1)
+        sides = view.sides[slot] if colour and layer_colors and view.sides else ''
         if grid.piano:
-            piano_label(draw, view, slot, state, (x,y,right,bottom), ink, colour, large=large)
+            piano_label(draw, view, slot, state, (x,y,right,bottom), ink, colour,
+                        large=large, marked=bool(sides))
+            if sides:
+                layer_marks(draw, (x+right-11)//2, bottom-11, sides, layer_colors)
             continue
         if colour:
             text = f'{slot+1:02}'
@@ -148,6 +166,9 @@ def draw_matrix(draw, view, colour, *, piano_height=156, large=True):
                 if slot == view.key_slot:
                     text = view.key_note or text
                 draw.text((x+9,y+9), 'K', font=font_at(14 if large else 12), anchor='mm', fill=ink)
+            elif sides:
+                # Four columns leave just twelve pixels before a large number.
+                layer_marks(draw, x+4, y+5, sides, layer_colors, narrow=grid.cols==4)
             if state not in ('+', '-'):
                 draw.text((right-8,y+9), state, font=font_at(14 if large else 12), anchor='mm', fill=ink)
             if state in ('M','S'):
@@ -178,6 +199,9 @@ def draw_matrix(draw, view, colour, *, piano_height=156, large=True):
             else:
                 size, name_size, name_offset = 32, 14, 12
             center_y = (y+bottom)//2 - (min(8, name_offset-2) if named else 0)
+            if grid.cols == 4 and grid.rows == 3 and not named and not note:
+                # The larger uncaptioned number sits just below M/S and play.
+                center_y += 2
             if note:
                 if named:
                     available = right-x-29

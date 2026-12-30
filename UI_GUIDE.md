@@ -69,6 +69,39 @@ and the line lists up to four highlighted pitches, from low to high.
 **+2** means two more keys are highlighted. The **Compact** size keeps
 the original side-by-side labels.
 
+### Performing with the Pirate LCD
+
+![Nine simulated Pirate LCD screens showing the A/B grid, Piano, Layer balance, linked Attack, keypad navigation, volume adjustment, threshold wait, a take on B and input clipping.](docs/performing.png)
+
+**Find a sound.** On projects with B enabled, look for the two little
+marks on each loaded pad. Left means A and right means B. Both can play
+even when just one letter badge below the grid is filled. The filled
+badge tells you which sound your next edit will change. On the Large
+Piano screen, **B plays · Edit A** means a pad has audio on B and the
+next recording will go to A. In Key Mode, the keys show notes instead.
+
+**Compare two sounds.** Open **Layer balance**. A stays above B and each
+wave has its own moving playhead. The percentages show the blend position.
+At **50% / 50%** both sounds play at their saved levels. Use **+** to move
+toward B and **−** to move toward A. For linked edits, **Wave B** means
+the waveform belongs to B. The two values at the bottom tell you what
+changed on A and B. The terminal also labels both percentages when space
+allows.
+
+**Use a controller.** The example uses arrows for Back and Open, with
+**+ / −** to move. Follow the button names on your own screen. When
+**Move** changes to **Adjust**, those keys change the value. Press the
+key marked **Done** to return to browsing. If a confirmation appears,
+check the destination layer before choosing **Yes**.
+
+**Record a take.** The top row shows the layer when armed and the pad
+once you choose it. With a trigger threshold, **WAIT** means Sampi is
+listening. The white tick marks the level needed to start. Releasing a
+held pad at this point cancels the take. During **REC** the upper bar
+shows elapsed time and the lower bar shows the signal in dBFS.
+If **CLIP** lights up, lower the input gain and try another take.
+The prompt at the bottom follows the control that started recording.
+
 ## Read the grid
 
 ![Pirate LCD above each OLED. From left to right, the linked grid, two attack curves, an active edit and the edit cursor on step 9 while step 5 plays.](docs/display-controls.png)

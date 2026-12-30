@@ -38,6 +38,7 @@ class Home(NamedTuple):
     value: str
     layers: Layers | None
     selecting: bool
+    piano_detail: str = ''
 
 
 def home(panel, now, flags, reduction, wav):
@@ -67,5 +68,15 @@ def home(panel, now, flags, reduction, wav):
     if selecting and pair:
         label = 'Edit '+pair.focus
         value = 'Rec/file '+pair.files if pair.focus == 'A+B' else b.layer_title(pair.focus)
+    detail = ''
+    if b.pad_layout == 'Piano' and b._legacy_layer is None and not b.paired(pad):
+        if not b.lengths[i]:
+            detail = 'Empty pad' if b.readonly else 'Record or load a sound'
+        elif pair and pair.focus != 'A+B' and i != b.edit_slot:
+            detail = ('A' if i < B_OFFSET else 'B') + ' plays  ·  Edit ' + pair.focus
+        else:
+            start,end = b.loop_bounds(i) if b.looping[i] else b.bounds(i)
+            mode = 'Loop' if b.looping[i] else b.pads[i].mode.capitalize()
+            detail = f'{mode}  {(end-start)/(b.sample_rate*b.pads[i].speed):.2f}s'
     return Home(pad, name, badge, status, f'{b.tempo:g}' if b.tempo else '--',
-                f'{panel.gain.level}%', label, value, pair, selecting)
+                f'{panel.gain.level}%', label, value, pair, selecting, detail)

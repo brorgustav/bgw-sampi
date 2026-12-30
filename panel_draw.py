@@ -7,7 +7,7 @@ from panel_widgets import wrap_oled_text
 
 
 @lru_cache(maxsize=6)
-def grid_image(matrix, colour, large=True):
+def grid_image(matrix, colour, large=True, layer_colors=None):
     from PIL import Image, ImageDraw
     from graphic_display import draw_matrix
     size = (240,172) if colour else (64,64)
@@ -18,7 +18,7 @@ def grid_image(matrix, colour, large=True):
     if matrix.pads and matrix.grid.piano:
         size = (240,156) if colour else (128,44)
     im = Image.new('RGB' if colour else '1', size, '#101720' if colour else 0)
-    draw_matrix(ImageDraw.Draw(im),matrix,colour,large=large)
+    draw_matrix(ImageDraw.Draw(im),matrix,colour,large=large,layer_colors=layer_colors)
     # Keep resampling out of subsequent frames that only move the playhead.
     return im.resize((240,156)) if colour and im.height != 156 else im
 
@@ -33,9 +33,12 @@ def render(lines, view, colour, theme='Mint', *, large=True):
     bg = '#101720' if colour else 0
     white = '#edf2fa' if colour else 1
     accent = ACCENTS[theme].rgb if colour else 1
+    wave_ink = (panel_widgets.secondary(accent) if colour and view.layer_edit
+                and view.layer_edit.side == 'B' else accent)
     dark = '#263749' if colour else 0
     red = '#ff5e63' if colour else 1
     gold = '#ffbb42' if colour else 1
+    edge = white if wave_ink in (panel_widgets.AMBER, ACCENTS['Amber'].rgb) else gold
     im = Image.new('RGB' if colour else '1',(w,h),bg)
     draw = ImageDraw.Draw(im)
 
@@ -81,7 +84,7 @@ def render(lines, view, colour, theme='Mint', *, large=True):
         for j,p in enumerate(view.wave):
             x = 6+round(j*(w-13)/max(1,len(view.wave)-1))
             dy = (middle-top)*p//100
-            tone = red if rec else accent
+            tone = red if rec else wave_ink
             if (view.strip or view.editing) and view.markers:
                 if not start <= j*100/max(1,len(view.wave)-1) <= end:
                     if not colour and j % 3 and p < 100:
@@ -94,7 +97,7 @@ def render(lines, view, colour, theme='Mint', *, large=True):
                     t = (j*100/max(1,len(view.wave)-1) - start) / (end-start)
                     dy = round(dy * view.guide.gain(t))
             draw.line((x,middle-dy,x,middle+dy),fill=tone,width=2 if colour else 1)
-        inks = (gold, gold, red, red, white)
+        inks = (edge, edge, red, red, white)
         for index, mark in enumerate(view.markers):
             if mark < 0:
                 continue
@@ -115,7 +118,7 @@ def render(lines, view, colour, theme='Mint', *, large=True):
                 y = top if index < 2 else bottom-2
                 flag = (7 if colour else 4) * (-1 if index % 2 else 1)
                 active = view.focus == index
-                if (view.strip or view.editing) and (active or not colour):
+                if (view.strip or view.editing) and (active or not colour or ink == white):
                     draw.line((x, top+3, x, bottom-3), fill=bg, width=5 if colour else 3)
                 thickness = (3 if active else 2) if colour else 1
                 draw.line((x, top+3, x, bottom-3), fill=ink, width=thickness)
@@ -151,7 +154,7 @@ def render(lines, view, colour, theme='Mint', *, large=True):
             length = (6 if j%3 == 0 else 3) if colour else (3 if j%3 == 0 else 1)
             draw.line((x,y-length,x,y+length),fill=muted)
         if thumb != zero:
-            draw.line((zero,y,thumb,y),fill=accent,width=5 if colour else 3)
+            draw.line((zero,y,thumb,y),fill=wave_ink,width=5 if colour else 3)
         if guide.unity is not None:
             x = point(guide.unity)
             length = 8 if colour else 4
@@ -197,13 +200,13 @@ def render(lines, view, colour, theme='Mint', *, large=True):
         else:
             left,right = (8 + round((w-17)*pct/100) for pct in view.markers[:2])
         draw.line((8,y,w-9,y), fill=dark if colour else white, width=5 if colour else 1)
-        draw.line((left,y,right,y), fill=accent, width=5 if colour else 3)
+        draw.line((left,y,right,y), fill=wave_ink, width=5 if colour else 3)
         active = left if view.strip.key == 'trim_start' else right
         height = 8 if colour else 3
         for x in (left, right):
             draw.line((x,y-height,x,y+height), fill=white, width=2 if colour else 1)
         r = 5 if colour else 3
-        draw.ellipse((active-r,y-r,active+r,y+r),fill=gold,outline=bg)
+        draw.ellipse((active-r,y-r,active+r,y+r),fill=edge,outline=bg)
         label(133 if colour else 44, view.info, 14)
 
     def layer_envelopes(guide):
@@ -252,10 +255,10 @@ def render(lines, view, colour, theme='Mint', *, large=True):
         fade = guide.attack if attack else guide.release
         knee = round((x1-x0)*min(1,fade/guide.span))
         index = 1+knee if attack else len(curve)-2-knee
-        draw.line(curve[:index+1] if attack else curve[index:],fill=accent,width=3 if colour else 1)
+        draw.line(curve[:index+1] if attack else curve[index:],fill=wave_ink,width=3 if colour else 1)
         x,y = curve[index]
         r = 5 if colour else 2
-        draw.ellipse((x-r,y-r,x+r,y+r),fill=accent,outline=bg)
+        draw.ellipse((x-r,y-r,x+r,y+r),fill=wave_ink,outline=bg)
 
     def choices(guide):
         x0,gap = (7,4) if colour else (2,2)
@@ -265,7 +268,7 @@ def render(lines, view, colour, theme='Mint', *, large=True):
             left,right = x0+round(i*size), x0+round((i+1)*size)-gap-1
             active = i == guide.selected
             draw.rounded_rectangle((left,y0,right,y1), radius=5 if colour else 2,
-                                   fill=accent if active else dark)
+                                   fill=wave_ink if active else dark)
             label((y0+y1)//2, name, 15, bg if active else white, (left+right)//2,
                   right-left-2 if large else None)
 
@@ -396,13 +399,13 @@ def render(lines, view, colour, theme='Mint', *, large=True):
             label(y,amount,13,ink,w-(25 if colour else 14))
         return im
 
-    if view.strip:
-        item = view.strip
-        rec = bool(view.levels)
-        ink = red if rec else accent
+    def strip_graph(item, rec, ink):
         if colour:
             label(17, item.target, 19, white, 62, 116)
-            label(17, view.status, 14, ink, 180, 112)
+            status = view.status
+            if view.layer_edit and view.layer_edit.values:
+                status = status.replace('Linked  A / B','Wave '+view.layer_edit.side)
+            label(17, status, 14, ink, 180, 112)
         else:
             heading = (item.target + '  ' + view.status).strip()
             if len(heading) > 21:
@@ -439,17 +442,36 @@ def render(lines, view, colour, theme='Mint', *, large=True):
             choices(view.guide)
         else:
             label(132 if colour else 44, hint, 14)
+
+    if view.strip:
+        item = view.strip
+        rec = bool(view.levels)
+        ink = red if rec else wave_ink
+        if colour and view.blend:
+            panel_widgets.blend(draw,view,accent,large=large)
+        elif colour and view.capture:
+            ink = panel_widgets.recording(draw,view,accent,waveform,large=large)
+        else:
+            strip_graph(item,rec,ink)
         if colour:
             draw.line((6,147,233,147),fill=dark)
             compact = {'Input gain':'Gain', 'Monitor level':'Monitor', 'Playback':'Mode',
-                       'Threshold':'Trigger', 'Crossfade':'Fade'}
-            y, arrow, center, width = (161,9,67,96) if large else (165,68,34,60)
+                       'Threshold':'Trigger', 'Crossfade':'Fade', 'Layer balance':'Blend',
+                       'Transpose both':'Tune A+B', 'Transpose A':'Tune A', 'Transpose B':'Tune B'}
+            y, arrow, center, width = (161,9,67,96) if large or view.blend else (165,68,34,60)
             for name, direction in ((item.previous,1), (item.following,-1)):
                 x = arrow if direction == 1 else w-1-arrow
                 draw.line(((x+4*direction,y-4), (x,y), (x+4*direction,y+4)), fill=ink, width=2)
                 label(y, compact.get(name,name), 14 if large else 12, '#a1b5c9',
                       center if direction == 1 else w-center, width)
-            if large:
+            if view.blend:
+                # The dual readout and slider replace the single value card.
+                return im
+            if view.layer_edit and view.layer_edit.values:
+                if not large:
+                    label(165,item.label,17,white,limit=88)
+                panel_widgets.linked_values(draw,view,accent,large=large)
+            elif large:
                 # The active name gets a full line, including on long A/B controls.
                 draw.rounded_rectangle((5,175,234,236), radius=7, fill=ink)
                 label(187, item.label, 16, bg, limit=220)
@@ -474,12 +496,17 @@ def render(lines, view, colour, theme='Mint', *, large=True):
         panel_widgets.menu(draw,view,colour,accent,large=large)
         return im
 
+    if colour and view.capture:
+        panel_widgets.recording(draw,view,accent,waveform,large=large)
+        return im
+
     home = bool(view.home and view.matrix and view.matrix.pads)
     if not home:
         label(14 if colour else 5,view.title,15,red if view.title.startswith(('REC','WAV REC')) else accent)
     if view.matrix:
         height = 156 if colour else 64
-        source = grid_image(view.matrix,colour,large)
+        inks = (accent, panel_widgets.secondary(accent)) if colour and view.matrix.sides else None
+        source = grid_image(view.matrix,colour,large,inks)
         piano = view.matrix.pads and view.matrix.grid.piano
         im.paste(source, (0,27 if colour else 0))
         if piano and not colour:

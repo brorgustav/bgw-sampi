@@ -80,6 +80,7 @@ class Display:
     names: tuple = ()
     key_note: str = ''
     layer_slot: int | None = None
+    sides: tuple = ()
 
     def is_key_pad(self, slot):
         return slot == self.key_slot or slot == self.layer_slot
@@ -137,11 +138,16 @@ def snapshot(bank, now, *, leds=False):
         voices.update(seq.keys)
         if bank.cut_preview is not None:
             voices.add(bank.cut_preview.slot)
+        sides = []
         if bank.has_b:
             from sound_layers import B_OFFSET, pad_number
             voices = {pad_number(i) for i in voices}
             for i in range(bank.slot_count):
                 j = i + B_OFFSET
+                # Capture occupancy before a B-only sound becomes the pad's
+                # display sound. A pitched key represents a note, not a pad.
+                if not leds and not grid.pitched:
+                    sides.append(('A' if lengths[i] else '') + ('B' if lengths[j] else ''))
                 if pos[j] < lengths[j]:
                     voices.add(i)
                 if not lengths[i] and target != i:
@@ -216,7 +222,8 @@ def snapshot(bank, now, *, leds=False):
                 # Leave selection and mute/solo markers intact.
                 pixels[points[-2]] = 0xffffff if color != 0xffffff else 0x00ffff
             pads.append((i, 'M' if i in muted else 'S' if i in solo else state))
-    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid, colors.get('selected'), key_slot, names, note, layer_slot)
+    return Display(tuple(pixels), brightness, kind, tuple(pads), selected, grid,
+                   colors.get('selected'), key_slot, names, note, layer_slot, tuple(sides))
 
 
 def connect():

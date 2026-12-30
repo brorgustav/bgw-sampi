@@ -8,16 +8,20 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+import numpy as np
 import controllers
 import graphic_display
 import grid_keys
+from input_router import Inputs
 import pad_layout
 from pad_navigation import Router
 from panel_controls import keyboard_menu
 import panel_draw
 import panel_view
 import panel_widgets
+import rgb_matrix
 import samples
+import waveform
 from screen_colors import ACCENTS
 from sound_layers import B_OFFSET as B
 from terminal_size import Canvas
@@ -41,6 +45,104 @@ class InteractiveDisplay(unittest.TestCase):
     def frame(self):
         self.p.poll()
         return panel_view.snapshot(self.p, time.monotonic())
+
+    def show(self, key):
+        self.b.strip_index = grid_keys.control_items(self.b).index(key)
+        self.p.show_strip()
+        return self.frame()
+
+    def test_piano_sides_and_real_b_only_progress(self):
+        b = self.b
+        b.resize_slots(19)
+        b.pad_layout = 'Piano'
+        b.piano_start = 57
+        samples.put(b,B+5,np.ones(1000,'i2'),samples.Pad(name='Kick'),100)
+        b.positions[0] = b.lengths[0]
+        b.positions[B+5] = 540
+        b.select_slot(5)
+        v = self.frame()
+        self.assertEqual(v.matrix.sides[:7],('AB','A','A','A','A','B',''))
+        self.assertEqual(v.home.piano_detail,'B plays  ·  Edit A')
+        self.assertEqual(v.progress[5],54)
+        self.assertFalse(rgb_matrix.snapshot(b,0,leds=True).sides)
+        rows = self.terminal().rows
+        self.assertIn('· B',''.join(rows))
+        self.assertIn('###..',''.join(rows))
+        b.select_slot(6)
+        self.assertEqual(self.frame().home.piano_detail,'Record or load a sound')
+        b.select_slot(0)
+        b.key_mode(True)
+        self.assertFalse(self.frame().matrix.sides)
+        self.assertNotIn('· B',''.join(self.terminal().rows))
+
+    def test_blend_orders_both_clips_and_reuses_their_peaks(self):
+        b,p = self.b,self.p
+        b.launch_settings = {'pirate_audio':True}
+        b.positions[B] = 4650
+        before = b.trigger_count, b.version
+        frame = self.show('layer_balance')
+        a,other = frame.blend
+        self.assertEqual((a.name,other.name),('Cello','Tape Flute'))
+        self.assertIs(a.bars,frame.wave)
+        self.assertEqual((a.start,other.start,other.end,other.cursor),(2,0,100,50))
+        self.assertEqual(pickle.loads(pickle.dumps(frame)),frame)
+        self.assertIn('A 66.3%  B 33.7%',''.join(self.terminal().rows))
+        with patch.object(waveform,'_magnitudes',side_effect=AssertionError('rescanned PCM')):
+            b.positions[B] = 6975
+            moved = self.frame()
+            self.assertEqual(moved.blend[1].cursor,75)
+            self.assertIs(moved.blend[1].bars,other.bars)
+            self.assertIs(moved.blend[0].bars,a.bars)
+            b.select_layer('B')
+            second = self.show('layer_balance')
+        self.assertIs(second.wave,second.blend[1].bars)
+        self.assertEqual(second.blend, moved.blend)
+        self.assertEqual(before,(b.trigger_count,b.version))
+        self.show('trim_start')
+        self.assertIsNone(p.blend_cache)
+        b.launch_settings['pirate_audio'] = False
+        self.assertIsNone(self.show('layer_balance').blend)
+        self.assertIsNone(p.blend_cache)
+
+    def test_linked_edit_labels_both_units_and_wave_side(self):
+        b = self.b
+        b.select_layer('B')
+        self.assertEqual(self.show('attack').layer_edit,('B',()))
+        b.select_layer('A+B')
+        self.assertEqual(self.show('attack').layer_edit,('B',('5 ms','140 ms')))
+        self.assertEqual(self.show('trim_start').layer_edit,('B',('2.5%','0%')))
+        self.assertIsNone(self.show('mute').layer_edit)
+        b.key_mode(True)
+        b.pads[B] = replace(b.pads[B],transpose=-7)
+        self.assertEqual(self.show('transpose_both').layer_edit.values,('+0 st','-7 st'))
+
+    def test_layer_message_yields_to_arming_waiting_and_recording(self):
+        b,p = self.b,self.p
+        b.inputs = Inputs(b,128,'Mic',None,None)
+        b.inputs.set_monitor(35)
+        b.trigger_db,b.trigger_level = -20,3277
+        b.select_layer('B')
+        self.assertTrue(self.frame().home.selecting)
+        p.action('Record')
+        p.release('Record')
+        ready = self.frame().capture
+        self.assertEqual((ready.target,ready.state,ready.action),('Layer B','ARM','Hold pad'))
+        self.assertIsNone(ready.take)
+        b.trigger(6, key=('pad',6))
+        waiting = self.frame()
+        self.assertFalse(waiting.wave)
+        self.assertEqual((waiting.capture.state,waiting.capture.target,waiting.capture.trigger),
+                         ('WAIT','Pad 07 B',-20))
+        b.capture(np.full(2400,16384,'i2'),1)
+        take = self.frame().capture
+        self.assertEqual((take.state,take.source,take.monitor,take.action),
+                         ('REC','Mic','Mon LIVE 35%','Release pad'))
+        self.assertEqual(take.take.slot,B+6)
+        self.assertEqual(take.peak,16384)
+        p.show_strip()
+        self.assertEqual(self.frame().capture,take)
+        b.release_gate(('pad',6))
+        self.assertIsNone(self.frame().capture)
 
     def terminal(self, width=80, height=24):
         win = Screen(width, height)
@@ -155,6 +257,7 @@ class InteractiveDisplay(unittest.TestCase):
         self.b.select_layer('A+B')
         p.enter()
         p.navigate('Y')
+        self.assertEqual(self.frame().buttons,(('4','Back'),('+/-','Move'),('6','Open')))
         self.assertIn('Record to A.', keyboard_menu(self.frame().menu)[3])
         p.navigate('B')
         p.row = p.groups['Pad'].index('attack')
@@ -163,14 +266,23 @@ class InteractiveDisplay(unittest.TestCase):
         self.assertIn('Attack  5/140 ms',v.menu[1])
         self.assertTrue(v.menu[1][p.row+1].startswith('Release  '))
         self.assertEqual(v.menu[3],'4 Back  6 adjust')
+        self.assertEqual(v.buttons[-1],('6','Adjust'))
         self.assertEqual(keyboard_menu(p.detail)[3],'Esc Back  Enter adjust')
         p.navigate('B')
         v = self.frame()
         self.assertEqual((v.menu_kind,v.menu[3]),('edit','+/- adjust  6 done'))
+        self.assertEqual(v.buttons,(('4','Back'),('+/-','Adjust'),('6','Done')))
         self.assertEqual(keyboard_menu(p.detail)[3],'Up/Down adjust  Enter done')
         router.owner = None
         p.options['screen_rotate'] = 180
         self.assertEqual(self.frame().menu[3],'A/B adjust  X done')
+        p.confirm = ('paste',B,self.b.version)
+        confirm = self.frame()
+        self.assertEqual(confirm.menu_kind,'decision')
+        self.assertEqual(confirm.title,'Layer B')
+        self.assertEqual(confirm.buttons,(('Y','Back'),('X','Yes')))
+        p.navigate('A')
+        self.assertIsNone(p.confirm)
         self.assertEqual(keyboard_menu(('Pad',(),0,'Layer B empty'))[3],'Layer B empty')
 
     def test_piano_lcd_notes_follow_the_visible_keys_and_korg_chord(self):
@@ -202,6 +314,77 @@ class InteractiveDisplay(unittest.TestCase):
                               lru_cache()(lambda px: ImageFont.truetype(str(mac),px))))
         elif not Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf').exists():
             self.skipTest('Display font unavailable')
+
+    def test_grid_layer_marks_follow_theme_without_changing_leds_or_notes(self):
+        self.display_font()
+        from PIL import ImageColor
+        b = self.b
+        b.pad_colors = {'selected':0}  # Disable dimming on the physical LEDs.
+        b.resize_slots(19)
+        b.pad_layout = 'Piano'
+        samples.put(b,B+5,np.ones(1000,'i2'),samples.Pad(name='Kick'),100)
+        for root in (57,59):
+            b.piano_start = root
+            v = self.frame()
+            self.assertEqual(v.matrix.pixels,rgb_matrix.snapshot(b,0,leds=True).pixels)
+            for name in ('Mint','Amber'):
+                tone = ACCENTS[name].rgb
+                palette = [ImageColor.getrgb(c) for c in (tone,panel_widgets.secondary(tone))]
+                im = panel_draw.render(self.p.display,v,True,name)
+                for i,truth in ((0,(True,True)),(1,(True,False)),(5,(False,True)),(6,(False,False))):
+                    x,_,right,bottom = graphic_display.piano_box(v.matrix.grid,i,True)
+                    left = (x+right-11)//2
+                    for j,lit in enumerate(truth):
+                        color = im.getpixel((left+2+6*j,27+bottom-9))
+                        self.assertEqual(color==palette[j],lit,(name,root,i,j))
+        b.key_mode(True)
+        notes = self.frame()
+        with patch.object(graphic_display,'layer_marks') as marks:
+            panel_draw.grid_image.cache_clear()
+            panel_draw.render(self.p.display,notes,True)
+            marks.assert_not_called()
+
+    def test_lcd_frames_keep_both_readouts_and_oled_fallback(self):
+        self.display_font()
+        from PIL import ImageDraw
+        b,p = self.b,self.p
+        b.inputs = Inputs(b,128,'Mic',None,None)
+        blend = self.show('layer_balance')
+        p.strip_until = 0
+        self.c.press('r')
+        armed = self.frame()
+        self.c.press('7')
+        b.capture(np.full(2400,32767,'i2'),1)
+        recording = self.frame()
+        b.record_button.index = 1
+        p.show_strip()
+        gain = self.frame()
+        self.c.press('r')
+        p.enter()
+        root = self.frame()
+        p.confirm = ('record',B,b.version)
+        decision = self.frame()
+        original = ImageDraw.ImageDraw.text
+        def capture(draw,point,value,*args,**kw):
+            labels.add(value)
+            return original(draw,point,value,*args,**kw)
+        for v,want in ((blend,{'Cello','Tape Flute','A 66.3%','B 33.7%'}),
+                       (armed,{'ARMED','Layer A','Choose a pad'}),
+                       (recording,{'REC','Pad 07 A','CLIP','0.0 dBFS','R to finish'}),
+                       (gain,{'REC','Pad 07 A','CLIP','Input gain'}),
+                       (root,{'Back','Move','Open'}),
+                       (decision,{'Layer B','Back','Yes'})):
+            for large in (True,False):
+                with self.subTest(page=v.page,title=v.title,large=large):
+                    labels = set()
+                    with patch.object(ImageDraw.ImageDraw,'text',capture):
+                        result = panel_draw.render(p.display,v,True,large=large)
+                    self.assertEqual(result.size,(240,240))
+                    self.assertFalse(want-labels,labels)
+                    plain = replace(v,blend=None,buttons=(),capture=None)
+                    def oled(view):
+                        return panel_draw.render(p.display,view,False,large=large).tobytes()
+                    self.assertEqual(oled(v),oled(plain))
 
     def test_large_piano_lcd_stacks_names_and_keeps_all_nineteen_keys(self):
         self.display_font()

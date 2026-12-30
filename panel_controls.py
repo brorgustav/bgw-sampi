@@ -53,6 +53,24 @@ def menu_detail(detail, keys):
     return title, rows, selected, button_hint(hint, keys)
 
 
+def menu_buttons(kind, hint, keys):
+    """Keep button names separate from their actions for the color LCD."""
+    back, select = keys.get('A',''), keys.get('B','')
+    if kind == 'decision':
+        return ((back,'Back'), (select,'Yes'))
+    if kind not in ('root','fields','edit'):
+        return ()
+    action = {'A Back  B adjust':'Adjust', 'B adjust':'Adjust',
+              'A Back  B Open':'Open', 'B Return':'Return',
+              'X/Y adjust  B done':'Done', 'X/Y adjust  B apply':'Apply'}.get(hint)
+    if kind == 'root':
+        action = action or 'Open'
+    if not action or not all(keys.get(key) for key in 'ABXY'):
+        return ()  # Keep more specific instructions and partial keymaps intact.
+    move = 'Adjust' if kind == 'edit' else 'Move'
+    return ((back,'Back'), (keys['X']+'/'+keys['Y'],move), (select,action))
+
+
 def keyboard_menu(detail):
     """Use the same selection and actions as the small display, with keyboard labels."""
     return menu_detail(detail, dict(A='Esc', B='Enter', X='Up', Y='Down'))

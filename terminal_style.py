@@ -74,7 +74,7 @@ def strip(line, controls, row, width):
     """Keep the live value in a high-contrast block, even on a narrow screen."""
     import grid_keys
     colors = controls.colors
-    _, target, previous, label, value, following = grid_keys.strip_view(controls)
+    _, target, previous, label, value, following = grid_keys.strip_view(controls, terminal_width=width)
     center = f' {label}  {value} '
     sample = f' {target} '
     space = width-1-len(center)-len(sample)
