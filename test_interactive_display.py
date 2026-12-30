@@ -16,6 +16,7 @@ from pad_navigation import Router
 from panel_controls import keyboard_menu
 import panel_draw
 import panel_view
+import panel_widgets
 import samples
 from screen_colors import ACCENTS
 from sound_layers import B_OFFSET as B
@@ -172,7 +173,25 @@ class InteractiveDisplay(unittest.TestCase):
         self.assertEqual(self.frame().menu[3],'A/B adjust  X done')
         self.assertEqual(keyboard_menu(('Pad',(),0,'Layer B empty'))[3],'Layer B empty')
 
-    def test_rendered_layer_badges_and_edit_focus(self):
+    def test_piano_lcd_notes_follow_the_visible_keys_and_korg_chord(self):
+        b = self.b
+        b.resize_slots(19)
+        b.pad_layout = 'Piano'
+        b.piano_start = 57
+        b.key_mode(True)
+        self.assertEqual(panel_widgets.piano_notes(self.frame().matrix), 'A3 – D#5')
+        for i, expected in ((3,'C4'), (7,'C4 E4'), (10,'C4 E4 G4'),
+                            (14,'C4 E4 G4 B4'), (17,'C4 E4 G4 B4 +1')):
+            b.trigger(i, key=('hid',i))
+            self.assertEqual(panel_widgets.piano_notes(self.frame().matrix), expected)
+        b.stop()
+        b.chords.configure(b,dict(chord_enabled=True,chord_preset='Korg'))
+        b.trigger(4,key=('hid',4))
+        view = self.frame()
+        self.assertEqual(view.home.status,'Cmaj7')
+        self.assertEqual(panel_widgets.piano_notes(view.matrix),'C4 E4 G4 B4')
+
+    def display_font(self):
         try:
             from PIL import ImageFont
         except ImportError:
@@ -183,6 +202,41 @@ class InteractiveDisplay(unittest.TestCase):
                               lru_cache()(lambda px: ImageFont.truetype(str(mac),px))))
         elif not Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf').exists():
             self.skipTest('Display font unavailable')
+
+    def test_large_piano_lcd_stacks_names_and_keeps_all_nineteen_keys(self):
+        self.display_font()
+        from PIL import ImageDraw
+        b = self.b
+        b.resize_slots(19)
+        b.pad_layout = 'Piano'
+        b.piano_start = 57
+        b.pads[0] = replace(b.pads[0],name='Mellotron Flute')
+        b.select_layer('B')
+        view = self.frame()
+        self.assertEqual([i+1 for i in range(19) if view.matrix.grid.cell(i)[0]==0],
+                         [2,5,7,10,12,14,17,19])
+        labels = {}
+        original = ImageDraw.ImageDraw.text
+        def capture(draw, point, value, *args, **kw):
+            # A temporary footer can repeat the active sound's name.
+            labels.setdefault(value,point)
+            return original(draw,point,value,*args,**kw)
+        with patch.object(ImageDraw.ImageDraw,'text',capture):
+            panel_draw.render(self.p.display,view,True)
+            self.assertTrue({'A 66.3%', 'Blend', '33.7% B'} <= labels.keys())
+            a, z = labels['Mellotron Flute'], labels['Tape Flute']
+            self.assertEqual(a[0],z[0])
+            self.assertLess(a[1],z[1])
+            boxes = [graphic_display.piano_box(view.matrix.grid,i,True) for i in range(19)]
+            self.assertLess(labels['Blend'][1],min(y for _,y,_,_ in boxes)+27)
+            self.assertGreater(a[1],max(y for _,_,_,y in boxes)+27)
+            labels.clear()
+            panel_draw.render(self.p.display,view,True,large=False)
+            self.assertNotIn('Blend',labels)
+            self.assertEqual(labels['A'][1],labels['B'][1])
+
+    def test_rendered_layer_badges_and_edit_focus(self):
+        self.display_font()
         b,p = self.b,self.p
         b.select_layer('A+B')
         for layout in pad_layout.LAYOUTS:

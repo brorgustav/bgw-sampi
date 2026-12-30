@@ -24,6 +24,7 @@ are implemented. [Remaining items for Apple Notes](Sampi-Later.txt).
 
 ### Interface
 
+- [ ] Follow up on the OLED after the Pirate Audio LCD. Check the Piano keys, note readout and A/B layer names on a physical 128×64 display.
 - [x] 18. Show all playing notes and the active voice count
 - [x] 20. Performance dashboard
 

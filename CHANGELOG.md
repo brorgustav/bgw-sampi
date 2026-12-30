@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- On the Pirate Audio LCD, **Piano** with **Large** text stacks the A and B names below the keys. The line above shows the pad's blend or the highlighted pitches in Key Mode. [See the LCD preview](UI_GUIDE.md#pirate-audio-lcd).
+
 - The Pirate LCD, OLED and desktop now use larger text by default. Choose **Hardware → External hardware → Display options → Font size → Compact** for the original size. Changes made inside Sampi take effect immediately and persist across projects. [Compare the sizes](UI_GUIDE.md#change-the-font-size).
 
 - The LCD and OLED keep the pad grid visible when switching A/B layers. Menus show neighboring values, an **EDIT** indicator and button hints for the active keypad or rotated HAT. The terminal adds clickable layer and arrow controls and a paired waveform view. See the [display examples](UI_GUIDE.md#read-the-grid).

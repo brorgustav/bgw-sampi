@@ -8,3 +8,6 @@ Musical features
 Sampling workflow
 ☐ 14. Compare original and edited audio
 ☐ 16. Launch loops on the next beat or bar
+
+Interface
+☐ OLED follow-up after the Pirate Audio LCD. Check Piano keys, notes and A/B layer names at 128×64.

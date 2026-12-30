@@ -51,6 +51,24 @@ play that sample in semitone steps. **0** changes octaves in Key Mode.
 Note labels follow the root and transpose settings. Press the same Key
 Mode control to exit.
 
+#### Pirate Audio LCD
+
+For a controller with 11 lower keys and 8 upper keys in groups of
+1, 2, 3 and 2, set **Pad 1 note** to **A3**. Leave [Font size](#change-the-font-size)
+on **Large** and open the **Pads** page.
+
+![Pirate Audio LCD with 19 keys starting on A3. The first screen shows A/B blend, the second shows middle C and the third shows the four pitches of Cmaj7.](docs/pirate-piano.png)
+
+The keyboard stays in place. A and B have separate rows underneath it.
+Filled letters show which sounds you're editing. When both sounds are
+loaded, the percentages above the pads show their blend.
+
+In Key Mode, the line above the keys shows the playable range at rest.
+Play a note to see its name. For a chord, the border marks the input key
+and the line lists up to four highlighted pitches, from low to high.
+**+2** means two more keys are highlighted. The **Compact** size keeps
+the original side-by-side labels.
+
 ## Read the grid
 
 ![Pirate LCD above each OLED. From left to right, the linked grid, two attack curves, an active edit and the edit cursor on step 9 while step 5 plays.](docs/display-controls.png)

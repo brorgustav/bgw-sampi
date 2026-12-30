@@ -54,6 +54,43 @@ def text(draw, x, y, value, size, width, ink, anchor='lm', *, minimum=None):
     draw.text((x,y),value,font=font,fill=ink,anchor=anchor)
 
 
+def piano_notes(matrix):
+    """Names of the highlighted keys, in the same order as the keyboard."""
+    notes = matrix.grid.notes
+    active = [notes[i] for i,state in matrix.pads if state == '>']
+    if not active:
+        return matrix.key_note or f'{notes[0]} – {notes[-1]}'
+    if len(active) > 4:
+        return ' '.join(active[:4]) + f' +{len(active)-4}'
+    return ' '.join(active)
+
+
+def layer_rows(draw, pair, accent, other, *, large, stacked):
+    """The Piano layout has room to give each sound a full row."""
+    if stacked:
+        width, height, badge = 229, 25, 25
+        side_size, name_size = 21, 20
+    else:
+        width, height, badge = 112, 22, 20
+        side_size, name_size = (18, 16) if large else (15, 13)
+    for i, (side, name, tone) in enumerate((('A',pair.a,accent), ('B',pair.b,other))):
+        x,y = (5,151+29*i) if stacked else (5+117*i,184)
+        active = side in pair.focus
+        draw.rounded_rectangle((x,y,x+width,y+height),radius=4,fill=CARD)
+        draw.rounded_rectangle((x,y,x+badge,y+height),radius=4,
+                               fill=tone if active else BG,outline=tone if active else DIM)
+        text(draw,x+badge//2,y+height//2,side,side_size,badge-3,BG if active else DIM,'mm')
+        text(draw,x+badge+5,y+height//2,name or 'Empty',name_size,width-badge-6,
+             INK if active and name else DIM,minimum=13 if large else None)
+    if pair.balance is not None:
+        split = 235-round(230*pair.balance/100)
+        if split > 5:
+            draw.line((5,209,split-1,209),fill=accent,width=2)
+        if split < 235:
+            draw.line((split,209,234,209),fill=other,width=2)
+        draw.line((119,208,119,211),fill=BG)
+
+
 def home(draw, view, colour, accent, *, large=True):
     data, grid = view.home, view.matrix.grid
     pair = data.layers
@@ -61,6 +98,10 @@ def home(draw, view, colour, accent, *, large=True):
     status = data.status or page
     if not colour:
         return oled_home(draw, data, view.matrix, status, large=large)
+    piano = large and grid.piano
+    notes = piano_notes(view.matrix) if piano and grid.pitched else ''
+    if notes and status == notes:
+        status = ''
     # Fixed header positions preserve the tempo and master readouts on a hit.
     draw.rounded_rectangle((5,4,70,23),radius=4,fill=accent)
     header = 17 if large else 14
@@ -76,24 +117,20 @@ def home(draw, view, colour, accent, *, large=True):
     draw.polygon(((191,11),(194,11),(198,7),(198,19),(194,15),(191,15)),fill=DIM)
     text(draw,235,13,data.volume,header,35,INK,'rm',minimum=12 if large else None)
 
+    # The two rows of Piano keys occupy y=62..145 at their tallest.
+    # Use the space above for the notes or blend, and stack the A/B names
+    # below the keys so the player's hands always line up with the same keys.
+    if notes:
+        text(draw,120,42,notes,27,228,accent if view.matrix.key_note else DIM,'mm',minimum=14)
+    elif piano and pair and pair.balance is not None:
+        text(draw,5,42,f'A {100-pair.balance:g}%',19,84,accent,minimum=15)
+        text(draw,120,42,'Blend',16,56,DIM,'mm',minimum=14)
+        text(draw,235,42,f'{pair.balance:g}% B',19,84,other,'rm',minimum=15)
     if pair:
-        for side, name, x, tone in (('A',pair.a,5,accent), ('B',pair.b,122,other)):
-            active = side in pair.focus
-            draw.rounded_rectangle((x,184,x+112,206),radius=4,fill=CARD)
-            draw.rounded_rectangle((x,184,x+20,206),radius=4,
-                                   fill=tone if active else BG,outline=tone if active else DIM)
-            text(draw,x+10,195,side,18 if large else 15,17,BG if active else DIM,'mm')
-            text(draw,x+25,195,name or 'Empty',16 if large else 13,86,INK if active and name else DIM,
-                 minimum=13 if large else None)
-        if pair.balance is not None:
-            split = 235-round(230*pair.balance/100)
-            if split > 5:
-                draw.line((5,209,split-1,209),fill=accent,width=2)
-            if split < 235:
-                draw.line((split,209,234,209),fill=other,width=2)
-            draw.line((119,208,119,211),fill=BG)
+        layer_rows(draw, pair, accent, other, large=large, stacked=piano)
     else:
-        text(draw,120,196,data.name,19 if large else 15,226,INK,'mm',minimum=15 if large else None)
+        text(draw,120,178 if piano else 196,data.name,25 if piano else 19 if large else 15,
+             226,INK,'mm',minimum=15 if large else None)
     if not data.selecting:
         for x,d in ((7,1),(232,-1)):
             draw.line(((x+4*d,221),(x,225),(x+4*d,229)),fill=DIM,width=2)
