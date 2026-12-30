@@ -170,7 +170,14 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                         panel.action('Menu')
                         continue
                     if not (panel and panel.modal) and getattr(e, 'unicode', '') in ('(', ')'):
-                        bank.select_layer('A' if e.unicode == '(' else 'B')
+                        with bank.lock:
+                            # Shift also arms Record. A parenthesis typed with
+                            # Shift must not turn the following pad into a take.
+                            rec = bank.record_button
+                            if (not rec.used and not rec.latched and rec.down is not None
+                                    and rec.source in (('desktop', pg.K_LSHIFT), ('desktop', pg.K_RSHIFT))):
+                                rec.disarm()
+                            bank.select_layer('A' if e.unicode == '(' else 'B', button=('desktop', e.key))
                         continue
                     if (panel and panel.library_open and not command and
                             (pg.K_F1 <= e.key <= pg.K_F12 or e.key == pg.K_SPACE
@@ -240,6 +247,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                         press(KEYS.index(chr(e.key)), e.key)
                 if e.type == pg.KEYUP and e.key in held:
                     held.discard(e.key)
+                    bank.release_layer(('desktop', e.key))
                     bank.release_gate(('desktop', e.key))
                     if e.key == pg.K_k:
                         result = bank.key_mode_button(('desktop', e.key), False)
@@ -442,5 +450,6 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
             clock.tick(90)
         raise RuntimeError('Audio stream stopped')
     finally:
+        bank.cancel_modifiers('desktop')
         worker.shutdown(wait=True)
         pg.display.quit()

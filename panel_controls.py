@@ -15,7 +15,7 @@ GESTURES = {**TAPS, **{'hold_'+k:v for k,v in HOLDS.items()},
 ACTIONS = (*TAPS.values(), 'Menu', 'Next page', 'Previous page', 'Page lock',
            'Wave editor', 'Play', 'Record', 'Stop', 'Loop', 'Monitor', 'Copy',
            'Paste', 'Undo latest', 'Redo latest', 'Next pad', 'Previous pad', 'Sample library', 'Record mix to WAV', *layers.ACTIONS, *sq.ACTIONS, *bgwxchords.TAPS, 'Off')
-IMMEDIATE = ('Play','Record','Stop')
+IMMEDIATE = ('Play','Record','Stop', layers.LAYER_B)
 
 # A/B/X/Y are logical directions after the display rotation is applied.
 BUTTON = {'Up':'X', 'Down':'Y', 'Left':'A', 'Right':'B', 'OK':'B', 'Back':'A'}
@@ -64,6 +64,10 @@ class Gestures:
         return self.actions.get(action, action)
 
     def fire(self, action, keys):
+        if action == layers.LAYER_B:
+            self.panel.action(action, layer_button=('hat', keys))
+            self.releases[keys] = action
+            return
         self.panel.action(action)
         if action in ('Record', 'Play', sq.PLAY):
             self.releases[keys] = action
@@ -240,4 +244,8 @@ class Gestures:
     def release(self, key):
         for keys in list(self.releases):
             if key in keys:
-                self.panel.release(self.releases.pop(keys))
+                action = self.releases.pop(keys)
+                if action == layers.LAYER_B:
+                    self.panel.b.release_layer(('hat', keys))
+                else:
+                    self.panel.release(action)

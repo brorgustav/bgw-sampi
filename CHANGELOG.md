@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold **Layer B** and hit a pad to audition B at its own level. This also works for Key Mode notes and chords. The next hit after release uses the saved mix.
+
 - A/B blend now moves one percentage point per tap. Hold to sweep faster or use `<` and `>` in the terminal for tenths. The MIDI strip knob uses all 128 positions with 50:50 at value 64. Projects and two-layer presets keep the finer values.
 
 - Every pad now holds two independent sounds. A and B choose which sound to edit, load or record across all pads. Pads and Key Mode play both together. The waveform follows the side, and each pad keeps its own balance. Use **(** and **)**, learn two controller buttons or assign GPIO switches. MIDI defaults to CC50 and CC51.

@@ -366,12 +366,11 @@ class ChordPlayer:
         info = self.labels.get(key)
         return info[0] if info and info[0] else fallback
 
-    def focus(self, group):
+    def focus(self, voices):
         """The pressed input can differ from every generated pitch in Korg."""
-        if group:
-            for key, (_, _, _, env) in reversed(group.voices.items()):
-                if key in self.labels and env.release_at is None:
-                    return self.labels[key][1]
+        for key, (slot, _, _, env) in reversed(voices.items()):
+            if key in self.labels and env.release_at is None:
+                return slot, self.labels[key][1]
 
     def tap(self, bank, action):
         # A menu or terminal action has no distinct physical release.

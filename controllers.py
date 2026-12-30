@@ -103,8 +103,8 @@ class Hub:
             # SDL already reports real key releases. On the console and
             # headless Pi use evdev, with learned assignments taking priority.
             pad.piano_keys = calculator.piano_shortcuts(self.shared_keys, config['keys'])
-            pad.clipboard_keys = {key for key, action in mapping.items()
-                                  if action in calculator.CLIPBOARD_ACTIONS}
+            pad.piano_modifiers = {key for key, action in mapping.items()
+                                   if action in calculator.CLIPBOARD_ACTIONS or action == layers.LAYER_B}
         if not is_gamepad:
             # Defer Undo only on keyboards that can report all three actions.
             keys = {k: 'Undo' if a == 'Undo latest' else a for k, a in mapping.items()
@@ -361,6 +361,8 @@ class Hub:
         c = self.controls
         if isinstance(key, calculator.KeyUp):
             button = (source, key.key)
+            if c.bank.layer_b_holds:
+                c.bank.release_layer(button)
             if c.bank.library_steps.button == button:
                 with c.bank.lock:
                     browse = c.bank.library_steps.release(button)

@@ -164,6 +164,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.variation = []
         self.levels = []
         self.voice_mix = np.zeros(block, dtype=np.float32)
+        self.solo_mix = np.empty_like(self.voice_mix)
         self.rgb_mode = 0
         self.rgb_brightness = 20
         self.rgb_status = 'off'
@@ -461,7 +462,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.loop_stop_events += 1
         elif not self.audible(slot):
             self.inaudible_triggers += 1
-        elif not self.pad_has_level(pad_number(slot)):
+        elif not (self.levels[slot] if self.layer_b_holds and slot >= B_OFFSET
+                  else self.pad_has_level(pad_number(slot))):
             self.zero_level_triggers += 1
 
     def vary(self, i, velocity):
@@ -482,9 +484,15 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         """Start a voice on the locked sample or the split keyboard's target."""
         self.last_source = str(key[0])
         self.layer_notice = None
-        i = (self.display_sound(self.chromatic) if slot is None and self.slice_count
-             else self.primary_sound(self.chromatic if slot is None else slot))
-        self._cancel_cut(i)
+        target = self.chromatic if slot is None else slot
+        if self.layer_b_holds:
+            i = self.solo_b_sound(target)
+            if i is None:
+                return
+        else:
+            i = (self.display_sound(target) if slot is None and self.slice_count
+                 else self.primary_sound(target))
+            self._cancel_cut(i)
         if slot is None and self.slice_count and self.lengths[i] and self.target != i:
             start, end = self.bounds(i)
             valid = 0 <= offset < self.slice_count
@@ -493,6 +501,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self._count_trigger(i, invalid=not valid or a >= b)
             if valid and a < b:
                 self.play(i, velocity, key)
+                self.envelopes[i].solo_b = bool(self.layer_b_holds)
                 self.auditions[i] = (a, b)
                 self.positions[i] = a
             return
@@ -513,9 +522,9 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self._pitch_voice(other, offset, velocity, layer_key(key), midi_note, protect=key)
             note = self.mapping['root'] + offset if midi_note is None else midi_note
             self.last_layer_notes = ((i, offset, note, velocity), (other, offset, note, velocity))
-        elif self.channel_split:
-            # A retrigger after changing the split target replaces both old
-            # voices, even if the pedal is holding the previous instrument.
+        elif self.channel_split or self.layer_b_holds:
+            # A retrigger as a solo or on a new split target replaces both
+            # old voices, even when the previous pair is sustained.
             second = layer_key(key)
             self.seq.release(second)
             self.key_group.release(second, self.pads, self.sample_rate, immediate=True)
@@ -529,7 +538,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             variation, velocity = self.vary(i, velocity)
             note = self.mapping['root'] + offset if midi_note is None else midi_note
             speed = pad.key_speed(offset, note)*variation
-            if self.seq.overdub and (i < B_OFFSET or not self.lengths[i-B_OFFSET]):
+            if self.seq.overdub and (i < B_OFFSET or
+                                     (not self.lengths[i-B_OFFSET] and not self.layer_b_holds)):
                 bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) else 1.
                 amount = velocity if pad.velocity or pad.random_velocity else 127
                 if self._legacy_layer is not None:
@@ -599,12 +609,15 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 return self._pitch(offset, velocity, key or ('internal', i), midi_note)
             if self.pad_ready(i) or not self.follow_trim:
                 self.select_slot(i)
+            if key:
+                self.last_source = str(key[0])
+            if self.layer_b_holds:
+                return self.audition_b(i, velocity, key)
+            self.layer_notice = None
             primary = self.primary_sound(i)
             second = self.secondary_sound(i) if primary == i else None
             stopping = self.looping[primary] or (second is not None and self.looping[second])
             self._count_trigger(primary, stopping=stopping)
-            if key:
-                self.last_source = str(key[0])
             self._hit_sound(primary, velocity, key, stopping)
             if second is not None:
                 self._hit_sound(second, velocity, key, stopping)
@@ -1293,6 +1306,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.last_layer_notes = ()
         self.auditions[:] = [None]*len(self.pads)
         self.looping[:] = [False]*len(self.pads)
+        self.solo_loop_pads.clear()
         self.starts[:] = [None]*len(self.pads)
         self.clock = self.cycle = 0
         self.positions[:] = self.lengths
@@ -1328,6 +1342,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.program_request = None
             self.held_cc.clear()
             self.key_mode_holds.clear()
+            self.layer_b_holds.clear()
             self.clipboard_holds.clear()
             self.library_steps.cancel()
             self.layer_selection.clear()
@@ -1472,6 +1487,9 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
     def cancel_modifiers(self, source):
         with self.lock:
             self.library_steps.cancel(source)
+            for button in tuple(self.layer_b_holds):
+                if button[0] == source:
+                    self.release_layer(button)
             for held in (self.key_mode_holds, self.tempo_holds, self.clipboard_holds):
                 for button in tuple(held):
                     if button[0] == source:
@@ -1620,16 +1638,35 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.chords.follow(self)
             return self.key_status(note='')
 
+    def display_keys(self, slot):
+        """One displayed pitch per attack, including independent B auditions."""
+        group = self.key_group.groups.get(slot)
+        main = group.voices if group else {}
+        other = self.key_group.groups.get(slot + B_OFFSET)
+        if not other:
+            return main
+        # Ignore the accompanying B voices of normal pairs. The controller's
+        # press order spans both sound groups, even within one audio block.
+        solo = {k:v for k,v in other.voices.items() if source_key(k) is k}
+        if not solo:
+            return main
+        if not main:
+            return solo
+        notes = main | solo
+        for key in self.key_group.down:
+            if key in notes:
+                notes[key] = notes.pop(key)
+        return notes
+
     @property
     def key_note(self):
         """Newest active key wins. Prefer a held note over a fading release."""
-        if self.key_slot is None:
-            return ''
         with self.lock:
-            slot = self.primary_sound(self.key_slot)
+            slot = self.key_slot
+            if slot is None:
+                return ''
             tail = ''
-            group = self.key_group.groups.get(slot)
-            for key, (_, _, _, env) in reversed(group.voices.items() if group else ()):
+            for key, (_, _, _, env) in reversed(self.display_keys(slot).items()):
                 if env.release_at is None:
                     return self.chords.name(key, env.key_name)
                 if not tail:
@@ -1637,7 +1674,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             if tail:
                 return tail
             flash = self.key_flash
-            if flash and flash[1] == slot and time.monotonic() < flash[0]:
+            if flash and pad_number(flash[1]) == slot and time.monotonic() < flash[0]:
                 return flash[3]
             return ''
 

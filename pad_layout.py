@@ -145,14 +145,15 @@ class PianoLayout(Layout):
     def sounding(self, bank):
         with bank.lock:
             name = bank.key_note
-            primary = bank.primary_sound(bank.chromatic)
-            held = {env.key_name for slot, _, _, env in bank.voices.values()
-                    if slot == primary and env.release_at is None and env.delay is None}
+            voices = bank.display_keys(bank.chromatic)
+            held = {env.key_name for _, _, _, env in voices.values()
+                    if env.release_at is None and env.delay is None}
             # Highlight every actual pitch. The border identifies the input
             # key even when BGW maps it to a different root or octave.
-            root = bank.chords.focus(bank.key_group.groups.get(primary)) if bank.chords.enabled else None
-            if root is not None:
+            focus = bank.chords.focus(voices) if bank.chords.enabled else None
+            if focus is not None:
                 from midi_settings import note_name
+                primary, root = focus
                 # Korg uses the physical input row even when the generated
                 # pitches are shifted by the pad or white-key transpose.
                 shift = 0 if bank.chords.preset == 'Korg' else bank.pads[primary].transpose

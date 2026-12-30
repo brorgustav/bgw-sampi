@@ -260,7 +260,7 @@ class LocalPad:
         # The temporary Piano layer must not alter the saved map or the
         # passthrough device's capabilities when opening an editor.
         self.piano_keys = frozenset()
-        self.clipboard_keys = frozenset()
+        self.piano_modifiers = frozenset()
         self.reboot_keys = {}
         self.piano_enabled = False
         self.piano_down = set()
@@ -522,7 +522,7 @@ class LocalPad:
                     else:
                         self.modifiers.discard(key)
                 if (event.value == 1 and self.piano_enabled and key in self.piano_keys
-                        and not learn and self.modifiers <= self.clipboard_keys):
+                        and not learn and self.modifiers <= self.piano_modifiers):
                     self.piano_down.add(key)
                 # Release through the same route even if the performer has
                 # since opened a menu, changed layout or pressed Shift.

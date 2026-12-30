@@ -391,14 +391,14 @@ class Panel(lcd_menu.Menu):
         elif action == sq.PLAY:
             self.b.record_button.release(self.b,'hat-sequence')
 
-    def action(self, action, *, released=False, held=0):
+    def action(self, action, *, released=False, held=0, layer_button=None):
         self.touch()
         b = self.b
         i = b.control_slot
         self.until = 0
         try:
             if action in layers.ACTIONS:
-                message = b.select_layer(action[-1])
+                message = b.select_layer(action[-1], button=layer_button)
                 if self.editor is not None and b.edit_layer == action[-1]:
                     self.follow_wave_layer()
                 else:

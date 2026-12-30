@@ -318,6 +318,7 @@ class PeakGuard:
 
 class Envelope:
     key_name = ''  # Set by Key Mode at note-on.
+    solo_b = False  # A pad audition keeps its level even after the modifier is up.
     glide_left = 0
     delay = None  # Frames before a strummed voice starts. Zero is still pending.
 

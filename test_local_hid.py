@@ -1215,6 +1215,30 @@ class PhysicalInputs(TestCase):
         self.assertIsNone(r.hub.poll())
         self.assertEqual(b.trigger_count, 2)
 
+    def test_layer_b_on_a_modifier_accepts_piano_pads_in_the_same_hid_packet(self):
+        from sound_layers import B_OFFSET
+        from test_sequence_notes import render
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.ensure_b()
+        b.lengths[B_OFFSET] = 32
+        b.positions[:] = b.lengths
+        b.audio[0, :32] = 1200
+        b.audio[B_OFFSET, :32] = 700
+        keyboard = self.attach(4, ['Left Ctrl', 'Key Z'])
+        self.scan.scan()
+        router = self.router(**{'Left Ctrl':'Layer B'})
+        self.send(keyboard, ('Left Ctrl',1), ('Key Z',1), ('Left Ctrl',0), ('Key Z',0))
+        for _ in range(4):
+            router.handle(router.hub.poll(), time.monotonic())
+        self.assertEqual(b.trigger_count, 1)
+        self.assertFalse(b.layer_b_holds)
+        self.assertEqual(render(b,16)[-1,0], 700)
+        self.send(keyboard, ('Key Z',1), ('Key Z',0))
+        for _ in range(2):
+            router.handle(router.hub.poll(), time.monotonic())
+        self.assertEqual(render(b,16)[-1,0], 1900)
+
     def test_piano_respects_learned_keys_modifiers_and_local_echo(self):
         keyboard = self.attach(4, ['Key Z', 'Key S', 'Left shift', 'Left Ctrl', 'Comma',
                                    'Key L', 'Period', 'Semicolon'])

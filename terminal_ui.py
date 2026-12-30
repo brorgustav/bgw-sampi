@@ -360,7 +360,7 @@ class Controls:
             if b.chromatic is not None:
                 return self.play_key(index, ('pad', index))
             self.select(index)
-            if b.pad_ready(index) or b.record_button.source is not None:
+            if b.pad_ready(index) or b.record_button.source is not None or b.layer_b_holds:
                 identity = index if self.physical_key is None else self.physical_key
                 gate = (self.source, identity)
                 second = b.secondary_sound(index)
@@ -434,7 +434,8 @@ class Controls:
     def pad(self, key, *, fine=False, held=0):
         action = self.keymap[key]
         if action in layers.ACTIONS:
-            return self.controller_notice(self.bank.select_layer(action[-1]))
+            button = (self.source, self.physical_key) if self.physical_key is not None else None
+            return self.controller_notice(self.bank.select_layer(action[-1], button=button))
         if (action == 'Disabled' and key in calculator.PIANO_HID
                 and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO
                                           and (self.menu_notes or self.bank.browsing_wavs)))
@@ -1064,7 +1065,7 @@ class Controls:
             if self.physical_key is None and any(bank.gates[j] == gate for j in bank.sounds(self.selected)):
                 bank.release_gate(gate)
             elif (bank.looping[i] and bank.pads[i].mode != 'loop'
-                  and bank.record_button.source is None):
+                  and bank.record_button.source is None and not bank.layer_b_holds):
                 # P/Space is an explicit audition, separate from hitting a pad.
                 bank.preview(i, key=gate)
             else:

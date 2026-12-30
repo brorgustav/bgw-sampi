@@ -358,6 +358,7 @@ HELP = {
     'Sound and input': (
         '( / )    Edit or record Layer A / B  (CC{layer_a}/{layer_b})',
         'Pad hits play both loaded layers together',
+        'Hold Layer B + pad to hear only B (HID or CC{layer_b})',
         '+ / -    Master volume',
         '[ / ]    Slot volume',
         ', / .    Input gain',

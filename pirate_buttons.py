@@ -52,6 +52,7 @@ def buttons(mode, panel=None):
             yield poll
         finally:
             if panel:
+                panel.b.cancel_modifiers('hat')
                 panel.hat_hint = None
 
 

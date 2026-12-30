@@ -159,6 +159,8 @@ class Controls:
         self.closing = True
         if 'footswitch' in self.down:
             self.foot(False)
+        if 'layer_b_pin' in self.down:
+            self.b.release_layer(('GPIO', 'layer_b_pin'))
         for light, _ in self.lights:
             try:
                 light.off()
@@ -169,6 +171,12 @@ class Controls:
         action, b = self.options['foot_action'], self.b
         if action == 'Play':
             b.play_selected(FOOT_KEY) if pressed else b.release_gate(FOOT_KEY)
+        elif action == layers.LAYER_B:
+            button = ('footswitch', 'layer_b')
+            if pressed:
+                self.panel.action(action, layer_button=button)
+            else:
+                b.release_layer(button)
         elif action == 'Record':
             if pressed:
                 b.live_notice = b.record_button.press(b, 'footswitch')
@@ -244,13 +252,15 @@ class Controls:
                             self.panel.touch()
                             self.foot(True)
                         elif key in LAYER_PINS:
-                            self.panel.action(LAYER_PINS[key])
+                            self.panel.action(LAYER_PINS[key], layer_button=('GPIO', key))
                 elif change == 'up':
                     pressed = self.down.pop(key, None)
                     if pressed is not None:
                         if key == 'footswitch':
                             self.foot(False)
-                        elif key not in LAYER_PINS:
+                        elif key in LAYER_PINS:
+                            self.b.release_layer(('GPIO', key))
+                        else:
                             self.switch(key, now-pressed >= .6)
                 else:
                     self.turn(key, change)

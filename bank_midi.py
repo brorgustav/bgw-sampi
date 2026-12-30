@@ -288,6 +288,8 @@ class MidiRouting:
                     self.held_cc.discard(button)
                     self._arrow_release(button)
                     if msg.value < CC_PRESS_MIN:
+                        if button in self.layer_b_holds:
+                            self.release_layer(button)
                         if self.chords.buttons:
                             self.chords.button_up(self, button)
                         self.record_button.release(self, button)
@@ -345,7 +347,7 @@ class MidiRouting:
             if msg.type == 'control_change' and msg.control in (mapping['layer_a'], mapping['layer_b']):
                 if msg.value >= CC_PRESS_MIN and button not in self.held_cc:
                     self.held_cc.add(button)
-                    self.select_layer('A' if msg.control == mapping['layer_a'] else 'B')
+                    self.select_layer('A' if msg.control == mapping['layer_a'] else 'B', button=button)
                 return
             if msg.type == 'control_change' and msg.control == mapping['sync']:
                 enabled = self._cc_switch(button, msg.value, self.sync)

@@ -10,6 +10,35 @@ from bank import Bank
 
 @unittest.skipUnless(find_spec("pygame"), "optional GUI")
 class DesktopTest(unittest.TestCase):
+    def test_shift_parenthesis_solos_b_without_arming_a_recording(self):
+        import desktop
+        import numpy as np
+        import samples
+        from sound_layers import B_OFFSET
+        from test_sequence_notes import render
+        b = Bank(8000, 64, 8000)
+        b.select_layer('B')
+        for i, pan in ((0,-100), (B_OFFSET,100)):
+            samples.put(b, i, np.full(4000, 900, 'i2'), samples.Pad(mode='gate', pan=pan), 100)
+        b.select_layer('A')
+        b.pad_balances[0] = 0
+        pg = desktop.pg
+        def events():
+            yield [pg.event.Event(pg.KEYDOWN, key=pg.K_LSHIFT),
+                   pg.event.Event(pg.KEYDOWN, key=pg.K_0, unicode=')', mod=pg.KMOD_SHIFT),
+                   pg.event.Event(pg.KEYDOWN, key=pg.K_1)]
+            self.assertIsNone(b.record_button.source)
+            self.assertFalse(b.recording)
+            np.testing.assert_array_equal(render(b, 32, 2)[-1], [0, 900])
+            yield [pg.event.Event(pg.KEYUP, key=k) for k in (pg.K_0, pg.K_LSHIFT, pg.K_1)]
+            self.assertFalse(b.layer_b_holds)
+            self.assertFalse(render(b, 32).any())
+            yield [pg.event.Event(pg.KEYDOWN, key=pg.K_1)]
+            np.testing.assert_array_equal(render(b, 32, 2)[-1], [900, 0])
+            yield [pg.event.Event(pg.QUIT)]
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), patch.object(pg.event, 'get', side_effect=events()):
+            desktop.run(b, 8000, lambda:True, (0,0))
+
     def test_four_by_three_pad_targets(self):
         import desktop
         bank = Bank(64, 8)

@@ -63,6 +63,8 @@ class PadLayers:
 
     def reset_layers(self):
         self.edit_layer = 'A'
+        self.layer_b_holds = set()
+        self.solo_loop_pads = set()
         self.has_b = False
         self.pad_balances = [50] * MAX_SLOTS
         self._legacy_layer = None
@@ -154,7 +156,7 @@ class PadLayers:
         return bool((self.lengths[slot] and self.sound_level(slot)) or
                     (self.lengths[slot+B_OFFSET] and self.sound_level(slot+B_OFFSET)))
 
-    def select_layer(self, layer):
+    def select_layer(self, layer, *, button=None):
         """Changing edit focus must never move audio, retrigger or release notes."""
         if layer not in ('A', 'B'):
             raise ValueError('Choose Layer A or Layer B')
@@ -163,6 +165,13 @@ class PadLayers:
                 return self.show_layers('Finish recording')
             if layer == 'B':
                 self.ensure_b()
+                # Only a source that reports key-up can solo a subsequent hit.
+                # Menu selections and terminal characters are always taps.
+                if button is not None:
+                    self.layer_b_holds.add(button)
+            elif self.layer_b_holds:
+                self.layer_b_holds.clear()
+                self.end_solo_loops()
             if self.edit_layer != layer:
                 self.edit_layer = layer
                 self.pickup_state.clear()
@@ -175,6 +184,51 @@ class PadLayers:
                 self.preview_generation += 1
             name = self.layer_title(layer)
             return self.show_layers(f'Pad {self.control_slot+1:02}  Layer {layer}'.ljust(16) + name[:16])
+
+    def release_layer(self, button):
+        """A release ends the modifier, leaving the edit side and sounding notes alone."""
+        with self.lock:
+            if button in self.layer_b_holds:
+                self.layer_b_holds.remove(button)
+                if not self.layer_b_holds:
+                    self.end_solo_loops()
+
+    def end_solo_loops(self):
+        """Only stop loops started for the audition. Existing loops keep their phase."""
+        for pad in self.solo_loop_pads:
+            sound = pad + B_OFFSET
+            if self.looping[sound] and self.envelopes[sound].solo_b:
+                self.stop_pad_loop(sound)
+                if self.pads[sound].mode != 'loop':
+                    self.loop_ready.add(sound)
+        self.solo_loop_pads.clear()
+
+    def solo_b_sound(self, slot):
+        """Resolve a live B audition without falling back to A or changing the mix."""
+        sound = self.secondary_sound(slot)
+        if sound is None or sound == self.target:
+            self._count_trigger(slot, invalid=True)
+            self.show_layers(f'Pad {slot+1:02}  B ' + ('empty' if sound is None else 'busy'))
+            return None
+        self._cancel_cut(slot)
+        self._cancel_cut(sound)
+        self.show_layers(f'Pad {slot+1:02}  B solo'.ljust(16) + self.pads[sound].name[:16])
+        return sound
+
+    def audition_b(self, slot, velocity, key):
+        """A solo hit replaces this pad's tail without writing a paired sequence step."""
+        sound = self.solo_b_sound(slot)
+        if sound is None:
+            return
+        self._count_trigger(sound)
+        if not self.looping[slot] and slot != self.target:
+            self.positions[slot] = self.lengths[slot]
+            self.gates[slot] = self.auditions[slot] = None
+        if not self.looping[sound]:
+            self._hit_sound(sound, velocity, key, False)
+            self.envelopes[sound].solo_b = True
+        if self.looping[slot] or self.looping[sound]:
+            self.solo_loop_pads.add(slot)
 
     @property
     def layer_slot(self):

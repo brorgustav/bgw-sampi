@@ -393,6 +393,33 @@ class Standalone(unittest.TestCase):
         p.poll()
         self.assertEqual(p.page,'Waveform')
 
+    def test_hat_layer_b_and_play_solo_until_the_button_is_up(self):
+        import samples
+        from sound_layers import B_OFFSET
+        from test_sequence_notes import render
+        p, b = self.p, self.b
+        b.stop()
+        b.select_layer('B')
+        samples.put(b, B_OFFSET, np.full(1200, 1000, 'i2'), samples.Pad(mode='gate'), 100)
+        b.select_layer('A')
+        b.pad_balances[0] = 0
+        p.options.update(hat_A='Layer B', hat_X='Play')
+        g = Gestures(p)
+        g.update(set(), 0)
+        g.update({'A'}, .1)
+        g.update({'A','X'}, .12)
+        np.testing.assert_array_equal(render(b, 32, 2)[-1], [1000, 1000])
+        p.poll()
+        self.assertIn('B solo', p.display[0])
+        for t in (.15, .20):
+            g.update({'X'}, t)
+        self.assertFalse(b.layer_b_holds)
+        self.assertTrue(render(b, 32).any())
+        for t in (.25, .30):
+            g.update(set(), t)
+        self.assertFalse(render(b, 32).any())
+        self.assertEqual(b.edit_layer, 'B')
+
     def test_hat_key_mode_uses_press_and_consumes_double_tap_and_hold(self):
         p, b = self.p, self.b
         p.options.update(hat_double_tap=True, double_ms=230, hold_ms=450)

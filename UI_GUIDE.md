@@ -424,6 +424,12 @@ to hear both sounds together. Switch sides while editing to compare the
 waveforms and change each sound's settings. Mute and solo affect the
 whole pad. In Key Mode, each note plays both sides too.
 
+**Hold Layer B and hit a pad** to hear B alone at its own level. In
+Key Mode the notes you play use B alone. Release Layer B to play both
+sounds again. The edit side stays on B. Use a mapped button, a momentary
+MIDI CC51 or the desktop **`)`** key. A plain terminal has no key release
+event, so **`)`** there only selects B.
+
 You can also combine two A-only pads. With pad 1 in Key Mode, hold **Key Mode** on the controller or
 **K** on the desktop, press pad 4 and release the modifier. **01+04**
 means both pads now play together. To pick a new pair, hold the button

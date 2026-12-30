@@ -1989,6 +1989,20 @@ To copy both sounds together, [save a pair](#save-and-load-both-layers).
 Two polyphonic sounds use two voices per note. A one-voice limit allows
 one complete A+B note.
 
+**Listen to B alone.** Hold the mapped **Layer B** button and press a pad.
+You hear B at its own level, even at a **100:0** blend. An empty B shows
+**B empty**. Release the button for normal A+B hits. B stays selected for
+editing. In Key Mode, the same shortcut plays the active instrument's B
+at the notes you play, including chords.
+
+An audition leaves the saved balance, pad mute and solo settings and
+sequencer steps alone. A gate follows its pad release. Running loops
+keep their timing and return to their mix when you release B. A loop
+started just for the audition stops when you release B.
+
+Use a controller with press and release events, or hold **`)`** in the
+desktop window. In a plain SSH terminal, **`)`** only selects B for editing.
+
 To set up two buttons, run `sampi-config` and choose the matching controls.
 
 | Controller | Setup |
@@ -3113,7 +3127,7 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Slot control | Default MIDI CC | Values |
 |---|---:|---|
 | Select slot | 77 | 0–127 spans all 16 or 19 slots in order |
-| Edit Layer A / B | 50 / 51 | 2–127 selects the side, 0–1 rearms the button |
+| Edit Layer A / B | 50 / 51 | 2–127 selects the side, 0–1 releases. Hold B while playing to hear only B |
 | Level | 78 | 0–150% |
 | Pan | 79 | Left to right, 64 centered |
 | Attack / release | 80 / 81 | 0–10 in 1 ms steps, then progressively up to 5000 ms |

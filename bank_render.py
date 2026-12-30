@@ -3,7 +3,7 @@ from math import ceil, log10
 import time
 import numpy as np
 from effects import pan
-from key_voices import glide
+from key_voices import glide, source_key
 from sound_layers import B_OFFSET
 
 
@@ -138,7 +138,13 @@ class Renderer:
             lane = self.layer_gains[int(i == self.layer_slot)]
             if target != 1. or lane.value != 1. or lane.left:
                 blend = lane
-        grouped = count > 1 or guard.gain < 1. or blend is not None
+        # A normal B voice is the sibling of its A key. A B audition owns
+        # the physical key directly. Keep that identity through note-off,
+        # even if a normal pair is still held on the same instrument.
+        separate_b = (live and i >= B_OFFSET and self.key_group.groups.get(i) is group
+                      and (blend is not None or level != self.levels[i]))
+        solo = None
+        grouped = count > 1 or guard.gain < 1. or blend is not None or separate_b
         if audible and grouped:
             mix = self.voice_mix[:n]
             mix.fill(0)
@@ -174,7 +180,12 @@ class Renderer:
                                                 crossfade=width, ramp=ramp)
                 remaining = None if pad.key_loop else (size-pos)/rate
                 done = env.apply(wave, frames[:len(wave)], pad, self.sample_rate, remaining)
-                if grouped:
+                if separate_b and source_key(key) is key:
+                    if solo is None:
+                        solo = self.solo_mix[:n]
+                        solo.fill(0)
+                    solo[offset:offset+len(wave)] += wave
+                elif grouped:
                     mix[offset:offset+len(wave)] += wave
                 else:
                     pan(dest[offset:offset+len(wave)], wave, pad, level, stereo)
@@ -185,14 +196,25 @@ class Renderer:
             else:
                 voices[key] = (i, following % size if pad.key_loop else following, step, env)
         if audible and grouped:
+            if blend is not None and fresh:
+                blend.value = blend.target = target
+                blend.left = 0
+            if solo is not None:
+                # Apply the blend only to paired notes. Both sums still go
+                # through the same polyphonic gain protection and pad level.
+                if blend is not None:
+                    blend.apply(mix[:,None], target)
+                else:
+                    # In split mode the level already includes the balance.
+                    # separate_b can only be true here for a nonzero base level.
+                    mix *= level / self.levels[i]
+                mix += solo
+                level = self.levels[i]
             if count > 1 and level > 0:
                 self._polyphonic_mix = True
             guard.apply(mix, self.sample_rate, level=level,
                         fresh=fresh, recover=count == 1, polyphonic=count > 1)
-            if blend is not None:
-                if fresh:
-                    blend.value = blend.target = target
-                    blend.left = 0
+            if blend is not None and solo is None:
                 blend.apply(mix[:,None], target)
             pan(dest, mix, pad, level, stereo)
         if live and not fresh:
@@ -300,7 +322,12 @@ class Renderer:
                 if width and whole and width <= pos and pos+len(out) <= size-width:
                     width = 0
                 attack_done = not pad.attack or env.age >= round(pad.attack*self.sample_rate/1000)
-                level = self.sound_level(i)
+                if self.solo_loop_pads and i in self.solo_loop_pads:
+                    level = 0  # Run A silently so a loop resumes in phase.
+                elif env.solo_b or (self.solo_loop_pads and i-B_OFFSET in self.solo_loop_pads):
+                    level = self.levels[i]
+                else:
+                    level = self.sound_level(i)
                 before_release = (not pad.release or self.looping[i] or
                                   size-pos > round(pad.release*self.sample_rate/1000) + len(out))
                 if (not width and whole and self.starts[i] is None and pos+len(out) < size
