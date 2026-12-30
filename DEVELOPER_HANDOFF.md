@@ -8,6 +8,8 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Interactive display and layers
 
+- Configuration now places Bluetooth and Wi-Fi in Connectivity, including the live session actions. The performance menu's Connections page reuses those entries and adds the MIDI input page. Preferences and saved keys are unchanged. Test settings, pairing and Wi-Fi navigation when changing this section.
+
 - The shared performance menu uses stable internal category IDs. `Effects` is presented as Sound and contains master volume, chord settings and the existing FX controls. Connections opens a `panel_settings.Settings` category built from the existing Bluetooth, MIDI and Wi-Fi pages. The TUI enters those same panel screens. Keep the saved `quick_*` keys and the Sample settings shortcut intact. See `test_standalone` and `test_screen_navigation`.
 
 - [Pirate LCD walkthrough](UI_GUIDE.md#performing-with-the-pirate-lcd) uses simulated pad input and the real 240×240 renderer. The numbered grid gets A/B occupancy from `rgb_matrix.snapshot` before B-only pad fallback. The LED writer and pitched Piano keys skip those marks. `panel_draw.grid_image` includes the layer colors in the cache key.

@@ -744,19 +744,19 @@ for overrides and the standalone demo.
 
 **Gamepad** under **MIDI & Controllers** has **T** to test a button and
 **L** to remap it. Pair an [8BitDo SN30 Pro](README.md#8bitdo-sn30-pro-gamepad)
-in `sampi-config` under **Bluetooth → Pair device → Gamepad / 8BitDo**.
+in `sampi-config` under **Connectivity → Pair device → Gamepad / 8BitDo**.
 **B A Y X** play the current four samples. **L1** advances four slots.
 **R1** arms recording. Use the D-pad on the strip, **Start** for the menu,
 **B** to confirm and **A** to go back. `sampi-gamepad` shows button events
 and assignments over SSH without starting another sampler.
 
-**Bluetooth → Bluetooth power** controls Bluetooth for the whole Pi.
+**Connectivity → Bluetooth power** controls Bluetooth for the whole Pi.
 Use SSH or a wired keyboard before saving **Off**. See the
 [power and recovery instructions](README.md#bluetooth-power).
-In `sampi-config`, **Bluetooth → Devices** lists paired devices and status
+In `sampi-config`, **Connectivity → Bluetooth devices** lists paired devices and status
 tools. Choose a device to reconnect, disconnect or forget it. **Pair device**
 offers Phone or tablet, MIDI controller, Numpad, Gamepad / 8BitDo and Advertise MIDI. While
-playing, **Settings → Bluetooth → Devices** opens the live connection list.
+playing, **Settings → Connectivity → Devices** opens the live connection list.
 Use **O** then **B** for phone pairing in the running terminal.
 
 **System → Overview** shows the configured setup. Only numbered rows have
@@ -954,11 +954,11 @@ MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision
 | Fixed SSH window size | Interface → Terminal size |
 | Layout and colors | Interface → Pad layout, Pad state colors or Loaded pad colors |
 | Save or switch projects | Storage |
-| Pair a phone or check its route | Bluetooth → Pair phone or Bluetooth status |
+| Pair a phone or check its route | Connectivity → Pair phone or Bluetooth status |
 | Connections, recovery, stop and shutdown | System |
 
 For a temporary change, **Sample settings** offers source and monitoring.
-**Bluetooth → Use Bluetooth input** only changes this session. On the
+**Connectivity → Use Bluetooth input** only changes this session. On the
 terminal grid **:** opens session adjustments. Press **Enter** on a row
 to edit its default in Settings and **Back** to return. Tempo saves with
 the project. Shutdown requires confirmation, a saved project and an idle recorder.

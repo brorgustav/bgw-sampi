@@ -149,17 +149,18 @@ MENU = {
     'Storage': (Page('Project and autosave', ('project','autosave')), SAMPLE_LIBRARY,
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles'),
                 Page('New project', action='New project'), Page('Mix recordings', ('mix_dir',))),
-    'Bluetooth': (Page('Devices', action='Bluetooth devices'),
+    'Connectivity': (Page('Bluetooth devices', action='Bluetooth devices'),
                   tool('Pair device'),
                   Page('MIDI options', ('ble','reconnect','auto_controllers')),
                   Page('Adapter', ('bluetooth_adapter',)),
-                  Page('Bluetooth power', ('bluetooth_enabled',))),
+                  Page('Bluetooth power', ('bluetooth_enabled',)),
+                  tool('Wi-Fi')),
     'Performance': (
         Page('Profile and limits', ('performance','voices','block')),
         tool('Audio diagnostics'),
         Page('Audio reliability', ('auto_buffer','dropout_report'))),
     'System': (Page('Overview', action='System overview'), tool('Startup mode'), tool('Restart Sampi'), tool('Check for Sampi updates'),
-               tool('Review changes'), tool('Wi-Fi'), tool('Reboot Pi'), SAMPLE_LIBRARY),
+               tool('Review changes'), tool('Reboot Pi'), SAMPLE_LIBRARY),
     'Advanced settings': (
         Page('Audio engine', ('auto_rate','rate','audio_report')),
         tool('Hardware tests'), tool('Calibration'), tool('Audio tools'),
@@ -203,7 +204,7 @@ def menu_for(panel):
                     'Power readings': 'power', 'New project': 'new_bank'}
     additions = {
         'Hardware': ('sleep',),
-        'Bluetooth': ('bt_input', 'bt_live'),
+        'Connectivity': ('bt_input', 'bt_live'),
         'System': ('recovery', 'stop_all', 'shutdown'),
     }
     menu = {}
@@ -232,7 +233,7 @@ CATEGORY_HELP = {
     'Hardware': 'Set up displays, speakers, LEDs, buttons, GPIO and power.',
     'Interface': 'Change terminal size, pad layout, colors and shortcuts.',
     'Storage': 'Manage projects and the sample library.',
-    'Bluetooth': 'Connect phones, MIDI controllers, numpads and gamepads.',
+    'Connectivity': 'Bluetooth and Wi-Fi devices and connections.',
     'Performance': 'Choose performance profile and inspect audio.',
     'System': 'Check connections, startup and system tools.',
     'Advanced settings': 'Audio engine, hardware tests, calibration and diagnostics.',

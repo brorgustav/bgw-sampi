@@ -691,8 +691,8 @@ lighting protocol need their own setup.
 
 ### Bluetooth adapters and connections
 
-In `sampi-config`, open **Bluetooth → Devices → Live connections**.
-Inside Sampi, choose **Settings → Bluetooth → Bluetooth status** on the
+In `sampi-config`, open **Connectivity → Bluetooth devices → Live connections**.
+Inside Sampi, choose **Settings → Connectivity → Bluetooth status** on the
 terminal or panel. **Devices** manages paired devices and **Pair phone**
 starts audio pairing. You can also press **?** on the grid and search for
 **Controller status** to include MIDI and keypad activity.
@@ -701,7 +701,7 @@ MIDI, keyboard or audio role, battery when reported, and the active sampler
 audio route. Data refreshes every three seconds while visible. On older
 installations, rerun setup to add the system Python D-Bus bindings.
 
-**Bluetooth → Adapter** defaults to Auto. To use one particular radio, choose
+**Connectivity → Adapter** defaults to Auto. To use one particular radio, choose
 its address, save and restart Sampi. The [BlueZ adapter](https://manpages.debian.org/trixie/bluez/org.bluez.Adapter.5.en.html)
 and [device](https://manpages.debian.org/trixie/bluez/org.bluez.Device.5.en.html)
 properties identify the radio even after USB devices change order. The
@@ -713,7 +713,7 @@ The master power switch continues to control all Bluetooth radios.
 
 ### Bluetooth power
 
-Open **sampi-config → Bluetooth → Bluetooth power → Enable Bluetooth**.
+Open **sampi-config → Connectivity → Bluetooth power → Enable Bluetooth**.
 The default is **On**. To save power, select **Off**, press **S** and confirm.
 Use SSH over Wi-Fi or Ethernet, or a wired keyboard. Switching off disconnects
 **all Bluetooth devices on this Pi**, including Bluetooth keyboards and USB
@@ -754,12 +754,12 @@ ALSA, change the default sink, enable lingering or alter seat monitoring.
 
 **Pairing** uses one interactive bluetoothctl agent for up to three minutes.
 Omit the name to preserve the current alias. Check that status shows Audio Sink
-advertised. Choose **Bluetooth → Pair device → Phone or tablet** in
+advertised. Choose **Connectivity → Pair device → Phone or tablet** in
 `sampi-config`, then select the receiver in the phone’s Bluetooth settings.
 Sampi starts the pairing agent, opens discovery for up to three minutes and
 closes discovery after pairing. Confirm the displayed device to trust it for
 reconnection. For an already paired phone, choose **Connect**.
-Open **sampi-config → Bluetooth → Devices** to see paired devices and
+Open **sampi-config → Connectivity → Bluetooth devices** to see paired devices and
 receiver status or choose **Set up receiver**. Select a device for Connect,
 Disconnect, Forget and audio reconnection options. Forget asks for confirmation.
 The **Pair device** menu also offers MIDI controller, Numpad, Gamepad / 8BitDo and Advertise MIDI.
@@ -1130,8 +1130,8 @@ for up to five extra project files. Keep separate backups for storage failure.
 ### 8BitDo SN30 Pro gamepad
 
 1. Run `sampi-config` on the Pi. If Bluetooth power is off, set
-   **Bluetooth → Bluetooth power → Enable Bluetooth** to **On** and save.
-   Then choose **Bluetooth → Pair device → Gamepad / 8BitDo**.
+   **Connectivity → Bluetooth power → Enable Bluetooth** to **On** and save.
+   Then choose **Connectivity → Pair device → Gamepad / 8BitDo**.
 2. With the SN30 Pro off, hold **B + Start** to turn it on. Hold the small
    **Pair** button for **3 seconds**. See the [8BitDo manual](https://support.8bitdo.com/Manual/sn30-pro/).
 3. Choose **Scan for gamepads** and select **8BitDo SN30 Pro**. Confirm
@@ -1654,7 +1654,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 #### Bluetooth numpad on the Pi
 
 1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
-2. Run `sampi-config` and select **Bluetooth → Pair device → Numpad**. You can also
+2. Run `sampi-config` and select **Connectivity → Pair device → Numpad**. You can also
    press **B** under **MIDI & Controllers → Numpad → Setup**.
 3. Choose **Scan for numpads** or **Show known devices**. The list includes
    other Bluetooth devices. Check the name and address before connecting.
@@ -3055,7 +3055,7 @@ If you enabled lingering only for Sampi, you can also run `loginctl disable-ling
 
 ### Connect the Pi to Wi-Fi
 
-1. Open **System → Wi-Fi** in `sampi-config` or **Settings → System → Wi-Fi**
+1. Open **Connectivity → Wi-Fi** in `sampi-config` or **Settings → Connectivity → Wi-Fi**
    in Sampi. The wizard shows the active adapter. Use **Change adapter** if
    you have more than one, or **Turn Wi-Fi on** if the radio is disabled.
 2. Choose **Saved networks** to activate an existing NetworkManager profile.
@@ -3956,7 +3956,7 @@ is audible or that an attached SPI display is showing pixels.
 With the default all-input MIDI route, Sampi retries paired, trusted
 Bluetooth MIDI devices every 45 seconds. Automatic HID input also retries
 trusted Bluetooth numpads and recognized gamepads. Disable these attempts in
-**Bluetooth → MIDI options → Reconnect trusted controllers**. Explicit
+**Connectivity → MIDI options → Reconnect trusted controllers**. Explicit
 Bluetooth addresses and selected keypads retain their own retry logic.
 
 [Local input discovery](#where-to-plug-in-the-keypad) works independently
@@ -4062,7 +4062,7 @@ Review the error before retrying. System package and firmware changes are
 outside the source rollback.
 
 
-In **sampi-config → Bluetooth → Devices**, select a trusted audio source and
+In **sampi-config → Connectivity → Bluetooth devices**, select a trusted audio source and
 choose **Auto-connect audio**. Sampi tries the saved device while Bluetooth
 input is enabled and no audio source is available. O shows routing status.
 Disconnect or forget the saved peer here to stop automatic reconnection.

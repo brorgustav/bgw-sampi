@@ -53,7 +53,7 @@ class Editor(unittest.TestCase):
         self.enterContext(patch('wifi_setup.adapters', return_value=[d]))
         self.enterContext(patch('wifi_setup.networks', return_value=[network]))
         join = self.enterContext(patch('wifi_setup.connect', return_value='Connected to Studio'))
-        self.open('System','Wi-Fi')
+        self.open('Connectivity','Wi-Fi')
         self.finish_work()
         self.assertIn('Wi-Fi',self.s.page.title)
         return d, join
@@ -79,7 +79,7 @@ class Editor(unittest.TestCase):
         join.assert_called_once_with(d,network,'12345678')
         self.assertIn('Connected',str(self.p.detail))
         self.send('A')
-        self.assertEqual(self.s.page.title,'System')
+        self.assertEqual(self.s.page.title,'Connectivity')
         self.assertFalse(self.s.changes)
 
     def test_wifi_four_button_saved_uses_no_password(self):
@@ -644,7 +644,7 @@ class Editor(unittest.TestCase):
     def test_pairing_keeps_the_bluetooth_menu_as_parent(self, pair):
         pair.return_value.screen = ('Waiting', 'A Back')
         pair.return_value.is_alive.return_value = False
-        self.open('Bluetooth', 'Pair phone')
+        self.open('Connectivity', 'Pair phone')
         pair.return_value.start.assert_called_once()
         self.assertEqual(self.p.detail[1][0], 'Waiting')
         self.send('A')
@@ -658,7 +658,7 @@ class Editor(unittest.TestCase):
         b = self.p.b
         b.inputs = Inputs(b, 128, 'Mic', Mock(), lambda bt: Mock(active=True))
         b.inputs.mic = object()
-        self.open('Bluetooth', 'Use Bluetooth input')
+        self.open('Connectivity', 'Use Bluetooth input')
         self.assertEqual(b.inputs.mode, 'Bluetooth')
         self.assertTrue(self.s.values['bluetooth_audio'])
         self.assertIs(self.p.controls.virtual, b.inputs.virtual)
@@ -1149,14 +1149,14 @@ class Editor(unittest.TestCase):
         self.assertEqual(self.s.values['gate_ms'],1100)
         self.assertEqual(self.p.b.gate_ms,1100)
         self.send('A','A')
-        self.open('Bluetooth','MIDI options','BLE name filter','Letters a-z','b')
+        self.open('Connectivity','MIDI options','BLE name filter','Letters a-z','b')
         self.send('B','A')
         self.open('Apply text')
         self.assertEqual(self.s.values['ble'],'bb')
         self.assertEqual(preferences.read_all()['ble'],'bb')
 
     def test_text_saves_only_on_leaving_text_editor(self):
-        self.open('Bluetooth','MIDI options','BLE name filter','Letters a-z','b')
+        self.open('Connectivity','MIDI options','BLE name filter','Letters a-z','b')
         self.send('A')
         self.assertEqual(preferences.read_all()['ble'], '')
         # Navigate to the actual Back row, past the Backspace command.

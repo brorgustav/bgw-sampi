@@ -133,10 +133,9 @@ class Settings(Form):
         self.notice = ""
         self.pool = self.job = self.operation = None
         if category == 'Connections':
-            pages = tuple(self.menu.get('Bluetooth', ()))
-            from config_schema import Page, tool
-            pages += (Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
-                      tool('Wi-Fi'))
+            pages = tuple(self.menu.get('Connectivity', ()))
+            from config_schema import Page
+            pages += (Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),)
             self.push('Connections', partial(self.category, pages, 'Connections'))
         elif entry_key:
             _, page = schema.path_for(entry_key)
