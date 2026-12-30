@@ -174,12 +174,14 @@ class Settings(Form):
         """Keep subprocesses and device checks out of the panel polling loop."""
         if self.pool is None:
             self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Sampi setup')
+        self.progress = lambda: getattr(run, 'progress', 'Working...')
         self.operation = done, self.pool.submit(run), failed
         self.push(title, lambda: [Item('Working...', lambda: None, 'Please wait')], kind='working')
 
     def finish_operation(self):
         (done, task, failed), self.operation = self.operation, None
         operation = self.page.title
+        self.progress = None
         self.pop()
         try:
             result = task.result()
@@ -242,6 +244,12 @@ class Settings(Form):
             self.page.on_back = cancel
 
         self.worker('Check hardware', partial(support.inspect, features), review, cancel)
+
+    def updates(self):
+        from update_menu import Updates
+        if self.changes:
+            raise ValueError('Save or revert your settings before updating.')
+        Updates(self, self.autosave).open()
 
     def reboot(self):
         import pi_power
@@ -308,6 +316,8 @@ class Settings(Form):
                     yield Item(page.title, partial(self.edit, 'audio'), 'Choose external hardware')
             elif page.action == 'Check hardware support':
                 yield Item(page.title, self.check_support, 'Check saved hardware')
+            elif page.action == 'Update Sampi':
+                yield Item(page.title, self.updates, 'Current or development')
             elif page.action == 'Wi-Fi':
                 from wifi_menu import open_wifi
                 yield Item(page.title, partial(open_wifi, self), 'Saved or new network')
@@ -612,7 +622,9 @@ class Settings(Form):
     def screen(self):
         if self.kind == 'learn_key' and time.monotonic() >= self.learn_deadline:
             self.capture_key(None)
-        if self.operation and self.operation[1].done():
+        if self.operation:
+            if not self.operation[1].done():
+                return self.page.title, (self.progress(),), 0, 'Please wait'
             self.finish_operation()
         if self.kind == 'devices' and self.job and self.job[0].done():
             (task, found), self.job = self.job, None

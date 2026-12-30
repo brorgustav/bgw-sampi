@@ -243,6 +243,99 @@ exit 0
         self.assertEqual(self.git('rev-parse','HEAD'),old)
         self.assertEqual((self.root/'service').read_text().count('restart'),2)
 
+    def menu_update(self, target=(), *, check=False):
+        from unittest.mock import patch
+        from bank import Bank
+        from update_menu import Job
+        b = Bank(128, 16)
+        b.project = self.root/'sounds.zip'
+        b.version += 1
+        with patch('hardware.model',return_value='Raspberry Pi Zero 2 W'), \
+                patch('update_menu.ROOT',self.pi), patch('audio_settings.ROOT',self.root/'config'), \
+                patch.dict(os.environ,self.env,clear=True):
+            return Job(b,target,check)()
+
+    def test_live_update_stays_on_current_branch_saves_bank_and_defers_service(self):
+        (self.root/'active').touch()
+        self.commit('later')
+        changed, report = self.menu_update(check=True)
+        self.assertFalse(changed)
+        self.assertIn('Target main',report)
+        self.assertFalse((self.root/'sounds.zip').exists())
+        self.assertFalse((self.root/'installed').exists())
+        changed, report = self.menu_update()
+        self.assertTrue(changed)
+        self.assertIn('main',report)
+        self.assertTrue((self.root/'sounds.zip').is_file())
+        self.assertEqual(self.git('branch','--show-current'),'main')
+        self.assertFalse((self.root/'service').exists())
+        self.assertFalse((self.root/'sudo-log').exists())
+        self.assertIn('Up to date',self.menu_update()[1])
+
+    def test_live_dev_check_is_read_only_and_install_switches_branch(self):
+        # A TUI running over SSH must stay with this worker. A detached
+        # CLI update would bypass the deferred restart and report too early.
+        self.env['SSH_CONNECTION'] = '127.0.0.1 1111 127.0.0.1 22'
+        self.git('switch','development',origin=True)
+        self.commit('dev work')
+        self.assertIn('Target development',self.menu_update(('dev',),check=True)[1])
+        self.assertEqual(self.git('branch','--show-current'),'main')
+        changed, report = self.menu_update(('dev',))
+        self.assertTrue(changed)
+        self.assertIn('development',report)
+        self.assertEqual(self.git('branch','--show-current'),'development')
+        self.assertEqual((self.root/'installed').read_text().strip(),'development')
+        self.assertFalse((self.root/'sudo-log').exists())
+
+    def test_project_changed_before_worker_starts_never_runs_git(self):
+        from unittest.mock import patch
+        from bank import Bank
+        from update_menu import Job
+        b = Bank(128, 16)
+        b.project = self.root/'sounds.zip'
+        job = Job(b, (), False)
+        b.version += 1
+        with patch('hardware.model', return_value='Raspberry Pi Zero 2 W'), \
+                patch('update_menu.subprocess.Popen') as run:
+            with self.assertRaisesRegex(ValueError, 'Project changed'):
+                job()
+        run.assert_not_called()
+        self.assertFalse(b.project.exists())
+
+    def test_menu_ignores_untrusted_output_and_rejects_other_arguments(self):
+        from update_menu import command
+        for action in (('--force',), ('dev', '--reboot'), ('--rollback',)):
+            with self.assertRaises(ValueError):
+                command(action, False)
+        (self.pi/'sampi-update').write_text('echo "secret commit title and remote" >&2\nexit 1\n')
+        with self.assertRaisesRegex(RuntimeError, 'sampi-update --check') as error:
+            self.menu_update(check=True)
+        self.assertNotIn('secret', str(error.exception))
+
+    def test_live_update_dirty_checkout_and_bad_install(self):
+        old = self.git('rev-parse','HEAD')
+        edit = self.pi/'version'
+        edit.write_text('local edit')
+        with self.assertRaisesRegex(RuntimeError,'Local changes'):
+            self.menu_update()
+        self.assertEqual(edit.read_text(),'local edit')
+        self.assertEqual(self.git('stash','list'),'')
+        edit.write_text('base')
+        (self.origin/'setup-pi.sh').write_text('echo "sudo: requires terminal" >&2\nexit 1\n')
+        self.commit('sudo needed')
+        with self.assertRaisesRegex(RuntimeError,'sampi-update'):
+            self.menu_update()
+        self.assertEqual(self.git('rev-parse','HEAD'),old)
+        self.assertFalse((self.root/'service').exists())
+
+    def test_menu_confirmation_never_authorizes_force_or_reboot(self):
+        self.env['SAMPI_LIVE_UPDATE'] = 'confirmed'
+        self.commit('update')
+        for option in ('--force','--reboot'):
+            out = self.update(option,success=False,reply='')
+            self.assertIn('Update cancelled',out)
+        self.assertFalse((self.root/'installed').exists())
+
     def test_updater_can_replace_itself(self):
         self.git('switch', 'development', origin=True)
         (self.origin / 'sampi-update').write_text('#!/bin/bash\nexit 42\n')

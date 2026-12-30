@@ -72,13 +72,16 @@ class Save:
         return self
 
 
-def check_other_session():
+def check_other_session(action='Reboot Pi'):
     """An external sampi-config cannot save a running sampler's bank."""
     import sampi_quit
+    active = False
     for fd, _, script, _ in sampi_quit.processes():
         os.close(fd)
         if script == 'sampler.py':
-            raise ValueError('Use System > Reboot Pi in the running sampler or close Sampi first.')
+            active = True
+    if active:
+        raise ValueError(f'Use System > {action} in the running sampler or close Sampi first.')
 
 
 def request(action, saved=None):

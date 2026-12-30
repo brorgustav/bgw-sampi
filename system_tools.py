@@ -1,6 +1,7 @@
 """Use the four-button System tools in the terminal with native text entry."""
 from concurrent.futures import ThreadPoolExecutor, wait
 import time
+import textwrap
 
 from panel_forms import Form
 from sampler_menu import prompt, screen
@@ -19,7 +20,7 @@ class Terminal(Form):
             p = self.page
             options = p.items[:-1]  # The terminal adds its own Back row.
             pick = self.choose(self.win, p.title, [i.label for i in options],
-                               min(p.index, len(options)-1), options[p.index].hint)
+                               min(p.index, len(options)-1), lambda i: options[i].hint)
             if pick is None:
                 self.back()
                 continue
@@ -30,7 +31,8 @@ class Terminal(Form):
                 self.message('Check settings', explain(exc))
 
     def message(self, title, text):
-        self.choose(self.win, title, ['OK'], message=text)
+        width = max(10, self.win.getmaxyx()[1]-4)
+        self.choose(self.win, title, textwrap.wrap(text, width) or ['OK'], message='Enter to return')
 
     def text(self, title, value, apply, *, on_back=False, secret=False):
         result = prompt(self.win, title, value, secret=secret, preserve_spaces=True)
@@ -51,7 +53,8 @@ class Terminal(Form):
                 task = pool.submit(run)
                 while True:
                     elapsed = int(time.monotonic()-started)
-                    screen(win, title, [f'Working... {elapsed}s'], footer='Please wait')
+                    progress = getattr(run, 'progress', 'Working...')
+                    screen(win, title, [f'{progress} {elapsed}s'], footer='Please wait')
                     if wait((task,), timeout=.1).done:
                         break
                     if live:

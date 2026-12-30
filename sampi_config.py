@@ -39,7 +39,6 @@ TOOLS = {
     'Advertise MIDI': ('ble_midi.py', 'advertise'),
     'Measure latency (plays a short pulse)': ('sampler.py', '--latency'),
     'Optimize buffer (saves best result)': ('sampler.py', '--optimize'),
-    'Check for Sampi updates': ('bash', 'sampi-update', '--check'),
     'Install RGB matrix helper (sudo)': ('bash', 'install-rgb.sh'),
     'Test RGB matrix (close sampler first)': ('rgb_matrix.py',),
     'Test CrowPi2 LCD (close sampler first)': ('lcd_test.py',),
@@ -252,7 +251,7 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
         for category, pages in schema.leaf_groups(tree or schema.MENU):
             for page in pages:
                 name = category + ' > ' + page.title
-                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New project', 'Reboot Pi', 'Wi-Fi', 'Restart Sampi'):
+                if page.action in schema.SESSION_ACTIONS or page.action in ('Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'New project', 'Reboot Pi', 'Wi-Fi', 'Restart Sampi', 'Update Sampi'):
                     hint = schema.SESSION_ACTIONS.get(page.action, ('', ''))[1]
                     if page.action == 'System overview':
                         hint = 'Connections and version'
@@ -260,6 +259,8 @@ def find_setting(win, values, original, running, on_change=None, *, tree=None):
                         hint = 'clean up cleanup reset USB audio headless service'
                     if page.action == 'Wi-Fi':
                         hint = 'wifi wireless NetworkManager saved and new networks'
+                    if page.action == 'Update Sampi':
+                        hint = 'Check for Sampi updates sampi-update current dev development'
                     if all(word in (name + ' ' + hint).casefold() for word in words):
                         matches.append((category, page, None, 'Go to ' + name))
                 for key in page.keys:
@@ -394,7 +395,8 @@ def choose(win, title, labels, index=0, message='', *, keep_on_back=False):
     initial = index
     footer = 'Enter/Esc keep  Q cancel  Up/Down move' if keep_on_back else None
     while True:
-        key = menu_key(win, title, labels, index, message or labels[index], read=next_key, footer=footer)
+        hint = message(index) if callable(message) else message
+        key = menu_key(win, title, labels, index, hint or labels[index], read=next_key, footer=footer)
         if key in (27, curses.KEY_LEFT):
             return index if keep_on_back and index != initial else None
         if key in CANCEL:
@@ -1362,7 +1364,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             mark = '* ' if schema.dirty(keys, pending) else ''
             number = str(n+1) if n < 9 else '0' if n == 9 and not pages else ''
             shortcut = f'{number}. ' if number else '   '
-            kind = ' •' if pages and pages[n].action and pages[n].action not in schema.TOOL_GROUPS else ' >'
+            kind = (' •' if pages and pages[n].action and pages[n].action not in schema.TOOL_GROUPS
+                    and pages[n].action != 'Update Sampi' else ' >')
             if pages and pages[n].keys == ('bluetooth_enabled',):
                 label += '  On' if values['bluetooth_enabled'] else '  Off'
             elif pages and pages[n] is schema.SPEAKER:
@@ -1378,6 +1381,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             hint = schema.SESSION_ACTIONS[pages[row].action][1]
         elif pages and pages[row].action == 'Check hardware support':
             hint = 'Check saved hardware. Review missing support before installing.'
+        elif pages and pages[row].action == 'Update Sampi':
+            hint = 'Check or update the current branch or development.'
         elif pages and pages[row].action == 'Restart Sampi':
             hint = ('Clean up and restart. Optional USB audio reset.' if session else
                     'Restart the headless service. Optional USB audio reset.')
@@ -1418,7 +1423,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             code = menu_key(win, title, rows, row, message or hint,
                    browse=(not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS
                            or pages[row].action in schema.READ_ONLY
-                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'Restart Sampi')),
+                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'Restart Sampi', 'Update Sampi')),
                    footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=settings_key)
         message = ''
         if code in NAV:
@@ -1678,6 +1683,21 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                 form.run(lambda _: restart.open())
                 if restart.request:
                     return restart.request
+            elif action == 'Update Sampi':
+                from system_tools import Terminal
+                from update_menu import Updates
+                if pending or (running and not session):
+                    message = 'Save or revert edits before updating.'
+                    continue
+                form = Terminal(win, choose)
+                updates = Updates(form, session, lambda cmd: run_tool(win, cmd))
+                form.run(lambda _: updates.open())
+                if updates.restart:
+                    return updates.restart
+                if not session:
+                    saved = prefs.read_all()
+                    original = dict(deepcopy(saved), monitoring='Off')
+                    values = deepcopy(original)
             elif action == 'Wi-Fi':
                 from system_tools import Terminal
                 from wifi_menu import open_wifi

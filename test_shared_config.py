@@ -296,6 +296,38 @@ class SharedMenu(unittest.TestCase):
         target = next(call.args for call in screen.call_args_list if call.args[1] == 'SAMPI CONFIG > System')
         self.assertIn('Shut down Pi', target[2][target[3]])
 
+    def test_system_update_terminal_offers_current_and_development_commands(self):
+        index = str([p.action for p in schema.MENU['System']].index('Update Sampi')+1)
+        down = curses.KEY_DOWN
+        with patch('sampi_config.run_tool') as run, patch('pi_power.check_other_session'):
+            self.menu('9', index, 10, down, 10, down, 10, 10, 10, down, 10,
+                      down, 10, down, 10, 27, 'q', running=False)
+        self.assertEqual([c.args[1] for c in run.call_args_list],
+                         [('bash','sampi-update','--check'),('bash','sampi-update','dev','--check'),
+                          ('bash','sampi-update'),('bash','sampi-update','dev')])
+
+    def test_system_update_live_can_cancel_and_restart_only_after_install(self):
+        self.attach_panel()
+        self.b.saved_version = self.b.version
+        index = str([p.action for p in schema.MENU['System']].index('Update Sampi')+1)
+        down = curses.KEY_DOWN
+        with patch('update_menu.Job') as job:
+            self.menu('9',index,down,down,down,10,10,27,'q')
+            job.assert_not_called()
+            job.return_value.return_value = (True, 'development 123456')
+            result = self.menu('9',index,down,down,down,10,down,10,down,10)
+            job.assert_called_once_with(self.b,('dev',),False)
+            self.assertEqual(result.project,self.b.project)
+            self.assertTrue(self.b.update_pending)
+
+    def test_external_updater_protects_the_separate_sampler(self):
+        import pi_power
+        with patch('sampi_quit.processes', return_value=[(55, 1, 'sampler.py', [])]), \
+                patch('pi_power.os.close') as close:
+            with self.assertRaisesRegex(ValueError, 'System > Update Sampi'):
+                pi_power.check_other_session('Update Sampi')
+        close.assert_called_once_with(55)
+
     def test_connectivity_wifi_saved_profile_and_password_masked(self):
         import wifi_setup as wifi
         index = str([p.action for p in schema.MENU['Connectivity']].index('Wi-Fi')+1)

@@ -47,6 +47,45 @@ class Editor(unittest.TestCase):
             self.s.operation[1].exception(timeout=2)
         self.p.poll()
 
+    def test_on_display_update_and_deferred_restart(self):
+        with patch('update_menu.Job') as job:
+            job.return_value.return_value = (False, 'Up to date')
+            self.open('System','Update Sampi','Check current')
+            self.finish_work()
+            self.assertEqual(self.s.page.title,'Update check')
+            job.assert_called_once_with(self.p.b,(),True)
+            self.send('A')
+            job.reset_mock()
+            self.open('Update dev','Cancel')
+            job.assert_not_called()
+            job.return_value.return_value = (True, 'development 123456')
+            self.open('Update dev','Save & update')
+            self.finish_work()
+            job.assert_called_once_with(self.p.b,('dev',),False)
+            self.assertEqual(self.s.page.title,'Sampi updated')
+            self.send('A')
+            self.assertIsNone(self.p.restart_request)
+            self.open('Restart Sampi','Restart Sampi')
+            self.assertEqual(self.p.restart_request.project,self.p.b.project)
+
+    def test_update_blocked_while_recording(self):
+        self.p.b.mix_writer = SimpleNamespace(active=True)
+        with patch('update_menu.subprocess.Popen') as popen:
+            self.open('System','Update Sampi','Update current','Save & update')
+            self.assertIn('Finish mix WAV',str(self.p.detail))
+            self.assertIsNone(self.p.restart_request)
+            popen.assert_not_called()
+
+    def test_deferred_update_requires_a_saved_project_to_restart(self):
+        b = self.p.b
+        b.update_pending = True
+        b.version += 1
+        self.open('System', 'Update Sampi', 'Restart Sampi', 'Restart Sampi')
+        self.assertIsNone(self.p.restart_request)
+        self.assertIn('save the', str(self.p.detail))
+        self.send('A', 'A', 'A')
+        self.assertTrue(b.update_pending)
+
     def wifi(self, network):
         import wifi_setup as wifi
         d = wifi.Adapter('wlan0','/dev/wifi')

@@ -169,14 +169,20 @@ update_sampi() {
     fi
     if $check; then return; fi
 
-    if systemctl --user is-active --quiet sampi.service; then
+    # In-app installs already have explicit confirmation and a saved project.
+    # Restarting this user unit would also terminate its updater and setup.
+    local in_app=false
+    if [[ ${SAMPI_LIVE_UPDATE:-} == confirmed && ! -t 0 ]] && ! $force && ! $reboot; then
+        in_app=true
+        unset SAMPI_LIVE_UPDATE
+    elif systemctl --user is-active --quiet sampi.service; then
         active=true
         echo 'Restarting Sampi after setup will discard unsaved recordings.'
     fi
     if $reboot; then
         echo 'A successful installation will reboot the Pi and disconnect SSH.'
     fi
-    if [[ $target != development ]]; then
+    if ! $in_app && [[ $target != development ]]; then
         printf 'Install Sampi %s at %s now? [y/N] ' "$target" "${new:0:10}"
         if ! read -r reply || [[ ! $reply =~ ^[Yy]([Ee][Ss])?$ ]]; then
             echo 'Update cancelled. No installation changes made.'
