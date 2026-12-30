@@ -51,8 +51,32 @@ def hid_keys(key):
             }.get(key,(key,))
 
 
-def terminal_key(win, enabled):
+def terminal_code(win, keypad=False):
+    """Read one timed curses key, including application-keypad signs over SSH."""
     code = win.getch()
+    if code != 27:
+        return code
+    # Only raw terminal windows have a curses input queue for ungetch.
+    # Other event sources already deliver one key at a time unless they
+    # explicitly requested application-keypad decoding.
+    screen = win.screen if isinstance(win, terminal_size.Canvas) else win
+    if not keypad and not isinstance(screen, curses.window):
+        return code
+    prefix = win.getch()
+    if prefix == ord('O'):
+        suffix = win.getch()
+        symbol = SS3.get(chr(suffix)) if 0 <= suffix < 128 else None
+        if symbol and (keypad or symbol in ('+', '-')):
+            return curses.KEY_ENTER if symbol == 'Enter' else ord(symbol)
+        if suffix >= 0:
+            curses.ungetch(suffix)
+    if prefix >= 0:
+        curses.ungetch(prefix)
+    return code
+
+
+def terminal_key(win, enabled):
+    code = terminal_code(win, enabled)
     if code == curses.KEY_MOUSE:
         return code
     if code == curses.KEY_ENTER:
@@ -65,16 +89,6 @@ def terminal_key(win, enabled):
         return code
     if enabled and code in PAD_CODES:
         return PAD_CODES[code]
-    if enabled and code == 27:
-        prefix = win.getch()
-        if prefix == ord('O'):
-            suffix = win.getch()
-            if 0 <= suffix < 128 and chr(suffix) in SS3:
-                return SS3[chr(suffix)]
-            if suffix >= 0:
-                curses.ungetch(suffix)
-        if prefix >= 0:
-            curses.ungetch(prefix)
     return chr(code) if 0 <= code < 128 else None
 
 
@@ -633,6 +647,17 @@ class Controls:
         # text editors must retain their canonical keys even with a custom map.
         if keyboard is None:
             keyboard = physical and self.source == 'terminal'
+        if keyboard and key in ('+', '-') and (
+                self.mode in ('', 'live', 'help', 'inputs', 'sample_tools') or
+                (self.mode == 'seq' and self.sequence.page is not None)):
+            # Normalize before repeat tracking so + and Up accelerate alike.
+            # Keep custom numpad bindings and leave actual HID events to Router.
+            from pad_navigation import CODES, SIGN_ARROWS
+            binding = self.keymap.get(key) if physical and self.calculator else None
+            if binding in calculator.NAVIGATE:
+                key = CODES[calculator.NAVIGATE[binding]]
+            elif binding is None or binding == calculator.DEFAULTS[key] or not self.on_grid:
+                key = SIGN_ARROWS[key]
         if key not in ARROWS and not (self.calculator and self.keymap.get(key) in calculator.NAVIGATE):
             self.terminal_arrow = None
         # Only a literal local Ctrl shortcut may edit directly. SSH, a mapped
@@ -657,6 +682,14 @@ class Controls:
                 self.command('s')
                 self.mode = editor
             return
+        if keyboard and self.bank.tempo_holds and self.sequencer_open:
+            # A mapped controller can hold Tempo while the terminal supplies
+            # the direction. Without that hold the step editor owns +/-.
+            from pad_navigation import CODES, tempo_arrow
+            mapping = self.keymap if physical and self.calculator else calculator.DEFAULTS
+            direction = calculator.tempo_direction(key, mapping.get(key))
+            if direction or key in ARROWS:
+                return tempo_arrow(self, CODES[direction] if direction else key)
         if keyboard and not store_mutes and self.envelope_preview and self.preview_note(key):
             return
         if keyboard and self.on_grid and key in ('(', ')'):
@@ -702,7 +735,7 @@ class Controls:
                 return panel.action('Paste')
         if physical and self.calculator and (self.menu.open or (panel and panel.modal)):
             from pad_navigation import menu_code
-            code = menu_code(self.keymap, key)
+            code = menu_code(self.keymap, key, panel=not self.menu.open)
             if code is not None:
                 return self.press(chr(code) if code < 256 else code, physical=False)
         if (keyboard and (self.menu.open or (panel and panel.modal))
@@ -722,15 +755,15 @@ class Controls:
                         self.open_strip_menu()
                     return
                 if panel.modal:
-                    from panel_controls import BUTTON
+                    from panel_controls import BUTTON, enter_required
                     direction = {curses.KEY_LEFT:'Left', curses.KEY_RIGHT:'Right',
                                  curses.KEY_UP:'Up', curses.KEY_DOWN:'Down', 'Enter':'OK',
                                  curses.KEY_ENTER:'OK', chr(10):'OK', chr(13):'OK',
                                  chr(27):'Back', 27:'Back'}.get(key)
                     if direction:
-                        if direction == 'Right' and (panel.confirm or getattr(panel.tool,'kind','') == 'confirm'):
+                        if direction == 'Right' and enter_required(panel):
                             return
-                        if (direction in ('Right', 'OK') and panel.at_root and
+                        if (direction == 'OK' and panel.at_root and
                                 not panel.back_selected and panel.category != 'Quick'):
                             index = panel.group
                             panel.midi_menu(False)

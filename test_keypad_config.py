@@ -335,6 +335,31 @@ class CalculatorMenu(TestCase):
         self.values['all_keyboards'] = False
         self.assertEqual(keys.capture(win, self.values, 'Learn'), '1')
 
+    def test_signs_browse_settings_but_stay_literal_in_names_learn_and_envelopes(self):
+        from sampler_menu import prompt
+        win = nav.PollingWindow(self.win, lambda: True)
+        self.win.getch.side_effect = map(ord, '-\n+\n+-\n-+')
+        self.assertEqual(config.choose(win, 'Pick', ['a','b']), 1)
+        self.assertEqual(config.choose(win, 'Pick', ['a','b'], 1), 0)
+        self.assertEqual(prompt(win, 'Name'), '+-')
+        self.values['all_keyboards'] = False
+        self.assertEqual(keys.capture(win, self.values, 'Learn'), '-')
+        win.performance = MagicMock(envelope_preview=True)
+        self.assertEqual(win.getch(), ord('+'))
+
+    def test_application_keypad_browses_and_learn_returns_to_timed_reads(self):
+        raw = MagicMock(spec=curses.window)
+        raw.getch.side_effect = map(ord, '\x1bOk\x1bOm\x1bOk')
+        win = nav.PollingWindow(raw, lambda: True)
+        self.assertEqual(win.getch(), curses.KEY_UP)
+        self.assertEqual(win.getch(), curses.KEY_DOWN)
+        self.values['all_keyboards'] = False
+        if hasattr(raw, 'getdelay'):
+            raw.getdelay.return_value = 10
+        raw.getmaxyx.return_value = (14, 50)
+        self.assertEqual(keys.capture(win, self.values, 'Learn'), '+')
+        raw.timeout.assert_called_with(10)
+
     def test_running_hub_raw_key(self):
         router = MagicMock(owner=None)
         router.hub.poll.return_value = ('5', {}, 'usb')

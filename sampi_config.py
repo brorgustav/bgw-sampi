@@ -1229,7 +1229,7 @@ def save_with_hardware(win, values, original, *, prepared=False):
 
 def panel_action(win, panel, action):
     """Use the same small-screen tool and confirmation rules from the TUI."""
-    from panel_controls import keyboard_menu
+    from panel_controls import enter_required, keyboard_footer, keyboard_menu
     from sampler_menu import screen
     if panel.modal:
         raise ValueError('Close the open display menu first.')
@@ -1244,7 +1244,7 @@ def panel_action(win, panel, action):
             current = panel.detail, win.getmaxyx()
             if current != previous:
                 title, items, row, hint = keyboard_menu(panel.detail)
-                screen(win, title, list(items), row, hint, footer='Enter select  Esc back  Up/Down move')
+                screen(win, title, list(items), row, hint, footer=keyboard_footer(panel))
                 previous = current
             key = win.getch()  # PollingWindow keeps the audio and controllers running.
             if key in CANCEL or key == curses.KEY_LEFT:
@@ -1253,8 +1253,7 @@ def panel_action(win, panel, action):
                 panel.navigate('B')
             elif key in (curses.KEY_UP, curses.KEY_DOWN):
                 panel.navigate('X' if key == curses.KEY_UP else 'Y')
-            elif key == curses.KEY_RIGHT and not (
-                    panel.confirm or panel.pairing or getattr(panel.tool, 'kind', '') == 'confirm'):
+            elif key == curses.KEY_RIGHT and not enter_required(panel):
                 panel.navigate('B')
         return ''.join(panel.display).strip() if panel.until else ''
     finally:

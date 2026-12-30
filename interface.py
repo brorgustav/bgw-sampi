@@ -879,12 +879,12 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     if draw_step(line, c, height-2, width):
         return
     draw_strip(line, c, height-2, width)
-    guide = '←→ Browse  ↑↓ Adjust  H Help' if width >= 29 else '←→ Pick  ↑↓ Set  H Help'
+    guide = '←→ Browse  +/- Adjust  H Help' if width >= 30 else '←→ Pick  +/- Set  H Help'
     if c.view == 'performance':
         guide = 'LIVE  Ctrl+F exit  H Help' if width >= 26 else 'LIVE  Ctrl+F exit'
     guide = grid_keys.hints(c, guide)
     if grid.piano and len(guide) >= width:
-        guide = grid_keys.hints(c, '←→ ↑↓  H Help')
+        guide = grid_keys.hints(c, '←→ ↑↓ +/-  H Help')
     if room and height == grid_rows+5 and not take and b.record_button.source is not None:
         guide = arm_guide(c, width)
     if not room and (c.mode in ('delete','quit') or connection_notice or take_text):

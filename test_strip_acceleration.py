@@ -203,11 +203,11 @@ class StripHold(unittest.TestCase):
         with patch('terminal_ui.time') as clock:
             for i in range(21):
                 clock.monotonic.return_value = i/10
-                self.c.press(curses.KEY_UP, physical=False, keyboard=True)
+                self.c.press('+' if i % 2 else curses.KEY_UP, physical=False, keyboard=True)
             value = self.b.pads[0].release
             self.assertGreater(value, 500)
             clock.monotonic.return_value = 2.01
-            self.c.press(curses.KEY_DOWN, physical=False, keyboard=True)
+            self.c.press('-', physical=False, keyboard=True)
             self.assertEqual(self.b.pads[0].release, value-10)
             clock.monotonic.return_value = 3.0
             self.c.press(curses.KEY_DOWN, physical=False, keyboard=True)

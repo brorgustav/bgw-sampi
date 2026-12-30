@@ -69,20 +69,14 @@ def draw(win, controls, rate, glitches, midi, saving):
     panel = getattr(controls.bank,'panel',None)
     if panel and panel.modal and not (controls.menu.open or controls.mode or controls.monitor):
         if panel.detail:
-            from panel_controls import keyboard_menu
+            from panel_controls import keyboard_footer, keyboard_menu
             from sampler_menu import screen
             title, items, index, hint = keyboard_menu(panel.detail)
-            footer = 'Enter select  Esc back  Up/Down move'
-            if panel.at_root:
-                footer = 'Enter open  Tab close  ↑↓ move'
-            elif not panel.tool and panel.inside and panel.category == 'Quick' and not panel.back_selected:
+            if (panel.inside and panel.category == 'Quick' and not panel.back_selected
+                    and not (panel.tool or panel.confirm or panel.pairing)):
                 if panel.key in ('volume', 'tempo', 'input', 'monitor'):
                     hint = 'Live  •  Volume saves automatically' if panel.key == 'volume' else 'Live  •  Session only'
-                    if panel.edit:
-                        footer = '↑↓ adjust  Enter apply  Esc back' if panel.key == 'input' else '↑↓ adjust  Enter done'
-                    else:
-                        footer = 'Enter edit  Esc back  ↑↓ move'
-            screen(win, title, items, index, hint, footer=footer)
+            screen(win, title, items, index, hint, footer=keyboard_footer(panel))
             return
         if panel.editor is not None:
             from panel_view import snapshot
@@ -92,7 +86,7 @@ def draw(win, controls, rate, glitches, midi, saving):
             line(2,0,''.join(waveform.GLYPHS[v*9//100] for v in bars))
             line(4,0,view.info)
             line(5,0,' '.join(panel.display),curses.A_REVERSE)
-            line(height-1,0,'Enter next   Up/down adjust   Esc back')
+            line(height-1,0,'← back  → next  +/- edit  Enter next  Esc back')
             win.refresh()
             return
     if controls.menu.open:
@@ -565,14 +559,19 @@ def draw(win, controls, rate, glitches, midi, saving):
     browsing_steps = interface.draw_step(line, controls, strip_y, width)
     if not browsing_steps:
         interface.draw_strip(line, controls, strip_y, width)
-    normal_guide = '[←] [→] Browse setting   [↓] [↑] Adjust'
+    normal_guide = '[←] [→] Browse   [↑] [↓] or +/- Adjust'
+    short_guide = '←→ Browse  ↑↓ or +/- Adjust'
     guide = normal_guide
     if controls.calculator:
         import calculator
         assigned = calculator.navigation_keys(controls.keymap)
         if all(action in assigned for action in calculator.NAVIGATE):
             left, right, up, down = (assigned[a] for a in calculator.NAVIGATE)
-            guide = f'{left}/{right} browse  {up}/{down} adjust'
+            if ((left, right, up, down) == ('Left', 'Right', 'Up', 'Down')
+                    and all(controls.keymap.get(k) == calculator.DEFAULTS[k] for k in '+-')):
+                guide = short_guide
+            else:
+                guide = f'{left}/{right} browse  {up}/{down} adjust'
         turn = f'  {switch} page' if switch and layout.pages > 1 else ''
         label = f'   NUMPAD {page}{turn}'
         if len(guide) + len(label) >= width:
@@ -589,7 +588,7 @@ def draw(win, controls, rate, glitches, midi, saving):
         play = '  '.join(shortcuts[:-6])
         if play and not controls.calculator:
             if len(guide)+len(play)+2 >= width:
-                guide = '← →  Browse     ↑ ↓  Adjust'
+                guide = short_guide
             if len(guide)+len(play)+2 < width:
                 guide += '  ' + play
         footer = '  '.join(shortcuts[-6:])
@@ -604,14 +603,14 @@ def draw(win, controls, rate, glitches, midi, saving):
         help_key = grid_keys.hints(controls, 'H help')
         footer = footer.replace(help_key+' ', '')
         if len(guide)+len(help_key)+2 >= width:
-            guide = guide.replace(normal_guide, '← →  Browse  ↑ ↓  Adjust')
+            guide = guide.replace(normal_guide, short_guide)
         if len(guide)+len(help_key)+2 < width:
             guide += '  ' + help_key
     hub = getattr(b, 'pad_hub', None)
     if hub and (group := hub.gamepad_label()):
         prefix = f'Gamepad {group}  |  '
         if len(prefix + guide) >= width and not controls.calculator:
-            guide = '← →  Browse     ↑ ↓  Adjust'
+            guide = short_guide
         guide = prefix + guide
     if performing:
         import live_dashboard

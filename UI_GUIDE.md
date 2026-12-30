@@ -137,6 +137,9 @@ Dashboard** for meters and playing notes. Set LCD view to **matrix**
 if you previously selected the two-line text home screen.
 
 Use **Left/Right** to browse the strip and **Up/Down** to adjust.
+In the TUI, **+** works like **Up** and **−** works like **Down**.
+For master volume, open **Tab → Sample settings → Master volume** or
+add **Master volume** to your strip.
 Mouse-enabled terminals can also click the bracketed arrows and the
 **A**, **A+B** and **B** buttons above the strip. The buttons give way
 to recording instructions and longer alerts on small screens.
@@ -179,7 +182,7 @@ Hold an arrow to cover the full range in a few seconds. Release it and
 tap for precise adjustments. The first 11 positions
 on **CC80** and **CC81** cover 0–10 ms. Use 0 for an immediate edge.
 Use **L** for a live loop. **Playback** sets the pad’s saved behavior.
-On **Menu**, press **Up** to open the [main menu](#one-menu-across-screens).
+On **Menu**, press **Up** or type **+** to open the [main menu](#one-menu-across-screens).
 **Enter** also works outside numpad mode. On a numpad the four **Navigate**
 keys follow the same strip directly. Hold Left or Right to scroll faster,
 one item at a time. The other pads keep playing.
@@ -431,7 +434,9 @@ Hold **Tap tempo** on a controller. Press **Navigate Up** for the next step
 or **Navigate Down** for the previous one. To play with **+** and **−**,
 give **Tap tempo** its own key under **Numpad → Learn by action**.
 The usual **+ / −** pair works while holding that key. Learned directions
-take priority.
+take priority. You can also hold **Tap tempo** on a controller and type
+the directions in the TUI. Release it to use **+ / −** for tempo again
+in the full sequencer editor.
 
 Open **Settings → Interface → Sequencer keys → Tempo +/-** to switch
 while you play. Sampi saves the choice for all projects.
@@ -796,8 +801,9 @@ waiting or descheduling, but it does not identify the cause.
 Use **Tab** or **Ctrl+G** on the grid, **Tab** or **Menu** on the desktop,
 or hold **B** with the default Pirate Audio HAT mapping. The same main menu
 also opens from the strip and MIDI. The root cursor follows the last
-navigation input across displays. The terminal opens full-size editors.
-The hardware controls open their four-button equivalents.
+navigation input across displays. In the TUI, **Right** follows the same
+submenus as the LCD. **Enter** on a category opens its full terminal
+editor when available. Use **Enter** to accept a confirmation prompt.
 
 | Choice | What opens |
 |---|---|
@@ -865,16 +871,21 @@ On the desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the proj
 
 | Task | Keyboard | Numpad action | HAT at default rotation |
 | --- | --- | --- | --- |
-| Move or adjust | Up / Down | Up / Down | X / Y |
-| Open or apply | Enter | OK | B |
-| Go back one level | Esc or Left | Back | A |
+| Move or adjust | Up / Down or + / − | Navigate Up / Down | X / Y |
+| Open or apply | Right | Navigate Right | B |
+| Confirm a prompt | Enter | Navigate Right | B |
+| Go back one level | Left or Esc | Navigate Left | A |
 
 When headless Sampi shows **Audio offline**, press your **Navigate Right**
 key to jump to **Settings** in the main menu. Press Right to open Settings,
 then go to **Audio → Output → Audio output**. You can browse the strip with
 Left while Sampi retries. A missing microphone alone leaves navigation unchanged.
 
-The desktop also has four clickable controls. In the terminal, **Right** opens a category and **Enter** confirms a prompt. In the full terminal settings editor, Left/Right still change field values. Held numpad arrows scroll through the panel. Release before selecting a row.
+The desktop also has four clickable controls. In the full terminal settings
+editor, **+ / −** browses rows and **Left/Right** changes field values.
+Typing a name or learning a key keeps the literal characters. **+ / −**
+still zooms in the full wave editor. Held numpad arrows scroll through the
+panel. Release before selecting a row.
 
 ### Change settings without SSH
 

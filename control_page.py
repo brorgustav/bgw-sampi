@@ -91,7 +91,7 @@ class Page:
             mark = ('* ' if self.editing else '> ') if selected else '  '
             line(j-first+1, 0, mark + rows[j], curses.A_REVERSE if selected else 0)
         if hint == 'A Back  B Open':
-            hint = 'Enter open   Esc back   Up/down move'
+            hint = '← back  → open  +/- move  Enter open  Esc back'
         elif hint == 'X/Y adjust  B OK':
-            hint = 'Up/down adjust   Enter done'
+            hint = '← back  → done  +/- edit  Enter done'
         line(height-1, 0, hint)

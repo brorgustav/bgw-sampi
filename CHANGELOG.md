@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- In the TUI, **+ / −** now work like **Up / Down** on the strip and in menus. **Right** opens the same submenu as the LCD and **Left** returns one level. Use **Enter** for confirmations and full terminal editors. Master volume is under **Tab → Sample settings**.
+
 - On the Pirate Audio LCD, **Piano** with **Large** text stacks the A and B names below the keys. The line above shows the pad's blend or the highlighted pitches in Key Mode. [See the LCD preview](UI_GUIDE.md#pirate-audio-lcd).
 
 - The Pirate LCD, OLED and desktop now use larger text by default. Choose **Hardware → External hardware → Display options → Font size → Compact** for the original size. Changes made inside Sampi take effect immediately and persist across projects. [Compare the sizes](UI_GUIDE.md#change-the-font-size).

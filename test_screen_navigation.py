@@ -6,10 +6,11 @@ import unittest
 from unittest.mock import patch, MagicMock
 
 import calculator
+import grid_keys
 from controllers import Hub, profile
 from panel_controls import keyboard_menu
 from pad_navigation import Router
-from terminal_ui import Controls
+from terminal_ui import Controls, draw
 from test_standalone import fixture
 
 
@@ -18,6 +19,99 @@ class Screens(unittest.TestCase):
         self.panel = fixture()
         self.addCleanup(self.panel.close)
         self.controls = Controls(self.panel.b, self.panel.gain, True)
+
+    def test_ssh_signs_follow_play_and_record_strips(self):
+        p, c = self.panel, self.controls
+        c.ssh = True
+        def ssh(key):
+            c.press(key, physical=False, keyboard=True)
+
+        level, volume = p.b.levels[0], p.gain.level
+        ssh('+')
+        self.assertGreater(p.b.levels[0], level)
+        ssh('-')
+        self.assertEqual(p.b.levels[0], level)
+        ssh(curses.KEY_LEFT)
+        self.assertEqual(grid_keys.strip_key(p.b), 'menu')
+        ssh('+')
+        self.assertTrue(p.at_root)
+        ssh(curses.KEY_RIGHT)
+        self.assertEqual(p.key, 'volume')
+        ssh(curses.KEY_LEFT)
+        ssh(curses.KEY_LEFT)
+        self.assertTrue(c.on_grid)
+        ssh('r')
+        ssh(curses.KEY_RIGHT)
+        self.assertEqual(grid_keys.strip_key(p.b), 'input_gain')
+        gain = p.b.input_gain
+        ssh('+')
+        self.assertGreater(p.b.input_gain, gain)
+        ssh('-')
+        self.assertEqual(p.b.input_gain, gain)
+        self.assertEqual(p.gain.level, volume)
+
+    def test_right_uses_lcd_submenus_left_returns_one_level_enter_opens_editor(self):
+        p, c = self.panel, self.controls
+        c.calculator = False
+        c.press('\t')
+        c.press('-')
+        c.press(curses.KEY_RIGHT)
+        self.assertTrue(p.inside)
+        self.assertEqual(p.category, 'Pad')
+        self.assertFalse(c.menu.open)
+        p.row = p.groups['Pad'].index('attack')
+        c.press(curses.KEY_RIGHT)
+        self.assertTrue(p.edit)
+        attack = p.b.pads[0].attack
+        c.press('+')
+        self.assertEqual(p.b.pads[0].attack, attack + 1)
+        c.press('-')
+        self.assertEqual(p.b.pads[0].attack, attack)
+        c.press(curses.KEY_LEFT)
+        self.assertFalse(p.edit)
+        self.assertTrue(p.inside)
+        c.press(curses.KEY_LEFT)
+        self.assertTrue(p.at_root)
+        self.assertEqual(p.category, 'Pad')
+        c.press('\n')
+        self.assertFalse(p.modal)
+        self.assertEqual(c.menu.group, 'Pad')
+
+    def test_mapped_directions_keep_shared_cursor_and_cannot_confirm(self):
+        p, c = self.panel, self.controls
+        c.keymap.update(dict(zip('/*+-', calculator.NAVIGATE)))
+        c.press('\t')
+        c.press('-')
+        c.press('*')
+        self.assertTrue(p.inside)
+        self.assertEqual(p.category, 'Pad')
+        c.press('/')
+        self.assertTrue(p.at_root)
+        c.press('+')
+        self.assertEqual(p.category, 'Quick')
+        p.confirm = ('paste', 0, p.b.version)
+        c.press('*')
+        self.assertTrue(p.confirm)
+        c.press('/')
+        self.assertFalse(p.confirm)
+
+    def test_short_menu_hints_include_controller_keys_and_protect_confirmation(self):
+        from test_ui_simplicity import Screen
+        p, c = self.panel, self.controls
+        def footer():
+            win = Screen(25, 8)
+            draw(win, c, 12000, p.monitor, 'USB', False)
+            return win.rows[-1].strip()
+
+        c.press('\t')
+        self.assertEqual(footer(), '← back  → open  +/- move')
+        c.press(curses.KEY_RIGHT)
+        c.press(curses.KEY_RIGHT)
+        self.assertEqual(footer(), '← back  → done  +/- edit')
+        p.confirm = ('paste', 0, p.b.version)
+        p.poll()
+        self.assertIn('Enter confirm', footer())
+        self.assertNotIn('→', footer())
 
     def test_terminal_panel_and_hat_share_cursor(self):
         p, c = self.panel, self.controls

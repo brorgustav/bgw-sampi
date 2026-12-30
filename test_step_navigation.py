@@ -123,6 +123,48 @@ class StepNavigation(unittest.TestCase):
         self.assertIn(0, q.bars[0][17])
         self.assertFalse(q.bars[0][16])
 
+    def test_signs_browse_and_edit_step_settings_without_changing_tempo(self):
+        c, b = self.c, self.b
+        b.looping[1] = False
+        c.press(';')
+        c.press(chr(9))
+        page = c.sequence.page
+        c.press('-')
+        self.assertEqual(page.index, 1)
+        c.press('+')
+        c.press(curses.KEY_RIGHT)
+        c.press('+')
+        self.assertEqual(page.step, 1)
+        c.press(curses.KEY_LEFT)
+        c.press(curses.KEY_LEFT)
+        self.assertIsNone(c.sequence.page)
+        self.assertEqual((c.sequence.step, b.tempo), (1, 108))
+
+    def test_typed_directions_follow_held_tempo_in_both_editors(self):
+        b, c, q, p = self.b, self.c, self.q, self.panel
+        b.looping[1] = False
+        c.press(';')
+        c.press('+')
+        self.assertEqual((q.cursor, b.tempo), (0, 109))
+        c.press('-')
+        for panel_editor in (False, True):
+            if panel_editor:
+                c.press(chr(27))
+                p.enter()
+                p.open_tool(Tools(b, 'steps'))
+            self.press('Tab')
+            for key, step in (('+', 1), (curses.KEY_UP, 2), ('-', 1), (curses.KEY_DOWN, 0)):
+                c.press(key, physical=False, keyboard=True)
+                self.assertEqual((q.cursor, c.sequence.step, b.tempo), (step, step, 108))
+                if panel_editor:
+                    self.assertEqual(p.tool.index, step)
+            c.press(curses.KEY_RIGHT)
+            self.assertEqual(b.tempo, 108.1)
+            c.press(curses.KEY_LEFT)
+            self.press(calculator.KeyUp('Tab'))
+            self.assertEqual(b.tempo, 108)
+            self.assertFalse(b.taps or b.tempo_holds)
+
     def test_mapped_keys_and_midi_each_step_once_then_disconnect(self):
         b, q = self.b, self.q
         b.readonly = True

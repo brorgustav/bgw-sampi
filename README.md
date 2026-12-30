@@ -270,8 +270,12 @@ if it is missing from `lsusb`. A USB reset cannot bring back an absent device.
 
 Run `sampi-volume 30` to set the default to 30% and update running samplers.
 Run `sampi-volume` to check the default. The sampler shows the active project's
-master volume, which can differ. Use **+** and **−** on the grid for one-point
-steps and **K** to save the mix with the project. In the legacy line prompt
+master volume, which can differ. Open **Tab → Sample settings → Master volume**,
+press **Right** and adjust with **+** or **−**. Press **Right** to finish,
+return to the grid and press **K** to save the mix with the project.
+For one-point adjustments on the grid, enable **Master volume** under
+**Interface → Control strip** and select it with **Left/Right**.
+In the legacy line prompt
 press Enter after each command.
 Use `v 30` to set 30%, `v` to check, or `+` and `-` for five-point steps.
 Zero mutes playback. The initial 100% passes audio through unchanged.
@@ -533,7 +537,8 @@ On the Piano grid, use **Shift** with any shortcut letter that plays a pad.
 
 Recording replaces the selected slot. Moving during recording leaves the
 take on its original slot. **U** undoes the last recording and **I** restores
-its untrimmed audio. Use **+** and **-** for volume. For the original single-pad
+its untrimmed audio. **Left/Right** selects a strip setting. **+** or **Up**
+increases it and **−** or **Down** decreases it. For the original single-pad
 prompt use `sampi --line` with r, s, p and q followed by Enter.
 
 ### Trim a clip while listening
@@ -1081,6 +1086,13 @@ control. Keep at least one visible. **Menu** always comes last on both strips. T
 **Master volume** starts hidden. Give it a priority to adjust the whole project
 in 1% steps from the pad, loop and Key Mode strips. **Level** changes one pad.
 The two-arrow reset leaves Master volume alone.
+In the TUI, press **Tab** to open the same menu as the LCD. Use **+** or
+**Up** to move up, **−** or **Down** to move down, **Right** to open the
+highlighted item and **Left** to go back one level. While editing, **+**
+increases the value and **−** decreases it. **Right** finishes the edit.
+Use **Enter** for confirmation prompts. At the top level, **Enter** opens
+the full terminal editor for categories that have one.
+
 The playback strip edits the selected sample. **Menu → Sample settings**
 offers master volume, tempo, input source, monitor mode, Bluetooth devices
 and a lock for the last pad you played. Press **Enter** on **Sample lock**
@@ -1265,8 +1277,10 @@ sampi --demo --calculator
 ```
 
 Turn on Num Lock. Press **H → Left** to see the calculator assignments.
-**J** toggles the terminal shortcut layout. Automatically connected local
-controllers keep working. To run once without local HID controllers or
+**J** toggles the terminal shortcut layout. The table shows the default
+physical keypad bindings. In the TUI, typing **+** or **−** navigates the
+strip and menus, including over SSH. Custom keypad assignments stay in
+place. To run once without local HID controllers or
 calculator shortcuts, use `sampi --no-calculator`.
 
 | Default key | Action |
@@ -1277,8 +1291,8 @@ calculator shortcuts, use `sampi --no-calculator`.
 | Decimal | Toggle looping for the selected slot |
 | Divide (/) | Toggle Key Mode |
 | Multiply (*) | Toggle loop sync while loops are stopped |
-| Minus (-) | Reverse the selected sample |
-| Plus (+) | Tap tempo. Hold with Up/Down to browse steps, Left/Right for fine tempo, Undo for sequencer undo, or Sequencer undo to clear the pattern |
+| Minus (-) on the keypad | Reverse the selected sample |
+| Plus (+) on the keypad | Tap tempo. Hold with Up/Down to browse steps, Left/Right for fine tempo, Undo for sequencer undo, or Sequencer undo to clear the pattern |
 | Esc (terminal) | Stop all sounds and finish any recording |
 | K (terminal) | Save the project |
 
@@ -1546,7 +1560,8 @@ You can also use **L** to map a single key.
 - In menus, **Up/Down** move through items or adjust a value. **Right**
   opens or confirms and **Left** goes back. Use a fresh press for each
   level. The same four keys work on the main menu and in submenus.
-- In an SSH terminal use **Tab** to open the menu. Terminal key releases
+- In an SSH terminal use **Tab** to open the menu, **+ / −** to move or
+  adjust and **Enter** to accept confirmations. Terminal key releases
   are unavailable.
 
 Existing **Quick Control Strip** mappings carry over to the four Navigate

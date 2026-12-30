@@ -12,6 +12,7 @@ import sound_layers as layers
 
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Right':curses.KEY_RIGHT, 'OK':10, 'Back':27}
+SIGN_ARROWS = {'+': curses.KEY_UP, '-': curses.KEY_DOWN}
 # In menus the two horizontal directions are the panel's Back and OK buttons.
 # Keep the raw arrow codes for the performance and recording strips.
 MENU_ACTIONS = {action: {'Left':'Back', 'Right':'OK'}.get(direction, direction)
@@ -22,8 +23,20 @@ HOLD_SECONDS = .55
 REPEATABLE = (curses.KEY_UP, curses.KEY_DOWN)
 
 
-def menu_code(keymap, key):
-    return CODES.get(MENU_ACTIONS.get(keymap.get(calculator.terminal_button(key))))
+def menu_code(keymap, key, *, panel=False):
+    # Keep Right distinct from Enter on the shared menu. Enter can launch a
+    # full terminal editor, whereas Right follows the LCD into its submenu.
+    actions = calculator.NAVIGATE if panel else MENU_ACTIONS
+    return CODES.get(actions.get(keymap.get(calculator.terminal_button(key))))
+
+
+def tempo_arrow(controls, code):
+    """Keep the sequencer cursor and the panel in sync for a Tempo chord."""
+    controls.strip_arrow(code)
+    panel = getattr(controls.bank, 'panel', None)
+    if panel:
+        panel.touch()
+        panel.poll()
 
 
 class Router:
@@ -229,11 +242,7 @@ class Router:
                 and (not in_menu or self.c.sequencer_open) and (src, key) not in b.tempo_holds
                 and (direction := calculator.tempo_direction(key, mapped))):
             self.last, self.repeat, self.menu_hold = now, None, None
-            self.c.strip_arrow(CODES[direction])
-            if panel:
-                panel.touch()
-                panel.poll()
-            return
+            return tempo_arrow(self.c, CODES[direction])
         library = self.c.bank.browsing_wavs if nested else getattr(panel, 'library_open', False)
         if library and not typing and not isinstance(key, calculator.KeyUp):
             from sample_library import LibraryClosed, slot_for_key
@@ -304,7 +313,7 @@ class Router:
                     steps.cancel(src)
                 elif key in ('+', '-') and mapped == calculator.DEFAULTS[key]:
                     # Preserve custom assignments and the ordinary tap actions.
-                    return self.c.strip_arrow(CODES['Up' if key == '+' else 'Down'])
+                    return self.c.strip_arrow(SIGN_ARROWS[key])
             shift = (config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
@@ -502,13 +511,19 @@ class PollingWindow:
         return self.read()
 
     def read(self):
-        return self.translate(self.win.getch())
+        from terminal_ui import terminal_code
+        return self.translate(terminal_code(self.win))
 
     def translate(self, code):
-        if self.keymap and not self.typing and code >= 0:
+        if self.typing or code < 0:
+            return code
+        if self.keymap:
             mapped = menu_code(self.keymap, terminal_button(code))
             if mapped is not None:
                 return mapped
+        # In a pad editor the two signs adjust the selected envelope directly.
+        if code in (ord('+'), ord('-')) and not getattr(self.performance, 'envelope_preview', False):
+            return SIGN_ARROWS[chr(code)]
         return code
 
 
@@ -536,7 +551,8 @@ class Window(PollingWindow):
             raise NavigationLost()
         if code is not None:
             return code
-        raw = self.win.getch()
+        from terminal_ui import terminal_code
+        raw = terminal_code(self.win)
         if raw >= 0 and hub.discovery:
             from terminal_ui import hid_keys
             if hub.terminal_echo(hid_keys(terminal_button(raw))):

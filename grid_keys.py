@@ -308,12 +308,15 @@ HELP = {
         'W Z/V   Reset warnings / save report',
         'J       Toggle calculator mode',
         'Tab     Main menu',
+        '↑/↓ or +/-  Move in menus or adjust a value',
+        '← Back   → Open or finish   Enter confirm',
+        'Enter on a category opens its full editor if available',
         'Ctrl+G  Main menu (same as Tab)',
         'Ctrl+L  Fit fixed terminal temporarily',
         '?       Search grid actions',
         'Inside V settings',
         'Accepted changes save automatically.',
-        '↑/↓     Select row',
+        '↑/↓ or +/-  Select row',
         '←/→     Adjust value',
         'Enter   Open or edit',
         '/       Search settings',
@@ -331,7 +334,7 @@ HELP = {
         '0        Switch page on paged grids',
         'F1-F19   Play a slot (17–19 on extended projects)',
         'Left/right  Browse slot settings',
-        'Up/down     Adjust selected setting',
+        'Up/down or +/-  Adjust selected setting',
         'R        Arm, then hold a pad. Terminal: R, number, R',
         'Record twice within 400 ms to latch',
         'Tap a pad, then press the same Record to finish',
@@ -362,7 +365,7 @@ HELP = {
         'Pad hits play both loaded layers together',
         'Hold Layer B + pad to hear only B (HID or CC{layer_b})',
         'Key Mode  Hold Layer A or B + note to tune that side',
-        '+ / -    Master volume',
+        'Tab > Sample settings > Master volume',
         '[ / ]    Slot volume',
         ', / .    Input gain',
         "'        Toggle live monitoring",
@@ -485,6 +488,7 @@ def draw_help(c, line, height, width):
         rows = [hints(c,'J toggles terminal numpad mode')]
         if calc:
             rows.append('Menus   Up/Down move  Right OK  Left back')
+            rows.append('Typed +/- navigate. Keypad bindings below.')
             rows.append('Hold Copy or Paste + press a pad on that keypad')
             rows.append('Settings > MIDI & Controllers > Numpad > Remove duplicates')
             if automatic:

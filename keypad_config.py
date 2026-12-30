@@ -368,7 +368,9 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
         from local_hid import Discovery, sync_readers
         scan = Discovery([path], values.get('bluetooth_enabled', True),
                          keyboards=not gamepad_only, gamepads=gamepad_only)
-    delay = raw.getdelay() if hasattr(raw, 'getdelay') else (-1 if not running else 10)
+    # Both kinds of in-app window must keep polling after Learn, including
+    # when only an SSH keyboard is present and there is no local HID router.
+    delay = raw.getdelay() if hasattr(raw, 'getdelay') else (10 if polling else -1)
     physical = set()
     session = object()
 

@@ -147,10 +147,18 @@ class Calculator(unittest.TestCase):
         self.assertIsNone(self.bank.chromatic)
         press('*')
         self.assertTrue(self.bank.sync)
-        press('+')
-        self.assertEqual(len(self.bank.taps), 1)
+        # Typed signs navigate even in Numpad mode. The device keeps its map.
         self.bank.audio[9,:8] = list(range(8))
+        level = self.bank.levels[9]
+        press('+')
+        self.assertGreater(self.bank.levels[9], level)
         press('-')
+        self.assertEqual(self.bank.levels[9], level)
+        self.assertFalse(self.bank.taps)
+        self.assertEqual(self.bank.audio[9,:8].tolist(), list(range(8)))
+        self.controls.pad('+')
+        self.assertEqual(len(self.bank.taps), 1)
+        self.controls.pad('-')
         self.assertEqual(self.bank.audio[9,:8].tolist(), list(reversed(range(8))))
         press(chr(10))
         press('1')
@@ -210,6 +218,18 @@ class Calculator(unittest.TestCase):
             window = MagicMock()
             window.getch.side_effect = sequence
             self.assertEqual(ui.terminal_key(window, True), expected)
+
+    def test_application_keypad_signs_also_work_without_calculator_mode(self):
+        window = MagicMock(spec=curses.window)
+        for suffix, sign in (('k', '+'), ('m', '-')):
+            window.getch.side_effect = [27, ord('O'), ord(suffix)]
+            self.assertEqual(ui.terminal_key(window, False), sign)
+        window.getch.side_effect = [27, -1]
+        self.assertEqual(ui.terminal_key(window, False), chr(27))
+        window.getch.side_effect = [27, ord('p')]
+        with patch('curses.ungetch') as put_back:
+            self.assertEqual(ui.terminal_key(window, False), chr(27))
+            put_back.assert_called_once_with(ord('p'))
 
     def test_saved_menu(self):
         win = MagicMock()

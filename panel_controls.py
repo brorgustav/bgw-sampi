@@ -58,6 +58,25 @@ def keyboard_menu(detail):
     return menu_detail(detail, dict(A='Esc', B='Enter', X='Up', Y='Down'))
 
 
+def enter_required(panel):
+    """Holding Right while opening a menu must never accept a confirmation."""
+    return bool(panel.confirm or panel.pairing or getattr(panel.tool, 'kind', '') == 'confirm')
+
+
+def keyboard_footer(panel):
+    # Put the four navigation keys first so they fit a 25-column terminal.
+    if enter_required(panel):
+        return 'Enter confirm  ← back  +/- move'
+    if panel.at_root:
+        extra = '  Enter full editor' if not panel.back_selected and panel.category != 'Quick' else ''
+        return '← back  → open  +/- move  Tab close' + extra
+    if (getattr(panel.tool, 'editing', False) or getattr(panel.tool, 'kind', '') == 'number'
+            or (panel.edit and not panel.tool)):
+        if not panel.tool and panel.key == 'input':
+            return '← back  → apply  +/- set'
+        return '← back  → done  +/- edit'
+    return '← back  → pick  +/- move  Enter select  Esc back'
+
 
 def pages(settings):
     enabled = [p for p in PAGES if settings.get('page_'+p.lower(), 1)]

@@ -81,6 +81,8 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual((b.gate_ms, b.input_gain, b.pad_layout, b.mapping['root']), (5000, 162, '4x4', 53))
         storage.switch(b, self.rate, self.second)
         self.assertEqual(self.gain.level, 55)
+        b.strip = ('master', 'menu')
+        b.strip_index = grid_keys.control_items(b).index('master')
         self.c.press('-')
         self.assertEqual(self.gain.level, 54)
         grid_keys.adjust_strip(self.c, 1, key='master')
