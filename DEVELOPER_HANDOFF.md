@@ -871,6 +871,13 @@ establish USB timing, Bluetooth stability or Pi callback headroom.
 
 ## Pad envelopes on the control strip
 
+- `grid_keys.hold_steps` scales a single numeric edit by elapsed hold time.
+  Attack and Release double their step every 320 ms after the first 550 ms,
+  up to 250 ms per repeat. Other controls have their own caps. The HID router,
+  MIDI navigation, Pirate buttons and joystick pass the hold duration to
+  `move_strip`. Curses groups consecutive identical arrow codes no more than
+  150 ms apart and never starts a timer. Absolute CC values and manual fine
+  edits keep their original scales. See `test_strip_acceleration`.
 - `grid_keys.STRIP` puts Attack, Release and Mute between Pan and Menu.
   `preferences` derives the factory priorities from this order and keeps
   saved custom strips intact. The record strip is unchanged.

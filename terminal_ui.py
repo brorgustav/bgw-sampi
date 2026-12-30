@@ -82,6 +82,7 @@ class Controls:
         self.source = 'terminal'
         self.private_slot = None
         self.physical_key = None
+        self.terminal_arrow = None
         self.envelope_slot = None
         self.clipboard_actions = ()
         from local_hid import via_ssh
@@ -359,13 +360,25 @@ class Controls:
             return self.play_key(index, ('pad', index))
         self.select(index)
 
-    def strip_arrow(self, code, *, fine=False):
+    def strip_arrow(self, code, *, fine=False, held=0):
         dy, dx = ARROWS[code]
         if self.bank.modifier_arrow(dx, dy):
+            self.terminal_arrow = None
             self.say(self.bank.live_notice)
             return
+        if self.physical_key is None and self.source == 'terminal':
+            # Curses/SSH has no release events. Only a stream of actual repeat
+            # codes can accelerate a value. Never schedule an extra key press.
+            now = time.monotonic()
+            target = grid_keys.navigation_target(self.bank)
+            last = self.terminal_arrow
+            start = now
+            if dy and target and last and last[:2] == (code, target) and 0 <= now-last[3] <= .15:
+                start = last[2]
+                held = now - start
+            self.terminal_arrow = (code, target, start, now) if dy else None
         self.until = 0
-        grid_keys.move_strip(self, dx, dy, fine=fine)
+        grid_keys.move_strip(self, dx, dy, fine=fine, held=held)
         # Mapped keys use Controls even without a terminal. Surface a blocked
         # edit on the physical display, just like a direct panel button.
         panel = getattr(self.bank, 'panel', None)
@@ -401,7 +414,7 @@ class Controls:
             self.mode = ''
         return grid_keys.run(self, f'Page slot {offset+1}', terminal_digit=self.physical_key is None)
 
-    def pad(self, key, *, fine=False):
+    def pad(self, key, *, fine=False, held=0):
         action = self.keymap[key]
         if (action == 'Disabled' and key in calculator.PIANO_HID
                 and (self.piano_active or (self.bank.pad_layout == pad_layout.PIANO
@@ -458,7 +471,7 @@ class Controls:
             return self.say(sq.perform(self.bank, action, button=button))
         if action in calculator.NAVIGATE:
             import pad_navigation as nav
-            return self.strip_arrow(nav.CODES[calculator.NAVIGATE[action]], fine=fine)
+            return self.strip_arrow(nav.CODES[calculator.NAVIGATE[action]], fine=fine, held=held)
         if action == 'Open menu':
             if not (self.mode or self.monitor or self.menu.open or
                     getattr(getattr(self.bank, 'panel', None), 'modal', False)):
@@ -588,6 +601,8 @@ class Controls:
         # text editors must retain their canonical keys even with a custom map.
         if keyboard is None:
             keyboard = physical and self.source == 'terminal'
+        if key not in ARROWS and not (self.calculator and self.keymap.get(key) in calculator.NAVIGATE):
+            self.terminal_arrow = None
         # Only a literal local Ctrl shortcut may edit directly. SSH, a mapped
         # letter or a digit cannot demonstrate a physical button overlap.
         local_clipboard = keyboard and not self.ssh and key in grid_keys.CLIPBOARD_KEYS

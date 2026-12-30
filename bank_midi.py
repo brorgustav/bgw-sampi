@@ -39,6 +39,13 @@ class StripReset:
     target: tuple
 
 
+@dataclass(frozen=True)
+class StripRepeat:
+    target: tuple
+    direction: str
+    held: float
+
+
 class MidiRouting:
     def configure_split(self, enabled, pad_channel=PAD_CHANNEL, keyboard_channel=0):
         """Change future Note Ons without rerouting releases of already held keys."""
@@ -142,17 +149,34 @@ class MidiRouting:
             for button, hold in tuple(self.arrow_holds.items()):
                 if now < hold.deadline:
                     continue
-                if hold.target is not None and hold.target != origin:
+                if hold.direction in ('left', 'right'):
+                    moves.append(hold.direction)
                     del self.arrow_holds[button]
                     continue
-                moves.append(hold.direction)
-                if hold.direction in ('left', 'right'):
+                elapsed = now - hold.start
+                if ((hold.target is not None and hold.target != origin) or
+                        elapsed >= grid_keys.MAX_REPEAT_SECONDS):
                     del self.arrow_holds[button]
+                    continue
+                browsing = hold.direction in ('strip_left', 'strip_right')
+                if hold.target is not None or browsing:
+                    # A late first poll must not issue both the tap and a repeat.
+                    if not any(move is hold for move in moves):
+                        moves.append(hold.direction if browsing else
+                                     StripRepeat(hold.target, hold.direction, elapsed))
+                    interval = grid_keys.repeat_interval(elapsed, browsing=browsing)
                 else:
-                    # Skip missed repeats rather than replaying a burst after a stall.
-                    interval = max(.055, .18 - .08 * (now-hold.start-HOLD_SECONDS))
-                    hold.deadline = now + interval
+                    # Inside a menu, keep the normal navigation cadence.
+                    moves.append(hold.direction)
+                    interval = max(.055, .18 - .08 * (elapsed-HOLD_SECONDS))
+                hold.deadline = now + interval
         for move in moves:
+            if isinstance(move, StripRepeat):
+                if (move.target == grid_keys.navigation_target(self)
+                        and move.target[2] not in grid_keys.SINGLE_PRESS):
+                    delta = ARROWS.get(move.direction) or STRIP_ARROWS[move.direction]
+                    menu.move(*delta, held=move.held)
+                continue
             if isinstance(move, (StripReset, ArrowHold)):
                 if move.target is not None:
                     # An earlier Left/Right in this same batch may have selected

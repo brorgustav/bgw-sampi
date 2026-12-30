@@ -5,7 +5,6 @@ from ui_errors import ERRORS
 from dataclasses import replace
 import audio_status
 import grid_keys
-import key_strip
 import lcd_menu
 import live_menu
 import panel_controls
@@ -240,8 +239,7 @@ class Panel(lcd_menu.Menu):
             return self.wave_index < 5
         if not self.open:
             key = grid_keys.strip_key(self.b)
-            return not self.b.arrow_modifier and key not in key_strip.DISCRETE and key not in (
-                'menu','input_source','normalize','velocity','mute','solo','loop','free_loop','key_loop','key_voice')
+            return not self.b.arrow_modifier and key not in grid_keys.SINGLE_PRESS
         return True
 
     def apply_display(self, changes):
@@ -362,7 +360,7 @@ class Panel(lcd_menu.Menu):
         else:
             self.home()
 
-    def move(self, dx, dy):
+    def move(self, dx, dy, *, held=0):
         self.touch()
         if dx == dy == 0:
             self.midi_menu(not self.modal)
@@ -371,7 +369,7 @@ class Panel(lcd_menu.Menu):
         elif self.b.modifier_arrow(dx, dy):
             self.poll()
         else:
-            super().move(dx,dy)
+            super().move(dx, dy, held=held)
 
     def release(self, action):
         if action == 'Play':
@@ -381,7 +379,7 @@ class Panel(lcd_menu.Menu):
         elif action == sq.PLAY:
             self.b.record_button.release(self.b,'hat-sequence')
 
-    def action(self, action, *, released=False):
+    def action(self, action, *, released=False, held=0):
         self.touch()
         b = self.b
         i = b.control_slot
@@ -391,7 +389,7 @@ class Panel(lcd_menu.Menu):
                 self.notice(b.latest_edit(action == 'Redo latest'))
             elif action in panel_controls.TAPS.values():
                 from pirate_buttons import MOVES
-                self.move(*MOVES[next(k for k,v in panel_controls.TAPS.items() if v == action)])
+                self.move(*MOVES[next(k for k,v in panel_controls.TAPS.items() if v == action)], held=held)
             elif action == 'Menu':
                 if self.modal:
                     self.navigate('A')

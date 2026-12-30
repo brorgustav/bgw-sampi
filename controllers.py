@@ -327,7 +327,7 @@ class Hub:
                 held.pop(button, None)
         return tuple(actions)
 
-    def dispatch(self, event, *, fine=False):
+    def dispatch(self, event, *, fine=False, held=0):
         key, config, source = event
         c = self.controls
         if isinstance(key, calculator.KeyUp):
@@ -368,7 +368,7 @@ class Hub:
             if isinstance(key, int):
                 c.hit_slot(key - 1)
             else:
-                return c.pad(key, fine=True) if fine else c.pad(key)
+                return c.pad(key, fine=fine, held=held) if fine or held else c.pad(key)
         finally:
             if c.bank.chromatic is None:
                 self.slots[source] = c.selected

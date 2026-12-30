@@ -94,11 +94,11 @@ class Menu:
     def say(self, text):
         self.notice(text)
 
-    def move(self, dx, dy):
+    def move(self, dx, dy, *, held=0):
         if self.open or dx == dy == 0:
             return  # Matrix-only actions cannot be driven by the stick.
         self.until = 0
-        grid_keys.move_strip(self, dx, dy)
+        grid_keys.move_strip(self, dx, dy, held=held)
         self.poll()
         if not hasattr(self.b, 'panel') and hasattr(self.b, 'lcd_wake'):
             self.b.lcd_wake.set()

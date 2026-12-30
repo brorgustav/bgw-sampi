@@ -109,8 +109,8 @@ The strip knob, arrows and Navigate keys all adjust the same control.
 Choose **Interface → Control strip** to reorder the pad strip or bring back
 more controls. Zero hides a setting. Existing custom orders are preserved.
 Give **Master volume** a priority to add it to the strip. It starts hidden.
-**Level** changes the selected pad, while **Master** adjusts the entire
-project in 1% steps. Resetting a pad value leaves the master level alone.
+**Level** changes the selected pad. Tap **Master** up or down for 1% steps
+across the project. Resetting a pad value leaves the master level alone.
 Use **Attack** for fade-in and **Release** for fade-out on the current pad.
 Play another pad while the envelope is visible to keep editing the same
 control on that pad. A held adjustment stops when you change pads. In
@@ -121,14 +121,17 @@ Key Mode the notes keep the original instrument selected.
 too. Use **Load now** to audition a preset or **Set as default** to make it
 the startup choice. Under Timing, Pre-roll uses milliseconds or **Sync to
 tempo**. Humanize has separate timing and variation.
-Both start at **5 ms** on new pads. Saved values stay as recorded and
-raw mode starts at 0. **Up/Down** steps by 1 ms through 10, 2 ms through
-50, then 10 ms. **< / >** always steps by 1 ms. The first 11 positions
+**Attack** and **Release** start at **5 ms** on new pads. Saved values stay
+as recorded and raw mode starts at 0. Tap **Up/Down** for 1 ms steps
+through 10, 2 ms through 50, then 10 ms. **< / >** always steps by 1 ms.
+Hold an arrow to cover the full range in a few seconds. Release it and
+tap for precise adjustments. The first 11 positions
 on **CC80** and **CC81** cover 0–10 ms. Use 0 for an immediate edge.
 Use **L** for a live loop. **Playback** sets the pad’s saved behavior.
 On **Menu**, press **Up** to open the [main menu](#one-menu-across-screens).
 **Enter** also works outside numpad mode. On a numpad the four **Navigate**
-keys follow the same strip directly. Hold to repeat. The other pads keep playing.
+keys follow the same strip directly. Hold Left or Right to scroll faster,
+one item at a time. The other pads keep playing.
 
 Press **Navigate Up + Down** together to reset only the value you see.
 Use **Home** over SSH or **CC92 + CC93** on one MIDI controller.

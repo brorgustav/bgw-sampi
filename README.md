@@ -1205,8 +1205,10 @@ In the slot mixer the note keys preview while a fade row is selected.
 as you lift a key. On SSH, tap the same key again to release. One-shots
 fade at the end of the sample.
 
-- **↑/↓** or **Navigate Up/Down** move by 1 ms from 0 to 10, by 2 ms
-  from 10 to 50, then by 10 ms. Use **< / >** for 1 ms anywhere.
+- Tap **↑/↓** or **Navigate Up/Down** to move by 1 ms from 0 to 10,
+  by 2 ms from 10 to 50, then by 10 ms. Hold to move faster. Each
+  repeat can change the fade by up to 250 ms. Lift and tap to dial in
+  the last few steps. Use **< / >** for 1 ms anywhere.
 - On a saved pad, select **Attack** or **Release** and press **Home**
   or **Navigate Up + Down** to restore that fade to its default.
   Press **K** on the grid to save the project.
@@ -1523,8 +1525,13 @@ You can also use **L** to map a single key.
 - Choose **Menu** at the end of either strip and press **Up** to open the
   main menu. **Sample settings** contains Sample lock, volume and tempo.
 - On a Pi-connected keypad, Navigate acts immediately. Hold for 360 ms
-  to repeat, speeding up after 1.2 seconds. Level, input gain, monitoring
-  and crossfade repeat in single steps. Toggles and mode changes fire once.
+  to repeat. Left and Right speed up one item at a time. Up and Down
+  accelerate exponentially on long ranges like Attack, Release and Glide.
+  Trim stays relative to the clip length and Pitch moves one semitone at
+  a time. Toggles and mode changes fire once per press.
+- MIDI navigation buttons, Pirate Audio button repeats and the CrowPi
+  joystick also accelerate on the strip. Over SSH, keep the arrow down
+  so the terminal sends repeating keys. A pause resets the speed.
 - Hold **Switch page** (default 0) for 550 ms to open the main menu instead
   of turning the page.
 - In menus, **Up/Down** move through items or adjust a value. **Right**

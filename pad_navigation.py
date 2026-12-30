@@ -5,7 +5,7 @@ import calculator
 import bgwxchords
 import gamepad
 import grid_keys
-import key_strip
+from grid_keys import MAX_REPEAT_SECONDS, STRIP_DELAY
 import hid_shutdown
 import sequence_controls as sq
 
@@ -18,9 +18,6 @@ MENU_ACTIONS = {action: {'Left':'Back', 'Right':'OK'}.get(direction, direction)
 SHIFT = {'1':'z','2':'v','3':'e','4':'l','5':'p','6':'s','7':'u','8':'k','9':'c',
          '+':'+','-':'-','Enter':chr(27)}
 HOLD_SECONDS = .55
-STRIP_DELAY = .36
-MAX_REPEAT_SECONDS = 15  # Bound runaway holds even if the device reports a stuck key.
-SINGLE_PRESS = key_strip.DISCRETE | {'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'key_loop', 'key_voice', 'input_source', 'normalize'}
 REPEATABLE = (curses.KEY_UP, curses.KEY_DOWN)
 
 
@@ -165,11 +162,10 @@ class Router:
             if now - started >= MAX_REPEAT_SECONDS or not self.hub.key_held(event[2], event[0]):
                 self.strip_repeat = self.strip_press = None
                 return
-            # One step per poll. A delayed frame must never produce a burst.
-            fast = now - started >= 1.2
-            interval = (.14 if fast else .21) if browsing else (.065 if fast else .13)
-            fine = not browsing and target[2] in ('level', 'input_gain', 'monitor', 'crossfade', 'glide')
-            self.hub.dispatch(event, fine=fine)
+            held = now - started
+            interval = grid_keys.repeat_interval(held, browsing=browsing)
+            fine = not browsing and target[2] in grid_keys.FINE_HOLD_LIMITS
+            self.hub.dispatch(event, fine=fine, held=held)
             self.strip_repeat = (event, self.strip_target(), browsing, started, now + interval)
 
     def menu_active(self, nested):
@@ -323,7 +319,7 @@ class Router:
                     return result
                 target = self.strip_target()
                 browsing = direction in ('Left', 'Right')
-                if target and (browsing or target[2] not in SINGLE_PRESS):
+                if target and (browsing or target[2] not in grid_keys.SINGLE_PRESS):
                     self.strip_repeat = (event, target, browsing, now, now + STRIP_DELAY)
                 return result
             if not self.owner and not self.held and mapped == 'Switch page' and not shift:

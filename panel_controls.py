@@ -1,5 +1,6 @@
 """Physical gestures delivered by the main loop, never by the render callback."""
 import time
+import grid_keys
 import sequence_controls as sq
 import bgwxchords
 
@@ -49,6 +50,7 @@ class Gestures:
         self.up = {}
         self.used = set()
         self.repeat = {}
+        self.strip_targets = {}
         self.pending = {}
         self.releases = {}
         self.library_key = None
@@ -113,6 +115,7 @@ class Gestures:
                 self.used.add(key)
             del self.down[key], self.up[key]
             self.repeat.pop(key, None)
+            self.strip_targets.pop(key, None)
             self.release(key)
             if key not in self.used and not panel.modal:
                 if self.binding('double_'+key) != 'Off':
@@ -194,9 +197,20 @@ class Gestures:
             if key in self.repeat:
                 if now >= self.repeat[key]:
                     self.repeat[key] = now+.12
-                    if panel.modal:
+                    if key in self.strip_targets:
+                        if (panel.modal or self.strip_targets[key] != grid_keys.navigation_target(panel.b)
+                                or now-start >= grid_keys.MAX_REPEAT_SECONDS):
+                            self.repeat.pop(key)
+                            continue
+                        elapsed = now - start
+                        self.repeat[key] = now + grid_keys.repeat_interval(elapsed)
+                        panel.action(self.binding(key), held=elapsed)
+                    elif panel.modal:
                         if self.directions[key] in 'XY' and panel.repeat_allowed():
                             panel.navigate(self.directions[key])
+                    elif self.binding(key) in ('Previous', 'Next'):
+                        self.repeat[key] = now + grid_keys.repeat_interval(now-start, browsing=True)
+                        panel.action(self.binding(key))
                     else:
                         panel.action(self.binding(key))
             elif key not in self.used and now-start >= hold and not panel.modal:
@@ -212,6 +226,8 @@ class Gestures:
                 if action == 'Repeat':
                     self.repeat[key] = now+.12
                     action = self.binding(key)
+                    if action in ('Increase', 'Decrease'):
+                        self.strip_targets[key] = grid_keys.navigation_target(panel.b)
                 self.fire(action, key)
 
         if shift:

@@ -97,6 +97,7 @@ class Stick:
             print(f'Using default joystick settings ({exc}). Run sampi-joystick-calibrate.', file=sys.stderr)
         self.events = deque(maxlen=8)
         self.block_repeats = False
+        self.repeat_target = None
         self.ready = False
         self.direction = None
         self.sent = False
@@ -136,21 +137,27 @@ class Stick:
             return
         if now >= self.next:
             if not self.sent or direction in ('up', 'down'):
-                self.events.append((direction, self.sent))
+                if not self.sent:
+                    self.started = now
+                self.events.append((direction, now-self.started))
                 self.next = now + (.095 if self.sent else .28)
                 self.sent = True
 
     def lcd(self, menu):
+        import grid_keys
         while self.events:
-            direction, repeat = self.events.popleft()
-            if not repeat:
+            direction, held = self.events.popleft()
+            if not held:
                 self.block_repeats = False
+                self.repeat_target = grid_keys.navigation_target(menu.b)
+            elif self.repeat_target != grid_keys.navigation_target(menu.b):
+                self.block_repeats = True
             if menu.b.arrow_modifier and not getattr(menu, 'modal', menu.open):
                 # Stay blocked after releasing Key Mode until the stick has
                 # returned to neutral and produced another fresh direction.
                 self.block_repeats = True
-            if not (repeat and self.block_repeats):
-                menu.move(*DIRECTIONS[direction])
+            if not (held and (self.block_repeats or self.events)):
+                menu.move(*DIRECTIONS[direction], held=held)
 
 
 DIRECTIONS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, -1), 'down': (0, 1)}

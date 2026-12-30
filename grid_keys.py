@@ -536,6 +536,42 @@ def strip_order(values):
 
 
 RECORD_STRIP = ('input_source', 'input_gain', 'monitor', 'trigger_db', 'menu')
+STRIP_DELAY = .36
+MAX_REPEAT_SECONDS = 15  # Bound runaway holds if a controller misses a release.
+SINGLE_PRESS = key_strip.DISCRETE | {
+    'menu', 'mode', 'velocity', 'mute', 'solo', 'loop', 'free_loop', 'key_loop',
+    'key_voice', 'input_source', 'normalize',
+}
+
+# Caps in ordinary adjustment steps. Fades use at most 10 ms per step, and
+# trim uses 1% of the clip. Pitch and other short ranges retain single steps.
+HOLD_LIMITS = {
+    'attack': 25, 'release': 25, 'glide': 4,
+    'pan': 8, 'fine': 8, 'cents': 8, 'master': 2, 'input_gain': 3,
+    'trim_start': 3, 'trim_end': 3, 'trigger_db': 3,
+    'chord_roll': 5, 'chord_humanize_timing': 5, 'chord_humanize': 5,
+    'chord_release_percent': 5,
+}
+# A held HID key starts out making one-unit corrections on these controls.
+FINE_HOLD_LIMITS = {'level': 5, 'input_gain': 15, 'monitor': 3, 'crossfade': 5, 'glide': 100}
+
+
+def hold_steps(key, seconds, *, fine=False):
+    """One bounded edit per repeat, regardless of controller polling speed."""
+    limit = (FINE_HOLD_LIMITS if fine else HOLD_LIMITS).get(key, 1)
+    if limit == 1:
+        return 1
+    # Double the step size after each interval. Long time ranges ramp earlier.
+    delay, interval = (.55, .32) if key in ('attack', 'release', 'glide') else (1.2, .40)
+    if seconds <= delay:
+        return 1
+    return min(limit, round(2 ** min(7, (seconds - delay) / interval)))
+
+
+def repeat_interval(seconds, *, browsing=False):
+    """Speed up a held arrow without skipping strip items or queuing missed ticks."""
+    first, doubling = (.21, 1.4) if browsing else (.13, .85)
+    return first * 2 ** -min(1, max(0, seconds - STRIP_DELAY) / doubling)
 
 
 def strip_key(bank):
@@ -618,8 +654,13 @@ def reset_strip(c, *, slot=None):
         c.say(strip_label(key) + ' reset')
 
 
-def move_strip(c, dx, dy, *, fine=False):
+def move_strip(c, dx, dy, *, fine=False, held=0):
     if not dx:
+        if held:
+            key = strip_key(c.bank)
+            if key in SINGLE_PRESS:
+                return
+            dy *= hold_steps(key, held, fine=fine)
         return adjust_strip(c, -dy, fine=fine)
     _show_strip(c.bank)
     if c.bank.record_button.strip:
@@ -951,7 +992,7 @@ def adjust_strip(c, direction, fine=False, key=None):
     if key == 'master':
         from audio_settings import adjust_master
         try:
-            c.gain.level = adjust_master(c.gain, '+' if direction > 0 else '-', step=1)
+            c.gain.level = adjust_master(c.gain, '+' if direction > 0 else '-', step=abs(direction))
         except (ValueError, OSError) as exc:
             c.say(str(exc))
         return
