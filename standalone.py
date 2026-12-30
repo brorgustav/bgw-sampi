@@ -1285,6 +1285,7 @@ class Panel(lcd_menu.Menu):
                     name = sample_menu.heading(self.b, self.section)
                 label = rows[self.row]
                 if self.category == 'Quick':
+                    name = quick_settings.TITLE
                     rows = tuple(self.quick_label(k) for k in self.groups['Quick'])
                 else:
                     rows = self.value_rows(rows, value)

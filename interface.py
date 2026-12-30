@@ -881,7 +881,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     if input_offline and b.interrupted and not output_offline:
         action = grid_keys.letter_tag(c, 'o')
         route = f'{action} V' if action != '–' else 'Inputs V'
-        connection_notice = f'INPUT OFF  {route} take {b.interrupted.slot+1:02}'
+        connection_notice = f'INPUT OFF  {route} take {layers.label(b.interrupted.slot)}'
     take_text = take_hint(c, width)
     if take and take.silence_ms:
         auto = f'  Auto {take.silence_ms}ms'

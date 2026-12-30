@@ -34,8 +34,8 @@ class SampleLock(unittest.TestCase):
     def test_terminal_lock_blocks_record_and_disarms_before_next_hit(self):
         b, c, p = self.b, self.c, self.p
         c.press(chr(9))
-        self.assertEqual(p.detail[1][0], 'Sample settings')
-        self.assertIn('Sample settings', p.display)
+        self.assertEqual(p.detail[1][0], 'Shortcuts')
+        self.assertIn('Shortcuts', p.display[0])
         c.press(curses.KEY_RIGHT)
         self.assertEqual(p.detail[0], 'Sample settings')
         for _ in range(p.groups['Quick'].index('sample_lock')):

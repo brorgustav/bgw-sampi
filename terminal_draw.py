@@ -126,13 +126,13 @@ def draw(win, controls, rate, glitches, midi, saving):
     if controls.mode == 'paste':
         from sampler_menu import screen
         dest, kind, _ = controls.paste_request
-        screen(win, f'Replace pad {dest+1:02}?', ['Audio only' if kind == 'paste_audio' else 'Audio and settings'],
+        screen(win, f'Replace pad {layers.label(dest)}?', ['Audio only' if kind == 'paste_audio' else 'Audio and settings'],
                0, footer='Enter paste  Esc cancel')
         return
     if controls.mode == 'duplicate':
         from sampler_menu import screen
         src, dest, _ = controls.copy_request
-        screen(win, 'Duplicate sample', [f'Pad {src+1:02} to empty pad {dest+1:02}'],
+        screen(win, 'Duplicate sample', [f'Pad {layers.label(src)} to empty pad {layers.label(dest)}'],
                footer='Enter copy  Esc cancel')
         return
     if controls.mode == 'help':

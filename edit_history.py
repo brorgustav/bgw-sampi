@@ -5,6 +5,7 @@ import time
 
 from effects import Bus
 from samples import snapshot, put
+from sound_layers import B_OFFSET, label as sound_label, pad_number
 
 _order = count(1)
 
@@ -27,6 +28,12 @@ class Edit(list):
     @property
     def size(self):
         return sum(row[1].nbytes for row in self if row[1] is not None)
+
+    def targets(self):
+        sides = {row[0] for row in self}
+        return ','.join(f'{i+1:02} A+B' if i in sides and i+B_OFFSET in sides else
+                        sound_label(i if i in sides else i+B_OFFSET)
+                        for i in dict.fromkeys(pad_number(row[0]) for row in self))
 
 
 class EditHistory:
@@ -216,7 +223,7 @@ class EditHistory:
                                            ('Redo', self.redo_stack, self.seq._redo)]:
                 items = [(order, 'SQ ' + label) for label, _, order in sequence]
                 for edit in edits:
-                    pads = ','.join(str(row[0]+1) for row in edit)
+                    pads = edit.targets()
                     items.append((edit.order, (pads + ' ' if pads else '') + edit.label))
                 rows.extend(f'{verb} {n}  {what}' for n, (_, what)
                             in enumerate(sorted(items, reverse=True), 1))
@@ -234,7 +241,7 @@ class EditHistory:
                 return 'Nothing to redo' if redo else 'Nothing to undo'
             label = getattr(entry, 'label', 'Sample')
             if entry and isinstance(entry, Edit):
-                label += f' #{entry[0][0]+1}'
+                label += ' #' + entry.targets()
         if self._replay(redo, entry):
             return ('Redid ' if redo else 'Undid ') + label
         return 'Edit blocked. Check locks and loops.'

@@ -249,11 +249,19 @@ def _identity(stat):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
+def new_sound_mode(bank, pad, frames):
+    """Classify a completed take or imported WAV by its final frame count."""
+    if not bank.gate_ms:
+        return pad
+    gate = frames * 1000 >= bank.gate_ms * bank.sample_rate
+    return replace(pad, mode='gate' if gate else 'one-shot')
+
+
 def wav_slot(bank, wav):
     if wav.full_frames or wav.rate != bank.sample_rate or not 0 < len(wav.audio) <= bank.audio.shape[1]:
         raise ValueError('Sample format changed. Preview the file again.')
     pad = replace(bank.default_pad, name=wav.path.stem[:32], library_file=library_file(bank, wav.path))
-    return wav.audio, pad, 100
+    return wav.audio, new_sound_mode(bank, pad, len(wav.audio)), 100
 
 
 def copy_wav(bank, wav, *, location=None):

@@ -313,6 +313,33 @@ class Simplicity(unittest.TestCase):
 
 
 class MenuFlow(unittest.TestCase):
+    def test_layer_addresses_in_tui_confirmations_and_history(self):
+        import samples
+        from sound_layers import B_OFFSET
+        b, c = self.b, self.c
+        b.select_layer('B')
+        samples.put(b, B_OFFSET, np.ones(2000, dtype='i2'), samples.Pad(name='Flute'), 100)
+        b.confirm_paste = True
+        samples.edit(b, B_OFFSET, 'settings', dict(attack=3))
+        self.assertIn('01B Attack', b.history_rows()[2])
+        self.assertIn('#01B', b.latest_edit())
+        c.shortcut(chr(25))
+        c.shortcut(chr(16))
+        draw(c.win, c, 12000, self.p.monitor, 'USB', False)
+        self.assertIn('Replace pad 01B?', ' '.join(c.win.rows))
+        c.press(chr(27))
+        grid_keys.run(c, 'Duplicate')
+        draw(c.win, c, 12000, self.p.monitor, 'USB', False)
+        self.assertIn('Pad 01B to empty pad 02B', ' '.join(c.win.rows))
+        c.press(chr(27))
+        b.select_layer('A+B')
+        grid_keys.adjust_strip(c, 1, key='attack')
+        self.assertIn('01 A+B', b.history_rows()[2])
+        self.assertIn('#01 A+B', b.latest_edit())
+        self.p.enter()
+        self.p.poll()
+        self.assertEqual(self.p.detail[1][:2], ('Shortcuts', 'Edit 01 A+B'))
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -343,7 +370,7 @@ class MenuFlow(unittest.TestCase):
             launch()
             p.poll()
             self.assertTrue(p.at_root)
-            self.assertEqual(p.detail[1], ('Sample settings', 'Sample 05', 'Record', 'Projects',
+            self.assertEqual(p.detail[1], ('Shortcuts', 'Edit 05 A', 'Record', 'Projects',
                                           'Sequencer', 'Sound', 'Connections', 'Settings', 'Back'))
             self.assertEqual(p.group, 0)
             p.navigate('Y')

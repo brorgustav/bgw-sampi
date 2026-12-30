@@ -14,6 +14,26 @@ import samples
 
 
 class Browser(unittest.TestCase):
+    def test_import_and_library_paste_follow_record_threshold_on_both_sides(self):
+        from sound_layers import B_OFFSET
+        b = self.b
+        b.ensure_b()
+        for frames, threshold, mode in ((47, 1, 'one-shot'), (48, 1, 'gate'),
+                                        (49, 1, 'gate'), (49, 0, 'one-shot')):
+            b.gate_ms = threshold
+            samples.put(b, 0, np.full(frames, 500, 'i2'), samples.Pad(mode='loop'), 100)
+            path = samples.save_sample(b, 0, 'Test' + str(frames) + str(threshold))
+            wav = samples.WavPreview.browse(b, path)
+            for dest in (1, 1+B_OFFSET):
+                samples.edit(b, dest, 'import', wav)
+                self.assertEqual(b.pads[dest].mode, mode)
+                samples.copy_wav(b, wav)
+                samples.edit(b, dest, 'paste', None)
+                self.assertEqual(b.pads[dest].mode, mode)
+                samples.copy_slot(b, 0)
+                samples.edit(b, dest, 'paste', None)
+                self.assertEqual(b.pads[dest].mode, 'loop')
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

@@ -13,7 +13,7 @@ import live_controls as live
 from effects import Bus, Envelope, FX, PeakGuard, WetLevel
 from key_voices import Group, LiveKeys, layer_key, source_key
 from chord_player import ChordPlayer
-from samples import DEFAULT_LIBRARY, Pad, put
+from samples import DEFAULT_LIBRARY, Pad, new_sound_mode, put
 from sample_library import LibrarySteps
 from edit_history import EditHistory
 from sequencer import Sequencer
@@ -961,10 +961,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                         take[:f] = take[:f] * ramp
                         take[-f:] = take[-f:] * ramp[::-1]
                     self.positions[i] = self.lengths[i] = len(take)
-                if n and self.gate_ms:
-                    long_take = self.lengths[i] * 1000 >= self.gate_ms * self.sample_rate
-                    self.pads[i] = replace(self.pads[i], mode='gate' if long_take else 'one-shot')
                 if n:
+                    self.pads[i] = new_sound_mode(self, self.pads[i], self.lengths[i])
                     self.sound_replaced(i)
                 draft = None
                 if self.library_buffer is not None:
