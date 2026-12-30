@@ -548,6 +548,23 @@ class Sequencer:
         self.set_hit(bank, *position, hit, recording=True, notes=(*chord, note))
         if gated or delay_ms:
             self.pending[key] = (bank, position, self.notes[position][-1], self.elapsed)
+        return key, position, self.notes[position][-1]
+
+    def capture_b(self, bank, capture, key, slot, factor):
+        """Complete the same hit under the dispatch lock, using B's actual
+        speed (including variation and bend). Keep the original gate owner.
+        """
+        source, pos, note = capture
+        if source != key or pos[2] != slot:
+            return
+        chord = self.notes.get(pos, ())
+        if not chord or chord[-1] is not note:
+            return
+        paired = note._replace(factor_b=factor)
+        hit = self.bars[pos[0]][pos[1]][slot]
+        self.set_hit(bank, *pos, hit, recording=True, notes=(*chord[:-1], paired))
+        if key in self.pending and self.pending[key][2] is note:
+            self.pending[key] = (bank, pos, paired, self.pending[key][3])
 
     def release(self, key, *, delay=0, tap=False):
         captured = self.pending.pop(key, None)
@@ -727,7 +744,7 @@ class Sequencer:
                 amount = note.amount
                 if hit.velocity != primary.velocity:
                     amount = min(127, max(1, round(note.velocity*hit.velocity/primary.velocity)))
-                self._sound(bank, i, hit, note, note.factor * 2**(offset/12), amount, preview)
+                self._sound(bank, i, hit, note, 2**(offset/12), amount, preview)
         elif preview or not self.monitored or (self.pattern, self.step, i, None) not in self.monitored:
             self._sound(bank, i, hit, None, 2**(hit.pitch/12), hit.velocity, preview)
 
@@ -741,10 +758,16 @@ class Sequencer:
             cost = 2 if bank.lengths[i] and other is not None else 1
             if used + cost > bank.key_limit(i):
                 return
+        step_speed = speed
+        if note:
+            speed *= note.factor
         if bank.lengths[i]:
             self._sound_layer(bank, i, hit, note, speed, amount, preview)
         if other is not None and bank.target != other:
-            if note and note.pitch is not None and bank.lengths[i]:
+            if note and note.factor_b is not None:
+                speed = step_speed * note.factor_b
+            elif note and note.pitch is not None and bank.lengths[i]:
+                # Legacy hits only stored A. Preserve their existing tuning.
                 root = bank.mapping['root'] + note.pitch
                 a, b = bank.pads[i], bank.pads[other]
                 # _sound_layer applies each sample's own playback speed.

@@ -26,10 +26,15 @@ class Note(NamedTuple):
     factor: float         # Speed relative to slot tuning, frozen at note-on.
     length: int           # Zero plays through. Positive values are gate lengths.
     delay_ms: int = 0     # Strum offset after the step, independent of tempo.
+    factor_b: Optional[float] = None  # Independent paired pitch at note-on.
 
 
 def integer(value, lo, hi):
     return type(value) is int and lo <= value <= hi
+
+
+def valid_factor(value):
+    return type(value) in (float, int) and 1/MAX_FACTOR <= value <= MAX_FACTOR and isfinite(value)
 
 
 def validate(rows, bars, slot_count=STANDARD_SLOTS):
@@ -47,12 +52,13 @@ def validate(rows, bars, slot_count=STANDARD_SLOTS):
             raise ValueError('Invalid recorded step position or note count')
         chord = {}
         for item in raw:
-            if not isinstance(item, list) or len(item) not in (5, 6):
+            if not isinstance(item, list) or len(item) not in (5, 6, 7):
                 raise ValueError('Invalid recorded note')
-            pitch, velocity, amount, factor, length, delay = note = Note(*item)
+            pitch, velocity, amount, factor, length, delay, other = note = Note(*item)
             if not ((pitch is None and len(raw) == 1 or integer(pitch, -127, 127))
                     and pitch not in chord and integer(velocity, 1, 127) and integer(amount, 1, 127)
-                    and type(factor) in (float, int) and 1/MAX_FACTOR <= factor <= MAX_FACTOR and isfinite(factor)
+                    and valid_factor(factor)
+                    and (other is None or (pitch is not None and valid_factor(other)))
                     and integer(length, 0, MAX_LENGTH) and integer(delay, 0, 65535)
                     and (not delay or pitch is not None)):
                 raise ValueError('Invalid recorded performance')
@@ -67,25 +73,25 @@ PREFIX = b'Sampi-notes-1:'
 CHUNK = 64000
 
 
-def write_comments(archive, name, notes):
+def write_comments(archive, name, notes, slots):
     if not notes:
         return
     data = json.dumps(notes, separators=(',', ':'), allow_nan=False).encode()
     count = (len(data)+CHUNK-1)//CHUNK
-    if count > len(archive.infolist())-2:
+    if count > slots-2:
         raise ValueError('Recorded notes exceed the project comment capacity')
     for i in range(count):
         prefix = PREFIX + f'{i+1}/{count}:'.encode()
         archive.getinfo(name(i+2)).comment = prefix + data[i*CHUNK:(i+1)*CHUNK]
 
 
-def read_comments(archive, name):
+def read_comments(archive, name, slots):
     first = archive.getinfo(name(2)).comment
     if not first.startswith(PREFIX):
         return []
     parts = []
     count = int(first[len(PREFIX):].split(b':',1)[0].split(b'/',1)[-1])
-    if not 1 <= count <= len(archive.infolist())-2:
+    if not 1 <= count <= slots-2:
         raise ValueError('Invalid recorded note metadata')
     for i in range(count):
         raw = archive.getinfo(name(i+2)).comment
@@ -114,6 +120,62 @@ _EXTRA = b'Sq'
 
 _DELAY = Struct('<H')
 _TIMING = b'Sd'
+_LAYER = b'Sb'
+_SPEED = Struct('<d')
+
+
+def layer_fields(sequence):
+    """Keep the original notes intact for older players. A dense lane fits
+    in one B WAV extra field (4 patterns × 64 steps × 16 pitches × 8 bytes).
+    Zero denotes a legacy note or an ordinary hit, never a playback speed.
+    """
+    rows = sequence.get('notes', ())
+    lanes = {i for _, _, i, notes in rows if any(n.factor_b is not None for n in notes)}
+    if not lanes:
+        return {}
+    raw = {i: bytearray() for i in lanes}
+    for _, _, i, notes in sorted(rows, key=lambda row: row[:3]):
+        if i in raw:
+            for note in notes:
+                raw[i].extend(_SPEED.pack(note.factor_b or 0))
+    sequence['layer_pitch_v1'] = [[i, crc32(data)] for i, data in sorted(raw.items())]
+    return {i: _FIELD.pack(_LAYER, len(data)) + data for i, data in raw.items()}
+
+
+def read_layer_fields(archive, b_name, sequence, notes, slots):
+    if not sequence or 'layer_pitch_v1' not in sequence:
+        return
+    fields = sequence['layer_pitch_v1']
+    if not isinstance(fields, list) or not 1 <= len(fields) <= slots:
+        raise ValueError('Invalid recorded layer metadata')
+    lanes = {}
+    for row in fields:
+        if (not isinstance(row, list) or len(row) != 2 or not integer(row[0], 0, slots-1)
+                or not integer(row[1], 0, 0xffffffff) or row[0] in lanes):
+            raise ValueError('Invalid recorded layer metadata')
+        i, checksum = row
+        try:
+            raw = archive.getinfo(b_name(i)).extra
+            tag, size = _FIELD.unpack_from(raw)
+        except (KeyError, StructError) as exc:
+            raise ValueError('Missing recorded layer pitch') from exc
+        raw = raw[_FIELD.size:]
+        if (tag != _LAYER or not size or size != len(raw) or size % _SPEED.size
+                or crc32(raw) != checksum):
+            raise ValueError('Damaged recorded layer pitch')
+        lanes[i] = _SPEED.iter_unpack(raw)
+    for pos in sorted(notes):
+        if pos[2] not in lanes:
+            continue
+        chord = []
+        for note in notes[pos]:
+            value, = next(lanes[pos[2]], (None,))
+            if value != 0 and (note.pitch is None or not valid_factor(value)):
+                raise ValueError('Invalid recorded layer pitch')
+            chord.append(note._replace(factor_b=value or None))
+        notes[pos] = tuple(chord)
+    if any(next(values, None) is not None for values in lanes.values()):
+        raise ValueError('Invalid recorded layer pitch count')
 
 
 def separate_pages(sequence):
@@ -160,9 +222,9 @@ def _separate_pages(sequence):
             for part in (raw[j:j+CHUNK] for j in range(0,len(raw),CHUNK))]
 
 
-def read_pages(archive, name, sequence):
+def read_pages(archive, name, sequence, slots):
     """Restore optional delays after reconstructing the legacy recorded notes."""
-    _read_pages(archive, name, sequence)
+    _read_pages(archive, name, sequence, slots)
     if not isinstance(sequence, dict) or 'chord_times_v1' not in sequence:
         return
     info = sequence.pop('chord_times_v1')
@@ -170,7 +232,7 @@ def read_pages(archive, name, sequence):
             or not integer(info[1], 0, 0xffffffff)):
         raise ValueError('Invalid chord timing metadata')
     raw = bytearray()
-    for i in range(len(archive.infolist())):
+    for i in range(slots):
         block = archive.getinfo(name(i)).extra
         if block.startswith(_TIMING) and len(block) >= _FIELD.size:
             size = _FIELD.unpack_from(block)[1]
@@ -195,12 +257,12 @@ def apply_timing(notes, raw):
         notes[position] = tuple(chord)
 
 
-def _read_pages(archive, name, sequence):
+def _read_pages(archive, name, sequence, slots):
     """Reassemble before Sequencer.load validates every hit and note."""
     if not isinstance(sequence, dict) or 'extra_pages_v1' not in sequence:
         return
     info = sequence['extra_pages_v1']
-    if (not isinstance(info, list) or len(info) != 2 or not integer(info[0], 1, len(archive.infolist())*CHUNK)
+    if (not isinstance(info, list) or len(info) != 2 or not integer(info[0], 1, slots*CHUNK)
             or not integer(info[1], 0, 0xffffffff) or 'lengths' not in sequence
             or not isinstance(sequence.get('events'), list)
             or not isinstance(sequence.setdefault('notes', []), list)):
@@ -224,7 +286,7 @@ def _read_pages(archive, name, sequence):
         while offset < size:
             p, s, i, v, chance, pitch, pan, count = _HIT.unpack_from(raw, offset)
             offset += _HIT.size
-            if s < PAGE or count > MAX_CHORD or len(sequence['events']) >= 4*MAX_STEPS*len(archive.infolist()):
+            if s < PAGE or count > MAX_CHORD or len(sequence['events']) >= 4*MAX_STEPS*slots:
                 raise ValueError('Invalid pattern page')
             sequence['events'].append([p,s,i,v,chance,pitch,None if pan == _ABSENT else pan])
             if count:

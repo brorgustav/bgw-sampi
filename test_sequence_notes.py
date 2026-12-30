@@ -34,6 +34,67 @@ def note(bank, key, velocity, source='USB'):
 
 
 class PerformanceNotes(unittest.TestCase):
+    def test_layer_pitch_survives_tuning_edits_preview_and_project_switch(self):
+        from sound_layers import B_OFFSET
+        import samples
+        for chord in (False, True):
+            with self.subTest(chord=chord), tempfile.TemporaryDirectory() as tmp:
+                bank = sample(pan=-100, transpose=2, cents=-18)
+                bank.ensure_b()
+                put(bank, B_OFFSET, bank.audio[0, :48000].copy(),
+                    Pad(mode='gate', pan=100, transpose=-4, root_note=62, cents=13), 100)
+                bank.key_mode(True)
+                bank.chords.configure(bank, dict(chord_enabled=chord))
+                bank.bends['USB', 0] = 1.05
+                bank.seq.record(True)
+                note(bank, 61, 110)
+                live = render(bank, 960, 2)
+                note(bank, 61, 0)
+                bank.stop()
+                original = bank.seq.notes[0,0,0]
+                self.assertEqual(len(original), 4 if chord else 1)
+                for n in original:
+                    self.assertIsNotNone(n.factor_b)
+                    self.assertAlmostEqual(n.factor_b,
+                        bank.pads[B_OFFSET].key_speed(n.pitch, 60+n.pitch) * 1.05)
+                    self.assertGreater(n.length, 0)
+                for side, delta in ((0, 12), (B_OFFSET, -12)):
+                    samples.edit(bank, side, 'settings', dict(transpose=delta, cents=10))
+                bank.stop()
+                path = Path(tmp)/'pair.zip'
+                storage.save(bank, 48000, path)
+                other = Bank(48000, 113, 48000)
+                storage.load(other, 48000, path)
+                self.assertEqual(other.seq.notes[0,0,0], original)
+                other.seq.start()
+                replay = render(other, 960, 2)
+                np.testing.assert_allclose(live, replay, atol=1)
+                other.stop()
+                other.seq._play_hit(other, 0, other.seq.bars[0][0][0], original, preview=True)
+                preview = render(other, 960, 2)
+                np.testing.assert_allclose(replay, preview, atol=1)
+                with zipfile.ZipFile(path, 'a') as archive:
+                    archive.getinfo(storage.b_name(0)).extra = b''
+                    archive.comment = archive.comment
+                with self.assertRaisesRegex(ValueError, 'layer pitch'):
+                    storage.load(other, 48000, path)
+                self.assertEqual(other.seq.notes[0,0,0], original)
+
+    def test_dense_lane_layer_factors_and_strums_across_pages(self):
+        b = Bank(64, 16, 48000)
+        b.ensure_b()
+        chord = tuple(Note(j-12, 100+j, 127, 1.1, MAX_LENGTH, j, 1.2+j/10) for j in range(16))
+        for pattern in range(4):
+            for step in range(64):
+                b.seq.bars[pattern][step][0] = Hit(115,100,3)
+                b.seq.notes[pattern, step, 0] = chord
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'dense.zip'
+            storage.save(b, 48000, path)
+            other = Bank(64, 16, 48000)
+            storage.load(other, 48000, path)
+            self.assertEqual(other.seq.notes, b.seq.notes)
+
     def test_pitch_velocity_release_and_chord_match_the_live_audio(self):
         for style in ('poly', 'mono', 'legato'):
             for velocity in (False, True):

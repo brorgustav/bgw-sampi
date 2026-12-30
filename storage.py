@@ -137,7 +137,12 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
         levels = bytes(bank.levels[:count])
         pads, fx = bank.pads[:count], bank.bus.fx
         layers = {i: (bank.lengths[i+B_OFFSET], bank.pads[i+B_OFFSET], bank.levels[i+B_OFFSET],
-                      bank.pad_balances[i]) for i in range(count) if _save_b(bank, i)}
+                      bank.pad_balances[i]) for i in range(count) if bank.has_b}
+        occupied = {i for i in layers if _save_b(bank, i)}
+    # Encode after releasing the audio lock. A deleted B can still have
+    # pitch history on its lane, so retain that empty member if necessary.
+    pitch_fields = sequence_notes.layer_fields(sequence)
+    layers = {i: row for i, row in layers.items() if i in occupied or i in pitch_fields}
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
         temp = Path(tmp.name)
@@ -149,7 +154,8 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
                 # Any edit invalidates this snapshot before publication.
                 _write_wav(archive, name(i), bank.audio, i, rate, size, pages[i] if i < len(pages) else b'')
             for i, (size, pad, level, balance) in layers.items():
-                entry = _write_wav(archive, b_name(i), bank.audio, i+B_OFFSET, rate, size)
+                entry = _write_wav(archive, b_name(i), bank.audio, i+B_OFFSET, rate, size,
+                                   pitch_fields.get(i, b''))
                 details = asdict(pad)
                 details['chord_setup'] = dict(pad.chord_setup) or None
                 entry.comment = b'Sampi-B-1:' + json.dumps(
@@ -159,7 +165,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True):
             notes = sequence.pop('notes', ())
             if notes:
                 sequence['recorded_steps'] = len(notes)
-                sequence_notes.write_comments(archive, name, notes)
+                sequence_notes.write_comments(archive, name, notes, count)
             archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
                 sequence, separators=(',', ':')).encode()
             pad_data = [asdict(pad) for pad in pads]
@@ -271,7 +277,7 @@ def prepare_bank(path, rate, capacity, block):
                 raise ValueError('Invalid pad levels')
         data = archive.getinfo(name(1)).comment
         sequence = json.loads(data.split(b':', 1)[1]) if data.startswith(b'Sampi-seq-1:') else None
-        notes = sequence_notes.read_comments(archive, name)
+        notes = sequence_notes.read_comments(archive, name, slots)
         if isinstance(sequence, dict) and 'recorded_steps' in sequence:
             count = sequence['recorded_steps']
             if type(count) is not int or count < 1 or count != len(notes):
@@ -280,8 +286,9 @@ def prepare_bank(path, rate, capacity, block):
             if not isinstance(sequence, dict):
                 raise ValueError('Missing sequencer steps')
             sequence['notes'] = notes
-        sequence_notes.read_pages(archive, name, sequence)
+        sequence_notes.read_pages(archive, name, sequence, slots)
         seq, tempo = Sequencer.load(sequence, slots)
+        sequence_notes.read_layer_fields(archive, b_name, sequence, seq.notes, slots)
         metadata = archive.getinfo(name(0)).comment
         pads, fx = [Pad() for _ in range(slots)], FX()
         if metadata.startswith(b'Sampi-v2:'):

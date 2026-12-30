@@ -526,10 +526,10 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 note = self.mapping['root'] + offset if midi_note is None else midi_note
                 self.chords.press(self, key, i, other if paired else None, note, note-offset, velocity)
             return
-        self._pitch_voice(i, offset, velocity, key, midi_note)
+        capture = self._pitch_voice(i, offset, velocity, key, midi_note)
         if paired:
             self._cancel_cut(other)
-            self._pitch_voice(other, offset, velocity, layer_key(key), midi_note, protect=key)
+            self._pitch_voice(other, offset, velocity, layer_key(key), midi_note, protect=key, capture=capture)
             note = self.mapping['root'] + offset if midi_note is None else midi_note
             self.last_layer_notes = ((i, offset, note, velocity), (other, offset, note, velocity))
         elif self.channel_split or self.holding_b:
@@ -539,7 +539,8 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.seq.release(second)
             self.key_group.release(second, self.pads, self.sample_rate, immediate=True)
 
-    def _pitch_voice(self, i, offset, velocity, key, midi_note, *, protect=None, label='', delay_ms=0):
+    def _pitch_voice(self, i, offset, velocity, key, midi_note, *, protect=None, label='', delay_ms=0,
+                     capture=None):
         if self.lengths[i] and self.target != i:
             if i not in self.key_group.groups and not self.key_group.transitions.get(i):
                 self.key_guards[i].reset()
@@ -548,15 +549,19 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             variation, velocity = self.vary(i, velocity)
             note = self.mapping['root'] + offset if midi_note is None else midi_note
             speed = pad.key_speed(offset, note)*variation
-            if self.seq.overdub and (i < B_OFFSET or
+            if self.seq.overdub and capture and i >= B_OFFSET and protect is not None:
+                bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) else 1.
+                self.seq.capture_b(self, capture, protect, i-B_OFFSET, speed*bend/pad.speed)
+            elif self.seq.overdub and (i < B_OFFSET or
                                      (not self.lengths[i-B_OFFSET] and not self.holding_b)):
                 bend = self.bends.get(key[:2], 1.) if isinstance(key, tuple) else 1.
                 amount = velocity if pad.velocity or pad.random_velocity else 127
                 if self._legacy_layer is not None:
                     amount = round(amount * self.layer_gain(i))
                 if amount:
-                    self.seq.capture(self, pad_number(i), incoming, offset, key=key, factor=speed*bend/pad.speed,
-                                     amount=amount, delay_ms=round(delay_ms))
+                    capture = self.seq.capture(self, pad_number(i), incoming, offset, key=key,
+                                               factor=speed*bend/pad.speed, amount=amount,
+                                               delay_ms=round(delay_ms))
             name = note_name(note + pad.transpose)
             self.transpose_notice = None
             stolen = self.key_group.press(i, self.pads, key, speed,
@@ -584,6 +589,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             # Short one-shots can finish between two screen refreshes.
             self.key_flash = (None if pad.key_gate else
                               (time.monotonic() + 0.25, i, key[0], label or name))
+            return capture
 
     def play_selected(self, key):
         with self.lock:

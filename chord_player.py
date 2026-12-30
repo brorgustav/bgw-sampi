@@ -335,6 +335,7 @@ class ChordPlayer:
         # while a voice remains, independently of the physical key lifetime.
         self.labels = {k: v for k, v in self.labels.items()
                        if k not in wanted and bank.key_group.owns(k)}
+        capture = None
         for key, (root, i, note, label, protect) in wanted.items():
             self.labels[key] = label, root.note
             if key not in self.owners or any(k in attack for k in owners[key]):
@@ -346,8 +347,9 @@ class ChordPlayer:
                 tied = (voice and voice[3].delay is None and voice[3].release_at is None
                         and any(k in self.playing and k not in attack for k in self.owners[key]))
                 if not tied:
-                    bank._pitch_voice(i, note-root.base, root.velocity, key, note,
-                                      protect=protect, label=label, delay_ms=delay)
+                    capture = bank._pitch_voice(i, note-root.base, root.velocity, key, note,
+                                                protect=protect, label=label, delay_ms=delay,
+                                                capture=capture if protect is not None else None)
             if bank.deferred_off and owners[key] <= bank.deferred_off:
                 bank.key_group.down.pop(key, None)
         self.owners = owners
