@@ -52,6 +52,17 @@ class HeldButtons(unittest.TestCase):
         self.send(calculator.KeyUp('+'))
         self.assertIsNone(self.screen().shortcut)
 
+    def test_tempo_shows_actual_undo_and_clear_keys_for_this_device(self):
+        self.b.seq.edit = 2
+        self.c.keymap.update({'Key U':'Undo latest', 'Key Q':'Sequencer undo'})
+        self.pad['keys'].update({'Key Q':'Disabled', 'Key G':'Sequencer undo'})
+        self.send('+')
+        hint = self.screen().shortcut
+        self.assertEqual(hint.rows, (('F3/F4','0.1 BPM'), ('Key U','SQ undo'), ('Key G','Clear P3')))
+        self.assertEqual(hint.short, ('F3/F4 0.1 BPM', 'U undo G clear'))
+        self.send(calculator.KeyUp('+'))
+        self.assertIsNone(self.screen().shortcut)
+
     def test_midi_uses_senders_map_and_never_acts_on_release(self):
         b = self.b
         b.device_maps = True

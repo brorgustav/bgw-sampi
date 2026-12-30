@@ -150,7 +150,7 @@ class Bank(MidiRouting, Capture, Renderer, EditHistory):
         self.layer_gains = (WetLevel(1., rate or 48000, block), WetLevel(1., rate or 48000, block))
         self.layer_notice = None
         self.transpose_notice = None
-        self.tempo_holds = {}  # physical button -> press time, or None after adjustment
+        self.tempo_holds = {}  # physical button -> press time, or None after a shortcut
         self.tempo_notice = None
         self.peak = self.out_peak = 0
         self.input_clip_until = self.output_clip_until = self.mix_clip_until = 0.

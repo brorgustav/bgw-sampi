@@ -36,7 +36,7 @@ def _mapping(b, button, controls):
         profile = b.midi_devices.get(port_id(name)) if b.device_maps else None
         m = (profile or {}).get('mapping') or b.mapping
         return (('CC%d/%d' % (m['strip_left'], m['strip_right']),
-                 'CC%d/%d' % (m['strip_up'], m['strip_down'])), 'CC%d' % m['seq_play'])
+                 'CC%d/%d' % (m['strip_up'], m['strip_down'])), {sq.PLAY: 'CC%d' % m['seq_play']})
     keys = getattr(controls, 'keymap', calculator.DEFAULTS)
     overrides = {}
     if isinstance(button, tuple):
@@ -53,9 +53,28 @@ def _mapping(b, button, controls):
         if x and y and (x, y) != (a, z):
             return f'{x}/{y}'
         return a+'/'+z
-    play = next((k for mapping in (overrides, keys) for k,v in mapping.items()
-                 if v == sq.PLAY and overrides.get(k, v) == sq.PLAY), 'Seq play')
-    return (pair('Left', 'Right'), pair('Up', 'Down')), play
+    labels = {}
+    for mapping in (overrides, keys):
+        for key, action in mapping.items():
+            if action in (sq.PLAY, sq.UNDO, 'Undo', 'Undo latest') and overrides.get(key, action) == action:
+                labels.setdefault('Undo' if action == 'Undo latest' else action, key)
+    return (pair('Left', 'Right'), pair('Up', 'Down')), labels
+
+
+def _tempo_hint(ud, labels, pattern):
+    rows = [(ud, '0.1 BPM')]
+    compact = []
+    for action, text, short in (('Undo', 'SQ undo', 'undo'), (sq.UNDO, f'Clear P{pattern}', 'clear')):
+        if action in labels:
+            key = labels[action]
+            rows.append((key, text))
+            compact.append(key.removeprefix('Key ').replace('Row ', '#') + ' ' + short)
+    lines = ('Tap tempo', 'Up/Down 0.1 BPM')
+    if compact:
+        keys = ' '.join(compact)
+        lines = ((ud if len(ud) <= 8 else 'Up/Down') + ' 0.1 BPM',
+                 keys if len(keys) <= 16 else 'Undo / Clear P'+str(pattern))
+    return Hint('Tap tempo', tuple(rows), lines)
 
 
 def current(b, controls=None):
@@ -65,7 +84,8 @@ def current(b, controls=None):
         return None
     if rec.source is not None:
         if rec.down is not None and not rec.used and not rec.latched and rec.pending:
-            _, play = _mapping(b, rec.source, controls)
+            _, labels = _mapping(b, rec.source, controls)
+            play = labels.get(sq.PLAY, 'Seq play')
             return Hint('Record', (('Hold pad', 'Sample'), (play, 'Record sequence')),
                         ('ARM Hold pad', 'Seq play=SQ rec'))
         return None
@@ -96,9 +116,9 @@ def current(b, controls=None):
             button = next(reversed(b.tempo_holds or b.key_mode_holds), None)
         if button is None:
             return None
-        (lr, ud), _ = _mapping(b, button, controls)
+        (lr, ud), labels = _mapping(b, button, controls)
         if tempo:
-            return Hint('Tap tempo', ((ud, '0.1 BPM'),), ('Tap tempo', 'Up/Down 0.1 BPM'))
+            return _tempo_hint(ud, labels, b.seq.edit+1)
         layers = 'Pick layers' if b.max_voices >= 2 else 'Pick sample'
         if b.chromatic is not None and b.layer_slot is None and not b.slice_count and b.max_voices >= 2:
             layers = 'Add layer B'

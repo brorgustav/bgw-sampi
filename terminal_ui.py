@@ -318,10 +318,16 @@ class Controls:
         return not (self.mode or self.menu.open or self.monitor or self.context_help or
                     self.bank.dialog_open or getattr(getattr(self.bank, 'panel', None), 'modal', False))
 
-    def clipboard_hint(self, message):
+    @property
+    def sequencer_open(self):
+        panel = getattr(self.bank, 'panel', None)
+        return ((self.mode == 'seq' and self.sequence.page is None) or
+                getattr(getattr(panel, 'tool', None), 'kind', '') == 'steps')
+
+    def controller_notice(self, message):
         self.say(message)
         panel = getattr(self.bank, 'panel', None)
-        if panel and not panel.modal:
+        if panel and (not panel.modal or self.sequencer_open):
             panel.touch()
             panel.notice(message)
             panel.poll()
@@ -334,9 +340,9 @@ class Controls:
             # Resolve the address first. Never send an edit through trigger(),
             # even for an empty slot, a recording pad or a pitched piano key.
             if len(self.clipboard_actions) != 1:
-                return self.clipboard_hint('Hold just one')
+                return self.controller_notice('Hold just one')
             if b.record_button.source is not None or b.recording:
-                return self.clipboard_hint('Exit Record')
+                return self.controller_notice('Exit Record')
             action = self.clipboard_actions[0]
             return self.shortcut(grid_keys.COMMANDS[action], slot=index)
         with b.lock:
@@ -467,8 +473,13 @@ class Controls:
             self.bank.key_mode_button((self.source, self.physical_key), True)
             return
         if action in sq.ACTIONS:
+            if action == sq.CLEAR and not (self.on_grid or self.sequencer_open):
+                return
             button = (self.source, self.physical_key) if self.physical_key is not None else None
-            return self.say(sq.perform(self.bank, action, button=button))
+            result = sq.perform(self.bank, action, button=button)
+            if action in (sq.UNDO, sq.CLEAR):
+                return self.controller_notice(result)
+            return self.say(result)
         if action in calculator.NAVIGATE:
             import pad_navigation as nav
             return self.strip_arrow(nav.CODES[calculator.NAVIGATE[action]], fine=fine, held=held)

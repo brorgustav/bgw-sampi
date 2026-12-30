@@ -383,8 +383,9 @@ class Router:
             return self.send(code, nested)
         panic = self.held and src == self.held[0] and key == 'Enter'
         if (not self.owner and not nested and not panic
-                and mapped in ('Record / finish', 'Key Mode', 'Tap tempo', 'Sample library', sq.PLAY,
-                               *calculator.CLIPBOARD_ACTIONS, *bgwxchords.ACTIONS)):
+                and (mapped in ('Record / finish', 'Key Mode', 'Tap tempo', 'Sample library',
+                                sq.PLAY, sq.UNDO, sq.CLEAR, *calculator.CLIPBOARD_ACTIONS, *bgwxchords.ACTIONS)
+                     or (self.c.bank.tempo_holds and mapped in sq.TEMPO_ACTIONS))):
             return self.perform(event, nested)
         if not self.owner and not nested and key == self.options.get('nav_hold', '0'):
             # A learned note on the old menu hold key must sustain. The

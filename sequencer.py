@@ -233,6 +233,32 @@ class Sequencer:
         hit = None if slot in self.bars[self.edit][step] else Hit()
         self.set_hit(bank, self.edit, step, slot, hit)
 
+    def clear_pattern(self, bank):
+        """Clear the edited pattern, including pages hidden by a shorter length."""
+        if bank.readonly:
+            return 'Read-only project'
+        p = self.edit
+        if not any(self.bars[p]):
+            return f'SQ P{p+1} empty'
+        before = self._swap_pattern(p, [{} for _ in range(MAX_STEPS)], {})
+        self._remember('clear', before)
+        bank.version += 1
+        return f'SQ P{p+1} cleared'
+
+    def _swap_pattern(self, p, rows, notes):
+        # Move the rows and their recorded chords together. Undo owns the old
+        # rows until the next swap, so even a full pattern needs one history item.
+        old = self.bars[p]
+        old_notes = {pos: self.notes.pop(pos) for pos in tuple(self.notes) if pos[0] == p}
+        self.bars[p] = rows
+        self.notes.update(notes)
+        for key, pending in tuple(self.pending.items()):
+            if pending[1][0] == p:
+                del self.pending[key]  # A late key-up must not rewrite a restored hit.
+        if p == self.pattern and not any(rows):
+            self._silence_pattern()
+        return p, old, old_notes
+
     @property
     def length(self):
         return self.lengths[self.edit]
@@ -321,6 +347,8 @@ class Sequencer:
             self.song, self.song_mode = before
         elif kind == 'swing':
             inverse, self.swing = self.swing, before
+        elif kind == 'clear':
+            inverse = self._swap_pattern(*before)
         else:
             inverse = {}
             for pos, (hit, notes) in before.items():
@@ -349,7 +377,13 @@ class Sequencer:
             bank.mute, bank.solo = mute, solo
             self._initial_mix = None
         self.playlist = ()
+
+    def _silence_pattern(self):
         self.rolls.clear()
+        self.voices.clear()
+        self.keys.clear()
+        self.ends.clear()
+        self.monitored.clear()
 
     def stop(self):
         self._finish_song()
@@ -357,11 +391,8 @@ class Sequencer:
         self._pass = None
         self.bar_take = None
         self.running = self.overdub = False
-        self.voices.clear()
-        self.keys.clear()
-        self.ends.clear()
+        self._silence_pattern()
         self.elapsed = 0.
-        self.monitored.clear()
         self.source = None
 
     def start(self):
@@ -373,11 +404,8 @@ class Sequencer:
         self.running = True
         self.step = -1
         self.left = self.period = self.silent = self.link = 0
-        self.voices.clear()
-        self.keys.clear()
-        self.ends.clear()
+        self._silence_pattern()
         self.elapsed = 0.
-        self.monitored.clear()
         self.playlist = self.song if self.song_mode != 'Off' else ()
         self.song_once = self.song_mode == 'Once'
         self.repeat = 0

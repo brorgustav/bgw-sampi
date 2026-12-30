@@ -110,7 +110,7 @@ class PhysicalInputs(TestCase):
         self.assertEqual(self.bank.power_notice.seconds, 3)
         return r, d
 
-    def reboot_pad(self, undo='Undo', *, bus=3):
+    def reboot_pad(self, undo='Undo', *, bus=3, extra=None):
         self.start(patch('hardware.model', return_value='Raspberry Pi Zero 2 W'))
         self.power = self.start(patch('pi_power.subprocess.run'))
         self.bank.project = self.root/'kit.zip'
@@ -119,9 +119,10 @@ class PhysicalInputs(TestCase):
         self.bank.restore = Mock()
         self.bank.latest_edit = Mock()
         self.bindings = {'Left Ctrl':'Copy pad', 'Left shift':'Paste pad', 'Key U':undo}
-        d = self.attach(2, [*self.bindings,'1'], bus=bus)
+        keys = self.bindings | (extra or {})
+        d = self.attach(2, [*keys,'1'], bus=bus)
         self.scan.scan()
-        r = self.router(**self.bindings)
+        r = self.router(**keys)
         self.assertIsNone(r.hub.poll())
         d.active_keys = Mock(return_value=[])
         return r, d
@@ -138,6 +139,59 @@ class PhysicalInputs(TestCase):
         for _,value in events:
             if value != 2:
                 r.handle(r.hub.poll(), now)
+
+    def test_fast_tempo_shortcuts_do_not_defer_sample_undo_or_reboot(self):
+        r, d = self.reboot_pad(extra={'Tab':'Tap tempo','Key Z':'Sequencer undo'})
+        b = self.bank
+        for i in range(3):
+            b.seq.toggle_hit(b, i, 0)
+        # A whole chord, including releases, may arrive in the same evdev read.
+        self.packet(r, d, 100, ('Tab',1), ('Key Z',1), ('Tab',0), ('Key Z',0))
+        self.assertFalse(any(b.seq.bars[0]))
+        self.packet(r, d, 101, ('Tab',1), ('Key U',1), ('Key U',2), ('Key U',0), ('Tab',0))
+        self.assertEqual(sum(map(bool, b.seq.bars[0])), 3)
+        self.packet(r, d, 102, ('Tab',1), ('Key U',1), ('Tab',0), ('Key U',0))
+        self.assertEqual(sum(map(bool, b.seq.bars[0])), 2)
+        self.assertFalse(b.tempo_holds or b.taps or r.power.active)
+        b.restore.assert_not_called()
+        self.power.assert_not_called()
+        self.packet(r, d, 103, ('Key U',1), ('Key U',0))
+        b.restore.assert_called_once()
+
+    def test_lost_tempo_release_cannot_clear_a_pattern(self):
+        r, d = self.reboot_pad(extra={'Tab':'Tap tempo','Key Z':'Sequencer undo'})
+        b = self.bank
+        for i in range(3):
+            b.seq.toggle_hit(b, i, 0)
+        self.packet(r, d, 100, ('Tab',1))
+        d.active_keys.return_value.clear()  # No KeyUp packet.
+        self.packet(r, d, 101, ('Key Z',1), ('Key Z',0))
+        self.assertTrue(any(b.seq.bars[0]))
+        self.assertFalse(b.tempo_holds)
+
+    def test_tempo_undo_consumes_local_editor_echo_after_key_up(self):
+        d = self.attach(2, ['+', 'Key U', 'Key Z', '1'])
+        self.scan.scan()
+        c = terminal_ui.Controls(self.bank, NS(level=80), True,
+                                 calculator.DEFAULTS | {'Key U':'Undo', 'Key Z':'Sequencer undo'})
+        h = Hub(c, '', False, [])
+        self.addCleanup(h.close)
+        r = Router(h, {})
+        self.assertIsNone(h.poll())
+        c.press(';')
+        self.bank.seq.toggle_hit(self.bank, 0, 0)
+        self.bank.seq.toggle_hit(self.bank, 1, 0)
+        d.active_keys = Mock(return_value=[])
+        for key in ('Key Z', 'Key U'):
+            self.packet(r, d, 100, ('+',1), (key,1), (key,0), ('+',0))
+            self.assertTrue(h.terminal_echo(('+',)))
+            self.assertTrue(h.terminal_echo((key,)))
+            self.assertFalse(h.terminal_echo((key,)))
+        self.assertEqual(sum(map(bool, self.bank.seq.bars[0])), 2)
+        self.assertEqual(c.mode, 'seq')
+        # With the modifier released the editor owns the ordinary U key.
+        self.packet(r, d, 101, ('Key U',1), ('Key U',0))
+        self.assertFalse(h.terminal_echo(('Key U',)))
 
     def test_copy_paste_undo_save_then_reboot_once(self):
         import controller_hints

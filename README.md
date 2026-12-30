@@ -1272,7 +1272,7 @@ calculator shortcuts, use `sampi --no-calculator`.
 | Divide (/) | Toggle Key Mode |
 | Multiply (*) | Toggle loop sync while loops are stopped |
 | Minus (-) | Reverse the selected sample |
-| Plus (+) | Tap tempo. Hold and press Navigate Up/Down for ±0.1 BPM |
+| Plus (+) | Tap tempo. Hold with Navigate Up/Down for ±0.1 BPM, Undo for sequencer undo, or Sequencer undo to clear the selected pattern |
 | Esc (terminal) | Stop all sounds and finish any recording |
 | K (terminal) | Save the project |
 
@@ -1920,11 +1920,26 @@ again between them. Editing a step, pattern length, swing or the chain
 also ends the current undo group. Loading a project clears this history. Grid **U** keeps
 its separate sample history.
 
+On a physical controller, hold **Tap tempo** (numpad **+** by default)
+and press another mapped key on the same device.
+
+| While holding Tap tempo | Result |
+|---|---|
+| Undo or Undo latest | Undo one sequencer edit. Press again to go back another edit. |
+| Sequencer undo | Clear the selected pattern. Use Tap tempo + Undo to restore it. |
+
+Releasing Tap tempo after a shortcut leaves BPM alone. A **Sequencer undo**
+key pressed by itself still undoes one edit. **Sequencer clear** is also a
+separate action in **Numpad → Learn by action**. Clear removes the hits
+and chords on every page of the pattern selected for editing, including
+steps hidden by shortening it. It keeps the other patterns, samples, length,
+song, tempo and transport. One sequencer undo restores the entire pattern.
+
 Press **H** in the editor for the current keys and global CCs. Remap them
 in **sampi-config** or **V**.
 
-- **Interface → Sequencer keys** changes the four editor shortcuts.
-  Choosing an occupied key swaps the bindings.
+- **Interface → Sequencer keys** changes the editor shortcuts. Clear starts
+  off and requires an unused key. The other four shortcuts can swap keys.
 - **Interface → Letter shortcuts** or **Grid shortcuts** puts a sequencer
   action on the main pad grid. **?** also finds these actions by name.
 - **MIDI & Controllers → Numpad → Performance keys**, **Hardware → Buttons and GPIO → Pirate mappings**

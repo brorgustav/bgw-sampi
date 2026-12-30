@@ -226,7 +226,8 @@ SECTIONS['Letter shortcuts'] = {
 PANEL_FIELDS = tuple(k for group in ('Screen pages','Display power','Pirate mappings',quick_settings.TITLE)
                      for k in SECTIONS[group])
 SECTIONS['Sequencer keys'] = {
-    key: Field(action, default, sq.KEYS) for key, (action, default) in sq.EDITOR.items()
+    key: Field(action, default, ('Off', *sq.KEYS) if action == sq.CLEAR else sq.KEYS)
+    for key, (action, default) in sq.EDITOR.items()
 }
 SECTIONS['Grid shortcuts'] = {
     'grid_'+key: Field('Key '+key, action, grid_keys.ACTIONS, labels=grid_keys.ACTION_LABELS)

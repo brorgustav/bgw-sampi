@@ -380,6 +380,17 @@ Hold a physical button mapped to **Tap tempo**. Press **Navigate Up** or
 BPM if tempo is unset. Release Tap tempo when done. A normal tap still uses
 the moment you pressed the key. Stop pad loops before changing tempo.
 
+### Undo or clear a pattern
+
+Hold **Tap tempo** and press **Undo** or **Undo latest** on the same
+controller to undo one sequencer edit. Hold **Tap tempo** and press
+**Sequencer undo** to clear every page of the selected pattern. One
+sequencer undo brings it back. The clock keeps running.
+
+To assign a single button, choose **Numpad → Learn by action → Sequencer
+clear**. For a terminal over SSH, assign a free key under **Interface →
+Sequencer keys → Sequencer clear** and use it in the step editor.
+
 ### Play a chord in Key Mode
 
 Play several keys together. Sampi adjusts the level when the notes

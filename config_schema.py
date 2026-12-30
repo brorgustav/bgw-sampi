@@ -291,7 +291,10 @@ def set_value(values, key, value):
     if key in prefs.SECTIONS['Sequencer keys']:
         for other in prefs.SECTIONS['Sequencer keys']:
             if other != key and values[other] == value:
-                values[other] = values[key]
+                if key == 'seq_key_clear':
+                    raise ValueError('Choose an unused key for Sequencer clear')
+                # Resetting a transport key must never move Clear to another key.
+                values[other] = 'Off' if other == 'seq_key_clear' else values[key]
                 break
     if key == 'input_mode':
         values.update(mixed_input=value == 'Mixed', virtual_input=value in ('Application','Bluetooth + apps','Mixed'),
@@ -305,12 +308,17 @@ def set_value(values, key, value):
 
 
 def editor_field(key, values):
-    """Offer only channels that do not collide with the other half of the split."""
+    """Keep the channel split separate and never swap a shortcut into Clear."""
     field = FIELDS[key]
-    if key not in ('pad_channel', 'keyboard_channel'):
+    if key == 'seq_key_clear':
+        reserved = {values[k] for k in prefs.SECTIONS['Sequencer keys'] if k != key}
+    elif key in prefs.SECTIONS['Sequencer keys']:
+        reserved = {values['seq_key_clear']}
+    elif key in ('pad_channel', 'keyboard_channel'):
+        reserved = {values['pad_channel' if key == 'keyboard_channel' else 'keyboard_channel']}
+    else:
         return field
-    reserved = values['pad_channel' if key == 'keyboard_channel' else 'keyboard_channel']
-    choices = tuple(c for c in field.choices if c != reserved)
+    choices = tuple(c for c in field.choices if c not in reserved)
     labels = tuple(field.label(c) for c in choices) if field.labels else ()
     return replace(field, choices=choices, labels=labels)
 

@@ -5,6 +5,7 @@ import time
 
 import calculator
 import gamepad
+import sequence_controls as sq
 
 
 def identity(path):
@@ -69,7 +70,7 @@ class Hub:
         self.discovery = getattr(controls.bank, 'hid_discovery', None)
         self.connected = ()
         self.last_gamepad = None
-        self.learn_echo = None
+        self.editor_echoes = deque(maxlen=32)
         from local_hid import via_ssh
         self.desktop = desktop
         self.remote = not desktop and via_ssh()
@@ -162,6 +163,9 @@ class Hub:
     def menu_performance(self, config, key):
         c = self.controls
         action = config['keys'].get(key, c.keymap.get(key, ''))
+        if (action in ('Tap tempo', sq.UNDO, sq.CLEAR) or
+                (c.bank.tempo_holds and action in sq.TEMPO_ACTIONS)) and c.sequencer_open:
+            return True
         if action == 'Key Mode':
             return c.menu_performance
         if not c.menu_notes:
@@ -226,14 +230,20 @@ class Hub:
                 # or SDL copy once so e.g. Enter cannot answer Replace.
                 if (raw and pad.track_echo and not isinstance(key, calculator.KeyUp)
                         and not pad.grabbed):
-                    self.learn_echo = key, time.monotonic() + .2
-                # Route mapped directions and library Copy through HID in local menus.
+                    self.editor_echoes.append((key, time.monotonic() + .2))
+                # Route mapped directions and live shortcuts through HID in local menus.
                 # Other shared keys are already delivered by curses or SDL.
                 if (not raw and self.discovery and not config.get('gamepad')
                         and not pad.grabbed and self.local_editor()
-                        and not isinstance(key, calculator.KeyUp)
-                        and (typing or not self.menu_direction(config, key))):
-                    continue
+                        and not isinstance(key, calculator.KeyUp)):
+                    if typing or not self.menu_direction(config, key):
+                        continue
+                    # The editor owns U again after Tempo is released, but
+                    # curses may still have the local copy of this chord.
+                    if (self.controls.bank.tempo_holds and self.controls.sequencer_open
+                            and config['keys'].get(key, self.controls.keymap.get(key)) in ('Undo', 'Undo latest')
+                            and pad.consume_echo((key,))):
+                        self.editor_echoes.append((key, time.monotonic() + .2))
                 return key, config, source
 
     def local_editor(self):
@@ -247,12 +257,11 @@ class Hub:
         # Capabilities alone cannot distinguish e.g. KP Enter from Return.
         if self.remote or not self.discovery:
             return False
-        if self.learn_echo:
-            key, until = self.learn_echo
-            if time.monotonic() >= until:
-                self.learn_echo = None
-            elif key in keys:
-                self.learn_echo = None
+        while self.editor_echoes and time.monotonic() >= self.editor_echoes[0][1]:
+            self.editor_echoes.popleft()
+        for event in self.editor_echoes:
+            if event[0] in keys:
+                self.editor_echoes.remove(event)
                 return True
         editor = self.local_editor()
         for pad, config, source in self.queue:
@@ -327,6 +336,25 @@ class Hub:
                 held.pop(button, None)
         return tuple(actions)
 
+    def tempo_action(self, source, action):
+        """Only modify an Undo press on the keyboard holding Tap tempo."""
+        b = self.controls.bank
+        buttons = [button for button in tuple(b.tempo_holds) if button[0] == source]
+        if not buttons:
+            return action
+        # A missed release must never turn a later Undo into Clear. Check the
+        # reader outside the audio lock, including queued releases in this packet.
+        held = {button for button in buttons if self.key_held(*button)}
+        with b.lock:
+            for button in buttons:
+                if button not in held:
+                    b.tempo_holds.pop(button, None)
+                elif button in b.tempo_holds:
+                    b.tempo_holds[button] = None  # Stay held, but suppress the BPM tap.
+            if held.intersection(b.tempo_holds):
+                return sq.TEMPO_ACTIONS[action]
+        return None
+
     def dispatch(self, event, *, fine=False, held=0):
         key, config, source = event
         c = self.controls
@@ -353,6 +381,11 @@ class Hub:
         c.source = source
         c.keymap = old_map | config['keys']
         try:
+            if c.bank.tempo_holds and c.keymap.get(key) in sq.TEMPO_ACTIONS:
+                shortcut = self.tempo_action(source, c.keymap[key])
+                if shortcut is None:
+                    return
+                c.keymap[key] = shortcut
             c.clipboard_actions = self.clipboard_actions(source)
             if config['independent']:
                 c.private_slot = min(self.slots.get(source, 0), c.bank.slot_count - 1)

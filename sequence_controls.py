@@ -4,9 +4,14 @@ PLAY = 'Sequencer play/stop'
 RECORD = 'Sequencer record'
 UNDO = 'Sequencer undo'
 CLICK = 'Sequencer click'
-ACTIONS = (PLAY, RECORD, UNDO, CLICK)
+CLEAR = 'Sequencer clear'
+ACTIONS = (PLAY, RECORD, UNDO, CLICK, CLEAR)
+# Resolve once, from the assigned action on the physical key. Ordinary Undo
+# must never fall through into the second shortcut and erase a pattern.
+TEMPO_ACTIONS = {'Undo': UNDO, 'Undo latest': UNDO, UNDO: CLEAR, CLEAR: CLEAR}
 EDITOR = {'seq_key_play': (PLAY, 'Space'), 'seq_key_record': (RECORD, 'R'),
-          'seq_key_undo': (UNDO, 'U'), 'seq_key_click': (CLICK, 'G')}
+          'seq_key_undo': (UNDO, 'U'), 'seq_key_click': (CLICK, 'G'),
+          'seq_key_clear': (CLEAR, 'Off')}
 # The remaining letters already operate the cursor, hit locks, clock or menu.
 KEYS = ('Space', *'DEFGIJLORUWXZ', *'0123456789')
 
@@ -17,6 +22,8 @@ def perform(bank, action, enabled=None, *, button=None):
         q = bank.seq
         if action == UNDO:
             return q.undo(bank)
+        if action == CLEAR:
+            return q.clear_pattern(bank)
         if action == PLAY:
             # Test the combination before a toggle can stop a running pattern.
             if enabled is None or button is not None:

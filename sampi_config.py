@@ -602,7 +602,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             elif key not in HINTS:
                 hint = 'Letters match the SN30 Pro. Group pads follow L1. Play slot is fixed.'
         if 'seq_key_play' in fields:
-            hint = 'Inside the step editor only. Choosing a key already in use swaps the two actions.'
+            hint = ('Clear the selected pattern. Choose an unused key or Off. Undo restores it.'
+                    if key == 'seq_key_clear' else
+                    'Inside the step editor only. Occupied keys swap actions. Clear stays separate.')
         if 'grid_0' in fields:
             hint = 'Extra grid keys. Numpad mode keeps its layout. D restores this key.'
         if 'midi_play' in fields:

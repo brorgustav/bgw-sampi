@@ -175,7 +175,8 @@ class Editor:
         b = c.bank
         if self.page:
             return self.page.draw(line, height, width)
-        play_key, record_key, undo_key, click_key = (self.keys[k] for k in sq.EDITOR)
+        play_key, record_key = self.keys['seq_key_play'], self.keys['seq_key_record']
+        undo_key, click_key = self.keys['seq_key_undo'], self.keys['seq_key_click']
         message = c.notice if c.until > time.monotonic() else ''
         with b.lock:
             q = b.seq

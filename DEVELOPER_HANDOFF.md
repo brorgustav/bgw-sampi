@@ -4,6 +4,13 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## December 30 sampler changes
+
+### Sequencer shortcuts
+
+- `controllers.Hub` checks the same controller still holds Tap tempo before applying `sequence_controls.TEMPO_ACTIONS`. It consumes the pending tempo tap and handles the local terminal echo. The existing Undo and Sequencer undo bindings stay intact.
+- `Sequencer.clear_pattern` swaps the edited pattern's rows and chord data into one history entry. Clear and redo drop pending releases for that pattern and cancel its playing voices and ratchets. The transport and live pad voices continue. The optional step editor key defaults to Off. See `test_sequence_controls`, `test_local_hid` and `test_controller_hints`.
+
 ## December 29 sampler changes
 
 ### Adding a second Key Mode sound

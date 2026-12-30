@@ -1,5 +1,6 @@
 """The same transport and edit history should work from every controller."""
 import curses
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ import preferences
 from runtime_config import Runtime
 import sequence_controls as sq
 from sequencer import Hit
+from sequence_notes import Note, UNITS
 import storage
 from terminal_ui import Controls
 from test_standalone import fixture
@@ -36,6 +38,127 @@ class SequencerControls(unittest.TestCase):
         mapping = (profile or {}).get('mapping') or self.b.mapping
         self.b.midi(SimpleNamespace(type='control_change', channel=ch, control=mapping[key],
                                     value=value), source, profile)
+
+    def test_clear_selected_pattern_is_one_undoable_change_across_all_pages(self):
+        b, q = self.b, self.q
+        q.edit = 2
+        q.set_length(b, 64)
+        notes = (Note(0, 98, 98, 1., UNITS), Note(12, 88, 88, 2., 2*UNITS, 14))
+        q.set_hit(b, 2, 0, 0, Hit(88, 75, 12, -30, 3), notes=notes)
+        q.set_hit(b, 2, 63, 1, Hit(), notes=notes)
+        q.set_hit(b, 0, 2, 0, Hit(76), notes=notes)
+        q.set_length(b, 16)  # There is still a hit on the hidden fourth page.
+        q.chain = (0, 2)
+        q.start()
+        q.advance(b)
+        def snapshot():
+            saved = q.snapshot(b.tempo)
+            saved['notes'].sort()  # Chords are addressed by pattern, step and pad.
+            return saved
+        prior = snapshot()
+        version = b.version
+        self.assertIn('P3 cleared', sq.perform(b, sq.CLEAR))
+        self.assertEqual(b.version, version + 1)
+        self.assertFalse(any(q.bars[2]))
+        self.assertEqual(q.notes, {(0, 2, 0): notes})
+        self.assertEqual((q.chain, q.edit, q.pattern, q.running), ((0, 2), 2, 0, True))
+        self.assertEqual(b.lengths[:2], [8, 8])
+        self.assertIn('empty', sq.perform(b, sq.CLEAR))
+        self.assertEqual(b.version, version + 1)
+        self.assertIn('undid clear', sq.perform(b, sq.UNDO))
+        self.assertEqual(snapshot(), prior)
+        self.assertIn('redid clear', q.redo(b))
+        self.assertFalse(any(q.bars[2]))
+        self.assertTrue(q.bars[0][2])
+        self.assertIn('SQ undid clear', b.latest_edit())
+        self.assertEqual(snapshot(), prior)
+        b.readonly = True
+        self.assertIn('Read-only', sq.perform(b, sq.CLEAR))
+        self.assertEqual(snapshot(), prior)
+
+    def test_clear_during_overdub_cancels_rolls_and_pending_notes_but_keeps_clock(self):
+        b, q = self.b, self.q
+        q.set_hit(b, 0, 0, 0, Hit(ratchets=4))
+        q.record(True)
+        q.advance(b)
+        self.assertTrue(q.rolls and q.voices)
+        key = ('pad:a', '1')
+        b.pads[1] = replace(b.pads[1], mode='gate')
+        q.capture(b, 1, 84, pitch=4, key=key)
+        self.assertIn(key, q.pending)
+        prior = q.snapshot(b.tempo)
+        clock = (q.step, q.left, q.generation, q.elapsed)
+        sq.perform(b, sq.CLEAR)
+        self.assertFalse(q.notes or q.pending or q.rolls or q.voices or q.monitored)
+        self.assertTrue(q.running and q.overdub)
+        self.assertEqual((q.step, q.left, q.generation, q.elapsed), clock)
+        q.capture(b, 1, 56)
+        self.assertIn('undid overdub', sq.perform(b, sq.UNDO))
+        self.assertFalse(any(q.bars[0]))
+        self.assertIn('undid clear', sq.perform(b, sq.UNDO))
+        q.elapsed += 4
+        q.release(key)
+        self.assertEqual(q.snapshot(b.tempo), prior)
+
+    def test_tempo_chords_distinguish_ordinary_and_sequencer_undo(self):
+        b, q, c = self.b, self.q, self.c
+        hub = controllers.Hub(c, '', False, [])
+        router = Router(hub, {'nav_enabled': True})
+        config = controllers.profile('custom', True)
+        config['keys'] = {'F1':'Tap tempo', '0':sq.UNDO, '7':'Undo', '8':'Undo latest', '9':sq.CLEAR}
+        def send(key, src='pad:a'):
+            router.handle((key, config, src), 1)
+        def tap(key, src='pad:a'):
+            send(key, src)
+            send(calculator.KeyUp(key), src)
+        q.toggle_hit(b, 2, 0)
+        q.toggle_hit(b, 3, 1)
+        b.change_level(0, -25)
+        send('F1')
+        tap('0')  # The old sequencer Undo mapping, even on a menu hold key.
+        self.assertFalse(any(q.bars[0]))
+        self.assertIn('cleared', c.notice)
+        tap('7')
+        self.assertTrue(q.bars[0][2] and q.bars[0][3])
+        tap('8')
+        self.assertTrue(q.bars[0][2])
+        self.assertFalse(q.bars[0][3])
+        tap('7')
+        tap('8')
+        self.assertIn('nothing to undo', c.notice)
+        self.assertEqual(b.levels[0], 75)
+        send(calculator.KeyUp('F1'))
+        self.assertFalse(b.tempo_holds or b.taps)
+        tap('7')
+        self.assertEqual(b.levels[0], 100)
+        for i in range(3):
+            q.toggle_hit(b, i, 0)
+        send('F1')
+        tap('0', 'pad:b')  # A second device still performs its ordinary SQ undo.
+        self.assertEqual(sum(map(bool, q.bars[0])), 2)
+        hub.disconnect('pad:a')
+        tap('0')
+        self.assertEqual(sum(map(bool, q.bars[0])), 1)
+        tap('9')
+        self.assertFalse(any(q.bars[0]))
+        self.assertEqual(config['keys']['0'], sq.UNDO)
+
+    def test_sequencer_editor_keeps_navigation_when_using_tempo_shortcuts(self):
+        b, q, c = self.b, self.q, self.c
+        c.press(';')
+        q.toggle_hit(b, 1, 0)
+        hub = controllers.Hub(c, '', False, [])
+        router = Router(hub, {'nav_enabled':True})
+        config = controllers.profile('test', True)
+        config['keys'] = {'F2':sq.UNDO, 'F3':'Undo', 'F4':'Navigate Down'}
+        for key in ('F4', calculator.KeyUp('F4'), '+', 'F2', calculator.KeyUp('F2')):
+            router.handle((key, config, 'pad:test'), 1)
+        self.assertFalse(any(q.bars[0]))
+        for key in ('F3', calculator.KeyUp('+'), calculator.KeyUp('F3')):
+            router.handle((key, config, 'pad:test'), 2)
+        self.assertTrue(q.bars[0][1])
+        self.assertFalse(b.taps or b.tempo_holds)
+        self.assertEqual((router.owner, c.mode), ('pad:test', 'seq'))
 
     def test_transport_edges_and_value_mode(self):
         b, q = self.b, self.q
@@ -217,6 +340,53 @@ class SequencerControls(unittest.TestCase):
         grid_keys.draw_help(c, lambda y,x,s,*a: rows.append(s), 32, 90)
         self.assertTrue(any(line.startswith('R ') and 'CC47' in line for line in rows))
         self.assertTrue(any(line.startswith('U ') and 'CC97' in line for line in rows))
+
+    def test_clear_key_is_opt_in_learnable_and_never_takes_an_existing_editor_key(self):
+        import keypad_config
+        initial = preferences.defaults()
+        values = initial.copy()
+        self.assertEqual(values['seq_key_clear'], 'Off')
+        self.assertNotIn('U', schema.editor_field('seq_key_clear', values).choices)
+        with self.assertRaises(ValueError):
+            schema.set_value(values, 'seq_key_clear', 'U')
+        schema.set_value(values, 'seq_key_clear', 'Z')
+        self.assertNotIn('Z', schema.editor_field('seq_key_undo', values).choices)
+        self.assertEqual(values['seq_key_undo'], 'U')
+        changes = schema.pending(initial, values)
+        Runtime(self.c, None).apply(changes, values)
+        values.update(keypad_config.learned_bindings(values, 'F6', sq.CLEAR))
+        preferences.validate(values)
+        self.assertEqual(values[calculator.field('F6')], sq.CLEAR)
+        self.c.press(';')
+        self.q.toggle_hit(self.b, 0, 0)
+        self.c.press('z')
+        self.assertFalse(any(self.q.bars[0]))
+        self.c.press('u')
+        self.assertTrue(self.q.bars[0][0])
+
+    def test_headless_steps_accept_tempo_chords_from_menu_owner(self):
+        from panel_tools import Tools
+        panel = fixture()
+        self.addCleanup(panel.close)
+        b = panel.b
+        c = panel.controls = Controls(b, panel.gain, True)
+        hub = controllers.Hub(c, '', False, [])
+        router = Router(hub, {'nav_enabled':True}, headless=True)
+        config = controllers.profile('test', True)
+        config['keys'] = {'F2':sq.UNDO, 'F3':'Undo', 'F4':'Navigate Down'}
+        panel.enter()
+        panel.open_tool(Tools(b, 'steps'))
+        b.seq.toggle_hit(b, 3, 0)
+        for key in ('F4', calculator.KeyUp('F4'), '+', 'F2', calculator.KeyUp('F2')):
+            router.handle((key, config, 'pad:test'), 1)
+        self.assertFalse(any(b.seq.bars[0]))
+        self.assertIn('cleared', panel.display[0])
+        for key in ('F3', calculator.KeyUp('+'), calculator.KeyUp('F3')):
+            router.handle((key, config, 'pad:test'), 2)
+        self.assertTrue(b.seq.bars[0][3])
+        self.assertIn('undid clear', panel.display[0])
+        self.assertEqual((router.owner, panel.tool.kind), ('pad:test', 'steps'))
+        self.assertFalse(b.taps or b.tempo_holds)
 
     def test_hardware_keypad_mapping_works_in_editor_and_grid(self):
         c = self.c
