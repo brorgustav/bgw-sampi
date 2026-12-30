@@ -4,6 +4,11 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Auto buffer calibration** can learn from a working output while the
+  saved mic is disconnected, including in Mix mode. Repeated, spaced-out
+  output gaps can also raise the buffer one step on the next matching launch.
+  Manual block sizes stay fixed.
+
 - **Copy both** and **Paste both** move two sounds, their settings, blend and pad-specific chords in one step. A lock on either destination protects both. Undo restores the pair. Assign physical keys in Learn by action if you want shortcuts.
 - **Edit → Playback → Loop launch** offers Now, Next beat and Next bar per pad. The grid shows a countdown. Press again to cancel. A stopped clock starts loops immediately. [See the Pirate LCD screens](UI_GUIDE.md#launch-a-loop-on-the-beat).
 - The sequencer remembers both pitches of new layered Key Mode recordings. Projects with just one recorded pitch retain the previous relative tuning behavior. Strummed chords reopen correctly in projects with B sounds.

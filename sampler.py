@@ -383,9 +383,10 @@ def main(boot_marker=None, startup_ui=None):
     calibration = None
     if args.auto_buffer and args.bank:
         from buffer_calibration import Calibration, identify
-        key = identify(sd, args, resolvers)
-        if key:
-            calibration = Calibration(key, args.block)
+        identity = identify(sd, args, resolvers)
+        if identity:
+            key, waiting = identity
+            calibration = Calibration(key, args.block, waiting_for_mic=waiting)
             args.block = calibration.block
             print(f'Auto buffer: {args.block} frames')
             if args.diagnostic:

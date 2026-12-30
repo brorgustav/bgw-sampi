@@ -84,6 +84,69 @@ class Learning(unittest.TestCase):
                 learner.poll(self.monitor)
         self.assertFalse(learner.done)
 
+    def test_waiting_mic_learns_output_only_and_separates_mix_from_duplex(self):
+        sd = Mock(PortAudioError=RuntimeError)
+        sd.query_devices.side_effect = lambda device, side: dict(
+            name='MAX98357A (hw:3,0)' if side == 'output' else 'USB Mic (hw:1,0)', hostapi=0)
+        args = SimpleNamespace(play_only=False, input=None, output=3, rate=48000, block=256,
+                               in_channels=1, out_channels=2, mixed_input=True,
+                               audio_latency='low', voices=8, virtual_input=True)
+        missing = Mock(side_effect=FileNotFoundError('unplugged'))
+        self.assertIsNone(identify(sd, args, {'output': missing}))
+        key, waiting = identify(sd, args, {'input': missing})
+        self.assertTrue(waiting)
+        other, waiting_too = identify(sd, args, {})
+        self.assertFalse(waiting_too)
+        self.assertNotEqual(other, key)
+        m = self.monitor
+        m.reconnecting = 'input'
+        learner = Calibration(key, 256, waiting_for_mic=waiting)
+        with patch('buffer_calibration.time.monotonic', side_effect=range(0, 60, 10)):
+            learner.poll(m)
+            for gaps in (0, 0, 3, 3):
+                for stats in m.stats:
+                    stats.callbacks += 100
+                m.stats[0].counts[0] += 10
+                m.stats[1].counts[2] += gaps
+                self.assertFalse(learner.done)
+                learner.poll(m)
+        self.assertEqual(m.block, 256)
+        self.assertEqual(Calibration(key, 256).block, 512)
+        self.assertEqual(Calibration(other, 256).block, 256)
+
+    def test_returning_mic_and_lost_output_do_not_train_offline_route(self):
+        m = self.monitor
+        learner = Calibration('no mic', 256, waiting_for_mic=True)
+        with patch('buffer_calibration.time.monotonic', side_effect=range(0, 60, 10)):
+            for retry in ('input', 'input', 'input, output', 'input', ''):
+                m.reconnecting = retry
+                if not retry:
+                    m.streams[0] = object()
+                m.stats[1].callbacks += 100
+                m.stats[1].counts[2] += 3
+                learner.poll(m)
+        self.assertTrue(learner.done)
+        self.assertEqual(Calibration('no mic', 256).block, 256)
+
+    def test_spaced_output_gaps_require_separate_windows_and_a_stable_stream(self):
+        for label, sequence, expect in (
+                ('burst', (12, 0, 0, 2, 0, 0), 256),
+                ('expired', (2, 0, 2, 0, 0, 0, 2), 256),
+                ('lost', (2, 0, 2, None, 2, 2), 256),
+                ('recurring', (2, 0, 2, 0, 0, 2), 512)):
+            with self.subTest(label=label), patch('buffer_calibration.time.monotonic',
+                                                 side_effect=range(0, 100, 10)):
+                learner = Calibration(label, 256)
+                m = self.monitor
+                learner.poll(m)
+                for gaps in sequence:
+                    if gaps is None:
+                        m.losses[1] += 1
+                    m.stats[1].callbacks += 100
+                    m.stats[1].counts[2] += gaps or 0
+                    learner.poll(m)
+                self.assertEqual(Calibration(label, 256).block, expect)
+
     def test_calibration_identity_ignores_only_alsa_card_index(self):
         sd = Mock(PortAudioError=RuntimeError)
         args = SimpleNamespace(play_only=True, output=None, rate=48000, block=256,

@@ -315,6 +315,22 @@ class Formats(unittest.TestCase):
         self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['channels'], 2)
         self.assertTrue(all(c.kwargs['channels'] == 2 for c in self.sd.check_output_settings.call_args_list))
 
+    def test_auto_buffer_with_disconnected_saved_mic_and_working_bonnet(self):
+        audio.save('audio', audio.BONNET)
+        audio.save('input', 'Disconnected USB mic')
+        audio.save('defaults.json', '{"auto_buffer": true, "performance": "balanced"}')
+        self.output_name = 'MAX98357A: bcm2835-i2s-HiFi HiFi-0 (hw:3,0)'
+        with patch('buffer_calibration.Calibration') as factory:
+            factory.return_value.block = 512
+            self.launch()
+            self.assertTrue(factory.call_args.kwargs['waiting_for_mic'])
+            self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['blocksize'], 512)
+            self.sd.RawInputStream.assert_not_called()
+            factory.reset_mock()
+            self.launch('--block', '256')
+            factory.assert_not_called()
+            self.assertEqual(self.sd.RawOutputStream.call_args.kwargs['blocksize'], 256)
+
     def test_linked_playback_unscaled_once_and_digital_mute(self):
         from hardware_volume import DeviceVolume
         import audio_status
