@@ -93,6 +93,7 @@ SECTIONS = {
         'sync': Field('Sync loops', False),
         'muted_choke': Field('Muted hits can choke other pads', False),
         'confirm_paste': Field('Confirm paste & duplicate', False),
+        'tempo_steps': Field('Tempo +/-', sq.CURSOR, sq.STEP_MODES),
         'chromatic': number('Key Mode slot (0 off)', 0, 0, MAX_SLOTS),
         'sample_dir': Field('Sample library folder', ''),
         'sample_autosave': Field('Auto-save recordings', False),
@@ -542,6 +543,7 @@ def apply(args):
         args.audio_report = v['audio_report']
     args.muted_choke = v['muted_choke']
     args.confirm_paste = v['confirm_paste']
+    args.tempo_steps = v['tempo_steps']
     args.chords = {k: v[k] for k in SECTIONS['Chords']}
     if not skip and not settings.safe_mode:
         import chord_presets

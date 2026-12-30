@@ -6,7 +6,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - The LCD and OLED keep the pad grid visible when switching A/B layers. Menus show neighboring values, an **EDIT** indicator and button hints for the active keypad or rotated HAT. The terminal adds clickable layer and arrow controls and a paired waveform view. See the [display examples](UI_GUIDE.md#read-the-grid).
 
-- Hold **Tap tempo** and press **+ / −** or **Navigate Up / Down** to jump playback one step forward or back. When stopped, cue the next Play. The display shows the selected step and moving playhead. Fine tempo moves to **Tap tempo + Left / Right**.
+- Hold **Tap tempo** and press **+ / −** or **Navigate Up / Down** to browse the edit cursor while playback continues. Switch **Interface → Sequencer keys → Tempo +/-** between **Cursor only** (default), **Preview hits** and **Jump playback**. The display shows the active mode, selected step and moving playhead. **Tap tempo + Left / Right** adjusts tempo by 0.1 BPM.
 
 - Press both layer buttons together or choose **Pad → Edit A+B** to link sound settings. Tap A or B to edit it individually. The strip shows independent Attack and Release values in A/B order. Graphic displays show both envelope curves. A linked edit takes one Undo, and recording and file operations stay on the last individual side.
 

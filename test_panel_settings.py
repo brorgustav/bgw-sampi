@@ -238,6 +238,18 @@ class Editor(unittest.TestCase):
         self.assertFalse(preferences.load()['chord_double'])
         self.assertIsNone(presets.default())
 
+    def test_tempo_steps_live_switch_is_saved_outside_the_project(self):
+        b = self.p.b
+        before = b.version, b.seq.snapshot(b.tempo)
+        self.assertEqual(self.s.values['tempo_steps'], 'Cursor only')
+        self.open('Interface', 'Sequencer keys')
+        for mode in ('Preview hits', 'Jump playback', 'Cursor only'):
+            self.open('Tempo +/-', mode)
+            self.assertEqual(b.tempo_steps, mode)
+            self.assertEqual(preferences.load()['tempo_steps'], mode)
+            self.assertEqual((b.version, b.seq.snapshot(b.tempo)), before)
+            self.assertFalse(self.s.restart_pending or self.s.changes)
+
     def test_piano_layout_is_live_and_preserves_grid_orientation(self):
         self.s.assign('pad_origin', 'Top left')
         self.open('Interface', 'Pad layout', 'Pad layout', 'Piano')

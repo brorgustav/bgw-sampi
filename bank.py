@@ -17,6 +17,7 @@ from samples import DEFAULT_LIBRARY, Pad, put
 from sample_library import LibrarySteps
 from edit_history import EditHistory
 from sequencer import Sequencer
+import sequence_controls as sq
 from sound_layers import B_OFFSET, SOUND_LIMIT, PadLayers, pad_number, label as sound_label
 
 
@@ -194,6 +195,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.taps = []
         self.tempo = 0
         self.seq = Sequencer()
+        self._tempo_steps = sq.CURSOR
         self.sample_rate = rate or 48000
         # Prepare both metronome tones outside the callback.
         t = np.arange(max(1, round(self.sample_rate*.025))) / self.sample_rate
@@ -1586,6 +1588,19 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.last_adjustment = self.tempo_notice = (time.monotonic(), text)
         return text
 
+    @property
+    def tempo_steps(self):
+        return self._tempo_steps
+
+    @tempo_steps.setter
+    def tempo_steps(self, mode):
+        if mode not in sq.STEP_MODES:
+            raise ValueError('Unknown Tempo +/- mode')
+        with self.lock:
+            if self._tempo_steps != mode:
+                self.seq.cancel_browse()
+                self._tempo_steps = mode
+
     def tempo_button(self, button, pressed):
         """Use press time for a tap, even though its purpose is known on release."""
         with self.lock:
@@ -1621,10 +1636,13 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                     self.tempo_holds[button] = None
                 if dy:
                     q = self.seq
-                    if q.bar_take:
-                        self.show_tempo('Count-in active')
-                        return True
-                    p, step = q.jump(-dy)
+                    if self.tempo_steps == sq.JUMP:
+                        if q.bar_take:
+                            self.show_tempo('Count-in active')
+                            return True
+                        p, step = q.jump(-dy)
+                    else:
+                        p, step = q.browse(self, -dy, preview=self.tempo_steps == sq.PREVIEW)
                     self.live_notice = f'P{p+1} Step {step+1:02}/{q.lengths[p]}'
                     return True
                 self.seq.browsed_at = None

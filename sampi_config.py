@@ -15,6 +15,7 @@ from copy import deepcopy
 import calculator
 import pad_layout
 import preferences as prefs
+from sequence_controls import STEP_HELP
 from sampler_menu import menu_key, prompt, ENTER, CANCEL, NAV, navigate, columns
 
 
@@ -603,7 +604,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 hint = 'USB only. Turn on Bluetooth > Bluetooth power and save before pairing.'
             elif key not in HINTS:
                 hint = 'Letters match the SN30 Pro. Group pads follow L1. Play slot is fixed.'
-        if 'seq_key_play' in fields:
+        if key == 'tempo_steps':
+            hint = STEP_HELP[values[key]] + ' Hold Tap tempo and press + or - (Up or Down).'
+        elif key in prefs.SECTIONS['Sequencer keys']:
             hint = ('Clear the selected pattern. Choose an unused key or Off. Undo restores it.'
                     if key == 'seq_key_clear' else
                     'Inside the step editor only. Occupied keys swap actions. Clear stays separate.')

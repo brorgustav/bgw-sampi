@@ -271,7 +271,7 @@ class Renderer:
             active = rendered = rests = 0
             cut = self.cut_preview
             if (cut is None and not self.balance_preview and not self.key_group.groups
-                    and not self.seq.running and self.library_preview is None
+                    and not self.seq.running and not self.seq.step_preview and self.library_preview is None
                     and self.positions == self.lengths and not any(self.looping)
                     and not self.cycle and self.owner != 'resample' and not self.bus.has_tail
                     and not (monitor and inputs.monitoring)):
@@ -284,7 +284,7 @@ class Renderer:
             # Only start at a new calibrated gain when the *whole* mix is
             # starting. A new keyboard voice must not lift existing pads,
             # monitored input or effect tails out of gain reduction.
-            self._fresh_mix = not (cut or self.balance_preview or self.seq.running
+            self._fresh_mix = not (cut or self.balance_preview or self.seq.running or self.seq.step_preview
                                    or self.library_preview is not None or self.bus.has_tail
                                    or (monitor and inputs.monitoring))
             for i, pos in enumerate(self.positions):
@@ -403,6 +403,18 @@ class Renderer:
                 active += playing
                 if not playing:
                     self.balance_preview.clear()
+            if self.seq.step_preview:
+                playing = 0
+                for i, (group, pad, guard) in self.seq.step_preview.items():
+                    if group.voices:
+                        rendered |= 1 << i
+                        rests &= ~(1 << i)
+                        if self._mix_keys(i, total, channels == 2, group, guard, pad):
+                            key_gain = min(key_gain, guard.gain)
+                        playing += len(group.voices)
+                active += playing
+                if not playing:
+                    self.seq.step_preview.clear()
             if self.library_preview is not None:
                 active += 1
                 pos = self.library_position

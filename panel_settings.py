@@ -17,6 +17,7 @@ import hardware_setup as support
 import midi_settings as midi
 import numpad_maps
 import preferences as prefs
+from sequence_controls import STEP_HELP
 from panel_forms import Form, Item, show
 from runtime_config import Runtime, AutoSave, defer_restart, draft_settings, saved_keys
 from ui_errors import explain
@@ -346,6 +347,8 @@ class Settings(Form):
             hint = 'Auto-save / ' + scope
             if key == 'monitoring':
                 hint = 'Session only'
+            elif key == 'tempo_steps':
+                hint = STEP_HELP[value]
             elif key in schema.SPLIT_HELP:
                 hint = schema.SPLIT_HELP[key]
             elif key in schema.CHORD_KEYS:

@@ -349,7 +349,7 @@ HELP = {
         'Hold Key Mode (CC{key_mode} or HID) and tap an arrow',
         'Up/Down  1 octave    Left/Right  1 semitone',
         'B        Tap tempo',
-        'Hold Tap tempo + Up/Down to jump or cue a step',
+        'Hold Tap tempo + Up/Down   {tempo_steps}',
         'Hold Tap tempo + Left/Right for 0.1 BPM',
         'T        Toggle loop sync',
         ';        Step sequencer',
@@ -405,7 +405,8 @@ HELP = {
         '{seq_key_undo:8} Undo step or overdub  (CC{seq_undo})',
         '{seq_key_clear:8} Clear selected pattern (undoable)',
         'Hold Tap tempo + Undo to undo a sequencer edit',
-        'Tap tempo + Up/Down jumps playback or cues Play',
+        'Tap tempo + Up/Down   {tempo_steps}',
+        'Change under Interface > Sequencer keys > Tempo +/-',
         'Hold Tap tempo + Sequencer undo to clear the pattern',
         '{seq_key_click:8} Metronome  (CC{metronome})',
         'F1–F19   Play pads while editing',
@@ -456,7 +457,8 @@ def draw_help(c, line, height, width):
             title = 'Sequencer (Ctrl+E)'
         pair = ('  (CC{pedal} + CC{seq_play})'.format(**c.bank.mapping)
                 if c.bank.pedal_action == 'Record' else '')
-        rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair) for row in rows]
+        rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair,
+                           tempo_steps=c.bank.tempo_steps) for row in rows]
     elif title == 'Chords':
         rows = [c.bank.chords.status(), 'Tab > Pad > Chords or Settings > Sampler > Chords',
                 hints(c, 'C Key Mode, or play the keyboard side of a split.'),
@@ -509,8 +511,8 @@ def draw_help(c, line, height, width):
                 row = 'Shift+quote  Toggle live monitoring'
             if piano and row.startswith(', / .'):
                 row = 'O       Inputs, then choose Gain'
-            if '{key_mode}' in row:
-                row = row.format(key_mode=c.bank.mapping['key_mode'])
+            if '{key_mode}' in row or '{tempo_steps}' in row:
+                row = row.format(key_mode=c.bank.mapping['key_mode'], tempo_steps=c.bank.tempo_steps)
             if row == 'Inside V settings':
                 grid = False
                 row = hints(c,row)

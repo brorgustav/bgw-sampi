@@ -282,7 +282,7 @@ def render(lines, view, colour, theme='Mint'):
             tone = red if step.transport.startswith('REC') else gold
             label(15,step.transport,13,tone,195,82)
             label(196,f'Pad {step.slot+1:02}   {step.detail}',16,accent)
-            label(222,view.info if view.editing else 'Tempo   - Prev   + Next',14,'#b1c2d4')
+            label(222,view.info if view.editing else f'Tempo +/-   {step.mode}',14,'#b1c2d4')
         else:
             label(5,step.position + '  ' + step.transport)
             label(58,view.info if view.editing else f'Pad {step.slot+1:02}  {step.detail}')

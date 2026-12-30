@@ -173,6 +173,15 @@ class Shortcuts(unittest.TestCase):
         self.assertIn('Left/Right  1 semitone', text)
         self.assertNotIn('{key_mode}', text)
 
+    def test_tempo_shortcut_help_shows_the_current_mode(self):
+        import grid_keys
+        self.keys('h')
+        for page in ('Play and record', 'Sequencer (;)'):
+            self.c.help_page = list(grid_keys.HELP).index(page)
+            for mode in ('Cursor only', 'Preview hits', 'Jump playback'):
+                self.c.bank.tempo_steps = mode
+                self.assertIn('Up/Down   ' + mode, self.help_text((48,80)))
+
     def test_gamepad_help_shows_current_assignments(self):
         import grid_keys
         self.b.gamepad_settings = dict(gamepad_south='Play slot 16')

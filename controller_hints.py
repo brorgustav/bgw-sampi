@@ -61,15 +61,18 @@ def _mapping(b, button, controls):
     return (pair('Left', 'Right'), pair('Up', 'Down')), labels
 
 
-def _tempo_hint(lr, ud, labels, pattern):
-    rows = [(ud, 'Jump / cue step'), (lr, '0.1 BPM')]
+def _tempo_hint(lr, ud, labels, pattern, mode):
+    action, short_action = {sq.CURSOR: ('Move cursor', 'cursor'),
+                            sq.PREVIEW: ('Preview hits', 'preview'),
+                            sq.JUMP: ('Jump / cue step', 'jump')}[mode]
+    rows = [(ud, action), (lr, '0.1 BPM')]
     compact = []
     for action, text, short in (('Undo', 'SQ undo', 'undo'), (sq.UNDO, f'Clear P{pattern}', 'clear')):
         if action in labels:
             key = labels[action]
             rows.append((key, text))
             compact.append(key.removeprefix('Key ').replace('Row ', '#') + ' ' + short)
-    lines = ((ud if len(ud) <= 10 else 'Up/Down') + ' step',
+    lines = ((ud if len(ud)+len(short_action) < 16 else 'Up/Down') + ' ' + short_action,
              (lr if len(lr) <= 8 else 'L/R') + ' 0.1 BPM')
     if compact:
         keys = ' '.join(compact)
@@ -118,7 +121,7 @@ def current(b, controls=None):
             return None
         (lr, ud), labels = _mapping(b, button, controls)
         if tempo:
-            return _tempo_hint(lr, ud, labels, b.seq.edit+1)
+            return _tempo_hint(lr, ud, labels, b.seq.edit+1, b.tempo_steps)
         layers = 'Pick layers' if b.max_voices >= 2 else 'Pick sample'
         if b.chromatic is not None and b.layer_slot is None and not b.slice_count and b.max_voices >= 2:
             layers = 'Add layer B'

@@ -1,5 +1,6 @@
 """Four independent patterns of one to four bars. Mutate under Bank.lock."""
 from collections import deque
+from copy import copy
 from dataclasses import replace
 import time
 from typing import NamedTuple, Optional
@@ -50,6 +51,7 @@ class Sequencer:
         self.columns = [0]*4
         self.browsed_at = None
         self.browsed_pattern = None
+        self.step_preview = {}
         self._cue = None  # (pattern, step) to enter on the next audio block or MIDI clock.
         self.edit = self.pattern = self.swing = self.link = 0
         self.chain = ()
@@ -298,6 +300,26 @@ class Sequencer:
         if not self.running and self._cue and self._cue[0] == self._first_pattern():
             return self._cue
 
+    def cancel_browse(self):
+        """A mode switch must not leave a pending seek or audition behind."""
+        self.browsed_pattern = self.browsed_at = self._cue = None
+        self.step_preview.clear()
+
+    def browse(self, bank, delta, *, preview):
+        """Follow the edit pattern, independent of the song and transport."""
+        self.cursor += delta
+        p, step = self.edit, self.cursor
+        self.browsed_pattern, self.browsed_at = p, time.monotonic()
+        self.step_preview.clear()
+        if preview and not (self.bar_take or bank.recording or bank.record_button.source is not None
+                            or bank.loop_pass or bank.loop_review):
+            # Audition the programmed notes once, even on a probability or
+            # ratchet step. Never enter capture(), choke a pad or roll dice.
+            for i, hit in self.bars[p][step].items():
+                if bank.pad_ready(i) and bank.target != i and bank.audible(i):
+                    self._play_hit(bank, i, hit, self.notes.get((p, step, i)), preview=True)
+        return p, step
+
     def jump(self, delta):
         """One press per step. Only the transport clock may fire the destination."""
         p = self.pattern if self.running else self._first_pattern()
@@ -313,13 +335,6 @@ class Sequencer:
         self.pages[p], self.columns[p] = divmod(target, PAGE)
         self.browsed_pattern, self.browsed_at = p, time.monotonic()
         self._cue = p, target
-        if self.running:
-            # Preserve the clock source, held note durations and current song
-            # section. Discard subdivisions and monitoring for the old step.
-            self.rolls.clear()
-            self.monitored.clear()
-            self.click_pos = None
-            self.left = 0
         return p, target
 
     def display_window(self):
@@ -432,6 +447,7 @@ class Sequencer:
         self.playlist = ()
 
     def _silence_pattern(self):
+        self.step_preview.clear()
         self.rolls.clear()
         self.voices.clear()
         self.keys.clear()
@@ -506,18 +522,20 @@ class Sequencer:
             amount = velocity if pad.velocity else 127
         note = Note(pitch, velocity, amount, factor, UNITS if gated else 0, delay_ms)
         s = self.step
-        if self._cue and not self.bar_take:
-            s = self._cue[1] % self.lengths[self.pattern]
-            self.monitored.add((slot, pitch))
+        cue = None if self.bar_take else self._cue
+        if cue:
+            s = cue[1] % self.lengths[self.pattern]
         elif s < 0 or self.left * 2 <= self.period:
             s += 1
-            self.monitored.add((slot, pitch))
         p = self.pattern
         if s >= self.lengths[p]:
             if self.playlist and self.song_once and self._next_section() == (0, 0):
                 return  # Do not quantize past the end onto the first section.
             p, s = self.next_bar(), 0
-            self.monitored.add((slot, pitch))
+        if cue or p != self.pattern or s != self.step:
+            # A seek can be cancelled or redirected before the next clock.
+            # Suppress the live hit only if we actually enter its destination.
+            self.monitored.add((p, s, slot, pitch))
         position = (p, s, slot)
         row = self.bars[p][s]
         hit = row.get(slot, Hit())._replace(velocity=velocity, pitch=pitch or 0)
@@ -569,6 +587,7 @@ class Sequencer:
                     self.release(key)
 
     def forget(self, slot):
+        self.step_preview.pop(slot, None)
         if self.rolls:
             self.rolls[:] = [event for event in self.rolls if event[1] != slot]
         self.finish(slot=slot)
@@ -627,6 +646,8 @@ class Sequencer:
         first = self.step < 0
         if cue:
             # A seek stays inside the same pattern, including at a wrap.
+            self.left = 0
+            self.click_pos = None
             self.step = cue[1] % self.lengths[self.pattern]
         elif self.step+1 >= self.lengths[self.pattern]:
             if self.playlist:
@@ -694,28 +715,34 @@ class Sequencer:
             if bank.pad_ready(i) and bank.target != i:
                 self._play_hit(bank, i, hit, notes)
 
-    def _play_hit(self, bank, i, hit, notes):
+    def _play_hit(self, bank, i, hit, notes, *, preview=False):
         if notes:
             for note in notes:
-                if (i, note.pitch) in self.monitored:
+                if not preview and self.monitored and (self.pattern, self.step, i, note.pitch) in self.monitored:
                     continue
-                if self.pending and any(take[2] is note for take in self.pending.values()):
+                if not preview and self.pending and any(take[2] is note for take in self.pending.values()):
                     continue  # Still held live as the pattern wraps.
                 primary = notes[-1]
                 offset = hit.pitch - (primary.pitch or 0)
                 amount = note.amount
                 if hit.velocity != primary.velocity:
                     amount = min(127, max(1, round(note.velocity*hit.velocity/primary.velocity)))
-                self._sound(bank, i, hit, note, note.factor * 2**(offset/12), amount)
-        elif (i, None) not in self.monitored:
-            self._sound(bank, i, hit, None, 2**(hit.pitch/12), hit.velocity)
+                self._sound(bank, i, hit, note, note.factor * 2**(offset/12), amount, preview)
+        elif preview or not self.monitored or (self.pattern, self.step, i, None) not in self.monitored:
+            self._sound(bank, i, hit, None, 2**(hit.pitch/12), hit.velocity, preview)
 
-    def _sound(self, bank, i, hit, note, speed, amount):
+    def _sound(self, bank, i, hit, note, speed, amount, preview):
         # A step always addresses one grid pad, even when it plays two sounds.
         # Keep a recorded bend/velocity but apply B's independent key tuning.
         other = bank.secondary_sound(i)
+        if preview:
+            # Bound extra work and always admit both halves of a layer pair together.
+            used = sum(len(group.voices) for group, _, _ in self.step_preview.values())
+            cost = 2 if bank.lengths[i] and other is not None else 1
+            if used + cost > bank.key_limit(i):
+                return
         if bank.lengths[i]:
-            self._sound_layer(bank, i, hit, note, speed, amount)
+            self._sound_layer(bank, i, hit, note, speed, amount, preview)
         if other is not None and bank.target != other:
             if note and note.pitch is not None and bank.lengths[i]:
                 root = bank.mapping['root'] + note.pitch
@@ -724,13 +751,16 @@ class Sequencer:
                 speed *= (b.key_speed(note.pitch, root) / b.speed) / (a.key_speed(note.pitch, root) / a.speed)
             if note and bank.lengths[i] and bank.pads[other].velocity != bank.pads[i].velocity:
                 amount = note.velocity if bank.pads[other].velocity else 127
-            self._sound_layer(bank, other, hit, note, speed, amount)
+            self._sound_layer(bank, other, hit, note, speed, amount, preview)
 
-    def _sound_layer(self, bank, i, hit, note, speed, amount):
-        bank.choke(i)
+    def _sound_layer(self, bank, i, hit, note, speed, amount, preview):
         pad = bank.pads[i]
         if hit.balance is not None:
             pad = replace(pad, pan=hit.balance)
+        if preview:
+            self._preview_layer(bank, i, pad, note, speed * pad.speed, amount)
+            return
+        bank.choke(i)
         pitch = note.pitch if note else None
         identity = i, pitch
         self.ends.pop(identity, None)
@@ -767,6 +797,25 @@ class Sequencer:
             self.ends.pop((i, stolen), None)
         if len(self.keys) > 1 or bank.key_group.groups:
             self.limit_keys(bank)
+
+    def _preview_layer(self, bank, i, pad, note, speed, amount):
+        """Short, independent voices for the audition. Never touch live note-offs."""
+        rate = bank.sample_rate
+        frames = rate * 15 / (bank.tempo or 120)
+        if note and note.length:
+            frames *= min(1., note.length / UNITS)
+        duration = max(1, round(min(frames, rate / 4)))
+        if i not in self.step_preview:
+            guard = copy(bank.key_headroom)
+            guard.reset()
+            start, end = bank.bounds(i)
+            fade = max(4, pad.release) if end-start > duration*speed else pad.release
+            cue = replace(pad, key_loop=False, velocity=True, release=min(20, fade))
+            self.step_preview[i] = Group(), cue, guard
+        group, cue, _ = self.step_preview[i]
+        pitch = note.pitch if note else None
+        group.press(i, cue, pitch, speed, amount, '', rate, bank.key_limit(i), restart=True)
+        group.voices[pitch][3].release_at = duration
 
     def _release_due(self, bank, tolerance=0.):
         for key, when in tuple(self.ends.items()):
@@ -806,7 +855,7 @@ class Sequencer:
                 self.elapsed += 1/6
             if self.ends:
                 self._release_due(bank, .5/UNITS)
-            if self.left <= 0:
+            if self._cue is not None or self.left <= 0:
                 self.advance(bank)
             elif self.rolls:
                 self._repeat_due(bank)
@@ -825,7 +874,7 @@ class Sequencer:
         while offset < len(total):
             n = len(total)-offset
             if not self.external:
-                if self.left < .5:
+                if self._cue is not None or self.left < .5:
                     self.advance(bank)
                     if not self.running:
                         return

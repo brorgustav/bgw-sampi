@@ -8,6 +8,13 @@ UNDO = 'Sequencer undo'
 CLICK = 'Sequencer click'
 CLEAR = 'Sequencer clear'
 ACTIONS = (PLAY, RECORD, UNDO, CLICK, CLEAR)
+STEP_MODES = ('Cursor only', 'Preview hits', 'Jump playback')
+CURSOR, PREVIEW, JUMP = STEP_MODES
+STEP_HELP = {
+    CURSOR: 'Move the edit cursor and leave playback alone.',
+    PREVIEW: 'Hear the hits on each step without moving playback.',
+    JUMP: 'Jump playback or cue the next start when stopped.',
+}
 # Resolve once, from the assigned action on the physical key. Ordinary Undo
 # must never fall through into the second shortcut and erase a pattern.
 TEMPO_ACTIONS = {'Undo': UNDO, 'Undo latest': UNDO, UNDO: CLEAR, CLEAR: CLEAR}
@@ -27,6 +34,7 @@ class StepView(NamedTuple):
     transport: str
     cells: tuple
     detail: str
+    mode: str = CURSOR
 
     @property
     def column(self):
@@ -77,7 +85,7 @@ def step_view(bank, now, *, slot=None):
             transport = 'CUED'
         if q.running and q.step >= 0:
             transport += f' {q.pattern+1}:{q.step+1:02}'
-        return StepView(p, cursor, q.lengths[p], slot, transport, cells, detail)
+        return StepView(p, cursor, q.lengths[p], slot, transport, cells, detail, bank.tempo_steps)
 
 
 def perform(bank, action, enabled=None, *, button=None):

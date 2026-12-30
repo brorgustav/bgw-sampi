@@ -30,7 +30,7 @@ SPLIT_HELP = {
 LIVE = frozenset((*CHORD_KEYS, *SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
-                  'monitoring','sync','muted_choke','confirm_paste','sample_preview','pad_layout','pad_origin','piano_start', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
+                  'monitoring','sync','muted_choke','confirm_paste','sample_preview','tempo_steps','pad_layout','pad_origin','piano_start', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
                   *prefs.SECTIONS[quick_settings.TITLE], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -144,7 +144,7 @@ MENU = {
         section('Control strip','Settings strip'),
         section('Grid shortcuts','Grid shortcuts'),
         section('Letter shortcuts','Letter shortcuts'),
-        section('Sequencer keys','Sequencer keys'),
+        Page('Sequencer keys', ('tempo_steps', *prefs.SECTIONS['Sequencer keys'])),
         section(quick_settings.TITLE, quick_settings.TITLE)),
     'Storage': (Page('Project and autosave', ('project','autosave')), SAMPLE_LIBRARY,
                 Page('Install starter sounds', action='Install starter sounds'), tool('Configuration profiles'),

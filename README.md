@@ -1278,7 +1278,7 @@ calculator shortcuts, use `sampi --no-calculator`.
 | Divide (/) | Toggle Key Mode |
 | Multiply (*) | Toggle loop sync while loops are stopped |
 | Minus (-) | Reverse the selected sample |
-| Plus (+) | Tap tempo. Hold with Up/Down to jump between steps, Left/Right for fine tempo, Undo for sequencer undo, or Sequencer undo to clear the pattern |
+| Plus (+) | Tap tempo. Hold with Up/Down to browse steps, Left/Right for fine tempo, Undo for sequencer undo, or Sequencer undo to clear the pattern |
 | Esc (terminal) | Stop all sounds and finish any recording |
 | K (terminal) | Save the project |
 
@@ -1934,18 +1934,34 @@ and press another mapped key on the same device.
 
 | While holding Tap tempo | Result |
 |---|---|
-| Navigate Up / Down | Jump playback one step forward / back. When stopped, cue the next Play. |
+| Navigate Up / Down | Move one step forward / back. The default moves only the edit cursor. |
 | Navigate Left / Right | Lower / raise tempo by 0.1 BPM. |
 | Undo or Undo latest | Undo one sequencer edit. Press again to go back another edit. |
 | Sequencer undo | Clear the selected pattern. Use Tap tempo + Undo to restore it. |
 
 To use the physical **+** and **−** keys for steps, map **Tap tempo** to
 another key and assign **+** to **Navigate Up** and **−** to **Navigate Down**.
-You can keep your own navigation keys too. The first press jumps from
-the current playhead. Keep Tempo held to move one step per press from
-the last highlighted step. The jump wraps within the playing pattern.
-Release Tempo and hold it again to jump from the moving playhead.
-With external MIDI clock, the destination plays on the next clock pulse.
+Your existing navigation keys work too. Each press moves one step and wraps at the pattern ends.
+
+Choose **Interface → Sequencer keys → Tempo +/-** in **Settings** or
+`sampi-config`. Changes from inside Sampi take effect immediately. The choice
+applies across projects.
+
+| Mode | What happens when you browse |
+|---|---|
+| **Cursor only** (default) | Move the cursor in the pattern you are editing. Playback stays on time and the next Play starts normally. |
+| **Preview hits** | Move the same cursor and briefly hear all programmed hits on that step. Works while stopped or playing. Empty steps silence the preview. |
+| **Jump playback** | Seek in the playing pattern. While stopped, cue the next Play. Stop clears the cue. |
+
+Previews play each hit once, including low-probability hits and ratchets.
+Each lasts up to one sixteenth note or 250 ms, whichever is shorter, plus
+a short release. Previews leave active pads, loops and sequencer overdubs
+alone. During a sample recording or count-in, only the cursor moves.
+
+In **Jump playback**, the first press starts from the playhead. Keep Tempo
+held to step from the last highlighted position. Release and hold it again
+to start from the moving playhead. With external MIDI clock, the destination
+plays on the next clock pulse.
 
 Releasing Tap tempo after a shortcut leaves BPM alone. A **Sequencer undo**
 key pressed by itself still undoes one edit. **Sequencer clear** is also a

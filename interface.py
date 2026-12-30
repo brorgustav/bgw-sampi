@@ -517,8 +517,9 @@ def draw_step(line, controls, row, width):
             attr |= curses.A_UNDERLINE | curses.A_BOLD
         line(row+1,x,cell,attr)
         x += len(cell)
-    if x+16 < width:
-        line(row+1,x+1,'- Prev  + Next',controls.colors.get('section',0))
+    if x+len(step.mode)+1 < width:
+        hint = 'Tempo +/-  ' + step.mode
+        line(row+1,x+1,hint if x+len(hint)+1 < width else step.mode,controls.colors.get('section',0))
     return True
 
 

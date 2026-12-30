@@ -53,7 +53,7 @@ Mode control to exit.
 
 ## Read the grid
 
-![Pirate LCD above each OLED. From left to right, the linked grid, two attack curves, an active edit and a playback jump.](docs/display-controls.png)
+![Pirate LCD above each OLED. From left to right, the linked grid, two attack curves, an active edit and the edit cursor on step 9 while step 5 plays.](docs/display-controls.png)
 
 The display examples use simulated inputs. On a two-sound pad, filled **A**
 and **B** badges show the edit target. The line under the names shows the
@@ -391,7 +391,7 @@ Local pad hits also select the next sound. Look for the key marker on the
 grid and check **MIDI activity** if the controller channels seem reversed.
 The split is off by default. It leaves CC assignments and project files alone.
 
-### Jump between steps and fine-tune tempo
+### Browse steps and fine-tune tempo
 
 Hold **Tap tempo** on a controller. Press **Navigate Up** for the next step
 or **Navigate Down** for the previous one. To play with **+** and **−**,
@@ -399,14 +399,17 @@ give **Tap tempo** its own key under **Numpad → Learn by action**.
 The usual **+ / −** pair works while holding that key. Learned directions
 take priority.
 
-While a pattern plays, the first press jumps playback from the current
-step. Keep Tempo held and each press jumps one step from your previous
-choice, wrapping at either end of the pattern. Release and hold Tempo
-again to start from the moving playhead. External MIDI follows its next
-clock pulse. A recording count-in keeps its original timing.
+Open **Settings → Interface → Sequencer keys → Tempo +/-** to switch
+while you play. Sampi saves the choice for all projects.
 
-When stopped, **CUED** marks where the next Play will start. Stop clears
-the cue. On the main terminal grid, **Esc** clears it and stops all audio.
+- **Cursor only** is the default. Find a step to edit while the pattern keeps playing.
+- **Preview hits** also plays a short preview of the step, even when stopped. Each press replaces the last preview. An empty step clears it. During a count-in or sample recording you can still move the cursor silently.
+- **Jump playback** moves playback from the current step. Keep Tempo held to move from the last step you chose. Release and hold again to start from the moving playhead. With external MIDI, the jump waits for the next clock pulse. A recording count-in keeps its original timing.
+
+In Jump playback mode, **CUED** marks where the next Play will start
+while stopped. Stop or switch modes to clear it. On the main terminal
+grid, **Esc** clears the cue and stops all audio.
+
 The outlined step is the edit cursor.
 The moving underline on the Pirate LCD or arrow on the OLED is playback.
 Filled cells are hits on the active pad. A small dot on an unfilled
@@ -614,7 +617,7 @@ Release any key during the countdown to cancel. All four **Navigate** keys
 together still save and shut down.
 
 Hold a modifier to see its available combinations. Key Mode shows pitch
-steps, Tap tempo shows step jumps and fine adjustment, and Copy and Paste identify the pad
+steps, Tap tempo shows the selected step mode and fine adjustment, and Copy and Paste identify the pad
 to press. The Pirate Audio Shift button shows the other HAT buttons.
 Release the modifier to return to the strip or grid.
 

@@ -14,9 +14,11 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Tempo shortcuts and step display
 
-- Both editors share `Sequencer.cursor`, a session-only page and column per pattern. `Bank.modifier_arrow` sends Tempo + Up/Down to `Sequencer.jump` and reserves Left/Right for fine BPM. The first jump starts at the playhead. Further presses within the same hold use the last destination. A stopped jump cues the next start.
+- Both editors share `Sequencer.cursor`, a session-only page and column per pattern. `Bank.modifier_arrow` routes Tempo + Up/Down through the saved `tempo_steps` preference under Interface → Sequencer keys. Left/Right remains fine BPM. The preference lives on the bank instance across project loads and stays separate from project data and character mappings.
+- Cursor only (default) and Preview hits use `Sequencer.browse` on the edit pattern. Previews share hit, note and A/B pitch expansion with playback. The controller builds short independent voice groups. `bank_render` mixes them even while stopped. No chance draw, ratchet scheduling, capture, live voice stealing or choke. A rest, transport restart, Stop or mode change clears the audition.
+- Jump playback uses `Sequencer.jump`. The first jump starts at the playhead. Further presses within the same hold use the last destination. A stopped jump cues the next start. Changing the mode cancels an unconsumed seek.
 - `Sequencer.advance` consumes the cue on the audio thread or next external clock pulse. Keep song position, overdub and elapsed gate time intact. Clear old ratchets. Keep count-ins on their original schedule. Ordinary editor navigation stays independent.
-- `sequence_controls.step_view` copies one 16-step page for the terminal and panel. The shortcut follows the playing pattern even when another pattern is open for editing. `test_step_navigation` covers mapped controls, both editors, wrap, MIDI clock, swung audio, song mix and overdub.
+- `sequence_controls.step_view` copies one 16-step page for the terminal and panel. Only Jump playback follows the playing pattern when another pattern is open for editing. `test_step_navigation` covers mapped controls, both editors, wrap, previews, mode changes, MIDI clock, swung audio, song mix and overdub.
 - The standalone Step settings target follows the last step toggled or reached with a jump. Scrolling past other steps to reach the settings row leaves the target in place.
 
 ### Two sounds per pad
