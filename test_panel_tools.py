@@ -29,8 +29,14 @@ class TestPanelTools(unittest.TestCase):
         p.enter()
         if kind == 'style':
             p.set_quick({'quick_style': 1})
-        p.inside = True
         p.group = next(j for j,rows in enumerate(p.groups.values()) if kind in rows)
+        if p.category == 'Pad':
+            p.navigate('B')
+            section = next(name for name, keys in p.branches.items() if kind in keys)
+            p.row = p.groups['Pad'].index(section)
+            p.navigate('B')
+        else:
+            p.inside = True
         p.row = p.groups[p.category].index(kind)
         p.navigate('B')
         p.poll()

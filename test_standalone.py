@@ -45,25 +45,91 @@ class Standalone(unittest.TestCase):
                 b.lengths[0] = 0
             available = p.pad_items()
             grouped = [key for _, keys in sample_menu.sections(available) for key in keys]
-            self.assertCountEqual(grouped, [key for key in available if key != 'sample_groups'])
+            self.assertCountEqual(grouped, available)
         b.lengths[0] = 12000
         p.enter()
         p.group = live_menu.ROOT.index('Pad')
         p.navigate('B')
-        p.row = p.groups['Pad'].index('sample_groups')
+        p.poll()
+        self.assertEqual(p.detail[0], 'Sample 01 · Edit A')
+        self.assertEqual(p.groups['Pad'], tuple(sample_menu.GROUPS))
+        p.row = p.groups['Pad'].index('Envelope')
         p.navigate('B')
-        self.assertEqual(p.tool.page.title, 'Sample actions')
-        p.tool.page.index = next(i for i, item in enumerate(p.tool.page.items) if item.label == 'Envelope')
+        self.assertEqual(p.section, 'Envelope')
         p.navigate('B')
-        self.assertEqual(p.tool.page.title, 'Envelope')
-        p.navigate('B')
-        self.assertIsNone(p.tool)
         self.assertEqual(p.key, 'attack')
         self.assertTrue(p.edit)
-        p.navigate('A')
-        self.assertEqual(p.tool.page.title, 'Envelope')
-        self.assertEqual(p.tool.page.items[p.tool.page.index].label, 'Attack')
+        p.press(0)
+        self.assertEqual((p.section,p.key), ('Envelope','attack'))
         self.assertFalse(p.edit)
+        p.navigate('X')
+        p.navigate('B')
+        self.assertEqual(p.key, 'Envelope')
+        p.navigate('A')
+        self.assertTrue(p.at_root)
+
+    def test_all_live_menu_rows_reachable_and_back_keeps_focus(self):
+        import sample_menu
+        p = self.p
+        for category in sample_menu.SUBMENUS:
+            p.midi_menu(True)
+            p.group = tuple(p.groups).index(category)
+            expected = p.pad_items() if category == 'Pad' else p.groups[category]
+            p.navigate('B')
+            seen = []
+            for index, key in enumerate(p.groups[category]):
+                self.assertEqual(p.key, key)
+                if key in p.branches:
+                    p.navigate('B')
+                    for child in p.groups[category]:
+                        p.poll()
+                        self.assertEqual(p.key, child)
+                        self.assertNotEqual(p.detail[0], 'Sampi')
+                        seen.append(child)
+                        p.navigate('Y')
+                    self.assertTrue(p.back_selected)
+                    p.navigate('B')
+                    self.assertEqual((p.key, p.row), (key, index))
+                else:
+                    seen.append(key)
+                p.navigate('Y')
+            self.assertCountEqual(seen, expected)
+        self.assertIn(('More', ('future',)), sample_menu.sections(('future',)))
+
+    def test_pad_change_cannot_run_a_different_action_between_frames(self):
+        p, b = self.p, self.b
+        p.enter()
+        p.navigate('Y')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('Files and presets')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('sample_tools')
+        b.select_slot(8)
+        p.navigate('B')
+        self.assertEqual(p.key, 'arm_record')
+        self.assertIsNone(b.record_button.source)
+        self.assertIsNone(p.tool)
+        self.assertEqual(p.display[0].strip(), 'Sample changed')
+
+    def test_return_from_wave_and_confirm_with_queued_matrix_buttons(self):
+        p, b = self.p, self.b
+        p.enter()
+        def send(sequence):
+            for key in sequence:
+                p.events.put('AXYB'.index(key))
+            p.poll()
+        send('YBYBB')
+        self.assertEqual(p.editor, 0)
+        send('AA')
+        self.assertEqual(p.key, 'Waveform')
+        p.row = p.groups['Pad'].index('Copy and history')
+        b.confirm_paste = True
+        send('BBYB')
+        self.assertEqual(p.confirm[0], 'paste')
+        send('A')
+        self.assertEqual((p.section, p.key), ('Copy and history', 'paste'))
+        send('A')
+        self.assertEqual(p.key, 'Copy and history')
 
     def test_sound_and_connections_return_to_the_main_menu(self):
         import live_menu
@@ -652,7 +718,7 @@ class Standalone(unittest.TestCase):
     def test_menu_and_editor(self):
         p,b = self.p,self.b
         p.action('Menu')
-        for key in 'YBYYB':
+        for key in 'YBYBB':
             p.navigate(key)
         self.assertEqual(p.editor,0)
         p.fine=True
@@ -674,6 +740,8 @@ class Standalone(unittest.TestCase):
         self.assertTrue(snapshot(p,0).editing)
         p.navigate('A')
         self.assertEqual(p.key, 'wave_editor')
+        p.navigate('A')
+        self.assertEqual(p.key, 'Waveform')
         self.assertTrue(p.inside)
         p.navigate('A')
         self.assertTrue(p.at_root)

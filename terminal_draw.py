@@ -72,10 +72,20 @@ def draw(win, controls, rate, glitches, midi, saving):
             from panel_controls import keyboard_footer, keyboard_menu
             from sampler_menu import screen
             title, items, index, hint = keyboard_menu(panel.detail)
-            if (panel.inside and panel.category == 'Quick' and not panel.back_selected
-                    and not (panel.tool or panel.confirm or panel.pairing)):
-                if panel.key in ('volume', 'tempo', 'input', 'monitor'):
-                    hint = 'Live  •  Volume saves automatically' if panel.key == 'volume' else 'Live  •  Session only'
+            if getattr(panel.tool, 'kind', '') == 'number':
+                title = 'EDIT · ' + title
+            elif panel.inside and not (panel.tool or panel.confirm or panel.pairing or panel.missing_sample):
+                if panel.edit:
+                    title = 'EDIT · ' + title
+                if envelope := panel.menu_envelope():
+                    hint = '  ·  '.join(f'{side} {ms} ms' for side, ms in envelope)
+                elif panel.branches:
+                    items = tuple(item + ' >' if item in panel.branches else item for item in items)
+                if panel.category == 'Quick' and not panel.back_selected:
+                    if panel.key in ('volume', 'tempo'):
+                        hint = 'Live  •  Project'
+                    elif panel.key in ('input', 'monitor') and not panel.edit:
+                        hint = 'Live  •  Session only'
             screen(win, title, items, index, hint, footer=keyboard_footer(panel))
             return
         if panel.editor is not None:

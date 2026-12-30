@@ -370,9 +370,9 @@ class MenuFlow(unittest.TestCase):
         import interface
         win = Screen()
         win.keypad = win.timeout = lambda value: None
-        index = next(i for i, (_, key) in enumerate(interface.GROUPS['Pad']) if key == 'chord_settings')
+        index = next(i for i, (_, key) in enumerate(interface.GROUPS['Pad']) if key == 'Key Mode')
         keys = iter([9, curses.KEY_DOWN, 10, *([curses.KEY_DOWN]*index), 10,
-                     curses.KEY_RIGHT, 27, 27, 27, ord('q')])
+                     curses.KEY_DOWN, 10, curses.KEY_RIGHT, 27, 27, 27, 27, ord('q')])
         frames = []
         def read():
             frames.append(' '.join(win.rows))
@@ -382,9 +382,10 @@ class MenuFlow(unittest.TestCase):
                 patch('curses.set_escdelay', create=True):
             terminal_ui.run(self.b, 12000, lambda: True, self.p.monitor, self.b.project,
                             self.p.gain, None, interface_settings={'theme':'mono'})
-        self.assertIn('Enable chords', frames[4+index])
-        self.assertIn('Tonic', frames[5+index])
-        self.assertIn('Control strip', frames[6+index])
+        self.assertIn('Enable chords', frames[6+index])
+        self.assertIn('Tonic', frames[7+index])
+        self.assertIn('Chords', frames[8+index])
+        self.assertIn('Control strip', frames[9+index])
         self.assertTrue(self.b.chords.enabled)
         self.assertTrue(preferences.load()['chord_enabled'])
 
@@ -518,17 +519,24 @@ class MenuFlow(unittest.TestCase):
         self.p.enter()
         self.p.navigate('Y')
         self.p.navigate('B')
+        self.assertEqual(self.p.key, 'Files and presets')
+        self.p.navigate('B')
         self.assertEqual(self.p.key, 'arm_record')
         self.assertIn('library', self.p.groups['Pad'])
         self.assertNotIn('paste', self.p.groups['Pad'])
         self.assertIn('record_pad', self.p.groups['Pad'])
+        self.p.navigate('A')
+        self.p.row = self.p.groups['Pad'].index('Layers')
+        self.p.navigate('B')
         self.p.row = self.p.groups['Pad'].index('slot')
         self.p.navigate('B')
         self.p.edit_knob('slot', 0)
         self.p.navigate('B')
         self.p.poll()
         self.assertEqual(self.p.key, 'slot')
-        self.assertIn('wave_editor', self.p.groups['Pad'])
+        self.p.navigate('A')
+        self.assertEqual(self.p.key, 'Layers')
+        self.assertIn('Waveform', self.p.groups['Pad'])
 
     def test_panel_browsers_and_integrated_settings_return_one_level(self):
         import live_menu

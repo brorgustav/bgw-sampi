@@ -134,8 +134,7 @@ class Settings(Form):
         self.pool = self.job = self.operation = None
         if category == 'Connections':
             pages = tuple(self.menu.get('Connectivity', ()))
-            from config_schema import Page
-            pages += (Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),)
+            pages += (schema.path_for('route')[1],)
             self.push('Connections', partial(self.category, pages, 'Connections'))
         elif entry_key:
             _, page = schema.path_for(entry_key)
@@ -349,13 +348,13 @@ class Settings(Form):
             value = schema.read(self.values, key)
             mark = '* ' if schema.dirty((key,),changes) else ''
             scope = schema.scope(key, self.original, self.values, True, self.panel.b)
-            hint = 'Auto-save / ' + scope
+            hint = 'Auto-save / ' + ('Restart Sampi' if scope == 'Restart' else scope)
             if key == 'monitoring':
                 hint = 'Session only'
             elif key == 'tempo_steps':
                 hint = STEP_HELP[value]
             elif key == 'screen_font':
-                hint = 'Pirate LCD, OLED and desktop'
+                hint = 'Live / Display text size'
             elif key in schema.SPLIT_HELP:
                 hint = schema.SPLIT_HELP[key]
             elif key in schema.CHORD_KEYS:
@@ -363,7 +362,7 @@ class Settings(Form):
             elif key in ('audio', 'output'):
                 hint = audio_settings.route_hint(key, self.values)
             elif key == 'alsa_link':
-                hint = 'Restart / ALSA or software'
+                hint = 'Restart Sampi / ALSA or software'
             elif key == 'led_output':
                 hint = 'LED port only / no synth'
             elif key == 'piano_start':

@@ -33,6 +33,8 @@ class Interface(unittest.TestCase):
         b.lengths[B_OFFSET] = 100
         for action, expected in (('layer_both', 'A+B'), ('layer_a', 'A')):
             c.menu.choose(c, interface.ROOT.index('Pad'))
+            c.menu.row = c.menu.entries().index(('Layers', 'Layers'))
+            c.press(curses.KEY_RIGHT)
             c.menu.row = [k for _, k in c.menu.entries()].index(action)
             c.menu.draw(c.win, c, None)
             c.press(chr(10))
@@ -45,6 +47,8 @@ class Interface(unittest.TestCase):
         b.select_layer('A+B')
         self.assertFalse(b.lengths[c.sound])
         self.assertIsNone(c.menu.choose(c, interface.ROOT.index('Pad')))
+        c.menu.row = c.menu.entries().index(('Layers', 'Layers'))
+        c.press(chr(10))
         self.assertIn('layer_a', [k for _, k in c.menu.entries()])
 
     def test_general_menu(self):

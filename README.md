@@ -1052,7 +1052,7 @@ their balance shows both waveforms. Trimming uses the full width.
 
 ### Fast sampling and pad editing
 
-Use these shortcuts on the local grid. Over SSH, open **Tab → Pad** for
+Use these shortcuts on the local grid. Over SSH, open **Tab → Sample → Copy and history** for
 **Copy pad**, **Paste pad** and **Paste sound only**. SSH terminals do
 not report ordinary key releases, so these edits are menu-only over SSH.
 A keypad plugged into the Pi still supports held keys. **H** lists shortcuts.
@@ -1473,7 +1473,7 @@ highlighted WAV there immediately and return to the pad grid.
 This leaves the clipboard intact. To take a sound back to the grid instead,
 press **Copy pad** once or open the WAV and choose **Copy sound**. Back on the grid, hold
 **Paste pad** and tap the destination. In the terminal WAV browser, **C** or
-**Ctrl+Y** copies the preview. Paste via **Tab → Pad → Paste pad**.
+**Ctrl+Y** copies the preview. Paste via **Tab → Sample → Copy and history → Paste pad**.
 
 The learned key joins any other keys for that action. **Disabled** unmaps a
 key. The shared map leaves MIDI assignments and device overrides intact.
@@ -2012,7 +2012,7 @@ plays the one sound at its normal level. Changing the edit side is silent
 and leaves held notes playing.
 
 1. Play a pad with a sound on A. Press **`)`** on the terminal grid to
-   edit **B**, or choose **Menu → Pad → Layer B** on the display.
+   edit **B**, or choose **Menu → Sample → Layers → Layer B** on the display.
 2. Press **R** and record into that pad as usual, or load a WAV from
    **Sample library**. Finish the recording before switching layers.
 3. Hit the pad again. Adjust **Layer balance** on the strip to hear
@@ -2038,7 +2038,7 @@ one complete A+B note.
 
 **Link the controls.** Press **Layer A** and **Layer B** together, then
 release both. **A+B** stays on as you play other pads. Tap either layer to
-edit it alone again. You can also choose **Menu → Pad → Edit A+B** over
+edit it alone again. You can also choose **Menu → Sample → Layers → Edit A+B** over
 SSH or on the display. For MIDI, overlap the two button presses (CC50 and
 CC51 by default). For the desktop, hold **`(`** and **`)`** together.
 
@@ -2143,7 +2143,7 @@ to blend and transpose both layers. Two polyphonic sounds use two voices
 per note. The sequencer records both parts on their own lanes,
 so they play back even after you leave Key Mode.
 
-**Choose a voice.** Open **E → Key Mode** or **Pad → Key voice** on the
+**Choose a voice.** Open **E → Key Mode** or **Sample → Key Mode → Key voice** on the
 standalone display. **Poly** plays chords. **Mono** restarts the sample on
 each note. **Legato** keeps the playhead and envelope when notes overlap.
 On gated sounds, releasing the newest key returns to the previous held key.
@@ -2284,7 +2284,7 @@ Chords start **off**. To try them on a project with a sound in slot 1, run
 for the clearest result. The launch flags `--chords` and `--no-chords`
 apply to that session.
 
-1. In a running session open **Pad → Chords** from the menu (**Tab** in the
+1. In a running session open **Sample → Key Mode → Chords** from the menu (**Tab** in the
    terminal). Switch **Enable chords** on. In `sampi-config` the same page is
    under **Sampler → Chords**. Press **S** to save in `sampi-config`.
 2. Play the pad you want to use, then enter **Key Mode** with **C**
@@ -2414,7 +2414,7 @@ conflicting numbers.
 
 #### Save a pad as a reusable instrument
 
-1. Play the source pad. Open **Menu → Pad → Slot presets → Save current**.
+1. Play the source pad. Open **Menu → Sample → Files and presets → Slot presets → Save current**.
    Choose the suggested name or enter your own.
 2. Select a destination pad in any project, including an empty pad. Open
    **Slot presets**, choose the name and select **Load to pad**.
@@ -2431,7 +2431,7 @@ volume, effects, tempo and the other pads stay with the destination project.
 
 1. Play a pad that has both A and B. You can also start with two A-only
    pads paired in Key Mode. Set the tuning and balance by ear.
-2. Open **Menu → Pad → Slot presets → Save both layers**. Choose the suggested
+2. Open **Menu → Sample → Files and presets → Slot presets → Save both layers**. Choose the suggested
    name or enter your own. **Save current** saves just the selected side.
 3. Select a destination pad. In **Slot presets**, choose the preset and
    **Load A+B here**. Both sounds go on that pad. Pad mode stays in pad
@@ -2453,7 +2453,7 @@ Set **Storage → Sample library → Sample library folder** in **V** or
 **sampi-config**. Use an absolute path or a path starting with `~/`.
 Blank uses `~/Sampi/Samples`. Changing folders leaves existing files in place.
 
-On the Pi display, open **Pad → Sample files** or use a mapped **Sample library**
+On the Pi display, open **Sample → Files and presets → Sample files** or use a mapped **Sample library**
 button. Pause on a WAV to hear it. The terminal browser previews the highlighted
 file too. Each preview stops sounding pads, loops, Key Mode notes and sequencer
 playback. They stay stopped when you leave. Recording takes priority over previews.
@@ -2533,8 +2533,8 @@ audio uses about 5.8 MB. Old recordings stay until you remove them.
 
 #### Sample tools
 
-Select a recorded pad and open **Tab → Pad → Sample tools**. The standalone
-menu has the same four tools under **Pad**. Up and Down move, Enter opens
+Select a recorded pad and open **Tab → Sample → Files and presets → Sample tools**. The standalone
+menu uses the same path. Up and Down move, Enter opens
 an item or starts adjusting it, and Back leaves a preview without writing.
 Analysis uses the trimmed sound. Listening and changing the suggested
 note leave the pad untouched until you apply an edit.
@@ -2572,7 +2572,7 @@ note leave the pad untouched until you apply an edit.
   Stopping or retriggering that loop cancels the preview and leaves the
   original audio intact. Synced rests are excluded. The pitched pass must fit in recording memory.
 
-Use **Pad → Edit history** to undo or redo a write, including a whole
+Use **Sample → Copy and history → Edit history** to undo or redo a write, including a whole
 chop in one action. Save the project to keep accepted changes. Analysis
 can decline a noisy, very short or changing sound.
 
@@ -2616,7 +2616,7 @@ the display to save the whole piece. Autosave also includes changes to the mix.
 - Audio devices, drivers, controller mappings and system preferences stay on
   the Pi. Use `sampi-config` outside the sampler to change the defaults for
   new projects. Older files start with those defaults.
-- To take one sound to another project, choose **Pad → Slot presets**.
+- To take one sound to another project, choose **Sample → Files and presets → Slot presets**.
   The preset carries the recording, pad settings and chords. The destination
   keeps its own mix.
 
@@ -2799,7 +2799,7 @@ must move either axis (default 82%, range 50–95%). Save and restart.
 Hold a direction for at least 18 ms. Brief spikes and diagonals are ignored.
 Stop Sampi and run `sampi-joystick-calibrate --test` to check the saved threshold.
 Once enabled, the reader runs in terminal, headless, desktop and line modes.
-Tab opens the TUI main menu. Choose **Pad → Control strip** (or **Pad → Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
+Press **Tab**, highlight **Sample** and press **Enter**. Choose **Control strip** (or **Record strip** while recording), select a setting and press Enter to adjust it on the grid. On the grid, the Control strip shows one setting
 at a time. Record arms a take and switches to the Record strip. Both show
 **Sample #** with the current number once a pad is known. Before a take
 has a destination, the strip shows **ARMED** or **LATCH**. Move left or right to browse and up or down to adjust.
@@ -3878,11 +3878,11 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
   **On**. You can still play the sound. Trying to record over it cancels
   the take and disarms recording. The lock also blocks replacement and
   deletion. Use the same switch to unlock. Press **K** to save the project.
-- **Pad → Sample lock** controls the same lock, even if you customized
+- **Sample → Files and presets → Sample lock** controls the same lock, even if you customized
   the main list. **Interface → Sample settings** sets the menu order.
   A nonzero rank puts Sample lock in the list.
-- **U** undoes a project or sample edit. **Tab → Pad → Redo** reapplies it.
-  **Tab → Pad → Edit history** also includes sequencer changes and shows
+- **U** undoes a project or sample edit. **Tab → Sample → Copy and history → Redo** reapplies it.
+  **Tab → Sample → Copy and history → Edit history** also includes sequencer changes and shows
   which edit will be undone next. Loading a project clears the history.
 - **Record → Record mix to WAV** starts a stereo recording of Sampi's
   complete output. Open the menu with **Tab** in the terminal or **Menu**
@@ -4001,7 +4001,7 @@ match. Driver format errors and explicit CLI device errors still need attention.
 On clean exit Sampi remembers the last project, selected pad, control strip item
 and main display page. Save edits separately. The Pads and Mixer screens show
 M for open MIDI ports and BT for routed Bluetooth input. In the standalone
-menu, **Pad → USB samples** scans mounted USB drives and their SAMPI
+menu, **Sample → Files and presets → USB samples** scans mounted USB drives and their SAMPI
 folders. Opening the USB browser also asks UDisks to mount unmounted FAT,
 exFAT and NTFS USB media read-only without prompting for permissions.
 If access is denied, mount the drive manually. Select a WAV to preview or confirm loading it into the current pad.
@@ -4084,10 +4084,10 @@ Use `sampi --version` and `sampi --simulate` for a hardware-free check.
 For custom input on a Mac with NumPy, run `python3 simulation.py r 1 r 1 right up`.
 The simulator prints LCD lines and audio peaks. It uses synthetic input.
 
-In Tab → Pad → Control strip, use left/right to jump between groups,
+In Tab → Sample → Enter → Control strip, use left/right to jump between groups,
 F to pin a setting for the session, and * to visit pinned items.
 
-**Tab → Pad → Edit history** lists the recent edits in order. **Undo latest**
+**Tab → Sample → Copy and history → Edit history** lists the recent edits in order. **Undo latest**
 and **Redo latest** work across audio takes, pad edits, trimming, mix
 parameters, saved mute groups, effects, tempo and the sequencer. They can
 also be assigned to controller buttons or found with **?**. A copy to the
@@ -4095,7 +4095,7 @@ clipboard leaves the project alone. Undo the paste or the copy to another pad.
 A move or a multi-pad chop is one edit. Repeated changes to the same knob
 within half a second count as one adjustment.
 
-Grid **U** and Pad → Redo keep working on the project and samples. In the
+Grid **U** and Sample → Copy and history → Redo keep working on the project and samples. In the
 sequencer, **U** and **Ctrl+Y** affect its own history. There are up to
 32 changes in each history. Older audio snapshots share a 16 MiB budget.
 Loading another project clears history. Device configuration, sample locks,
@@ -4336,10 +4336,10 @@ Press chord buttons together. In the menu use **X/Y** to move, **B** to
 open or confirm and **A** to go back. In the TUI use **Ctrl+G** and the
 arrow keys. MIDI uses Screen menu CC 68 by default and the mapped arrows.
 
-For a take with just the HAT, choose the destination using **Pad → Slot**, then choose
+For a take with just the HAT, choose the destination using **Sample → Layers → Slot**, then choose
 **Record → Take on pad** and confirm. Press **A+Y** to finish.
 With an external controller, hold **A+Y** and trigger the target pad.
-In **Pad → Wave editor**, B cycles fields, X/Y adjust and A exits.
+In **Sample → Waveform → Wave editor**, B cycles fields, X/Y adjust and A exits.
 Use Fine for single frames and Snap for zero crossings during coarse edits.
 
 Under **Hardware → External hardware → Screen pages**, order Pads, Waveform, Mixer, Sequence,
@@ -4374,19 +4374,21 @@ Hold **B** on the Pirate Audio HAT or press **Ctrl+G** in the TUI.
 Use **X/Y** to move, **B** to open or apply and **A** to go back.
 When adjusting a field, **X/Y** change the value and **B** resumes navigation.
 
-- **Pad → Sample files** opens the configured WAV library for the current
+- **Sample → Files and presets → Sample files** opens the configured WAV library for the current
   pad. Save exports the trimmed region with a timestamp. Choose a file to
   preview, load or star it. **Filter files** shows favorites or a category.
-  Loading asks for confirmation. Back stops the preview.
-- **Pad → Wave editor → Hear join** previews the loop boundary with **X**.
-  **Y** stops the preview. **Pad → Mute groups** recalls or stores a mix.
+  Load replaces the selected unlocked sound immediately. Back stops the preview.
+- **Sample → Waveform → Wave editor → Hear join** previews the loop boundary with **X**.
+  **Y** stops the preview. **Sample → Mixer → Mute groups** recalls or stores a mix.
 - **Projects** lists ZIP projects beside the current project. Preview
   plays up to two seconds from the first nonempty pad at the current sample
   rate. **Copy current** and **Templates** make independent copies without
-  switching. Opening another project prompts you about unsaved changes.
+  switching. **Import USB WAVs** reads 16 or 19 numbered WAVs from a mounted
+  drive into a new project. Save the current project before importing.
+  Opening another project prompts you about unsaved changes.
   After a successful load the menu closes and the graphic display returns
   to **Pads**. Page lock, hidden pages and text view still apply.
-- **Pad → Slice to pads** divides the trimmed region into 2–15 equal
+- **Sample → Waveform → Slice to pads** divides the trimmed region into 2–15 equal
   parts. Set the first destination and use Listen to audition each part.
   Write requires consecutive empty, unlocked pads. The original stays in
   place. One **U** in the main TUI undoes the entire split.

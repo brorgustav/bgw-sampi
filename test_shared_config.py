@@ -296,9 +296,9 @@ class SharedMenu(unittest.TestCase):
         target = next(call.args for call in screen.call_args_list if call.args[1] == 'SAMPI CONFIG > System')
         self.assertIn('Shut down Pi', target[2][target[3]])
 
-    def test_system_wifi_saved_profile_and_password_masked(self):
+    def test_connectivity_wifi_saved_profile_and_password_masked(self):
         import wifi_setup as wifi
-        index = str([p.action for p in schema.MENU['System']].index('Wi-Fi')+1)
+        index = str([p.action for p in schema.MENU['Connectivity']].index('Wi-Fi')+1)
         device = wifi.Adapter('wlan0','/card')
         network = wifi.Network(b'Room','wpa-psk',point='/studio')
         profile = wifi.Network(b'Stage','wpa-psk','studio')
@@ -306,21 +306,21 @@ class SharedMenu(unittest.TestCase):
                 patch('wifi_setup.networks',side_effect=[[network],[profile]]) as names, \
                 patch('wifi_setup.connect',return_value='Connected') as join:
             key = ' Test? $Aa '
-            self.menu('9',index,curses.KEY_DOWN,10,10,curses.KEY_DOWN,10,*key,10,10,'q',running=False)
+            self.menu('7',index,curses.KEY_DOWN,10,10,curses.KEY_DOWN,10,*key,10,10,'q',running=False)
             join.assert_called_once_with(device,network,key)
             self.assertNotIn('Test?',str(self.win.addnstr.call_args_list))
             join.reset_mock()
-            self.menu('9',index,10,10,curses.KEY_DOWN,10,10,'q')
+            self.menu('7',index,10,10,curses.KEY_DOWN,10,10,'q')
             join.assert_called_once_with(device,profile,'')
             self.assertEqual([call.kwargs['scan'] for call in names.call_args_list],[True,False])
 
-    def test_system_wifi_cancel_before_switch_or_from_password(self):
+    def test_connectivity_wifi_cancel_before_switch_or_from_password(self):
         import wifi_setup as wifi
-        index = str([p.action for p in schema.MENU['System']].index('Wi-Fi')+1)
+        index = str([p.action for p in schema.MENU['Connectivity']].index('Wi-Fi')+1)
         with patch('wifi_setup.adapters',return_value=[wifi.Adapter('wlan0','/card')]), \
                 patch('wifi_setup.networks',return_value=[wifi.Network(b'Room','wpa-psk',point='/studio')]), \
                 patch('wifi_setup.connect') as join:
-            self.menu('9',index,curses.KEY_DOWN,10,10,10,10,curses.KEY_DOWN,10,*'Test?',27,27,27,'q')
+            self.menu('7',index,curses.KEY_DOWN,10,10,10,10,curses.KEY_DOWN,10,*'Test?',27,27,27,'q')
             join.assert_not_called()
             self.assertNotIn('Test?',str(self.win.addnstr.call_args_list))
 
@@ -411,9 +411,9 @@ class SharedMenu(unittest.TestCase):
                 self.assertTrue(line.startswith(f'{i+1}. '))
             else:
                 self.assertFalse(line.strip()[0].isdigit())
-        self.assertEqual(pages['SAMPI CONFIG > Bluetooth'],
-                         ['1. Devices >', '2. Pair device >', '3. MIDI options >',
-                          '4. Adapter >', '5. Bluetooth power  On >', 'Back'])
+        self.assertEqual(pages['SAMPI CONFIG > Connectivity'],
+                         ['1. Bluetooth devices >', '2. Pair device >', '3. MIDI options >',
+                          '4. Adapter >', '5. Bluetooth power  On >', '6. Wi-Fi •', 'Back'])
 
     def test_bluetooth_pair_and_device_paths(self):
         with patch.object(sampi_config,'tools_menu') as tool:
@@ -440,7 +440,7 @@ class SharedMenu(unittest.TestCase):
             self.menu('7','1',10,curses.KEY_DOWN,curses.KEY_DOWN,10,27,27,27,27,'q',running=False)
         history = [(c.args[1],c.args[3]) for c in screen.call_args_list]
         self.assertEqual(history[-4:], [('Phone AB',2),('Bluetooth devices',0),
-                                       ('SAMPI CONFIG > Bluetooth',0),('SAMPI CONFIG',6)])
+                                       ('SAMPI CONFIG > Connectivity',0),('SAMPI CONFIG',6)])
         query.assert_called_once_with('bluetoothctl','info','AB')
 
     def test_cancel_exit_stays_in_editor(self):

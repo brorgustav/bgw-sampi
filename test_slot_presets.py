@@ -188,6 +188,8 @@ class SlotPresetsTest(unittest.TestCase):
         p.midi_menu(True)
         p.group = list(p.groups).index('Pad')
         p.press(3)
+        p.row = p.groups['Pad'].index('Files and presets')
+        p.navigate('B')
         p.row = p.groups['Pad'].index('slot_presets')
         p.press(3)
         p.navigate('B')  # Custom
@@ -336,6 +338,8 @@ class SlotPresetsTest(unittest.TestCase):
         p.midi_menu(True)
         p.group = list(p.groups).index('Pad')
         p.press(3)
+        p.row = p.groups['Pad'].index('Files and presets')
+        p.navigate('B')
         p.row = p.groups['Pad'].index('slot_presets')
         p.press(3)
         self.assertIsInstance(p.tool, SlotPresets)

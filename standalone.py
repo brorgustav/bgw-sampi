@@ -10,6 +10,7 @@ import live_menu
 import panel_controls
 import controller_hints
 import quick_settings
+import sample_menu
 import sequence_controls as sq
 import sound_layers as layers
 import waveform
@@ -47,7 +48,7 @@ class Panel(lcd_menu.Menu):
         'Quick': quick_settings.DEFAULT,
         'Pad': ('slot', 'preview', 'wave_editor', *layers.MENU, 'copy', 'paste', 'library', 'slot_presets', 'usb_files',
                 'sample_tools', 'slices', *lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS,
-                'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'sample_groups', 'keys'),
+                'mute_groups', 'edit_history', 'sample_lock', 'loop', 'chord_settings', 'keys'),
         'Record': ('arm_record', 'record_pad', 'input', 'input_gain', 'monitor',
                    'record_settings', *lcd_menu.GROUPS['Recording'], 'save_defaults', 'mix_wave'),
         'Projects': ('browse',),
@@ -61,7 +62,7 @@ class Panel(lcd_menu.Menu):
                   sample_lock=quick_settings.LABELS['sample_lock'],
                   arm_record='Arm a pad', save_bank='Save project', save_defaults='Save rec prefs',
                   slot_presets='Slot presets', page='Screen page', page_lock='Page lock', screen_light='Brightness',
-                  record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone', sample_groups='Browse by task')
+                  record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone')
     editor_items = ('Start','End','Loop start','Loop end','Zoom','Fine','Snap','Preview','Hear join','Undo trim','Clear loop','Done')
 
     def __init__(self, bank, gain, project, options, monitor):
@@ -72,13 +73,15 @@ class Panel(lcd_menu.Menu):
         self.back_selected = False
         self.tool = None
         self.parents = []
-        self.sample_return = None
+        self.section = None
+        self.branches = {}
         self.controls = None
         self.hat_hint = self.shortcut = None
         self.restart_request = None
         self.options = dict(options)
         self.groups = {key: type(self).groups[key] for key in live_menu.ROOT}
         self.groups['Quick'] = quick_settings.order(options)
+        self.available = self.groups['Pad']
         self.pages = panel_controls.pages(options)
         self.base = options['first_screen']
         self.locked = options['lock_screen']
@@ -259,7 +262,7 @@ class Panel(lcd_menu.Menu):
                 and self.key in ('attack', 'release'))
 
     def repeat_allowed(self):
-        if self.pairing or self.confirm or (self.tool and self.tool.kind in ('confirm', 'learn_key')):
+        if panel_controls.enter_required(self) or self.learning_key:
             return False
         if self.editor is not None:
             return self.wave_index < 5
@@ -347,6 +350,11 @@ class Panel(lcd_menu.Menu):
         return status.checks if status and status.checks else ['No checks']
 
     def enter(self):
+        self.section = None
+        self.branches = {}
+        self.available = type(self).groups['Pad']
+        for category in sample_menu.SUBMENUS:
+            self.groups[category] = type(self).groups[category]
         self.back_selected = False
         self.strip_until = self.until = 0
         super().enter()
@@ -363,7 +371,6 @@ class Panel(lcd_menu.Menu):
     def midi_menu(self, opened):
         """Jump directly to the top menu or performance view, never confirm."""
         self.touch()
-        self.sample_return = None
         if self.pairing:
             self.pairing.stop()
             self.closing_pair = self.pairing
@@ -558,11 +565,6 @@ class Panel(lcd_menu.Menu):
         self.touch()
         self.until = 0
         try:
-            if self.sample_return is not None and self.edit and key in ('A', 'B'):
-                super().press(0 if key == 'A' else 3)
-                if not self.edit:
-                    self.tool, self.sample_return = self.sample_return, None
-                return
             if self.missing_sample:
                 self.missing_action(key)
                 return
@@ -816,6 +818,8 @@ class Panel(lcd_menu.Menu):
 
     def value(self,k):
         b = self.b
+        if k in self.branches:
+            return 'Select'
         if k == layers.LINK:
             return '* Linked' if b.layers_linked else 'Link settings'
         if k in layers.ACTIONS:
@@ -825,7 +829,7 @@ class Panel(lcd_menu.Menu):
         if k == 'monitor':
             router = getattr(b, 'inputs', None)
             return router.monitor_mode if router else 'Disabled'
-        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools','slot_presets','sample_groups'):
+        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools','slot_presets'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -860,11 +864,43 @@ class Panel(lcd_menu.Menu):
         paste = ('paste',) if self.b.clipboard else ()
         unlock = ('sample_lock',) if self.b.pads[self.b.edit_slot].locked else ()
         return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files',
-                *layers.MENU, *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock, 'sample_groups')
+                *layers.MENU, *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
+
+    def menu_envelope(self):
+        """Share the exact edited side and milliseconds with both renderers."""
+        if (self.section != 'Envelope' or self.tool or self.back_selected
+                or not self.inside or self.key not in ('attack', 'release')):
+            return ()
+        with self.b.lock:
+            slot = self.b.setting_slot()
+            return tuple(('B' if i >= layers.B_OFFSET else 'A', getattr(self.b.pads[i], self.key))
+                         for i in self.b.linked_pair(slot) or (slot,))
+
+    def section_rows(self, section=None, *, focus=None):
+        """One cursor for buttons, queued matrix events, terminal arrows and MIDI."""
+        category = self.category
+        keys = self.pad_items() if category == 'Pad' else type(self).groups[category]
+        root, self.branches = sample_menu.rows(keys, category)
+        self.section = section if section in self.branches else None
+        items = self.groups[category] = self.branches.get(self.section, root)
+        self.row = items.index(focus) if focus in items else 0
+        self.back_selected = False
+        self.available = keys
+
+    def refresh_sample(self):
+        if (self.open and self.inside and self.category == 'Pad' and not
+                (self.edit or self.tool or self.editor is not None or self.confirm)
+                and self.pad_items() != self.available):
+            previous = self.key
+            back = self.back_selected
+            self.section_rows(self.section, focus=previous)
+            self.back_selected = back
+            return previous != self.key and not back
+        return False
 
     def press(self,pad):
         b = self.b
-        if self.missing_sample or self.confirm or self.pairing:
+        if self.missing_sample or self.confirm or self.pairing or self.editor is not None:
             if pad in range(4):
                 self.navigate('AXYB'[pad])
             return
@@ -882,7 +918,15 @@ class Panel(lcd_menu.Menu):
             self.midi_menu(True)
             self.group = live_menu.ROOT.index('Projects')
             pad = 3
+        if self.edit and self.key == 'save_defaults' and pad in (1, 2):
+            return
+        if self.refresh_sample() and pad == 3:
+            self.notice('Sample changed'.ljust(16) + 'Select again')
+            return
         if not self.edit and pad in range(4):
+            if self.inside and self.section and (pad == 0 or (pad == 3 and self.back_selected)):
+                self.section_rows(focus=self.section)
+                return
             size = len(self.groups[self.category]) if self.inside else len(self.groups)
             index = self.row if self.inside else self.group
             if self.back_selected:
@@ -899,8 +943,9 @@ class Panel(lcd_menu.Menu):
                 self.back_selected = True
                 return
         if pad == 3 and not self.inside:
-            if self.category == 'Pad':
-                self.groups['Pad'] = self.pad_items()
+            self.section, self.branches = None, {}
+            if self.category in sample_menu.SUBMENUS:
+                self.section_rows()
             if self.category in ('Settings', 'Connections'):
                 from panel_settings import Settings
                 self.tool = Settings(self, category='Connections' if self.category == 'Connections' else None)
@@ -911,9 +956,8 @@ class Panel(lcd_menu.Menu):
         if pad != 3 or not self.inside:
             return super().press(pad)
         key = self.key
-        if key == 'sample_groups':
-            from sample_menu import SampleMenu
-            self.tool = SampleMenu(self)
+        if key in self.branches:
+            self.section_rows(key)
         elif key in layers.MENU:
             self.action(key)
         elif ((key == 'slices' and not b.lengths[b.edit_slot])
@@ -1017,6 +1061,8 @@ class Panel(lcd_menu.Menu):
             raise ValueError('Unknown sampler action')
 
     def title(self,key):
+        if key in self.branches:
+            return key
         if key == 'mix_wave':
             writer = getattr(self.b, 'mix_writer', None)
             return 'Stop mix WAV' if writer and writer.active else 'Record mix to WAV'
@@ -1155,12 +1201,7 @@ class Panel(lcd_menu.Menu):
             self.capture_notice = event
             if event:
                 self.notice(event[0].ljust(16) + event[1])
-        if self.open and self.inside and self.category == 'Pad' and not (self.edit or self.tool):
-            items = self.pad_items()
-            if items != self.groups['Pad']:
-                # A MIDI hit or a library load can change the selected pad.
-                self.row = items.index(self.key) if self.key in items else 0
-                self.groups['Pad'] = items
+        self.refresh_sample()
         try:
             super().poll()
         except ERRORS as exc:
@@ -1216,6 +1257,9 @@ class Panel(lcd_menu.Menu):
               and not self.modal and self.page == 'Pads' and self.b.lcd_view != 'text'):
             # Keep the character message, but leave the interactive grid in view.
             self.detail = ()
+        elif taking and not self.modal:
+            # A short status message must not replace the live recording meters.
+            self.detail = ()
         elif now < self.until:
             self.detail = ('Sampi',self.display,0,'')
         elif self.editor is not None:
@@ -1236,7 +1280,9 @@ class Panel(lcd_menu.Menu):
                 rows = tuple(self.title(k) for k in self.groups[self.category])
                 with self.b.lock:
                     value = str(self.value(self.key))
-                name = live_menu.labels(self.b)[self.group]
+                name = self.section or live_menu.labels(self.b)[self.group]
+                if self.category == 'Pad':
+                    name = sample_menu.heading(self.b, self.section)
                 label = rows[self.row]
                 if self.category == 'Quick':
                     rows = tuple(self.quick_label(k) for k in self.groups['Quick'])
@@ -1256,6 +1302,8 @@ class Panel(lcd_menu.Menu):
                     hint = ACTION_HINTS.get(self.key, 'A Back  B Open')
                     if self.key in ('arm_record','record_pad') and self.b.record_button.source:
                         hint = 'B Finish take' if self.b.recording else 'B Cancel arm'
+                if self.key == 'save_defaults' and self.edit:
+                    hint = 'A Cancel  B Save'
                 if self.key == 'sample_lock':
                     verb = 'Unlock' if self.b.pads[self.b.edit_slot].locked else 'Lock'
                     hint = f'B {verb} sample #{layers.label(self.b.edit_slot, padded=False)}'
@@ -1265,6 +1313,10 @@ class Panel(lcd_menu.Menu):
                         hint = 'X/Y adjust  B apply' if self.key == 'input' else 'X/Y adjust  B done'
                     else:
                         hint = 'B change source' if self.key == 'input' else 'B adjust'
+                if self.category == 'Pad' and not self.section:
+                    hint = sample_menu.description(self.b, self.key)
+                elif self.category == 'Pad' and self.key == 'wave_editor':
+                    hint = f'B Edit waveform {self.b.edit_layer}'
                 self.detail = (name,rows,self.row,hint)
                 count = f'{self.row+1}/{len(rows)+1} '
                 if len(count + label) > 16:

@@ -35,6 +35,58 @@ class UsbBank(unittest.TestCase):
         self.assertEqual([self.bank.audio[i, 0] for i in range(16)], list(range(1,17)))
         self.assertTrue(self.path.exists())
 
+    def test_panel_import_requires_confirmation_and_preserves_original(self):
+        from test_standalone import fixture
+        from panel_controls import enter_required
+        import storage
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        b.project = self.bank.project
+        storage.save(b, b.sample_rate, b.project)
+        original = b.project.read_bytes()
+        p.enter()
+        p.group = tuple(p.groups).index('Projects')
+        p.navigate('B')
+        tool = p.tool
+        tool.index = tool.rows()[1].index('Import USB WAVs')
+        with patch.object(usb_bank, 'volumes', return_value=[self.root]) as drives:
+            p.navigate('B')
+            tool.job.result(timeout=2)
+            p.poll()
+            drives.assert_called_once_with(False)
+        self.assertEqual(tool.kind,'usb_projects')
+        p.navigate('B')
+        self.assertTrue(enter_required(p))
+        p.navigate('A')
+        self.assertEqual(b.project, self.bank.project)
+        self.assertEqual(tool.kind,'usb_projects')
+        for key in 'BYB':
+            p.navigate(key)
+        self.assertFalse(p.modal)
+        self.assertEqual(b.project.name, 'Project 01.zip')
+        self.assertEqual(self.bank.project.read_bytes(), original)
+        self.assertEqual([b.audio[i,0] for i in range(16)], list(range(1,17)))
+
+    def test_missing_usb_returns_to_import_row(self):
+        from test_standalone import fixture
+        p = fixture()
+        self.addCleanup(p.close)
+        b = p.b
+        b.project = self.bank.project
+        b.saved_version = b.version
+        p.enter()
+        p.group = tuple(p.groups).index('Projects')
+        p.navigate('B')
+        tool = p.tool
+        tool.index = index = tool.rows()[1].index('Import USB WAVs')
+        with patch.object(usb_bank,'volumes',return_value=[]):
+            p.navigate('B')
+            tool.job.result(timeout=2)
+            p.poll()
+        self.assertEqual((tool.kind,tool.index),('browse', index))
+        self.assertEqual(b.project,self.bank.project)
+
     def test_complete_extended_usb_kit(self):
         for n in (17,18,19):
             (self.root/f'{n}.wav').write_bytes((self.root/'01.wav').read_bytes())

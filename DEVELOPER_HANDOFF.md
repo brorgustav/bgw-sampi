@@ -8,7 +8,7 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 
 ### Interactive display and layers
 
-- `sample_menu.SampleMenu` groups the actions returned by `Panel.pad_items` and delegates to their existing handlers. Its fallback keeps newly added actions visible. The direct Sample list remains available. Keep empty-pad and changed-pad checks when extending it.
+- [Menu migration and hardware checklist](#performance-menu-migration) covers the four-way navigation update. `sample_menu.rows` now builds the first Sample screen. The interim Browse by task form has been retired.
 
 - Configuration now places Bluetooth and Wi-Fi in Connectivity, including the live session actions. The performance menu's Connections page reuses those entries and adds the MIDI input page. Preferences and saved keys are unchanged. Test settings, pairing and Wi-Fi navigation when changing this section.
 
@@ -390,7 +390,7 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   format, audio callback or OS audio routing changes are required.
   The Piano grid marks the played key and highlights generated notes.
   Chord labels use the available width on both graphical displays.
-- `Sampler → Chords` and the live `Pad → Chords` shortcut share the same
+- `Sampler → Chords` and the live `Sample → Key Mode → Chords` shortcut share the same
   settings. The enable switch defaults off. Settings persist globally,
   while MIDI, mapped performance buttons and `--[no-]chords` affect the
   session. The terminal has no key-up events, so CC Gate requires MIDI
@@ -1631,3 +1631,38 @@ Representative focused tests include `test_setup_ui`, `test_shared_config`,
 Run only checks relevant to the change, then broader checks when warranted.
 Use isolated settings and do not overwrite user banks or existing starter
 sounds. Tests cannot substitute for an authorized Pi hardware session.
+
+## Performance menu migration
+
+The full old-to-new map for the four-way Sample menu is in the
+[interface guide](UI_GUIDE.md#edit-a-sample-with-four-keys) and the ordered
+action IDs are in `sample_menu.GROUPS`. For future menu work use the following
+map together with that table.
+
+| Previous entry | Current path |
+|---|---|
+| Quick / Sample settings | Sample settings, with the same saved `quick_*` ranks |
+| Pad / Browse by task | Sample NN, shown immediately with Right |
+| Layers | Sample → Layers. Key Mode and Chords moved to Sample → Key Mode |
+| Waveform, Envelope | Same names under Sample |
+| Playback | Sample → Playback. Level and pan moved to Mixer. Key voice, glide, key loop, transpose and cents moved to Key Mode |
+| Files and presets | Sample → Files and presets. Copy and Paste moved to Copy and history |
+| Other and More | Mute groups, mute and solo under Mixer. Edit history under Copy and history |
+| Terminal Pad editor, Trim, Control strip, Slot mixer | Enter on Sample. The four editor shortcuts stay at the top |
+| Terminal layer choices, Key Mode and Chords | Enter on Sample → Layers or Key Mode |
+| Terminal Sample tools, Slot presets, Sample lock | Enter on Sample → Files and presets |
+| Terminal Copy pad, Paste pad, Paste sound only, Undo, Redo, Edit history | Enter on Sample → Copy and history |
+| Record | Arm, Take on pad, Input source, Input gain, Monitor mode, Recording settings and WAV capture remain direct. Gate, normalize, trigger, pre-roll, trim and save preferences moved to Take options. Enter retains empty-pad recording and resampling |
+| Projects | Existing project files, save, new, copy and template rows. Import USB WAVs reuses the numbered WAV importer. Enter retains the full browser with Save As, history and delete |
+| Sequencer | Same step editor and transport. Enter retains the terminal sequencer |
+| Effects | Sound → Space and delay or Tone and dynamics. Volume and chords are direct. Y still opens the terminal FX editor |
+| Bluetooth, System → Wi-Fi, MIDI input | Connections in performance mode. Connectivity and MIDI & Controllers in configuration |
+| Settings | Same schema and preferences, with advanced diagnostics in Advanced settings |
+
+### Navigation and verification
+
+- `Panel.groups` on the class is the action inventory. Each instance holds the visible rows. `section_rows` rebuilds a page from the current pad and restores the parent by key. `refresh_sample` guards against dispatching a replacement action after a hit. Keep the existing dispatchers for the wave editor, settings, project tools and confirmations.
+- The terminal uses the panel cursor for Right and the full editors for Enter at the root. `interface.Menu.section` tracks editor subgroups. `Panel.menu_envelope` supplies only side and milliseconds to the renderers. The USB list uses the existing tool worker with automount disabled. Only a confirmed import calls the existing project importer.
+- Regression checks include reachability and return rows in `test_standalone`, MIDI knob and keypad navigation, short terminals, deferred restarts, live edits, empty layers, linked envelopes, recording feedback, disconnected audio, project switches and USB import in a temporary directory.
+- Rendered the six pad layouts with long names, linked trim and envelope strips, blend, level, arm, threshold wait, clipped recording, menu and confirmation screens in both font sizes. Used Pillow with Debian DejaVu Sans Mono Bold 2.37 and the 240×240 Pirate renderer. The guide shows simulated frames.
+- On the Pi, verify LCD contrast and physical rotation with the actual buttons, held navigation on the custom keyboard, USB drive discovery, and the meter under live audio load. Check an input disconnect while browsing and return from a deferred restart. No hardware configuration, DSP, project format or controller bindings changed. OLED redesign remains in TODO.md.

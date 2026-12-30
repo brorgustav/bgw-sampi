@@ -371,6 +371,8 @@ class StripPreview(unittest.TestCase):
         p.enter()
         p.group = tuple(p.groups).index('Pad')
         p.navigate('B')
+        p.row = p.groups['Pad'].index('Envelope')
+        p.navigate('B')
         p.row = p.groups['Pad'].index('attack')
         r.owner = 'pad:test'
         self.key('*')
@@ -414,6 +416,8 @@ class StripPreview(unittest.TestCase):
         b.key_mode(True)
         p.enter()
         p.group = tuple(p.groups).index('Pad')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('Envelope')
         p.navigate('B')
         p.row = p.groups['Pad'].index('release')
         router.owner = 'pad:test'

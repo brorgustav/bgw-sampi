@@ -1,59 +1,75 @@
-"""Short paths into the existing Sample actions."""
-from functools import partial
-
-from panel_forms import Form, Item
+"""Navigation only. Keep the existing action IDs and live value handlers."""
 
 GROUPS = {
-    'Layers': ('slot', 'preview', 'Layer A', 'Layer B', 'Edit A+B', 'keys', 'chord_settings'),
+    'Layers': ('slot', 'preview', 'Layer A', 'Layer B', 'Edit A+B'),
     'Waveform': ('wave_editor', 'trim_start', 'trim_end', 'slices'),
-    'Playback': ('mode', 'pitch', 'fine', 'level', 'pan', 'velocity', 'loop',
-                 'key_voice', 'glide', 'key_loop', 'transpose', 'cents'),
+    'Playback': ('mode', 'loop', 'pitch', 'fine', 'velocity'),
     'Envelope': ('attack', 'release'),
+    'Mixer': ('level', 'pan', 'mute', 'solo', 'mute_groups'),
+    'Key Mode': ('keys', 'key_voice', 'glide', 'key_loop', 'transpose', 'cents', 'chord_settings'),
     'Files and presets': ('arm_record', 'record_pad', 'library', 'slot_presets',
-                          'usb_files', 'copy', 'paste', 'sample_tools', 'sample_lock'),
-    'Other': ('mute_groups', 'edit_history'),
+                          'usb_files', 'sample_tools', 'sample_lock'),
+    'Copy and history': ('copy', 'paste', 'edit_history'),
+}
+
+# Non-sample categories keep their frequently used controls directly accessible.
+SUBMENUS = {
+    'Pad': GROUPS,
+    'Record': {'Take options': ('gate_ms', 'normalize', 'trigger_db', 'preroll_ms', 'trim_db', 'save_defaults')},
+    'Effects': {'Space and delay': ('reverb', 'delay', 'delay_ms', 'feedback'),
+                'Tone and dynamics': ('lowpass', 'highpass', 'compressor', 'limiter', 'crusher', 'saturation')},
 }
 
 
-def sections(keys):
-    """Keep every available action, including future additions."""
-    remaining = set(keys) - {'sample_groups'}
+def sections(keys, category='Pad'):
+    """Return sections in display order, filtering out unavailable actions."""
+    remaining = set(keys)
     result = []
-    for name, candidates in GROUPS.items():
+    for name, candidates in SUBMENUS[category].items():
         items = tuple(k for k in candidates if k in remaining)
         remaining.difference_update(items)
         if items:
             result.append((name, items))
-    if remaining:
+    if category == 'Pad' and remaining:
         result.append(('More', tuple(k for k in keys if k in remaining)))
+    if 'arm_record' in keys and category == 'Pad':
+        result.sort(key=lambda pair: pair[0] != 'Files and presets')
     return tuple(result)
 
 
-class SampleMenu(Form):
-    def __init__(self, panel):
-        super().__init__()
-        self.panel = panel
-        self.push('Sample actions', self.root)
+def rows(keys, category):
+    sections_by_name = dict(sections(keys, category))
+    if category == 'Pad':
+        return tuple(sections_by_name), sections_by_name
+    parents = {key: name for name, items in sections_by_name.items() for key in items}
+    return tuple(dict.fromkeys(parents.get(k, k) for k in keys)), sections_by_name
 
-    def root(self):
-        for name, keys in sections(self.panel.pad_items()):
-            yield Item(name, partial(self.push, name, partial(self.rows, keys)))
 
-    def rows(self, keys):
-        for key in keys:
-            yield Item(self.panel.title(key), partial(self.open_action, key))
+def heading(bank, section):
+    if section == 'Files and presets':
+        return f'Files {bank.control_slot+1:02} · To {bank.edit_layer}'
+    if section == 'Copy and history':
+        return f'Copy {bank.control_slot+1:02} · To {bank.edit_layer}'
+    if section:
+        return f'{section} {bank.control_slot+1:02} · {bank.layer_label}'
+    return f'Sample {bank.control_slot+1:02} · Edit {bank.layer_label}'
 
-    def open_action(self, key):
-        p = self.panel
-        available = p.pad_items()
-        if key not in available:
-            self.message('Sample changed', 'Choose the action again')
-            return
-        p.tool = None
-        p.groups['Pad'] = available
-        p.row = available.index(key)
-        p.press(3)
-        if p.tool is not None:
-            p.parents.append(self)
-        elif p.edit:
-            p.sample_return = self
+
+def description(bank, section):
+    side = bank.edit_layer
+    if not bank.lengths[bank.setting_slot()]:
+        if section == 'Mixer':
+            return 'Recall or store mute groups'
+        if section == 'Copy and history':
+            return f'Paste to {side} or view history' if bank.clipboard else 'Review edits and undo'
+    return {
+        'Layers': f'Rec/file {side} · Edit A, B or both',
+        'Waveform': f'Trim, slice or edit waveform {side}',
+        'Playback': 'Gate, loop, pitch and velocity',
+        'Envelope': 'Attack and release',
+        'Mixer': 'Level, pan, mute and solo',
+        'Key Mode': 'Chords, glide and tuning',
+        'Files and presets': (f'Library and presets to {side}' if bank.lengths[bank.edit_slot]
+                              else f'Empty {side}. Record or load here'),
+        'Copy and history': f'Clipboard and edit history · {side}',
+    }.get(section, 'More sample actions')

@@ -11,14 +11,16 @@ import sound_layers as layers
 GROUPS = {
     'Pad': (
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
-        ('Browse by task', 'sample_groups'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
-        ('Sample tools', 'sample_tools'), ('Slot presets', 'slot_presets'),
-        ('Layer A', 'layer_a'), ('Layer B', 'layer_b'), (layers.LINK, 'layer_both'),
-        ('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
-        ('Key Mode', 'c'), ('Chords', 'chord_settings'), (quick_settings.LABELS['sample_lock'], 'lock'),
-        ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history'),
+        ('Layers', 'Layers'), ('Key Mode', 'Key Mode'),
+        ('Files and presets', 'Files and presets'), ('Copy and history', 'Copy and history'),
     ),
+    'Layers': (('Layer A', 'layer_a'), ('Layer B', 'layer_b'), (layers.LINK, 'layer_both')),
+    'Key Mode': (('Key Mode', 'c'), ('Chords', 'chord_settings')),
+    'Files and presets': (('Sample tools', 'sample_tools'), ('Slot presets', 'slot_presets'),
+                          (quick_settings.LABELS['sample_lock'], 'lock')),
+    'Copy and history': (('Copy pad', chr(25)), ('Paste pad', chr(16)), ('Paste sound only', chr(1)),
+                         ('Undo', 'u'), ('Redo', 'redo'), ('Edit history', 'history')),
     'Record': (
         ('Arm a pad', 'r'), ('Record to empty pad', chr(14)),
         ('Input and monitoring', 'o'), ('Recording settings', 'record_settings'),
@@ -98,6 +100,7 @@ class Menu:
         self.favorite = ''
         self.parent = False
         self.group = None
+        self.section = None
         self.group_row = 0
         self.general_row = 0
         self.edit_general = False
@@ -105,7 +108,7 @@ class Menu:
         self.pinned = set()
 
     def entries(self):
-        items = GROUPS.get(self.group, ())
+        items = GROUPS.get(self.section or self.group, ())
         return sorted(items, key=lambda item: item[1] != self.favorite) if self.favorite else items
 
     def draw(self, win, controls, midi):
@@ -161,6 +164,8 @@ class Menu:
                 tag = 'Ctrl+' + chr(64+ord(key))
             if controls.ssh and key in grid_keys.CLIPBOARD_KEYS:
                 tag = ''
+            if key in GROUPS:
+                tag = '>'
             if key == 'r' and controls.bank.record_button.source:
                 name = 'Finish take' if controls.bank.recording else 'Arm / cancel'
             if key == 'mix_wave' and getattr(controls.bank, 'mix_writer', None) and controls.bank.mix_writer.active:
@@ -200,6 +205,9 @@ class Menu:
             if action == 'r':
                 hint = grid_keys.hints(controls,hint)
         title = labels(controls.bank)[self.group_row]
+        if self.group == 'Pad':
+            from sample_menu import heading
+            title = heading(controls.bank, self.section)
         self.back.draw(win, 'Sampi / ' + title, rows, self.row, hint,
                footer='Enter open  Esc back  Tab close  F pin')
 
@@ -223,6 +231,7 @@ class Menu:
 
     def choose(self, c, index):
         """Enter a terminal editor from the shared main menu."""
+        self.section = None
         self.group_row, self.row = index, 0
         self.open = self.parent = self.back.selected = False
         choice = ROOT[index]
@@ -293,11 +302,11 @@ class Menu:
         if self.open != 'strip':
             if code == curses.KEY_LEFT:
                 code = 27
-            elif code == curses.KEY_RIGHT and self.open is True and self.group is None:
+            elif code == curses.KEY_RIGHT and self.open is True:
                 code = 10
         if code == 9:
             self.open = self.parent = False
-            self.group = None
+            self.group = self.section = None
             return
         if self.open == 'history':
             if code in CANCEL:
@@ -350,6 +359,10 @@ class Menu:
                 return self.choose(c, self.group_row)
             return
         if code in CANCEL:
+            if self.section:
+                previous, self.section = self.section, None
+                self.row = next(i for i, (_, key) in enumerate(self.entries()) if key == previous)
+                return
             self.group = None
             self.row = 0
             self.resume(c)
@@ -364,17 +377,12 @@ class Menu:
             return
         if code not in ENTER:
             return
+        if action in GROUPS:
+            self.section, self.row = action, 0
+            return
         self.open = False
         if action in ('layer_a','layer_b','layer_both'):
             c.say(c.bank.select_layer('A+B' if action == 'layer_both' else action[-1].upper()))
-        elif action == 'sample_groups':
-            from sample_menu import SampleMenu
-            panel = getattr(c.bank, 'panel', None)
-            if panel:
-                panel.enter()
-                panel.group = ROOT.index('Pad')
-                panel.navigate('B')
-                panel.tool = SampleMenu(panel)
         elif action == 'sample_tools':
             if c.open_tools():
                 self.parent = True

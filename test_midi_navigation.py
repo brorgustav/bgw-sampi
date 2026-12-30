@@ -526,7 +526,10 @@ class Navigation(unittest.TestCase):
         self.select_category('Pad')
         self.tap(99)
         self.knob(127)
-        self.assertEqual(p.key,'keys')
+        self.assertEqual(p.key,'Copy and history')
+        rows = p.groups['Pad']
+        self.knob((rows.index('Playback')*128+len(rows)-1)//len(rows))
+        self.tap(99)
         rows = p.groups['Pad']
         self.knob((rows.index('pitch')*128+len(rows)-1)//len(rows))
         self.assertEqual(p.key,'pitch')
@@ -535,7 +538,9 @@ class Navigation(unittest.TestCase):
         self.assertEqual(self.bank.pads[0].pitch,24)
         self.tap(98)
         self.knob(0)
-        self.assertEqual(p.key,'slot')
+        self.assertEqual(p.key,'mode')
+        self.tap(98)
+        self.assertEqual(p.key,'Playback')
         self.assertEqual(self.bank.pads[0].pitch,24)
 
     def test_knob_steps_and_tools(self):

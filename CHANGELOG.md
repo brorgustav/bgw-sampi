@@ -4,7 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
-- The Sample menu has a **Browse by task** option that groups the current pad's actions into shorter lists. Existing direct entries remain available.
+- **Sample** now opens eight short groups on the LCD and with Right in the TUI. Back restores the previous row. The heading identifies the pad and edit layer. Linked attack and release show separate A and B values. [See the Large and Compact screens](UI_GUIDE.md#edit-a-sample-with-four-keys).
+- **Record** groups take options and keeps the meter visible during temporary status messages. **Sound** groups effects by task. **Projects** can import numbered WAVs from a mounted USB drive via four buttons. The full terminal editors remain available through Enter.
 
 - Configuration groups Bluetooth and Wi-Fi under **Connectivity**. The sampler's Connections page uses the same actions and also offers MIDI input settings.
 

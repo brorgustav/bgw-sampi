@@ -427,7 +427,7 @@ class Controls:
         panel = getattr(self.bank, 'panel', None)
         if panel:
             panel.strip_until = panel.until = 0
-        self.menu.group = None
+        self.menu.group = self.menu.section = None
         self.menu.back.selected = False
         self.menu.group_row = 0
         self.menu.open, self.menu.parent = not panel, False
@@ -492,7 +492,7 @@ class Controls:
                 return panel.action('Copy' if action == 'Copy pad' else 'Paste')
             if self.on_grid:
                 if self.physical_key is None:
-                    return self.say('Use Tab > Pad to copy or paste')
+                    return self.say('Tab > Sample > Copy and history')
                 self.bank.clipboard_holds[self.source, self.physical_key] = action
                 # The overlay follows the physical key. A timed notice could
                 # encourage a paste even after a release or disconnect.
@@ -786,7 +786,7 @@ class Controls:
         if not (self.mode or self.menu.open or self.monitor) and key in (
                 *grid_keys.CLIPBOARD_KEYS, chr(14), chr(18), '{', '}'):
             if key in grid_keys.CLIPBOARD_KEYS and not local_clipboard:
-                return self.say('Use Tab > Pad to copy or paste')
+                return self.say('Tab > Sample > Copy and history')
             return self.shortcut(key)
         if key == curses.KEY_MOUSE:
             try:

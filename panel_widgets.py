@@ -360,9 +360,14 @@ def menu(draw, view, colour, accent, *, large=True):
     buttons = colour and view.buttons
     if buttons and view.menu_kind == 'decision':
         return decision(draw,view,large=large)
-    description = buttons and view.menu_kind == 'root'
+    from panel_controls import CONFIRM_PAGES
+    branch = view.menu_kind in ('root', 'sections')
+    question = colour and view.menu_kind in CONFIRM_PAGES
+    description = buttons and (branch or question)
+    if question and buttons and hint == 'A Back  B Open':
+        hint = ''
     if description and items[index] == 'Back':
-        hint = 'Close the menu'
+        hint = 'Close the menu' if view.menu_kind == 'root' else 'Return one level'
     if view.menu_kind == 'notice':
         # A two-line notification has no selectable items or position.
         parts = [s for s in items if s.strip()]
@@ -372,8 +377,8 @@ def menu(draw, view, colour, accent, *, large=True):
             text(draw,w//2,y,part,size,w-8,accent if not n else ink,
                  'mm',minimum=13 if colour else 9)
         return
-    edit = view.menu_kind == 'edit'
-    tone = secondary(accent) if edit and colour else accent
+    edit = view.menu_kind == 'edit' or (colour and view.menu_kind == 'number')
+    tone = secondary(accent) if (edit or question) and colour else accent
     counter = 'EDIT' if edit else f'{index+1}/{len(items)}' if len(items)>1 else ''
     x, y = (9,16) if colour else (2,5)
     space = (54 if colour else 36) if counter else 0
@@ -409,7 +414,7 @@ def menu(draw, view, colour, accent, *, large=True):
         # A long highlighted setting gets two rows. Keep its actual value
         # visible instead of squeezing both columns down to tiny text.
         if 0 <= index < len(items):
-            focus = focus_lines(draw,items[index],fields,view.menu_kind=='root',
+            focus = focus_lines(draw,items[index],fields,branch,
                                 213 if colour else 119,font_at(minimum+1))
     if description:
         # Leave room for the category description above the navigation keys.
@@ -459,11 +464,23 @@ def menu(draw, view, colour, accent, *, large=True):
                     reserve = max(value_width, min(reserve,space-gap-name_width))
             space -= reserve+gap
             text(draw,right,y,value,size,reserve,fg if active else accent,'rm',minimum=minimum)
-        elif view.menu_kind == 'root':
+        elif branch:
             back = item == 'Back'
             space -= 13
             text(draw,right,y,'<' if back else '>',size,13 if large else 11,fg if active else muted,'rm')
         text(draw,left,y,name,size,space,fg,minimum=minimum)
+    if colour and view.envelope:
+        # The envelope menu has exactly three rows including Back. Leave
+        # room for a wrapped value and keep the mapped controls below.
+        top = 158 if extra else 136
+        for j, (side, ms) in enumerate(view.envelope):
+            left = 5 + j*117
+            right = left + 112 if len(view.envelope) == 2 else 234
+            ink = accent if side == 'A' else secondary(accent)
+            draw.rounded_rectangle((left,top,right,191), radius=5, fill=CARD)
+            text(draw,left+5,(top+191)//2,side,20 if large else 16,18,ink)
+            text(draw,right-5,(top+191)//2,f'{ms} ms',23 if large else 18,right-left-29,
+                 INK,'rm',minimum=12)
     if buttons:
         button_cards(draw,view.buttons,tone,large=large)
         if not description:

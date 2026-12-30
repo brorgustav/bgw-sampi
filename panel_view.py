@@ -76,6 +76,7 @@ class Screen:
     blend: tuple[panel_strip.LayerWave, panel_strip.LayerWave] | None = None
     layer_edit: panel_strip.LayerEdit | None = None
     capture: Capture | None = None
+    envelope: tuple = ()
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -200,13 +201,17 @@ def snapshot(panel, now):
                 kind = panel.tool.kind
             elif panel.inside:
                 kind = 'edit' if panel.edit else 'fields'
+                if panel.category == 'Pad' and not panel.section:
+                    kind = 'sections'
             else:
                 kind = 'root'
         if menu and kind != 'notice':
             keys = panel_controls.menu_keys(panel)
             buttons = panel_controls.menu_buttons(kind, menu[3], keys)
             menu = panel_controls.menu_detail(menu, keys)
-        return Screen('Menu',light,title=target,menu=menu,menu_kind=kind,buttons=buttons)
+        envelope = panel.menu_envelope() if kind in ('fields', 'edit') else ()
+        return Screen('Menu',light,title=target,menu=menu,menu_kind=kind,buttons=buttons,
+                      envelope=envelope)
     shortcut = getattr(panel, 'shortcut', None)
     if shortcut and not panel.modal and not b.recording and not show_strip:
         return Screen('Shortcuts', light, shortcut=shortcut)

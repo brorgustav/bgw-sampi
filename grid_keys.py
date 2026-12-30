@@ -275,7 +275,7 @@ def draw_search(win, c):
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         if code in CLIPBOARD_KEYS:
-            keys = ['Tab > Pad'] if c.ssh else ['Ctrl+' + chr(64+ord(code))]
+            keys = ['Tab > Sample > Copy and history'] if c.ssh else ['Ctrl+' + chr(64+ord(code))]
         rows.append(f'{ACTION_NAMES.get(action, action):22} {" / ".join(keys)}')
     screen(win, 'Find action > '+c.query+'_', rows + ['Back'], c.result,
            footer='Type to search  Up/Down  Enter run  Esc back')
@@ -288,13 +288,13 @@ HELP = {
         ': Tab   Slot mixer and MIDI CCs',
         'Mixer   G then 1-4 stores mutes and solos. 1-4 recalls.',
         'Ctrl+F  Live voices, notes and CPU / return',
-        'Tab     Pad > Sample tools or Edit history',
+        'Tab     Sample > Files and presets / Copy and history',
         'V       MIDI & Controllers > MIDI pad lights',
         'O       Input source and monitoring',
         'A       Audio settings',
         'M       MIDI mappings and Learn',
         'E       Pad editor and pitch',
-        'Tab     Pad > Chords (Key Mode and split keyboard)',
+        'Tab     Sound > Chords (Key Mode and split keyboard)',
         'Y       Master effects',
         'G       Projects   { / } previous / next',
         'Ctrl+Y  Copy pad   Ctrl+P paste pad',
@@ -380,7 +380,7 @@ HELP = {
         'W H      Warning monitor help',
     ),
     'Sample editing': (
-        'Tab Pad Sample tools   Chop, loop, pitch, overdub',
+        'Tab Sample > Files and presets   Chop, loop, pitch, overdub',
         'E Tab   Next settings tab',
         'E C     Copy slot',
         'E V     Paste slot',
@@ -392,7 +392,7 @@ HELP = {
         'X       Reverse sample',
         'D D     Delete sample',
         'U       Undo last take or edit',
-        'Tab Pad Edit history   Undo/redo latest, including SQ',
+        'Tab Sample > Copy and history   Undo/redo latest, including SQ',
         'I       Restore untrimmed take',
         'K       Save project',
     ),
@@ -463,7 +463,7 @@ def draw_help(c, line, height, width):
         rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair,
                            tempo_steps=c.bank.tempo_steps) for row in rows]
     elif title == 'Chords':
-        rows = [c.bank.chords.status(), 'Tab > Pad > Chords or Settings > Sampler > Chords',
+        rows = [c.bank.chords.status(), 'Tab > Sound > Chords or Settings > Sampler > Chords',
                 hints(c, 'C Key Mode, or play the keyboard side of a split.'),
                 '? Chord generator toggles this session. Use Stop chords for Hold.']
         rows.extend(name + ': ' + bgwxchords.PRESET_HELP[name] for name in bgwxchords.PRESETS)
@@ -506,9 +506,9 @@ def draw_help(c, line, height, width):
         grid = True
         for row in rows:
             if c.ssh and row.startswith('Ctrl+Y '):
-                row = 'Tab > Pad    Copy pad or Paste pad'
+                row = 'Tab > Sample > Copy and history    Copy pad or Paste pad'
             if c.ssh and row.startswith('Ctrl+A '):
-                row = 'Tab > Pad    Paste sound only   U undo'
+                row = 'Tab > Sample > Copy and history    Paste sound only   U undo'
             if piano and row.startswith('; '):
                 row = 'Ctrl+E   Step sequencer'
             if piano and row.startswith("' "):

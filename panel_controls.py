@@ -19,6 +19,7 @@ ACTIONS = (*TAPS.values(), 'Menu', 'Next page', 'Previous page', 'Page lock',
 IMMEDIATE = ('Play','Record','Stop', *layers.ACTIONS)
 
 # A/B/X/Y are logical directions after the display rotation is applied.
+CONFIRM_PAGES = ('confirm', 'bank_changes', 'new_bank')
 BUTTON = {'Up':'X', 'Down':'Y', 'Left':'A', 'Right':'B', 'OK':'B', 'Back':'A'}
 
 
@@ -58,12 +59,14 @@ def menu_buttons(kind, hint, keys):
     back, select = keys.get('A',''), keys.get('B','')
     if kind == 'decision':
         return ((back,'Back'), (select,'Yes'))
-    if kind not in ('root','fields','edit'):
+    if kind in CONFIRM_PAGES and all(keys.get(key) for key in 'ABXY'):
+        return ((back,'Back'), (keys['X']+'/'+keys['Y'],'Move'), (select,'Choose'))
+    if kind not in ('root','sections','fields','edit'):
         return ()
     action = {'A Back  B adjust':'Adjust', 'B adjust':'Adjust',
               'A Back  B Open':'Open', 'B Return':'Return',
               'X/Y adjust  B done':'Done', 'X/Y adjust  B apply':'Apply'}.get(hint)
-    if kind == 'root':
+    if kind in ('root','sections'):
         action = action or 'Open'
     if not action or not all(keys.get(key) for key in 'ABXY'):
         return ()  # Keep more specific instructions and partial keymaps intact.
@@ -78,13 +81,17 @@ def keyboard_menu(detail):
 
 def enter_required(panel):
     """Holding Right while opening a menu must never accept a confirmation."""
-    return bool(panel.confirm or panel.pairing or getattr(panel.tool, 'kind', '') == 'confirm')
+    return bool(panel.confirm or panel.pairing or getattr(panel.tool, 'kind', '') in CONFIRM_PAGES
+                or (panel.edit and panel.key == 'save_defaults'))
 
 
 def keyboard_footer(panel):
     # Put the four navigation keys first so they fit a 25-column terminal.
     if enter_required(panel):
         return 'Enter confirm  ← back  +/- move'
+    if (panel.inside and not panel.tool and not panel.edit
+            and not panel.back_selected and panel.key in panel.branches):
+        return '← back  → open  +/- move  Tab close'
     if panel.at_root:
         extra = '  Enter full editor' if not panel.back_selected and panel.category != 'Quick' else ''
         return '← back  → open  +/- move  Tab close' + extra

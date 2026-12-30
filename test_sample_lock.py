@@ -124,6 +124,8 @@ class SampleLock(unittest.TestCase):
         p.enter()
         p.group = live_menu.ROOT.index('Pad')
         p.navigate('B')
+        p.row = p.groups['Pad'].index('Files and presets')
+        p.navigate('B')
         p.row = p.groups['Pad'].index('sample_lock')
         p.navigate('B')
         self.assertTrue(b.pads[0].locked)

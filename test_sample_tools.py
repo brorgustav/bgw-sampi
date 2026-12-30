@@ -417,7 +417,9 @@ class SamplePages(unittest.TestCase):
         self.addCleanup(p.close)
         p.enter()
         p.group = tuple(p.groups).index('Pad')
-        p.inside = True
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('Files and presets')
+        p.navigate('B')
         p.row = p.groups['Pad'].index('sample_tools')
         p.navigate('B')
         self.assertIsInstance(p.tool,SampleTools)

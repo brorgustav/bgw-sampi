@@ -72,6 +72,8 @@ class Screens(unittest.TestCase):
         self.assertTrue(p.inside)
         self.assertEqual(p.category, 'Pad')
         self.assertFalse(c.menu.open)
+        p.row = p.groups['Pad'].index('Envelope')
+        p.navigate('B')
         p.row = p.groups['Pad'].index('attack')
         c.press(curses.KEY_RIGHT)
         self.assertTrue(p.edit)
@@ -83,6 +85,9 @@ class Screens(unittest.TestCase):
         c.press(curses.KEY_LEFT)
         self.assertFalse(p.edit)
         self.assertTrue(p.inside)
+        self.assertEqual(p.key, 'attack')
+        c.press(curses.KEY_LEFT)
+        self.assertEqual(p.key, 'Envelope')
         c.press(curses.KEY_LEFT)
         self.assertTrue(p.at_root)
         self.assertEqual(p.category, 'Pad')
@@ -125,6 +130,24 @@ class Screens(unittest.TestCase):
         p.poll()
         self.assertIn('Enter confirm', footer())
         self.assertNotIn('→', footer())
+
+    def test_take_options_use_enter_to_confirm_and_back_to_same_row(self):
+        p,c = self.panel,self.controls
+        p.enter()
+        p.group = tuple(p.groups).index('Record')
+        c.press(curses.KEY_RIGHT)
+        p.row = p.groups['Record'].index('Take options')
+        c.press(curses.KEY_RIGHT)
+        p.row = p.groups['Record'].index('save_defaults')
+        with patch.object(p,'save') as save:
+            c.press(curses.KEY_RIGHT)
+            self.assertTrue(p.edit)
+            c.press(curses.KEY_RIGHT)
+            save.assert_not_called()
+            c.press(curses.KEY_ENTER)
+            save.assert_called_once_with('save_defaults')
+        c.press(curses.KEY_LEFT)
+        self.assertEqual(p.key, 'Take options')
 
     def test_terminal_panel_and_hat_share_cursor(self):
         p, c = self.panel, self.controls

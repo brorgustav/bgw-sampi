@@ -59,6 +59,8 @@ class Workflow(unittest.TestCase):
         def menu(action):
             c.menu.choose(c, interface.ROOT.index('Pad'))
             self.assertTrue(c.menu.open)
+            c.menu.row = c.menu.entries().index(('Copy and history', 'Copy and history'))
+            c.press(chr(10))
             c.menu.row = next(i for i, (_, key) in enumerate(c.menu.entries()) if key == action)
             c.press(chr(10))
             self.assertFalse(c.menu.open)
@@ -68,7 +70,7 @@ class Workflow(unittest.TestCase):
         for key in (chr(25), 'x', '2'):
             c.press(key)
             self.assertIsNone(b.clipboard)
-            self.assertIn('Tab > Pad', c.notice)
+            self.assertIn('Tab > Sample', c.notice)
         menu(chr(25))
         self.assertEqual(b.clipboard[0], 0)
         c.select(1)

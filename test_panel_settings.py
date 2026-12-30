@@ -697,7 +697,7 @@ class Editor(unittest.TestCase):
         self.send('A')
         p.group = tuple(p.groups).index('Pad')
         self.send('B')
-        self.open('Chords', 'Enable chords', 'On')
+        self.open('Key Mode', 'Chords', 'Enable chords', 'On')
         self.assertTrue(p.b.chords.enabled)
         self.send('A')
         self.assertIsNone(p.tool)

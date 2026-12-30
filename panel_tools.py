@@ -257,7 +257,9 @@ class Tools:
             return f'USB > pad {layers.label(i)}', [f'{p.stem} / {p.parent.name}' for p in self.files]
         if k == 'browse':
             return 'Project files', ['Save project', 'New project', *(p.stem for p in self.files),
-                                  'Copy current', 'Templates']
+                                  'Copy current', 'Templates', 'Import USB WAVs']
+        if k == 'usb_projects':
+            return 'Import USB WAVs', [str(drive) for drive in self.drives]
         if k == 'new_bank':
             title = 'Create ' + self.new_path.stem + '?'
             if self.discard_version is not None:
@@ -325,6 +327,13 @@ class Tools:
                 result = future.result()
             except ERRORS + (subprocess.SubprocessError,) as exc:
                 result = explain(exc)
+            if self.kind == 'usb_projects':
+                if isinstance(result, list) and result:
+                    self.drives = result
+                else:
+                    self.kind, self.index = self.stack.pop()
+                    self.b.panel.notice(result or 'No mounted USB drive')
+                return self.screen()
             if self.kind == 'usb_files' and isinstance(result, list):
                 if result:
                     self.files = result
@@ -342,6 +351,10 @@ class Tools:
             return self.job_title,tuple(lines)+('Back',),self.index,'A Back'
         title,rows = self.rows()
         hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<PAGE else 'A Back  B Open'
+        if self.kind == 'browse' and self.index == len(self.files)+2:
+            hint = 'B Export ZIP to project folder'
+        elif self.kind == 'usb_projects':
+            hint = 'B Import 16 or 19 numbered WAVs'
         if self.library and self.kind in ('library','file'):
             hint = 'Play exits  Paste loads'
             if self.preview_error:
@@ -456,6 +469,11 @@ class Tools:
         if self.library:
             self.slot = self.b.edit_slot
         b,i,k,j = self.b,self.slot,self.kind,self.index
+        if k == 'usb_projects' and self.job and key == 'A':
+            self.job.cancel()
+            self.job = None
+            self.kind, self.index = self.stack.pop()
+            return
         if self.job or k=='result':
             if k=='result' and key in 'XY':
                 self.index = (j+(1 if key=='Y' else -1))%len(self.screen()[1])
@@ -587,6 +605,16 @@ class Tools:
         elif k == 'browse' and j == len(self.files)+3:
             self.templates = storage.templates(self.project)
             self.push('templates')
+        elif k == 'browse' and j == len(self.files)+4:
+            import usb_bank
+            self.prepare_new()
+            if self.discard_version is not None:
+                raise ValueError('Save project before importing')
+            self.job_title = 'USB drives'
+            self.push('usb_projects')
+            self.run(usb_bank.volumes, False)
+        elif k == 'usb_projects':
+            self.ask('Open ' + self.new_path.stem + '?', lambda: self.import_usb(self.drives[j]))
         elif k == 'templates':
             if not j:
                 self.ask('Save template?', lambda: self.copy_bank(template=True))
@@ -675,6 +703,12 @@ class Tools:
         self.silence()
         self.copied = True
         return message
+
+    def import_usb(self, drive):
+        import usb_bank
+        project_settings.observe(self.b)
+        usb_bank.import_bank(self.b, self.b.sample_rate, drive, self.new_path)
+        return 'Opened ' + self.new_path.name
 
     def copy_bank(self, **options):
         def write():
