@@ -4,7 +4,7 @@ import time
 
 import midi_settings as midi
 from pad_layout import STANDARD_SLOTS
-from sampler_menu import CANCEL, screen
+from sampler_menu import CANCEL, navigation_key, screen
 
 
 def capture(win, devices, key, channel, current, delay):
@@ -17,8 +17,8 @@ def capture(win, devices, key, channel, current, delay):
         while time.monotonic() < deadline:
             screen(win, 'MIDI Learn / ' + midi.LABELS[key],
                    [port, scope, f'Current assignment  {current}'],
-                   message=kind, footer='Esc cancel   Listening for 30 seconds')
-            if win.getch() in CANCEL:
+                   message=kind, footer='← or Esc cancel   Listening for 30 seconds')
+            if navigation_key(win.getch()) in CANCEL:
                 return None
             # Poll one message per input per round so clock traffic cannot
             # starve another controller or keep Esc from being processed.

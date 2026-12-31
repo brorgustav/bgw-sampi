@@ -22,7 +22,9 @@ from sequence_notes import PAGE, LENGTHS
 from ui_errors import ERRORS, explain
 
 TOOLS = {'edit_history': 'Edit history', 'mute_groups': 'Mute groups', 'usb_files': 'USB samples', 'library': 'Sample files', 'browse': 'Project files', 'new_bank': 'New project', 'slices': 'Slice to pads',
-         'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'power': 'Battery & power', 'style': 'Pad appearance'}
+         'steps': 'Edit steps', 'devices': 'Devices', 'bt_live': 'Live connections', 'power': 'Battery & power', 'style': 'Pad appearance',
+         'open_project': 'Open project', 'project_templates': 'Templates', 'export_project': 'Export ZIP',
+         'import_usb': 'Import USB WAVs'}
 
 PREVIEW_DELAY = .08
 
@@ -123,12 +125,20 @@ class Tools:
             raise ValueError('Select a loaded pad')
         if kind == 'new_bank':
             self.prepare_new()
-        if kind == 'browse':
+        if kind in ('browse', 'open_project'):
             if not self.project:
                 raise ValueError('No project folder')
             self.files = sorted((p for p in Path(self.project).parent.glob('*.zip')
                                  if p.is_file() and not p.is_symlink()),key=lambda p:p.name.casefold())
         self.job_title = 'USB samples' if kind == 'usb_files' else 'Bluetooth'
+        if kind == 'project_templates':
+            self.templates = storage.templates(self.project)
+            self.kind = 'templates'
+        if kind == 'export_project':
+            self.kind = 'confirm'
+            self.question, self.execute = 'Export ZIP copy?', self.copy_bank
+        if kind == 'import_usb':
+            self.scan_drives()
         if kind == 'usb_files':
             from usb_bank import loose_samples
             self.run(loose_samples)
@@ -221,6 +231,18 @@ class Tools:
             self.discard_version = b.version if b.version != b.saved_version else None
         self.new_path = storage.new_bank_path(self.project)
 
+    def scan_drives(self):
+        import usb_bank
+        self.prepare_new()
+        if self.discard_version is not None:
+            raise ValueError('Save project before importing')
+        self.job_title = 'USB drives'
+        if self.kind == 'browse':
+            self.push('usb_projects')
+        else:
+            self.kind = 'usb_projects'
+        self.run(usb_bank.volumes, False)
+
     def rows(self):
         if self.library:
             self.slot = self.b.edit_slot
@@ -258,6 +280,8 @@ class Tools:
         if k == 'browse':
             return 'Project files', ['Save project', 'New project', *(p.stem for p in self.files),
                                   'Copy current', 'Templates', 'Import USB WAVs']
+        if k == 'open_project':
+            return 'Open project', [p.stem for p in self.files]
         if k == 'usb_projects':
             return 'Import USB WAVs', [str(drive) for drive in self.drives]
         if k == 'new_bank':
@@ -330,9 +354,11 @@ class Tools:
             if self.kind == 'usb_projects':
                 if isinstance(result, list) and result:
                     self.drives = result
-                else:
+                elif self.stack:
                     self.kind, self.index = self.stack.pop()
                     self.b.panel.notice(result or 'No mounted USB drive')
+                else:
+                    self.kind, self.result = 'result', result or 'No mounted USB drive'
                 return self.screen()
             if self.kind == 'usb_files' and isinstance(result, list):
                 if result:
@@ -353,6 +379,8 @@ class Tools:
         hint = 'X/Y adjust  B OK' if self.field is not None else 'B Toggle' if self.kind=='steps' and self.index<PAGE else 'A Back  B Open'
         if self.kind == 'browse' and self.index == len(self.files)+2:
             hint = 'B Export ZIP to project folder'
+        elif self.kind == 'open_project' and not self.files:
+            hint = 'No projects saved here'
         elif self.kind == 'usb_projects':
             hint = 'B Import 16 or 19 numbered WAVs'
         if self.library and self.kind in ('library','file'):
@@ -472,6 +500,8 @@ class Tools:
         if k == 'usb_projects' and self.job and key == 'A':
             self.job.cancel()
             self.job = None
+            if not self.stack:
+                return ''
             self.kind, self.index = self.stack.pop()
             return
         if self.job or k=='result':
@@ -606,13 +636,7 @@ class Tools:
             self.templates = storage.templates(self.project)
             self.push('templates')
         elif k == 'browse' and j == len(self.files)+4:
-            import usb_bank
-            self.prepare_new()
-            if self.discard_version is not None:
-                raise ValueError('Save project before importing')
-            self.job_title = 'USB drives'
-            self.push('usb_projects')
-            self.run(usb_bank.volumes, False)
+            self.scan_drives()
         elif k == 'usb_projects':
             self.ask('Open ' + self.new_path.stem + '?', lambda: self.import_usb(self.drives[j]))
         elif k == 'templates':
@@ -626,11 +650,11 @@ class Tools:
             self.files = self.library.files
             self.kind, _ = self.stack.pop()
             self.index = 1 if self.files else 0
-        elif k in ('library','browse'):
+        elif k in ('library','browse','open_project'):
             if k == 'library' and j == len(self.files)+1:
                 self.push('filters')
                 self.index = self.library.index
-            elif not j:
+            elif not j and k != 'open_project':
                 if k=='browse':
                     self.ask('Save project?',self.save_bank)
                 else:
@@ -638,8 +662,8 @@ class Tools:
                                                category=self.library.category)
                     return path.name
             else:
-                self.is_bank = k=='browse'
-                self.path = self.files[j - (2 if self.is_bank else 1)]
+                self.is_bank = k != 'library'
+                self.path = self.files[j - {'browse': 2, 'open_project': 0, 'library': 1}[k]]
                 if self.wav is not None and self.wav.path != self.path:
                     self.wav = None
                 self.push('file')
@@ -714,7 +738,7 @@ class Tools:
         def write():
             path = storage.copy_bank(self.b, self.b.sample_rate, self.project, **options)
             return 'Created ' + path.name + '. Current project stays open.'
-        self.job_title = 'Templates' if options else 'Copy project'
+        self.job_title = 'Templates' if 'template' in options or 'source' in options else 'Copy project'
         self.run(write)
 
     def save_bank(self):

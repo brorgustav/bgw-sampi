@@ -79,14 +79,16 @@ def draw(win, controls, rate, glitches, midi, saving):
                     title = 'EDIT · ' + title
                 if envelope := panel.menu_envelope():
                     hint = '  ·  '.join(f'{side} {ms} ms'.lstrip() for side, ms in envelope)
-                elif panel.branches:
-                    items = tuple(item + ' >' if item in panel.branches else item for item in items)
-                if panel.category == 'Quick' and not panel.back_selected:
+                if panel.section == 'Shortcuts' and not panel.back_selected:
                     if panel.key in ('volume', 'tempo'):
                         hint = 'Live  •  Project'
                     elif panel.key in ('input', 'monitor') and not panel.edit:
                         hint = 'Live  •  Session only'
-            screen(win, title, items, index, hint, footer=keyboard_footer(panel))
+            if title != 'Sampi' and (links := panel.menu_links):
+                items = tuple(item + ' >' if i in links else item for i, item in enumerate(items))
+            short = (len(items) <= 6 and items[-1:] == ('Back',) and
+                     not (panel.tool or panel.confirm or panel.pairing or panel.missing_sample))
+            screen(win, title, items, index, hint, footer=keyboard_footer(panel), short_menu=short)
             return
         if panel.editor is not None:
             from panel_view import snapshot
@@ -128,13 +130,13 @@ def draw(win, controls, rate, glitches, midi, saving):
         dest, kind, _ = controls.paste_request
         target = layers.label(dest) + (' A+B' if kind == 'paste_both' else '')
         screen(win, f'Replace pad {target}?', ['Audio only' if kind == 'paste_audio' else 'Audio and settings'],
-               0, footer='Enter paste  Esc cancel')
+               0, footer='← cancel  → paste  Enter paste  Esc cancel')
         return
     if controls.mode == 'duplicate':
         from sampler_menu import screen
         src, dest, _ = controls.copy_request
         screen(win, 'Duplicate sample', [f'Pad {layers.label(src)} to empty pad {layers.label(dest)}'],
-               footer='Enter copy  Esc cancel')
+               footer='← cancel  → copy  Enter copy  Esc cancel')
         return
     if controls.mode == 'help':
         grid_keys.draw_help(controls, line, height, width)
@@ -558,9 +560,9 @@ def draw(win, controls, rate, glitches, midi, saving):
     if not (take or b.record_button.source or choosing) and controls.until > now:
         info = interface.take_hint(controls, width) or controls.notice
     if controls.mode == 'delete':
-        info = grid_keys.hints(controls, f'D again to delete pad {layers.label(controls.sound, padded=False)}. Esc cancels.')
+        info = grid_keys.hints(controls, f'← cancel  → delete pad {layers.label(controls.sound, padded=False)}  D again deletes.')
     elif controls.mode == 'quit':
-        info = grid_keys.hints(controls, 'Q again to discard changes. K saves. Esc cancels.')
+        info = grid_keys.hints(controls, '← cancel  → discard   K save   Q again discards.')
     writer = getattr(b, 'mix_writer', None)
     if writer and writer.worker:
         info = (writer.error or ('WAV REC' if writer.active else 'Saving WAV')) + ' | ' + info

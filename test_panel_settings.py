@@ -31,8 +31,7 @@ class Editor(unittest.TestCase):
         b.saved_version = b.version
         self.p.enter()
         self.p.group = tuple(self.p.groups).index('Settings')
-        self.p.navigate('B')
-        self.p.poll()
+        self.open('Settings', 'All settings')
         self.s = self.p.tool
         self.assertIsInstance(self.s, Settings)
 
@@ -363,13 +362,13 @@ class Editor(unittest.TestCase):
     def test_remove_duplicates_keeps_selected_keys_and_applies_once(self):
         import calculator
         self.s.assign(calculator.field('Key A'),'Play slot 1')
-        self.open('MIDI & Controllers','USB HID','Remove duplicates')
+        self.open('MIDI & Controllers','USB HID','Shared keymap','Remove duplicates')
         self.open('One per action','Escape','Keep Backspace')
         self.send('A')
         self.assertEqual(preferences.load()[calculator.field('F1')],'Play slot 1')
         self.open('Remove duplicates','One per action','Escape','Keep Backspace')
         self.open('Unassign','Unassign')
-        self.assertEqual(self.s.page.title, 'USB HID')
+        self.assertEqual(self.s.page.title, 'Shared keymap')
         v = preferences.load()
         for key in ('Escape','F1','Row 1'):
             self.assertEqual(v[calculator.field(key)], 'Disabled')
@@ -385,7 +384,7 @@ class Editor(unittest.TestCase):
         self.addCleanup(hub.close)
         router = Router(hub, {}, headless=True)
         device = controllers.profile('usb', True)
-        self.open('MIDI & Controllers', 'USB HID', 'Learn by action', 'Navigate Left')
+        self.open('MIDI & Controllers', 'USB HID', 'Shared keymap', 'Learn by action', 'Navigate Left')
         self.assertTrue(self.p.learning_key)
         self.assertEqual(self.p.display[1], 'Navigate Left')
         self.send('A')
@@ -427,7 +426,7 @@ class Editor(unittest.TestCase):
         import controllers
         from pad_navigation import Router
         self.s.assign('pad_layout', 'Piano')
-        self.open('MIDI & Controllers', 'USB HID', 'Learn all sample slots')
+        self.open('MIDI & Controllers', 'USB HID', 'Shared keymap', 'Learn all sample slots')
         hub = controllers.Hub(self.p.controls, '', False, [])
         self.addCleanup(hub.close)
         router = Router(hub, {}, headless=True)
@@ -447,7 +446,7 @@ class Editor(unittest.TestCase):
             save.assert_not_called()
             self.open('Apply 19')
             save.assert_called_once()
-        self.assertEqual(self.s.page.title, 'USB HID')
+        self.assertEqual(self.s.page.title, 'Shared keymap')
         self.assertFalse(self.s.restart_pending)
         self.assertFalse(self.s.changes)
         for i, key in enumerate(keys, 1):
@@ -455,7 +454,7 @@ class Editor(unittest.TestCase):
             self.assertEqual(preferences.load()[calculator.field(key)], f'Play slot {i}')
 
     def test_slot_wizard_panel_timeout_resume_duplicate_and_discard(self):
-        self.open('MIDI & Controllers', 'USB HID', 'Learn all sample slots')
+        self.open('MIDI & Controllers', 'USB HID', 'Shared keymap', 'Learn all sample slots')
         before = self.s.values.copy()
         self.s.capture_key('1')
         self.s.capture_key('1')
@@ -474,7 +473,7 @@ class Editor(unittest.TestCase):
         self.open('Review now', '01  ')
         self.s.capture_key('3')
         self.open('Cancel setup')
-        self.assertEqual(self.s.page.title, 'USB HID')
+        self.assertEqual(self.s.page.title, 'Shared keymap')
         self.assertEqual(self.s.values, before)
         self.assertFalse(self.s.changes)
 
@@ -483,7 +482,7 @@ class Editor(unittest.TestCase):
         import numpad_maps
         key = calculator.field('+')
         direction = calculator.field('7')
-        self.open('MIDI & Controllers', 'USB HID', 'Save keymap')
+        self.open('MIDI & Controllers', 'USB HID', 'Shared keymap', 'Save keymap')
         self.send('A')
         self.assertEqual(numpad_maps.names(), [])
         self.open('Save keymap', 'Save as Map 1')
@@ -508,7 +507,7 @@ class Editor(unittest.TestCase):
     def test_named_keymap_load_autosaves_and_applies_bindings_live(self):
         import numpad_maps
         import calculator
-        self.open('MIDI & Controllers', 'USB HID', 'Save keymap', 'Enter name', 'Letters a-z', 'a')
+        self.open('MIDI & Controllers', 'USB HID', 'Shared keymap', 'Save keymap', 'Enter name', 'Letters a-z', 'a')
         self.send('A')
         self.open('Apply text')
         self.assertEqual(numpad_maps.names(), ['a'])
@@ -611,7 +610,7 @@ class Editor(unittest.TestCase):
         self.assertEqual(self.p.detail[1][self.p.detail[2]], 'Startup & recovery')
         with patch('subprocess.run') as run:
             self.open('Shut down Pi')
-            self.assertEqual(self.p.detail[0], 'Confirm')
+            self.assertEqual(self.p.detail[:2], ('Power off Pi?', ('Cancel', 'Power off')))
             self.send('A')
             run.assert_not_called()
         self.assertIs(self.p.tool, self.s)
@@ -670,10 +669,10 @@ class Editor(unittest.TestCase):
         b = self.p.b
         b.version += 1
         self.open('Storage', 'Save project')
-        self.assertIn('Save project?', self.p.detail[1])
+        self.assertEqual(self.p.detail[0], 'Save project?')
         self.send('A')
         self.assertFalse(b.project.exists())
-        self.send('B', 'B')
+        self.send('B', 'Y', 'B')
         self.assertTrue(b.project.is_file())
         self.assertEqual(b.saved_version, b.version)
         self.assertIs(self.p.tool, self.s)
@@ -718,10 +717,10 @@ class Editor(unittest.TestCase):
                     self.open('MIDI profiles')
                     seen.add('midi_devices')
                 elif page.title == 'USB HID':
-                    self.open('USB HID','More numpads')
+                    self.open('USB HID','Input options','More numpads')
                     seen.add('extra_pads')
-                    self.send('A')
-                    seen.update(k for p in schema.CALCULATOR for k in p.keys)
+                    self.send('A','A')
+                    seen.update(k for p in schema.CALCULATOR for k in p.all_keys)
                 elif page.keys:
                     self.open(page.title)
                     seen.update(page.keys)
@@ -733,7 +732,7 @@ class Editor(unittest.TestCase):
 
     def test_pad_chord_shortcut_and_pirate_buttons(self):
         p = self.p
-        self.send('A')
+        self.send('A','A')
         p.group = tuple(p.groups).index('Pad')
         self.send('B')
         self.open('Key Mode', 'Chords', 'Enable chords', 'On')
@@ -751,10 +750,10 @@ class Editor(unittest.TestCase):
 
     def test_record_menu_shortcut_shares_recording_defaults_and_returns_once(self):
         p = self.p
-        self.send('A')
+        self.send('A','A')
         p.group = tuple(p.groups).index('Record')
         self.send('B')
-        self.open('Recording settings')
+        self.open('Take options', 'Record defaults')
         self.assertIsInstance(p.tool, Settings)
         self.assertEqual(p.tool.page.title, 'Recording')
         self.open('Normalize', 'On')
@@ -838,11 +837,11 @@ class Editor(unittest.TestCase):
         self.assertEqual(preferences.read_all()['block'], 512)
         for _ in range(3):
             self.send('B', 'A')
-            self.assertTrue(p.at_root)
+            self.assertEqual((p.category, p.key), ('Settings', 'all_settings'))
         self.send('B')
         p.tool.assign('gain', 110)
         self.send('A')
-        self.assertTrue(p.at_root)
+        self.assertEqual((p.category, p.key), ('Settings', 'all_settings'))
         self.assertEqual(p.b.input_gain, 110)
         self.send('B')
         p.tool.assign('block', 1024)
@@ -850,7 +849,7 @@ class Editor(unittest.TestCase):
         self.assertEqual(p.detail[0], 'Restart Sampi?')
         self.open('Later')
         self.send('B', 'A')
-        self.assertTrue(p.at_root)
+        self.assertEqual((p.category, p.key), ('Settings', 'all_settings'))
         self.assertIsNone(p.take_restart())
         self.assertFalse(p.b.project.exists())
         self.assertEqual(preferences.read_all()['block'], 1024)
@@ -863,7 +862,7 @@ class Editor(unittest.TestCase):
         self.assertEqual(p.detail[0], 'System')
         self.assertEqual(p.detail[1][p.detail[2]], 'Restart Sampi')
         self.send('A', 'A')
-        self.assertTrue(p.at_root)
+        self.assertEqual((p.category, p.key), ('Settings', 'all_settings'))
         self.assertIsNone(p.take_restart())
         self.send('B')
         self.open('System', 'Restart Sampi', 'Restart now')
@@ -943,7 +942,7 @@ class Editor(unittest.TestCase):
         self.s.assign('block', 512)
         self.open('System', 'Startup & recovery', 'Restart Sampi', 'Cancel')
         self.send('A', 'A', 'A')
-        self.assertTrue(self.p.at_root)
+        self.assertEqual((self.p.category, self.p.key), ('Settings', 'all_settings'))
         self.assertIsNone(self.p.take_restart())
 
     def test_dismissed_restart_remains_available_after_direct_midi_close(self):
@@ -953,7 +952,7 @@ class Editor(unittest.TestCase):
         self.assertFalse(self.p.modal)
         self.p.enter()
         self.p.group = tuple(self.p.groups).index('Settings')
-        self.send('B')
+        self.open('Settings', 'All settings')
         self.assertIn('Restart Sampi', self.p.detail[1])
         self.p.midi_menu(False)
         self.assertFalse(self.p.modal)
@@ -1057,6 +1056,8 @@ class Editor(unittest.TestCase):
         self.send('A')
         self.assertIsNone(self.p.tool)
         self.assertIsNone(self.p.take_restart())
+        self.send('A')
+        self.assertTrue(self.p.at_root)
         self.send('A')
         self.assertFalse(self.p.modal)
         self.assertEqual(preferences.read_all()['block'], 1024)
@@ -1248,7 +1249,7 @@ class Editor(unittest.TestCase):
             self.open('USB microphone')
         self.assertEqual(self.s.values['input'],'USB microphone')
         self.send('A','A')
-        self.open('MIDI & Controllers','USB HID','More numpads')
+        self.open('MIDI & Controllers','USB HID','Input options','More numpads')
         self.s.add_pad('bt:AA:BB:CC:DD:EE:FF')
         self.open('Isolated','On')
         self.assertTrue(self.s.values['extra_pads'][0]['isolated'])

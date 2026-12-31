@@ -15,7 +15,7 @@ class Navigation(TestCase):
     def test_find_edit_review_save_exit(self):
         saved = preferences.defaults()
         self.win.getch.side_effect = [
-            ord('/'), *map(ord, 'trim dbfs'), 10, 10, curses.KEY_RIGHT, 27,
+            ord('/'), *map(ord, 'trim dbfs'), 10, 10, curses.KEY_RIGHT, curses.KEY_UP, curses.KEY_RIGHT, 27,
             27, 27, 9, 27,
             27, 10, 27, curses.KEY_DOWN, 10]
         with patch('curses.curs_set'), patch.object(preferences, 'read_all', return_value=saved), \
@@ -30,7 +30,7 @@ class Navigation(TestCase):
         self.win.getch.side_effect = [10, curses.KEY_DOWN, 27, 27]
         config.edit(self.win, 'Sound and devices', values)
         self.assertEqual(values['audio'], 'auto')
-        self.win.getch.side_effect = [curses.KEY_RIGHT, 27]
+        self.win.getch.side_effect = [curses.KEY_RIGHT, curses.KEY_UP, curses.KEY_RIGHT, 27]
         config.edit(self.win, 'Sound and devices', values, 'volume')
         self.assertEqual(values['volume'], 100)
 

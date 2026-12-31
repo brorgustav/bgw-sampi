@@ -116,7 +116,7 @@ class KeyboardSetup(unittest.TestCase):
         self.select('Quick setup', 'Start 16 keys')
         self.wizard.press('Key F', self.board)
         self.form.back()
-        self.select('Cancel setup', 'Back', 'Map a key')
+        self.select('Cancel setup', 'Back', 'Map one key')
         self.wizard.press('Key A', keyboard('other'))
         self.assertIsNone(self.wizard.sequence)
         self.assertEqual(self.wizard.draft.keyboard, keyboard('other'))
@@ -153,7 +153,7 @@ class KeyboardSetup(unittest.TestCase):
 
     def test_review_undo_lock_to_one_keyboard_and_cancel(self):
         before = deepcopy(self.values)
-        self.select('Map a key')
+        self.select('Map one key')
         self.wizard.press('Key Q', self.board)
         self.assertEqual(self.form.screen()[3], 'Now Disabled')
         self.select('Navigation >', 'Navigate Up', 'Map next key')
@@ -189,20 +189,21 @@ class KeyboardSetup(unittest.TestCase):
             self.values['all_keyboards'] = True
             self.assertEqual(keypad_config.keyboard_inputs(self.values, devices),
                              {devices[1]:profile['keys'], devices[2]:{}})
-        self.select('Map a key')
+        self.select('Map one key')
         self.wizard.press('Row 1', self.board.with_keys(assigned[devices[1]]))
         self.assertEqual(self.form.screen()[3], 'Now Open menu')
         self.select('Disabled', 'Apply 1 change')
         self.assertEqual(profile['keys'], {'Row 1':'Open menu'})
 
     def test_review_distinguishes_unassigned_and_restored_shared_bindings(self):
-        self.select('Map a key')
+        self.select('Map one key')
         self.wizard.press('Row 1', self.board)
         self.assertEqual(self.form.screen()[3], 'Now Page pad 1')
         self.select('Play slots >', 'Play slot 4', 'Map next key')
         self.wizard.press('Row 2', self.board)
         self.assertEqual(self.form.screen()[3], 'Now Unassigned')
         self.select('Play slots >', 'Play slot 6', 'Apply 2 changes')
+        self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save, saved=True)
         self.select(self.board.label + '  ' + self.board.name, 'Row 1  Play slot 4', 'Remove mapping')
         self.assertIn('* Row 1  Unassigned', self.form.screen()[1])
         self.select('Clear mappings')
@@ -215,7 +216,7 @@ class KeyboardSetup(unittest.TestCase):
         other.assign('Key Q', 'Loop')
         other.apply(self.values)
         before = deepcopy(self.values)
-        self.select('Map a key')
+        self.select('Map one key')
         self.wizard.press('Key Q', self.board)
         self.select('Navigation >', 'Open menu', 'Map next key')
         self.wizard.press('Return', self.board)
@@ -227,6 +228,7 @@ class KeyboardSetup(unittest.TestCase):
         self.assertEqual(saved, self.values)
         self.assertEqual(saved['keyboard_maps'][self.board.id]['keys'],
                          {'Key Q':'Open menu', 'Return':'Disabled'})
+        self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save, saved=True)
         self.select(self.board.label + '  ' + self.board.name, 'Key Q  Open menu',
                     'Remove mapping', 'Apply 1 change')
         self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'], {'Return':'Disabled'})
@@ -235,7 +237,7 @@ class KeyboardSetup(unittest.TestCase):
 
     def test_missing_identity_and_timeout_never_edit_shared_keys(self):
         for key in ('Space', None):
-            self.select('Map a key')
+            self.select('Map one key')
             self.wizard.press(key, None)
             self.assertIn(self.form.page.title, ('No stable ID', 'No key received'))
             self.form.back()
@@ -250,7 +252,7 @@ class KeyboardSetup(unittest.TestCase):
 
     def test_standalone_menu_stages_until_save_and_running_tui_commits_once(self):
         down = curses.KEY_DOWN
-        position = [p.title for p in config_schema.CALCULATOR].index('Keyboard setup')
+        position = [p.title for p in config_schema.CALCULATOR].index('Map keyboard')
         for running in (False, True):
             values = preferences.defaults()
             win = MagicMock()

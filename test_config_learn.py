@@ -27,7 +27,7 @@ class Learn(unittest.TestCase):
     def test_manual_strip_swap(self):
         import curses
         for response, expected in [(27, (90,91)), (10, (91,90))]:
-            self.win.getch.side_effect = [curses.KEY_RIGHT, response, 27]
+            self.win.getch.side_effect = [curses.KEY_RIGHT, curses.KEY_UP, curses.KEY_RIGHT, response, 27]
             sampi_config.edit(self.win, 'MIDI assignments', self.v, 'midi_strip_left')
             self.assertEqual((self.v['midi_strip_left'], self.v['midi_strip_right']), expected)
             preferences.validate(self.v)

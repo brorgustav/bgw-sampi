@@ -521,7 +521,7 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
             if not values.get('bluetooth_enabled', True):
                 raise ValueError('No USB gamepad input. Enable Bluetooth power and save for wireless play.')
             raise ValueError('No gamepad input. Check Bluetooth, controller mode and input access.')
-        raise ValueError(f'No key received. Check {calculator.MENU_TITLE} > Setup or learn in the running sampler.')
+        raise ValueError(f'No key received. Check {calculator.MENU_TITLE} > Input options > Setup or learn in the running sampler.')
 
     raw.timeout(40)
     try:

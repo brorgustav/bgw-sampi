@@ -44,7 +44,7 @@ def key_name(key):
 
 class Wizard:
     """Use one set of pages, capture rules and draft actions on both displays."""
-    def __init__(self, ui, values, save, bank=None):
+    def __init__(self, ui, values, save, bank=None, *, saved=False):
         self.ui, self.values, self.save = ui, values, save
         self.draft = None
         self.sequence = None
@@ -53,11 +53,18 @@ class Wizard:
         if values['pad_layout'] == pad_layout.PIANO:
             first = pad_layout.first_note(values['piano_start'], values['midi_root'])
             self.notes = pad_layout.octave(first).notes
-        ui.push('Keyboard setup', self.root)
+        if saved:
+            ui.push('Saved keyboards', self.profiles)
+        else:
+            ui.push('Map keyboard', self.root)
 
     def root(self):
-        yield Item('Quick setup', self.pick, 'Choose actions, then play keys')
-        yield Item('Map a key', self.listen, 'Only assigned keys work')
+        yield Item('Quick setup', self.pick, 'Choose actions, then play keys', opens_page=True)
+        yield Item('Map one key', self.listen, 'Only assigned keys work', opens_page=True)
+
+    def profiles(self):
+        if not self.values['keyboard_maps']:
+            yield Item('No keyboards saved', self.ui.back, 'Start with Map keyboard')
         for identity, profile in self.values['keyboard_maps'].items():
             board = Keyboard(identity, profile['name'])
             yield Item(board.label + '  ' + board.name, partial(self.open, board),
@@ -107,7 +114,7 @@ class Wizard:
         v = self.values
         if not (v['all_keyboards'] or (v['calculator'] and (
                 v['keypad_device'] or any(p['enabled'] for p in v['extra_pads'])))):
-            self.ui.message('Enable input', f'Turn on Auto-connect local HIDs in {calculator.MENU_TITLE} / Setup.')
+            self.ui.message('Enable input', f'Turn on Auto-connect local HIDs in {calculator.MENU_TITLE} / Input options / Setup.')
             return False
         return True
 
@@ -328,7 +335,7 @@ class Wizard:
         self.save()
 
 
-def terminal(win, values, choose, on_change=None):
+def terminal(win, values, choose, on_change=None, *, saved=False):
     """Use the active sampler's HID readers when launched from the TUI."""
     form = Form()
     form.notice = ''
@@ -339,7 +346,7 @@ def terminal(win, values, choose, on_change=None):
         result = (on_change() or '') if on_change else 'Keyboard mapped. Press S to save.'
 
     bank = win.router.hub.controls.bank if isinstance(win, pad_navigation.Window) else None
-    setup = Wizard(form, values, save, bank)
+    setup = Wizard(form, values, save, bank, saved=saved)
     while result is None:
         page = form.page
         if page.kind == 'learn_key':
@@ -376,5 +383,7 @@ def terminal(win, values, choose, on_change=None):
             form.back()
         else:
             page.index = index
-            page.items[index].run()
+            closed = page.items[index].run()
+            if closed is not None:
+                return closed
     return result

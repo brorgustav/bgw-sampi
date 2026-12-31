@@ -37,7 +37,7 @@ class UsbBank(unittest.TestCase):
 
     def test_panel_import_requires_confirmation_and_preserves_original(self):
         from test_standalone import fixture
-        from panel_controls import enter_required
+        from panel_controls import confirming
         import storage
         p = fixture()
         self.addCleanup(p.close)
@@ -45,8 +45,9 @@ class UsbBank(unittest.TestCase):
         b.project = self.bank.project
         storage.save(b, b.sample_rate, b.project)
         original = b.project.read_bytes()
-        p.enter()
-        p.group = tuple(p.groups).index('Projects')
+        p.set_quick({'quick_browse':1})
+        p.open_quick()
+        p.row = p.shortcuts.index('browse')
         p.navigate('B')
         tool = p.tool
         tool.index = tool.rows()[1].index('Import USB WAVs')
@@ -57,7 +58,7 @@ class UsbBank(unittest.TestCase):
             drives.assert_called_once_with(False)
         self.assertEqual(tool.kind,'usb_projects')
         p.navigate('B')
-        self.assertTrue(enter_required(p))
+        self.assertTrue(confirming(p))
         p.navigate('A')
         self.assertEqual(b.project, self.bank.project)
         self.assertEqual(tool.kind,'usb_projects')
@@ -75,8 +76,9 @@ class UsbBank(unittest.TestCase):
         b = p.b
         b.project = self.bank.project
         b.saved_version = b.version
-        p.enter()
-        p.group = tuple(p.groups).index('Projects')
+        p.set_quick({'quick_browse':1})
+        p.open_quick()
+        p.row = p.shortcuts.index('browse')
         p.navigate('B')
         tool = p.tool
         tool.index = index = tool.rows()[1].index('Import USB WAVs')

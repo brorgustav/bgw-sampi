@@ -372,9 +372,14 @@ def menu(draw, view, colour, accent, *, large=True):
     from panel_controls import CONFIRM_PAGES
     branch = view.menu_kind in ('root', 'sections')
     question = colour and view.menu_kind in CONFIRM_PAGES
-    description = buttons and (branch or question)
-    if question and buttons and hint == 'A Back  B Open':
+    description = buttons and (branch or question or view.menu_kind in
+                               ('list','options','devices','checklist','exit','text','number'))
+    if description and hint in (f'{buttons[0][0]} Back  {buttons[-1][0]} Open',
+                                f'{buttons[0][0]} Back  {buttons[-1][0]} Choose'):
         hint = ''
+    # Keep all five tasks in place until the player explicitly highlights Back.
+    if colour and (branch or view.menu_links) and index < 5 and len(items) == 6 and items[-1] == 'Back':
+        items = items[:-1]
     if description and items[index] == 'Back':
         hint = 'Close the menu' if view.menu_kind == 'root' else 'Return one level'
     if view.menu_kind == 'notice':
@@ -390,6 +395,8 @@ def menu(draw, view, colour, accent, *, large=True):
     tone = secondary(accent) if (edit or question) and colour else accent
     # Learn already displays the key number. Its rows are prompts, not steps.
     counter = 'EDIT' if edit else f'{index+1}/{len(items)}' if len(items)>1 and view.menu_kind != 'learn_key' else ''
+    if colour and (branch or (len(items) <= 5 and not edit)):
+        counter = ''
     x, y = (9,16) if colour else (2,5)
     space = (54 if colour else 36) if counter else 0
     title_size, counter_size, hint_size = (17,14,14) if colour else (9,9,9)
@@ -427,6 +434,7 @@ def menu(draw, view, colour, accent, *, large=True):
             focus = focus_lines(draw,items[index],fields,branch,
                                 213 if colour else 119,font_at(minimum+1))
     if description:
+        count = min(count, 5 if large else 6)
         # Leave room for the category description above the navigation keys.
         first,pitch,radius = (46,26,12) if large else (43,21,10)
     extra = int(focus is not None)
@@ -474,7 +482,8 @@ def menu(draw, view, colour, accent, *, large=True):
                     reserve = max(value_width, min(reserve,space-gap-name_width))
             space -= reserve+gap
             text(draw,right,y,value,size,reserve,fg if active else accent,'rm',minimum=minimum)
-        elif branch:
+        elif ((branch or (colour and view.menu_links)) and
+              (item == 'Back' or j+start in view.menu_links)):
             back = item == 'Back'
             space -= 13
             text(draw,right,y,'<' if back else '>',size,13 if large else 11,fg if active else muted,'rm')

@@ -74,6 +74,7 @@ class Screen:
     step_focus: sq.StepView | None = None
     home: pad_readout.Home | None = None
     menu_kind: str = ''
+    menu_links: tuple = ()
     buttons: tuple = ()
     blend: tuple[panel_strip.LayerWave, panel_strip.LayerWave] | None = None
     layer_edit: panel_strip.LayerEdit | None = None
@@ -192,6 +193,8 @@ def snapshot(panel, now):
         target = ''
         if menu and menu[0] == 'Sampi' and not menu[3]:
             kind = 'notice'
+        elif menu and ((panel.open and panel.confirm) or (panel.pairing and menu[0] == 'Trust device?')):
+            kind = 'confirm'
         elif menu and menu[0] == 'Confirm' and (confirm := panel.confirm):
             kind = 'decision'
             operation,slot,_ = confirm
@@ -205,7 +208,7 @@ def snapshot(panel, now):
                 kind = panel.tool.kind
             elif panel.inside:
                 kind = 'edit' if panel.edit else 'fields'
-                if panel.category == 'Pad' and not panel.section:
+                if not panel.section and not panel.edit:
                     kind = 'sections'
             else:
                 kind = 'root'
@@ -213,9 +216,10 @@ def snapshot(panel, now):
             keys = panel_controls.menu_keys(panel)
             buttons = panel_controls.menu_buttons(kind, menu[3], keys)
             menu = panel_controls.menu_detail(menu, keys)
+        links = panel.menu_links if menu and kind not in ('', 'notice') else ()
         envelope = panel.menu_envelope() if kind in ('fields', 'edit') else ()
         return Screen('Menu',light,title=target,menu=menu,menu_kind=kind,buttons=buttons,
-                      envelope=envelope)
+                      envelope=envelope, menu_links=links)
     shortcut = getattr(panel, 'shortcut', None)
     if shortcut and not panel.modal and not b.recording and not show_strip:
         return Screen('Shortcuts', light, shortcut=shortcut)

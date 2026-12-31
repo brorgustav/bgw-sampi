@@ -95,7 +95,8 @@ def show(win, bank=None):
                 back.draw(win, 'Bluetooth / Live connections', list(rows), row,
                           '+ connected   - paired offline', footer='Up/Down scroll   Enter return')
                 last = current
-            key = back.handle(win.getch(), row, len(rows))
+            from sampler_menu import navigation_key
+            key = back.handle(navigation_key(win.getch()), row, len(rows))
             if key in CANCEL or key in ENTER:
                 return
             if key in NAV:

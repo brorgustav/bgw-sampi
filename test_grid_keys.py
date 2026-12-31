@@ -194,7 +194,7 @@ class Shortcuts(unittest.TestCase):
     def test_help_in_calculator_mode(self):
         self.keys('jh')
         self.assertIn('All settings', self.help_text())
-        self.c.press(curses.KEY_LEFT)
+        self.c.press(curses.KEY_BTAB)
         self.assertIn('Calculator (active)', self.help_text())
         self.keys('\th')
         self.assertEqual(self.c.mode, '')

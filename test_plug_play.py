@@ -99,6 +99,8 @@ class PlugPlay(unittest.TestCase):
             panel.enter()
             panel.group = tuple(panel.groups).index('Record')
             panel.navigate('B')
+            panel.row = panel.groups['Record'].index('Capture mix')
+            panel.navigate('B')
             panel.row = panel.groups['Record'].index('mix_wave')
             self.assertEqual(panel.title(panel.key), 'Stop mix WAV')
             panel.navigate('B')
@@ -136,7 +138,7 @@ class PlugPlay(unittest.TestCase):
                               all_keyboards=True, keypad_0='Key Mode', keypad_plus='Navigate Right',
                               keypad_minus='Navigate Down', keypad_decimal='Navigate Left'), saved)
         device = controllers.profile('usb', True)
-        events = iter(event for key in '+++-+' for event in (key, calculator.KeyUp(key)))
+        events = iter(event for key in '++-+-+' for event in (key, calculator.KeyUp(key)))
         pages = []
         connected = False
         deadline = time.monotonic() + 4
@@ -170,7 +172,7 @@ class PlugPlay(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 sampler.main()
         self.assertTrue(connected)
-        self.assertEqual(pages[:11:2], ['Audio offline', 'Sampi menu', 'Settings', 'Audio', 'Audio', 'Output'])
+        self.assertEqual(pages[:13:2], ['Audio offline', 'Sampi menu', 'Settings', 'Settings', 'Audio', 'Audio', 'Output'])
         self.assertEqual(preferences.read_all()['output'], card)
 
     def test_tui_fallback(self):

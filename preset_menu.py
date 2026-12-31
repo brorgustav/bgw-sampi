@@ -257,20 +257,20 @@ class ChordPresets(Presets):
 def terminal(win, form):
     """Run the same actions with plain terminal name entry and an explicit Back row."""
     import curses
-    from sampler_menu import CANCEL, ENTER, NAV, navigate, prompt, screen
+    from sampler_menu import CANCEL, ENTER, NAV, navigate, navigation_key, prompt, screen
     from sampi_config import next_key, settings_key
     form.ask_name = lambda: prompt(win, 'Preset name', hint='1–32 characters')
     try:
         while True:
             title, labels, index, hint = form.screen()
-            screen(win, title, list(labels), index, hint, footer='Enter select  Esc back  Up/Down move')
-            key = next_key(win) if form.kind == 'confirm' else settings_key(win)
+            screen(win, title, list(labels), index, hint, footer='← back  → OK  +/- move  Enter select  Esc back')
+            key = navigation_key(next_key(win) if form.kind == 'confirm' else settings_key(win))
             if key in NAV:
                 form.page.focus(navigate(win, key, index, len(labels)))
                 continue
             if key in CANCEL or key == curses.KEY_LEFT:
                 result = form.key('A')
-            elif key in ENTER or (key == curses.KEY_RIGHT and form.kind != 'confirm'):
+            elif key in ENTER:
                 result = form.key('B')
             else:
                 continue

@@ -54,6 +54,8 @@ class Interface(unittest.TestCase):
     def test_general_menu(self):
         c = self.c
         c.open_strip_menu()
+        c.menu.group_row = interface.ROOT.index('Settings')
+        c.press(curses.KEY_RIGHT)
         c.press(curses.KEY_RIGHT)
         c.menu.draw(c.win, c, None)
         for key in (curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_RIGHT, curses.KEY_UP):

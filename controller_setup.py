@@ -29,7 +29,7 @@ def validate(profiles):
 
 def monitor(win, port):
     import mido
-    from sampler_menu import screen, CANCEL
+    from sampler_menu import screen, CANCEL, ENTER, navigation_key
     win.timeout(80)
     try:
         with mido.open_input(port) as device:
@@ -39,8 +39,8 @@ def monitor(win, port):
                     if event.type in ('note_on', 'note_off', 'control_change', 'pitchwheel'):
                         last = str(event)
                 screen(win, 'Test MIDI / ' + port, [last], message='No sampler audio opened here.',
-                       footer='Esc back')
-                if win.getch() in CANCEL:
+                       footer='← back  → done  Esc back')
+                if navigation_key(win.getch()) in (*CANCEL, *ENTER):
                     return
     finally:
         win.timeout(-1)
@@ -196,7 +196,7 @@ def learn_pad(win, values, choose):
     if values.get('all_keyboards'):
         choices.insert(0, (None, 'Any local controller / shared map'))
     if not choices:
-        return f'Enable Auto-connect local HIDs or choose a primary keypad in {calculator.MENU_TITLE} > Setup.'
+        return f'Enable Auto-connect local HIDs or choose a primary keypad in {calculator.MENU_TITLE} > Input options > Setup.'
     row = choose(win, 'Test or map a key', [label for _, label in choices]) if len(choices) > 1 else 0
     if row is None:
         return ''

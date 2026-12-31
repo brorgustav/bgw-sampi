@@ -11,7 +11,7 @@ import audio_settings
 import hardware
 import preferences
 from pirate_speaker import output_stream
-from sampler_menu import screen, prompt, CANCEL
+from sampler_menu import screen, prompt, CANCEL, ENTER, navigation_key
 
 AUDIO = ('audio','input','output','auto_rate','rate','block','in_channels','out_channels',
          'virtual_input','mixed_input','bluetooth_audio','performance','play_only')
@@ -52,7 +52,8 @@ def device(win, choose, devices, direction, current, *, board=None):
 def test_streams(win, sd, mic, speaker, fmt, block):
     rate = fmt['rate']
     level = 5
-    status = 'T plays tone. R records and plays two seconds.'
+    status = f"{rate} Hz   {fmt['in_channels']} in / {fmt['out_channels']} out   {block} frames"
+    row, editing = 0, False
     peak, samples = 0, None
 
     def capture(data, frames, timing, flags):
@@ -71,22 +72,32 @@ def test_streams(win, sd, mic, speaker, fmt, block):
         try:
             while True:
                 bars = min(24, round(24*peak/32768))
-                screen(win, '3/3  Test audio', [
-                    'Input [' + '#'*bars + '.'*(24-bars) + ']' + (' CLIP' if peak >= 32767 else ''),
-                    f"{rate} Hz   {fmt['in_channels']} in / {fmt['out_channels']} out   {block} frames",
-                    f'Test level {level}%   +/- adjust',
-                    'T tone   R record and replay   Enter use devices'],
-                    message=status, footer='Esc cancel   No audio is saved')
-                key = win.getch()
+                meter = 'Input [' + '#'*bars + '.'*(24-bars) + ']' + (' CLIP' if peak >= 32767 else '')
+                screen(win, '3/3  Test audio', ['Use devices', 'T Play tone', 'R Record and replay 2s',
+                       f'Test level {level}%', 'Back'], row, message=meter + '  ' + status,
+                       footer=('EDIT  +/- adjust  → done' if editing else '← back  → OK  +/- move  No audio is saved'))
+                key = navigation_key(win.getch())
+                if editing and (key in CANCEL or key in ENTER):
+                    editing = False
+                    continue
+                if key in (curses.KEY_UP, curses.KEY_DOWN):
+                    if editing:
+                        level = min(30,max(1,level+(1 if key == curses.KEY_UP else -1)))
+                    else:
+                        row = (row+(1 if key == curses.KEY_DOWN else -1)) % 5
+                    continue
+                if key in ENTER:
+                    if row == 3:
+                        editing = True
+                        continue
+                    key = (10, ord('t'), ord('r'), None, 27)[row]
                 if key in CANCEL:
                     return False
                 if key in (10,13,curses.KEY_ENTER):
                     if not stream.active or not output.active:
                         raise ValueError('Audio stopped. Check the devices and retry.')
                     return True
-                if key in (ord('+'),ord('-')):
-                    level = min(30,max(1,level+(1 if key==ord('+') else -1)))
-                elif key in (ord('t'),ord('T'),ord('r'),ord('R')):
+                if key in (ord('t'),ord('T'),ord('r'),ord('R')):
                     if key in (ord('r'),ord('R')):
                         screen(win, 'Recording two seconds', ['Speak now'], footer='Playback follows')
                         samples = []
@@ -100,7 +111,7 @@ def test_streams(win, sd, mic, speaker, fmt, block):
                         wave = 15000*np.sin(2*np.pi*440*t)*np.minimum(1, np.minimum(t, .5-t)*100)
                     pcm = np.repeat((wave*(level/100)).astype('i2'), fmt['out_channels'])
                     output.write(pcm.tobytes())
-                    status = 'Heard the test? Enter stages this setup. Esc cancels.'
+                    status = 'Select Use devices to keep this setup.'
         finally:
             win.timeout(-1)
 

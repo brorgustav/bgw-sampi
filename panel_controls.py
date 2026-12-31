@@ -61,13 +61,16 @@ def menu_buttons(kind, hint, keys):
         return ((back,'Back'), (select,'Yes'))
     if kind in CONFIRM_PAGES and all(keys.get(key) for key in 'ABXY'):
         return ((back,'Back'), (keys['X']+'/'+keys['Y'],'Move'), (select,'Choose'))
+    if kind in ('list','devices','options','checklist','exit','text','number') and all(keys.get(key) for key in 'ABXY'):
+        verb = 'Adjust' if kind == 'number' else 'Move'
+        return ((back,'Back'), (keys['X']+'/'+keys['Y'],verb), (select,'OK'))
     if kind not in ('root','sections','fields','edit'):
         return ()
     action = {'A Back  B adjust':'Adjust', 'B adjust':'Adjust',
               'A Back  B Open':'Open', 'B Return':'Return', 'B Layer pads':'Layer',
               'X/Y adjust  B done':'Done', 'X/Y adjust  B apply':'Apply'}.get(hint)
     if kind in ('root','sections'):
-        action = action or 'Open'
+        action = action or ('OK' if kind == 'sections' else 'Open')
     if not action or not all(keys.get(key) for key in 'ABXY'):
         return ()  # Keep more specific instructions and partial keymaps intact.
     move = 'Adjust' if kind == 'edit' else 'Move'
@@ -79,22 +82,22 @@ def keyboard_menu(detail):
     return menu_detail(detail, dict(A='Esc', B='Enter', X='Up', Y='Down'))
 
 
-def enter_required(panel):
-    """Holding Right while opening a menu must never accept a confirmation."""
-    return bool(panel.confirm or panel.pairing or getattr(panel.tool, 'kind', '') in CONFIRM_PAGES
-                or (panel.edit and panel.key == 'save_defaults'))
+def confirming(panel):
+    """Block held-button repeats and knob input in a decision."""
+    return bool(panel.confirm or panel.pairing or getattr(panel.tool, 'kind', '') in CONFIRM_PAGES)
 
 
 def keyboard_footer(panel):
     # Put the four navigation keys first so they fit a 25-column terminal.
-    if enter_required(panel):
-        return 'Enter confirm  ← back  +/- move'
+    if panel.confirm and not panel.open:
+        return '← cancel  → yes  Enter yes'
+    if confirming(panel):
+        return '← back  → OK  +/- choose  Enter confirm'
     if (panel.inside and not panel.tool and not panel.edit
             and not panel.back_selected and panel.key in panel.branches):
         return '← back  → open  +/- move  Tab close'
     if panel.at_root:
-        extra = '  Enter full editor' if not panel.back_selected and panel.category != 'Quick' else ''
-        return '← back  → open  +/- move  Tab close' + extra
+        return '← back  → open  +/- move  Tab close  Enter open'
     if (getattr(panel.tool, 'editing', False) or getattr(panel.tool, 'kind', '') == 'number'
             or (panel.edit and not panel.tool)):
         if not panel.tool and panel.key == 'input':

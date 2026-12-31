@@ -22,6 +22,15 @@ NAV = (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_HOME, curses.KEY_END,
        curses.KEY_PPAGE, curses.KEY_NPAGE)
 
 
+def navigation_key(code, *, horizontal=True, signs=True):
+    """Translate only while browsing. Text input and live editors own their keys."""
+    if signs and code in (ord('+'), ord('-')):
+        return curses.KEY_UP if code == ord('+') else curses.KEY_DOWN
+    if horizontal:
+        return {curses.KEY_LEFT: 27, curses.KEY_RIGHT: 10}.get(code, code)
+    return code
+
+
 def navigate(win, code, index, size):
     if code in (curses.KEY_UP, curses.KEY_DOWN):
         return (index + (1 if code == curses.KEY_DOWN else -1)) % size
@@ -50,7 +59,8 @@ def columns(win, label, value):
     return shorten(label, left).ljust(left) + '  ' + shorten(value, width-left-2)
 
 
-def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=False, dim=()):
+def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=False, dim=(),
+           short_menu=False):
     from pad_navigation import Window
     if isinstance(win, Window) and win.router.owner:
         guide = win.router.guide(title, rows, selected, text_entry)
@@ -74,7 +84,13 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
         line(0, 'Enlarge terminal')
         win.refresh()
         return
-    counter = f'{selected+1}/{len(rows)}' if len(rows) > 1 else ''
+    # Reserve one line for the hint and keep the five actions in place on
+    # an 8-row terminal. Back still scrolls into view when selected.
+    if short_menu and height <= 9:
+        message = shorten(message, width)
+        if height == 8 and len(rows) == 6 and rows[-1] == 'Back' and selected < 5:
+            rows = rows[:-1]
+    counter = f'{selected+1}/{len(rows)}' if len(rows) > 1 and not short_menu else ''
     heading_space = width-len(counter)-1
     if len(title) > heading_space and title.startswith(('SAMPI CONFIG > ', '* SAMPI CONFIG > ')):
         title = title.replace('SAMPI CONFIG > ', '', 1)
@@ -100,7 +116,7 @@ def screen(win, title, rows, selected=0, message='', *, footer=None, text_entry=
     for n, hint in enumerate(hints):
         line(height-1-len(hints)+n, hint, style.menu('section'))
     if footer is None:
-        footer = 'Enter select   Esc back   Up/Down move   PgUp/PgDn jump'
+        footer = '← back  → OK  +/- move  Enter select  Esc back  PgUp/PgDn jump'
     shortcuts = []
     for shortcut in footer.split('  '):
         candidate = shortcuts + [shortcut.strip()]
@@ -117,7 +133,7 @@ class BackRow:
 
     def draw(self, win, title, rows, selected=0, message='', **kwargs):
         if self.selected:
-            selected, message = len(rows), 'Enter returns to the previous screen.'
+            selected, message = len(rows), 'Right or Enter returns one level.'
         screen(win, title, [*rows, 'Back'], selected, message, **kwargs)
 
     def handle(self, code, index, size):
@@ -140,7 +156,7 @@ class BackRow:
         return code
 
 
-def menu_key(win, title, rows, selected=0, message='', *, read=None, browse=False, **kwargs):
+def menu_key(win, title, rows, selected=0, message='', *, read=None, browse=True, signs=True, **kwargs):
     """Read one menu command, keeping Back outside the caller's row model."""
     back = BackRow()
     while True:
@@ -148,19 +164,40 @@ def menu_key(win, title, rows, selected=0, message='', *, read=None, browse=Fals
         code = read(win) if read else win.getch()
         while code == -1:
             code = read(win) if read else win.getch()
-        # Only pure navigation pages opt in. Right must never confirm a
-        # destructive choice or take over a slider/text cursor.
-        if browse:
-            code = {curses.KEY_LEFT: 27, curses.KEY_RIGHT: 10}.get(code, code)
+        code = navigation_key(code, horizontal=browse, signs=signs)
         result = back.handle(code, selected, len(rows))
         if result is not None:
             return result
 
 
+def pick_text(win, label, initial, *, secret=False):
+    """Use the LCD character picker when no typing keyboard is available."""
+    from panel_forms import Form
+    form = Form()
+    # Apply and Back both return to the parent. Only Apply supplies a value.
+    form.push(label, lambda: ())
+    result = []
+    form.text(label, initial, result.append, secret=secret, on_back=False)
+    while len(form.stack) > 1:
+        title, labels, index, _ = form.screen()
+        screen(win, title, list(labels), index, footer='← back  → choose  +/- move')
+        code = win.getch()
+        while code == -1:
+            code = win.getch()
+        code = navigation_key(code)
+        if code in NAV:
+            form.page.focus(navigate(win, code, index, len(labels)))
+        elif code in ENTER:
+            form.key('B')
+        elif code in CANCEL:
+            form.key('A')
+    return result[0] if result else None
+
+
 def prompt(win, label, initial='', hint='', *, keep_on_back=False, secret=False, preserve_spaces=False):
     value = str(initial)
     pos = len(value)
-    back = False
+    row = 0
     while True:
         width = max(1, win.getmaxyx()[1]-5)
         start = max(0, pos-width+1)
@@ -168,28 +205,37 @@ def prompt(win, label, initial='', hint='', *, keep_on_back=False, secret=False,
         shown = display[:pos] + '|' + display[pos:]
         footer = ('Enter/Esc keep  Ctrl+G cancel  Ctrl+U clear' if keep_on_back else
                   'Enter apply   Esc cancel   Ctrl+U clear')
-        screen(win, label, ['> ' + shown[start:start+width], 'Back'], int(back),
+        rows = ['> ' + shown[start:start+width], 'Apply', 'Pick characters', 'Back']
+        screen(win, label, rows, row,
                message=hint or 'Left/Right move cursor   Backspace delete',
-               footer=footer, text_entry=True)
+               footer='↑↓ row  → choose  ' + footer, text_entry=True)
         from pad_navigation import PollingWindow
         if isinstance(win, PollingWindow):
-            win.typing = True
+            win.typing = row == 0
         try:
             code = win.getch()
         finally:
             if isinstance(win, PollingWindow):
                 win.typing = False
+        if row:
+            code = navigation_key(code, horizontal=False)
         if code in (curses.KEY_UP, curses.KEY_DOWN):
-            back = not back
+            row = (row + (1 if code == curses.KEY_DOWN else -1)) % len(rows)
             continue
         if keep_on_back and code == 7:  # Ctrl+G
             return None
-        if code == 27 or (back and (code in ENTER or code == curses.KEY_LEFT)):
+        if (code == 27 or (row and code == curses.KEY_LEFT)
+                or (row == len(rows)-1 and (code in ENTER or code == curses.KEY_RIGHT))):
             return value.strip() if keep_on_back and value != str(initial) else None
-        if back:
-            continue
-        if code in ENTER:
+        if row == 2 and (code in ENTER or code == curses.KEY_RIGHT):
+            picked = pick_text(win, label, value, secret=secret)
+            if picked is None:
+                continue
+            return picked if secret or preserve_spaces else picked.strip()
+        if code in ENTER or (row == 1 and code == curses.KEY_RIGHT):
             return value if secret or preserve_spaces else value.strip()
+        if row:
+            continue
         if code in (8, 127, curses.KEY_BACKSPACE) and pos:
             value = value[:pos-1] + value[pos:]
             pos -= 1
@@ -254,7 +300,7 @@ def pick_sample(win, bank, slot=None):
     controls = win.performance if isinstance(win, PollingWindow) else None
     shortcuts = controls.shortcuts if controls else None
     if not library.paths:
-        raise ValueError(f'No WAV files in {library.root}. Save a pad or change the folder in Settings > Storage.')
+        raise ValueError(f'No WAV files in {library.root}. Save a pad or change the folder in All settings > Storage.')
     index = library.cursor or 0
     preview = previous = None
     error = ''
@@ -509,7 +555,7 @@ def empty_sample(win, bank, slot, *, from_menu=False):
         screen(win, title, [item[0] for item in choices], index,
                message if from_menu else 'SAMPLE NOT FOUND  ' + message,
                footer='Enter select  Esc back  L library' + ('  V paste' if bank.clipboard else ''))
-        code = win.getch()
+        code = navigation_key(win.getch())
         if bank.load_generation != generation or bank.sound_slot(layers.pad_number(slot)) != slot:
             return False
         if code in CANCEL:
@@ -562,7 +608,7 @@ def edit_menu(win, controls, master=False):
         if not master and not bank.lengths[i] and not empty_sample(win, bank, i):
             return
         title_tab = list(TABS)[tab]
-        fields = MASTER if master else {k:SAMPLE[k] for k in TABS[title_tab]}
+        fields = MASTER if master else {**{k:SAMPLE[k] for k in TABS[title_tab]}, 'page': 'Change page >'}
         settings = bank.bus.fx if master else bank.pads[i]
         pair = None if master else bank.linked_pair(i)
         rows = []
@@ -611,9 +657,9 @@ def edit_menu(win, controls, master=False):
             timing = bank.loop_label(i)
             if timing:
                 detail = timing + '   ' + detail
-        footer = 'Enter edit  Esc back  P preview  S stop'
+        footer = '← back  → edit  +/- move  Enter edit  P preview  S stop'
         if not master:
-            footer = 'Enter edit  Esc back  Tab next  L library  C copy  V paste  H help'
+            footer = '← back  → edit  +/- move  Tab next  L library  C copy  V paste  H help'
         envelope = (not master and key in ('attack', 'release') and controls.clip.locked is None
                     and bank.edit_slot == i)
         if envelope:
@@ -630,7 +676,8 @@ def edit_menu(win, controls, master=False):
                     return -2
                 return -2 if envelope and result == -1 and bank.edit_slot != i else result
             code = menu_key(win, title, rows, index, message or detail or hint,
-                            footer=footer, read=read_pad if not master else None)
+                            footer=footer, read=read_pad if not master else None,
+                            signs=not (envelope and controls.envelope_preview))
             if code == -2:
                 if envelope:
                     i = bank.edit_slot
@@ -649,7 +696,7 @@ def edit_menu(win, controls, master=False):
                 controls.envelope_slot = None
         if code in (ord('h'), ord('H'), ord('?')):
             screen(win, 'Sample editor help' if not master else 'Effects help',
-                   ['Tab / arrows change tab', 'Enter edits the selected item',
+                   ['Tab or Change page switches tabs', 'Right or Enter edits the selected item',
                     'C copy, V paste, L library', 'P preview, S stop',
                     grid_keys.hints(controls, 'Esc returns. K on the grid saves the project.')],
                    footer='Any key returns')
@@ -665,8 +712,14 @@ def edit_menu(win, controls, master=False):
             except ERRORS as error:
                 message = str(error)
             continue
-        if not master and code in (9, curses.KEY_BTAB, curses.KEY_LEFT, curses.KEY_RIGHT):
-            tab = (tab + (1 if code in (9, curses.KEY_RIGHT) else -1)) % len(TABS)
+        if not master and key == 'page' and code in ENTER:
+            from sampi_config import choose
+            page = choose(win, 'Pad editor', list(TABS), tab)
+            if page is not None:
+                tab, index, message = page, 0, ''
+            continue
+        if not master and code in (9, curses.KEY_BTAB):
+            tab = (tab + (1 if code == 9 else -1)) % len(TABS)
             index, message = 0, ''
             continue
         if not master and code in (ord('z'), ord('Z')):
@@ -770,21 +823,38 @@ def new_bank(win, controls, rate):
 
 
 def banks(win, controls, rate):
+    from sampi_config import choose
     bank = controls.bank
     if not bank.project:
-        raise ValueError('Temporary project. Select a project file in Settings > Storage first.')
+        raise ValueError('Temporary project. Select a project file in All settings > Storage first.')
     folder = Path(bank.project).parent
     choices = sorted(folder.glob('*.zip'))
     index, message = 0, ''
     while True:
-        rows = ['+ New empty project'] + [path.name for path in choices]
-        hint = 'Enter creates a new project.' if index == 0 else 'Enter open   D delete'
+        rows = ['+ New empty project', 'Project actions >'] + [path.name for path in choices]
+        hint = ('Create a project' if index == 0 else 'Save, copy, import or manage files'
+                if index == 1 else 'Open project   D delete')
         if bank.version != bank.saved_version:
             hint = 'Unsaved edits. S saves before switching. ' + hint
         project = bank.project
         code = menu_key(win, 'Current project: ' + Path(project).name, rows, index,
                         message or ('S save   A save as   H history   U USB   ' + hint),
-                        footer='C copy  T templates  Enter choose  Esc back')
+                        footer='← back  → OK  +/- move  C copy  T templates  Enter choose')
+        if index == 1 and code in ENTER:
+            actions = {'Save project': 's', 'Save as': 'a', 'Save a copy': 'c',
+                       'Templates': 't', 'Previous saves': 'h', 'Import USB WAVs': 'u'}
+            removable = [p for p in choices if p != Path(project)]
+            if removable:
+                actions['Delete saved project'] = 'd'
+            selection = choose(win, 'Project actions', list(actions))
+            if selection is None:
+                continue
+            code = ord(tuple(actions.values())[selection])
+            if code == ord('d'):
+                target = choose(win, 'Delete saved project', [p.name for p in removable])
+                if target is None:
+                    continue
+                index = choices.index(removable[target]) + 2
         if code in (ord('c'), ord('C'), ord('t'), ord('T')):
             try:
                 if code in (ord('t'), ord('T')):
@@ -796,7 +866,7 @@ def banks(win, controls, rate):
                 if dest is not None:
                     if dest.parent == folder:
                         choices = sorted(folder.glob('*.zip'))
-                        index = choices.index(dest)
+                        index = choices.index(dest) + 2
                         message = 'Created ' + dest.name + '. Enter opens it.'
                     else:
                         message = 'Saved template ' + dest.name
@@ -830,7 +900,6 @@ def banks(win, controls, rate):
                 message = str(error) or 'Could not save project'
             continue
         if code in (ord('h'), ord('H')):
-            from sampi_config import choose
             try:
                 versions = storage.history(bank.project)
                 if not versions:
@@ -846,23 +915,25 @@ def banks(win, controls, rate):
             except ERRORS as error:
                 message = str(error)
             continue
-        if index and code in (ord('d'), ord('D')):
-            path = choices[index-1]
+        if index >= 2 and code in (ord('d'), ord('D')):
+            path = choices[index-2]
             if path == Path(bank.project):
                 message = 'Open another project before deleting this one'
                 continue
-            screen(win, 'Delete saved project?', [path.name], 0,
-                   'Move this project to .trash?', footer='Y delete   Any other key cancels')
-            answer = win.getch()
-            while answer == -1:
-                answer = win.getch()
-            if answer not in (ord('y'), ord('Y')):
+            choice = 0
+            while True:
+                answer = menu_key(win, 'Delete saved project?', ['Cancel', 'Move to trash'],
+                                  choice, path.name, footer='← cancel  → OK  +/- move  Y delete')
+                if answer not in NAV:
+                    break
+                choice = navigate(win, answer, choice, 2)
+            if answer not in (ord('y'), ord('Y')) and not (choice and answer in ENTER):
                 message = 'Cancelled'
                 continue
             try:
                 storage.trash_bank(bank, path)
-                choices.pop(index-1)
-                index = min(index, len(choices))
+                choices.pop(index-2)
+                index = min(index, len(choices)+1)
                 message = 'Moved to trash: ' + path.name
             except ERRORS as error:
                 message = str(error) or 'Cannot delete project'
@@ -875,7 +946,6 @@ def banks(win, controls, rate):
                     raise ValueError('Mount a USB drive with 16 or 19 numbered WAVs first')
                 drive = 0
                 if len(drives) > 1:
-                    from sampi_config import choose
                     drive = choose(win, 'USB drive', list(map(str, drives)))
                     if drive is None:
                         continue
@@ -893,7 +963,7 @@ def banks(win, controls, rate):
             except ERRORS as error:
                 message = str(error) or 'Invalid USB project'
                 choices = sorted(folder.glob('*.zip'))
-                index = min(index, len(choices))
+                index = min(index, len(choices)+1)
             continue
         if code in ENTER:
             try:
@@ -901,7 +971,7 @@ def banks(win, controls, rate):
                     if new_bank(win, controls, rate):
                         return
                     continue
-                path = choices[index-1]
+                path = choices[index-2]
                 proceed, discard_version = confirm_bank_switch(win, bank, controls, rate)
                 if not proceed:
                     continue

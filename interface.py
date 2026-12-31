@@ -10,6 +10,9 @@ import loop_launch
 import sound_layers as layers
 
 GROUPS = {
+    # Lightweight terminal fallback for sessions with no live panel.
+    'Settings': (('Shortcuts', 'general'), ('Audio', 'a'), ('Controllers', 'm'),
+                 ('Connections', 'devices'), ('All settings', 'settings')),
     'Pad': (
         ('Trim & waveform', 'z'), ('Pad editor', 'e'),
         ('Control strip', 'strip'), ('Slot mixer', 'mixer'),
@@ -151,7 +154,8 @@ class Menu:
             keys = grid_keys.strip_items(bank)
             name, position, _ = grid_keys.strip_heading(bank)
             self.back.draw(win, 'Main menu / ' + name + ' strip', [('* ' if k in self.pinned else '  ') + grid_keys.strip_group(k) + ' / ' + grid_keys.strip_label(k) for k in keys],
-                   position-1, 'F pin  * next pin  Left/right jump group  Up/down browse', footer='Enter select  Esc back')
+                   position-1, 'F pin  * next pin  Up/down browse',
+                   footer='← back  → choose  Enter select' if self.group is None else '←→ jump group  Enter select  Esc back')
             return
         if self.open == 'devices':
             rows = ['MIDI  ' + str(midi or 'Off'), controls.pad_status or 'Terminal keyboard']
@@ -251,27 +255,16 @@ class Menu:
         self.open = self.parent = self.back.selected = False
         choice = ROOT[index]
         self.group = None
-        if choice in ('Effects', 'Connections') and (panel := getattr(c.bank, 'panel', None)):
-            panel.enter()
-            panel.group = index
-            panel.navigate('B')
-            panel.poll()
-            return
         if choice == 'Pad' and not c.bank.pad_ready(c.selected) and not c.bank.clipboard:
             if c.command('e') == 'sample':
                 return 'empty_pad'
         elif choice in GROUPS:
             self.group, self.open = choice, True
-        elif choice == 'Quick':
-            self.edit_general = False
-            self.open = 'general'
-        elif choice in ('Settings', 'Connections'):
-            return 'settings'
         elif choice == 'Sequencer':
             c.command(';')
             self.parent = True
-        else:
-            return c.command({'Projects': 'g', 'Effects': 'y'}[choice])
+        elif choice == 'Projects':
+            return c.command('g')
 
     def position(self, c):
         if self.open == 'general':
@@ -317,7 +310,7 @@ class Menu:
         if self.open != 'strip':
             if code == curses.KEY_LEFT:
                 code = 27
-            elif code == curses.KEY_RIGHT and self.open is True:
+            elif code == curses.KEY_RIGHT:
                 code = 10
         if code == 9:
             self.open = self.parent = False
@@ -337,16 +330,17 @@ class Menu:
             current = grid_keys.strip_key(bank)
             if key in ('f', 'F'):
                 self.pinned.symmetric_difference_update([current])
-            elif code != 27 and key in ('*', curses.KEY_LEFT, curses.KEY_RIGHT):
+            elif code != 27 and key in ('*', curses.KEY_LEFT, curses.KEY_RIGHT) and (
+                    self.group is not None or key == '*'):
                 direction = -1 if key == curses.KEY_LEFT else 1
                 for step in range(1, len(keys)):
                     other = keys[(keys.index(current)+step*direction) % len(keys)]
                     if (other in self.pinned if key == '*' else grid_keys.strip_group(other) != grid_keys.strip_group(current)):
                         grid_keys.move_strip(c, step*direction, 0)
                         break
-            elif code in CANCEL:
-                self.open = True
-            elif code in ENTER:
+            elif code in CANCEL or code == curses.KEY_LEFT:
+                self.open = self.group is not None
+            elif code in ENTER or code == curses.KEY_RIGHT:
                 if current == 'menu':
                     c.open_strip_menu()
                 elif current in key_strip.PAGES:
@@ -361,7 +355,7 @@ class Menu:
             return
         if self.open == 'devices':
             if code in CANCEL:
-                self.open = False
+                self.open = self.group == 'Settings'
             elif code in NAV:
                 self.device_row = navigate(c.win, code, self.device_row, 2+len(c.device_rows))
             return
@@ -398,6 +392,15 @@ class Menu:
         self.open = False
         if action in ('layer_a','layer_b','layer_both'):
             c.say(c.bank.select_layer('A+B' if action == 'layer_both' else action[-1].upper()))
+        elif action == 'general':
+            self.edit_general = False
+            self.general_row = 0
+            self.open = 'general'
+        elif action == 'devices':
+            self.device_row = 0
+            self.open = 'devices'
+        elif action == 'settings':
+            return 'settings'
         elif action == 'sample_tools':
             if c.open_tools():
                 self.parent = True
@@ -915,9 +918,9 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
             grid_keys.hints(c, 'Empty | R record' if not b.lengths[c.sound] and not b.readonly else
                             'K Save project' if dirty == 'PROJECT UNSAVED' or dirty == 'UNSAVED' else 'P play  E edit'))
     if c.mode == 'quit':
-        info = grid_keys.hints(c, 'Q discard  K save project')
+        info = grid_keys.hints(c, '← cancel  → discard  K save')
     elif c.mode == 'delete':
-        info = grid_keys.hints(c, f'D again deletes pad {layers.label(c.sound, padded=False)}')
+        info = grid_keys.hints(c, f'← cancel  → delete pad {layers.label(c.sound, padded=False)}')
     room = height >= grid_rows + 5
     if (room and c.view == 'performance' and not (c.mode or take or take_text
             or connection_notice or b.seq.launches or c.until > time.monotonic())):

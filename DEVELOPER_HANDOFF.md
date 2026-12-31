@@ -132,13 +132,17 @@ deferred restart on a spare installation with a backed-up project.
 
 - Configuration now places Bluetooth and Wi-Fi in Connectivity, including the live session actions. The performance menu's Connections page reuses those entries and adds the MIDI input page. Preferences and saved keys are unchanged. Test settings, pairing and Wi-Fi navigation when changing this section.
 
-- The shared performance menu uses stable internal category IDs. `Effects` is presented as Sound and contains master volume, chord settings and the existing FX controls. Connections opens a `panel_settings.Settings` category built from the existing Bluetooth, MIDI and Wi-Fi pages. The TUI enters those same panel screens. Keep the saved `quick_*` keys and the Sample settings shortcut intact. See `test_standalone` and `test_screen_navigation`.
+- See the [performance menu migration](#performance-menu-migration) for
+  current paths and the shared navigation model. Existing preferences,
+  device maps and project files require no conversion.
 
 - [Pirate LCD walkthrough](UI_GUIDE.md#performing-with-the-pirate-lcd) uses simulated pad input and the real 240×240 renderer. The numbered grid gets A/B occupancy from `rgb_matrix.snapshot` before B-only pad fallback. The LED writer and pitched Piano keys skip those marks. `panel_draw.grid_image` includes the layer colors in the cache key.
 - `panel_view._Comparison` snapshots the other clip on Layer balance. Peak reduction runs after releasing the bank lock. A focus switch swaps the caches, and the next non-comparison frame drops the extra reference. Keep PCM out of `Screen`. Only small immutable `LayerWave` tuples cross to the Pirate worker. `panel_strip.layer_edit` keeps the A/B values ordered independently of the visible waveform.
 - `panel_view.Capture` uses the actual take slot after capture starts, including threshold waits and resampling. The Pirate meter uses a −60 to 0 dBFS scale. `panel_controls.menu_buttons` reads the existing keypad or rotated HAT labels. Leave the text hint intact for other displays and specialized actions. Run `test_interactive_display` and `test_strip_preview` after changing these paths.
 - `terminal_ui.terminal_code` reads plain and application-keypad signs before HID echo filtering. The TUI maps typed `+` and `-` to Up and Down before strip repeat tracking. `pad_navigation.PollingWindow` handles nested menus and preserves text entry, key learning and envelope edits. Keep the physical HID map and line prompt separate.
-- Right uses the LCD menu via `Panel.navigate`. Enter can open a terminal editor at the root and accepts confirmations. Both step editors honor a held controller Tempo key. See `test_screen_navigation`, `test_keypad_config` and `test_step_navigation`.
+- Right and Enter follow the same root selection via `Panel.navigate`.
+  Both step editors honor a held controller Tempo key. See `test_four_way_menu`,
+  `test_screen_navigation`, `test_keypad_config` and `test_step_navigation`.
 - The Large Piano view on the Pirate LCD uses the space around the existing key rectangles. `panel_widgets.piano_notes` reads highlighted pitches from the matrix snapshot, so the input border can stay on a different Korg key. `layer_rows` stacks the names only in that view. No new audio reads or controller mapping changes. Check `test_interactive_display` and [the A3 examples](UI_GUIDE.md#pirate-audio-lcd). OLED layout work remains in `TODO.md`.
 - `screen_font` is a saved display preference. Missing values use Large. Compact preserves the original sizing. Keep it in `config_schema.DISPLAY_KEYS` for live edits. `display_worker` passes the size to the Pirate child process. Include it in both the final frame and grid cache keys so the same pad view redraws after a change. The desktop rebuilds fonts only when the size changes. See `test_graphic_display`, `test_display_worker`, `test_panel_settings` and `test_desktop`.
 - `pad_readout` captures the selected pad and A/B state under the bank lock. `panel_widgets` draws the grid readout and menus in the display worker. Keep the payload immutable and avoid passing audio arrays into the worker. `docs/display-controls.png` shows simulated frames from both renderers.
@@ -1754,36 +1758,63 @@ sounds. Tests cannot substitute for an authorized Pi hardware session.
 
 ## Performance menu migration
 
-The full old-to-new map for the four-way Sample menu is in the
-[interface guide](UI_GUIDE.md#edit-a-sample-with-four-keys) and the ordered
-action IDs are in `sample_menu.GROUPS`. For future menu work use the following
-map together with that table.
+The [interface guide](UI_GUIDE.md#one-menu-across-screens) shows the
+native LCD frames. `live_menu.ROOT` contains five destinations in screen
+order. `live_menu.PAGES` and `sample_menu.PAGES` define the nested rows.
+Action names remain separate from the display labels and saved keys.
 
 | Previous entry | Current path |
 |---|---|
-| Quick / Sample settings | Shortcuts opens Sample settings, with the same saved `quick_*` ranks |
-| Pad / Browse by task / Sample NN | Edit NN with the current layer, shown immediately with Right |
-| Layers | Edit → Layers. Key Mode and Chords moved to Edit → Key Mode |
-| Waveform, Envelope | Same names under Edit |
-| Playback | Edit → Playback, including Loop launch. Level and pan moved to Mixer. Key voice, glide, key loop, transpose and cents moved to Key Mode |
-| Files and presets | Edit → Files and presets. Copy and Paste moved to Copy and history |
-| Other and More | Mute groups, mute and solo under Mixer. Edit history under Copy and history |
-| Terminal Pad editor, Trim, Control strip, Slot mixer | Enter on Edit. The four editor shortcuts stay at the top |
-| Terminal layer choices, Key Mode and Chords | Enter on Edit → Layers or Key Mode |
-| Terminal Sample tools, Slot presets, Sample lock | Enter on Edit → Files and presets |
-| Terminal Copy pad, Paste pad, Paste sound only, Undo, Redo, Edit history | Enter on Edit → Copy and history, which also offers Copy both and Paste both |
-| Record | Arm, Take on pad, Input source, Input gain, Monitor mode, Recording settings and WAV capture remain direct. Gate, normalize, trigger, pre-roll, trim and save preferences moved to Take options. Enter retains empty-pad recording and resampling |
-| Projects | Existing project files, save, new, copy and template rows. Import USB WAVs reuses the numbered WAV importer. Enter retains the full browser with Save As, history and delete |
-| Sequencer | Same step editor and transport. Enter retains the terminal sequencer |
-| Effects | Sound → Space and delay or Tone and dynamics. Volume and chords are direct. Y still opens the terminal FX editor |
-| Bluetooth, System → Wi-Fi, MIDI input | Connections in performance mode. Connectivity and MIDI & Controllers in configuration |
-| Settings | Same schema and preferences, with advanced diagnostics in Advanced settings |
-| Check for updates | Settings → System → Update Sampi → Check current or Check dev |
+| Quick / Sample settings / Shortcuts | Settings → Shortcuts, or hold the mapped Open menu key on the grid. Interface → Shortcuts keeps the saved `quick_*` ranks. |
+| Edit NN / Pad / Sample NN | Edit pad NN or Empty pad NN, with the pad number and optional layer |
+| Pad sound, Layers, Preview | Edit pad → Pad tools → Pad sound. On empty pads use Load sound → Pad sound. |
+| Waveform, trim, loop, Loop launch | Edit pad → Trim & loop |
+| Playback, Envelope, Mixer | Edit pad → Playback → Mode, Pitch & velocity, Envelope, Level & pan or Mute & solo |
+| Key Mode, Chords, layers | Edit pad → Key Mode. Voice & tuning contains glide, key transpose, cents and balance. |
+| Files and presets | Edit pad → Load sound for library, pad presets, USB files and Record here |
+| Sample tools, slices | Edit pad → Pad tools → Tools & slices |
+| Sample lock, Copy and history | Edit pad → Pad tools → Lock pad, Copy / paste or Edit history |
+| Record | Record → Arm pad, Input & monitor, Take options or Capture mix |
+| Recording settings / Save rec prefs | Record → Take options → Record defaults / Save rec prefs |
+| Projects | Project → Open project, Save / Save as, New project or Import / export. G also offers Project actions. |
+| Sequencer | Sequencer → Play / stop, Record steps, Steps & patterns or Tempo & click |
+| Sound / Effects | Project → Mixer & FX for master, chords, Space & delay or Tone & dynamics |
+| Connections / MIDI | Settings → Connections for Bluetooth and Wi-Fi, Settings → Controllers for USB HID and MIDI |
+| Settings | Settings → All settings, or V at the terminal grid |
+| USB HID → Keyboard setup | Map keyboard → Quick setup or Map one key. Saved keyboards manages existing device maps. |
+| USB HID → shared tools | Shared keymap for Learn, Performance keys, duplicate removal and named keymaps |
+| USB HID → Setup, Menu access, Devices and pairing | Input options. The panel calls its extra device list More numpads. |
+| Terminal editor list | E for Pad editor, Z for Trim, : then Tab for mixer, ? then strip for the control strip list and pins |
+| Check for updates | Settings → All settings → System → Update Sampi → Check current or Check dev |
 
 ### Navigation and verification
 
 - `Panel.groups` on the class is the action inventory. Each instance holds the visible rows. `section_rows` rebuilds a page from the current pad and restores the parent by key. `refresh_sample` guards against dispatching a replacement action after a hit. Keep the existing dispatchers for the wave editor, settings, project tools and confirmations.
-- The terminal uses the panel cursor for Right and the full editors for Enter at the root. `interface.Menu.section` tracks editor subgroups. `Panel.menu_envelope` supplies only side and milliseconds to the renderers. The USB list uses the existing tool worker with automount disabled. Only a confirmed import calls the existing project importer.
+- `Panel.menu_path` stores the branch chain. `menu_links` identifies the
+  rows that open another page for the terminal and Pirate draw routines.
+  Both Right and Enter reach the highlighted action. Panel confirmation
+  lists start on Cancel. Direct two-button prompts outside menus retain
+  their explicit Back and Yes controls. Block repeat and knob movement
+  when a confirmation is open.
+- `pad_navigation.Router` times the mapped Open menu key. Only an untouched
+  root with the same owner can jump to Shortcuts. Release, remap, key
+  activity and disconnect cancel pending holds. Keep literal keys in
+  typing or Learn. `sampler_menu.pick_text` delegates to `panel_forms.Form.text`.
+- `config_schema.CALCULATOR` drives both USB HID menus. Device profiles use
+  `keyboard_setup.Wizard`. Only the short Controllers page filters gamepads
+  using the connected readers. The complete setup remains available from
+  All settings. Hardware tests needing exclusive access direct users to
+  `sampi-config`. Avoid probing devices in the draw loop.
+- Run `python -m unittest test_four_way_menu test_screen_navigation test_keypad_config test_interactive_display test_bank_trash`
+  for a targeted check. The tests simulate physical key down and key up,
+  browser actions, prompts and held buttons. Use `python -m unittest discover`
+  for the complete suite.
 - Regression checks include reachability and return rows in `test_standalone`, MIDI knob and keypad navigation, short terminals, deferred restarts, live edits, empty layers, linked envelopes, recording feedback, disconnected audio, project switches and USB import in a temporary directory.
 - Rendered the six pad layouts with long names, linked trim and envelope strips, blend, level, arm, threshold wait, clipped recording, menu and confirmation screens in both font sizes. Used Pillow with Debian DejaVu Sans Mono Bold 2.37 and the 240×240 Pirate renderer. The guide shows simulated frames.
+- For the five-entry tree, checked 144 native 240×240 LCD frames in both
+  font sizes and 36 terminal main menus at 25×8, 32×10 and 80×24. These
+  checks use all six layouts, single-pad and per-pad A/B modes, the longest
+  allowed name, empty pads, envelope edits and recording confirmations.
+  The simulated Bluetooth prompt initially skips trust for each device.
+  `test_four_way_menu` verifies that the previous choice cannot carry over.
 - On the Pi, verify LCD contrast and physical rotation with the actual buttons, held navigation on the custom keyboard, USB drive discovery, and the meter under live audio load. Check an input disconnect while browsing and return from a deferred restart. No hardware configuration, DSP, project format or controller bindings changed. OLED redesign remains in TODO.md.

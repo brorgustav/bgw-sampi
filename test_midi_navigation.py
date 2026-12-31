@@ -319,6 +319,31 @@ class Navigation(unittest.TestCase):
         self.tap(68)
         self.assertFalse(self.panel.modal)
 
+    def test_menu_ccs_move_and_confirm_but_a_held_arrow_cannot_accept(self):
+        p = self.panel
+        self.tap(68)
+        self.tap(101)  # Record
+        self.tap(99)
+        self.tap(101)
+        self.tap(101)
+        self.tap(99)  # Take options
+        self.tap(100)
+        self.tap(100)
+        self.assertEqual(p.key, 'save_defaults')
+        with patch.object(p, 'save') as save:
+            self.tap(99)
+            self.assertTrue(p.confirm)
+            self.assertFalse(p.confirm_yes)
+            self.send(101, 127)
+            self.poll(.1)
+            self.assertTrue(p.confirm_yes)
+            self.poll(.8)
+            self.assertTrue(p.confirm_yes)
+            self.send(101, 0)
+            save.assert_not_called()
+            self.tap(99)
+            save.assert_called_once_with('save_defaults')
+
     def test_overlapping_arrows_reset_without_queued_step_or_repeat(self):
         b = self.bank
         b.mapping = dict(b.mapping, strip_up=34, strip_down=35)
@@ -526,9 +551,12 @@ class Navigation(unittest.TestCase):
         self.select_category('Pad')
         self.tap(99)
         self.knob(127)
-        self.assertEqual(p.key,'Copy and history')
+        self.assertEqual(p.key,'Pad tools')
         rows = p.groups['Pad']
         self.knob((rows.index('Playback')*128+len(rows)-1)//len(rows))
+        self.tap(99)
+        rows = p.groups['Pad']
+        self.knob((rows.index('Pitch & velocity')*128+len(rows)-1)//len(rows))
         self.tap(99)
         rows = p.groups['Pad']
         self.knob((rows.index('pitch')*128+len(rows)-1)//len(rows))
@@ -538,7 +566,9 @@ class Navigation(unittest.TestCase):
         self.assertEqual(self.bank.pads[0].pitch,24)
         self.tap(98)
         self.knob(0)
-        self.assertEqual(p.key,'mode')
+        self.assertEqual(p.key,'pitch')
+        self.tap(98)
+        self.assertEqual(p.key,'Pitch & velocity')
         self.tap(98)
         self.assertEqual(p.key,'Playback')
         self.assertEqual(self.bank.pads[0].pitch,24)
@@ -548,6 +578,8 @@ class Navigation(unittest.TestCase):
         self.tap(68)
         self.select_category('Sequencer')
         self.tap(99)
+        self.knob(64)
+        self.tap(99)
         self.knob(127)
         self.assertEqual(p.tool.index,15)
         self.assertFalse(any(self.bank.seq.bars[0]))
@@ -556,9 +588,12 @@ class Navigation(unittest.TestCase):
         self.knob(64)
         self.assertEqual(p.tool.index,8)
         self.tap(98)
+        self.assertEqual(p.key, 'steps')
+        self.tap(98)
         self.assertTrue(p.at_root)
         p.set_quick({'quick_style': 1, 'quick_volume': 0})
-        self.select_category('Quick')
+        self.select_category('Settings')
+        self.tap(99)
         self.tap(99)
         self.tap(99)
         self.knob(0)

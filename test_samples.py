@@ -82,7 +82,7 @@ class Samples(unittest.TestCase):
         def run(keys):
             win.getch.side_effect = keys + [27]
             sampler_menu.edit_menu(win, c)
-        run([ord('c'), ord('l'), curses.KEY_END, curses.KEY_UP, 10, 10])
+        run([ord('c'), ord('l'), curses.KEY_END, curses.KEY_UP, curses.KEY_UP, 10, 10])
         self.assertTrue((self.root/'Slot 01.wav').exists())
         c.selected = 1
         run([ord('v')])

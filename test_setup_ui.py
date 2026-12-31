@@ -144,6 +144,12 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.v['output'],'DAC')
         self.assertFalse((self.root/'output').exists())
         self.sd.RawOutputStream.return_value.__enter__.return_value.write.assert_called_once()
+
+    def test_test_audio_tone_and_accept_by_direction(self):
+        self.win.getch.side_effect = [ord('-'), curses.KEY_RIGHT, ord('+'), curses.KEY_RIGHT]
+        self.assertTrue(setup_ui.test_streams(self.win, self.sd, 0, 1,
+                        dict(rate=48000, in_channels=1, out_channels=2), 256))
+        self.sd.RawOutputStream.return_value.__enter__.return_value.write.assert_called_once()
         other = preferences.defaults()
         setup_ui.guided(self.win, other, MagicMock(return_value=1))
         self.assertEqual(other, self.v)
@@ -164,6 +170,6 @@ class Setup(unittest.TestCase):
         self.assertEqual(profile.stat().st_mode & 0o777, 0o600)
 
     def test_advanced(self):
-        self.win.getch.side_effect = [9, curses.KEY_END, curses.KEY_LEFT, 27]
+        self.win.getch.side_effect = [9, curses.KEY_END, curses.KEY_RIGHT, curses.KEY_END, curses.KEY_RIGHT, 27]
         sampi_config.edit(self.win, 'Sound and devices', self.v)
         self.assertEqual(self.v['out_channels'],1)

@@ -511,7 +511,7 @@ class Controls:
                 return panel.action('Copy' if action == 'Copy pad' else 'Paste')
             if self.on_grid:
                 if self.physical_key is None:
-                    return self.say('Tab > Edit > Copy and history')
+                    return self.say('Tab > Edit pad > Pad tools > Copy / paste')
                 self.bank.clipboard_holds[self.source, self.physical_key] = action
                 # The overlay follows the physical key. A timed notice could
                 # encourage a paste even after a release or disconnect.
@@ -678,7 +678,7 @@ class Controls:
         if keyboard is None:
             keyboard = physical and self.source == 'terminal'
         if keyboard and key in ('+', '-') and (
-                self.mode in ('', 'live', 'help', 'inputs', 'sample_tools') or
+                self.mode in ('', 'live', 'help', 'inputs', 'sample_tools', 'search') or
                 (self.mode == 'seq' and self.sequence.page is not None)):
             # Normalize before repeat tracking so + and Up accelerate alike.
             # Keep custom numpad bindings and leave actual HID events to Router.
@@ -699,7 +699,8 @@ class Controls:
             return
         if terminal_size.blocked_editor(self):
             # Never dispatch a hidden edit or reset, including on resize between frames.
-            if key in (27, chr(27), 'Enter', chr(10), chr(13), curses.KEY_ENTER, 'q', 'Q'):
+            if key in (27, chr(27), 'Enter', chr(10), chr(13), curses.KEY_ENTER,
+                       curses.KEY_LEFT, 'q', 'Q'):
                 self.context_help = self.monitor = False
                 if self.mode == 'trim':
                     return self.trim_key(chr(27))
@@ -763,7 +764,9 @@ class Controls:
                 return panel.action('Copy')
             if key in ('v', 'V', chr(22)):
                 return panel.action('Paste')
-        if physical and self.calculator and (self.menu.open or (panel and panel.modal)):
+        directional = (self.monitor or self.context_help or
+                       self.mode in ('inputs', 'help', 'sample_tools', 'paste', 'duplicate', 'quit', 'delete'))
+        if physical and self.calculator and (directional or self.menu.open or (panel and panel.modal)):
             from pad_navigation import menu_code
             code = menu_code(self.keymap, key, panel=not self.menu.open)
             if code is not None:
@@ -785,19 +788,12 @@ class Controls:
                         self.open_strip_menu()
                     return
                 if panel.modal:
-                    from panel_controls import BUTTON, enter_required
+                    from panel_controls import BUTTON
                     direction = {curses.KEY_LEFT:'Left', curses.KEY_RIGHT:'Right',
                                  curses.KEY_UP:'Up', curses.KEY_DOWN:'Down', 'Enter':'OK',
                                  curses.KEY_ENTER:'OK', chr(10):'OK', chr(13):'OK',
                                  chr(27):'Back', 27:'Back'}.get(key)
                     if direction:
-                        if direction == 'Right' and enter_required(panel):
-                            return
-                        if (direction == 'OK' and panel.at_root and
-                                not panel.back_selected and panel.category != 'Quick'):
-                            index = panel.group
-                            panel.midi_menu(False)
-                            return self.menu.choose(self, index)
                         panel.navigate(BUTTON[direction])
                         panel.poll()
                         return
@@ -805,6 +801,11 @@ class Controls:
                         if key in ('q','Q'):
                             panel.navigate('A')
                         return
+        if self.mode in ('paste', 'duplicate', 'quit', 'delete'):
+            if key == curses.KEY_LEFT:
+                key = chr(27)
+            elif key in (curses.KEY_RIGHT, curses.KEY_ENTER, 'Enter', chr(10), chr(13)):
+                key = {'quit': 'q', 'delete': 'd'}.get(self.mode, 'Enter')
         if self.mode == 'paste':
             dest, kind, version = self.paste_request
             self.mode = ''
@@ -816,7 +817,7 @@ class Controls:
         if not (self.mode or self.menu.open or self.monitor) and key in (
                 *grid_keys.CLIPBOARD_KEYS, chr(14), chr(18), '{', '}'):
             if key in grid_keys.CLIPBOARD_KEYS and not local_clipboard:
-                return self.say('Tab > Edit > Copy and history')
+                return self.say('Tab > Edit pad > Pad tools > Copy / paste')
             return self.shortcut(key)
         if key == curses.KEY_MOUSE:
             try:
@@ -862,6 +863,10 @@ class Controls:
                 self.mode = 'seq'
                 return
             return self.sequence.key(self, key)
+        if self.mode == 'help' and key == curses.KEY_LEFT:
+            key = chr(27)
+        if (self.context_help or self.monitor) and key in (curses.KEY_LEFT, curses.KEY_RIGHT, chr(27)):
+            key = 'Enter'
         if (self.context_help or self.monitor or self.mode == 'help') and key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
             key = chr(27) if self.context_help else 'q'
         if self.context_help:
@@ -875,11 +880,9 @@ class Controls:
             self.mode, self.query, self.result = 'search', '', 0
             return
         if self.mode == 'live' and self.live_row == len(live.MIXER if self.slot_page else live.SESSION):
-            if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER):
+            if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER, curses.KEY_RIGHT, curses.KEY_LEFT):
                 self.live_row = 0
                 key = chr(27)
-            elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
-                return
         returning = (key in (chr(27), 'q', 'Q') or
                      (self.mode == 'help' and key in ('h', 'H')) or
                      (self.mode == 'live' and key in (':', 'v', 'V')) or
@@ -1062,6 +1065,7 @@ class Controls:
             if getattr(bank, 'inputs', None):
                 self.input_row = 0
                 self.input_choice = bank.inputs.mode
+                self.input_edit = False
                 self.mode = 'inputs'
                 return
             if self.virtual:
@@ -1133,6 +1137,10 @@ class Controls:
             with bank.lock:
                 if bank.readonly:
                     self.say(bank.no_record_input())
+                elif bank.record_button.source == 'hat-latch' and getattr(bank, 'panel', None):
+                    # The shared menu can arm a take from the terminal or HID.
+                    # Finish it using the same owner the LCD assigned.
+                    bank.panel.action('Record')
                 elif bank.owner in ('terminal', 'resample') and owner == 'terminal':
                     bank.release(bank.owner)
                 else:
@@ -1228,8 +1236,7 @@ def _draw_mapping(win, editor, values, fields, row, warning):
     first = len(lines)
     help_line = ('L Learn  F Find  D Defaults  Enter Save  Esc Back' if width >= 50
                  else 'L Learn  F Find  D Reset' if width >= 25 else 'L Learn  F Find')
-    guide = ('Up/down select  Left/right change' if width >= 50
-             else 'Enter Save  Esc Back')
+    guide = '← back  → menu  +/- move  Enter save  Esc back'
     count = max(1, height - first - 2)
     start = max(0, row - count + 1)
     for k in (fields + [None])[start:start+count]:
@@ -1266,12 +1273,14 @@ def _draw_mapping(win, editor, values, fields, row, warning):
 def _configure(win, action, bank, controls, editor):
     import midi_settings
     import audio_settings as settings
+    import config_schema
+    from sampi_config import adjust_number, choose
+    from sampler_menu import navigation_key
     fields = midi_settings.mapping_fields(midi_settings.DEFAULTS, bank.pad_ab)
     options = {k:list(range(113 if k in ('play','loop') else 128)) for k in fields}
     values = bank.mapping.copy()
 
     def assign(key, number):
-        from sampi_config import choose
         proposal = midi_settings.menu_assign(win, choose, values, key, number)
         if proposal is None:
             return False
@@ -1289,7 +1298,30 @@ def _configure(win, action, bank, controls, editor):
             else:
                 warning = 'Choose a first note from 0 to 112.'
         active = _draw_mapping(win, editor, values, fields, row, warning)
-        code = win.getch()
+        code = navigation_key(win.getch(), horizontal=False)
+        if code == curses.KEY_LEFT:
+            code = 27
+        elif code == curses.KEY_RIGHT:
+            if row == len(fields):
+                return
+            editor.arm(None)
+            field = fields[row]
+            choice = choose(win, midi_settings.LABELS[field], [
+                'Adjust number', 'Learn', 'Save mapping', 'Find active control', 'Use defaults'])
+            if choice is None:
+                continue
+            if choice == 0:
+                try:
+                    spec = config_schema.FIELDS['midi_' + field]
+                    value = adjust_number(win, spec, values[field])
+                    spec.check(value)
+                    if value != values[field]:
+                        assign(field, value)
+                    warning = ''
+                except ValueError as exc:
+                    warning = str(exc)
+                continue
+            code = (None, ord('l'), 10, ord('f'), ord('d'))[choice]
         if code in (ord('f'), ord('F')):
             editor.arm(None)
             if active:
@@ -1317,16 +1349,13 @@ def _configure(win, action, bank, controls, editor):
             values = midi_settings.DEFAULTS.copy()
             warning = 'Defaults selected. Enter saves, Esc cancels.'
             continue
-        if code in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_LEFT, curses.KEY_RIGHT):
+        if code in (curses.KEY_UP, curses.KEY_DOWN):
             editor.arm(None)
             warning = ''
         if code in (10, 13, curses.KEY_ENTER) and (editor.field or editor.pending):
             continue
         if code in (curses.KEY_UP,curses.KEY_DOWN):
             row = (row+(1 if code==curses.KEY_DOWN else -1)) % (len(fields)+1)
-        if code in (curses.KEY_LEFT,curses.KEY_RIGHT):
-            opts = options[key]
-            assign(key, opts[(opts.index(values[key])+(1 if code==curses.KEY_RIGHT else -1))%len(opts)])
         if code in (10,13,curses.KEY_ENTER):
             try:
                 import json

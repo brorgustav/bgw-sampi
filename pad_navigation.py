@@ -24,8 +24,7 @@ REPEATABLE = (curses.KEY_UP, curses.KEY_DOWN)
 
 
 def menu_code(keymap, key, *, panel=False):
-    # Keep Right distinct from Enter on the shared menu. Enter can launch a
-    # full terminal editor, whereas Right follows the LCD into its submenu.
+    # Keep physical directions for the panel and use OK/Back in nested dialogs.
     actions = calculator.NAVIGATE if panel else MENU_ACTIONS
     return CODES.get(actions.get(keymap.get(calculator.terminal_button(key))))
 
@@ -50,7 +49,7 @@ class Router:
         self.device_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
         self.strip_repeat = self.strip_press = None
-        self.menu_hold = None
+        self.menu_hold = self.shortcut_hold = None
         self.last = 0
         self.activity = {}
         self.lost = False
@@ -74,6 +73,8 @@ class Router:
             self.strip_repeat = None
         if self.menu_hold and self.menu_hold[0][2] == src:
             self.menu_hold = None
+        if self.shortcut_hold and self.shortcut_hold[0] == src:
+            self.shortcut_hold = None
         if self.repeat and self.repeat[0] == src:
             self.repeat = None
         if self.held and self.held[0] == src:
@@ -116,7 +117,7 @@ class Router:
             panel.midi_menu(False)
         self.last_key = ''
         self.strip_repeat = self.strip_press = None
-        self.menu_hold = None
+        self.menu_hold = self.shortcut_hold = None
         self.mirror(None)
         self.device_keys = {}
         self.owner = self.held = self.repeat = self.last_tap = None
@@ -129,8 +130,10 @@ class Router:
         if code == 27 and not (self.c.menu.open or self.c.mode or self.c.monitor):
             self.reset()
             return
-        if self.c.mode == 'quit' and code == 10:
-            return self.c.press('q')
+        # Source selection distinguishes opening the editor from the legacy
+        # Enter-to-retry shortcut. Keep Right as a direction on these pages.
+        if code == 10 and self.c.mode in ('inputs', 'help'):
+            code = curses.KEY_RIGHT
         result = self.c.press(chr(code) if code < 256 else code, physical=False)
         if not (result or self.c.menu.open or self.c.mode or self.c.monitor
                 or getattr(getattr(self.c.bank, 'panel', None), 'modal', False)):
@@ -180,6 +183,21 @@ class Router:
             self.menu_hold = None
             self.hub.dispatch(event)
 
+    def check_shortcuts(self, now, released=False):
+        """A tap opens Menu immediately. Only an untouched root may change on hold."""
+        src, key, deadline, group = self.shortcut_hold
+        panel = getattr(self.c.bank, 'panel', None)
+        if (self.owner != src or not panel or not panel.at_root or panel.back_selected
+                or panel.group != group):
+            self.shortcut_hold = None
+        elif now >= deadline:
+            self.shortcut_hold = None
+            if released or self.hub.key_held(src, key):
+                panel.open_quick()
+                self.last = now
+        elif released:
+            self.shortcut_hold = None
+
     def repeat_strip(self, now):
         event, target, browsing, started, deadline = self.strip_repeat
         if target is None or self.strip_target() != target or self.c.bank.arrow_modifier:
@@ -210,6 +228,11 @@ class Router:
         if not event:
             return self.tick(now, nested)
         key, config, src = event
+        if self.shortcut_hold:
+            if nested or not isinstance(key, calculator.KeyUp):
+                self.shortcut_hold = None
+            elif (src, key.key) == self.shortcut_hold[:2]:
+                self.check_shortcuts(now, released=True)
         self.activity[src] = now
         previous_press = self.strip_press
         # A note is independent of a held value adjustment. repeat_strip
@@ -298,7 +321,7 @@ class Router:
                 panel.touch()
             return self.perform(event, nested)
         if not self.owner and in_menu and not isinstance(key, calculator.KeyUp):
-            if face or (not typing and mapped in calculator.NAVIGATE):
+            if face or mapped in calculator.NAVIGATE:
                 self.owner, self.last = src, now
                 self.lost = False
         if self.owner == src:
@@ -367,6 +390,8 @@ class Router:
                 return self.perform(event, nested)
             if not self.owner and not in_menu and mapped == 'Open menu':
                 self.open_from_event(event, now)
+                if panel and panel.at_root:
+                    self.shortcut_hold = (src, key, now + HOLD_SECONDS, panel.group)
                 return
         if self.owner != src and (config['keys'] or not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
@@ -397,6 +422,8 @@ class Router:
             if typing:
                 if face:
                     return CODES[face]
+                if mapped in calculator.NAVIGATE:
+                    return CODES[calculator.NAVIGATE[mapped]]
                 return {'Enter':10, 'Escape':27, 'Backspace':127, '/':27, '*':21, '-':127}.get(key, ord(key) if isinstance(key,str) and len(key)==1 else None)
             action = face or MENU_ACTIONS.get(mapped)
             if not action:
@@ -458,6 +485,10 @@ class Router:
         return result
 
     def tick(self, now, nested=False):
+        if nested:
+            self.shortcut_hold = None
+        elif self.shortcut_hold:
+            self.check_shortcuts(now)
         if nested:
             self.strip_repeat = self.strip_press = None
         elif self.strip_repeat:
@@ -526,7 +557,9 @@ class PollingWindow:
         if self.typing or code < 0:
             return code
         if self.keymap:
-            mapped = menu_code(self.keymap, terminal_button(code))
+            # Editors can give Right a directional picker and Enter a typing
+            # shortcut. Keep them distinct until the active menu reads them.
+            mapped = menu_code(self.keymap, terminal_button(code), panel=True)
             if mapped is not None:
                 return mapped
         # In a pad editor the two signs adjust the selected envelope directly.
@@ -558,6 +591,8 @@ class Window(PollingWindow):
             # Leave nested dialogs without accepting prompts or changing settings.
             raise NavigationLost()
         if code is not None:
+            if not self.typing and code == 10:
+                return curses.KEY_RIGHT
             return code
         from terminal_ui import terminal_code
         raw = terminal_code(self.win)

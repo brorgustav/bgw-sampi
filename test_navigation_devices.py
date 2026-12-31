@@ -296,12 +296,13 @@ class Devices(unittest.TestCase):
         self.c.open_strip_menu()
         self.c.press('-')
         self.assertEqual(self.c.menu.group_row,1)
+        self.c.press('+')
         self.c.press('*')
         self.assertEqual(self.c.menu.group, 'Pad')
         self.c.press('/')
         self.assertIsNone(self.c.menu.group)
-        for _ in range(5):
-            self.c.press('-')
+        for key in '----*----':
+            self.c.press(key)
         self.assertEqual(self.c.press('*'), 'settings')
         self.assertEqual(self.b.levels[0],100)
 
@@ -688,19 +689,19 @@ class Devices(unittest.TestCase):
         c.keymap.update(dict(zip('1234', calculator.NAVIGATE)))
         router = Router(controllers.Hub(c, '', False, []), {'nav_keypad_2':'Down'}, headless=True)
         router.open('pad:a', 0)
-        for t in (1, 2):
-            router.handle(('2', self.pad, 'pad:a'), t)
+        for t, key in enumerate('4444222', 1):  # Settings > Shortcuts > Master
+            router.handle((key, self.pad, 'pad:a'), t)
             p.poll()
         self.assertTrue(p.edit)
         self.assertIn('Input source  Offline', p.detail[1])
-        router.tick(3)
+        router.tick(8)
         self.assertTrue(p.edit)  # Holding Right must never confirm again.
-        for t, key in enumerate('14311', 4):
+        for t, key in enumerate('143111', 9):
             router.handle((key, self.pad, 'pad:a'), t)
             p.poll()
-            if t == 5:
+            if t == 10:
                 self.assertEqual(p.key, 'tempo')
-            if t == 6:
+            if t == 11:
                 self.assertEqual(p.key, 'volume')
         self.assertFalse(p.modal)
         self.assertIsNone(router.owner)

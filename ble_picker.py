@@ -119,7 +119,8 @@ def choose(win, devices):
         line(height-2, 'A filter   R rescan   Q quit   ? = MIDI unconfirmed')
         line(height-1, 'G nanoKEY Studio bridge (no pairing required)')
         win.refresh()
-        key = win.getch()
+        from sampler_menu import navigation_key
+        key = navigation_key(win.getch())
         message = ''
         if key in (ord('q'), ord('Q'), 27):
             return None

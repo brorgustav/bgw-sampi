@@ -60,7 +60,7 @@ def frame(win, title, board, rows, selected, help_text, buttons, focus):
         box.addnstr(4+n-first, 2, text, w-4, curses.A_REVERSE if n == selected and focus is None else 0)
     for n, part in enumerate(textwrap.wrap(help_text, w-4)[:3]):
         box.addnstr(h-6+n, 2, part, w-4)
-    box.addnstr(h-3, 2, 'Arrows edit   Space toggle   Tab actions   Q cancel', w-4, curses.A_DIM)
+    box.addnstr(h-3, 2, '← back  → OK  +/- move  Tab actions  Q cancel', w-4, curses.A_DIM)
     x = 2
     for i, button in enumerate(buttons):
         tag = f' {button} '
@@ -124,26 +124,28 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
         if key == 'keypad_device' and p[key]:
             help_text = p[key] + '  Use arrows to change.'
         if review:
-            help_text = 'Enter revisits the highlighted option. Tab selects the final action.'
+            help_text = 'Right revisits this option. Move below the list to finish.'
             if p['startup'] != 'keep':
                 help_text += ' Startup changes can stop a running sampler.'
         if editing is not None:
             rows[row] = (fields[key][0], editing + '_')
-            help_text = 'Enter saves BCM pair. Clear both pins to disable. Esc cancels edit.'
+            help_text = 'Right saves the BCM pair. Clear both pins to disable. Left cancels.'
         elif focus is not None:
             if focus == 0 and review:
                 help_text = ('Finish without installing or saving.' if plan else
                              'Enter starts installation and saves your choices. Sudo may ask for a password.')
             else:
-                help_text = 'Enter confirms the selected action. Tab cycles actions.'
+                help_text = 'Right confirms. Up and Down move between the list and actions.'
         ready = frame(win, f'{page+1}/{len(steps)+1}  {title}', board, rows, row,
                       warning or help_text, buttons, focus)
         code = win.getch()
-        if code in (ord('q'), ord('Q')):
+        if code in (ord('q'), ord('Q')) or (not ready and code in (27, curses.KEY_LEFT)):
             return False
         if not ready:
             continue
         warning = ''
+        code = {ord('+'): curses.KEY_UP, ord('-'): curses.KEY_DOWN,
+                curses.KEY_LEFT: 27, curses.KEY_RIGHT: 10}.get(code, code)
         enter = code in (10, 13, curses.KEY_ENTER)
         if editing is not None:
             if code == 27:
@@ -172,14 +174,17 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
         elif code == 9:
             focus = 0 if focus is None else (focus+1 if focus < 2 else None)
         elif code in (curses.KEY_UP, curses.KEY_DOWN):
+            step = 1 if code == curses.KEY_DOWN else -1
             if focus is not None:
-                focus = None
+                focus += step
+                if not 0 <= focus < len(buttons):
+                    focus, row = None, 0 if step > 0 else len(keys)-1
+            elif row == len(keys)-1 and step > 0:
+                focus = 0
             else:
-                row = (row + (1 if code == curses.KEY_DOWN else -1)) % len(keys)
+                row = (row + step) % len(keys)
         elif focus is not None:
-            if code in (curses.KEY_LEFT, curses.KEY_RIGHT):
-                focus = (focus + (1 if code == curses.KEY_RIGHT else -1)) % 3
-            elif enter:
+            if enter:
                 if focus == 2:
                     return False
                 if focus == 0 and review:
@@ -191,7 +196,7 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
                     return True
                 page = max(0, page + (1 if focus == 0 else -1))
                 row, focus = 0, None
-        elif enter or code in (32, curses.KEY_LEFT, curses.KEY_RIGHT):
+        elif enter or code == 32:
             if review:
                 page = next(n for n, (_, group) in enumerate(steps) if key in group)
                 group = visible(steps[page][1], p)
@@ -199,4 +204,4 @@ def run_dialog(win, p, steps, fields, hints, validate, plan=False):
             elif key == 'gpio':
                 editing = p[key].replace(' ', '')
             else:
-                change(p, fields, key, -1 if code == curses.KEY_LEFT else 1)
+                change(p, fields, key, 1)

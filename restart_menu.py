@@ -24,7 +24,7 @@ def service_pid():
         'show', '-p', 'ActiveState', '-p', 'MainPID').splitlines() if '=' in line)
     pid = state.get('MainPID', '')
     if state.get('ActiveState') != 'active' or not pid.isdecimal() or int(pid) < 2:
-        raise ValueError('Headless service inactive. Use Settings > System in the running sampler.')
+        raise ValueError('Headless service inactive. Use All settings > System in the running sampler.')
     return int(pid)
 
 

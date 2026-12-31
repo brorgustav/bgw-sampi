@@ -7,7 +7,7 @@ import time
 
 import calculator
 from ble_picker import ADDRESS, clean, ctl
-from sampler_menu import CANCEL, screen
+from sampler_menu import CANCEL, navigation_key, screen
 
 
 def candidates(listing, events, saved):
@@ -96,8 +96,8 @@ def test_key(win, identity):
                 raise RuntimeError(pad.status + '. Check input access and setup.')
             screen(win, 'Test Bluetooth numpad', [identity, pad.status,
                    'Press 1 on the numpad. Turn Num Lock on if needed.'],
-                   message='Esc cancels | Stop any other Sampi using isolation.')
-            if win.getch() in CANCEL:
+                   message='← or Esc cancels | Stop any other Sampi using isolation.')
+            if navigation_key(win.getch()) in CANCEL:
                 return None
         raise RuntimeError('No keypad event. Check Num Lock, input access and pairing.')
     finally:

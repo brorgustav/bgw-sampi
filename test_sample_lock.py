@@ -34,11 +34,14 @@ class SampleLock(unittest.TestCase):
     def test_terminal_lock_blocks_record_and_disarms_before_next_hit(self):
         b, c, p = self.b, self.c, self.p
         c.press(chr(9))
+        for _ in range(live_menu.ROOT.index('Settings')):
+            c.press(curses.KEY_DOWN)
+        c.press(curses.KEY_RIGHT)
         self.assertEqual(p.detail[1][0], 'Shortcuts')
         self.assertIn('Shortcuts', p.display[0])
         c.press(curses.KEY_RIGHT)
-        self.assertEqual(p.detail[0], 'Sample settings')
-        for _ in range(p.groups['Quick'].index('sample_lock')):
+        self.assertEqual(p.detail[0], 'Shortcuts')
+        for _ in range(p.shortcuts.index('sample_lock')):
             c.press(curses.KEY_DOWN)
         self.assertIn('#1 Off', p.display[1])
         c.press(chr(10))
@@ -67,7 +70,7 @@ class SampleLock(unittest.TestCase):
     def test_lock_survives_bank_save_and_unlock_restores_recording(self):
         p, b = self.p, self.b
         p.open_quick()
-        p.row = p.groups['Quick'].index('sample_lock')
+        p.row = p.shortcuts.index('sample_lock')
         b.select_slot(3)
         p.poll()
         self.assertIn('#4 Off', p.detail[1][p.row])
@@ -120,11 +123,11 @@ class SampleLock(unittest.TestCase):
         p, b = self.p, self.b
         values = {f'quick_{k}': int(k == 'tempo') for k in quick_settings.LABELS}
         p.set_quick(values)
-        self.assertEqual(p.groups['Quick'], ('tempo',))
+        self.assertEqual(p.shortcuts, ('tempo',))
         p.enter()
         p.group = live_menu.ROOT.index('Pad')
         p.navigate('B')
-        p.row = p.groups['Pad'].index('Files and presets')
+        p.row = p.groups['Pad'].index('Pad tools')
         p.navigate('B')
         p.row = p.groups['Pad'].index('sample_lock')
         p.navigate('B')
@@ -133,7 +136,7 @@ class SampleLock(unittest.TestCase):
         self.assertFalse(b.pads[0].locked)
         title = next(page.title for page in config_schema.MENU['Interface']
                      if 'quick_sample_lock' in page.keys)
-        self.assertEqual(title, 'Sample settings')
+        self.assertEqual(title, 'Shortcuts')
         field = preferences.FIELDS['letter_e']
         self.assertEqual(field.label('Quick Settings'), title)
         self.assertEqual(field.label('Sample settings'), 'Pad editor')
@@ -164,6 +167,8 @@ class SampleLock(unittest.TestCase):
         p.enter()
         p.group = live_menu.ROOT.index('Record')
         p.navigate('B')
+        p.row = p.groups['Record'].index('Take options')
+        p.navigate('B')
         p.row = p.groups['Record'].index('record_pad')
         p.navigate('B')
         p.poll()
@@ -178,6 +183,8 @@ class SampleLock(unittest.TestCase):
         c.win = Mock()
         c.win.getmaxyx.return_value = (24, 80)
         c.open_strip_menu()
+        c.menu.group_row = live_menu.ROOT.index('Settings')
+        c.press(curses.KEY_RIGHT)
         c.press(curses.KEY_RIGHT)
         c.menu.general_row = grid_keys.GENERAL_SETTINGS.index('sample_lock')
         c.press(curses.KEY_RIGHT)

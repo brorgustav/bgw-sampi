@@ -78,15 +78,23 @@ TOOL_GROUPS = {
 
 
 CALCULATOR = (
-    Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
-    Page('Performance keys', tuple(KEYPAD_BINDINGS)),
-    tool('Learn by action'), tool('Learn all sample slots'),
-    Page('Keyboard setup', ('keyboard_maps',), action='Keyboard setup'),
-    tool('Remove duplicates'),
-    Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
-    tool('Save keymap'), tool('Saved keymaps'),
-    tool('Devices and pairing'),
+    Page('Map keyboard', ('keyboard_maps',), action='Map keyboard'),
+    tool('Saved keyboards'),
+    Page('Shared keymap', children=(
+        tool('Learn by action'), tool('Learn all sample slots'),
+        Page('Performance keys', tuple(KEYPAD_BINDINGS)),
+        tool('Remove duplicates'), tool('Save keymap'), tool('Saved keymaps'))),
+    Page('Input options', children=(
+        Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
+        Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
+        tool('Devices and pairing'))),
 )
+HID_HELP = {
+    'Map keyboard': 'Choose actions, then press keys',
+    'Saved keyboards': 'Edit one device at a time',
+    'Shared keymap': 'For keyboards without a device map',
+    'Input options': 'Auto-connect, isolation and menu access',
+}
 
 PIRATE = Page('Pirate mappings', ('pirate_buttons', *prefs.SECTIONS['Pirate mappings']))
 SPEAKER = Page('Speaker / DAC', ('audio',))
@@ -131,7 +139,7 @@ MENU = {
         Page('MIDI input', ('route','port','usb_filter','device_maps','cc_mode')),
         section('MIDI assignments', 'MIDI assignments'),
         Page('MIDI devices and profiles', action='Controllers'),
-        Page(calculator.MENU_TITLE, tuple(k for page in CALCULATOR for k in page.keys)),
+        Page(calculator.MENU_TITLE, tuple(k for page in CALCULATOR for k in page.all_keys)),
         Page('Playing and pedals', ('bend_range','pedal_action','knob_pickup')),
         Page('Clock and projects', ('clock_output','bank_program')),
         section('Gamepad', 'Gamepad'),
@@ -331,6 +339,16 @@ def editor_field(key, values):
 
 
 def visible(key, v):
+    if key in prefs.SECTIONS['Pirate mappings']:
+        if v['pirate_buttons'] == 'off':
+            return False
+        if key == 'double_ms' or key.startswith('hat_double_') and key != 'hat_double_tap':
+            return v['hat_double_tap']
+    if key.startswith('gamepad_'):
+        return v['gamepad'] != 'off' and (key != 'gamepad_threshold' or v['gamepad_stick'])
+    if key.startswith(('encoder_', 'encoder2_')) and not key.endswith(('_a', '_b')):
+        pins = key.split('_')[0]
+        return bool(v[pins+'_a'] and v[pins+'_b'])
     if key in ('midi_layer_a','midi_layer_b','layer_a_pin','layer_b_pin'):
         return v['pad_ab']
     if key in prefs.SECTIONS['MIDI pad lights'] and key != 'led_output':

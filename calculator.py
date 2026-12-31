@@ -33,7 +33,7 @@ COMMANDS = {
     'Pad louder': ']', 'Pad quieter': '[', 'Gain up': '.', 'Gain down': ',',
     'Key Mode': 'c', 'Reverse': 'x', 'Normalize': 'f',
 }
-HOLD_HINT = ('Up + Down resets. Hold to repeat. Hold Page 550 ms for menu. '
+HOLD_HINT = ('Up + Down resets. Hold to repeat. Hold Page 550 ms for menu. Hold Menu for Shortcuts. '
              'Hold 3s on one HID to save and reboot (Copy + Paste + Undo) '
              'or shut down (all 4 directions).')
 NAVIGATE = {'Navigate Left': 'Left', 'Navigate Right': 'Right',

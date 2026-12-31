@@ -4,17 +4,30 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- The Pirate LCD and terminal share five main choices. **Edit pad** follows
+  your last pad, **Record** groups recording and monitoring, **Sequencer**
+  includes transport, **Project** includes Mixer & FX, and **Settings**
+  contains Shortcuts, Audio, Controllers, Connections and All settings.
+  Hold a mapped **Open menu** key on the grid for Shortcuts.
+- Use the four Navigate keys to move, adjust, back out and confirm. Terminal
+  Enter also selects. Confirmation lists start on Cancel. The terminal input
+  screen, MIDI assignments, project browser and text prompts support the
+  same four directions. **Pick characters** works without a typing keyboard.
+- **USB HID** now groups Map keyboard, Saved keyboards, Shared keymap and
+  Input options. Existing device maps, shared bindings and shortcut ranks
+  carry over. See the [LCD guide](UI_GUIDE.md#one-menu-across-screens).
+
 - A custom USB or Bluetooth keyboard now uses only its assigned keys.
   Include navigation and menu keys when setting up a standalone controller.
   Removing the last device assignment restores the shared map.
 - **MIDI & Controllers → USB HID** is the new name for the Numpad menu.
   Existing USB and Bluetooth keyboard assignments carry over.
-- **Keyboard setup** under **MIDI & Controllers → USB HID** lets you
+- **Map keyboard** under **MIDI & Controllers → USB HID** lets you
   choose actions first and press all the keys in a row. Apply once, or
-  use **Map a key** for a single change. USB and Bluetooth keyboards
+  use **Map one key** for a single change. USB and Bluetooth keyboards
   keep their own overrides through reconnects. Changes apply live in Sampi.
 - **Two-pad Key Mode is the default again.** Hold Key Mode and pick two
-  loaded pads, or use **Edit → Key Mode → Layer two pads** on the LCD or
+  loaded pads, or use **Edit pad → Key Mode → Layer two pads** on the LCD or
   terminal. **Ctrl+K** opens the same picker in the terminal. The pair
   keeps separate tuning, blend and two-pad presets.
 - **Per-pad A/B** is optional under **Sampler → Playback** in

@@ -71,19 +71,19 @@ class Access(TestCase):
     def test_menu_order_and_navigation(self):
         for key in quick_settings.LABELS:
             self.v['quick_'+key] = 0
-        with self.assertRaisesRegex(ValueError,'Sample settings'):
+        with self.assertRaisesRegex(ValueError,'Shortcuts'):
             preferences.validate(self.v)
         self.v.update(quick_volume=20,quick_power=1,quick_bt_live=1)
         schema.set_value(self.v,'letter_a','Quick Settings')
         self.apply()
         self.c.press('a')
-        self.assertEqual(self.p.groups['Quick'],('bt_live','power','volume'))
+        self.assertEqual(self.p.shortcuts,('bt_live','power','volume'))
         self.c.press(curses.KEY_DOWN)
         self.assertEqual(self.p.key,'power')
         self.v.update(quick_power=0)
         self.runtime.apply(('quick_power',),self.v)
         self.assertEqual(self.p.key,'bt_live')
-        self.assertIs(type(self.p).groups['Quick'],quick_settings.DEFAULT)
+        self.assertEqual(quick_settings.order({}), quick_settings.DEFAULT)
 
     def test_mapped_numpad_and_calculator_independent(self):
         schema.set_value(self.v,'letter_v','Calculator')

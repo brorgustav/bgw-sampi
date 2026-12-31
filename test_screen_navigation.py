@@ -21,17 +21,17 @@ class Screens(unittest.TestCase):
         self.controls = Controls(self.panel.b, self.panel.gain, True)
 
     def test_terminal_opens_shared_sound_and_connections(self):
-        import live_menu
         p, c = self.panel, self.controls
-        for category in ('Effects', 'Connections'):
-            c.menu.choose(c, live_menu.ROOT.index(category))
-            self.assertTrue(p.open)
-            self.assertEqual(p.category, category)
-            if category == 'Effects':
-                self.assertEqual(p.key, 'volume')
-            else:
-                self.assertEqual(p.tool.page.title, 'Connections')
-            p.midi_menu(False)
+        for key in '\t---\n---\n':
+            c.press(key)
+        self.assertEqual((p.category, p.section, p.key), ('Projects', 'Mixer & FX', 'volume'))
+        c.press(curses.KEY_LEFT)
+        self.assertEqual(p.key, 'Mixer & FX')
+        c.press(curses.KEY_LEFT)
+        for key in '-\n---\n':
+            c.press(key)
+        self.assertEqual(p.category, 'Settings')
+        self.assertEqual(p.tool.page.title, 'Connections')
 
     def test_ssh_signs_follow_play_and_record_strips(self):
         p, c = self.panel, self.controls
@@ -49,7 +49,7 @@ class Screens(unittest.TestCase):
         ssh('+')
         self.assertTrue(p.at_root)
         ssh(curses.KEY_RIGHT)
-        self.assertEqual(p.key, 'volume')
+        self.assertEqual(p.key, 'Load sound')
         ssh(curses.KEY_LEFT)
         ssh(curses.KEY_LEFT)
         self.assertTrue(c.on_grid)
@@ -63,18 +63,34 @@ class Screens(unittest.TestCase):
         self.assertEqual(p.b.input_gain, gain)
         self.assertEqual(p.gain.level, volume)
 
-    def test_right_uses_lcd_submenus_left_returns_one_level_enter_opens_editor(self):
+    def test_five_choices_stay_visible_at_25_by_8_and_back_is_accessible(self):
+        from test_ui_simplicity import Screen
+        p, c = self.panel, self.controls
+        c.press('\t')
+        for selected in ('Edit pad 01', 'Record', 'Sequencer', 'Project', 'Settings', 'Back'):
+            p.poll()
+            win = Screen(25, 8)
+            draw(win, c, 12000, p.monitor, 'USB', False)
+            text = '\n'.join(''.join(row) for row in win.rows)
+            self.assertIn('> '+selected, text)
+            if selected != 'Back':
+                self.assertIn('Edit pad 01', text)
+                self.assertIn('Settings', text)
+                c.press('-')
+        c.press(curses.KEY_RIGHT)
+        self.assertTrue(c.on_grid)
+
+    def test_right_and_enter_share_submenus_and_left_returns_one_level(self):
         p, c = self.panel, self.controls
         c.calculator = False
         c.press('\t')
-        c.press('-')
         c.press(curses.KEY_RIGHT)
         self.assertTrue(p.inside)
         self.assertEqual(p.category, 'Pad')
         self.assertFalse(c.menu.open)
-        p.row = p.groups['Pad'].index('Envelope')
-        p.navigate('B')
-        p.row = p.groups['Pad'].index('attack')
+        for key in '--\n--\n':
+            c.press(key)
+        self.assertEqual(p.key, 'attack')
         c.press(curses.KEY_RIGHT)
         self.assertTrue(p.edit)
         attack = p.b.pads[0].attack
@@ -89,29 +105,36 @@ class Screens(unittest.TestCase):
         c.press(curses.KEY_LEFT)
         self.assertEqual(p.key, 'Envelope')
         c.press(curses.KEY_LEFT)
+        self.assertEqual(p.key, 'Playback')
+        c.press(curses.KEY_LEFT)
         self.assertTrue(p.at_root)
         self.assertEqual(p.category, 'Pad')
         c.press('\n')
-        self.assertFalse(p.modal)
-        self.assertEqual(c.menu.group, 'Pad')
+        self.assertTrue(p.inside)
+        self.assertEqual(p.key, 'Load sound')
+        self.assertFalse(c.menu.open)
 
-    def test_mapped_directions_keep_shared_cursor_and_cannot_confirm(self):
+    def test_mapped_directions_keep_shared_cursor_and_confirm_only_selected_action(self):
         p, c = self.panel, self.controls
         c.keymap.update(dict(zip('/*+-', calculator.NAVIGATE)))
         c.press('\t')
-        c.press('-')
         c.press('*')
         self.assertTrue(p.inside)
         self.assertEqual(p.category, 'Pad')
         c.press('/')
         self.assertTrue(p.at_root)
-        c.press('+')
-        self.assertEqual(p.category, 'Quick')
-        p.confirm = ('paste', 0, p.b.version)
-        c.press('*')
-        self.assertTrue(p.confirm)
-        c.press('/')
-        self.assertFalse(p.confirm)
+        c.press('-')
+        self.assertEqual(p.category, 'Record')
+        with patch.object(p, 'save') as save:
+            p.confirm = ('save_defaults', 0, p.b.version)
+            c.press('*')
+            self.assertFalse(p.confirm)
+            save.assert_not_called()
+            p.confirm = ('save_defaults', 0, p.b.version)
+            c.press('-')
+            c.press('*')
+            save.assert_called_once_with('save_defaults')
+            self.assertFalse(p.confirm)
 
     def test_short_menu_hints_include_controller_keys_and_protect_confirmation(self):
         from test_ui_simplicity import Screen
@@ -123,13 +146,13 @@ class Screens(unittest.TestCase):
 
         c.press('\t')
         self.assertEqual(footer(), '← back  → open  +/- move')
-        c.press(curses.KEY_RIGHT)
-        c.press(curses.KEY_RIGHT)
+        for key in '-\n-\n-\n':
+            c.press(key)
         self.assertEqual(footer(), '← back  → done  +/- edit')
         p.confirm = ('paste', 0, p.b.version)
         p.poll()
-        self.assertIn('Enter confirm', footer())
-        self.assertNotIn('→', footer())
+        self.assertIn('→ OK', footer())
+        self.assertIn('+/- choose', footer())
 
     def test_take_options_use_enter_to_confirm_and_back_to_same_row(self):
         p,c = self.panel,self.controls
@@ -141,9 +164,11 @@ class Screens(unittest.TestCase):
         p.row = p.groups['Record'].index('save_defaults')
         with patch.object(p,'save') as save:
             c.press(curses.KEY_RIGHT)
-            self.assertTrue(p.edit)
+            self.assertTrue(p.confirm)
             c.press(curses.KEY_RIGHT)
             save.assert_not_called()
+            c.press(curses.KEY_RIGHT)
+            c.press('-')
             c.press(curses.KEY_ENTER)
             save.assert_called_once_with('save_defaults')
         c.press(curses.KEY_LEFT)
@@ -153,9 +178,10 @@ class Screens(unittest.TestCase):
         p, c = self.panel, self.controls
         c.press(chr(7))
         c.press(curses.KEY_DOWN)
+        c.press(curses.KEY_UP)
         p.poll()
         self.assertEqual(p.category, 'Pad')
-        self.assertIn('last pad', keyboard_menu(p.detail)[3])
+        self.assertIn('playback', keyboard_menu(p.detail)[3])
         p.navigate('B')
         c.press(curses.KEY_UP)
         p.poll()
@@ -164,8 +190,8 @@ class Screens(unittest.TestCase):
         self.assertFalse(p.inside)
         self.assertTrue(p.open)
         p.confirm = ('paste', 0, p.b.version)
-        c.press(curses.KEY_RIGHT)
-        self.assertTrue(p.confirm)
+        c.press(curses.KEY_DOWN)
+        self.assertTrue(p.confirm_yes)
         c.press(chr(27))
         self.assertFalse(p.confirm)
 
@@ -184,8 +210,8 @@ class Screens(unittest.TestCase):
             pad = profile('test', True)
             pad['keys'] = {'2':'Navigate Down', '6':'Navigate Right', '1':'Page pad 1'}
             router.open('pad:a', 0)
-            # Banks > other > Load bank > Confirm. No display tick before pad 1.
-            for n, key in enumerate('2226' '226' '26' '26', 1):
+            # Project > Open > other > Load > Confirm. No display tick before pad 1.
+            for n, key in enumerate('2226' '66' '26' '26', 1):
                 router.handle((key, pad, 'pad:a'), n)
             self.assertEqual(b.project, other)
             self.assertIsNone(router.owner)
@@ -217,9 +243,10 @@ class Screens(unittest.TestCase):
         from sampi_config import choose
         w = MagicMock()
         w.getmaxyx.return_value = (8,25)
-        w.getch.side_effect = [curses.KEY_RIGHT, curses.KEY_RIGHT, curses.KEY_LEFT]
+        w.getch.side_effect = [curses.KEY_RIGHT, curses.KEY_LEFT, ord('-'), curses.KEY_RIGHT]
         self.assertEqual(menu_key(w,'Settings',['Audio'],browse=True),10)
-        self.assertIsNone(choose(w, 'Confirm?', ['Delete']))
+        self.assertIsNone(choose(w, 'Confirm?', ['Cancel', 'Delete']))
+        self.assertEqual(choose(w, 'Confirm?', ['Cancel', 'Delete']), 1)
 
     @unittest.skipUnless(find_spec('pygame'), 'optional desktop')
     def test_desktop_and_hat_share_menu_and_mouse_does_not_play_pads(self):
@@ -234,7 +261,6 @@ class Screens(unittest.TestCase):
                     pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_TAB))
                 elif n == 1:
                     self.assertTrue(p.open)
-                    p.navigate('Y')
                     for pos in [(60,250), desktop.MENU_BUTTONS['OK'].center]:
                         pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1,pos=pos))
                 elif n == 2:

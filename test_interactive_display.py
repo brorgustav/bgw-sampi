@@ -57,7 +57,9 @@ class InteractiveDisplay(unittest.TestCase):
         p.enter()
         p.group = tuple(p.groups).index('Pad')
         p.navigate('B')
-        p.row = p.groups['Pad'].index('Copy and history')
+        p.row = p.groups['Pad'].index('Pad tools')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('Copy / paste')
         p.navigate('B')
         for key, title in [('copy_both', 'Copy 01 · A+B'), ('paste_both', 'Paste 01 · A+B'),
                            ('paste', 'Paste 01 · To B')]:
@@ -271,9 +273,10 @@ class InteractiveDisplay(unittest.TestCase):
                               '+':'Navigate Up','-':'Navigate Down'}
         self.b.select_layer('A+B')
         p.enter()
-        p.navigate('Y')
         self.assertEqual(self.frame().buttons,(('4','Back'),('+/-','Move'),('6','Open')))
         self.assertIn('Record to A.', keyboard_menu(self.frame().menu)[3])
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('Playback')
         p.navigate('B')
         p.row = p.groups['Pad'].index('Envelope')
         p.navigate('B')
@@ -297,9 +300,9 @@ class InteractiveDisplay(unittest.TestCase):
         self.assertEqual(self.frame().menu[3],'A/B adjust  X done')
         p.confirm = ('paste',B,self.b.version)
         confirm = self.frame()
-        self.assertEqual(confirm.menu_kind,'decision')
-        self.assertEqual(confirm.title,'Layer B')
-        self.assertEqual(confirm.buttons,(('Y','Back'),('X','Yes')))
+        self.assertEqual(confirm.menu_kind,'confirm')
+        self.assertEqual(confirm.menu[3],'Layer B')
+        self.assertEqual(confirm.buttons,(('Y','Back'),('A/B','Move'),('X','Choose')))
         p.navigate('A')
         self.assertIsNone(p.confirm)
         self.assertEqual(keyboard_menu(('Pad',(),0,'Layer B empty'))[3],'Layer B empty')
@@ -392,7 +395,7 @@ class InteractiveDisplay(unittest.TestCase):
                        (recording,{'REC','Pad 07 A','CLIP','0.0 dBFS','R to finish'}),
                        (gain,{'REC','Pad 07 A','CLIP','Input gain'}),
                        (root,{'Back','Move','Open'}),
-                       (decision,{'Layer B','Back','Yes'})):
+                       (decision,{'Layer B','Back','Cancel','Record here','Choose'})):
             for large in (True,False):
                 with self.subTest(page=v.page,title=v.title,large=large):
                     labels = set()
@@ -450,7 +453,8 @@ class InteractiveDisplay(unittest.TestCase):
                 self.assertEqual(im.size,(240,240))
                 self.assertNotEqual(im.getpixel((9,188)),im.getpixel((126,188)))
         p.enter()
-        p.navigate('Y')
+        p.navigate('B')
+        p.row = p.groups['Pad'].index('Playback')
         p.navigate('B')
         p.row = p.groups['Pad'].index('Envelope')
         p.navigate('B')

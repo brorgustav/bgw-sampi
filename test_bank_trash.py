@@ -40,6 +40,20 @@ class BankTrash(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
         self.assertTrue(self.bank.project.exists())
 
+    def test_project_actions_only_trash_the_explicitly_chosen_inactive_file(self):
+        win = MagicMock()
+        win.getmaxyx.return_value = (12, 32)
+        down, right, left = curses.KEY_DOWN, curses.KEY_RIGHT, curses.KEY_LEFT
+        # Actions > Delete > old.zip. The prompt opens on Cancel.
+        open_prompt = [down, right, *([down]*6), right, right]
+        win.getch.side_effect = [*open_prompt, right, left]
+        sampler_menu.banks(win, MagicMock(bank=self.bank), 48000)
+        self.assertTrue(self.other.exists())
+        win.getch.side_effect = [*open_prompt, down, right, left]
+        sampler_menu.banks(win, MagicMock(bank=self.bank), 48000)
+        self.assertFalse(self.other.exists())
+        self.assertTrue(self.bank.project.exists())
+
     def test_save_dirty_bank_from_picker(self):
         win = MagicMock()
         win.getmaxyx.return_value = (24, 80)

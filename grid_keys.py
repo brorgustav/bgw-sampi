@@ -147,13 +147,19 @@ def run(c, action, *, terminal_digit=False):
         c.menu.back.selected = c.menu.parent = False
         c.menu.open = 'devices'
         return
+    if action == 'Control strip list':
+        c.menu.group = c.menu.section = None
+        c.menu.back.selected = c.menu.parent = False
+        c.menu.open = 'strip'
+        return
     if action == 'Quick Settings':
         panel = getattr(c.bank, 'panel', None)
         if panel:
             panel.open_quick()
         else:
-            from live_menu import ROOT
-            return c.menu.choose(c, ROOT.index('Quick'))
+            c.menu.general_row = 0
+            c.menu.edit_general = c.menu.back.selected = False
+            c.menu.open = 'general'
         return
     if action == 'Switch page':
         return c.pad('0') if c.calculator and c.keymap.get('0') == action else c.turn_page()
@@ -229,15 +235,15 @@ def confirm_copy(c, key):
 
 def matches(c):
     query = c.query.casefold()
-    return [a for a in ACTIONS if a != 'Off' and
+    return [a for a in (*ACTIONS, 'Control strip list') if a != 'Off' and
             (query in ACTION_NAMES.get(a, a).casefold() or
              (a != 'Sample settings' and query in a.casefold()))]
 
 
 def search(c, key):
-    if key in ('\x1b', '?'):
+    if key in ('\x1b', '?', curses.KEY_LEFT):
         c.mode = getattr(c, 'search_return', '')
-    elif key in ('Enter', '\r', '\n'):
+    elif key in ('Enter', '\r', '\n', curses.KEY_ENTER, curses.KEY_RIGHT):
         rows = matches(c)
         if c.result == len(rows):
             c.mode = getattr(c, 'search_return', '')
@@ -277,10 +283,10 @@ def draw_search(win, c):
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         if code in CLIPBOARD_KEYS:
-            keys = ['Tab > Edit > Copy and history'] if c.ssh else ['Ctrl+' + chr(64+ord(code))]
+            keys = ['Tab > Edit pad > Pad tools > Copy / paste'] if c.ssh else ['Ctrl+' + chr(64+ord(code))]
         rows.append(f'{ACTION_NAMES.get(action, action):22} {" / ".join(keys)}')
     screen(win, 'Find action > '+c.query+'_', rows + ['Back'], c.result,
-           footer='Type to search  Up/Down  Enter run  Esc back')
+           footer='← back  → run  +/- move  Type to search  Enter run')
 
 
 PAD_AB_HELP = (
@@ -298,13 +304,14 @@ HELP = {
         ': Tab   Slot mixer and MIDI CCs',
         'Mixer   G then 1-4 stores mutes and solos. 1-4 recalls.',
         'Ctrl+F  Live voices, notes and CPU / return',
-        'Tab     Edit > Files and presets / Copy and history',
+        'Tab     Edit pad > Load sound / Pad tools',
+        '? strip Control strip list and pins',
         'V       MIDI & Controllers > MIDI pad lights',
         'O       Input source and monitoring',
         'A       Audio settings',
         'M       MIDI mappings and Learn',
         'E       Pad editor and pitch',
-        'Tab     Sound > Chords (Key Mode and split keyboard)',
+        'Tab     Project > Mixer & FX > Chords',
         'Y       Master effects',
         'G       Projects   { / } previous / next',
         'Ctrl+Y  Copy pad   Ctrl+P paste pad',
@@ -319,16 +326,17 @@ HELP = {
         'J       Toggle calculator mode',
         'Tab     Main menu',
         '↑/↓ or +/-  Move in menus or adjust a value',
-        '← Back   → Open or finish   Enter confirm',
-        'Enter on a category opens its full editor if available',
+        '← Back   → or Enter choose   +/- Move',
+        'Settings > Shortcuts or hold the mapped Menu key',
         'Ctrl+G  Main menu (same as Tab)',
         'Ctrl+L  Fit fixed terminal temporarily',
         '?       Search grid actions',
         'Inside V settings',
         'Accepted changes save automatically.',
         '↑/↓ or +/-  Select row',
-        '←/→     Adjust value',
-        'Enter   Open or edit',
+        '→       Open, edit or confirm',
+        '←       Keep edit and go back',
+        'Enter   Open or type a value',
         '/       Search settings',
         'H       Help for selected setting',
         'D       Restore selected default',
@@ -371,11 +379,11 @@ HELP = {
     ),
     'Sound and input': (
         *PAD_AB_HELP,
-        'Tab > Shortcuts > Master volume',
+        'Tab > Settings > Shortcuts > Master volume',
         '[ / ]    Slot volume',
         ', / .    Input gain',
         "'        Toggle live monitoring",
-        'O ←/→    Choose source, Enter applies or retries',
+        'O →      Edit source, +/- choose, → apply',
         'O ↑/↓    Move to gain, monitor mode or level',
         'O B      Pair phone',
         'O T      Monitor during recording',
@@ -386,7 +394,7 @@ HELP = {
         'W H      Warning monitor help',
     ),
     'Sample editing': (
-        'Tab Edit > Files and presets   Chop, loop, pitch, overdub',
+        'Edit pad > Pad tools > Tools & slices   Chop, loop, pitch, overdub',
         'E Tab   Next settings tab',
         'E C     Copy slot',
         'E V     Paste slot',
@@ -398,7 +406,7 @@ HELP = {
         'X       Reverse sample',
         'D D     Delete sample',
         'U       Undo last take or edit',
-        'Tab Edit > Copy and history   Undo/redo latest, including SQ',
+        'Tab > Edit pad > Pad tools > Edit history   Undo/redo',
         'I       Restore untrimmed take',
         'K       Save project',
     ),
@@ -445,8 +453,8 @@ HELP = {
 
 
 def help_key(c, key):
-    if key in (curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_BTAB, '\t'):
-        delta = -1 if key in (curses.KEY_LEFT, curses.KEY_BTAB) else 1
+    if key in (curses.KEY_RIGHT, curses.KEY_BTAB, '\t'):
+        delta = -1 if key == curses.KEY_BTAB else 1
         c.help_page = (c.help_page + delta) % len(HELP)
         c.help_top = 0
     elif key in (curses.KEY_DOWN, curses.KEY_UP, curses.KEY_NPAGE, curses.KEY_PPAGE):
@@ -469,7 +477,7 @@ def draw_help(c, line, height, width):
         rows = [row.format(**c.sequence.keys, **c.bank.mapping, pair=pair,
                            tempo_steps=c.bank.tempo_steps) for row in rows]
     elif title == 'Chords':
-        rows = [c.bank.chords.status(), 'Tab > Sound > Chords or Settings > Sampler > Chords',
+        rows = [c.bank.chords.status(), 'Tab > Project > Mixer & FX > Chords or V > Sampler > Chords',
                 hints(c, 'C Key Mode, or play the keyboard side of a split.'),
                 '? Chord generator toggles this session. Use Stop chords for Hold.']
         rows.extend(name + ': ' + bgwxchords.PRESET_HELP[name] for name in bgwxchords.PRESETS)
@@ -498,7 +506,7 @@ def draw_help(c, line, height, width):
             rows.append('Typed +/- navigate. Keypad bindings below.')
             rows.append('Hold Copy or Paste + press a pad on that keypad')
             import calculator
-            rows.append(f'Settings > MIDI & Controllers > {calculator.MENU_TITLE} > Remove duplicates')
+            rows.append(f'Controllers > {calculator.MENU_TITLE} > Shared keymap > Remove duplicates')
             if automatic:
                 rows.append(c.pad_status or 'Searching for local HIDs')
         rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items()
@@ -519,9 +527,9 @@ def draw_help(c, line, height, width):
                     continue
                 row = row.format(**c.bank.mapping)
             if c.ssh and row.startswith('Ctrl+Y '):
-                row = 'Tab > Edit > Copy and history    Copy / Paste' + (' one or both' if c.bank.pad_ab else '')
+                row = 'Tab > Edit pad > Pad tools > Copy / paste    Copy / Paste' + (' one or both' if c.bank.pad_ab else '')
             if c.ssh and row.startswith('Ctrl+A '):
-                row = 'Tab > Edit > Copy and history    Paste sound only   U undo'
+                row = 'Tab > Edit pad > Pad tools > Copy / paste    Paste sound only   U undo'
             if piano and row.startswith('; '):
                 row = 'Ctrl+E   Step sequencer'
             if piano and row.startswith("' "):
@@ -547,8 +555,8 @@ def draw_help(c, line, height, width):
     line(0, 0, f'Help {c.help_page+1}/{len(HELP)}  {title}', curses.A_BOLD)
     for y, row in enumerate(lines[c.help_top:c.help_top+count], 1):
         line(y, 0, row)
-    footer = 'Enter Back  ←/→ page  ↑/↓ scroll  Tab next  ? search'
-    line(height-1, 0, footer if width >= 30 else 'Enter Back  ←→ page', curses.A_BOLD)
+    footer = '← Back  → next  ↑↓ scroll  Shift+Tab previous  ? search  Enter Back'
+    line(height-1, 0, footer if width >= 30 else '← Back  → next  ↑↓ scroll', curses.A_BOLD)
 
 
 KEY_CONTROLS = ('key_voice', 'glide', 'key_loop', 'transpose', 'cents')
@@ -1052,7 +1060,7 @@ def adjust_strip(c, direction, fine=False, key=None):
             from preset_menu import ChordPresets
             panel = getattr(b, 'panel', None)
             if not panel:
-                return c.say('Open Settings > Sampler > Chord presets')
+                return c.say('Open All settings > Sampler > Chord presets')
             try:
                 browser = ChordPresets(b, direct=True)
             except (OSError, ValueError) as exc:

@@ -65,7 +65,8 @@ class Editor:
                         self.sync_cursor(q)
                         return c.say(result)
             if self.back:
-                if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER, ';', 'q', 'Q', chr(27)):
+                if key in ('Enter', chr(10), chr(13), curses.KEY_ENTER, curses.KEY_RIGHT,
+                           curses.KEY_LEFT, ';', 'q', 'Q', chr(27)):
                     self.back = False
                     key = chr(27)
                 elif key in (curses.KEY_DOWN, curses.KEY_UP):

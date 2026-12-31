@@ -98,7 +98,7 @@ allows.
 **+ / −** to move. Follow the button names on your own screen. When
 **Move** changes to **Adjust**, those keys change the value. Press the
 key marked **Done** to return to browsing. If a confirmation appears,
-check the destination layer before choosing **Yes**.
+check the destination layer before choosing the named action.
 
 **Record a take.** The top row shows the layer when armed and the pad
 once you choose it. With a trigger threshold, **WAIT** means Sampi is
@@ -110,7 +110,7 @@ The prompt at the bottom follows the control that started recording.
 
 ## Read the grid
 
-![Pirate LCD above each OLED. From left to right, the linked grid, two attack curves, an active edit and the edit cursor on step 9 while step 5 plays.](docs/display-controls.png)
+![Pirate LCD above each OLED. From left to right, the linked grid, two attack curves and an active envelope edit.](docs/display-controls.png)
 
 The display examples use simulated inputs. On a two-sound pad, filled **A**
 and **B** badges show the edit target. The line under the names shows the
@@ -154,9 +154,9 @@ are independent.
 **Interface → Letter shortcuts** remaps the grid alphabet. Choosing a
 command already assigned to a letter swaps the two. The help pages and
 action search follow your bindings. Editor and menu controls stay fixed.
-**Interface → Sample settings** orders **Shortcuts** on the terminal
-and physical screens. Set entries to zero to hide them. The page keeps
-the title **Sample settings** and uses your existing order.
+**Interface → Shortcuts** orders **Shortcuts** on the terminal
+and physical screens. Set entries to zero to hide them. Smaller nonzero
+numbers come first. The previous Sample settings order is preserved.
 
 The header shows the project and save state. The last pad you play becomes the
 active pad. The grid keeps loaded pads quiet until they play, loop or record.
@@ -178,7 +178,7 @@ if you previously selected the two-line text home screen.
 
 Use **Left/Right** to browse the strip and **Up/Down** to adjust.
 In the TUI, **+** works like **Up** and **−** works like **Down**.
-For master volume, open **Tab → Shortcuts → Master volume** or
+For master volume, open **Tab → Settings → Shortcuts → Master volume** or
 add **Master volume** to your strip.
 Mouse-enabled terminals can also click the bracketed arrows. Turning on
 **Per-pad A/B** adds **A**, **A+B** and **B** buttons above the strip. The buttons give way
@@ -211,7 +211,7 @@ control on that pad. A held adjustment stops when you change pads. In
 Key Mode the notes keep the original instrument selected.
 
 **Key Mode → Chord settings → Chord presets** opens the same browser as
-**Settings → Sampler → Chord presets**. Save current captures MIDI edits
+**Settings → All settings → Sampler → Chord presets**. Save current captures MIDI edits
 too. Use **Load now** to audition a preset or **Set as default** to make it
 the startup choice. Under Timing, Pre-roll uses milliseconds or **Sync to
 tempo**. Humanize has separate timing and variation.
@@ -304,14 +304,14 @@ notes while the microphone is disconnected.
 For example, to record pad 10 from page one of the default grid, press
 **0** to change pages, press **R**, then **1**. Press **R** to finish.
 
-Open **O** for the input screen. On **Source**, use **Left/Right** to preview
-the input, then **Enter** to apply it. Choose **Mic + Apps + BT** for all
-three sources. To save that choice, select **Mixed** in **Audio → Input**
-and switch on **Include Bluetooth**. **Up/Down** moves
-between the rows. Choose a **Monitor mode** with Left/Right, then adjust
-**Monitor level** to hear the input. **Record only** stays silent until
-capture actually starts. **Live** also monitors between takes. Use headphones
-with a microphone. **Input gain** changes what you record.
+Open **O** for the input screen. Move with **+ / −**, press **Right**
+on **Source**, then use **+ / −** to preview a source. Press **Right**
+to apply it or **Left** to cancel. Choose **Mic + Apps + BT** for all
+three sources. To save that choice select **Mixed** in **Audio → Input**
+and switch on **Include Bluetooth**. Choose **Monitor mode** and
+**Monitor level** the same way. **Record only** stays silent until
+capture actually starts. **Live** also monitors between takes. Use
+headphones with a microphone. **Input gain** changes what you record.
 
 The armed strip shows **ARMED** or **LATCH** until you give it a pad. **WAIT**
 means the recorder is listening for the threshold. During capture, follow
@@ -335,19 +335,19 @@ decision. The library’s **Recovered** folder holds archived WAVs. If the
 display says **Partial in RAM**, review the take before changing projects or
 quitting. A previously empty pad keeps the partial sound directly.
 
-Under **Tab → Record**, choose **Arm a pad** for a normal take.
-**Resample mix to pad** puts the sampler output on an empty pad.
+Under **Tab → Record**, choose **Arm pad** for a normal take.
+Under **Capture mix**, **Mix to empty pad** puts the sampler output on an empty pad.
 **Record mix to WAV** captures the final stereo mix without occupying a pad.
-On the display use **Menu → Record → Record mix to WAV**. Choose **Stop mix
+On the display use **Menu → Record → Capture mix → Record mix to WAV**. Choose **Stop mix
 WAV** or press the same mapped button to finish. Wait for **Mix WAV saved**.
-Use **Settings → Storage → Mix recordings → Mix WAV folder** to change
+Use **Settings → All settings → Storage → Mix recordings → Mix WAV folder** to change
 `~/Sampi/Performances` for the next recording. The click and monitored
 inputs are audible in the file. To use one button, assign **Record mix to
-WAV** in **USB HID → Learn by action**.
+WAV** in **USB HID → Shared keymap → Learn by action**.
 
 ## Projects and samples
 
-Press **K** on the grid or choose **Settings → Storage → Save project**.
+Press **K** on the grid or choose **Settings → All settings → Storage → Save project**.
 Your project keeps the audio, pad controls, master volume, effects, chords,
 Key Mode layers, tempo, sequencer, metronome, loop sync, mutes and solos.
 Opening a project leaves the Pi's audio devices, drivers and mappings alone.
@@ -362,8 +362,8 @@ Finished takes skip that wait. **K** still saves immediately.
 For a pair of numbered pads, use [Save both layers](#save-a-slot-preset).
 The following shortcuts copy a single pad with **Per-pad A/B** enabled.
 
-1. Play a pad with two sounds. Open **Edit → Copy and history → Copy both**.
-2. Play the destination pad and choose **Edit → Copy and history → Paste both**.
+1. Play a pad with two sounds. Open **Edit pad → Pad tools → Copy / paste → Copy both**.
+2. Play the destination pad and choose **Edit pad → Pad tools → Copy / paste → Paste both**.
 3. Use **U** to undo both sides in one step. If either destination is locked,
    both stay untouched.
 
@@ -372,31 +372,33 @@ and pad-specific chord settings. The destination keeps its sequencer lane,
 loop launch timing, MIDI mapping and project mix. The ordinary **Copy pad**
 and **Paste pad** clipboard stays available for single sounds.
 
-For physical shortcuts, use **MIDI & Controllers → USB HID → Learn by action**.
+For physical shortcuts, use **MIDI & Controllers → USB HID → Shared keymap → Learn by action**.
 Assign **Copy both** and **Paste both** to two keys. Hold the assigned key
 and press the source or destination pad. They start unassigned. Over SSH
 use the menu. For a permanent copy, use a slot preset.
 
 ### Save a slot preset
 
-**Edit → Files and presets → Slot presets → Save current** saves the full audio, pad controls and
+**Edit pad → Load sound → Pad presets → Save current** saves the full audio, pad controls and
 current chord setup together. Choose a preset on another pad to load it.
 Switching pads recalls the attached chords. Choose **Use project chords**
 to remove that override. The project mix stays intact. The terminal pad
 editor also has **Library → Slot presets**.
 
-Choose **Edit → Files and presets → Slot presets → Save both layers** on a
+Choose **Edit pad → Load sound → Pad presets → Save both layers** on a
 pair in Key Mode. This saves both recordings, settings, balance and chords.
 Select the first destination pad, choose the preset, then **Load layers A**
 and a second pad. Undo restores both sounds together. If you enable
 **Per-pad A/B**, **Load A+B here** puts both sounds on a single pad.
 
-Choose **Projects → New project** on the display. Confirm the next free number
+Choose **Project → New project** on the display. Confirm the next free number
 or cancel to stay in the current project. In the terminal, choose **G → + New
-empty project** and type a name. Both interfaces also offer **Settings → Storage
+empty project** and type a name. Both interfaces also offer **Settings → All settings → Storage
 → New project**. A new project opens on pad 1 with every slot empty.
 
-Open Projects with **G** for these shortcuts.
+Open the terminal project browser with **G** and choose **Project actions**
+or use these shortcuts. **Previous saves**, **Import USB WAVs** and **Delete
+saved project** are also available there. Only inactive files can be deleted.
 
 | Key | Result |
 |---|---|
@@ -408,7 +410,7 @@ Open Projects with **G** for these shortcuts.
 **C** and **T** leave the current project’s unsaved indicator intact. Press
 **Enter** on a new copy to open it. When switching projects with unsaved edits,
 choose Save and open, Discard and open, or Cancel. Standalone users can
-choose **Projects → Copy current** or **Projects → Templates**.
+choose **Project → Save / Save as → Save a copy** or **Project → Save / Save as → Templates**.
 
 A project stores pad assignments and settings. The sample library stores individual
 WAV files. Configure their locations under Storage. Editing an empty pad offers
@@ -446,12 +448,12 @@ stop the preview and return to the grid with that first note sounding.
 Save a sound as `Drums/Kick` to create `Drums/Kick.wav` in the sample
 library. The browser reads one folder level. Favorites remember the path
 inside the library. You can [move the library](README.md#back-up-and-move-your-library)
-without losing stars. Moving an individual file changes its relative path. On the panel, open **Edit → Files and presets → Sample files**. Choose **Filter files** to browse by category, or open a
+without losing stars. Moving an individual file changes its relative path. On the panel, open **Edit pad → Load sound → Sample library**. Choose **Filter files** to browse by category, or open a
 file to preview it, load it or change its star.
 
 ### Launch a loop on the beat
 
-Choose **Edit → Playback → Loop launch**. **Now** is the default.
+Choose **Edit pad → Trim & loop → Loop launch**. **Now** is the default.
 **Next beat** and **Next bar** wait for the next group of four or sixteen
 steps on the running sequencer. The stopped transport plays immediately.
 Both sounds of the pad share this setting. Save with **K**.
@@ -461,7 +463,7 @@ means pad 01 will start in 14 sixteenth-note steps. Tap it again to cancel.
 Stopping the sequencer or opening another project clears pending launches.
 Loop sync controls repeat length separately.
 
-![Pirate LCD in Large and Compact. Loop launch, queued pad 01, limited Cmaj7 chord, Copy both, Paste both and System updates.](docs/pad-performance.png)
+![Pirate LCD in Large and Compact. Loop launch, Record, Sequencer, Copy both, Project and System updates.](docs/pad-performance.png)
 
 ### Check the loop and prepare a live mix
 
@@ -483,14 +485,14 @@ Loop sync controls repeat length separately.
   half a second across the loop join, including the
   pad’s pitch and crossfade. It uses the trim region until you pin a loop.
   Press **S** during the preview to stop just the preview. On the panel
-  choose **Edit → Waveform → Wave editor → Hear join**, then **X** to play or **Y** to stop.
+  choose **Edit pad → Trim & loop → Wave editor → Hear join**, then **X** to play or **Y** to stop.
 - A muted or solo-excluded pad leaves other pads in its choke group playing.
   Turn on **Sampler → Playback → Muted hits can choke other pads** to use
   silent hits as stop buttons.
 - Inside the slot mixer (**:** then **Tab**), press **G**, then **1–4** to
   store or replace a combination of mutes and solos. Press **1–4** alone
   to recall it. **Z** clears the live switches. Playing loops keep their
-  place. On the panel use **Edit → Mixer → Mute groups**.
+  place. On the panel use **Edit pad → Playback → Mute & solo → Mute groups**.
 - Press **K** on the grid to save the groups and the current mute and solo
   choices with the project. Grid digits still play pads.
 
@@ -510,13 +512,13 @@ The split is off by default. It leaves CC assignments and project files alone.
 
 Hold **Tap tempo** on a controller. Press **Navigate Up** for the next step
 or **Navigate Down** for the previous one. To play with **+** and **−**,
-give **Tap tempo** its own key under **USB HID → Learn by action**.
+give **Tap tempo** its own key under **USB HID → Shared keymap → Learn by action**.
 The usual **+ / −** pair works while holding that key. Learned directions
 take priority. You can also hold **Tap tempo** on a controller and type
 the directions in the TUI. Release it to use **+ / −** for tempo again
 in the full sequencer editor.
 
-Open **Settings → Interface → Sequencer keys → Tempo +/-** to switch
+Open **Settings → All settings → Interface → Sequencer keys → Tempo +/-** to switch
 while you play. Sampi saves the choice for all projects.
 
 - **Cursor only** is the default. Find a step to edit while the pattern keeps playing.
@@ -547,7 +549,7 @@ controller to undo one sequencer edit. Hold **Tap tempo** and press
 **Sequencer undo** to clear every page of the selected pattern. One
 sequencer undo brings it back. The clock keeps running.
 
-To assign a single button, choose **USB HID → Learn by action → Sequencer
+To assign a single button, choose **USB HID → Shared keymap → Learn by action → Sequencer
 clear**. For a terminal over SSH, assign a free key under **Interface →
 Sequencer keys → Sequencer clear** and use it in the step editor.
 
@@ -569,7 +571,7 @@ Hold a chord on a keyboard or controller while moving **Clip start** or
 boundaries, even after a short clip has ended. Released notes stay out of
 the preview. Release every key to return to the usual single-sound cue.
 
-Open **E → Key Mode** or the panel's **Edit → Key Mode** menu. Keep **Poly** for chords,
+Open **E → Key Mode** or the panel's **Edit pad → Key Mode** menu. Keep **Poly** for chords,
 choose **Mono** to restart the sample on each key, or **Legato** to continue
 through a slide. Try **Glide 80 ms** while overlapping notes. With **Key loop**
 on, a held key repeats the pinned region or the current trim. The normal pad
@@ -588,8 +590,7 @@ tap to release. Press **K** on the grid to save these per-pad choices.
    strip. A is the first pad you chose and B is the second. Save the
    project to recall the pair, or [save both layers as a preset](#save-a-slot-preset).
 
-On the display or terminal, play the first pad, then choose **Edit →
-Key Mode → Layer two pads**. Press **Right** on the second pad to play
+On the display or terminal, play the first pad, then choose **Edit pad → Key Mode → Layer two pads**. Press **Right** on the second pad to play
 them together or **Left** to cancel. **Ctrl+K** opens this picker over
 SSH. Plain **K** on the terminal grid saves the project.
 
@@ -609,7 +610,7 @@ their settings and your button mappings when you save. Re-enable the
 switch and restart to play them again.
 
 Each pad can hold A and B. Press **(** for A or **)** for B on the
-terminal grid. On the display, choose **Edit → Layers → Layer A** or **Layer B**.
+terminal grid. On the display, choose **Edit pad → Pad tools → Pad sound → Layer A** or **Layer B**.
 You can also learn two **Layer A** and **Layer B** keys under **USB HID**
 or use MIDI **CC50** and **CC51**. The choice follows you from pad to pad.
 Projects open on A.
@@ -620,7 +621,7 @@ waveforms and change each sound's settings. Mute and solo affect the
 whole pad. In Key Mode, each note plays both sides too.
 
 **Press Layer A and Layer B together** to edit both sounds. Release both
-buttons and keep playing. Choose **Edit → Layers → Edit A+B** for the same action
+buttons and keep playing. Choose **Edit pad → Pad tools → Pad sound → Edit A+B** for the same action
 in the menus. A tap on A or B returns to individual editing.
 
 For a quick attack over a slow swell, set A to 5 ms and B to 140 ms.
@@ -709,11 +710,12 @@ sampler, MIDI and controllers, hardware, interface, storage, connectivity, perfo
 system and advanced options. An asterisk marks unsaved changes. Actions carry
 a dot. Back returns to the previous menu and its selection.
 
-**V** on the grid and **Settings** on the panel save each accepted change.
-In the TUI, Left/Right adjusts and saves a value. In a value editor, Enter
-or Esc keeps the change. To cancel, press **Q** in a choice list or **Ctrl+G**
-in a text field. The separate `sampi-config` command keeps edits for review
-until you save with **S**.
+**V** on the grid and **Settings → All settings** on the panel save
+accepted changes. Press **Right** to open a value, **+ / −** to adjust,
+then **Right** to keep it. Back also keeps live changes. In a terminal
+choice list press **Q** to cancel. In a text field use **Ctrl+G**.
+The separate `sampi-config` command keeps a draft. Press **S** to save
+or back out of the top level and choose **Save and exit**.
 
 On a Pi, enabling hardware checks its drivers first. **Review details**
 shows what would change. Choose **Install and save**, or **Install + save**
@@ -748,12 +750,18 @@ select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
 cancelled. Connect the display before testing it. Saving offers driver setup.
 
-To set up **one keyboard**, open **MIDI & Controllers → USB HID → Keyboard
-setup → Quick setup**. Choose actions, select **Start**, then tap one
+![Settings, Controllers and the four USB HID groups, followed by mapping, shared keys and input options. Large above Compact.](docs/settings-menu.png)
+
+**Settings → Controllers → USB HID** is the direct route from the grid.
+Use **Saved keyboards** to edit an existing device. **Shared keymap** is
+for devices without their own controls. **Input options** contains setup,
+isolation and menu access.
+
+To set up **one keyboard**, open **MIDI & Controllers → USB HID → Map keyboard → Quick setup**. Choose actions, select **Start**, then tap one
 physical key per prompt. The first press identifies the keyboard. Sample
 slots come first, followed by controls in selection order. **Esc** or panel
 **B** pauses for skip or undo. Choose **Apply** once, or **Map more keys**
-to keep going. For a single shortcut use **Keyboard setup → Map a key**.
+to keep going. For a single shortcut use **USB HID → Map keyboard → Map one key**.
 Apply saves live in Settings. In `sampi-config` press **S** for the next
 launch. See [Keyboard setup](README.md#set-up-one-keyboard).
 
@@ -763,14 +771,13 @@ if you need to navigate from the same keyboard. **Remove mapping** clears
 one key. **Clear mappings → Apply** removes the wizard map. The shared keys
 return when no device assignments remain, including manual numpad mappings.
 
-To change the **shared** slot map, choose **MIDI & Controllers → USB HID → Learn all
-sample slots**. Press one key for each slot, in order. Piano asks for 19
+To change the **shared** slot map, choose **MIDI & Controllers → USB HID → Shared keymap → Learn all sample slots**. Press one key for each slot, in order. Piano asks for 19
 keys. On smaller controllers press **Esc** or panel **B** to skip a slot,
 undo a step or review early. Select a row to redo it, then choose **Apply**.
 Each binding follows its slot across pages. Nothing changes until you apply.
 In `sampi-config` press **S** to save. The running sampler saves automatically.
 
-For leftover keys open **MIDI & Controllers → USB HID → Remove duplicates**.
+For leftover keys open **MIDI & Controllers → USB HID → Shared keymap → Remove duplicates**.
 Choose **One per action**, check the key to keep in each row, then choose
 **Unassign** and confirm. Use **Keep all** on rows with intentional aliases.
 This changes only the shared keypad map.
@@ -789,12 +796,12 @@ For compatible controllers, select a dedicated output in **MIDI &
 Controllers → MIDI pad lights**. Choose Note or CC and set the LED values
 for that device. See [MIDI pad lights](README.md#midi-pad-lights).
 
-To map a single function, open **MIDI & Controllers → USB HID → Learn by action**.
+To map a single function, open **MIDI & Controllers → USB HID → Shared keymap → Learn by action**.
 Select **Navigate Left**, for example, then press the numpad key within 15
 seconds. **Replace** changes an occupied key. **Cancel** keeps its current
 action. Learning moves the function to the new key and removes the previous
 shared bindings for it. To keep several keys, assign them manually in
-**USB HID → Performance keys**. Press **S** to save
+**USB HID → Shared keymap → Performance keys**. Press **S** to save
 in `sampi-config` for the next launch. In-app Settings saves and applies
 the new bindings immediately, including separate Left Ctrl and Left Shift
 assignments.
@@ -816,18 +823,18 @@ To keep a file on the clipboard, highlight a sound in the browser, press
 also choose **Copy sound** inside a file or press **C** in the terminal
 WAV browser. Copying leaves the project untouched until you paste.
 
-In **USB HID → Performance keys**, press **G** to learn the four Navigate keys.
+In **USB HID → Shared keymap → Performance keys**, press **G** to learn the four Navigate keys.
 The same keys control the strip and menus. In a menu use Up/Down to
 browse, Right to open or confirm and Left to go back. Press **L** in
 **Performance keys** to change one key or button from a controller on the Pi.
 
-Use **USB HID → Save keymap** to keep a named copy of your assignments.
+Use **USB HID → Shared keymap → Save keymap** to keep a named copy of your assignments.
 On the HAT, **Save as Map 1** skips text entry. **Saved keymaps** lets
 you load, replace or delete a copy. After loading, press **S** in
 `sampi-config`. In-app Settings saves automatically and offers a restart
 when needed. Pairing and isolation stay with the device.
 
-**USB HID → Setup → Auto-connect local HIDs** follows plugged-in keyboards
+**USB HID → Input options → Setup → Auto-connect local HIDs** follows plugged-in keyboards
 and numpads in headless mode, on the desktop and in the terminal. The
 SSH keyboard stays separate. Dedicated numpads are isolated automatically.
 Ordinary keyboards stay shared unless you enable **Isolate mapped keys**
@@ -848,7 +855,7 @@ Use SSH or a wired keyboard before saving **Off**. See the
 In `sampi-config`, **Connectivity → Bluetooth devices** lists paired devices and status
 tools. Choose a device to reconnect, disconnect or forget it. **Pair device**
 offers Phone or tablet, MIDI controller, Numpad, Gamepad / 8BitDo and Advertise MIDI. While
-playing, **Settings → Connectivity → Devices** opens the live connection list.
+playing, **Settings → All settings → Connectivity → Devices** opens the live connection list.
 Use **O** then **B** for phone pairing in the running terminal.
 
 **System → Overview** shows the configured setup. Only numbered rows have
@@ -929,80 +936,89 @@ waiting or descheduling, but it does not identify the cause.
 
 ## One menu across screens
 
-Use **Tab** or **Ctrl+G** on the grid, **Tab** or **Menu** on the desktop,
-or hold **B** with the default Pirate Audio HAT mapping. The same main menu
-also opens from the strip and MIDI. The root cursor follows the last
-navigation input across displays. In the TUI, **Right** follows the same
-submenus as the LCD. **Enter** on a category opens its full terminal
-editor when available. Use **Enter** to accept a confirmation prompt.
+Play a pad, then press **Tab** or **Ctrl+G** on the terminal grid, choose
+**Menu** on the desktop, or hold **B** on a Pirate HAT with its default
+mapping. A keypad tap on **Open menu** opens the same five choices.
+Hold that mapped key for about half a second on the grid to go straight
+to **Settings → Shortcuts**. Start navigating during the hold to stay
+in the main menu. Your saved shortcut order still applies.
 
-| Choice | What opens |
+| Action | Navigate keys | Pirate buttons at 90° |
+|---|---|---|
+| Move or adjust the selected value | **+ / −** or **Up / Down** | **X / Y** |
+| Open a page, enter EDIT, apply or choose | **Right** or terminal **Enter** | **B** |
+| Finish a live edit or return one level | **Left** or **Back** | **A** |
+
+The footer shows the buttons assigned to your controller. A chevron
+marks a submenu. An amber **EDIT** heading means the next **+ / −**
+changes the value. Finish the edit to keep the value, then go back
+to the row you came from. A pending input source needs **Apply**.
+On a confirmation list, move off **Cancel** to the named action and
+press **Right**. Press **Left** to leave without confirming.
+
+| Menu | What opens |
 |---|---|
-| Shortcuts | Master volume, tempo, input source, monitor mode, Bluetooth devices and Sample lock. Save the project to keep its volume. Source and monitoring changes are temporary. |
-| Edit 05 A | The last pad played. The layer label shows which sound will be edited. Empty pads offer recording, loading and paste when available. |
-| Record | Arming, input and recording options. The terminal also offers resampling and WAV capture. |
-| Projects | The project browser. **G** is the direct terminal shortcut. |
-| Sequencer | Press **;** (**Ctrl+E** on Piano) for the step editor. **Space** plays or stops, **R** overdubs pad hits, **U** undoes a sequencer edit and **G** toggles click. |
-| Sound | Master volume, Chords and the current project’s master effects. **Y** opens effects directly. |
-| Connections | Bluetooth devices and pairing, MIDI input and Wi-Fi. |
-| Settings | Preferences, device setup and system tools. **V** opens the terminal settings. |
-| Back | The parent menu at its previous row, or the pads at the top level. |
+| **Edit pad 04** | The last pad you played, its name and the active layer if enabled. An empty pad offers **Record here**, **Load sound** and any available paste actions. |
+| **Record** | Arm pad, Input & monitor, Take options, Capture mix |
+| **Sequencer** | Play / stop, Record steps, Steps & patterns, Tempo & click |
+| **Project** | Open project, Save / Save as, New project, Mixer & FX, Import / export |
+| **Settings** | Shortcuts, Audio, Controllers, Connections, All settings |
+
+Each page has a **Back** row. On a five-row screen, move up from the first
+item to find it immediately. From the main menu, **Left** returns to the pads.
 
 ### Edit a sample with four keys
 
-Play a pad, open **Edit** with **Right**, then move with **+ / −**.
-**Right** opens the highlighted page or starts an edit. When **EDIT**
-appears, **+ / −** change the value. **Left** ends the edit, then returns
-one level per press. The **Back** row works the same way. On an input
-source preview, use **Apply** to switch or **Left** to cancel.
+To soften the start of a sample, play its pad and open **Edit pad →
+Playback → Envelope → Attack**. Press **+** to increase attack. Press **Left**
+once to finish adjusting, then again to return to **Playback** with
+**Envelope** selected.
 
-![Pirate LCD at native resolution. Large above Compact. Follow Edit 01 A+B through Layers, Envelope, editing Attack, Files and a paste confirmation.](docs/sample-menu.png)
+![Pirate LCD at 240 × 240 per view. Large above Compact. The main menu, pad pages, Playback, an Attack edit, an empty pad and a recording confirmation.](docs/sample-menu.png)
 
-These screens show optional **Per-pad A/B**. **Edit A+B** links eligible settings.
-Each side keeps its own attack and
-release. In the example, A has a 5 ms attack and B has 140 ms. **To B**
-means recordings and individual files still go to B. The last individual
-layer button you pressed chooses that destination.
-
-| Under Edit | What you can do |
+| Under Edit pad | What you can do |
 |---|---|
-| Pad sound | Choose a slot and preview it. With Per-pad A/B enabled, this becomes Layers and lets you edit A, B or both |
-| Waveform | Open the wave editor, adjust clip start and end, slice to pads |
-| Playback | Set playback mode, loop, loop launch timing, pitch, cents and velocity response |
-| Envelope | Adjust attack and release. Play another pad to edit its envelope |
-| Mixer | Set level, pan, mute and solo or recall mute groups |
-| Key Mode | Layer two pads, choose voice mode, glide, key loop, transpose, fine tuning and chords |
-| Files and presets | Load a WAV or slot preset, import USB samples, open Sample tools or lock the sound |
-| Copy and history | Copy or paste a sound and review recent edits. Per-pad A/B adds Copy both and Paste both |
+| Load sound | Open the sample library, load or save pad presets, browse USB files or record here |
+| Trim & loop | Open the wave editor, adjust clip start and end, turn looping on or off and choose loop launch timing for looping pads |
+| Playback | Set mode, pitch, velocity, envelope, level, pan, mute and solo |
+| Key Mode | Layer two pads, set chords, edit voices and tuning, change layer balance for paired sounds and toggle Key loop |
+| Pad tools | Choose or preview a pad, select A/B, copy or paste, lock the pad, review edits, run sample tools or slice a sound |
 
-On an empty layer, **Files and presets** comes first and includes recording.
-Only available actions appear. A pad change between key presses can remove
-an action. If you see **Sample changed**, review the new selection before
-pressing Right again.
+With **Per-pad A/B** enabled, open **Pad tools → Pad sound** to choose
+**Layer A**, **Layer B** or **Edit A+B**. Linked edits can change both
+sounds. **To B** means the next recording or single file still goes to B.
+On an empty pad, **Load sound** includes **Pad sound**. If the selection
+changes while you browse, check the new pad before confirming.
 
-**Enter** at the terminal's Edit row opens the larger editors directly.
-Trim, Pad editor, Control strip and Slot mixer appear first. Use **Right**
-at the main menu for the exact LCD layout. Over SSH, press **Enter** to
-confirm a prompt. The LCD shows the active controller's buttons.
+### Where the previous menus went
 
-**Record → Take options** groups the gate threshold, normalization, trigger,
-pre-roll, trim and Save rec prefs. **Sound → Space and delay** groups reverb
-and delay controls. **Sound → Tone and dynamics** groups filters, compressor,
-limiter, crusher and saturation. Master volume and Chords stay at the top.
+- **Shortcuts** moved to **Settings → Shortcuts**. Customize the order in
+  **Interface → Shortcuts**. Choose **Lock pad** to prevent replacement,
+  deletion or recording over that pad. Save the project to keep the lock.
+- **Sound** moved to **Project → Mixer & FX**. Master volume and Chords sit
+  above **Space & delay** and **Tone & dynamics**.
+- **Connections** is under **Settings**. MIDI setup is under **Settings →
+  Controllers → MIDI**. Open **Settings → All settings** for the complete
+  preferences tree. Tools that need exclusive access explain how to run
+  them in `sampi-config` with the sampler closed.
+- The terminal shortcuts **E**, **G**, **Y**, **;** and **V** still open the
+  pad editor, projects, effects, sequencer and settings. For the terminal
+  strip list, press **?**, type **strip**, then press **Right**.
+- At a terminal text prompt use **Down** to reach **Pick characters**.
+  Choose a group and press **Right** on each character. **Left** returns
+  to the groups. Choose **Apply text** to finish. You can also type a
+  name and press **Enter**.
 
-**Projects → Copy current** exports a ZIP beside the active project and
-keeps it open. To bring in a kit, save your project and use **Projects →
-Import USB WAVs**. Choose a mounted drive containing 01.wav through 16.wav
-or 19.wav at its root or in SAMPI. Confirm the suggested new project name.
-A successful import returns to the grid. In the full terminal project
-browser use **C** for a copy or **U** to import with a custom name.
+**Record → Take options → Take controls** groups gate threshold,
+normalization, trigger, pre-roll and trim. **Save rec prefs** keeps
+those defaults. **Capture mix** can record into an empty pad or a WAV.
 
-**Protect a sound** by playing its pad and opening **Shortcuts →
-Sample lock**. Check the sample number, then press **Enter**, **Navigate Right**
-or **B** to switch it on. The display shows **LOCK**. Recording over this
-pad is blocked and cancels the arm. Play the next pad normally. Toggle the
-same item to unlock and save the project to keep your choice. If you have a
-custom menu, the same switch is in **Edit → Files and presets → Sample lock**.
+Choose **Project → Save / Save as → Save a copy** for a named or automatic
+copy. **Project → Import / export → Export ZIP** writes a numbered copy
+beside the current project. Both keep the current project open. For a USB
+kit save the project first, then choose **Import USB WAVs**. Use
+`01.wav` through `16.wav` or `19.wav` at the drive root or in `SAMPI`.
+Choose the proposed new project name to load it and return to the grid.
 
 **E** opens the **Pad editor** for pitch, playback and envelope settings.
 
@@ -1011,18 +1027,18 @@ overdub. Release both, check for **SQ REC** and play your pads. This records
 the notes and leaves the samples intact. The default MIDI pair is **CC64 +
 CC96**. On a numpad, use **Enter** and a key mapped to **Sequencer play/stop**.
 
-Use **Tab → Edit → Files and presets → Sample tools** for **Auto chop**, **Find loop**,
+Use **Tab → Edit pad → Pad tools → Tools & slices → Sample tools** for **Auto chop**, **Find loop**,
 **Detect pitch** and **Overdub loop**. Listen before committing an edit.
 In **Detect pitch**, compare **Listen original** and **Hear fine**.
 Choose **Tune cents only** to keep the recorded octave on pads and at
 the Key Mode root. This replaces Fine tune and clears any sample root.
-**Edit → Copy and history → Edit history** gives you **Undo latest** and **Redo latest**
+**Edit pad → Pad tools → Edit history** gives you **Undo latest** and **Redo latest**
 across pad, mix and sequencer edits. See [Sample tools](README.md#sample-tools).
 
 Inside the sequencer, select a hit and press **Tab** to change its chance,
 ratchets, velocity, pitch and pan. Ratchets repeat the hit two to four
 times within its step. Press **/** to arrange patterns, repeats and mute
-groups into a song. On the panel, choose **Sequencer → Step settings** or
+groups into a song. On the panel, choose **Sequencer → Steps & patterns → Step settings** or
 **Song arranger**. See [Probability, ratchets and songs](README.md#probability-ratchets-and-songs).
 
 Each pattern can hold **16, 32, 48 or 64 steps**. In the step editor, **.**
@@ -1056,7 +1072,7 @@ On the desktop **K** toggles Key Mode and **Ctrl+S** or **Cmd+S** saves the proj
 | --- | --- | --- | --- |
 | Move or adjust | Up / Down or + / − | Navigate Up / Down | X / Y |
 | Open or apply | Right | Navigate Right | B |
-| Confirm a prompt | Enter | Navigate Right | B |
+| Confirm a prompt | Right or Enter | Navigate Right | B |
 | Go back one level | Left or Esc | Navigate Left | A |
 
 When headless Sampi shows **Audio offline**, press your **Navigate Right**
@@ -1072,7 +1088,7 @@ panel. Release before selecting a row.
 
 ### Check and install updates
 
-Open **Settings → System → Update Sampi**. Use **Check current** or **Check dev**
+Open **Settings → All settings → System → Update Sampi**. Use **Check current** or **Check dev**
 to compare versions. Choose **Update current** to stay on this branch or
 **Update dev** to install development. Finish any recording before confirming
 **Save & update**. Restart immediately or return to **Update Sampi** later.
@@ -1081,11 +1097,11 @@ cover installs that need a password.
 
 ### Change settings without SSH
 
-1. Open the menu and choose **Settings**. On the terminal you can also press **V**. Use **/** inside the terminal editor to find a setting or jump to a command without running it.
+1. Open the menu and choose **Settings → All settings**. On the terminal you can also press **V**. Use **/** inside the terminal editor to find a setting or jump to a command without running it.
 2. Choose a category and page. Use Up/Down to browse and OK to edit. For numbers, Up adds and Down subtracts. Large ranges include step sizes, presets where useful and exact digit entry. Back keeps a changed value. On the 16×2 display the field name is above its value.
 3. For text, open a letter, digit or symbol group. OK adds the selected character. Back returns to the keyboard. Press Back again or choose **Apply text** to save your entry. For device fields you can also select a detected name.
 4. Keep a changed number or choice with **OK** (**B**) or **Back** (**A**). At the restart prompt, Back selects **Later** and keeps playback running. Choose **Restart now** to use the new settings. Unsaved project edits need separate confirmation.
-5. If saving fails, fix the highlighted settings or use **Settings → Unsaved** to retry. **Revert unsaved** leaves previously saved changes intact.
+5. If saving fails, fix the highlighted settings or use **Settings → All settings → Unsaved** to retry. **Revert unsaved** leaves previously saved changes intact.
 
 For automatic audio, choose **Auto** in **Audio → Input → Input channels**
 and **Audio → Output → Output channels**. Turn on **Advanced settings →
@@ -1096,11 +1112,11 @@ MIDI profiles and extra numpads are under **MIDI & Controllers**. A CC collision
 
 ### Where to find controls while playing
 
-| What you need | In Settings |
+| What you need | In Settings → All settings |
 |---|---|
 | Input, gain and monitoring | Audio → Input |
 | Master volume | Audio → Output |
-| Trigger, gate, normalization and trim | Sampler → Recording, also under Record → Recording settings |
+| Trigger, gate, normalization and trim | Sampler → Recording, also under Record → Take options → Record defaults |
 | Last MIDI note, source and first pad note | MIDI & Controllers → MIDI activity |
 | CC button behavior | MIDI & Controllers → MIDI input |
 | Page order, default page, lock and follow | Hardware → External hardware → Screen pages |

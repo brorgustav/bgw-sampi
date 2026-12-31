@@ -1,5 +1,5 @@
-"""Shared Sample settings menu. Keep the saved quick_* ordering keys."""
-TITLE = 'Sample settings'
+"""Player shortcuts. Keep the saved quick_* ordering keys."""
+TITLE = 'Shortcuts'
 DEFAULT = ('volume', 'tempo', 'input', 'monitor', 'devices', 'sample_lock')
 LEGACY_DEFAULT = ('volume', 'input', 'monitor', 'devices', 'pair_phone', 'browse',
            'connections', 'startup_checks', 'shutdown')

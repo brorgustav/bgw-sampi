@@ -76,7 +76,7 @@ class Routing(unittest.TestCase):
         self.assertEqual(self.b.peak, 30000)
 
     def test_switch_and_record(self):
-        for key in ('o', curses.KEY_RIGHT, curses.KEY_RIGHT, 'Enter'):
+        for key in ('o', curses.KEY_RIGHT, '+', '+', 'Enter'):
             self.ui.press(key)
         self.apps.set_bluetooth.assert_called_with(True)
         self.assertEqual(self.ui.press('a'), 'routes')
@@ -92,6 +92,25 @@ class Routing(unittest.TestCase):
         self.apps.set_bluetooth.assert_called_with(False)
         self.r.capture(np.full(4, 30000, np.int16), 1)
         self.assertEqual(self.b.peak, 0)
+
+    def test_four_keys_use_source_gain_monitor_and_back(self):
+        right, left = curses.KEY_RIGHT, curses.KEY_LEFT
+        ui = self.ui
+        for key in ('o', right, '+', left):
+            ui.press(key)
+        self.assertEqual((self.r.mode, ui.input_choice), ('Mic', 'Mic'))
+        self.assertEqual(ui.mode, 'inputs')
+        for key in (right, '+', right, '-', right, '+', left, '-', right, '+', right):
+            ui.press(key)
+        self.assertEqual(self.r.mode, 'Apps')
+        self.assertEqual(self.b.input_gain, 105)
+        self.assertNotEqual(self.r.monitor_mode, 'Off')
+        for _ in range(3):
+            ui.press('-')
+        self.assertEqual(ui.press(right), 'routes')
+        ui.press('-')
+        ui.press(right)
+        self.assertFalse(ui.mode)
 
     def test_offline_keeps_take_and_retries(self):
         self.r.switch('Bluetooth')

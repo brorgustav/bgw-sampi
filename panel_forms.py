@@ -14,6 +14,7 @@ class Item:
     run: object
     hint: str = ''
     on_back: object = None
+    opens_page: bool = False
 
 
 @dataclass
@@ -54,6 +55,10 @@ class Form:
     @property
     def kind(self):
         return self.page.kind
+
+    @property
+    def menu_links(self):
+        return tuple(i for i, item in enumerate(self.page.items) if item.opens_page)
 
     def push(self, title, build, index=0, kind='list'):
         self.stack.append(Page(title, build, index, kind))

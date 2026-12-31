@@ -138,11 +138,22 @@ class Settings(Form):
             pages = tuple(self.menu.get('Connectivity', ()))
             pages += (schema.path_for('route')[1],)
             self.push('Connections', partial(self.category, pages, 'Connections'))
+        elif category == 'Audio':
+            self.push(category, partial(self.category, self.menu[category], category))
+        elif category == 'Controllers':
+            pages = {p.title: p for p in self.menu['MIDI & Controllers']}
+            hid, gamepad = pages.pop(calculator.MENU_TITLE), pages.pop('Gamepad')
+            midi = schema.Page('MIDI', children=tuple(pages.values()))
+            # Use only the already open HID readers here. All settings also
+            # lets the player configure an unplugged or disabled gamepad.
+            router = getattr(self.panel.controls, 'keypad_router', None)
+            items = (hid, midi, gamepad) if router and router.hub.gamepad_label() else (hid, midi)
+            self.push(category, partial(self.category, items))
         elif entry_key:
             _, page = schema.path_for(entry_key)
             self.push(page.title, partial(self.fields, page), kind='fields')
         else:
-            self.push('Settings', self.root)
+            self.push(category or 'Settings', self.root)
 
     @property
     def changes(self):
@@ -156,7 +167,7 @@ class Settings(Form):
                 keys.update(('extra_pads','midi_devices'))
             mark = '* ' if schema.dirty(keys, changes) else ''
             yield Item(mark+title, partial(self.push, title, partial(self.category, pages, title)),
-                       schema.CATEGORY_HELP[title])
+                       schema.CATEGORY_HELP[title], opens_page=True)
         if changes:
             yield Item(f'Unsaved ({len(changes)})', self.review)
             yield Item('Revert unsaved', lambda: self.confirm('Revert unsaved?', 'Revert', self.revert))
@@ -296,8 +307,9 @@ class Settings(Form):
         for page in pages:
             if page.children:
                 mark = '* ' if schema.dirty(page.all_keys, self.changes) else ''
-                hint = ', '.join(child.title for child in page.children[:2])
-                yield Item(mark+page.title, partial(self.push, page.title, partial(self.category, page.children)), hint)
+                hint = schema.HID_HELP.get(page.title, ', '.join(child.title for child in page.children[:2]))
+                yield Item(mark+page.title, partial(self.push, page.title, partial(self.category, page.children)),
+                           hint, opens_page=True)
             elif page is schema.SPEAKER:
                 mark = '* ' if schema.dirty(page.keys, self.changes) else ''
                 label = f'{mark}{page.title}  {audio_settings.speaker_label(self.values)}'
@@ -305,8 +317,16 @@ class Settings(Form):
             elif page.action in schema.SESSION_ACTIONS:
                 hint = schema.SESSION_ACTIONS[page.action][1]
                 yield Item(page.title, partial(self.action, page.action), hint)
-            elif page.action == 'Audio status':
+            elif page.action in ('Audio status', 'Audio diagnostics'):
                 yield Item(page.title, partial(self.action, 'audio_status'), 'Rate, channels and gaps')
+            elif page.action == 'System diagnostics':
+                yield Item(page.title, partial(self.action, 'connections'), 'Devices and version')
+            elif page.action in ('Hardware tests', 'Calibration', 'Audio tools'):
+                # Offline tools take exclusive ownership of GPIO or audio.
+                title = page.title
+                hint = 'Close Sampi first'
+                lines = ['Run sampi-config', 'Advanced settings', title, *schema.TOOL_GROUPS[title]]
+                yield Item(title + '  Offline', partial(self.push, title, partial(self.offline_tools, lines)), hint)
             elif page.action == 'Chord presets':
                 yield Item(page.title, self.chord_presets, 'Save, load or set default')
             elif page.action == 'System overview':
@@ -332,11 +352,12 @@ class Settings(Form):
                 yield Item(page.title, self.restart_menu, 'Clean up / reset USB audio')
             elif page.title == calculator.MENU_TITLE:
                 yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)),
-                           'Keyboards and numpads')
+                           'Keyboards and numpads', opens_page=True)
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
-            elif page.action == 'Keyboard setup':
-                yield Item(page.title, partial(self.edit, 'keyboard_maps'), 'Choose actions, then press keys')
+            elif page.action in ('Map keyboard', 'Saved keyboards'):
+                yield Item(page.title, partial(self.keyboard, page.action == 'Saved keyboards'),
+                           schema.HID_HELP[page.action], opens_page=True)
             elif page.action == 'Learn by action':
                 yield Item(page.title, partial(self.push, page.title, self.learn_rows, kind='fields'),
                            'Choose function, press key')
@@ -354,7 +375,12 @@ class Settings(Form):
             elif page.keys:
                 mark = '* ' if schema.dirty(page.keys,self.changes) else ''
                 hint = 'Strip and menus' if page.title == 'Performance keys' else ''
-                yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'), hint)
+                yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'),
+                           hint, opens_page=True)
+
+    def offline_tools(self, lines):
+        for line in lines:
+            yield Item(line, self.back, 'Close Sampi first')
 
     def fields(self, page):
         changes = self.changes
@@ -399,10 +425,12 @@ class Settings(Form):
         if not page.visible(self.values):
             yield Item('No active fields', self.back, 'Enable the device first')
 
+    def keyboard(self, saved=False):
+        keyboard_setup.Wizard(self, self.values, self.commit, self.panel.b, saved=saved)
+
     def edit(self, key):
         if key == 'keyboard_maps':
-            keyboard_setup.Wizard(self, self.values, self.commit, self.panel.b)
-            return
+            return self.keyboard()
         field = schema.editor_field(key, self.values)
         value = schema.read(self.values,key)
         apply = partial(self.assign, key)
@@ -610,7 +638,7 @@ class Settings(Form):
             return
         self.pop()
         if key is None:
-            self.message('No key received', f'Check {calculator.MENU_TITLE} > Setup and try again.')
+            self.message('No key received', f'Check {calculator.MENU_TITLE} > Input options > Setup.')
             return
         action = self.learn_action
         field = calculator.field(key)

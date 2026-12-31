@@ -342,7 +342,7 @@ class MenuFlow(unittest.TestCase):
         self.assertIn('#01 A+B', b.latest_edit())
         self.p.enter()
         self.p.poll()
-        self.assertEqual(self.p.detail[1][:2], ('Shortcuts', 'Edit 01 A+B'))
+        self.assertEqual(self.p.detail[1][:2], ('Edit pad 01 A+B', 'Record'))
 
     def setUp(self):
         folder = TemporaryDirectory()
@@ -374,21 +374,20 @@ class MenuFlow(unittest.TestCase):
             launch()
             p.poll()
             self.assertTrue(p.at_root)
-            self.assertEqual(p.detail[1], ('Shortcuts', 'Edit 05', 'Record', 'Projects',
-                                          'Sequencer', 'Sound', 'Connections', 'Settings', 'Back'))
+            self.assertEqual(p.detail[1], ('Edit pad 05', 'Record', 'Sequencer', 'Project', 'Settings', 'Back'))
             self.assertEqual(p.group, 0)
             p.navigate('Y')
-            c.press(curses.KEY_DOWN)
             self.assertEqual(p.category, 'Record')
+            c.press(curses.KEY_DOWN)
+            self.assertEqual(p.category, 'Sequencer')
             c.press(chr(27))
             self.assertFalse(p.modal or c.menu.open)
 
     def test_quick_labels_fit_the_character_display(self):
         p = self.p
-        p.action('Menu')
-        p.navigate('B')
+        p.open_quick()
         for n, label in enumerate(('Master vol', 'Tempo', 'Input source',
-                                   'Monitor mode', 'BT devices', 'Sample lock', 'Back'), 1):
+                                   'Monitor mode', 'BT devices', 'Lock pad', 'Back'), 1):
             p.poll()
             self.assertEqual(p.display[0], f'{n}/7 {label}')
             self.assertLessEqual(len(p.display[0]), 16)
@@ -401,11 +400,8 @@ class MenuFlow(unittest.TestCase):
         import interface
         win = Screen()
         win.keypad = win.timeout = lambda value: None
-        menu = interface.Menu(pad_ab=self.b.pad_ab)
-        menu.group = 'Pad'
-        index = next(i for i, (_, key) in enumerate(menu.entries()) if key == 'Key Mode')
-        keys = iter([9, curses.KEY_DOWN, 10, *([curses.KEY_DOWN]*index), 10,
-                     curses.KEY_DOWN, 10, curses.KEY_RIGHT, 27, 27, 27, 27, ord('q')])
+        down, ok = curses.KEY_DOWN, curses.KEY_RIGHT
+        keys = iter([9, ok, down, down, down, ok, down, down, ok, ok, down, ok, 27, 27, 27, 27, ord('q')])
         frames = []
         def read():
             frames.append(' '.join(win.rows))
@@ -415,10 +411,11 @@ class MenuFlow(unittest.TestCase):
                 patch('curses.set_escdelay', create=True):
             terminal_ui.run(self.b, 12000, lambda: True, self.p.monitor, self.b.project,
                             self.p.gain, None, interface_settings={'theme':'mono'})
-        self.assertIn('Enable chords', frames[6+index])
-        self.assertIn('Tonic', frames[7+index])
-        self.assertIn('Chords', frames[8+index])
-        self.assertIn('Control strip', frames[9+index])
+        self.assertIn('Enable chords', frames[9])
+        self.assertNotIn('Tonic', frames[9])
+        self.assertIn('Tonic', frames[12])
+        self.assertIn('Chords', frames[13])
+        self.assertIn('Key Mode', frames[14])
         self.assertTrue(self.b.chords.enabled)
         self.assertTrue(preferences.load()['chord_enabled'])
 
@@ -427,8 +424,8 @@ class MenuFlow(unittest.TestCase):
         win = Screen()
         win.keypad = win.timeout = lambda value: None
         down = curses.KEY_DOWN
-        keys = iter([9, down, down, 10, down, down, down, 10, 27, 27, 27,
-                     ord(':'), 10, curses.KEY_RIGHT, 27, 27, ord('q')])
+        keys = iter([9, down, 10, down, down, 10, down, down, down, 10, 27, 27, 27, 27,
+                     ord(':'), 10, curses.KEY_RIGHT, ord('+'), curses.KEY_RIGHT, 27, 27, ord('q')])
         frames = []
 
         def read():
@@ -440,12 +437,12 @@ class MenuFlow(unittest.TestCase):
                 patch('curses.set_escdelay', create=True):
             terminal_ui.run(self.b, 12000, lambda: True, self.p.monitor, self.b.project,
                             self.p.gain, None, interface_settings={'theme': 'mono'})
-        self.assertIn('Recording settings', frames[7])
-        self.assertIn('Seconds per pad', frames[8])
-        self.assertIn('Recording settings', frames[9])
-        self.assertIn('Settings / Audio / Input', frames[12])
-        self.assertIn('Input gain', frames[13])
-        self.assertIn('Session adjustments', frames[15])
+        self.assertIn('Record defaults', frames[9])
+        self.assertIn('Seconds per pad', frames[10])
+        self.assertIn('Record defaults', frames[11])
+        self.assertIn('Settings / Audio / Input', frames[15])
+        self.assertIn('Input gain', frames[16])
+        self.assertIn('Session adjustments', frames[20])
         self.assertEqual(self.b.input_gain, 101)
         self.assertEqual(preferences.read_all()['gain'], 101)
 
@@ -473,7 +470,7 @@ class MenuFlow(unittest.TestCase):
 
     def test_terminal_session_returns_to_banks_then_grid(self):
         frames = self.bank_session([9, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_DOWN, 10, 27, 27])
-        self.assertIn('Current project: working.zip', frames[5][0])
+        self.assertIn('Project', frames[5][0])
         self.assertEqual(frames[6][1], 'Projects')
         self.assertEqual(frames[-1], frames[0])
 
@@ -483,7 +480,7 @@ class MenuFlow(unittest.TestCase):
         other = b.project.with_name('other.zip')
         storage.save(b, b.sample_rate, other)
         down = curses.KEY_DOWN
-        frames = self.bank_session([9, down, down, down, 10, down, 10])
+        frames = self.bank_session([9, down, down, down, 10, 10, 10, down, 10, down, 10])
         self.assertEqual(b.project, other)
         self.assertIsNone(frames[-1][1])
         self.assertIn('other', frames[-1][0])
@@ -494,34 +491,39 @@ class MenuFlow(unittest.TestCase):
         b = self.b
         other = b.project.with_name('other.zip')
         storage.save(b, b.sample_rate, other)
-        frames = self.bank_session([9, *([curses.KEY_DOWN]*7), 10, ord('6'), ord('7')])
+        down = curses.KEY_DOWN
+        frames = self.bank_session([9, *([down]*4), 10, *([down]*4), 10,
+                                    *([down]*5), 10, *([down]*5), 10])
         self.assertEqual(b.project, other)
         self.assertIn('other', frames[-1][0])
         self.assertFalse(self.p.controls.menu.open or self.p.modal or b.dialog_open)
 
     def test_direct_actions_and_return_cursor(self):
-        for title, action in [('Projects','banks'), ('Settings','settings')]:
-            self.assertEqual(self.open(title),action)
-            self.c.menu.resume(self.c)
+        for title, action in [('Projects','open_project'), ('Settings','Shortcuts')]:
+            self.open(title)
+            self.assertEqual(self.p.key, action)
+            self.c.press(chr(27))
+            self.assertTrue(self.p.at_root)
             self.assertEqual(self.p.category,title)
             self.c.press(chr(27))
         self.open('Sequencer')
-        self.assertEqual(self.c.mode,'seq')
-        self.c.press('h')
-        self.c.press('?')
+        for key in '--\n':
+            self.c.press(key)
+        self.assertEqual(self.p.tool.kind,'steps')
         self.c.press(chr(27))
-        self.assertEqual(self.c.mode,'help')
-        self.c.press(chr(27))
-        self.assertEqual(self.c.mode,'seq')
+        self.assertEqual(self.p.key, 'steps')
         self.c.press(chr(27))
         self.assertTrue(self.p.at_root)
         self.assertEqual(self.p.category, 'Sequencer')
         self.c.press(chr(27))
         self.open('Pad')
-        self.c.press(chr(10))
-        self.assertEqual(self.c.mode, 'trim')
+        for key in '-\n\n':
+            self.c.press(key)
+        self.assertIsNotNone(self.p.editor)
         self.c.press(chr(27))
-        self.assertEqual(self.c.menu.group, 'Pad')
+        self.assertEqual(self.p.key, 'wave_editor')
+        self.c.press(chr(27))
+        self.assertEqual(self.p.key, 'Trim & loop')
         self.c.press(chr(27))
         self.assertTrue(self.p.at_root)
         self.assertEqual(self.p.category, 'Pad')
@@ -530,10 +532,10 @@ class MenuFlow(unittest.TestCase):
 
     def test_arm_is_the_first_record_action(self):
         self.open('Record')
-        self.assertEqual(self.c.menu.entries()[0], ('Arm a pad','r'))
-        self.assertEqual(self.c.menu.entries()[-1], ('Record mix to WAV','mix_wave'))
+        self.assertEqual(self.p.detail[1][0], 'Arm pad')
+        self.assertIn('Capture mix', self.p.detail[1])
         self.c.press(chr(10))
-        self.assertEqual(self.b.record_button.source, ('terminal',None))
+        self.assertEqual(self.b.record_button.source, 'hat-latch')
         self.assertFalse(self.b.recording or self.p.modal or self.c.menu.open)
         self.c.press('2')
         self.assertEqual(self.b.target,1)
@@ -542,23 +544,13 @@ class MenuFlow(unittest.TestCase):
 
     def test_empty_pad_offers_actions_before_editors(self):
         self.b.select_slot(7)
-        self.assertEqual(self.open('Pad'), 'empty_pad')
-        from sampler_menu import empty_sample
-        with patch.object(self.c.win, 'getch', return_value=10, create=True):
-            empty_sample(self.c.win,self.b,7,from_menu=True)
-        self.assertIn('Record a sample', self.c.win.rows[2])
-        self.assertEqual(self.b.record_button.source, ('terminal',None))
-        self.b.record_button.disarm()
-        self.p.enter()
+        self.open('Pad')
+        self.assertEqual(self.p.detail[1], ('Record here', 'Load sound', 'Back'))
+        self.assertNotIn('paste', self.p.groups['Pad'])
         self.p.navigate('Y')
         self.p.navigate('B')
-        self.assertEqual(self.p.key, 'Files and presets')
-        self.p.navigate('B')
-        self.assertEqual(self.p.key, 'arm_record')
-        self.assertIn('library', self.p.groups['Pad'])
-        self.assertNotIn('paste', self.p.groups['Pad'])
-        self.assertIn('record_pad', self.p.groups['Pad'])
-        self.p.navigate('A')
+        self.assertEqual(self.p.key, 'library')
+        self.assertIn('usb_files', self.p.groups['Pad'])
         self.p.row = self.p.groups['Pad'].index('Pad sound')
         self.p.navigate('B')
         self.p.row = self.p.groups['Pad'].index('slot')
@@ -569,20 +561,27 @@ class MenuFlow(unittest.TestCase):
         self.assertEqual(self.p.key, 'slot')
         self.p.navigate('A')
         self.assertEqual(self.p.key, 'Pad sound')
-        self.assertIn('Waveform', self.p.groups['Pad'])
+        self.p.navigate('A')
+        self.assertIn('Trim & loop', self.p.groups['Pad'])
 
     def test_panel_browsers_and_integrated_settings_return_one_level(self):
         import live_menu
         p = self.p
         p.enter()
-        for title, kind in [('Projects', 'browse'), ('Sequencer','steps')]:
+        for title, kind in [('Projects', 'open_project'), ('Sequencer','steps')]:
             p.group = live_menu.ROOT.index(title)
             p.navigate('B')
+            p.row = p.groups[title].index(kind)
+            p.navigate('B')
             self.assertEqual(p.tool.kind, kind)
+            p.navigate('A')
+            self.assertEqual(p.key, kind)
             p.navigate('A')
             self.assertTrue(p.at_root)
             self.assertEqual(p.category, title)
         p.group = live_menu.ROOT.index('Settings')
+        p.navigate('B')
+        p.row = p.groups['Settings'].index('all_settings')
         p.navigate('B')
         settings = p.tool
         for label in ('Audio','Audio status'):
@@ -597,13 +596,15 @@ class MenuFlow(unittest.TestCase):
         self.assertEqual(settings.page.title,'Audio')
         self.assertEqual(settings.page.items[settings.page.index].label,'Audio status')
         p.navigate('A')
-        self.assertEqual(settings.page.title,'Settings')
+        self.assertEqual(settings.page.title,'All settings')
+        p.navigate('A')
+        self.assertEqual(p.key, 'all_settings')
         p.navigate('A')
         self.assertTrue(p.at_root)
         self.assertEqual(p.category,'Settings')
 
     def test_mixer_trim_returns_to_mixer(self):
-        self.open('Pad')
+        self.c.menu.choose(self.c, 0)  # Terminal-only mixer without a live LCD menu.
         self.c.menu.row = self.c.menu.entries().index(('Slot mixer', 'mixer'))
         self.c.press(chr(10))
         self.c.press(chr(10))
@@ -615,7 +616,7 @@ class MenuFlow(unittest.TestCase):
         self.assertEqual(self.c.menu.group, 'Pad')
 
     def test_back_after_resize_still_visits_the_mixer(self):
-        self.open('Pad')
+        self.c.menu.choose(self.c, 0)  # Terminal-only mixer without a live LCD menu.
         self.c.menu.row = self.c.menu.entries().index(('Slot mixer', 'mixer'))
         self.c.press(chr(10))
         self.c.press(chr(10))

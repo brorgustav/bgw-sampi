@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace as NS
 from unittest import TestCase
 from unittest.mock import Mock, MagicMock, patch
+import curses
 import os
 import time
 
@@ -1021,7 +1022,7 @@ class PhysicalInputs(TestCase):
             for _ in range(3):
                 router.handle(hub.poll(), time.monotonic())
 
-        select('MIDI & Controllers', 'USB HID', 'Keyboard setup', 'Map a key')
+        select('MIDI & Controllers', 'USB HID', 'Map keyboard', 'Map one key')
         hit(first, 'Row 1')
         select('Play slots >', 'Play slot 4', 'Map next key')
         hit(second, 'Right')
@@ -2056,7 +2057,7 @@ class PhysicalInputs(TestCase):
         c.win.getch = Mock(side_effect=[ord('2'),ord('2'),ord('4')])
         win = Window(c.win, router, lambda:True)
         self.send(keyboard, ('Row 2',1), ('Row 2',2), ('Row 2',0))
-        self.assertEqual(win.getch(), 10)
+        self.assertEqual(win.getch(), curses.KEY_RIGHT)
         self.assertEqual(win.getch(), -1)  # Native terminal copy.
         self.assertEqual(win.getch(), -1)  # OS key repeat.
         win.typing = True

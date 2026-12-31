@@ -59,6 +59,20 @@ class MidiLearn(unittest.TestCase):
         self.menu(cc(90), ord('F'), ord('l'), cc(59), 10)
         self.assertEqual(self.bank.mapping['strip_left'], 59)
 
+    def test_adjust_cancel_and_save_without_enter(self):
+        right, left = curses.KEY_RIGHT, curses.KEY_LEFT
+        before = self.bank.mapping['play']
+        self.menu(right, right, ord('-'), left, left)
+        self.assertEqual(self.bank.mapping['play'], before)
+        self.menu(right, right, ord('-'), right, right, ord('-'), ord('-'), right)
+        self.assertEqual(self.bank.mapping['play'], before - 1)
+        self.assertEqual(midi_settings.load()['play'], before - 1)
+
+    def test_learn_and_save_without_letter_keys(self):
+        right, down = curses.KEY_RIGHT, curses.KEY_DOWN
+        self.menu(right, down, right, note(46), right, down, down, right)
+        self.assertEqual(self.bank.mapping['play'], 46)
+
     def test_find_ignores_disabled_layer_buttons_and_preserves_cc_assignments(self):
         number = self.bank.mapping['layer_b']
         win = self.menu(cc(number), ord('f'), 10)

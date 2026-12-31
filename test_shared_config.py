@@ -18,6 +18,11 @@ import storage
 from terminal_ui import Controls
 
 
+# Right opens the editor. +/- change a value, then Right keeps it.
+INCREMENT = (curses.KEY_RIGHT, curses.KEY_UP, curses.KEY_RIGHT)
+NEXT = (curses.KEY_RIGHT, curses.KEY_DOWN, curses.KEY_RIGHT)
+
+
 class SharedMenu(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch('hardware_setup.on_pi', return_value=False))
@@ -101,9 +106,9 @@ class SharedMenu(unittest.TestCase):
     def test_learn_numpad_action_saves_from_config_and_live_settings(self):
         import calculator
         down = curses.KEY_DOWN
-        for live, key, finish in ((False, '4', ('s', 'q')), (True, '5', (27, 27, 27, 'q', 10))):
+        for live, key, finish in ((False, '4', ('s', 'q')), (True, '5', (27, 27, 27, 27, 'q', 10))):
             with self.subTest(live=live), patch('keypad_config.capture', return_value=key):
-                self.menu('3', '4', down, down, 10, 10, down, 10, *finish, running=live)
+                self.menu('3', '4', down, down, 10, 10, 10, down, 10, *finish, running=live)
                 saved = preferences.load()
                 self.assertEqual(saved[calculator.field(key)], 'Navigate Left')
                 self.assertEqual(saved[calculator.field('Left')], 'Disabled')
@@ -142,11 +147,11 @@ class SharedMenu(unittest.TestCase):
         install = self.simulated_setup(plan)
         observed = []
         install.side_effect = lambda plan: observed.append(self.b.inputs.mode)
-        self.menu('1', '1', curses.KEY_RIGHT, 27, 27, '2', curses.KEY_DOWN, curses.KEY_LEFT, 'q')
+        self.menu('1', '1', *NEXT, 27, 27, '2', curses.KEY_DOWN, curses.KEY_LEFT, 'q')
         install.assert_not_called()
         self.assertEqual(self.b.inputs.mode, 'Mic')
         self.assertFalse(preferences.read_all()['virtual_input'])
-        self.menu('1', '1', curses.KEY_RIGHT, curses.KEY_DOWN, 10, 'q')
+        self.menu('1', '1', *NEXT, curses.KEY_DOWN, 10, 'q')
         self.assertEqual(observed, ['Mic'])
         self.assertTrue(preferences.read_all()['virtual_input'])
         self.assertEqual(self.b.inputs.mode, 'Apps')
@@ -156,7 +161,7 @@ class SharedMenu(unittest.TestCase):
         install = self.simulated_setup(plan)
         install.side_effect = OSError('package download failed')
         with patch.object(self.runtime, 'switch') as switch:
-            self.menu('1', '1', curses.KEY_RIGHT, curses.KEY_DOWN, 10, 'q')
+            self.menu('1', '1', *NEXT, curses.KEY_DOWN, 10, 'q')
         install.assert_called_once()
         switch.assert_not_called()
         self.assertFalse(preferences.read_all()['virtual_input'])
@@ -203,18 +208,17 @@ class SharedMenu(unittest.TestCase):
     def test_three_across_from_terminal_preserves_explicit_corner_after_switch(self):
         old = preferences.read_all()
         preferences.save(dict(old, pad_layout='4x3', pad_origin='Top left'), old)
-        self.menu('5', '2', curses.KEY_RIGHT, 's', 27, 27, 'q', running=False)
+        self.menu('5', '2', *NEXT, 's', 27, 27, 'q', running=False)
         saved = preferences.read_all()
         self.assertEqual((saved['pad_layout'], saved['pad_origin']), ('3x4', 'Bottom left'))
         self.b.pad_layout = '3x4'
-        self.menu('5', '2', curses.KEY_DOWN, curses.KEY_RIGHT, 'q')
+        self.menu('5', '2', curses.KEY_DOWN, *NEXT, 'q')
         self.assertEqual((self.b.pad_layout, self.b.pad_origin), ('3x4', 'Top left'))
         self.assertEqual(preferences.load()['pad_origin'], 'Top left')
 
     def test_split_navigation_and_relaunch_use_distinct_channels(self):
         self.attach_panel()
-        self.menu('3', '9', 10, curses.KEY_DOWN, curses.KEY_RIGHT,
-                  curses.KEY_DOWN, curses.KEY_RIGHT, 'q')
+        self.menu('3', '9', 10, curses.KEY_DOWN, *NEXT, curses.KEY_DOWN, *NEXT, 'q')
         b = self.b
         self.assertEqual((b.channel_split, b.pad_channel, b.keyboard_channel), (True, 11, 1))
         self.assertEqual(b.note_route(1), 'ignore')
@@ -227,7 +231,7 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(runtime_config.launch_args(flags, request), ['--midi', 'all'])
 
     def test_offline_split_hides_channels_when_disabled_and_skips_conflicts(self):
-        self.menu('3', '8', 10, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_RIGHT,
+        self.menu('3', '8', 10, curses.KEY_DOWN, curses.KEY_DOWN, *NEXT,
                   curses.KEY_UP, curses.KEY_END, 27, 's', 'q', running=False)
         saved = preferences.read_all()
         self.assertEqual(saved['keyboard_channel'], 1)
@@ -393,18 +397,19 @@ class SharedMenu(unittest.TestCase):
             self.win.getch.side_effect = [curses.KEY_RIGHT, 27]
             sampi_config.panel_action(self.win, panel, 'shutdown')
         self.assertFalse(panel.modal)
-        self.assertIn('Power off Pi?', screen.call_args.args[2])
+        self.assertIn('Power off Pi?', screen.call_args.args[1])
+        self.assertEqual(screen.call_args.args[2][0], 'Cancel')
         cmd.assert_not_called()
 
     def test_direct_page_uses_normal_autosave_and_one_back(self):
         self.attach_panel()
-        self.win.getch.side_effect = [curses.KEY_RIGHT, 27]
+        self.win.getch.side_effect = [*INCREMENT, 27]
         with patch('curses.curs_set'):
             result = sampi_config.menu(self.win, running=True, runtime=self.runtime, entry_key='gain')
         self.assertIsNone(result)
         self.assertEqual(self.b.input_gain, 101)
         self.assertEqual(preferences.read_all()['gain'], 101)
-        self.assertEqual(self.win.getch.call_count, 2)
+        self.assertEqual(self.win.getch.call_count, 4)
 
     def test_same_root_and_reachable_fields(self):
         self.assertEqual(self.c.press('v'), 'settings')
@@ -477,7 +482,7 @@ class SharedMenu(unittest.TestCase):
 
     def test_cancel_exit_stays_in_editor(self):
         with patch('sampler_menu.screen') as screen:
-            self.menu('2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q',27,'r',27,27,'q',running=False)
+            self.menu('2','1',curses.KEY_DOWN,*INCREMENT,'q',27,'r',27,27,'q',running=False)
         calls = screen.call_args_list
         index = next(i for i,c in enumerate(calls) if c.args[1]=='Unsaved changes')
         self.assertIn('Sampler > Recording',calls[index+1].args[1])
@@ -547,7 +552,7 @@ class SharedMenu(unittest.TestCase):
     def test_pirate_buttons_and_mappings_share_one_draft_and_breadcrumb(self):
         before = preferences.read_all()
         with patch('sampler_menu.screen') as screen:
-            self.menu('4','2','1',curses.KEY_RIGHT,27,27,'3',curses.KEY_DOWN,
+            self.menu('4','2','1',*NEXT,27,27,'3',curses.KEY_DOWN,
                       curses.KEY_DOWN,10,27,'s','q', running=False)
         history = [c.args for c in screen.call_args_list]
         branch = 'SAMPI CONFIG > Hardware > Buttons and GPIO'
@@ -580,12 +585,12 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(schema.path_for('keyboard_maps')[1].title, 'USB HID')
         for path in (('3','4'), ('9','1',10)):
             with patch('sampi_config.choose',return_value=4), patch('sampler_menu.screen') as screen:
-                self.menu(*path, 10, 27, 27, 27, 'q', running=False)
+                self.menu(*path, *([curses.KEY_DOWN] * 3), 10, 10, 27, 27, 27, 27, 'q', running=False)
             history = [call.args[1] for call in screen.call_args_list]
-            self.assertIn('USB HID > Setup', history)
+            self.assertIn('USB HID > Input options > Setup', history)
             self.assertIn('MIDI & Controllers > USB HID', history)
             self.assertEqual(history[-2], 'SAMPI CONFIG > MIDI & Controllers')
-            self.assertIn('Keyboard setup', next(call.args[2] for call in screen.call_args_list
+            self.assertIn('Map keyboard', next(call.args[2] for call in screen.call_args_list
                                                 if call.args[1] == 'MIDI & Controllers > USB HID'))
 
     def test_overview_display_routes_to_current_device_and_back_to_hardware(self):
@@ -706,10 +711,12 @@ class SharedMenu(unittest.TestCase):
 
     def test_mixed_key_selection_and_bluetooth_power(self):
         self.c.press('o')
-        self.c.press(curses.KEY_LEFT)
+        self.c.press(curses.KEY_RIGHT)
+        self.c.press('-')
         self.c.press('Enter')
         self.assertEqual(self.b.inputs.mode, 'Mix + BT')
-        self.c.press(curses.KEY_LEFT)
+        self.c.press(curses.KEY_RIGHT)
+        self.c.press('-')
         self.c.press('Enter')
         self.assertEqual(self.b.inputs.mode, 'Mix')
         audio_settings.save('defaults.json', '{"bluetooth_enabled":false}')
@@ -731,12 +738,11 @@ class SharedMenu(unittest.TestCase):
 
     def test_auto_save_before_next_key_and_no_writes_while_browsing(self):
         before = self.b.gate_ms
-        keys = iter([ord('2'),ord('1'),curses.KEY_DOWN,curses.KEY_RIGHT,
-                     curses.KEY_RIGHT,27,27,27])
+        keys = iter([ord('2'),ord('1'),curses.KEY_DOWN,*INCREMENT,*INCREMENT,27,27,27])
         checked = []
         def read():
             key = next(keys)
-            if key == curses.KEY_RIGHT or (key == 27 and len(checked) == 2):
+            if key == curses.KEY_UP or (key == 27 and len(checked) == 2):
                 checked.append((self.b.gate_ms,preferences.read_all()['gate_ms']))
             return key
         self.win.getch.side_effect = read
@@ -784,7 +790,7 @@ class SharedMenu(unittest.TestCase):
             audio_settings.adjust('v 43')
             return 1
         with patch.object(sampi_config, 'choose', side_effect=choose):
-            request = self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,27,27,27)
+            request = self.menu('8','1',curses.KEY_END,*INCREMENT,27,27,27)
         self.assertEqual(request.changed, {'block'})
         self.assertEqual(preferences.read_all()['block'], 257)
         self.assertEqual(preferences.read_all()['volume'], 43)
@@ -793,7 +799,7 @@ class SharedMenu(unittest.TestCase):
     def test_saved_restart_edits_reopen_and_restart_without_extra_write(self):
         self.b.launch_settings = {'block':256}
         self.b.version += 1
-        self.assertIsNone(self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,curses.KEY_RIGHT,'q',10))
+        self.assertIsNone(self.menu('8','1',curses.KEY_END,*INCREMENT,*INCREMENT,'q',10))
         self.assertEqual(preferences.read_all()['block'],258)
         self.assertEqual(self.b.launch_settings['block'],256)
         self.assertFalse(self.b.project.exists())
@@ -810,11 +816,11 @@ class SharedMenu(unittest.TestCase):
         from panel_settings import Settings
         panel = self.attach_panel()
         self.b.launch_settings = {'block':256}
-        self.assertIsNone(self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,'q',curses.KEY_DOWN,27))
+        self.assertIsNone(self.menu('8','1',curses.KEY_END,*INCREMENT,'q',curses.KEY_DOWN,27))
         self.assertEqual(self.b.deferred_restart, {'block'})
         with patch.object(sampi_config, 'choose', side_effect=AssertionError('repeated prompt')):
             self.assertIsNone(self.menu('q'))
-            self.assertIsNone(self.menu('2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q'))
+            self.assertIsNone(self.menu('2','1',curses.KEY_DOWN,*INCREMENT,'q'))
         settings = Settings(panel)
         self.addCleanup(settings.close)
         self.assertEqual(settings.leave(), '')
@@ -835,10 +841,10 @@ class SharedMenu(unittest.TestCase):
 
     def test_failed_input_save_rolls_back_and_can_be_retried(self):
         with patch('preferences.save',side_effect=OSError('no space')):
-            self.menu('1','1',curses.KEY_RIGHT,'r','q')
+            self.menu('1','1',*NEXT,'r','q')
         self.assertEqual(self.b.inputs.mode,'Mic')
         self.assertFalse(preferences.read_all()['virtual_input'])
-        self.menu('1','1',curses.KEY_RIGHT,'q')
+        self.menu('1','1',*NEXT,'q')
         self.assertEqual(self.b.inputs.mode,'Apps')
         self.assertTrue(preferences.read_all()['virtual_input'])
 
@@ -874,7 +880,7 @@ class SharedMenu(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Finish recording'):
                 self.runtime.prepare({key}, settings, Mock())
         self.b.release()
-        self.menu('6','2',curses.KEY_DOWN,curses.KEY_LEFT,'s')
+        self.menu('6','2',curses.KEY_DOWN,curses.KEY_RIGHT,'s')
         self.assertFalse(self.b.sample_autosave)
         self.assertFalse(preferences.read_all()['sample_autosave'])
 
@@ -892,7 +898,7 @@ class SharedMenu(unittest.TestCase):
     def test_cancelled_radio_change_stays_cancelled_on_next_edit(self):
         with patch('sampi_config.choose',return_value=0) as choice, \
                 patch('bluetooth_power.set_radio') as radio:
-            self.menu('7','5',10,27,27,'2','1',curses.KEY_DOWN,curses.KEY_RIGHT,'q')
+            self.menu('7','5',10,27,27,'2','1',curses.KEY_DOWN,*INCREMENT,'q')
         self.assertEqual(choice.call_count,1)
         radio.assert_not_called()
         self.assertTrue(preferences.read_all()['bluetooth_enabled'])
@@ -900,14 +906,15 @@ class SharedMenu(unittest.TestCase):
 
     def test_session_monitor_does_not_write_configuration(self):
         with patch('preferences.save') as save:
-            self.menu('1','1',curses.KEY_END,curses.KEY_RIGHT,'q')
+            self.menu('1','1',curses.KEY_END,*NEXT,'q')
         self.assertGreater(self.b.inputs.level,0)
         save.assert_not_called()
         self.assertFalse(self.b.restart_settings)
 
     def test_navigation_learn_saves_only_after_confirmation(self):
         import calculator
-        keys = ('3','4',curses.KEY_DOWN,10,'g')
+        down = curses.KEY_DOWN
+        keys = ('3','4',down,down,10,down,down,10,'g')
         with patch('keypad_config.capture',side_effect=['1',None]), \
                 patch('sampi_config.choose',return_value=0), \
                 patch('preferences.save') as save:
@@ -922,7 +929,7 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual([saved[calculator.field(k)] for k in '1234'],list(calculator.NAVIGATE))
 
     def test_live_input_and_monitor(self):
-        self.menu('1','1',curses.KEY_RIGHT,curses.KEY_RIGHT,curses.KEY_END,curses.KEY_RIGHT,'q')
+        self.menu('1','1',*NEXT,*NEXT,curses.KEY_END,*NEXT,'q')
         self.assertEqual(self.b.inputs.mode, 'Bluetooth')
         self.assertEqual(self.b.inputs.level,25)
         self.assertTrue(preferences.read_all()['bluetooth_audio'])
@@ -942,8 +949,8 @@ class SharedMenu(unittest.TestCase):
         self.assertFalse(self.b.project.exists())
 
     def test_revert_and_cancel(self):
-        self.menu('2','1',curses.KEY_RIGHT,'r','q',running=False)
-        self.menu('1','2',curses.KEY_DOWN,curses.KEY_RIGHT,'q',curses.KEY_END,10,running=False)
+        self.menu('2','1',*INCREMENT,'r','q',running=False)
+        self.menu('1','2',curses.KEY_DOWN,*NEXT,'q',curses.KEY_END,10,running=False)
         self.assertFalse(list(self.root.iterdir()))
 
     def test_reset_usb_audio_cancel_and_recording_guard(self):
@@ -1054,7 +1061,7 @@ class SharedMenu(unittest.TestCase):
         self.b.version = 2
         self.b.audio[0,0] = 1234
         self.b.lengths[0] = 1
-        request = self.menu('8','1',curses.KEY_END,curses.KEY_RIGHT,'s',curses.KEY_DOWN,10)
+        request = self.menu('8','1',curses.KEY_END,*INCREMENT,'s',curses.KEY_DOWN,10)
         self.assertIsInstance(request,runtime_config.Restart)
         self.assertEqual(preferences.read_all()['block'],257)
         restored = Bank(48000,257,48000)
@@ -1110,7 +1117,7 @@ class SharedMenu(unittest.TestCase):
         sd.RawInputStream.return_value.__enter__.return_value.latency = .01
         self.win.getmaxyx.return_value = (24,80)
         self.win.getch.side_effect = [ord('v'),ord('8'),ord('1'),curses.KEY_END,
-                                      curses.KEY_RIGHT,ord('s'),curses.KEY_DOWN,10]
+                                      *INCREMENT,ord('s'),curses.KEY_DOWN,10]
         with patch.dict('sys.modules',sounddevice=sd), patch('sys.argv',['sampler.py','--tui','--no-midi']), \
                 patch('pathlib.Path.home',return_value=self.root), patch('curses.curs_set'), \
                 patch('curses.wrapper',side_effect=lambda f:f(self.win)):
@@ -1120,7 +1127,7 @@ class SharedMenu(unittest.TestCase):
         sd.RawOutputStream.return_value.__exit__.assert_called_once()
 
     def test_no_restart_for_midi_mapping(self):
-        self.menu('3','2',curses.KEY_LEFT,'q')
+        self.menu('3','2',*NEXT,'q')
         self.assertEqual(self.b.mapping['play'],47)
         self.assertEqual(preferences.read_all()['midi_play'],47)
 
@@ -1133,7 +1140,7 @@ class SharedMenu(unittest.TestCase):
 
     def test_failure_to_switch_input_keeps_mode(self):
         self.b.inputs.open_apps = Mock(side_effect=RuntimeError('audio unavailable'))
-        self.menu('1','1',curses.KEY_RIGHT,'s','q',curses.KEY_END,10)
+        self.menu('1','1',*NEXT,'s','q',curses.KEY_END,10)
         self.assertEqual(self.b.inputs.mode, 'Mic')
         self.assertFalse(preferences.read_all()['virtual_input'])
 

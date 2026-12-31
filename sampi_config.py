@@ -17,7 +17,7 @@ import sound_layers
 import pad_layout
 import preferences as prefs
 from sequence_controls import STEP_HELP
-from sampler_menu import menu_key, prompt, ENTER, CANCEL, NAV, navigate, columns
+from sampler_menu import menu_key, navigation_key, prompt, screen, ENTER, CANCEL, NAV, navigate, columns
 
 
 ROOT = Path(__file__).resolve().parent
@@ -402,13 +402,12 @@ def system_overview(values, runtime=None):
 def choose(win, title, labels, index=0, message='', *, keep_on_back=False, checklist=False):
     """Only a setting picker may accept a changed value on Back."""
     initial = index
-    footer = 'Enter/Esc keep  Q cancel  Up/Down move' if keep_on_back else None
+    footer = '←→ keep  +/- move  Q cancel  Enter/Esc keep' if keep_on_back else None
     if checklist:
-        footer = 'Space toggle  Enter select  Esc back'
+        footer = '← back  → OK  +/- move  Space toggle  Enter select'
     while True:
         hint = message(index) if callable(message) else message
-        key = menu_key(win, title, labels, index, hint or labels[index], read=next_key, footer=footer,
-                       browse=checklist)
+        key = menu_key(win, title, labels, index, hint or labels[index], read=next_key, footer=footer)
         if checklist and key == ord(' ') and labels[index].startswith('['):
             return index
         if key in (27, curses.KEY_LEFT):
@@ -419,6 +418,29 @@ def choose(win, title, labels, index=0, message='', *, keep_on_back=False, check
             return index
         if key in NAV:
             index = navigate(win, key, index, len(labels))
+
+
+def adjust_number(win, field, value):
+    """Four directions suffice even without number keys or an Enter key."""
+    low, high = field.limits
+    old = value
+    while True:
+        screen(win, 'EDIT · ' + field.title, [str(value)], message=f'{low} to {high}',
+               footer='←→ keep  +/- adjust  Q cancel  Enter type')
+        key = navigation_key(next_key(win), horizontal=False)
+        if key in (curses.KEY_LEFT, curses.KEY_RIGHT, 27):
+            return value
+        if key in CANCEL:
+            return old
+        if key in ENTER:
+            entered = prompt(win, field.title, value, f'{low} to {high}', keep_on_back=True)
+            return value if entered is None else int(entered)
+        if key in (curses.KEY_UP, curses.KEY_DOWN):
+            value = min(high, max(low, value + (1 if key == curses.KEY_UP else -1)))
+        elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE):
+            value = min(high, max(low, value + (10 if key == curses.KEY_PPAGE else -10)))
+        elif key in (curses.KEY_HOME, curses.KEY_END):
+            value = low if key == curses.KEY_HOME else high
 
 
 def device_names(key):
@@ -461,29 +483,32 @@ def exit_choice(win):
     return {1: 'save_exit', 2: 'discard'}.get(decision)
 
 
-def calculator_menu(win, values, original, running, focus, on_change=None):
+def calculator_menu(win, values, original, running, focus, on_change=None, *, group=None):
     import keypad_config
-    pages = schema.CALCULATOR
-    row = next((i for i,p in enumerate(pages) if focus in p.keys), 0)
+    pages = group.children if group else schema.CALCULATOR
+    title = (calculator.MENU_TITLE + ' > ' + group.title if group else
+             'MIDI & Controllers > ' + calculator.MENU_TITLE)
+    row = next((i for i,p in enumerate(pages) if focus in p.all_keys), 0)
     message = ''
     while True:
         if not focus:
             changes = schema.pending(original, values)
             labels = []
             for page in pages:
-                keys = ('extra_pads',) if page.action == 'Devices and pairing' else page.keys
+                keys = page.all_keys
+                if page.title in ('Input options', 'Devices and pairing'):
+                    keys += ('extra_pads',)
                 labels.append(('* ' if schema.dirty(keys, changes) else '') + page.title)
-            code = menu_key(win, 'MIDI & Controllers > ' + calculator.MENU_TITLE, labels, row,
-                   message or {'Save keymap':'Save a copy of the current keymap.',
-                               'Keyboard setup':HINTS['keyboard_maps'],
+            code = menu_key(win, title, labels, row,
+                   message or {**schema.HID_HELP, 'Save keymap':'Save a copy of the current keymap.',
                                'Performance keys':'G learns four Navigate keys for the strip and menus.',
                                'Learn by action':'Choose a function, then press a numpad key.',
                                'Learn all sample slots':'Press one key per sample, then review the map.',
                                'Remove duplicates':'Choose one key per shared action and review.',
                                'Saved keymaps':'Load, replace or delete a named copy.'}.get(
                                    pages[row].action or pages[row].title, 'USB and Bluetooth keyboards, numpads and key mappings.'),
-                   footer=('Auto-save  Esc back  Q done' if on_change else
-                           'Enter open  Esc back  S save  Q exit'), read=next_key, browse=True)
+                   footer='← back  → open  +/- move  ' + ('Auto-save  Q done' if on_change else
+                           'S save  Q exit'), read=next_key)
             message = ''
             if code == 27:
                 return
@@ -497,12 +522,19 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             if code not in ENTER:
                 continue
         page = pages[row]
-        if page.action == 'Keyboard setup':
+        if page.children:
+            result = calculator_menu(win, values, original, running, focus, on_change, group=page)
+            focus = None
+            if result:
+                return result
+            continue
+        if page.action in ('Map keyboard', 'Saved keyboards'):
             import keyboard_setup
             focus = None
             try:
-                if ensure_features(win, 'hid'):
-                    message = keyboard_setup.terminal(win, values, choose, on_change)
+                saved = page.action == 'Saved keyboards'
+                if saved or ensure_features(win, 'hid'):
+                    message = keyboard_setup.terminal(win, values, choose, on_change, saved=saved)
             except (ValueError, OSError, ImportError) as exc:
                 message = explain(exc)
             continue
@@ -539,7 +571,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                 message = explain(exc)
                 result = None
         else:
-            result = edit(win, calculator.MENU_TITLE, values, focus, original, running, page, on_change)
+            result = edit(win, title, values, focus, original, running, page, on_change)
         focus = None
         if result:
             return result
@@ -602,9 +634,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         elif key.startswith('color_'):
             hint = 'RGB pad colors. Enable the RGB matrix to see changes.'
         if field.limits:
-            hint = hint or f'Range {field.limits[0]} to {field.limits[1]}. Left/Right adjusts by 1.'
+            hint = hint or f'Range {field.limits[0]} to {field.limits[1]}. Right adjusts. Enter to type.'
         elif field.choices:
-            hint = hint or 'Enter opens the list. Left/Right cycles through choices.'
+            hint = hint or 'Right or Enter opens the list.'
         elif type(values[key]) is bool:
             hint = hint or 'Enter switches this setting on or off.'
         else:
@@ -662,8 +694,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             status = 'Save project to keep' if scope == 'Project' and not bank.autosave else 'Auto-save'
             footer = ('S retry  R revert' if changed else status)+'  Esc back  Q done  D default  H help'
         code = menu_key(win, ('* ' if changed else '') + title, rows, row, warning or conflicts(values) or hint,
-               footer=extra.strip()+'  '+footer,
-               dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=settings_key)
+               footer='← back  → edit  +/- move  '+extra.strip()+'  '+footer,
+               dim={n for n,k in enumerate(keys) if inactive(k, values)}, read=settings_key, browse=False)
+        arrow = code == curses.KEY_RIGHT
+        code = navigation_key(code)
         warning = ''
         if code == 27:
             return
@@ -772,14 +806,14 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 continue
             warning = change(key, field.default)
             continue
-        if code not in ENTER and code not in (curses.KEY_LEFT, curses.KEY_RIGHT):
+        if code not in ENTER:
             continue
         old = schema.read(values, key)
         keep_on_back = page is not None or bool(on_change)
         try:
             if type(old) is bool and not field.choices:
                 new = not old
-            elif field.choices and (code in ENTER or key.startswith('letter_')):
+            elif field.choices:
                 prompt_hint = ('Save to install support. Audio output always takes priority.'
                                if key == 'audio' else hint)
                 index = choose(win, field.title, list(map(display, field.labels or field.choices)),
@@ -787,15 +821,10 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 if index is None:
                     continue
                 new = field.choices[index]
-            elif field.choices:
-                choices = field.choices
-                offset = 1 if code != curses.KEY_LEFT else -1
-                new = choices[(choices.index(old) + offset) % len(choices)]
-            elif field.limits and code not in ENTER:
-                low, high = field.limits
-                new = min(high, max(low, old + (1 if code == curses.KEY_RIGHT else -1)))
-            elif code not in ENTER:
-                continue
+            elif field.limits and arrow:
+                new = adjust_number(win, field, old)
+                if new == old:
+                    continue
             elif key in ('input', 'output', 'port', 'keypad_device', 'clock_output', 'led_output', 'bluetooth_adapter'):
                 feature = support.DEVICE_FEATURES.get(key)
                 if feature and not ensure_features(win, feature):
@@ -1258,7 +1287,7 @@ def save_with_hardware(win, values, original, *, prepared=False):
 
 def panel_action(win, panel, action):
     """Use the same small-screen tool and confirmation rules from the TUI."""
-    from panel_controls import enter_required, keyboard_footer, keyboard_menu
+    from panel_controls import keyboard_footer, keyboard_menu
     from sampler_menu import screen
     if panel.modal:
         raise ValueError('Close the open display menu first.')
@@ -1275,15 +1304,13 @@ def panel_action(win, panel, action):
                 title, items, row, hint = keyboard_menu(panel.detail)
                 screen(win, title, list(items), row, hint, footer=keyboard_footer(panel))
                 previous = current
-            key = win.getch()  # PollingWindow keeps the audio and controllers running.
+            key = navigation_key(win.getch())  # PollingWindow services audio and controllers.
             if key in CANCEL or key == curses.KEY_LEFT:
                 panel.navigate('A')
-            elif key in ENTER:
+            elif key in ENTER or key == curses.KEY_RIGHT:
                 panel.navigate('B')
             elif key in (curses.KEY_UP, curses.KEY_DOWN):
                 panel.navigate('X' if key == curses.KEY_UP else 'Y')
-            elif key == curses.KEY_RIGHT and not enter_required(panel):
-                panel.navigate('B')
         return ''.join(panel.display).strip() if panel.until else ''
     finally:
         if panel.modal:
@@ -1448,10 +1475,8 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
             code = 10
         else:
             code = menu_key(win, title, rows, row, message or hint,
-                   browse=(not pages or not pages[row].action or pages[row].action in schema.TOOL_GROUPS
-                           or pages[row].action in schema.READ_ONLY
-                           or pages[row].action in ('devices', 'recovery', 'Audio status', 'System overview', 'Reset USB audio', 'Speaker setup', 'Restart Sampi', 'Update Sampi')),
-                   footer=('Esc back  ' if pages else '0 Advanced  ') + footer, read=settings_key)
+                   footer='← back  → OK  +/- move  ' + ('' if pages else '0 Advanced  ') + footer,
+                   read=settings_key)
         message = ''
         if code in NAV:
             positions[category] = navigate(win, code, row, len(names))

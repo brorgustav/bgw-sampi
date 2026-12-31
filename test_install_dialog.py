@@ -26,6 +26,11 @@ class Wizard(TestCase):
         self.assertTrue(self.values['rgb'])
         self.assertFalse(self.values['lcd'])
 
+    def test_review_and_finish_with_four_arrows(self):
+        # Up wraps to the last row, then Down reaches Next and finally Finish.
+        self.assertTrue(self.run_keys([ord('+'), ord('-'), curses.KEY_RIGHT] * (len(pi_setup.STEPS) + 1), plan=True))
+        self.assertFalse(self.run_keys([curses.KEY_LEFT]))
+
     def test_back_cancel_and_gpio(self):
         self.assertFalse(self.run_keys([9,10]*2 + [curses.KEY_UP, 10, *map(ord, '17,27'), 10, 27, ord('q')]))
         self.assertEqual(self.values['gpio'], '17,27')

@@ -21,8 +21,14 @@ class CalculatorMenu(TestCase):
         self.values = self.original.copy()
 
     def open_page(self, name):
-        row = [page.title for page in config_schema.CALCULATOR].index(name)
-        return [curses.KEY_DOWN] * row + [10]
+        for row, page in enumerate(config_schema.CALCULATOR):
+            path = [curses.KEY_DOWN] * row + [10]
+            if page.title == name:
+                return path
+            for index, child in enumerate(page.children):
+                if child.title == name:
+                    return path + [curses.KEY_DOWN] * index + [10]
+        self.fail(name)
 
     def run_menu(self, *codes):
         self.win.getch.side_effect = codes
@@ -35,11 +41,11 @@ class CalculatorMenu(TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(audio_settings,'ROOT',Path(folder)):
             self.values[calculator.field('+')] = 'Navigate Up'
             self.values[calculator.field('7')] = 'Navigate Down'
-            self.run_menu(*self.open_page('Save keymap'), ord('A'), 10, 27)
+            self.run_menu(*self.open_page('Save keymap'), ord('A'), 10, 27, 27)
             self.assertEqual(numpad_maps.names(), ['A'])
             saved = self.values.copy()
             self.values = self.original.copy()
-            self.run_menu(*self.open_page('Saved keymaps'), 10, 10, 27, 27, 27, 27)
+            self.run_menu(*self.open_page('Saved keymaps'), 10, 10, 27, 27, 27, 27, 27)
             self.assertEqual(self.values, self.original)
             self.assertEqual(self.run_menu(*self.open_page('Saved keymaps'), 10, 10, down, 10, ord('s')), 'save')
             self.assertEqual(self.values, saved)
@@ -52,7 +58,7 @@ class CalculatorMenu(TestCase):
             draft[calculator.field('1')] = 'Loop'
             draft[calculator.field('2')] = 'Navigate Right'
             numpad_maps.save('Kit', draft)
-            self.win.getch.side_effect = self.open_page('Saved keymaps') + [10,10,curses.KEY_DOWN,10,27]
+            self.win.getch.side_effect = self.open_page('Saved keymaps') + [10,10,curses.KEY_DOWN,10,27,27]
             save = MagicMock(return_value='Saved.')
             config.calculator_menu(self.win,self.values,self.original,True,None,save)
             self.assertEqual(self.values, draft)
@@ -60,11 +66,9 @@ class CalculatorMenu(TestCase):
 
     def test_single_keymap_in_both_editors(self):
         self.assertEqual([page.title for page in config_schema.CALCULATOR],
-                         ['Setup', 'Performance keys', 'Learn by action', 'Learn all sample slots',
-                          'Keyboard setup', 'Remove duplicates', 'Menu access', 'Save keymap',
-                          'Saved keymaps', 'Devices and pairing'])
+                         ['Map keyboard', 'Saved keyboards', 'Shared keymap', 'Input options'])
         self.assertFalse(any(key.startswith('nav_keypad_') for key in config_schema.FIELDS))
-        self.run_menu(27)
+        self.run_menu(*self.open_page('Shared keymap'), 27, 27)
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('Performance keys', text)
         self.assertNotIn('Menu keys', text)
@@ -95,7 +99,7 @@ class CalculatorMenu(TestCase):
         v[calculator.field('Key A')] = 'Play slot 1'
         before = v.copy()
         down = curses.KEY_DOWN
-        self.run_menu(*self.open_page('Remove duplicates'), 10, 27, 27)
+        self.run_menu(*self.open_page('Remove duplicates'), 10, 27, 27, 27)
         self.assertEqual(v,before)
         last = len(keys.DuplicateKeys(v).groups)+2
         result = self.run_menu(*self.open_page('Remove duplicates'), *([down]*last), 10,
@@ -123,7 +127,7 @@ class CalculatorMenu(TestCase):
         import pad_layout
         self.values.update(pad_layout='Piano', all_keyboards=False)
         self.run_menu(*self.open_page('Learn all sample slots'),
-                      *map(ord, pad_layout.PIANO_KEYS), 10, 27)
+                      *map(ord, pad_layout.PIANO_KEYS), 10, 27, 27)
         for key, offset in calculator.PIANO_HID.items():
             self.assertEqual(self.values[calculator.field(key)], f'Play slot {offset+1}')
         self.assertEqual(self.values[calculator.field('.')], 'Loop')
@@ -135,7 +139,7 @@ class CalculatorMenu(TestCase):
         keys_in = list(calculator.PIANO_HID)
         with patch.object(calculator, 'LocalPad') as pad:
             pad.return_value.poll.side_effect = [keys_in[0], *keys_in]
-            self.run_menu(*self.open_page('Learn all sample slots'), 10, 27)
+            self.run_menu(*self.open_page('Learn all sample slots'), 10, 27, 27)
             pad.assert_called_once()
             pad.return_value.close.assert_called_once()
         for i, key in enumerate(keys_in, 1):
@@ -258,7 +262,7 @@ class CalculatorMenu(TestCase):
         # Back out of capture, learn the already bound arrow, time out, then
         # leave Cancel selected for a key with a different assignment.
         with patch.object(keys, 'capture', side_effect=[None, 'Left', ValueError('No key received.'), 'Enter']):
-            self.run_menu(*actions, 10, 10, 10, 10, 10, 27, 27)
+            self.run_menu(*actions, 10, 10, 10, 10, 10, 27, 27, 27)
         self.assertEqual(self.values, self.original)
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('No key received.', text)
@@ -276,7 +280,7 @@ class CalculatorMenu(TestCase):
         router.hub.discovery = None
         router.hub.terminal_echo.return_value = False
         self.win.getch.side_effect = (self.open_page('Learn by action') +
-            [curses.KEY_DOWN] * keys.learn_actions(self.values).index(action) + [10, 27, 27])
+            [curses.KEY_DOWN] * keys.learn_actions(self.values).index(action) + [10, 27, 27, 27])
         win = nav.Window(self.win, router, lambda: True)
         save = MagicMock(return_value='Saved. Restart needed.')
         config.calculator_menu(win, self.values, self.original, True, None, save)
@@ -302,12 +306,12 @@ class CalculatorMenu(TestCase):
 
     def test_performance_learn(self):
         with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Navigate Left')):
-            self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('l'),ord('+'),ord('s')), 'save')
+            self.assertEqual(self.run_menu(*self.open_page('Performance keys'),ord('l'),ord('+'),ord('s')), 'save')
         self.assertEqual(self.values[calculator.field('+')], 'Navigate Left')
 
     def test_learn_strip_stages_only_four_performance_keys(self):
         with patch.object(config, 'choose', return_value=0), patch.object(keys, 'capture', side_effect='/*+-'):
-            self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('g'),ord('s')), 'save')
+            self.assertEqual(self.run_menu(*self.open_page('Performance keys'),ord('g'),ord('s')), 'save')
         expected = {calculator.field(k): a for k, a in zip('/*+-', calculator.NAVIGATE)}
         self.assertEqual(self.values, self.original | expected)
         preferences.validate(self.values)
@@ -320,7 +324,7 @@ class CalculatorMenu(TestCase):
             self.assertEqual(self.values, self.original)
 
     def test_cancel_back_one_level(self):
-        self.assertEqual(self.run_menu(curses.KEY_DOWN,10,ord('l'),27,-1,27,ord('s')), 'save')
+        self.assertEqual(self.run_menu(*self.open_page('Performance keys'),ord('l'),27,-1,27,ord('s')), 'save')
         self.assertEqual(self.values, self.original)
 
     def test_typed_navigation_in_settings_does_not_replace_text_or_learn_input(self):
@@ -347,6 +351,12 @@ class CalculatorMenu(TestCase):
         self.assertEqual(keys.capture(win, self.values, 'Learn'), '-')
         win.performance = MagicMock(envelope_preview=True)
         self.assertEqual(win.getch(), ord('+'))
+
+    def test_mapped_navigate_right_opens_numeric_picker_without_typing(self):
+        win = nav.PollingWindow(self.win, lambda: True, dict(zip('1234', calculator.NAVIGATE)))
+        self.win.getch.side_effect = map(ord, '2311')
+        config.edit(win, 'Audio', self.values, 'gain', page=config_schema.MENU['Audio'][0])
+        self.assertEqual(self.values['gain'], self.original['gain']+1)
 
     def test_application_keypad_browses_and_learn_returns_to_timed_reads(self):
         raw = MagicMock(spec=curses.window)

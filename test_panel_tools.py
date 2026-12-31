@@ -27,16 +27,18 @@ class TestPanelTools(unittest.TestCase):
     def open(self,kind):
         p = self.p
         p.enter()
-        if kind == 'style':
-            p.set_quick({'quick_style': 1})
-        p.group = next(j for j,rows in enumerate(p.groups.values()) if kind in rows)
-        if p.category == 'Pad':
-            p.navigate('B')
-            section = next(name for name, keys in p.branches.items() if kind in keys)
-            p.row = p.groups['Pad'].index(section)
+        if kind in ('style', 'browse', 'devices'):
+            p.set_quick({'quick_' + kind: 1})
+            p.open_quick()
+        elif kind == 'steps':
+            p.group = tuple(p.groups).index('Sequencer')
             p.navigate('B')
         else:
-            p.inside = True
+            p.navigate('B')
+            path = ('Pad tools', 'Tools & slices') if kind == 'slices' else ('Load sound',)
+            for section in path:
+                p.row = p.groups['Pad'].index(section)
+                p.navigate('B')
         p.row = p.groups[p.category].index(kind)
         p.navigate('B')
         p.poll()
