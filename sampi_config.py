@@ -473,7 +473,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             for page in pages:
                 keys = ('extra_pads',) if page.action == 'Devices and pairing' else page.keys
                 labels.append(('* ' if schema.dirty(keys, changes) else '') + page.title)
-            code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
+            code = menu_key(win, 'MIDI & Controllers > ' + calculator.MENU_TITLE, labels, row,
                    message or {'Save keymap':'Save a copy of the current keymap.',
                                'Keyboard setup':HINTS['keyboard_maps'],
                                'Performance keys':'G learns four Navigate keys for the strip and menus.',
@@ -481,7 +481,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                                'Learn all sample slots':'Press one key per sample, then review the map.',
                                'Remove duplicates':'Choose one key per shared action and review.',
                                'Saved keymaps':'Load, replace or delete a named copy.'}.get(
-                                   pages[row].action or pages[row].title, 'Numpad setup, key mappings and connected devices.'),
+                                   pages[row].action or pages[row].title, 'USB and Bluetooth keyboards, numpads and key mappings.'),
                    footer=('Auto-save  Esc back  Q done' if on_change else
                            'Enter open  Esc back  S save  Q exit'), read=next_key, browse=True)
             message = ''
@@ -539,14 +539,14 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                 message = explain(exc)
                 result = None
         else:
-            result = edit(win, 'Calculator', values, focus, original, running, page, on_change)
+            result = edit(win, calculator.MENU_TITLE, values, focus, original, running, page, on_change)
         focus = None
         if result:
             return result
 
 
 def edit(win, section, values, focus=None, original=None, running=False, page=None, on_change=None):
-    if page and page.title in ('Calculator', 'Numpad'):
+    if page and page.title in ('Calculator', calculator.MENU_TITLE):
         return calculator_menu(win, values, original or deepcopy(values), running, focus, on_change)
     import midi_settings
 
@@ -1126,7 +1126,7 @@ def controllers_menu(win, values):
             labels.append((state if pad['enabled'] else 'disabled') + '  ' +
                           (pad['name'] or pad['path']))
         labels.append('Test or map a local key')
-        row = choose(win, 'Numpad / Devices and pairing', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
+        row = choose(win, calculator.MENU_TITLE + ' / Devices and pairing', labels, min(row,len(labels)-1), message=message or 'Esc back | S on main screen saves')
         message = ''
         if row is None:
             return
@@ -1572,7 +1572,7 @@ def menu(win, running=False, setup=False, runtime=None, category=None, *, entry_
                           message='Select a setting to open its category. Live status is read only.')
             targets = (('Storage', 'Project and autosave'), ('Audio', 'Input'),
                        ('Audio', 'Output'), ('MIDI & Controllers', 'MIDI input'),
-                       ('MIDI & Controllers', 'Numpad'))
+                       ('MIDI & Controllers', calculator.MENU_TITLE))
             if pick is not None and pick < len(targets):
                 category, title = targets[pick]
                 locate(category, next(p for p in branches[category] if p.title == title))

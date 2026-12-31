@@ -497,7 +497,8 @@ def draw_help(c, line, height, width):
             rows.append('Menus   Up/Down move  Right OK  Left back')
             rows.append('Typed +/- navigate. Keypad bindings below.')
             rows.append('Hold Copy or Paste + press a pad on that keypad')
-            rows.append('Settings > MIDI & Controllers > Numpad > Remove duplicates')
+            import calculator
+            rows.append(f'Settings > MIDI & Controllers > {calculator.MENU_TITLE} > Remove duplicates')
             if automatic:
                 rows.append(c.pad_status or 'Searching for local HIDs')
         rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items()

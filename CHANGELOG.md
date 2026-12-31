@@ -4,7 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
-- **Keyboard setup** under **MIDI & Controllers → Numpad** lets you
+- **MIDI & Controllers → USB HID** is the new name for the Numpad menu.
+  Existing USB and Bluetooth keyboard assignments carry over.
+- **Keyboard setup** under **MIDI & Controllers → USB HID** lets you
   choose actions first and press all the keys in a row. Apply once, or
   use **Map a key** for a single change. USB and Bluetooth keyboards
   keep their own overrides through reconnects. Changes apply live in Sampi.
@@ -115,7 +117,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - **Layer balance** previews the pair only when its value changes. Browsing the strip leaves held notes and chords playing uninterrupted. The preview adds no sequencer steps and ends automatically with Key loop on.
 
-- **Numpad → Learn by action** moves the chosen action to one key. Learning the same key removes duplicates. Piano HID shortcuts yield to custom pad bindings.
+- **USB HID → Learn by action** moves the chosen action to one key. Learning the same key removes duplicates. Piano HID shortcuts yield to custom pad bindings.
 
 - Headless startup follows saved loop sync and MIDI settings. Setup backs up and replaces the two old generated overrides. System now lists explicit launch options.
 
@@ -172,10 +174,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   patterns and mute groups as a song.
 - **Ctrl+F** and the **Dashboard** screen page show voices, notes and
   load. Hold a modifier to see its shortcuts. Configure optional
-  **MIDI pad lights** and review **Numpad → Remove duplicates** under
+  **MIDI pad lights** and review **USB HID → Remove duplicates** under
   **MIDI & Controllers**.
 
-- Choose **MIDI & Controllers → Numpad → Learn all sample slots**. Press
+- Choose **MIDI & Controllers → USB HID → Learn all sample slots**. Press
   one key per slot, correct any mistakes and apply the map once. Press
   **Esc** or panel **B** for Skip, Undo or Review now.
 - Piano has 19 slots from C through the next F♯. Existing banks start with
@@ -230,12 +232,12 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 - **Navigate Right** opens the menu at **Settings** on the headless
   **Audio offline** screen. Retrying audio leaves active controls visible.
 
-- Assign **Copy pad** and **Paste pad** to spare keys under **Numpad →
+- Assign **Copy pad** and **Paste pad** to spare keys under **USB HID →
   Learn by action**. **Sample library** opens the WAV list. Copy from
   the list or preview to the pads. Paste and Duplicate are immediate by
   default. Enable confirmation in **Sampler → Playback** if needed.
 
-- **MIDI & Controllers → Numpad → Learn by action** lets you choose a
+- **MIDI & Controllers → USB HID → Learn by action** lets you choose a
   function, then press the key to assign it. The terminal and standalone
   menus show existing bindings and ask before replacing an occupied key.
   In-app bindings now work immediately, including Left Ctrl and Left Shift.
@@ -340,17 +342,17 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 - Use the same four Navigate assignments on the strip and in menus.
   Up/Down move or adjust, Right selects and Left goes back. Press **G**
-  under Numpad → Performance keys to learn all four. Old saved maps
+  under USB HID → Performance keys to learn all four. Old saved maps
   keep their performance bindings.
 - Fixed a crash when opening an adjustment in Sample settings before choosing
   an input. An unavailable source shows Offline during reconnection.
 
 - Choose 4×3 in Interface → Pad layout for three rows of four pads.
   Pads 1–4 start at bottom left. Tap **0** for pads 13–16. Map the
-  extra positions under Numpad → Performance keys or use **F10–F12**.
+  extra positions under USB HID → Performance keys or use **F10–F12**.
 
 - Save, recall, replace and delete named layouts under MIDI & Controllers
-  → Numpad. Presets keep shared performance and navigation bindings
+  → USB HID. Presets keep shared performance and navigation bindings
   independent of device pairing and isolation.
 
 - Play a pad to dismiss the LCD strip immediately. With the two-line
@@ -410,7 +412,7 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   new position to End. Moving End or a pinned loop marker still previews up to
   250 ms at that edge. Live loops stay in time.
 - The [control strip](README.md#guided-numpad-navigation) uses the same
-  four directions on the numpad and TUI. Press **G** in **Numpad →
+  four directions on the numpad and TUI. Press **G** in **USB HID →
   Performance keys** to learn them. Former strip mode keys open the main menu.
 
 - [Auto-save recordings](README.md#auto-save-recordings) optionally writes

@@ -1382,7 +1382,7 @@ With the default C4 start the grid looks like this.
   (`"`) to toggle monitoring. Change input gain
   under **O → Input gain**. Text entry and editor keys work as usual.
 - **Desktop** uses **Ctrl+L** (or **Cmd+L**) for Loop.
-- On a **headless Pi**, enable **MIDI & Controllers → Numpad → Setup →
+- On a **headless Pi**, enable **MIDI & Controllers → USB HID → Setup →
   Auto-connect local HIDs**. A learned key assignment takes priority over
   its Piano note. Physical keyboards report releases for gates. In an SSH
   terminal, tap the same key again to release a gate.
@@ -1401,9 +1401,9 @@ Switching back to another layout keeps the extra slots accessible.
 #### Set up one keyboard
 
 1. Connect the USB keyboard or numpad to the Pi, or pair a Bluetooth
-   keyboard first. Leave **Numpad → Setup → Auto-connect local HIDs** on.
+   keyboard first. Leave **USB HID → Setup → Auto-connect local HIDs** on.
 2. In Sampi's **Settings** or `sampi-config`, open **MIDI & Controllers →
-   Numpad → Keyboard setup → Quick setup**.
+   USB HID → Keyboard setup → Quick setup**.
 3. Check the actions you want. The 16 sample slots (19 in Piano) start
    checked. Uncheck **Slots** for a controls-only setup. **Four arrows**
    adds Left, Right, Up and Down. Open a group to pick individual actions.
@@ -1440,7 +1440,7 @@ after Apply. Shared keymaps, other keyboards and MIDI assignments stay intact.
 1. Connect your keyboard or numpad to the Pi. Open **Settings** in Sampi
    or run `sampi-config`. Choose **Interface → Pad layout → Piano** first
    if you want to map 19 keys.
-2. Open **MIDI & Controllers → Numpad → Learn all sample slots**.
+2. Open **MIDI & Controllers → USB HID → Learn all sample slots**.
 3. Press the key for slot **01**, then **02**, and continue in order.
    Each accepted key advances one slot. If a key is already in this draft,
    Sampi shows its slot number and waits for another key.
@@ -1461,7 +1461,7 @@ MIDI note assignments are separate.
 #### Map your own keypad
 
 1. Run `sampi-config` or open **Settings** in the running sampler.
-   Go to **MIDI & Controllers → Numpad → Learn by action**.
+   Go to **MIDI & Controllers → USB HID → Learn by action**.
 2. Choose **Navigate Left** or another function and press **Enter** or
    the display's **Open** button. Brackets show the current keys, such as `[Left]`.
 3. Press the desired numpad key within 15 seconds. For example, press **4**.
@@ -1477,10 +1477,10 @@ MIDI note assignments are separate.
 On a one-page layout, **Page pad** and **Play slot** for the same sample
 count as one action. They stay independent on multi-page layouts. **Disabled**
 only unmaps the key you press. To deliberately assign several keys to one
-action, use **Numpad → Performance keys**. A learned Piano pad takes priority
+action, use **USB HID → Performance keys**. A learned Piano pad takes priority
 over the automatic HID shortcut for that note.
 
-**Remove leftover bindings** in **MIDI & Controllers → Numpad → Remove
+**Remove leftover bindings** in **MIDI & Controllers → USB HID → Remove
 duplicates**. Each row shows the key to keep. Open it to see every binding
 or make an exception with **Keep all**. When one custom key shares an action
 with factory keys, the custom key is suggested. For several custom keys or
@@ -1537,7 +1537,7 @@ keys stay silent on page two. **Play slot** always triggers a specific slot.
 Old select-only mappings now play their original slots. Press **H** in
 `sampi` to check the layout, or **Shift+H** on Piano.
 
-**Save a keymap** under **MIDI & Controllers → Numpad**. This works in
+**Save a keymap** under **MIDI & Controllers → USB HID**. This works in
 `sampi-config` and in the sampler's Settings menu.
 
 1. Choose **Save keymap**. Type a name or leave it blank for the next
@@ -1564,7 +1564,7 @@ The **Backspace** key (often marked ⌫ or Back) defaults to Escape during
 performance. It deletes a character in text entry. To use it for Back in
 menus, assign it to **Navigate Left**. It will also browse the strip.
 
-In **MIDI & Controllers → Numpad → Performance keys**, press **G**. Press
+In **MIDI & Controllers → USB HID → Performance keys**, press **G**. Press
 four keys for **Navigate Left**, **Navigate Right**, **Navigate Up** and
 **Navigate Down**, in order. Review the keys and choose **Apply**, then **S**
 to save. For example, use divide and multiply to browse, plus and minus to
@@ -1642,13 +1642,13 @@ sampi --demo --headless --no-midi
 - **Over SSH** your remote keyboard uses the normal terminal shortcuts.
   A pad connected to the Pi works at the same time. SSH cannot provide
   physical key releases or distinguish the number row from a numpad.
-- **To remap a button**, open **MIDI & Controllers → Numpad → Performance
+- **To remap a button**, open **MIDI & Controllers → USB HID → Performance
   keys** in `sampi-config`. Press **L**, press the physical key on the Pi,
   choose an action and save. **Row 1** and keypad **1** can do different
   things. Letters, media keys and supported controller buttons can be
   assigned here too. For gamepad buttons and sticks use **Gamepad** instead.
 
-Under **MIDI & Controllers → Numpad → Setup** choose how keys are shared.
+Under **MIDI & Controllers → USB HID → Setup** choose how keys are shared.
 
 - **Auto-connect local HIDs** is on by default. Sampi takes exclusive
   control of detected dedicated numpads, including the USB 8BitDo Retro
@@ -1672,12 +1672,12 @@ check that the Sampi user can read the device under `/dev/input/`.
 
 #### Use multiple controllers together
 
-1. Run `sampi-config` and open **MIDI & Controllers → Numpad → Devices and pairing**. Keep the primary keypad and
+1. Run `sampi-config` and open **MIDI & Controllers → USB HID → Devices and pairing**. Keep the primary keypad and
    add a USB or already paired numpad, or choose **Pair Bluetooth keypad**.
    Each needs a distinct stable ID. Two identical USB devices that expose
    the same ID cannot be assigned separately.
 2. Select an additional pad to name, enable, isolate or remap it. Keys inherit
-   **Numpad → Performance keys** until overridden. Use isolation for dedicated
+   **USB HID → Performance keys** until overridden. Use isolation for dedicated
    pads on the local console to prevent duplicate keystrokes.
 3. Enable **Independent selection** on a second pad to give it its own
    selected slot and page. For example, press **0** on that pad to reach
@@ -1700,7 +1700,7 @@ when Linux makes the device available again. **Stop all** affects everyone.
 
 1. Close Sampi if it is using keypad isolation. Put the numpad in pairing mode.
 2. Run `sampi-config` and select **Connectivity → Pair device → Numpad**. You can also
-   press **B** under **MIDI & Controllers → Numpad → Setup**.
+   press **B** under **MIDI & Controllers → USB HID → Setup**.
 3. Choose **Scan for numpads** or **Show known devices**. The list includes
    other Bluetooth devices. Check the name and address before connecting.
 4. Confirm pairing and trust. If shown a passkey, type it on the numpad and
@@ -1723,7 +1723,7 @@ saved paired and trusted Bluetooth address every 15 seconds. Check
 
 Pairing and trust apply to the Pi immediately. Cancelling leaves the Sampi
 settings unchanged but does not remove a Bluetooth bond. To return to USB,
-select your USB device in **MIDI & Controllers → Numpad → Setup** and save again.
+select your USB device in **MIDI & Controllers → USB HID → Setup** and save again.
 
 ##### Manual setup and missing packages
 
@@ -1748,7 +1748,7 @@ scan off
 quit
 ```
 
-Run `sampi-config` → **MIDI & Controllers → Numpad → Setup**, enable **Numpad mode** and
+Run `sampi-config` → **MIDI & Controllers → USB HID → Setup**, enable **Numpad mode** and
 select **Primary keypad** → `bt:AA:BB:CC:DD:EE:FF`. For a dedicated pad,
 enable **Isolate whole primary** to prevent double input. Save with **S** and start
 `sampi`. Or try `sampi --demo --numpad bt:AA:BB:CC:DD:EE:FF --exclusive-numpad`.
@@ -1980,7 +1980,7 @@ already playing, press Record first to join it without restarting.
   pedal assigned to Record. Custom assignments work too. Press **CC97** to
   finish the overdub and keep playing, or **CC96** alone to stop.
 - **Numpad** uses **Enter** for Record by default. Assign another key to
-  **Sequencer play/stop** under **MIDI & Controllers → Numpad → Performance
+  **Sequencer play/stop** under **MIDI & Controllers → USB HID → Performance
   keys**. Hold either key and tap the other. The same gesture works with
   mapped Pirate Audio buttons and a footswitch.
 - **Terminal** users can assign Sequencer play/stop to a grid letter and
@@ -2035,7 +2035,7 @@ plays on the next clock pulse.
 
 Releasing Tap tempo after a shortcut leaves BPM alone. A **Sequencer undo**
 key pressed by itself still undoes one edit. **Sequencer clear** is also a
-separate action in **Numpad → Learn by action**. Clear removes the hits
+separate action in **USB HID → Learn by action**. Clear removes the hits
 and chords on every page of the pattern selected for editing, including
 steps hidden by shortening it. It keeps the other patterns, samples, length,
 song, tempo and transport. One sequencer undo restores the entire pattern.
@@ -2047,7 +2047,7 @@ in **sampi-config** or **V**.
   off and requires an unused key. The other four shortcuts can swap keys.
 - **Interface → Letter shortcuts** or **Grid shortcuts** puts a sequencer
   action on the main pad grid. **?** also finds these actions by name.
-- **MIDI & Controllers → Numpad → Performance keys**, **Hardware → Buttons and GPIO → Pirate mappings**
+- **MIDI & Controllers → USB HID → Performance keys**, **Hardware → Buttons and GPIO → Pirate mappings**
   and **Hardware → Buttons and GPIO → Footswitch** offer the same actions.
 - **MIDI & Controllers → MIDI assignments** or **M** on the grid supports
   MIDI Learn. If a custom mapping already uses CC24, Sampi assigns undo
@@ -2168,7 +2168,7 @@ To set up two buttons, run `sampi-config` and choose the matching controls.
 
 | Controller | Setup |
 |---|---|
-| USB or Bluetooth keyboard / numpad | **MIDI & Controllers → Numpad → Learn by action**. Learn **Layer A** and **Layer B** separately. |
+| USB or Bluetooth keyboard / numpad | **MIDI & Controllers → USB HID → Learn by action**. Learn **Layer A** and **Layer B** separately. |
 | MIDI buttons | **CC50** selects A, **CC51** selects B. Send 2–127 to press and 0–1 to release. Check **MIDI assignments** if the old map already used either CC. |
 | Two GPIO switches | **Hardware → Buttons and GPIO → GPIO pins**. Choose two unused BCM pins. Each defaults to 0 for disabled. |
 | Pirate buttons or a footswitch | Assign **Layer A** or **Layer B** in **Hardware → Buttons and GPIO**. |
@@ -2458,7 +2458,7 @@ play the recorded pitches together, but saving with them loses the spacing.
 
 **Controls.** Open **H → Chords** (**Shift+H** on Piano) for the current
 MIDI map, or use
-**MIDI & Controllers → Numpad → Learn by action** to assign buttons such
+**MIDI & Controllers → USB HID → Learn by action** to assign buttons such
 as **Chord minor**, **Chord add 7**, **Next chord preset** and **Stop chords**.
 Save the project to keep chord changes made with buttons and CCs. Use
 **Chord presets → Save current** to reuse a setup in other projects.
@@ -3862,15 +3862,15 @@ In **sampi-config → MIDI & Controllers → MIDI devices and profiles**
 to name a port, restrict its channel, select a role, test incoming messages
 or assign notes and CCs. Port names survive ALSA client renumbering.
 Identically named ports with the same port number share a profile. Choose
-**Numpad → Devices and pairing → Test or map a keypad key** to press a physical key before assigning it.
+**USB HID → Devices and pairing → Test or map a keypad key** to press a physical key before assigning it.
 Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
 
-Under **Numpad → Menu access**, enable **Hold for menu** to use an isolated
+Under **USB HID → Menu access**, enable **Hold for menu** to use an isolated
 Pi keypad’s **Shift key** (default **0**) for shortcuts. An optional
 double tap opens the main menu and adds 280 ms to single taps of that key.
 Holding **Switch page** opens the main menu even with these shortcuts off.
 
-- Use the four **Navigate** assignments from **Numpad → Performance keys**
+- Use the four **Navigate** assignments from **USB HID → Performance keys**
   to move through menus. Other controllers can still play. The idle timeout
   returns to the pads. Zero disables the timeout.
 - In the TUI, hold Shift and press **Enter** for stop all,
@@ -4015,7 +4015,7 @@ Pad controls follow the active pad. Pitch and fine tuning are centered at MIDI v
 - Files go to `~/Sampi/Performances/mix-YYYYMMDD-HHMMSS-ffffff.wav`.
   Set **Settings → Storage → Mix recordings → Mix WAV folder** to another
   absolute path, or clear it for the default. Changes affect the next file.
-- Map **Record mix to WAV** under **MIDI & Controllers → Numpad → Learn by
+- Map **Record mix to WAV** under **MIDI & Controllers → USB HID → Learn by
   action** for one-button start and stop. It's also available for Pirate
   buttons, gamepads and terminal shortcuts. The mix includes samples,
   sequencer, FX, metronome, output volume and any monitored inputs.
@@ -4045,7 +4045,7 @@ keystrokes over SSH, separate devices, MIDI and gamepads cannot start it.
 
 **Save and reboot with one keyboard** — Assign **Copy pad**, **Paste pad**
 and **Undo** (or **Undo latest**) to three keys under **MIDI & Controllers →
-Numpad → Learn by action**. Hold all three on the grid for three seconds
+USB HID → Learn by action**. Hold all three on the grid for three seconds
 on one USB or Bluetooth keyboard. Release any one during the countdown to
 cancel. Sampi saves the project and resume position before rebooting the Pi.
 SSH disconnects. On that keyboard a solo Undo takes effect on release so
@@ -4611,7 +4611,7 @@ See [sound sources and CC0 credits](starter/README.md).
 
 ### Guided numpad navigation
 
-Under **sampi-config → MIDI & Controllers → Numpad**, press **G** in
+Under **sampi-config → MIDI & Controllers → USB HID**, press **G** in
 **Performance keys** to learn four keys for both the strip and the menus.
 Cancel at any step to keep the current bindings. Review your four keys,
 choose **Apply** and press **S** to save.

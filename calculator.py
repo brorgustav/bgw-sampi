@@ -12,6 +12,7 @@ import sequence_controls as sq
 import sound_layers as layers
 import bgwxchords
 
+MENU_TITLE = 'USB HID'
 KeyUp = namedtuple("KeyUp", "key")
 _WizardPress = namedtuple("_WizardPress", "batch key")
 PIANO_PUNCTUATION = {',': 'Comma', '.': 'Period', ';': 'Semicolon', '/': 'Slash',

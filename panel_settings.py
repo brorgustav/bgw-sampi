@@ -330,8 +330,9 @@ class Settings(Form):
                 yield Item(page.title, partial(self.startup, 'status'), 'Applies separately')
             elif page.action == 'Restart Sampi':
                 yield Item(page.title, self.restart_menu, 'Clean up / reset USB audio')
-            elif page.title == 'Numpad':
-                yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)))
+            elif page.title == calculator.MENU_TITLE:
+                yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)),
+                           'Keyboards and numpads')
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
             elif page.action == 'Keyboard setup':
@@ -609,7 +610,7 @@ class Settings(Form):
             return
         self.pop()
         if key is None:
-            self.message('No key received', 'Check Numpad > Setup and try again.')
+            self.message('No key received', f'Check {calculator.MENU_TITLE} > Setup and try again.')
             return
         action = self.learn_action
         field = calculator.field(key)

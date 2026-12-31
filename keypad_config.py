@@ -64,7 +64,7 @@ def learn_by_action(win, values, choose, on_change=None):
         hint = ('Hold this key and press a pad on the same controller.'
                 if actions[row] in calculator.CLIPBOARD_ACTIONS
                 else 'Learning replaces the [keys] for this function.')
-        code = menu_key(win, 'Numpad / Learn by action', learn_rows(values), row,
+        code = menu_key(win, calculator.MENU_TITLE + ' / Learn by action', learn_rows(values), row,
                         message or hint,
                         footer=footer, browse=True)
         if code in CANCEL:
@@ -521,7 +521,7 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
             if not values.get('bluetooth_enabled', True):
                 raise ValueError('No USB gamepad input. Enable Bluetooth power and save for wireless play.')
             raise ValueError('No gamepad input. Check Bluetooth, controller mode and input access.')
-        raise ValueError('No key received. Check Numpad > Setup or learn in the running sampler.')
+        raise ValueError(f'No key received. Check {calculator.MENU_TITLE} > Setup or learn in the running sampler.')
 
     raw.timeout(40)
     try:

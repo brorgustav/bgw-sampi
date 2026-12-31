@@ -196,7 +196,7 @@ def learn_pad(win, values, choose):
     if values.get('all_keyboards'):
         choices.insert(0, (None, 'Any local controller / shared map'))
     if not choices:
-        return 'Enable Auto-connect local HIDs or choose a primary keypad in Numpad > Setup.'
+        return f'Enable Auto-connect local HIDs or choose a primary keypad in {calculator.MENU_TITLE} > Setup.'
     row = choose(win, 'Test or map a key', [label for _, label in choices]) if len(choices) > 1 else 0
     if row is None:
         return ''

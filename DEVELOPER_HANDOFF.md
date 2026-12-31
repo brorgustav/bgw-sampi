@@ -444,7 +444,7 @@ deferred restart on a spare installation with a backed-up project.
 
 ### Guided keypad learning and 19-slot Piano
 
-- **MIDI & Controllers → Numpad → Learn all sample slots** shares the
+- **MIDI & Controllers → USB HID → Learn all sample slots** shares the
   `keypad_config.SlotLearner` draft between `sampi_config.calculator_menu`
   and `panel_settings.Settings`. It assigns absolute `Play slot N` actions.
   One draft covers 16 slots, or 19 for Piano and a running extended bank.

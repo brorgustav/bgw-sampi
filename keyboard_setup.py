@@ -107,7 +107,7 @@ class Wizard:
         v = self.values
         if not (v['all_keyboards'] or (v['calculator'] and (
                 v['keypad_device'] or any(p['enabled'] for p in v['extra_pads'])))):
-            self.ui.message('Enable input', 'Turn on Auto-connect local HIDs in Numpad / Setup.')
+            self.ui.message('Enable input', f'Turn on Auto-connect local HIDs in {calculator.MENU_TITLE} / Setup.')
             return False
         return True
 

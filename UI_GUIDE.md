@@ -343,7 +343,7 @@ WAV** or press the same mapped button to finish. Wait for **Mix WAV saved**.
 Use **Settings → Storage → Mix recordings → Mix WAV folder** to change
 `~/Sampi/Performances` for the next recording. The click and monitored
 inputs are audible in the file. To use one button, assign **Record mix to
-WAV** in **Numpad → Learn by action**.
+WAV** in **USB HID → Learn by action**.
 
 ## Projects and samples
 
@@ -372,7 +372,7 @@ and pad-specific chord settings. The destination keeps its sequencer lane,
 loop launch timing, MIDI mapping and project mix. The ordinary **Copy pad**
 and **Paste pad** clipboard stays available for single sounds.
 
-For physical shortcuts, use **MIDI & Controllers → Numpad → Learn by action**.
+For physical shortcuts, use **MIDI & Controllers → USB HID → Learn by action**.
 Assign **Copy both** and **Paste both** to two keys. Hold the assigned key
 and press the source or destination pad. They start unassigned. Over SSH
 use the menu. For a permanent copy, use a slot preset.
@@ -510,7 +510,7 @@ The split is off by default. It leaves CC assignments and project files alone.
 
 Hold **Tap tempo** on a controller. Press **Navigate Up** for the next step
 or **Navigate Down** for the previous one. To play with **+** and **−**,
-give **Tap tempo** its own key under **Numpad → Learn by action**.
+give **Tap tempo** its own key under **USB HID → Learn by action**.
 The usual **+ / −** pair works while holding that key. Learned directions
 take priority. You can also hold **Tap tempo** on a controller and type
 the directions in the TUI. Release it to use **+ / −** for tempo again
@@ -547,7 +547,7 @@ controller to undo one sequencer edit. Hold **Tap tempo** and press
 **Sequencer undo** to clear every page of the selected pattern. One
 sequencer undo brings it back. The clock keeps running.
 
-To assign a single button, choose **Numpad → Learn by action → Sequencer
+To assign a single button, choose **USB HID → Learn by action → Sequencer
 clear**. For a terminal over SSH, assign a free key under **Interface →
 Sequencer keys → Sequencer clear** and use it in the step editor.
 
@@ -610,7 +610,7 @@ switch and restart to play them again.
 
 Each pad can hold A and B. Press **(** for A or **)** for B on the
 terminal grid. On the display, choose **Edit → Layers → Layer A** or **Layer B**.
-You can also learn two **Layer A** and **Layer B** keys under **Numpad**
+You can also learn two **Layer A** and **Layer B** keys under **USB HID**
 or use MIDI **CC50** and **CC51**. The choice follows you from pad to pad.
 Projects open on A.
 
@@ -748,7 +748,7 @@ select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
 cancelled. Connect the display before testing it. Saving offers driver setup.
 
-To set up **one keyboard**, open **MIDI & Controllers → Numpad → Keyboard
+To set up **one keyboard**, open **MIDI & Controllers → USB HID → Keyboard
 setup → Quick setup**. Choose actions, select **Start**, then tap one
 physical key per prompt. The first press identifies the keyboard. Sample
 slots come first, followed by controls in selection order. **Esc** or panel
@@ -757,14 +757,14 @@ to keep going. For a single shortcut use **Keyboard setup → Map a key**.
 Apply saves live in Settings. In `sampi-config` press **S** for the next
 launch. See [Keyboard setup](README.md#set-up-one-keyboard).
 
-To change the **shared** slot map, choose **MIDI & Controllers → Numpad → Learn all
+To change the **shared** slot map, choose **MIDI & Controllers → USB HID → Learn all
 sample slots**. Press one key for each slot, in order. Piano asks for 19
 keys. On smaller controllers press **Esc** or panel **B** to skip a slot,
 undo a step or review early. Select a row to redo it, then choose **Apply**.
 Each binding follows its slot across pages. Nothing changes until you apply.
 In `sampi-config` press **S** to save. The running sampler saves automatically.
 
-For leftover keys open **MIDI & Controllers → Numpad → Remove duplicates**.
+For leftover keys open **MIDI & Controllers → USB HID → Remove duplicates**.
 Choose **One per action**, check the key to keep in each row, then choose
 **Unassign** and confirm. Use **Keep all** on rows with intentional aliases.
 This changes only the shared keypad map.
@@ -783,12 +783,12 @@ For compatible controllers, select a dedicated output in **MIDI &
 Controllers → MIDI pad lights**. Choose Note or CC and set the LED values
 for that device. See [MIDI pad lights](README.md#midi-pad-lights).
 
-To map a single function, open **MIDI & Controllers → Numpad → Learn by action**.
+To map a single function, open **MIDI & Controllers → USB HID → Learn by action**.
 Select **Navigate Left**, for example, then press the numpad key within 15
 seconds. **Replace** changes an occupied key. **Cancel** keeps its current
 action. Learning moves the function to the new key and removes the previous
 shared bindings for it. To keep several keys, assign them manually in
-**Numpad → Performance keys**. Press **S** to save
+**USB HID → Performance keys**. Press **S** to save
 in `sampi-config` for the next launch. In-app Settings saves and applies
 the new bindings immediately, including separate Left Ctrl and Left Shift
 assignments.
@@ -810,18 +810,18 @@ To keep a file on the clipboard, highlight a sound in the browser, press
 also choose **Copy sound** inside a file or press **C** in the terminal
 WAV browser. Copying leaves the project untouched until you paste.
 
-In **Numpad → Performance keys**, press **G** to learn the four Navigate keys.
+In **USB HID → Performance keys**, press **G** to learn the four Navigate keys.
 The same keys control the strip and menus. In a menu use Up/Down to
 browse, Right to open or confirm and Left to go back. Press **L** in
 **Performance keys** to change one key or button from a controller on the Pi.
 
-Use **Numpad → Save keymap** to keep a named copy of your assignments.
+Use **USB HID → Save keymap** to keep a named copy of your assignments.
 On the HAT, **Save as Map 1** skips text entry. **Saved keymaps** lets
 you load, replace or delete a copy. After loading, press **S** in
 `sampi-config`. In-app Settings saves automatically and offers a restart
 when needed. Pairing and isolation stay with the device.
 
-**Numpad → Setup → Auto-connect local HIDs** follows plugged-in keyboards
+**USB HID → Setup → Auto-connect local HIDs** follows plugged-in keyboards
 and numpads in headless mode, on the desktop and in the terminal. The
 SSH keyboard stays separate. Dedicated numpads are isolated automatically.
 Ordinary keyboards stay shared unless you enable **Isolate mapped keys**

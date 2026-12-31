@@ -576,6 +576,18 @@ class SharedMenu(unittest.TestCase):
         self.assertEqual(history[-3:], [('SAMPI CONFIG > Hardware > External hardware',6),
                                        ('SAMPI CONFIG > Hardware',0),('SAMPI CONFIG',3)])
 
+    def test_usb_hid_menu_and_overview_open_same_keyboard_setup(self):
+        self.assertEqual(schema.path_for('keyboard_maps')[1].title, 'USB HID')
+        for path in (('3','4'), ('9','1',10)):
+            with patch('sampi_config.choose',return_value=4), patch('sampler_menu.screen') as screen:
+                self.menu(*path, 10, 27, 27, 27, 'q', running=False)
+            history = [call.args[1] for call in screen.call_args_list]
+            self.assertIn('USB HID > Setup', history)
+            self.assertIn('MIDI & Controllers > USB HID', history)
+            self.assertEqual(history[-2], 'SAMPI CONFIG > MIDI & Controllers')
+            self.assertIn('Keyboard setup', next(call.args[2] for call in screen.call_args_list
+                                                if call.args[1] == 'MIDI & Controllers > USB HID'))
+
     def test_overview_display_routes_to_current_device_and_back_to_hardware(self):
         for matrix in (False,True):
             old = preferences.read_all()

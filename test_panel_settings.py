@@ -363,13 +363,13 @@ class Editor(unittest.TestCase):
     def test_remove_duplicates_keeps_selected_keys_and_applies_once(self):
         import calculator
         self.s.assign(calculator.field('Key A'),'Play slot 1')
-        self.open('MIDI & Controllers','Numpad','Remove duplicates')
+        self.open('MIDI & Controllers','USB HID','Remove duplicates')
         self.open('One per action','Escape','Keep Backspace')
         self.send('A')
         self.assertEqual(preferences.load()[calculator.field('F1')],'Play slot 1')
         self.open('Remove duplicates','One per action','Escape','Keep Backspace')
         self.open('Unassign','Unassign')
-        self.assertEqual(self.s.page.title, 'Numpad')
+        self.assertEqual(self.s.page.title, 'USB HID')
         v = preferences.load()
         for key in ('Escape','F1','Row 1'):
             self.assertEqual(v[calculator.field(key)], 'Disabled')
@@ -385,7 +385,7 @@ class Editor(unittest.TestCase):
         self.addCleanup(hub.close)
         router = Router(hub, {}, headless=True)
         device = controllers.profile('usb', True)
-        self.open('MIDI & Controllers', 'Numpad', 'Learn by action', 'Navigate Left')
+        self.open('MIDI & Controllers', 'USB HID', 'Learn by action', 'Navigate Left')
         self.assertTrue(self.p.learning_key)
         self.assertEqual(self.p.display[1], 'Navigate Left')
         self.send('A')
@@ -427,7 +427,7 @@ class Editor(unittest.TestCase):
         import controllers
         from pad_navigation import Router
         self.s.assign('pad_layout', 'Piano')
-        self.open('MIDI & Controllers', 'Numpad', 'Learn all sample slots')
+        self.open('MIDI & Controllers', 'USB HID', 'Learn all sample slots')
         hub = controllers.Hub(self.p.controls, '', False, [])
         self.addCleanup(hub.close)
         router = Router(hub, {}, headless=True)
@@ -447,7 +447,7 @@ class Editor(unittest.TestCase):
             save.assert_not_called()
             self.open('Apply 19')
             save.assert_called_once()
-        self.assertEqual(self.s.page.title, 'Numpad')
+        self.assertEqual(self.s.page.title, 'USB HID')
         self.assertFalse(self.s.restart_pending)
         self.assertFalse(self.s.changes)
         for i, key in enumerate(keys, 1):
@@ -455,7 +455,7 @@ class Editor(unittest.TestCase):
             self.assertEqual(preferences.load()[calculator.field(key)], f'Play slot {i}')
 
     def test_slot_wizard_panel_timeout_resume_duplicate_and_discard(self):
-        self.open('MIDI & Controllers', 'Numpad', 'Learn all sample slots')
+        self.open('MIDI & Controllers', 'USB HID', 'Learn all sample slots')
         before = self.s.values.copy()
         self.s.capture_key('1')
         self.s.capture_key('1')
@@ -474,7 +474,7 @@ class Editor(unittest.TestCase):
         self.open('Review now', '01  ')
         self.s.capture_key('3')
         self.open('Cancel setup')
-        self.assertEqual(self.s.page.title, 'Numpad')
+        self.assertEqual(self.s.page.title, 'USB HID')
         self.assertEqual(self.s.values, before)
         self.assertFalse(self.s.changes)
 
@@ -483,7 +483,7 @@ class Editor(unittest.TestCase):
         import numpad_maps
         key = calculator.field('+')
         direction = calculator.field('7')
-        self.open('MIDI & Controllers', 'Numpad', 'Save keymap')
+        self.open('MIDI & Controllers', 'USB HID', 'Save keymap')
         self.send('A')
         self.assertEqual(numpad_maps.names(), [])
         self.open('Save keymap', 'Save as Map 1')
@@ -508,7 +508,7 @@ class Editor(unittest.TestCase):
     def test_named_keymap_load_autosaves_and_applies_bindings_live(self):
         import numpad_maps
         import calculator
-        self.open('MIDI & Controllers', 'Numpad', 'Save keymap', 'Enter name', 'Letters a-z', 'a')
+        self.open('MIDI & Controllers', 'USB HID', 'Save keymap', 'Enter name', 'Letters a-z', 'a')
         self.send('A')
         self.open('Apply text')
         self.assertEqual(numpad_maps.names(), ['a'])
@@ -717,8 +717,8 @@ class Editor(unittest.TestCase):
                 if page.action == 'Controllers':
                     self.open('MIDI profiles')
                     seen.add('midi_devices')
-                elif page.title == 'Numpad':
-                    self.open('Numpad','More numpads')
+                elif page.title == 'USB HID':
+                    self.open('USB HID','More numpads')
                     seen.add('extra_pads')
                     self.send('A')
                     seen.update(k for p in schema.CALCULATOR for k in p.keys)
@@ -1248,7 +1248,7 @@ class Editor(unittest.TestCase):
             self.open('USB microphone')
         self.assertEqual(self.s.values['input'],'USB microphone')
         self.send('A','A')
-        self.open('MIDI & Controllers','Numpad','More numpads')
+        self.open('MIDI & Controllers','USB HID','More numpads')
         self.s.add_pad('bt:AA:BB:CC:DD:EE:FF')
         self.open('Isolated','On')
         self.assertTrue(self.s.values['extra_pads'][0]['isolated'])

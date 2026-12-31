@@ -1021,7 +1021,7 @@ class PhysicalInputs(TestCase):
             for _ in range(3):
                 router.handle(hub.poll(), time.monotonic())
 
-        select('MIDI & Controllers', 'Numpad', 'Keyboard setup', 'Map a key')
+        select('MIDI & Controllers', 'USB HID', 'Keyboard setup', 'Map a key')
         hit(first, 'Row 1')
         select('Play slots >', 'Play slot 4', 'Map next key')
         hit(second, 'Right')
