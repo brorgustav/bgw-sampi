@@ -1104,6 +1104,35 @@ class PhysicalInputs(TestCase):
         self.assertEqual(h.poll()[1]['keys']['Key A'], 'Loop')
         device.grab.assert_called_once_with()
 
+    def test_device_setup_accepts_whole_row_in_one_packet_without_playing(self):
+        keys = ['Key '+ch for ch in 'ABCDEFGHIJKLMNOP']
+        keyboard = self.attach(1, [*keys, 'Enter'], uniq='Row')
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        tool = panel.tool
+        tool.edit('keyboard_maps')
+        tool.key('B')
+        tool.key('B')
+        self.assertTrue(panel.learning_key)
+        packet = [(key, value) for key in (*keys, 'Enter') for value in (1, 2, 0)]
+        self.send(keyboard, *packet)
+        for _ in packet:
+            event = router.hub.poll()
+            if event:
+                self.assertNotEqual(event[0], 'Enter')
+                router.handle(event, time.monotonic())
+        self.assertFalse(panel.learning_key)
+        self.assertEqual(tool.page.items[tool.page.index].label, 'Apply 16 changes')
+        self.assertFalse(panel.b.trigger_count)
+        self.assertFalse(panel.b.recording)
+        self.assertFalse(preferences.load()['keyboard_maps'])
+        tool.key('B')
+        saved = preferences.load()
+        mapped = next(iter(saved['keyboard_maps'].values()))['keys']
+        self.assertEqual(mapped, {k:f'Play slot {i}' for i,k in enumerate(keys,1)})
+        self.assertEqual(router.hub.shared_keys, calculator.DEFAULTS)
+        self.assertFalse(tool.restart_pending)
+
     def test_wizard_collects_quick_taps_but_never_leaks_into_review(self):
         names = [*'0123456789', 'Left Ctrl', 'Left shift', 'Key Z', 'Key A',
                  'Slash', 'Period', 'Key X', 'Quote', 'Backslash']

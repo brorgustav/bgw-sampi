@@ -1403,16 +1403,27 @@ Switching back to another layout keeps the extra slots accessible.
 1. Connect the USB keyboard or numpad to the Pi, or pair a Bluetooth
    keyboard first. Leave **Numpad → Setup → Auto-connect local HIDs** on.
 2. In Sampi's **Settings** or `sampi-config`, open **MIDI & Controllers →
-   Numpad → Keyboard setup → Map a key**.
-3. Press a key **on that keyboard**, then select a group and an action.
-   For example, choose **Play slots → Play slot 4**. **KP 1** and **Row 1**
-   are separate buttons. You can operate the menu over SSH.
-4. Choose **Map next key** to continue on the same keyboard. Select a row
-   to revise it, or use **Undo last edit**. Your current navigation keys
-   keep working until you choose **Apply**.
-5. In Sampi, Apply saves and activates the map immediately. In
-   `sampi-config`, press **S** to save for the next launch. If Sampi has
-   isolated your keyboard, use the running sampler's Settings.
+   Numpad → Keyboard setup → Quick setup**.
+3. Check the actions you want. The 16 sample slots (19 in Piano) start
+   checked. Uncheck **Slots** for a controls-only setup. **Four arrows**
+   adds Left, Right, Up and Down. Open a group to pick individual actions.
+   Use **Space** in the terminal or **Right** on the controller to toggle.
+4. Choose **Start**. Press one physical key per prompt, in order. Sample
+   slots come first, then controls in the order you checked them. The
+   first key identifies the keyboard. You can navigate over SSH.
+5. After the last key, press **Apply** once. In Sampi the new map takes
+   effect immediately. In `sampi-config`, press **S** to save for the next
+   launch. If Sampi has isolated your keyboard, use the running sampler's
+   Settings.
+
+**Esc**, panel **B** or 15 seconds of inactivity pauses the run. You can
+skip an action, undo a key or review early. Select **Map more keys** on
+the review screen to add another group before saving. Your existing
+navigation keys stay active until Apply.
+
+For a single change, use **Keyboard setup → Map a key**. Press the key,
+then select a group and an action. **KP 1** and **Row 1** are separate
+buttons. This route can also assign the physical **Esc** key.
 
 Each keyboard can use the same key for a different action. Sampi identifies
 Bluetooth keyboards by address and USB keyboards by serial number when

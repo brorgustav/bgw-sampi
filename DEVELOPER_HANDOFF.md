@@ -9,6 +9,9 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
 - `keyboard_setup.Wizard` shares a four-button form and a per-keyboard
   draft between the panel and terminal. Only Apply updates `keyboard_maps`
   in the existing preferences. Named numpad keymaps remain shared.
+- Quick setup reuses `keypad_config.KeySequence`. Keep one reader and
+  one batch token for consecutive prompts. Rotate the token when resuming
+  after a pause so queued taps cannot leak into a later pass or the menu.
 - `keyboard_maps.identify` uses the physical evdev device. Discovery
   caches its identity on the endpoint. Explicit primary and extra readers
   refresh it on open. The hub resolves wizard overrides above extra-pad

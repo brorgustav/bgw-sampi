@@ -101,7 +101,8 @@ class Form:
     def screen(self):
         p = self.page
         row = p.items[p.index]
-        hint = 'Save and return' if row.label == 'Back' and p.on_back and p.kind != 'confirm' else row.hint
+        saves = p.on_back and p.kind in ('options', 'devices', 'text', 'number')
+        hint = 'Save and return' if row.label == 'Back' and saves else row.hint
         return p.title, tuple(r.label for r in p.items), p.index, hint or 'A Back  B Open'
 
     def character(self, detail, now):

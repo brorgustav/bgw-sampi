@@ -10,8 +10,11 @@ from unittest.mock import MagicMock, patch
 import audio_settings
 import calculator
 import config_schema
+import controllers
+import keypad_config
 import keyboard_maps as maps
 import keyboard_setup
+import local_hid
 import panel_forms
 import preferences
 import sampi_config
@@ -59,10 +62,100 @@ class KeyboardSetup(unittest.TestCase):
             self.assertCountEqual([*actions, 'Disabled'],
                                   sound_layers.available_actions(calculator.ACTIONS, self.values))
 
+    def test_quick_setup_piano_then_custom_controls_with_one_apply(self):
+        self.values.update(pad_layout='Piano', piano_start=57)
+        self.form = panel_forms.Form()
+        self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save)
+        self.select('Quick setup', '[ ] Four arrows', 'Play & record  0/9',
+                    '[ ] Record / finish', '[ ] Key Mode', 'Back', 'Start 25 keys')
+        self.assertEqual(self.form.screen()[1][0], 'Play slot 1 A3')
+        expected = [f'Play slot {n}' for n in range(1,20)]
+        expected.extend([*calculator.NAVIGATE, 'Record / finish', 'Key Mode'])
+        keys = [f'Key {ch}' for ch in 'ABCDEFGHIJKLMNOPQRSTUVWXY']
+        for n, (key, action) in enumerate(zip(keys, expected), 1):
+            self.assertEqual(self.form.kind, 'learn_key')
+            self.assertEqual(self.form.page.title, f'Key {n}/25')
+            self.assertTrue(self.form.screen()[1][0].startswith(action))
+            self.wizard.press(key, self.board)
+        self.assertEqual(self.form.kind, 'fields')
+        self.assertEqual(self.form.page.items[self.form.page.index].label, 'Apply 25 changes')
+        self.assertFalse(self.values['keyboard_maps'])
+        self.save.assert_not_called()
+        self.form.key('B')
+        self.save.assert_called_once_with()
+        self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'], dict(zip(keys, expected)))
+
+    def test_quick_setup_only_selected_actions_pause_skip_undo_and_add_more(self):
+        self.select('Quick setup', '[x] Slots 1-16', '[ ] Four arrows', 'Start 4 keys')
+        self.wizard.press('Key L', self.board)
+        self.wizard.press('Key L', self.board)
+        self.assertIn('used on', self.form.screen()[3])
+        self.wizard.press('Key R', keyboard('other'))
+        self.assertEqual(self.form.page.title, 'Key 2/4')
+        self.wizard.press(None, None)
+        self.select('Undo last key')
+        self.assertEqual(self.form.page.title, 'Key 1/4')
+        self.wizard.press('Key A', self.board)
+        self.wizard.press('Escape', self.board)
+        self.select('Skip this action')
+        self.assertEqual(self.form.page.title, 'Key 3/4')
+        self.wizard.press('Key U', self.board)
+        self.form.back()
+        self.select('Review now', 'Map more keys', 'Sequencer  0/6', '[ ] Tap tempo',
+                    'Back', 'Start 1 key')
+        self.wizard.press('Key T', keyboard('other'))
+        self.assertEqual(self.form.kind, 'learn_key')
+        self.wizard.press('Key T', self.board)
+        self.select('Apply 3 changes')
+        self.save.assert_called_once_with()
+        self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'],
+                         {'Key A':'Navigate Left', 'Key U':'Navigate Up', 'Key T':'Tap tempo'})
+
+    def test_quick_setup_cancel_pass_does_not_change_any_profiles(self):
+        before = deepcopy(self.values)
+        self.select('Quick setup', 'Start 16 keys')
+        self.wizard.press('Key F', self.board)
+        self.form.back()
+        self.select('Cancel setup', 'Back', 'Map a key')
+        self.wizard.press('Key A', keyboard('other'))
+        self.assertIsNone(self.wizard.sequence)
+        self.assertEqual(self.wizard.draft.keyboard, keyboard('other'))
+        self.assertEqual(self.values, before)
+        self.save.assert_not_called()
+
+    def test_terminal_batch_uses_one_reader_without_any_per_key_prompts(self):
+        options = iter(['Quick setup', '[x] Slots 1-16', '[ ] Four arrows', 'Start 4 keys',
+                        'Apply 4 changes'])
+        def choose(win, title, labels, index, hint, **kwargs):
+            return labels.index(next(options))
+        with patch.object(keypad_config, 'key_reader') as reader:
+            read = reader.return_value.__enter__.return_value
+            read.side_effect = [(key, self.board) for key in ('Left Ctrl','Key X','Right','Up')]
+            keyboard_setup.terminal(MagicMock(), self.values, choose, self.save)
+        reader.assert_called_once()
+        self.assertTrue(reader.call_args.kwargs['identify'])
+        self.assertEqual(read.call_count, 4)
+        self.assertTrue(all(call.kwargs['wizard'] for call in read.call_args_list))
+        self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys']['Left Ctrl'],'Navigate Left')
+        self.save.assert_called_once_with()
+
+    def test_terminal_space_toggles_and_right_starts_the_selected_pass(self):
+        win = MagicMock()
+        win.getmaxyx.return_value = (10, 36)
+        win.getch.side_effect = [10, curses.KEY_DOWN, 32, curses.KEY_DOWN, 32,
+                                 curses.KEY_HOME, curses.KEY_RIGHT, 10]
+        with patch.object(keypad_config, 'key_reader') as reader:
+            read = reader.return_value.__enter__.return_value
+            read.side_effect = [(key, self.board) for key in ('Left Ctrl','Key X','Right','Up')]
+            keyboard_setup.terminal(win, self.values, sampi_config.choose)
+        self.assertEqual(read.call_count, 4)
+        self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys']['Left Ctrl'],'Navigate Left')
+
     def test_review_undo_lock_to_one_keyboard_and_cancel(self):
         before = deepcopy(self.values)
         self.select('Map a key')
         self.wizard.press('Key Q', self.board)
+        self.assertEqual(self.form.screen()[3], 'Now Disabled')
         self.select('Navigation >', 'Navigate Up', 'Map next key')
         self.wizard.press('Row 1', keyboard('SN-B'))
         self.assertEqual(self.form.kind, 'learn_key')
@@ -70,6 +163,8 @@ class KeyboardSetup(unittest.TestCase):
         self.wizard.press('Row 1', self.board)
         self.select('Play slots >', 'Play slot 15', 'Undo last edit')
         self.assertEqual(self.wizard.draft.keys, {'Key Q': 'Navigate Up'})
+        self.form.page.index = len(self.form.page.items)-1
+        self.assertEqual(self.form.screen()[3], 'Return one level')
         self.form.back()
         self.select('Cancel')
         self.assertEqual(self.form.page.title, self.board.label)
@@ -78,6 +173,27 @@ class KeyboardSetup(unittest.TestCase):
         self.assertEqual(self.values, before)
         self.assertIsNone(self.wizard.draft)
         self.save.assert_not_called()
+
+    def test_only_enabled_inputs_and_their_existing_assignments_are_offered(self):
+        usb = '/dev/input/by-id/usb-Pad-event-kbd'
+        bt = 'bt:AA:BB:CC:DD:EE:FF'
+        devices = [local_hid.Endpoint('/dev/input/event'+str(i), (), False, i == 1, frozenset())
+                   for i in range(3)]
+        profile = dict(controllers.profile(bt), keys={'Row 1':'Open menu'})
+        self.values.update(calculator=True, all_keyboards=False, extra_pads=[
+            profile, dict(controllers.profile(usb), enabled=False)])
+        with patch('calculator.bluetooth_nodes', return_value=[(bt,devices[1].path)]), \
+                patch('controllers.os.path.realpath', return_value=devices[0].path):
+            assigned = keypad_config.keyboard_inputs(self.values, devices)
+            self.assertEqual(assigned, {devices[1]:profile['keys']})
+            self.values['all_keyboards'] = True
+            self.assertEqual(keypad_config.keyboard_inputs(self.values, devices),
+                             {devices[1]:profile['keys'], devices[2]:{}})
+        self.select('Map a key')
+        self.wizard.press('Row 1', self.board.with_keys(assigned[devices[1]]))
+        self.assertEqual(self.form.screen()[3], 'Now Open menu')
+        self.select('Disabled', 'Apply 1 change')
+        self.assertEqual(profile['keys'], {'Row 1':'Open menu'})
 
     def test_save_reload_edit_offline_and_inherit_without_touching_other_profiles(self):
         other = maps.Draft(self.values, keyboard('SN-B'))
@@ -124,7 +240,7 @@ class KeyboardSetup(unittest.TestCase):
             values = preferences.defaults()
             win = MagicMock()
             win.getmaxyx.return_value = (10, 36)
-            win.getch.side_effect = [down]*position + [10, 10, 10, down, 10, down, 10, 27]
+            win.getch.side_effect = [down]*position + [10, down, 10, 10, down, 10, down, 10, 27]
             save = MagicMock(return_value='Saved.')
             with patch('sampi_config.ensure_features', return_value=True), \
                     patch('keypad_config.capture', return_value=('Key A', self.board)) as capture:

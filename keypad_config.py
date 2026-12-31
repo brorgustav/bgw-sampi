@@ -181,26 +181,15 @@ def remove_duplicates(win, values, choose, on_change=None):
                 draft.keep[action] = keys[pick]
 
 
-class SlotLearner:
-    """One draft for the terminal and panel. Only Apply writes to the shared map."""
+class KeySequence:
+    """Consecutive physical presses with duplicate detection and pause controls."""
 
-    def __init__(self, values, bank=None):
-        self.notes = ()
-        if values['pad_layout'] == pad_layout.PIANO:
-            first = pad_layout.first_note(values['piano_start'], values['midi_root'])
-            self.notes = pad_layout.octave(first).notes
-        self.keys = [None] * pad_layout.configured_count(values, bank)
+    def __init__(self, count):
+        self.keys = [None] * count
         self.index = 0
         self.state = 'press'
         self.redo = False
         self.notice = ''
-
-    @property
-    def title(self):
-        if self.state == 'review':
-            return 'Review keys'
-        note = ' ' + self.notes[self.index] if self.notes else ''
-        return f'Slot {self.index+1:02}/{len(self.keys)}{note}'
 
     @property
     def last_key(self):
@@ -227,25 +216,14 @@ class SlotLearner:
             self.index += 1
             self.state = 'press'
 
-    def choices(self, values):
-        if self.state == 'options':
-            yield 'Continue', 'resume'
-            yield 'Skip this slot' if not self.redo else 'Clear this step', 'skip'
-            if self.index and not self.redo:
-                yield 'Undo last key', 'undo'
-            if any(self.keys):
-                yield 'Review now', 'review'
-            yield 'Cancel setup', 'cancel'
-        elif self.state == 'review':
-            count = len(self.keys) - self.keys.count(None)
-            if count:
-                yield f'Apply {count} key' + ('s' if count > 1 else ''), 'apply'
-            yield 'Cancel setup', 'cancel'
-            for i, key in enumerate(self.keys):
-                old = values[calculator.field(key)] if key else 'Disabled'
-                changed = old not in ('Disabled', f'Play slot {i+1}')
-                was = ' / was ' + old if changed else ''
-                yield f'{i+1:02}  {key or "Skipped"}{was}', i
+    def options(self, noun='action'):
+        yield 'Continue', 'resume'
+        yield ('Skip this ' + noun) if not self.redo else 'Clear this step', 'skip'
+        if self.index and not self.redo:
+            yield 'Undo last key', 'undo'
+        if any(self.keys):
+            yield 'Review now', 'review'
+        yield 'Cancel setup', 'cancel'
 
     def choose(self, action):
         self.notice = ''
@@ -262,6 +240,38 @@ class SlotLearner:
         elif action == 'review':
             self.redo = False
             self.state = 'review'
+
+
+class SlotLearner(KeySequence):
+    """One draft for the terminal and panel. Only Apply writes to the shared map."""
+
+    def __init__(self, values, bank=None):
+        super().__init__(pad_layout.configured_count(values, bank))
+        self.notes = ()
+        if values['pad_layout'] == pad_layout.PIANO:
+            first = pad_layout.first_note(values['piano_start'], values['midi_root'])
+            self.notes = pad_layout.octave(first).notes
+
+    @property
+    def title(self):
+        if self.state == 'review':
+            return 'Review keys'
+        note = ' ' + self.notes[self.index] if self.notes else ''
+        return f'Slot {self.index+1:02}/{len(self.keys)}{note}'
+
+    def choices(self, values):
+        if self.state == 'options':
+            yield from self.options('slot')
+        elif self.state == 'review':
+            count = len(self.keys) - self.keys.count(None)
+            if count:
+                yield f'Apply {count} key' + ('s' if count > 1 else ''), 'apply'
+            yield 'Cancel setup', 'cancel'
+            for i, key in enumerate(self.keys):
+                old = values[calculator.field(key)] if key else 'Disabled'
+                changed = old not in ('Disabled', f'Play slot {i+1}')
+                was = ' / was ' + old if changed else ''
+                yield f'{i+1:02}  {key or "Skipped"}{was}', i
 
     def edits(self):
         return {calculator.field(key): f'Play slot {i+1}'
@@ -351,6 +361,21 @@ def capture(win, values, title, *, device_only=False, rows=None, info=None,
         return read(title, info=info)
 
 
+def keyboard_inputs(values, devices):
+    """Mirror the sampler's enabled readers during standalone keyboard setup."""
+    import controllers
+    routes = {controllers.identity(p['path']): p['keys'] if p['enabled'] else None
+              for p in values['extra_pads']}
+    if values['keypad_device']:
+        routes[controllers.identity(values['keypad_device'])] = {}
+    if any(calculator.bluetooth_id(path) for path in routes):
+        for address, path in calculator.bluetooth_nodes():
+            if address.lower() in routes:
+                routes[path] = routes[address.lower()]
+    fallback = {} if values['all_keyboards'] else None
+    return {d: keys for d in devices if (keys := routes.get(d.path, fallback)) is not None}
+
+
 @contextmanager
 def key_reader(win, values, *, device_only=False, gamepad_only=False,
                bluetooth_id=None, default_rows=None, identify=False):
@@ -368,6 +393,7 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
             raise ValueError('Enable Gamepad input and restart Sampi or test in sampi-config.')
     pad = calculator.LocalPad(path, values['exclusive_numpad']) if path and not running else None
     discovered = {}
+    inherited = {}
     scan = None
     next_scan = 0
     if not running and (identify or gamepad_only or (values.get('all_keyboards') and (not device_only or not path))):
@@ -381,7 +407,7 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
     session = object()
 
     def read(title, *, rows=None, info=None, wizard=False):
-        nonlocal scan, next_scan
+        nonlocal scan, next_scan, inherited
         batch = session if wizard else None
         screen(win, title, rows or default_rows or ['Press a local keyboard, numpad or controller key'],
                message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.',
@@ -423,6 +449,9 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                         pass  # Retry while a device is being attached.
                     else:
                         devices = scan.devices
+                        if identify:
+                            inherited = keyboard_inputs(values, devices)
+                            devices = tuple(inherited)
                         if bluetooth_id:
                             # A press from a second controller must not verify this pairing.
                             paths = {path for address, path in calculator.bluetooth_nodes()
@@ -433,8 +462,8 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                     if key is not None:
                         break
                     key = other.poll(learn=True, batch=batch)
-                    if identify and key is not None:
-                        keyboard = other.keyboard
+                    if identify and key is not None and other.keyboard:
+                        keyboard = other.keyboard.with_keys(inherited[other.hid])
             if key in calculator.DEFAULTS:
                 if wizard:
                     physical.add(key)

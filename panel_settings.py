@@ -335,7 +335,7 @@ class Settings(Form):
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
             elif page.action == 'Keyboard setup':
-                yield Item(page.title, partial(self.edit, 'keyboard_maps'), 'One keyboard at a time')
+                yield Item(page.title, partial(self.edit, 'keyboard_maps'), 'Choose actions, then press keys')
             elif page.action == 'Learn by action':
                 yield Item(page.title, partial(self.push, page.title, self.learn_rows, kind='fields'),
                            'Choose function, press key')
@@ -400,7 +400,7 @@ class Settings(Form):
 
     def edit(self, key):
         if key == 'keyboard_maps':
-            keyboard_setup.Wizard(self, self.values, self.commit)
+            keyboard_setup.Wizard(self, self.values, self.commit, self.panel.b)
             return
         field = schema.editor_field(key, self.values)
         value = schema.read(self.values,key)

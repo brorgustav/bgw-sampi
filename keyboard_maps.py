@@ -10,6 +10,12 @@ import calculator
 class Keyboard:
     id: str
     name: str
+    # Existing manual numpad assignments are display context, never copied
+    # into the saved wizard map.
+    inherited: tuple = ()
+
+    def with_keys(self, bindings):
+        return Keyboard(self.id, self.name, tuple(bindings.items())) if bindings else self
 
     @property
     def label(self):

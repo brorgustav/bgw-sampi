@@ -388,7 +388,8 @@ def menu(draw, view, colour, accent, *, large=True):
         return
     edit = view.menu_kind == 'edit' or (colour and view.menu_kind == 'number')
     tone = secondary(accent) if (edit or question) and colour else accent
-    counter = 'EDIT' if edit else f'{index+1}/{len(items)}' if len(items)>1 else ''
+    # Learn already displays the key number. Its rows are prompts, not steps.
+    counter = 'EDIT' if edit else f'{index+1}/{len(items)}' if len(items)>1 and view.menu_kind != 'learn_key' else ''
     x, y = (9,16) if colour else (2,5)
     space = (54 if colour else 36) if counter else 0
     title_size, counter_size, hint_size = (17,14,14) if colour else (9,9,9)

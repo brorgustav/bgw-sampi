@@ -102,8 +102,8 @@ class Hub:
     def keyboard_for(self, source):
         """Only the physical reader that produced a Learn press can identify it."""
         for pad, config, src in self.queue:
-            if src == source and not config.get('gamepad'):
-                return pad.keyboard
+            if src == source and pad.keyboard and not config.get('gamepad'):
+                return pad.keyboard.with_keys(config['keys'])
 
     def configure_keys(self, pad, config):
         is_gamepad = config.get('gamepad')

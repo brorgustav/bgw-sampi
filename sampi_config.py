@@ -69,7 +69,7 @@ HINTS = {
     'calculator': 'J toggles terminal numpad shortcuts. Auto-connected hardware stays active.',
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
     'keypad_device': 'Optional. Choose a specific keypad to override automatic isolation.',
-    'keyboard_maps': 'Press a key and choose its action for just that USB or Bluetooth keyboard.',
+    'keyboard_maps': 'Choose actions and press keys in order, or change one USB or Bluetooth key.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'Choose Auto, system, HDMI, USB, I2S, Pirate Audio or Adafruit Speaker Bonnet.',
     'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
@@ -399,13 +399,18 @@ def system_overview(values, runtime=None):
     return rows
 
 
-def choose(win, title, labels, index=0, message='', *, keep_on_back=False):
+def choose(win, title, labels, index=0, message='', *, keep_on_back=False, checklist=False):
     """Only a setting picker may accept a changed value on Back."""
     initial = index
     footer = 'Enter/Esc keep  Q cancel  Up/Down move' if keep_on_back else None
+    if checklist:
+        footer = 'Space toggle  Enter select  Esc back'
     while True:
         hint = message(index) if callable(message) else message
-        key = menu_key(win, title, labels, index, hint or labels[index], read=next_key, footer=footer)
+        key = menu_key(win, title, labels, index, hint or labels[index], read=next_key, footer=footer,
+                       browse=checklist)
+        if checklist and key == ord(' ') and labels[index].startswith('['):
+            return index
         if key in (27, curses.KEY_LEFT):
             return index if keep_on_back and index != initial else None
         if key in CANCEL:
