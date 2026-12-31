@@ -316,7 +316,11 @@ class MenuFlow(unittest.TestCase):
     def test_layer_addresses_in_tui_confirmations_and_history(self):
         import samples
         from sound_layers import B_OFFSET
-        b, c = self.b, self.c
+        self.p = fixture(pad_ab=True)
+        self.addCleanup(self.p.close)
+        b = self.p.b
+        c = self.p.controls = Controls(b, self.p.gain)
+        c.win = Screen()
         b.select_layer('B')
         samples.put(b, B_OFFSET, np.ones(2000, dtype='i2'), samples.Pad(name='Flute'), 100)
         b.confirm_paste = True
@@ -370,7 +374,7 @@ class MenuFlow(unittest.TestCase):
             launch()
             p.poll()
             self.assertTrue(p.at_root)
-            self.assertEqual(p.detail[1], ('Shortcuts', 'Edit 05 A', 'Record', 'Projects',
+            self.assertEqual(p.detail[1], ('Shortcuts', 'Edit 05', 'Record', 'Projects',
                                           'Sequencer', 'Sound', 'Connections', 'Settings', 'Back'))
             self.assertEqual(p.group, 0)
             p.navigate('Y')
@@ -397,7 +401,9 @@ class MenuFlow(unittest.TestCase):
         import interface
         win = Screen()
         win.keypad = win.timeout = lambda value: None
-        index = next(i for i, (_, key) in enumerate(interface.GROUPS['Pad']) if key == 'Key Mode')
+        menu = interface.Menu(pad_ab=self.b.pad_ab)
+        menu.group = 'Pad'
+        index = next(i for i, (_, key) in enumerate(menu.entries()) if key == 'Key Mode')
         keys = iter([9, curses.KEY_DOWN, 10, *([curses.KEY_DOWN]*index), 10,
                      curses.KEY_DOWN, 10, curses.KEY_RIGHT, 27, 27, 27, 27, ord('q')])
         frames = []
@@ -553,7 +559,7 @@ class MenuFlow(unittest.TestCase):
         self.assertNotIn('paste', self.p.groups['Pad'])
         self.assertIn('record_pad', self.p.groups['Pad'])
         self.p.navigate('A')
-        self.p.row = self.p.groups['Pad'].index('Layers')
+        self.p.row = self.p.groups['Pad'].index('Pad sound')
         self.p.navigate('B')
         self.p.row = self.p.groups['Pad'].index('slot')
         self.p.navigate('B')
@@ -562,7 +568,7 @@ class MenuFlow(unittest.TestCase):
         self.p.poll()
         self.assertEqual(self.p.key, 'slot')
         self.p.navigate('A')
-        self.assertEqual(self.p.key, 'Layers')
+        self.assertEqual(self.p.key, 'Pad sound')
         self.assertIn('Waveform', self.p.groups['Pad'])
 
     def test_panel_browsers_and_integrated_settings_return_one_level(self):

@@ -115,6 +115,8 @@ def play_hint(keys, slots):
 
 def run(c, action, *, terminal_digit=False):
     import samples
+    if not c.bank.pad_ab and action in layers.PAD_ACTIONS:
+        return
     if action in layers.ACTIONS:
         return c.say(c.bank.select_layer(action[-1]))
     if action in sq.ACTIONS:
@@ -281,6 +283,14 @@ def draw_search(win, c):
            footer='Type to search  Up/Down  Enter run  Esc back')
 
 
+PAD_AB_HELP = (
+    '( / )    Edit or record Layer A / B  (CC{layer_a}/{layer_b})',
+    'A+B      Press both layer buttons to link edits. Tap one to split.',
+    'Pad hits play both loaded layers together',
+    'Hold Layer B + pad to hear only B (HID or CC{layer_b})',
+    'Key Mode  Hold Layer A or B + note to tune that side',
+)
+
 HELP = {
     'Settings': (
         'V       All settings (sampi-config)',
@@ -360,11 +370,7 @@ HELP = {
         'Q        Quit from grid',
     ),
     'Sound and input': (
-        '( / )    Edit or record Layer A / B  (CC{layer_a}/{layer_b})',
-        'A+B      Press both layer buttons to link edits. Tap one to split.',
-        'Pad hits play both loaded layers together',
-        'Hold Layer B + pad to hear only B (HID or CC{layer_b})',
-        'Key Mode  Hold Layer A or B + note to tune that side',
+        *PAD_AB_HELP,
         'Tab > Shortcuts > Master volume',
         '[ / ]    Slot volume',
         ', / .    Input gain',
@@ -480,7 +486,8 @@ def draw_help(c, line, height, width):
                 'SN30 Pro    B + Start, then hold Pair 3 sec',
                 'Menu    Bottom (B) OK  Right face (A) Back',
                 'Group pads follow four slots. Play slot is fixed.']
-        rows.extend(f'{gamepad.label(k):17}  {v}' for k, v in gamepad.bindings(settings).items())
+        rows.extend(f'{gamepad.label(k):17}  {v}' for k, v in gamepad.bindings(settings).items()
+                    if c.bank.pad_ab or v not in layers.PAD_ACTIONS)
     elif title in ('Grid digits', 'Calculator'):
         calc = title == 'Calculator'
         mapping = c.keymap if calc else c.shortcuts
@@ -493,7 +500,8 @@ def draw_help(c, line, height, width):
             rows.append('Settings > MIDI & Controllers > Numpad > Remove duplicates')
             if automatic:
                 rows.append(c.pad_status or 'Searching for local HIDs')
-        rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items() if not calc or v != 'Disabled')
+        rows.extend(f'{k:6}  {ACTION_NAMES.get(v, v)}' for k, v in mapping.items()
+                    if (not calc or v != 'Disabled') and (c.bank.pad_ab or v not in layers.PAD_ACTIONS))
         title += ' (active)' if calc == c.calculator or (calc and automatic) else ' (inactive)'
     elif title in ('Settings', 'Play and record', 'Sound and input', 'Sample editing'):
         translated = []
@@ -505,8 +513,12 @@ def draw_help(c, line, height, width):
                            'Korg uses the upper row for chords and the lower row for melody.']
         grid = True
         for row in rows:
+            if row in PAD_AB_HELP:
+                if not c.bank.pad_ab:
+                    continue
+                row = row.format(**c.bank.mapping)
             if c.ssh and row.startswith('Ctrl+Y '):
-                row = 'Tab > Edit > Copy and history    Copy / Paste one or both'
+                row = 'Tab > Edit > Copy and history    Copy / Paste' + (' one or both' if c.bank.pad_ab else '')
             if c.ssh and row.startswith('Ctrl+A '):
                 row = 'Tab > Edit > Copy and history    Paste sound only   U undo'
             if piano and row.startswith('; '):

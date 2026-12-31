@@ -13,6 +13,7 @@ from ui_errors import ERRORS, explain
 import config_schema as schema
 from copy import deepcopy
 import calculator
+import sound_layers
 import pad_layout
 import preferences as prefs
 from sequence_controls import STEP_HELP
@@ -147,6 +148,7 @@ HINTS = {
     'lcd': 'Save to set up the LCD driver and I2C.',
     'gate_ms': 'New recordings at or above this length use Gate. Zero keeps the current mode.',
     'raw': 'Keep the recording without automatic trimming or fades.',
+    'pad_ab': 'Off keeps one sound per pad. Hold Key Mode to pair two pads. On restores saved A/B sounds and edit buttons after restarting Sampi.',
     'confirm_paste': 'Ask before replacing a pad with Paste or using Duplicate. Pad locks always apply.',
     'sample_dir': 'Folder for individual WAVs. Blank uses ~/Sampi/Samples. Created on first save.',
     'mix_dir': 'Full output WAVs. Blank uses ~/Sampi/Performances. Changes apply to the next mix recording.',
@@ -1072,7 +1074,8 @@ def edit_pad(win, values, index):
                 return
         else:
             key = keys[row - 5]
-            options = ['Inherit default', *calculator.ACTIONS]
+            actions = sound_layers.available_actions(calculator.ACTIONS, values, pad['keys'].get(key))
+            options = ['Inherit default', *actions]
             choice = choose(win, 'Map ' + key, options,
                             options.index(pad['keys'].get(key, options[0])), calculator.HOLD_HINT)
             if choice is not None:

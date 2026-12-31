@@ -45,6 +45,8 @@ class LayerEdit(NamedTuple):
 
 def layer_edit(bank, slot, key):
     """Name the waveform source even when an adjustment changes both sounds."""
+    if not bank.pad_ab and bank._legacy_layer is None:
+        return
     if key not in LINK_CONTROLS and key not in ('transpose_a','transpose_b','transpose_both'):
         return
     side = 'B' if slot >= B_OFFSET or slot == bank._legacy_layer else 'A'

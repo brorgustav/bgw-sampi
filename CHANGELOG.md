@@ -4,6 +4,14 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Two-pad Key Mode is the default again.** Hold Key Mode and pick two
+  loaded pads, or use **Edit → Key Mode → Layer two pads** on the LCD or
+  terminal. **Ctrl+K** opens the same picker in the terminal. The pair
+  keeps separate tuning, blend and two-pad presets.
+- **Per-pad A/B** is optional under **Sampler → Playback** in
+  `sampi-config`. Restart Sampi to switch. Existing B recordings, settings
+  and mappings survive saves while disabled. B-only pads appear empty
+  until the feature is enabled again.
 - **Controller scans and project saves** use less CPU during playback.
   Unchanged HID devices skip repeated path walks and key mapping work.
   Saving streams the same WAV format to the project in 128 KiB chunks.

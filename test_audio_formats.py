@@ -105,7 +105,7 @@ class Formats(unittest.TestCase):
         def during(bank, rate, active, monitor, project, *args, **kwargs):
             small, large = Path.home() / 'small.zip', Path.home() / 'large.zip'
             storage.save(bank, rate, small)
-            other = Bank(rate, 256, rate)
+            other = Bank(rate, 256, rate, pad_ab=True)
             other.pad_layout = pad_layout.PIANO
             other.ensure_b()
             samples.put(other, B_OFFSET + 18, np.full(4096, 1000, 'i2'),
@@ -131,6 +131,7 @@ class Formats(unittest.TestCase):
             self.assertEqual(list(monitor), [2, 2])
             self.assertEqual([s.exceptions for s in monitor.stats], [0, 0])
 
+        audio.save('defaults.json', '{"pad_ab": true}')
         self.ui.run.side_effect = during
         self.launch()
 
@@ -178,6 +179,13 @@ class Formats(unittest.TestCase):
                 'sys.argv', ['sampler.py', '--tui', '--no-midi', '--seconds', '1', *args]):
             sampler.main()
         return self.ui.run.call_args.args[0]
+
+    def test_numbered_pads_are_the_default_for_normal_and_demo_sessions(self):
+        self.assertFalse(self.launch().pad_ab)
+        audio.save('defaults.json', '{"pad_ab": true}')
+        self.assertTrue(self.launch().pad_ab)
+        self.assertTrue(self.launch('--demo').pad_ab)
+        self.assertFalse(self.launch('--no-defaults').pad_ab)
 
     def test_all_rates_and_channel_pairs(self):
         expected = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000,

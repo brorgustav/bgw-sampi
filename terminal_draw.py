@@ -78,7 +78,7 @@ def draw(win, controls, rate, glitches, midi, saving):
                 if panel.edit:
                     title = 'EDIT · ' + title
                 if envelope := panel.menu_envelope():
-                    hint = '  ·  '.join(f'{side} {ms} ms' for side, ms in envelope)
+                    hint = '  ·  '.join(f'{side} {ms} ms'.lstrip() for side, ms in envelope)
                 elif panel.branches:
                     items = tuple(item + ' >' if item in panel.branches else item for item in items)
                 if panel.category == 'Quick' and not panel.back_selected:
@@ -302,7 +302,8 @@ def draw(win, controls, rate, glitches, midi, saving):
     if layout.piano:
         notes = layout.notes if layout.pitched else pad_layout.octave(b.piano_root).notes
         page = f'Piano  {notes[0]}–{notes[-1]}'
-    page = f'Layer {b.layer_label}  {page}'
+    if b.pad_ab:
+        page = f'Layer {b.layer_label}  {page}'
     route = title
     if detailed or controls.view in ('beginner','performance'):
         route += f'  |  {loaded}/{b.slot_count} pads'

@@ -88,8 +88,11 @@ def requested(values, previous=None):
         want.add('pirate_audio')
     if enabled('joystick', 'button_matrix'):
         want.add('spi')
-    if enabled('gpio', 'footswitch', *physical_controls.LAYER_PINS, *physical_controls.OUTPUTS,
-               *(k+'_a' for k in physical_controls.ENCODERS)):
+    pins = physical_controls.active_pins(values)
+    old_pins = physical_controls.active_pins(old)
+    if any(pins[k] and (all_enabled or pins[k] != old_pins.get(k))
+           for k in ('gpio', 'footswitch', *physical_controls.LAYER_PINS, *physical_controls.OUTPUTS,
+                     *(k+'_a' for k in physical_controls.ENCODERS))):
         want.add('gpio')
     profile = values['audio']
     if changed('audio') or (changed('output') and audio_settings.uses_speaker(profile, values['output'])):

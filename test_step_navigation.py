@@ -247,7 +247,7 @@ class StepNavigation(unittest.TestCase):
 
 class StepPlayback(unittest.TestCase):
     def setUp(self):
-        self.b = b = Bank(800, 37, 800)
+        self.b = b = Bank(800, 37, 800, pad_ab=True)
         b.tempo_steps = sq.JUMP
         self.q = b.seq
         # A distinguishable single-frame impulse for each destination.

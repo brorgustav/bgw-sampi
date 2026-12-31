@@ -215,17 +215,18 @@ def layer_overview(c, line, y, width, rate):
     b = c.bank
     with b.lock:
         key = grid_keys.strip_key(b)
-        if (key in ('trim_start','trim_end') or b.record_button.strip or b._legacy_layer is not None
+        if (key in ('trim_start','trim_end') or b.record_button.strip
                 or not (b.layers_linked or key == 'layer_balance') or b.mix_partner is None):
             return False
         slots = b.control_slot, b.mix_partner
+        names = 'AB' if b._legacy_layer is None else tuple(sound_label(i) for i in slots)
         labels = [f'{side}  {b.pads[i].mode.upper()}  {b.levels[i]}%  {b.pads[i].pitch:+}st  {b.lengths[i]/rate:.2f}s'
-                  for side,i in zip('AB',slots)]
+                  for side,i in zip(names,slots)]
     line(y,0,'    |    '.join(labels),c.colors.get('section',0) | curses.A_BOLD)
     def inset(row,x,text,attr=0):
         line(row,x+3,text,attr)
     for j, slot in enumerate(slots):
-        line(y+j+1,0,'AB'[j],c.colors.get('accent' if not j else 'section',0) | curses.A_BOLD)
+        line(y+j+1,0,names[j],c.colors.get('accent' if not j else 'section',0) | curses.A_BOLD)
         waveform(c, inset, y+j, width-3, rate, caption=False, layer=slot, second=bool(j))
     return True
 

@@ -39,7 +39,7 @@ class RecordingLibrary(unittest.TestCase):
 
     def test_layer_b_exports_under_its_pad_number_and_only_links_to_b(self):
         from sound_layers import B_OFFSET
-        b = self.bank(rate=48000, preroll_ms=0)
+        b = self.bank(rate=48000, preroll_ms=0, pad_ab=True)
         original = samples.Pad(name='Keep')
         samples.put(b, 4, np.full(1200, 1000, 'i2'), original, 75)
         b.select_layer('B')

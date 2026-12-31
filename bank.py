@@ -29,7 +29,7 @@ from bank_render import CutPreview, Renderer
 
 class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
     def __init__(self, capacity, block, rate=0, *, preroll_ms=50, trim_db=-42, trigger_db=0,
-                 silence_ms=0):
+                 silence_ms=0, pad_ab=False):
         self.slice_count = 0
         self.library_preview = None
         self.library_preview_slot = None
@@ -150,6 +150,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.key_mode_holds = {}  # button -> consumed by transpose or pad selection
         self.layer_selection = []
         self.layer_cursor = 0
+        self.pad_ab = pad_ab
         self.reset_layers()
         self.layer_gains = (WetLevel(1., rate or 48000, block), WetLevel(1., rate or 48000, block))
         self.layer_notice = None
@@ -1840,6 +1841,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             self.slice_count = 0
             self.layer_notice = None
             if not enabled:
+                self.parked_keys = None
                 self.chord_strip = False
                 if self.channel_split:
                     if self.chords.enabled:
@@ -1878,6 +1880,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
             if other is not None:
                 self.stop_pad_loop(other)
             self.chromatic = self.selected
+            self.parked_keys = None
             self.chords.follow(self)
             return self.key_status(note='')
 

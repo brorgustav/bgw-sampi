@@ -58,7 +58,8 @@ def text(draw, x, y, value, size, width, ink, anchor='lm', *, minimum=None):
 def blend(draw, view, accent, *, large=True):
     """Keep A on the left and B on the right, independent of edit focus."""
     guide, item = view.guide, view.strip
-    title = item.target.replace('Sample #', 'Pad ')
+    title = (f'{guide.left} / {guide.right}' if guide.left != 'A' else
+             item.target.replace('Sample #', 'Pad '))
     status = view.status.replace('Blend A / B', '').strip()
     text(draw,6,14,title,18 if large else 15,104,INK,minimum=12)
     text(draw,234,14,status or item.label,17 if large else 14,118,
@@ -484,8 +485,12 @@ def menu(draw, view, colour, accent, *, large=True):
         for j, (side, ms) in enumerate(view.envelope):
             left = 5 + j*117
             right = left + 112 if len(view.envelope) == 2 else 234
-            ink = accent if side == 'A' else secondary(accent)
             draw.rounded_rectangle((left,top,right,191), radius=5, fill=CARD)
+            if not side:
+                text(draw,(left+right)//2,(top+191)//2,f'{ms} ms',23 if large else 18,right-left-10,
+                     INK,'mm',minimum=12)
+                continue
+            ink = accent if side == 'A' else secondary(accent)
             text(draw,left+5,(top+191)//2,side,20 if large else 16,18,ink)
             text(draw,right-5,(top+191)//2,f'{ms} ms',23 if large else 18,right-left-29,
                  INK,'rm',minimum=12)

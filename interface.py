@@ -96,7 +96,8 @@ def progress(bank, slot):
 
 
 class Menu:
-    def __init__(self):
+    def __init__(self, *, pad_ab=False):
+        self.pad_ab = pad_ab
         self.open = False
         self.row = 0
         self.favorite = ''
@@ -111,6 +112,11 @@ class Menu:
 
     def entries(self):
         items = GROUPS.get(self.section or self.group, ())
+        if not self.pad_ab:
+            items = tuple((name, key) for name, key in items if key not in (
+                'Layers', 'layer_a', 'layer_b', 'layer_both', 'copy_both', 'paste_both'))
+            if self.section == 'Key Mode':
+                items += (('Layer two pads', chr(11)),)
         return sorted(items, key=lambda item: item[1] != self.favorite) if self.favorite else items
 
     def draw(self, win, controls, midi):

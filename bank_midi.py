@@ -345,7 +345,7 @@ class MidiRouting:
                     self.key_mode(False)
                     self.key_octave = 0
             if msg.type == 'control_change' and msg.control in (mapping['layer_a'], mapping['layer_b']):
-                if msg.value >= CC_PRESS_MIN and button not in self.held_cc:
+                if self.pad_ab and msg.value >= CC_PRESS_MIN and button not in self.held_cc:
                     self.held_cc.add(button)
                     self.select_layer('A' if msg.control == mapping['layer_a'] else 'B', button=button)
                 return

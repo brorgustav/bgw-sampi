@@ -17,7 +17,7 @@ from test_standalone import fixture
 
 class StripHold(unittest.TestCase):
     def setUp(self):
-        self.panel = fixture()
+        self.panel = fixture(pad_ab=True)
         self.addCleanup(self.panel.close)
         self.b = self.panel.b
         self.c = Controls(self.b, self.panel.gain, True)

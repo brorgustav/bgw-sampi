@@ -153,6 +153,8 @@ def read_pair(name, rate, capacity):
 
 def _validate_targets(bank, slots, generation, version):
     pair = len(slots) == 2 and slots[1] == slots[0] + B_OFFSET
+    if pair and not bank.pad_ab:
+        raise ValueError('Choose two different pads while per-pad A/B is off')
     # A native pair can be the first B in an old project. Only allocate the
     # new rows once both WAVs have decoded and every destination is still safe.
     existing = slots[:1] if pair and not bank.has_b else slots

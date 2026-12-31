@@ -6,6 +6,7 @@ LAYER_B = 'Layer B'
 ACTIONS = (LAYER_A, LAYER_B)
 LINK = 'Edit A+B'
 MENU = (*ACTIONS, LINK)
+PAD_ACTIONS = frozenset((*MENU, 'Copy both', 'Paste both', 'copy_both', 'paste_both'))
 # Audio, names, pinned loop regions and analysed roots belong to one recording.
 # The controls below can instead edit a pair as one undoable change.
 SHARED_EDITS = frozenset((
@@ -17,6 +18,13 @@ LINK_CONTROLS = SHARED_EDITS | {'trim_start', 'trim_end', 'loop'}
 # Never relocate B when a 16-pad project is expanded to the 19-key layout.
 B_OFFSET = MAX_SLOTS
 SOUND_LIMIT = 2 * MAX_SLOTS
+
+
+def available_actions(actions, values, current=None):
+    """Keep inactive bindings readable and removable without offering new ones."""
+    if values.get('pad_ab'):
+        return actions
+    return tuple(a for a in actions if a == current or a not in PAD_ACTIONS)
 
 
 def balance_from_cc(raw):
@@ -116,12 +124,17 @@ class PadLayers:
         self.layer_holds = set()
         self.solo_loop_pads = set()
         self.has_b = False
+        # Hidden project rows never join the render, recording or editing lists.
+        self.parked_b = {}
+        self.parked_keys = None
         self.pad_balances = [50] * MAX_SLOTS
         self._legacy_layer = None
         self._legacy_balance = 50
 
     def ensure_b(self):
         with self.lock:
+            if not self.pad_ab:
+                raise ValueError('Per-pad A/B is off. Choose two different pads.')
             if not self.has_b:
                 self.resize_slots(self.slot_count, include_b=True)
 
@@ -142,6 +155,8 @@ class PadLayers:
 
     @property
     def layer_label(self):
+        if not self.pad_ab:
+            return ''
         return 'A+B' if self.layers_linked else self.edit_layer
 
     def linked_pair(self, sound):
@@ -253,6 +268,8 @@ class PadLayers:
         """Changing edit focus must never move audio, retrigger or release notes."""
         if layer not in ('A', 'B', 'A+B'):
             raise ValueError('Choose A, B or A+B')
+        if not self.pad_ab:
+            return
         with self.lock:
             if self.recording or self.record_button.source is not None or self.loop_pass or self.seq.bar_take:
                 return self.show_layers('Finish recording')

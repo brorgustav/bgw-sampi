@@ -16,7 +16,7 @@ class DesktopTest(unittest.TestCase):
         import samples
         from sound_layers import B_OFFSET
         from test_sequence_notes import render
-        b = Bank(8000, 64, 8000)
+        b = Bank(8000, 64, 8000, pad_ab=True)
         b.select_layer('B')
         for i, pan in ((0,-100), (B_OFFSET,100)):
             samples.put(b, i, np.full(4000, 900, 'i2'), samples.Pad(mode='gate', pan=pan), 100)

@@ -283,7 +283,7 @@ class Runtime:
             values.update(b.chords.settings)
             if project_keys(self, ('chromatic',)):
                 values['chromatic'] = b.chromatic + 1 if b.chromatic is not None else 0
-            values.update(pad_layout=b.pad_layout, pad_origin=b.pad_origin, piano_start=b.piano_start,
+            values.update(pad_ab=b.pad_ab, pad_layout=b.pad_layout, pad_origin=b.pad_origin, piano_start=b.piano_start,
                           gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
             values['lcd_view'] = getattr(b, 'lcd_view', values['lcd_view'])

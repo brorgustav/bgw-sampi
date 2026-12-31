@@ -6,7 +6,7 @@ GROUPS = {
     'Playback': ('mode', 'loop', 'loop_launch', 'pitch', 'fine', 'velocity'),
     'Envelope': ('attack', 'release'),
     'Mixer': ('level', 'pan', 'mute', 'solo', 'mute_groups'),
-    'Key Mode': ('keys', 'key_voice', 'glide', 'key_loop', 'transpose', 'cents', 'chord_settings'),
+    'Key Mode': ('keys', 'pair_pads', 'key_voice', 'glide', 'key_loop', 'transpose', 'cents', 'chord_settings'),
     'Files and presets': ('arm_record', 'record_pad', 'library', 'slot_presets',
                           'usb_files', 'sample_tools', 'sample_lock'),
     'Copy and history': ('copy', 'paste', 'copy_both', 'paste_both', 'edit_history'),
@@ -21,6 +21,30 @@ SUBMENUS = {
 }
 
 
+class LayerPicker:
+    """Keep the displayed pad numbers stable while either interface is open."""
+
+    def __init__(self, bank):
+        self.bank = bank
+        with bank.lock:
+            self.first = bank.control_slot
+            self.generation = bank.load_generation
+            if bank.secondary_sound(self.first) is not None:
+                raise ValueError('This pad already has B. Use Key Mode.')
+            self.slots = [i for i in range(bank.slot_count) if i != self.first and bank.lengths[i]
+                          and bank.secondary_sound(i) is None]
+            if not bank.lengths[self.first] or not self.slots:
+                raise ValueError('Select a pad in a project with two sounds')
+            self.title = f'Layer with {self.first+1:02}'
+            self.labels = [f'{i+1:02}  {bank.pads[i].name or "Sample"}' for i in self.slots]
+
+    def apply(self, choice):
+        with self.bank.lock:
+            if self.bank.load_generation != self.generation:
+                return 'Project changed. Select again.'
+            return self.bank.set_key_layers(self.first, self.slots[choice])
+
+
 def sections(keys, category='Pad'):
     """Return sections in display order, filtering out unavailable actions."""
     remaining = set(keys)
@@ -29,6 +53,8 @@ def sections(keys, category='Pad'):
         items = tuple(k for k in candidates if k in remaining)
         remaining.difference_update(items)
         if items:
+            if name == 'Layers' and 'Layer A' not in items:
+                name = 'Pad sound'
             result.append((name, items))
     if category == 'Pad' and remaining:
         result.append(('More', tuple(k for k in keys if k in remaining)))
@@ -46,6 +72,8 @@ def rows(keys, category):
 
 
 def heading(bank, section, action=None):
+    if not bank.pad_ab:
+        return f'{section or "Sample"} {bank.control_slot+1:02}'
     if section == 'Files and presets':
         return f'Files {bank.control_slot+1:02} · To {bank.edit_layer}'
     if section == 'Copy and history':
@@ -61,6 +89,16 @@ def heading(bank, section, action=None):
 
 
 def description(bank, section):
+    if not bank.pad_ab:
+        hints = {
+            'Pad sound': 'Selected sample and preview',
+            'Waveform': 'Trim, slice or edit the waveform',
+            'Key Mode': 'Hold Key Mode and pick two pads to layer',
+            'Files and presets': 'Record or load a sound on this pad',
+            'Copy and history': 'Copy, paste or undo edits',
+        }
+        if section in hints:
+            return hints[section]
     side = bank.edit_layer
     if not bank.lengths[bank.setting_slot()]:
         if section == 'Mixer':

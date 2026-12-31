@@ -1,7 +1,7 @@
 """Portable bank format with one mono PCM WAV per sample slot."""
 import struct
 import json
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from samples import Pad, read_pcm
 from sequencer import Sequencer
 from pad_layout import STANDARD_SLOTS, MAX_SLOTS, PIANO
@@ -33,8 +33,22 @@ def _save_b(bank, i):
     return bank.has_b and (_has_settings(bank, i+B_OFFSET) or bank.pad_balances[i] != 50)
 
 
-def _combined_lengths(lengths, layers):
-    return [length or (layers[i][0] if i in layers else 0) for i, length in enumerate(lengths)]
+@dataclass(frozen=True)
+class ParkedB:
+    """Keep inactive WAVs at their original rate, outside the playable sample rows."""
+    frames: int
+    wav: bytes
+    comment: bytes
+
+
+def _combined_lengths(lengths, layers, parked):
+    # Project references may point to a B-only pad in either playback mode.
+    combined = list(lengths)
+    for i, row in layers.items():
+        combined[i] = combined[i] or row[0]
+    for i, sound in parked.items():
+        combined[i] = combined[i] or sound.frames
+    return combined
 
 
 def _saved_slots(bank, sequence):
@@ -157,6 +171,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint
         layers = {i: (bank.lengths[i+B_OFFSET], bank.pads[i+B_OFFSET], bank.levels[i+B_OFFSET],
                       bank.pad_balances[i]) for i in range(count) if bank.has_b}
         occupied = {i for i in layers if _save_b(bank, i)}
+        parked = bank.parked_b
     # Encode after releasing the audio lock. A deleted B can still have
     # pitch history on its lane, so retain that empty member if necessary.
     pitch_fields = sequence_notes.layer_fields(sequence)
@@ -171,6 +186,16 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint
             for i, size in enumerate(lengths):
                 # Any edit invalidates this snapshot before publication.
                 _write_wav(archive, name(i), bank.audio, i, rate, size, pages[i] if i < len(pages) else b'')
+            for i, sound in parked.items():
+                # The sequence can change in either mode, so rebuild its pitch
+                # field. Keep the original B audio and pad settings byte-for-byte.
+                entry = zipfile.ZipInfo(b_name(i), datetime.now().timetuple()[:6])
+                entry.comment = sound.comment
+                entry.extra = pitch_fields.get(i, b'')
+                data = memoryview(sound.wav)
+                with archive.open(entry, 'w') as stream:
+                    for start in range(0, len(data), 2*_WAV_CHUNK):
+                        stream.write(data[start:start+2*_WAV_CHUNK])
             for i, (size, pad, level, balance) in layers.items():
                 entry = _write_wav(archive, b_name(i), bank.audio, i+B_OFFSET, rate, size,
                                    pitch_fields.get(i, b''))
@@ -208,10 +233,10 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint
                 metadata['slot_chords'] = slot_chords
             if any(ref is not None for ref in library_files):
                 metadata['library_files'] = library_files
-            if layers:
-                metadata['layer_b'] = list(layers)
+            if layers or parked:
+                metadata['layer_b'] = sorted((*layers, *parked))
             if settings is not None:
-                metadata['project'] = project_settings.validate(settings, _combined_lengths(lengths, layers))
+                metadata['project'] = project_settings.validate(settings, _combined_lengths(lengths, layers, parked))
             comment = b'Sampi-v2:' + json.dumps(metadata, separators=(',', ':')).encode()
             if len(comment) > 65535:
                 raise ValueError('Project settings exceed the file limit')
@@ -283,11 +308,11 @@ def _load(bank, rate, path, switching=False, discard_version=None):
             raise ValueError('Save your project with K before switching')
         if bank.recording or any(bank.pending_take):
             raise ValueError('Finish recording before loading')
-    prepared = prepare_bank(path, rate, bank.audio.shape[1], len(bank.mix))
+    prepared = prepare_bank(path, rate, bank.audio.shape[1], len(bank.mix), pad_ab=bank.pad_ab)
     install_bank(bank, rate, path, prepared, version, switching)
 
 
-def prepare_bank(path, rate, capacity, block):
+def prepare_bank(path, rate, capacity, block, *, pad_ab=False):
     """Read and validate a complete replacement without holding the audio lock."""
     from recording import Rows
     lengths = []
@@ -371,20 +396,26 @@ def prepare_bank(path, rate, capacity, block):
                     raise ValueError(f'Expected {slots} pad settings')
             except (TypeError, KeyError, ValueError, RecursionError) as exc:
                 raise ValueError('Invalid sample or effect settings') from exc
-        layers = {}
+        layers, parked = {}, {}
         files = set(archive.namelist())
         for i in range(slots):
             size, pads[i] = _read_wav(archive, archive.getinfo(name(i)), audio, i, pads[i], rate)
             lengths.append(size)
             if b_name(i) in files:
-                audio.extend(B_OFFSET + slots)
                 entry = archive.getinfo(b_name(i))
                 pad, level, balance = _read_b_settings(entry.comment)
+                if not pad_ab:
+                    # Check the header and size limit before reading the whole member.
+                    with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
+                        _wav_size(wav, entry, pad, rate, capacity)
+                        parked[i] = ParkedB(wav.getnframes(), archive.read(entry), entry.comment)
+                    continue
+                audio.extend(B_OFFSET + slots)
                 size, pad = _read_wav(archive, entry, audio, i+B_OFFSET, pad, rate)
                 layers[i] = (size, pad, level, balance)
     if project is not None:
-        project = project_settings.validate(project, _combined_lengths(lengths, layers))
-    return audio, lengths, levels, pads, Bus(fx, rate, block), seq, tempo, project, layers
+        project = project_settings.validate(project, _combined_lengths(lengths, layers, parked))
+    return audio, lengths, levels, pads, Bus(fx, rate, block), seq, tempo, project, layers, parked
 
 
 def _read_b_settings(comment):
@@ -403,18 +434,24 @@ def _read_b_settings(comment):
         raise ValueError('Invalid Layer B settings') from exc
 
 
+def _wav_size(wav, entry, pad, rate, capacity):
+    hz, n = wav.getframerate(), wav.getnframes()
+    if (wav.getnchannels(), wav.getsampwidth()) != (1, 2) or entry.file_size != 44+2*n:
+        raise ValueError('Expected mono 16-bit Sampi WAV')
+    if pad.loop_end > n or pad.trim_end > n or pad.trim_start >= max(1, n):
+        raise ValueError('Playback range outside clip')
+    if hz <= 0 or hz > 384000:
+        raise ValueError('Invalid project sample rate')
+    size = max(1, round(n * rate / hz)) if n else 0
+    if size > capacity:
+        raise ValueError(f'{entry.filename} exceeds recording capacity')
+    return size
+
+
 def _read_wav(archive, entry, audio, i, pad, rate):
     with archive.open(entry) as stream, wave.open(stream, 'rb') as wav:
+        size = _wav_size(wav, entry, pad, rate, audio.shape[1])
         hz, n = wav.getframerate(), wav.getnframes()
-        if (wav.getnchannels(), wav.getsampwidth()) != (1, 2) or entry.file_size != 44+2*n:
-            raise ValueError('Expected mono 16-bit Sampi WAV')
-        if pad.loop_end > n or pad.trim_end > n or pad.trim_start >= max(1, n):
-            raise ValueError('Playback range outside clip')
-        if hz <= 0 or hz > 384000:
-            raise ValueError('Invalid project sample rate')
-        size = max(1, round(n * rate / hz)) if n else 0
-        if size > audio.shape[1]:
-            raise ValueError(f'{entry.filename} exceeds recording capacity')
         if n and hz != rate:
             audio[i, :size] = read_pcm(wav, rate, audio.shape[1])
             pad = rescale_ranges(pad, rate, hz, size)
@@ -425,7 +462,9 @@ def _read_wav(archive, entry, audio, i, pad, rate):
 
 def install_bank(bank, rate, path, prepared, version, switching=True):
     """Caller owns storage_lock. Recheck the edit version at publication."""
-    audio, lengths, levels, pads, bus, seq, tempo, project, layers = prepared
+    audio, lengths, levels, pads, bus, seq, tempo, project, layers, parked = prepared
+    if (layers and not bank.pad_ab) or (parked and bank.pad_ab):
+        raise ValueError('Per-pad A/B changed during load. Reopen the project.')
     with bank.lock:
         project_settings.observe(bank)
         if version != bank.version or bank.recording or any(bank.pending_take):
@@ -459,6 +498,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.lengths = lengths
         bank.positions = lengths.copy()
         bank.reset_layers()
+        bank.parked_b = parked
         bank.resize_slots(MAX_SLOTS if bank.pad_layout == PIANO else bank.file_slots,
                           include_b=bool(layers))
         for i, (size, pad, level, balance) in layers.items():

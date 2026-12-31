@@ -62,7 +62,7 @@ class Panel(lcd_menu.Menu):
     titles = dict(lcd_menu.LABELS, **{k:k for k in layers.MENU}, recovery='Startup & recovery', volume='Master volume', startup_checks='Startup checks',
                   shutdown='Shut down Pi', connections='Connections', sample_tools='Sample tools', **TOOLS, wave_editor='Wave editor', record_pad='Take on pad',
                   sample_lock=quick_settings.LABELS['sample_lock'],
-                  copy_both='Copy both', paste_both='Paste both',
+                  copy_both='Copy both', paste_both='Paste both', pair_pads='Layer two pads',
                   arm_record='Arm a pad', save_bank='Save project', save_defaults='Save rec prefs',
                   slot_presets='Slot presets', page='Screen page', page_lock='Page lock', screen_light='Brightness',
                   record_settings='Recording settings', chord_settings='Chords', pair_phone='Pair phone')
@@ -83,6 +83,10 @@ class Panel(lcd_menu.Menu):
         self.restart_request = None
         self.options = dict(options)
         self.groups = {key: type(self).groups[key] for key in live_menu.ROOT}
+        self.pad_actions = tuple(k for k in self.groups['Pad'] if bank.pad_ab or k not in layers.PAD_ACTIONS)
+        if not bank.pad_ab:
+            self.pad_actions += ('pair_pads',)
+        self.groups['Pad'] = self.pad_actions
         self.groups['Quick'] = quick_settings.order(options)
         self.available = self.groups['Pad']
         self.pages = panel_controls.pages(options)
@@ -355,9 +359,9 @@ class Panel(lcd_menu.Menu):
     def enter(self):
         self.section = None
         self.branches = {}
-        self.available = type(self).groups['Pad']
+        self.available = self.pad_actions
         for category in sample_menu.SUBMENUS:
-            self.groups[category] = type(self).groups[category]
+            self.groups[category] = self.pad_actions if category == 'Pad' else type(self).groups[category]
         self.back_selected = False
         self.strip_until = self.until = 0
         super().enter()
@@ -366,6 +370,21 @@ class Panel(lcd_menu.Menu):
         if self.tool is not None:
             self.parents.append(self.tool)
         self.tool = tool
+
+    def pair_pads(self):
+        from functools import partial
+        from panel_forms import Form, Item
+        picker = sample_menu.LayerPicker(self.b)
+        form = Form()
+
+        def select(index):
+            result = picker.apply(index)
+            form.direct = (self.b.chromatic, self.b.layer_slot) == (picker.first, picker.slots[index])
+            return result
+
+        form.push(picker.title, lambda: [Item(label, partial(select, i), 'B Layer pads')
+                                         for i, label in enumerate(picker.labels)], kind='fields')
+        self.open_tool(form)
 
     def close_tool(self):
         self.tool.close()
@@ -417,6 +436,8 @@ class Panel(lcd_menu.Menu):
             self.b.record_button.release(self.b,'hat-sequence')
 
     def action(self, action, *, released=False, held=0, layer_button=None):
+        if not self.b.pad_ab and action in layers.PAD_ACTIONS:
+            return
         self.touch()
         b = self.b
         i = b.control_slot
@@ -849,7 +870,7 @@ class Panel(lcd_menu.Menu):
         if k == 'monitor':
             router = getattr(b, 'inputs', None)
             return router.monitor_mode if router else 'Disabled'
-        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools','slot_presets'):
+        if k in TOOLS or k in ('shutdown','startup_checks','connections','record_settings','sample_tools','slot_presets','pair_pads'):
             return 'Select'
         if k == 'page':
             return self.base
@@ -876,17 +897,17 @@ class Panel(lcd_menu.Menu):
 
     def pad_items(self):
         if self.b.lengths[self.b.edit_slot]:
-            return type(self).groups['Pad']
+            return self.pad_actions
         # A+B may address a loaded partner while the recording side is empty.
         controls = ()
         if self.b.lengths[self.b.setting_slot()]:
             controls = (*lcd_menu.GROUPS['Sample'], *grid_keys.KEY_CONTROLS, 'loop')
         paste = ('paste',) if self.b.clipboard else ()
-        if self.b.pair_clipboard:
+        if self.b.pad_ab and self.b.pair_clipboard:
             paste += ('paste_both',)
         unlock = ('sample_lock',) if self.b.pads[self.b.edit_slot].locked else ()
         return ('arm_record', 'record_pad', 'library', 'slot_presets', 'usb_files',
-                *layers.MENU, *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
+                *(layers.MENU if self.b.pad_ab else ()), *controls, *paste, 'mute_groups', 'edit_history', 'slot', *unlock)
 
     def menu_envelope(self):
         """Share the exact edited side and milliseconds with both renderers."""
@@ -895,6 +916,8 @@ class Panel(lcd_menu.Menu):
             return ()
         with self.b.lock:
             slot = self.b.setting_slot()
+            if not self.b.pad_ab:
+                return (('', getattr(self.b.pads[slot], self.key)),)
             return tuple(('B' if i >= layers.B_OFFSET else 'A', getattr(self.b.pads[i], self.key))
                          for i in self.b.linked_pair(slot) or (slot,))
 
@@ -989,6 +1012,8 @@ class Panel(lcd_menu.Menu):
             self.missing_options = False
         elif key == 'sample_lock':
             b.toggle_sample_lock(b.edit_slot)
+        elif key == 'pair_pads':
+            self.pair_pads()
         elif key == 'slot_presets':
             from preset_menu import SlotPresets
             self.open_tool(SlotPresets(b, b.edit_slot))
@@ -1343,7 +1368,7 @@ class Panel(lcd_menu.Menu):
                 if self.category == 'Pad' and not self.section:
                     hint = sample_menu.description(self.b, self.key)
                 elif self.category == 'Pad' and self.key == 'wave_editor':
-                    hint = f'B Edit waveform {self.b.edit_layer}'
+                    hint = f'B Edit waveform {self.b.edit_layer}' if self.b.pad_ab else 'B Edit waveform'
                 self.detail = (name,rows,self.row,hint)
                 count = f'{self.row+1}/{len(rows)+1} '
                 if len(count + label) > 16:

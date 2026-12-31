@@ -34,7 +34,7 @@ class PadLayers(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.object(audio_settings, 'ROOT', self.root))
         self.file = self.root/'Pair.zip'
-        b = self.b = Bank(8000, 64, 8000, preroll_ms=0, trim_db=0)
+        b = self.b = Bank(8000, 64, 8000, preroll_ms=0, trim_db=0, pad_ab=True)
         self.pad = samples.Pad(name='A', mode='gate', pan=-100)
         self.other = samples.Pad(name='B', mode='gate', pan=100)
         self.a = np.full(4000, 2000, 'i2')
@@ -930,7 +930,7 @@ class PadLayers(unittest.TestCase):
         b.select_slot(18)
         b.key_mode(True)
         storage.save(b, 8000, self.file)
-        fresh = Bank(10000, 64, 16000)
+        fresh = Bank(10000, 64, 16000, pad_ab=True)
         storage.load(fresh, 16000, self.file)
         self.assertEqual((fresh.slot_count, fresh.chromatic, fresh.layer_slot), (19, 18, 18+B))
         self.assertEqual((fresh.levels[18+B], fresh.pads[18+B].trim_start, fresh.layer_balance), (65, 24, 37))
@@ -964,7 +964,7 @@ class PadLayers(unittest.TestCase):
         self.assertTrue(sampi_backup.bank_file(self.file))
         with ZipFile(self.file) as z:
             self.assertEqual(len(set(storage.archive_sounds(z))), 38)
-        fresh = Bank(8000, 64, 8000)
+        fresh = Bank(8000, 64, 8000, pad_ab=True)
         storage.load(fresh, 8000, self.file)
         self.assertEqual(fresh.slot_count, 19)
         self.assertEqual((fresh.pads, fresh.levels, fresh.pad_balances),

@@ -32,7 +32,7 @@ from test_ui_simplicity import Screen
 
 class InteractiveDisplay(unittest.TestCase):
     def setUp(self):
-        p = self.p = fixture()
+        p = self.p = fixture(pad_ab=True)
         self.addCleanup(p.close)
         b = self.b = p.b
         b.ensure_b()

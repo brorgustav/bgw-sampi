@@ -39,10 +39,10 @@ def archive_slots(archive):
     return count
 
 
-def archive_sounds(archive):
-    """All WAVs in pad order, including B-only sounds."""
+def archive_sounds(archive, *, include_b=True):
+    """Validate the full inventory even when auditioning only numbered pads."""
     files = set(archive.namelist())
     for i in range(archive_slots(archive)):
         yield name(i)
-        if b_name(i) in files:
+        if include_b and b_name(i) in files:
             yield b_name(i)

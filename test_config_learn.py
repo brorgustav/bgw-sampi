@@ -88,9 +88,12 @@ class Learn(unittest.TestCase):
         self.win.getch.return_value = -1
         self.device.poll.side_effect = [SimpleNamespace(type='control_change',control=n,channel=c)
                                         for n,c in [(4,0),(121,1),(3,1)]]
-        index = list(midi.LABELS).index('pedal')
+        index = midi.mapping_fields(midi.LABELS, self.v['pad_ab']).index('pedal')
         choose = MagicMock(side_effect=[0,2,2,6,index,0,None,None])
         controller_setup.midi_menu(self.win,self.v,choose)
+        rows = choose.call_args_list[4].args[2]
+        self.assertTrue(rows[index].startswith('Record CC'))
+        self.assertFalse(any(row.startswith(('Layer A CC', 'Layer B CC')) for row in rows))
         profile = next(iter(self.v['midi_devices'].values()))
         self.assertEqual(profile['mapping']['pedal'],3)
         self.assertEqual(self.v['midi_pedal'],64)

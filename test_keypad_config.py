@@ -246,7 +246,7 @@ class CalculatorMenu(TestCase):
             self.assertNotIn(action, calculator.DEFAULTS.values())
         with patch.object(keys, 'capture', side_effect=['Copy', 'Paste']):
             result = self.run_menu(*self.open_page('Learn by action'),
-                                   *([down] * keys.LEARN_ACTIONS.index('Copy pad')),
+                                   *([down] * keys.learn_actions(self.values).index('Copy pad')),
                                    10, down, 10, ord('s'))
         self.assertEqual(result, 'save')
         self.assertEqual(self.values, self.original | {calculator.field('Copy'): 'Copy pad',
@@ -275,7 +275,7 @@ class CalculatorMenu(TestCase):
         router.handle.return_value = None
         router.hub.discovery = None
         self.win.getch.side_effect = (self.open_page('Learn by action') +
-            [curses.KEY_DOWN] * keys.LEARN_ACTIONS.index(action) + [10, 27, 27])
+            [curses.KEY_DOWN] * keys.learn_actions(self.values).index(action) + [10, 27, 27])
         win = nav.Window(self.win, router, lambda: True)
         save = MagicMock(return_value='Saved. Restart needed.')
         config.calculator_menu(win, self.values, self.original, True, None, save)

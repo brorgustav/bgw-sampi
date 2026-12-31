@@ -9,8 +9,8 @@ NAMES = ('Kick', 'Snare', 'Closed hat', 'Open hat',
          'Keys Cm7', 'Keys Ebmaj7', 'Keys Fm7', 'Keys Gm7')
 
 
-def kit(rate, block=256):
-    bank = Bank(rate * 2, block)
+def kit(rate, block=256, *, pad_ab=False):
+    bank = Bank(rate * 2, block, pad_ab=pad_ab)
     bank.readonly = True
     bank.names = NAMES
     rng = np.random.default_rng(42)

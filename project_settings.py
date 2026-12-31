@@ -34,9 +34,25 @@ def _layers(bank):
             bank.key_octave, bank.slice_count)
 
 
+def _saved_layers(bank):
+    """Keep an inactive assignment across autosaves until the player changes it."""
+    if bank.parked_keys is None:
+        return _layers(bank)
+    first, second, balance, octave, slices = bank.parked_keys
+    for i in (first, second):
+        if i is not None and not bank.pad_ready(i):
+            if i not in bank.parked_b or not bank.parked_b[i].frames:
+                return _layers(bank)
+    if bank.chromatic == first:
+        return first, second, balance, bank.key_octave, bank.slice_count
+    if bank.chromatic is None and not bank.pad_ready(first):
+        return first, second, balance, octave, slices
+    return _layers(bank)
+
+
 def snapshot(bank):
     mute, solo = mix(bank)
-    primary, secondary, balance, octave, slices = _layers(bank)
+    primary, secondary, balance, octave, slices = _saved_layers(bank)
     return dict(version=1, master=_master(bank), sync=bank.sync, muted_choke=bank.muted_choke,
                 metronome=bank.seq.metronome, mute=sorted(mute), solo=sorted(solo),
                 chords=bank.chords.project_settings.copy(), primary=primary, secondary=secondary,
@@ -75,6 +91,7 @@ def launch(bank, keys, sync, chords):
     if keys:
         if keys > bank.slot_count:
             bank.resize_slots(MAX_SLOTS)
+        bank.parked_keys = None
         bank.selected = bank.chromatic = keys - 1
         bank.layer_slot, bank._legacy_balance = None, 50
         bank.key_octave = bank.slice_count = 0
@@ -148,6 +165,18 @@ def install(bank, data):
     bank.selected = bank.chromatic if bank.chromatic is not None else 0
     bank._legacy_balance = unpack_balance(values)
     bank.key_octave, bank.slice_count = values['octave'], values['slices']
+    first, second = bank.chromatic, bank._legacy_layer
+    hidden = first is not None and not bank.pad_ready(first)
+    conflict = second is not None and (not bank.lengths[second] or
+              bank.secondary_sound(first) is not None or bank.secondary_sound(second) is not None)
+    bank.parked_keys = None
+    if hidden or conflict:
+        # Don't lock keys to a hidden B-only pad or play three sounds on re-enable.
+        bank.parked_keys = (first, second, bank._legacy_balance, bank.key_octave, bank.slice_count)
+        bank.layer_slot = None
+        if hidden:
+            bank.chromatic = None
+            bank.key_octave = bank.slice_count = 0
     bank.chord_strip = False
     bank.chords.shared = bank.chords.bound = None
     bank.chords.settings = values['chords'].copy()

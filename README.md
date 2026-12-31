@@ -11,7 +11,7 @@
 
 Record a sound through a USB microphone, release the destination pad, and play it back at its original pitch. Sampi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
-Play **16 pads, or 19 in Piano**, from a terminal, a MIDI controller or both. Each pad has [two sounds, A and B](#two-sounds-on-every-pad), with up to 30 seconds each by default. A single hit plays both.
+Play **16 pads, or 19 in Piano**, from a terminal, a MIDI controller or both. Each pad holds one sample of up to 30 seconds by default. Hold **Key Mode** and press two pads to [play them together](#shared-key-mode-and-sample-controls). [Per-pad A/B](#two-sounds-on-every-pad) is optional.
 
 [Interface guide](UI_GUIDE.md) · [Update Sampi](#update-sampi) · [What changed](CHANGELOG.md) · [Listen to the demo](./Sampi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
 
@@ -687,8 +687,8 @@ notes or route them back to Sampi. Use a dedicated LED port or channel.
    output receives feedback. Sampi waits when two ports match the same
    name, reconnects when one is available and clears lights on normal exit.
 
-Short hits flash for at least 75 ms. A+B lights one pad. A Key Mode
-pair made from two pad numbers lights both. LED feedback is independent of audio output and MIDI clock. This
+Short hits flash for at least 75 ms. A Key Mode pair lights both pad
+numbers. An optional A+B pad lights one. LED feedback is independent of audio output and MIDI clock. This
 supports ordinary Note or CC messages. Controllers requiring a proprietary
 lighting protocol need their own setup.
 
@@ -1051,8 +1051,9 @@ separate armed state on 256-color terminals. It falls back to basic colors
 when needed. You can still identify states by their labels. The active pad
 keeps its playback color and gains a highlighted background.
 
-On the full grid, click **A**, **A+B** or **B** above the strip to edit
-one layer or both. Click the bracketed arrows to browse and adjust.
+On the full grid, click the bracketed arrows to browse and adjust.
+With **Per-pad A/B** enabled, click **A**, **A+B** or **B** above the strip to edit
+one layer or both.
 Mouse support depends on your terminal. Keyboard and controller shortcuts
 work alongside it. When space permits, linking two sounds or adjusting
 their balance shows both waveforms. Trimming uses the full width.
@@ -2023,6 +2024,16 @@ Clock mode and transport reset when loading a project.
 
 #### Two sounds on every pad
 
+This is optional. For the default workflow, [pair two numbered pads in Key Mode](#shared-key-mode-and-sample-controls).
+To give each pad its own two sounds, open **sampi-config → Sampler → Playback →
+Per-pad A/B**, turn it on, save and restart Sampi.
+
+With the switch off, an existing A+B pad plays its A recording at its
+saved level. A B-only pad appears empty. The B recordings, settings,
+blend and controller assignments are preserved through saves. Turn the
+switch back on and restart to use them again. If a pair of numbered pads
+also has a B recording, the per-pad sounds take priority while enabled.
+
 **A and B choose which sound you edit or record.** Hitting the pad plays
 both sounds together, including in Key Mode. A pad with just A or just B
 plays the one sound at its normal level. Changing the edit side is silent
@@ -2122,7 +2133,7 @@ To set up two buttons, run `sampi-config` and choose the matching controls.
 |---|---|
 | USB or Bluetooth keyboard / numpad | **MIDI & Controllers → Numpad → Learn by action**. Learn **Layer A** and **Layer B** separately. |
 | MIDI buttons | **CC50** selects A, **CC51** selects B. Send 2–127 to press and 0–1 to release. Check **MIDI assignments** if the old map already used either CC. |
-| Two GPIO switches | **Hardware → Buttons and GPIO → Layer buttons**. Choose two unused BCM pins. Each defaults to 0 for disabled. |
+| Two GPIO switches | **Hardware → Buttons and GPIO → GPIO pins**. Choose two unused BCM pins. Each defaults to 0 for disabled. |
 | Pirate buttons or a footswitch | Assign **Layer A** or **Layer B** in **Hardware → Buttons and GPIO**. |
 | Optional indicator LEDs | Choose **Layer A** and **Layer B** in **Hardware → External hardware → External LEDs**. |
 
@@ -2147,20 +2158,24 @@ an A/B-capable build. Keep a copy before opening it on an older device.
 5. Toggle Key Mode off to stop pitched notes and restore normal pad controls.
    Arrows and **CC77** cannot change the instrument while locked.
 
-**Pair two separate A-only pads.** Already playing one sound in Key Mode? Hold the
-mapped **Key Mode** button, press a different loaded pad and release the
-button. Your current sound stays on A and the new pad joins on B. You keep
-your keyboard octave. On the desktop hold **K**.
+**Layer two pads (default).** Hold the mapped **Key Mode** button, press
+two loaded pads and release the button. Try pads **01** and **04**. When
+you see **01+04**, play a note to hear both sounds. The first pad is
+layer A and the second is B. Each keeps its own numbered slot.
 
-To pick a new pair from scratch, hold the button and press two A-only
-pads. To go from two layers to one, hold it and pick just one pad. For a MIDI
-button use the momentary press/release mapping in toggle mode. In a terminal
-or over SSH, play the first pad, press **Ctrl+K** and choose the second.
-The screen shows both numbers, for example **01+04**. Tap Key Mode again
-to exit. Save the project while both pads are active to recall the pair
-and their balance the next time you open it.
+- Already playing one sound in Key Mode? Hold **Key Mode**, press just
+  the second pad and release. You keep your keyboard octave.
+- On the LCD or terminal, play the first pad, open **Edit → Key Mode →
+  Layer two pads** and choose the second. **Left** cancels the picker.
+- Over SSH, play the first pad and press **Ctrl+K**. Plain **K** saves
+  the project. On the desktop, hold **K** to pick pads. MIDI controllers
+  can use a momentary button that sends press and release in toggle mode.
+- Hold **Key Mode** and pick one pad to return to a single sound. Tap
+  **Key Mode** to exit. Save the project with both pads active to recall
+  the pair and its balance.
 
-Picking a pad that already has A+B plays that pad's own two sounds.
+With **Per-pad A/B** enabled, pick two pads without a B recording or
+play the two sounds of an A+B pad directly.
 For a pair of separate pads, each note plays both pads with their own tuning, level, envelope and voice
 mode. Ordinary controls edit the first pad. Use the [Key Mode strip](#key-mode-strip)
 to blend and transpose both layers. Two polyphonic sounds use two voices
@@ -2236,8 +2251,8 @@ In this mode 2–127 means on and 0–1 means off.
 
 #### Key Mode strip
 
-Tap **Key Mode** to play a pad at different pitches, including both sounds
-on an A+B pad. On a controller that reports releases, hold **Key Mode**, press two A-only pads and
+Tap **Key Mode** to play a pad at different pitches.
+On a controller that reports releases, hold **Key Mode**, press two loaded pads and
 release the modifier to layer them. The first is A and the second is B.
 **Left/Right** browses the Key strip. **Up/Down** changes the value.
 The strip knob and display buttons use the same controls. Custom pad strips
@@ -2453,17 +2468,16 @@ volume, effects, tempo and the other pads stay with the destination project.
 
 #### Save and load both layers
 
-1. Play a pad that has both A and B. You can also start with two A-only
-   pads paired in Key Mode. Set the tuning and balance by ear.
+1. Pair two pads in Key Mode. Set the tuning and balance by ear.
 2. Open **Menu → Edit → Files and presets → Slot presets → Save both layers**. Choose the suggested
    name or enter your own. **Save current** saves just the selected side.
-3. Select a destination pad. In **Slot presets**, choose the preset and
-   **Load A+B here**. Both sounds go on that pad. Pad mode stays in pad
-   mode. Key Mode stays in Key Mode.
-4. To put the sounds on two separate pads, start on A of a pad without
-   B, choose **Load layers A** and pick another pad without B. This opens
+3. Select a destination pad. In **Slot presets**, choose the preset,
+   **Load layers A** and a different pad for the second sound. This opens
    the pair in Key Mode. Sampi asks before replacing sounds, respects
    locks and can **Undo** both destinations in one step.
+
+With **Per-pad A/B** on, you can also save both sounds of one pad
+and choose **Load A+B here** to restore them on a single pad.
 
 The file holds both full WAVs, each pad’s settings and level, the balance
 and keyboard octave. Pad A controls the pair’s chords. Pad B keeps its
@@ -3262,7 +3276,7 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 | Slot control | Default MIDI CC | Values |
 |---|---:|---|
 | Select slot | 77 | 0–127 spans all 16 or 19 slots in order |
-| Edit Layer A / B | 50 / 51 | 2–127 selects the side, 0–1 releases. Press both to link edits. Hold B + pad to hear B. In Key Mode hold A or B + note to tune that side |
+| Edit Layer A / B | 50 / 51 | Requires Per-pad A/B. 2–127 selects the side, 0–1 releases. Press both to link edits. Hold B + pad to hear B. In Key Mode hold A or B + note to tune that side |
 | Level | 78 | 0–150% |
 | Pan | 79 | Left to right, 64 centered |
 | Attack / release | 80 / 81 | 0–10 in 1 ms steps, then progressively up to 5000 ms |
@@ -4450,7 +4464,7 @@ Press chord buttons together. In the menu use **X/Y** to move, **B** to
 open or confirm and **A** to go back. In the TUI use **Ctrl+G** and the
 arrow keys. MIDI uses Screen menu CC 68 by default and the mapped arrows.
 
-For a take with just the HAT, choose the destination using **Edit → Layers → Slot**, then choose
+For a take with just the HAT, choose **Edit → Pad sound → Slot** (or **Edit → Layers → Slot** with Per-pad A/B enabled), then choose
 **Record → Take on pad** and confirm. Press **A+Y** to finish.
 With an external controller, hold **A+Y** and trigger the target pad.
 In **Edit → Waveform → Wave editor**, B cycles fields, X/Y adjust and A exits.

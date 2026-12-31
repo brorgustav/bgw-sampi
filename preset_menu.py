@@ -99,8 +99,9 @@ class SlotPresets(Presets):
             return
         if pair:
             pad = pad_number(self.slot)
-            yield Item('Load A+B here', partial(self.load_pair, name, pad+B_OFFSET, self.bank.version),
-                       f'Both sounds on pad {pad+1:02}')
+            if self.bank.pad_ab:
+                yield Item('Load A+B here', partial(self.load_pair, name, pad+B_OFFSET, self.bank.version),
+                           f'Both sounds on pad {pad+1:02}')
             if self.slot == pad and self.bank.secondary_sound(pad) is None:
                 yield Item(f'Load layers A {self.slot+1:02}', partial(self.choose_second, name),
                            'Choose another pad for B')

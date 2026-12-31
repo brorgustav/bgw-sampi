@@ -507,8 +507,8 @@ class PhysicalInputs(TestCase):
         for path in ('', '/dev/input/by-id/usb-Old-event-kbd'):
             values['keypad_device'] = path
             self.send(pad, ('Button SOUTH',1))
-            assign = 1 + calculator.ACTIONS.index('Play slot 9')
-            choices = Mock(side_effect=[0,assign] if path else [assign])
+            def choices(win, title, rows, *args, **kwargs):
+                return rows.index('Play slot 9') if title.startswith('Key ') else 0
             with patch.object(keypad_config, 'screen'):
                 message = controller_setup.learn_pad(win, values, choices)
             self.assertIn('Mapping changed', message)
@@ -1146,6 +1146,7 @@ class PhysicalInputs(TestCase):
         from sound_layers import B_OFFSET as B
         b = self.bank
         b.pad_layout = 'Piano'
+        b.pad_ab = True
         b.ensure_b()
         samples.put(b, B, [300] * 16, samples.Pad(name='Second'), 70)
         b.pad_balances[0] = 38.6
@@ -1295,6 +1296,7 @@ class PhysicalInputs(TestCase):
         from test_sequence_notes import render
         b = self.bank
         b.pad_layout = 'Piano'
+        b.pad_ab = True
         b.ensure_b()
         b.lengths[B_OFFSET] = 32
         b.positions[:] = b.lengths

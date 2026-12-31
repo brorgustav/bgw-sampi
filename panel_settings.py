@@ -17,6 +17,7 @@ import hardware_setup as support
 import midi_settings as midi
 import numpad_maps
 import preferences as prefs
+import sound_layers
 from sequence_controls import STEP_HELP
 from panel_forms import Form, Item, show
 from runtime_config import Runtime, AutoSave, defer_restart, draft_settings, saved_keys
@@ -385,6 +386,8 @@ class Settings(Form):
                 hint = 'Restart for playback only'
             elif key == 'bluetooth_enabled':
                 hint = 'Whole Pi, including keyboards'
+            elif key == 'pad_ab':
+                hint = 'Off uses one sound per pad. Restart Sampi.'
             if scope == 'Project':
                 hint = ('Project / Auto-save' if self.panel.b.autosave else 'Project / Save to keep')
             yield Item(f'{mark}{field.title}  {show(field.label(value))}', partial(self.edit,key),
@@ -497,7 +500,7 @@ class Settings(Form):
         self.panel.open_tool(ChordPresets(self.panel.b, self.values, self.original))
 
     def learn_rows(self):
-        for action, label in zip(keypad_config.LEARN_ACTIONS, keypad_config.learn_rows(self.values)):
+        for action, label in zip(keypad_config.learn_actions(self.values), keypad_config.learn_rows(self.values)):
             hint = ('Hold key + pad' if action in calculator.CLIPBOARD_ACTIONS
                     else 'Learn replaces old keys')
             yield Item(label, partial(self.start_learn, action), hint)
@@ -679,7 +682,7 @@ class Settings(Form):
             def edit_number(k):
                 self.number(midi.LABELS[k], schema.FIELDS['midi_'+k].limits, mapping[k],
                             lambda v: self.map_number(mapping,k,v,partial(assign,'mapping')))
-            for k in midi.DEFAULTS:
+            for k in midi.mapping_fields(midi.DEFAULTS, self.values['pad_ab']):
                 yield Item(f'{midi.LABELS[k]}  {mapping[k]}',partial(edit_number,k))
         def remove():
             del profiles[name]
@@ -767,7 +770,8 @@ class Settings(Form):
             for key in calculator.DEFAULTS:
                 name = calculator.LABELS.get(key,key)
                 value = pad['keys'].get(key,'Use main map')
-                yield Item(name+'  '+value,partial(self.choices,name,('Use main map',*calculator.ACTIONS),
+                actions = sound_layers.available_actions(calculator.ACTIONS, self.values, value)
+                yield Item(name+'  '+value,partial(self.choices,name,('Use main map',*actions),
                                                    value,partial(set_key,key)))
         def assign(key,value):
             pad[key] = value

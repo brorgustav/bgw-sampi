@@ -17,6 +17,7 @@ class Browser(unittest.TestCase):
     def test_import_and_library_paste_follow_record_threshold_on_both_sides(self):
         from sound_layers import B_OFFSET
         b = self.b
+        b.pad_ab = True
         b.ensure_b()
         for frames, threshold, mode in ((47, 1, 'one-shot'), (48, 1, 'gate'),
                                         (49, 1, 'gate'), (49, 0, 'one-shot')):
@@ -457,7 +458,7 @@ class Browser(unittest.TestCase):
         import calculator
         import controllers
         from pad_navigation import Router
-        p = fixture()
+        p = fixture(pad_ab=True)
         self.addCleanup(p.close)
         b = p.b
         b.sample_dir = self.b.sample_dir

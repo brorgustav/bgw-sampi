@@ -33,7 +33,7 @@ class FakePin:
 
 class PhysicalControls(unittest.TestCase):
     def setUp(self):
-        self.p = fixture()
+        self.p = fixture(pad_ab=True)
         self.b = self.p.b
         self.addCleanup(self.p.close)
         self.v = dict(preferences.defaults(), encoder_a=17, encoder_b=27, encoder_press=22,
@@ -54,7 +54,7 @@ class PhysicalControls(unittest.TestCase):
         self.assertFalse(hw.enabled(preferences.defaults()))
 
     def test_layer_buttons_switch_on_press_and_optional_leds_follow(self):
-        config = dict(preferences.defaults(), layer_a_pin=17, layer_b_pin=27,
+        config = dict(preferences.defaults(), pad_ab=True, layer_a_pin=17, layer_b_pin=27,
                       led1=22, led1_role='Layer A', led2=23, led2_role='Layer B')
         preferences.validate(config)
         self.assertTrue(hw.controls(config))

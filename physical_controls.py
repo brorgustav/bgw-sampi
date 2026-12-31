@@ -35,13 +35,33 @@ def fields(field, number):
     return options
 
 
-def controls(options):
+def active_pins(options):
+    """Resolve saved GPIO assignments before reserving pins or counting controllers."""
+    if options.get('pad_ab', True):
+        return options
+    result = dict(options)
+    for key in LAYER_PINS:
+        result[key] = 0
+    if options.get('foot_action') in layers.ACTIONS:
+        result['footswitch'] = 0
+    for key in OUTPUTS:
+        if options.get(key+'_role') in layers.ACTIONS:
+            result[key] = 0
+    return result
+
+
+def _has_inputs(options):
     return (any(options[k+'_a'] for k in ENCODERS) or bool(options['footswitch'])
             or any(options.get(k) for k in LAYER_PINS))
 
 
+def controls(options):
+    return _has_inputs(active_pins(options))
+
+
 def enabled(options):
-    return controls(options) or any(options[k] for k in OUTPUTS)
+    options = active_pins(options)
+    return _has_inputs(options) or any(options[k] for k in OUTPUTS)
 
 
 @lru_cache(maxsize=1)
@@ -72,6 +92,7 @@ def check_amplifier(options, gpio):
 
 def validate(options, *, gpio=(), pirate=False, profile='auto', spi=False, i2c=False, rgb=False):
     """Check both saved options and effective CLI overrides before opening any pins."""
+    options = active_pins(options)
     for key in ENCODERS:
         a, b, press = (key+'_'+suffix for suffix in ('a','b','press'))
         if bool(options[a]) != bool(options[b]) or (options[press] and not options[a]):
@@ -110,8 +131,8 @@ def indicators(bank, now):
             'Clip': bool(warning(bank, now)),
             'Monitor': bool(getattr(getattr(bank, 'inputs', None), 'level', 0)),
             'Low battery': bool(getattr(getattr(bank, 'power', None), 'low', False)),
-            'Ready': True, layers.LAYER_A: bank.layers_linked or bank.edit_layer == 'A',
-            layers.LAYER_B: bank.layers_linked or bank.edit_layer == 'B'}
+            'Ready': True, layers.LAYER_A: bank.pad_ab and (bank.layers_linked or bank.edit_layer == 'A'),
+            layers.LAYER_B: bank.pad_ab and (bank.layers_linked or bank.edit_layer == 'B')}
 
 
 class Controls:
@@ -157,7 +178,7 @@ class Controls:
         if self.options['footswitch']:
             status.attempt('Footswitch', lambda: self.button(stack, 'footswitch', self.options['footswitch']))
         for key, action in LAYER_PINS.items():
-            if self.options.get(key):
+            if self.b.pad_ab and self.options.get(key):
                 status.attempt(action, lambda k=key: self.button(stack, k, self.options[k]))
         for key in OUTPUTS:
             if self.options[key]:

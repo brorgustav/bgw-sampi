@@ -235,23 +235,13 @@ def pick_layer(win, bank):
     # SSH terminals have no reliable key-up. Offer the same selection with
     # a real cancel path instead of trying to infer a held modifier.
     from sampi_config import choose
-    with bank.lock:
-        first = bank.control_slot
-        generation = bank.load_generation
-        if bank.secondary_sound(first) is not None:
-            return 'This pad already has B. Use Key Mode.'
-        slots = [i for i in range(bank.slot_count) if bank.lengths[i] and i != first
-                 and bank.secondary_sound(i) is None]
-        if not bank.lengths[first] or not slots:
-            return 'Select a pad in a project with two sounds'
-        labels = [f'{layers.label(i)}  {bank.pads[i].name or "Sample"}' for i in slots]
-    choice = choose(win, f'Layer with pad {first+1:02}', labels)
-    if choice is None:
-        return 'Layer cancelled'
-    with bank.lock:
-        if bank.load_generation != generation:
-            return 'Project changed. Select again.'
-        return bank.set_key_layers(first, slots[choice])
+    from sample_menu import LayerPicker
+    try:
+        picker = LayerPicker(bank)
+    except ValueError as exc:
+        return str(exc)
+    choice = choose(win, picker.title, picker.labels)
+    return 'Layer cancelled' if choice is None else picker.apply(choice)
 
 
 def pick_sample(win, bank, slot=None):
@@ -508,8 +498,9 @@ def empty_sample(win, bank, slot, *, from_menu=False):
         choices.extend([('Paste sample', 'paste'), ('Paste audio only', 'paste_audio')])
     if from_menu:
         choices.append(choices.pop(0))
-        other = 'B' if bank.edit_layer == 'A' else 'A'
-        choices.append((f'Edit Layer {other}', 'layer'))
+        if bank.pad_ab:
+            other = 'B' if bank.edit_layer == 'A' else 'A'
+            choices.append((f'Edit Layer {other}', 'layer'))
     index = 0
     title = f'Pad {layers.label(slot)} / Empty' if from_menu else 'ERROR 404'
     message = 'Record arms the input. Press a pad to start.' if from_menu else f'Pad {layers.label(slot)} is empty.'
@@ -601,7 +592,7 @@ def edit_menu(win, controls, master=False):
             'choke': 'A hit stops other pads in the same group. 0 disables it.',
             'crossfade': 'Blend loop edges without changing duration. Try 5 ms.',
             'free_loop': 'On repeats immediately at any pitch. Off follows project Sync.',
-            'loop_launch': 'Now, Next beat or Next bar for A+B. Stopped transport plays immediately. Tap again to cancel.',
+            'loop_launch': 'Now, Next beat or Next bar. Stopped transport plays immediately. Tap again to cancel.',
             'pitch': 'Changes replay the cut. +12 doubles playback speed.',
             'fine': 'Changes replay the cut. 100 cents = one semitone.',
             'key_voice': 'Poly plays chords. Mono restarts. Legato keeps the playhead on overlapping notes.',

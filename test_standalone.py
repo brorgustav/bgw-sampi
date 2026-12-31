@@ -12,8 +12,8 @@ from standalone import Panel
 from warning_monitor import WarningMonitor
 
 
-def fixture():
-    b = Bank(24000,128,12000,trim_db=0)
+def fixture(*, pad_ab=False):
+    b = Bank(24000,128,12000,trim_db=0,pad_ab=pad_ab)
     b.lcd_view = 'matrix'
     b.lengths[:5] = [12000]*5
     b.positions[:5] = b.lengths[:5]
@@ -24,7 +24,7 @@ def fixture():
     b.trim(0,'trim_start',300)
     b.trim(0,'trim_end',11000)
     b.tempo = 108
-    p = Panel(b,SimpleNamespace(level=75),None,preferences.defaults(),WarningMonitor(12000,128))
+    p = Panel(b,SimpleNamespace(level=75),None,dict(preferences.defaults(),pad_ab=pad_ab),WarningMonitor(12000,128))
     b.panel = b.lcd_menu = p
     p.poll()
     return p
@@ -32,7 +32,7 @@ def fixture():
 
 class Standalone(unittest.TestCase):
     def setUp(self):
-        self.p = fixture()
+        self.p = fixture(pad_ab=True)
         self.b = self.p.b
         self.addCleanup(self.p.close)
 

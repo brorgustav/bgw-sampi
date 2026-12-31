@@ -16,8 +16,8 @@ from sequence_notes import Note, UNITS, MAX_LENGTH
 import storage
 
 
-def sample(rate=48000, block=113, **settings):
-    b = Bank(rate, block, rate)
+def sample(rate=48000, block=113, *, pad_ab=False, **settings):
+    b = Bank(rate, block, rate, pad_ab=pad_ab)
     wave = (4500*np.sin(np.arange(rate)*2*np.pi*220/rate)).astype('i2')
     put(b, 0, wave, replace(Pad(mode='gate'), **settings), 100)
     return b
@@ -39,7 +39,7 @@ class PerformanceNotes(unittest.TestCase):
         import samples
         for chord in (False, True):
             with self.subTest(chord=chord), tempfile.TemporaryDirectory() as tmp:
-                bank = sample(pan=-100, transpose=2, cents=-18)
+                bank = sample(pan=-100, transpose=2, cents=-18, pad_ab=True)
                 bank.ensure_b()
                 put(bank, B_OFFSET, bank.audio[0, :48000].copy(),
                     Pad(mode='gate', pan=100, transpose=-4, root_note=62, cents=13), 100)
@@ -63,7 +63,7 @@ class PerformanceNotes(unittest.TestCase):
                 bank.stop()
                 path = Path(tmp)/'pair.zip'
                 storage.save(bank, 48000, path)
-                other = Bank(48000, 113, 48000)
+                other = Bank(48000, 113, 48000, pad_ab=True)
                 storage.load(other, 48000, path)
                 self.assertEqual(other.seq.notes[0,0,0], original)
                 other.seq.start()
@@ -81,7 +81,7 @@ class PerformanceNotes(unittest.TestCase):
                 self.assertEqual(other.seq.notes[0,0,0], original)
 
     def test_dense_lane_layer_factors_and_strums_across_pages(self):
-        b = Bank(64, 16, 48000)
+        b = Bank(64, 16, 48000, pad_ab=True)
         b.ensure_b()
         chord = tuple(Note(j-12, 100+j, 127, 1.1, MAX_LENGTH, j, 1.2+j/10) for j in range(16))
         for pattern in range(4):

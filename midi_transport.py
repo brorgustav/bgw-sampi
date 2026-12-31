@@ -100,12 +100,12 @@ def resolve_bank(folder, mode, program):
     raise ValueError(f'No project for program {program}')
 
 
-def prepare(request, mode, rate, capacity, block):
+def prepare(request, mode, rate, capacity, block, pad_ab=False):
     program, _, current = request
     path = resolve_bank(Path(current).parent, mode, program)
     if path == current:
         return path, None
-    return path, storage.prepare_bank(path, rate, capacity, block)
+    return path, storage.prepare_bank(path, rate, capacity, block, pad_ab=pad_ab)
 
 
 class Programs:
@@ -165,7 +165,7 @@ class Programs:
                 self.check(request)
             self.request = request
             self.job = self.worker.submit(prepare, request, b.bank_program, b.sample_rate,
-                                          b.audio.shape[1], len(b.mix))
+                                          b.audio.shape[1], len(b.mix), b.pad_ab)
         except ERRORS + (MemoryError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as error:
             self.notice(explain(error))
 

@@ -14,7 +14,7 @@ from terminal_ui import Controls
 
 class SlotMixer(unittest.TestCase):
     def setUp(self):
-        self.b = Bank(64, 16, 1000)
+        self.b = Bank(64, 16, 1000, pad_ab=True)
         self.b.pads[:2] = [Pad(), Pad()]  # Compare exact mixer samples.
         self.b.audio[0] = np.arange(64) + 100
         self.b.audio[1] = 1000

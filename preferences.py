@@ -92,6 +92,7 @@ SECTIONS = {
         'raw': Field('Raw recording', False),
         'sync': Field('Sync loops', False),
         'muted_choke': Field('Muted hits can choke other pads', False),
+        'pad_ab': Field('Per-pad A/B', False),
         'confirm_paste': Field('Confirm paste & duplicate', False),
         'tempo_steps': Field('Tempo +/-', sq.CURSOR, sq.STEP_MODES),
         'chromatic': number('Key Mode slot (0 off)', 0, 0, MAX_SLOTS),
@@ -543,6 +544,7 @@ def apply(args):
     if getattr(args, 'audio_report', None) is None:
         args.audio_report = v['audio_report']
     args.muted_choke = v['muted_choke']
+    args.pad_ab = v['pad_ab']
     args.confirm_paste = v['confirm_paste']
     args.tempo_steps = v['tempo_steps']
     args.chords = {k: v[k] for k in SECTIONS['Chords']}
@@ -604,7 +606,8 @@ def apply(args):
             setattr(args, key, v[key])
     midi_settings.validate_channels(args.pad_channel, args.keyboard_channel)
     args.panel_options = {k:v[k] for k in PANEL_FIELDS}
-    args.physical = {k:v[k] for k in SECTIONS['External controls']}
+    physical = physical_controls.active_pins(v)
+    args.physical = {k:physical[k] for k in SECTIONS['External controls']}
     args.power_mode, args.battery_low = v['power_mode'], v['battery_low']
     args.pad_colors = palette(v)
     args.strip = grid_keys.strip_order(v)

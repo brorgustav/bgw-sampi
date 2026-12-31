@@ -4,6 +4,7 @@ import time
 
 import calculator
 import pad_layout
+import sound_layers
 import pad_navigation as nav
 from sampler_menu import CANCEL, ENTER, NAV, menu_key, navigate, screen, prompt
 
@@ -13,12 +14,16 @@ LEARN_TIMEOUT = 15
 LEARN_ACTIONS = tuple(dict.fromkeys((*calculator.NAVIGATE, *calculator.ACTIONS)))
 
 
+def learn_actions(values):
+    return sound_layers.available_actions(LEARN_ACTIONS, values)
+
+
 def learn_rows(values):
     """Show every function, including ones no physical key currently reaches."""
-    bindings = {a: [] for a in LEARN_ACTIONS}
+    bindings = {a: [] for a in learn_actions(values)}
     for key in calculator.DEFAULTS:
         action = values[calculator.field(key)]
-        if action != 'Disabled':
+        if action != 'Disabled' and action in bindings:
             bindings[action].append(f'[{key}]')
     return [f'{action}  ' + (' '.join(keys) or 'Unassigned')
             if action != 'Disabled' else 'Disabled  Unmap a key'
@@ -52,11 +57,12 @@ def learned_bindings(values, key, action, bank=None):
 def learn_by_action(win, values, choose, on_change=None):
     """Learning a function replaces its previous shared key assignments."""
     bank = win.router.hub.controls.bank if isinstance(win, nav.Window) else None
+    actions = learn_actions(values)
     row, message = 0, ''
     footer = 'Enter learn  Esc back  ' + ('Auto-save' if on_change else 'S save')
     while True:
         hint = ('Hold this key and press a pad on the same controller.'
-                if LEARN_ACTIONS[row] in calculator.CLIPBOARD_ACTIONS
+                if actions[row] in calculator.CLIPBOARD_ACTIONS
                 else 'Learning replaces the [keys] for this function.')
         code = menu_key(win, 'Numpad / Learn by action', learn_rows(values), row,
                         message or hint,
@@ -66,11 +72,11 @@ def learn_by_action(win, values, choose, on_change=None):
         if code in (ord('s'), ord('S')):
             return 'save'
         if code in NAV:
-            row = navigate(win, code, row, len(LEARN_ACTIONS))
+            row = navigate(win, code, row, len(actions))
             message = ''
         if code not in ENTER:
             continue
-        action = LEARN_ACTIONS[row]
+        action = actions[row]
         try:
             key = capture(win, values, 'Press a key', rows=[action],
                           info=f'Press a numpad or keyboard key within {LEARN_TIMEOUT} seconds.')

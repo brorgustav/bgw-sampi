@@ -19,7 +19,7 @@ class Layers(NamedTuple):
 
 def layers(bank, *, include_empty=False):
     """Caller holds the bank lock. Legacy Key Mode pairs use their numbered pads."""
-    if bank._legacy_layer is not None or not (include_empty or bank.has_b or bank.layers_linked):
+    if not bank.pad_ab or bank._legacy_layer is not None or not (include_empty or bank.has_b or bank.layers_linked):
         return None
     i = bank.control_slot
     def name(slot):

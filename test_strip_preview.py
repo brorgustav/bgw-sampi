@@ -19,7 +19,7 @@ from test_standalone import fixture
 
 class StripPreview(unittest.TestCase):
     def setUp(self):
-        self.p = fixture()
+        self.p = fixture(pad_ab=True)
         self.addCleanup(self.p.close)
         self.b = self.p.b
         self.c = self.p.controls = Controls(self.b, self.p.gain, True)

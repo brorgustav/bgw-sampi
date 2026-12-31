@@ -3,6 +3,7 @@ import re
 import subprocess
 from collections import Counter
 import calculator
+import sound_layers
 import midi_settings
 import pad_layout
 
@@ -106,7 +107,7 @@ def edit_profile(win, values, choose, name, ids, ports, profiles, on_change=None
             item['channel'] = channel
         elif index == 3:
             mapping = item['mapping'] or {k: values['midi_'+k] for k in midi_settings.DEFAULTS}
-            fields = list(midi_settings.LABELS)
+            fields = midi_settings.mapping_fields(midi_settings.LABELS, values['pad_ab'])
             choice = 0
             while True:
                 choice = choose(win, 'Device assignments', ['Use global assignments'] +
@@ -136,7 +137,7 @@ def edit_profile(win, values, choose, name, ids, ports, profiles, on_change=None
                 message = 'Reconnect the device to learn.'
                 continue
             mapping = item['mapping'] or {k: values['midi_'+k] for k in midi_settings.DEFAULTS}
-            fields = list(midi_settings.LABELS)
+            fields = midi_settings.mapping_fields(midi_settings.LABELS, values['pad_ab'])
             choice, result = 0, None
             while result is None:
                 choice = choose(win, 'MIDI Learn / Choose action',
@@ -216,7 +217,7 @@ def learn_pad(win, values, choose):
     if key is None:
         return ''
     current = layout[key]
-    options = ['Keep current mapping'] + list(calculator.ACTIONS)
+    options = ['Keep current mapping', *sound_layers.available_actions(calculator.ACTIONS, values)]
     choice = choose(win, f'Key {key} / {current}', options, message=calculator.HOLD_HINT + " " + info)
     if choice:
         action = options[choice]

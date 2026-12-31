@@ -7,6 +7,7 @@ import input_modes
 import pad_layout
 import quick_settings
 import bgwxchords
+import sound_layers
 
 MODES = ('Microphone', 'Application', 'Bluetooth + apps', 'Disabled', 'Mixed')
 INPUT_KEYS = ('virtual_input', 'bluetooth_audio', 'play_only', 'mixed_input')
@@ -102,8 +103,7 @@ EXTERNAL = Page('External hardware', children=(
 BUTTONS = Page('Buttons and GPIO', children=(
     PIRATE,
     Page('CrowPi2 controls', ('button_matrix','lcd_hold_ms','joystick','joystick_threshold')),
-    Page('GPIO pins', ('gpio',)),
-    Page('Layer buttons', ('layer_a_pin', 'layer_b_pin')),
+    Page('GPIO pins', ('gpio', 'layer_a_pin', 'layer_b_pin')),
     Page('Rotary encoders', tuple(k for k in prefs.SECTIONS['External controls'] if k.startswith('encoder'))),
     Page('Footswitch', ('footswitch','foot_action')),
 ))
@@ -120,7 +120,7 @@ MENU = {
         tool('Reset USB audio')),
     'Sampler': (
         Page('Recording', ('seconds','gate_ms','normalize','trigger_db','trim_db','silence_ms','preroll_ms','raw')),
-        Page('Playback', ('sync','chromatic','muted_choke','confirm_paste')),
+        Page('Playback', ('sync','chromatic','muted_choke','confirm_paste','pad_ab')),
         section('Chords', 'Chords'),
         tool('Chord presets'),
         Page('Pad settings and FX', action='Open sampler for pad settings, FX and MIDI Learn')),
@@ -318,6 +318,8 @@ def editor_field(key, values):
         reserved = {values['seq_key_clear']}
     elif key in ('pad_channel', 'keyboard_channel'):
         reserved = {values['pad_channel' if key == 'keyboard_channel' else 'keyboard_channel']}
+    elif field.choices and not values.get('pad_ab') and sound_layers.PAD_ACTIONS.intersection(field.choices):
+        reserved = sound_layers.PAD_ACTIONS - {values[key]}
     else:
         return field
     choices = tuple(c for c in field.choices if c not in reserved)
@@ -326,6 +328,8 @@ def editor_field(key, values):
 
 
 def visible(key, v):
+    if key in ('midi_layer_a','midi_layer_b','layer_a_pin','layer_b_pin'):
+        return v['pad_ab']
     if key in prefs.SECTIONS['MIDI pad lights'] and key != 'led_output':
         return bool(v['led_output'])
     if key in bgwxchords.OPTIONS:

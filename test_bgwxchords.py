@@ -117,6 +117,7 @@ class Player(unittest.TestCase):
     def test_capacity_counts_pitches_in_paired_chords_and_clears(self):
         from sound_layers import B_OFFSET
         b = self.b
+        b.pad_ab = True
         b.ensure_b()
         samples.put(b, B_OFFSET, b.audio[0, :b.lengths[0]].copy(), b.pads[0], 100)
         self.set(chord_preset='Korg')

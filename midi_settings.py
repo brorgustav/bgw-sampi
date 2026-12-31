@@ -40,6 +40,12 @@ CC_DEFAULTS = {**{k: spec.cc for k, spec in CONTROLS.items()}, 'key_mode': 20, '
                **{k: spec[0] for k, spec in bgwxchords.CC.items()}}
 DEFAULTS = {**BASE, **CC_DEFAULTS}
 CC_KEYS = ('pedal', 'sync', *CC_DEFAULTS)
+PAD_LAYER_KEYS = ('layer_a', 'layer_b')
+
+
+def mapping_fields(fields, pad_ab):
+    """Hide the two side selectors while retaining the complete saved map."""
+    return [k for k in fields if pad_ab or k not in PAD_LAYER_KEYS]
 
 
 SPLIT_TITLE = 'Keyboard/Pad Channel split'
@@ -222,7 +228,9 @@ class Editor:
         if msg.type == 'control_change':
             message = f'CC {msg.control}={msg.value}'
             key = next((k for k in CC_KEYS if mapping[k] == msg.control), None)
-            if key:
+            if key in PAD_LAYER_KEYS and not self.bank.pad_ab:
+                key, label = None, 'Per-pad A/B off'
+            elif key:
                 label = LABELS[key].removesuffix(' CC')
         else:
             message = f'Note {msg.note} v{msg.velocity}'

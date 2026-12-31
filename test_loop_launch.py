@@ -23,7 +23,7 @@ from test_standalone import fixture
 
 class LoopLaunchTests(unittest.TestCase):
     def setUp(self):
-        self.b = b = Bank(8000, 257, 8000, trim_db=0)
+        self.b = b = Bank(8000, 257, 8000, trim_db=0, pad_ab=True)
         b.tempo = 120
         b.sync = False
         self.put(0)

@@ -9,7 +9,7 @@ import interface
 
 class Interface(unittest.TestCase):
     def setUp(self):
-        self.b = Bank(128, 16)
+        self.b = Bank(128, 16, pad_ab=True)
         self.b.lengths[0] = self.b.positions[0] = 100
         self.c = ui.Controls(self.b, SimpleNamespace(level=55))
         self.c.win = MagicMock()

@@ -68,7 +68,7 @@ class SlotPresetsTest(unittest.TestCase):
     def test_pair_confirmation_on_panel_and_terminal(self):
         from sound_layers import B_OFFSET as B
         from terminal_ui import Controls
-        p = fixture()
+        p = fixture(pad_ab=True)
         self.addCleanup(p.close)
         b = p.b
         c = p.controls = Controls(b, p.gain)
@@ -95,7 +95,7 @@ class SlotPresetsTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.object(audio_settings, 'ROOT', self.root))
-        self.source = b = Bank(24000, 128, 12000)
+        self.source = b = Bank(24000, 128, 12000, pad_ab=True)
         self.pad = samples.Pad(name='Soft reed', attack=6, release=139, pan=-13,
                                mode='gate', velocity=True, pitch=3, fine=-20,
                                trim_start=30, trim_end=500, loop_start=50, loop_end=400,
@@ -251,7 +251,7 @@ class SlotPresetsTest(unittest.TestCase):
         with patch('sampler_menu.prompt', return_value='Custom'):
             terminal(win,SlotPresets(b,0))
         self.assertTrue(slots.is_pair('Custom',24000))
-        p = fixture()
+        p = fixture(pad_ab=True)
         self.addCleanup(p.close)
         b = p.b
         b.select_slot(7)

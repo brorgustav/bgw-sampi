@@ -98,6 +98,8 @@ class Hub:
     def configure_keys(self, pad, config):
         is_gamepad = config.get('gamepad')
         mapping = config['keys'] if is_gamepad else self.shared_keys | config['keys']
+        if not self.controls.bank.pad_ab:
+            mapping = {k:v for k,v in mapping.items() if v not in layers.PAD_ACTIONS}
         allowed = {key for key,action in mapping.items() if action != 'Disabled'}
         if not is_gamepad and (not self.desktop or config['isolated']):
             # SDL already reports real key releases. On the console and
@@ -169,7 +171,7 @@ class Hub:
         if (action in ('Tap tempo', sq.UNDO, sq.CLEAR) or
                 (c.bank.tempo_holds and action in sq.TEMPO_ACTIONS)) and c.sequencer_open:
             return True
-        if action == 'Key Mode' or action in layers.ACTIONS:
+        if action == 'Key Mode' or (c.bank.pad_ab and action in layers.ACTIONS):
             return c.menu_performance
         if not c.menu_notes:
             return False

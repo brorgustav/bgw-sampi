@@ -30,7 +30,9 @@ class Capture:
 
     @classmethod
     def from_bank(cls, b, state, take, route, monitor, action, peak, capacity, wav):
-        if take:
+        if not b.pad_ab:
+            target = f'Pad {take.slot+1:02}' if take else ''
+        elif take:
             side = 'B' if take.slot >= layers.B_OFFSET else 'A'
             target = f'Pad {layers.pad_number(take.slot)+1:02} {side}'
         else:

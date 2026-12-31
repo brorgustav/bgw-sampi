@@ -64,7 +64,7 @@ def menu_buttons(kind, hint, keys):
     if kind not in ('root','sections','fields','edit'):
         return ()
     action = {'A Back  B adjust':'Adjust', 'B adjust':'Adjust',
-              'A Back  B Open':'Open', 'B Return':'Return',
+              'A Back  B Open':'Open', 'B Return':'Return', 'B Layer pads':'Layer',
               'X/Y adjust  B done':'Done', 'X/Y adjust  B apply':'Apply'}.get(hint)
     if kind in ('root','sections'):
         action = action or 'Open'
@@ -131,6 +131,8 @@ class Gestures:
         if name.startswith('double_') and not options.get('hat_double_tap', True):
             return 'Off'
         action = options.get('hat_'+name, GESTURES[name])
+        if action in layers.PAD_ACTIONS and not self.panel.b.pad_ab:
+            return 'Off'
         return self.actions.get(action, action)
 
     def fire(self, action, keys):

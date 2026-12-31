@@ -402,12 +402,12 @@ def main(boot_marker=None, startup_ui=None):
         speaker = settings.speaker_mix(args.block)
     if args.demo:
         from demo import kit
-        sampler = kit(args.rate, args.block)
+        sampler = kit(args.rate, args.block, pad_ab=args.pad_ab)
     elif args.bank:
         from bank import Bank
         sampler = Bank(args.rate * args.seconds, args.block, 0 if args.raw else args.rate,
                        preroll_ms=args.preroll_ms, trim_db=args.trim_db, trigger_db=args.trigger_db,
-                       silence_ms=args.silence_ms)
+                       silence_ms=args.silence_ms, pad_ab=args.pad_ab)
     else:
         sampler = Sampler(args.rate * args.seconds)
     if args.bank:

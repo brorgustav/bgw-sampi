@@ -59,6 +59,17 @@ class MidiLearn(unittest.TestCase):
         self.menu(cc(90), ord('F'), ord('l'), cc(59), 10)
         self.assertEqual(self.bank.mapping['strip_left'], 59)
 
+    def test_find_ignores_disabled_layer_buttons_and_preserves_cc_assignments(self):
+        number = self.bank.mapping['layer_b']
+        win = self.menu(cc(number), ord('f'), 10)
+        lines = [call.args[2] for call in win.addnstr.call_args_list]
+        self.assertIn(f'CC {number}=127  Per-pad A/B off', lines)
+        self.assertEqual(midi_settings.load()['layer_b'], number)
+        self.bank = Bank(64, 16, pad_ab=True)
+        win = self.menu(cc(number), ord('f'), 27)
+        self.assertTrue(any(f'> CC {number}' in c.args[2] and 'Layer B' in c.args[2]
+                            for c in win.addnstr.call_args_list))
+
     def test_activity_note_ranges_and_ignored_releases(self):
         b = self.bank
         with midi_settings.Editor(b) as editor:

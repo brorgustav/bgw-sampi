@@ -103,7 +103,7 @@ class Controls:
         self.clipboard_actions = ()
         from local_hid import via_ssh
         self.ssh = via_ssh()
-        self.menu = interface.Menu()
+        self.menu = interface.Menu(pad_ab=bank.pad_ab)
         self.terminal_options = {}
         self.fit_terminal = False
         self.colors = {}
@@ -309,7 +309,7 @@ class Controls:
             return False
         if self.calculator and self.keymap.get(key) in calculator.NAVIGATE:
             return False
-        if not settings and key in ('(', ')'):
+        if self.bank.pad_ab and not settings and key in ('(', ')'):
             self.controller_notice(self.bank.select_layer('A' if key == '(' else 'B'))
             return True
         piano = self.bank.pad_layout == pad_layout.PIANO
@@ -456,6 +456,8 @@ class Controls:
 
     def pad(self, key, *, fine=False, held=0):
         action = self.keymap[key]
+        if not self.bank.pad_ab and action in layers.PAD_ACTIONS:
+            return
         if action in layers.ACTIONS:
             button = (self.source, self.physical_key) if self.physical_key is not None else None
             return self.controller_notice(self.bank.select_layer(action[-1], button=button))
@@ -705,7 +707,7 @@ class Controls:
                 return tempo_arrow(self, CODES[direction] if direction else key)
         if keyboard and not store_mutes and self.envelope_preview and self.preview_note(key):
             return
-        if keyboard and self.on_grid and key in ('(', ')'):
+        if self.bank.pad_ab and keyboard and self.on_grid and key in ('(', ')'):
             return self.controller_notice(self.bank.select_layer('A' if key == '(' else 'B'))
         if keyboard and isinstance(key, str) and len(key) == 1 and self.piano_active:
             if key == chr(5):  # Ctrl+E opens the sequencer when semicolon is a pad.
@@ -1249,7 +1251,7 @@ def _draw_mapping(win, editor, values, fields, row, warning):
 def _configure(win, action, bank, controls, editor):
     import midi_settings
     import audio_settings as settings
-    fields = list(midi_settings.DEFAULTS)
+    fields = midi_settings.mapping_fields(midi_settings.DEFAULTS, bank.pad_ab)
     options = {k:list(range(113 if k in ('play','loop') else 128)) for k in fields}
     values = bank.mapping.copy()
 

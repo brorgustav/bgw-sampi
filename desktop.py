@@ -192,7 +192,8 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                             if (not rec.used and not rec.latched and rec.down is not None
                                     and rec.source in (('desktop', pg.K_LSHIFT), ('desktop', pg.K_RSHIFT))):
                                 rec.disarm()
-                            bank.select_layer('A' if e.unicode == '(' else 'B', button=('desktop', e.key))
+                            if bank.pad_ab:
+                                bank.select_layer('A' if e.unicode == '(' else 'B', button=('desktop', e.key))
                         continue
                     if (panel and panel.library_open and not command and
                             (pg.K_F1 <= e.key <= pg.K_F12 or e.key == pg.K_SPACE

@@ -4,6 +4,30 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Two-pad Key Mode is the default
+
+- `pad_ab` is a device preference in **Sampler → Playback**. It defaults
+  to false and requires a Sampi restart. `Bank.pad_ab` is the mode for the
+  current session. `has_b` tracks allocated rows, even in an enabled session
+  with no B audio. The project format and numbered MIDI pads are unchanged.
+- `Bank.key_mode_button` and `set_key_layers` pair numbered pads.
+  `_legacy_layer` stores the second number. Keep both recorded lanes,
+  chord playback, tuning, balance and paired slot presets available.
+  `sample_menu.LayerPicker` shares the numbered selection and project
+  generation check between Ctrl+K and the display.
+- With per-pad layers off, `storage.prepare_bank` validates B and keeps
+  its original WAV and settings in `parked_b`, outside the playable
+  audio rows. Saves write them back and regenerate the sequence pitch
+  fields. `project_settings` preserves an inactive Key Mode assignment
+  through unrelated saves. A B-only pad stays silent. Re-enabling a
+  native pair takes priority over a conflicting numbered pair.
+- Keep A/B control assignments in preferences. Hide inactive actions,
+  skip their GPIO reservations and avoid targeting any B sound.
+  `test_pad_modes`, `test_layers` and `test_sound_layers` cover both
+  workflows. For hardware verification, try a mapped Key Mode press with
+  two loaded pads, check the LCD blend and listen to both sounds, then
+  re-enable Per-pad A/B and check a saved B recording.
+
 ## Pirate speaker and output interruptions
 
 - `speaker_boot.py` owns the exact tagged GPIO 25 boot mute for a Bonnet
@@ -110,7 +134,7 @@ deferred restart on a spare installation with a backed-up project.
 - `sequence_controls.step_view` copies one 16-step page for the terminal and panel. Only Jump playback follows the playing pattern when another pattern is open for editing. `test_step_navigation` covers mapped controls, both editors, wrap, previews, mode changes, MIDI clock, swung audio, song mix and overdub.
 - The standalone Step settings target follows the last step toggled or reached with a jump. Scrolling past other steps to reach the settings row leaves the target in place.
 
-### Two sounds per pad
+### Two sounds per pad (optional)
 
 - Call `select_layer(side, button=...)` on a physical press and `release_layer` on key-up. Two overlapping layer presses enter `layers_linked` until a single layer is selected. If a held layer has already tuned a note, rolling to the opposite button still switches tuning sides. Menus can select `A+B` directly.
 - `edit_layer` and `sound_slot` keep the previous individual file and recording target. `setting_slot` resolves the only sound on a partially filled linked pad. `linked_pair` identifies an active pair. The link resets on project load. Projects and slot presets already store both sounds' independent Attack and Release values.
@@ -122,7 +146,7 @@ deferred restart on a spare installation with a backed-up project.
 - `control_slot` is the numbered pad. Use `edit_slot` or `sound_slot(pad)` for editing, recording and waveform display. `pad_number` maps back to the grid. `pad_ready` includes B-only pads. A fresh project load resets the edit side to A. Changing pads keeps the chosen side. Switching sides during an armed or active recording is blocked.
 - `Bank.trigger` and `Bank._pitch` dispatch both rows. A+B sounds share one input identity and one recorded sequencer lane. Preserve the two rows' own envelopes, pitch, key loops and gates on playback. A one-voice limit allows one complete paired note. The older Key Mode shortcut between two numbered A-only pads still records two lanes. A new B on that instrument replaces the temporary pairing.
 - `project_files.archive_slots` checks the exact ZIP inventory for both storage and portable backups. The existing first WAV comment can list zero-based `layer_b` pad IDs. Each declared `pad-NN-b.wav` has its own `Sampi-B-1` comment with sound settings, level and pad balance. Undeclared, duplicate or missing members reject the whole load. A-only projects keep the old layout. Use the existing two-WAV slot preset format for interchange.
-- `test_sound_layers` exercises stereo output, MIDI, HID, recording, transitions, project and preset round trips, and compatibility. `test_strip_preview` checks physical key events through the panel waveform. `test_physical_controls` uses simulated GPIO. For a hardware check, assign two free switches in **Hardware → Buttons and GPIO → Layer buttons**, record B over a pad with A, hold a chord while switching sides, then save and reopen the project. Verify the two sounds, balance and independent key releases.
+- `test_sound_layers` exercises stereo output, MIDI, HID, recording, transitions, project and preset round trips, and compatibility. `test_strip_preview` checks physical key events through the panel waveform. `test_physical_controls` uses simulated GPIO. For a hardware check, enable **Per-pad A/B**, assign two free switches in **Hardware → Buttons and GPIO → GPIO pins**, record B over a pad with A, hold a chord while switching sides, then save and reopen the project. Verify the two sounds, balance and independent key releases.
 
 ### Held value adjustments
 

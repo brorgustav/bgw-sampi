@@ -126,7 +126,7 @@ def current(b, controls=None):
             return _tempo_hint(lr, ud, labels, b.seq.edit+1, b.tempo_steps)
         layers = 'Pick layers' if b.max_voices >= 2 else 'Pick sample'
         if b.chromatic is not None and b.layer_slot is None and not b.slice_count and b.max_voices >= 2:
-            layers = 'Add layer B'
+            layers = 'Add layer B' if b.pad_ab else 'Add second pad'
         a = lr if len(lr) <= 12 else 'L/R'
         z = ud if len(ud) <= 12 else 'U/D'
         return Hint('Key Mode', ((lr, 'Semitone'), (ud, 'Octave'), ('Pad', layers)),

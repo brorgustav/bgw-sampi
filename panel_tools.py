@@ -27,10 +27,10 @@ TOOLS = {'edit_history': 'Edit history', 'mute_groups': 'Mute groups', 'usb_file
 PREVIEW_DELAY = .08
 
 
-def bank_preview(path, rate):
+def bank_preview(path, rate, *, pad_ab=False):
     """Audition up to two seconds of the first occupied slot without switching."""
     with zipfile.ZipFile(path) as archive:
-        for filename in storage.archive_sounds(archive):
+        for filename in storage.archive_sounds(archive, include_b=pad_ab):
             try:
                 with archive.open(filename) as stream, wave.open(stream, 'rb') as wav:
                     if not wav.getnframes():
@@ -666,7 +666,7 @@ class Tools:
                     self.ask('Load project?' if self.is_bank else f'Replace pad {layers.label(i)}?',self.load)
             else:
                 if self.is_bank:
-                    self.preview = bank_preview(self.path, b.sample_rate)
+                    self.preview = bank_preview(self.path, b.sample_rate, pad_ab=b.pad_ab)
                 elif self.library:
                     # Explicit replay also works when auto-preview is off.
                     self.silence()

@@ -10,6 +10,10 @@ uses `1/10` for the same mapping. In the default 3×3 layout, keys **8** and
 **9** are inactive on page two, including in calculator mode. Custom
 assignments such as **Play slot 9** still target the same pad on either page.
 
+Each pad plays one sound by default. To [layer two samples](#layer-two-samples),
+hold the mapped **Key Mode** button and press two pads. In the terminal,
+play the first pad and press **Ctrl+K** to pick the second.
+
 In **Interface → Pad layout**, Sampi lists columns first. Choose **3×4
 (3 across)** for four rows with pad **1** at bottom left. Choose **4×3
 (4 across)** for three rows with **1–4** along the bottom.
@@ -59,7 +63,8 @@ on **Large** and open the **Pads** page.
 
 ![Pirate Audio LCD with 19 keys starting on A3. The first screen shows A/B blend, the second shows middle C and the third shows the four pitches of Cmaj7.](docs/pirate-piano.png)
 
-The keyboard stays in place. A and B have separate rows underneath it.
+The keyboard stays in place. These examples show optional **Per-pad A/B**.
+When enabled, A and B have separate rows underneath the keyboard.
 Filled letters show which sounds you're editing. When both sounds are
 loaded, the percentages above the pads show their blend.
 
@@ -73,7 +78,8 @@ the original side-by-side labels.
 
 ![Nine simulated Pirate LCD screens showing the A/B grid, Piano, Layer balance, linked Attack, keypad navigation, volume adjustment, threshold wait, a take on B and input clipping.](docs/performing.png)
 
-**Find a sound.** On projects with B enabled, look for the two little
+**Find a sound.** A pair such as **01+04** shows the two numbered pads playing
+in Key Mode. With **Per-pad A/B** enabled, look for the two little
 marks on each loaded pad. Left means A and right means B. Both can play
 even when just one letter badge below the grid is filled. The filled
 badge tells you which sound your next edit will change. On the Large
@@ -174,8 +180,8 @@ Use **Left/Right** to browse the strip and **Up/Down** to adjust.
 In the TUI, **+** works like **Up** and **−** works like **Down**.
 For master volume, open **Tab → Shortcuts → Master volume** or
 add **Master volume** to your strip.
-Mouse-enabled terminals can also click the bracketed arrows and the
-**A**, **A+B** and **B** buttons above the strip. The buttons give way
+Mouse-enabled terminals can also click the bracketed arrows. Turning on
+**Per-pad A/B** adds **A**, **A+B** and **B** buttons above the strip. The buttons give way
 to recording instructions and longer alerts on small screens.
 The strip stays on the same row while you arm, record and finish.
 
@@ -353,6 +359,9 @@ Finished takes skip that wait. **K** still saves immediately.
 
 ### Copy a whole instrument
 
+For a pair of numbered pads, use [Save both layers](#save-a-slot-preset).
+The following shortcuts copy a single pad with **Per-pad A/B** enabled.
+
 1. Play a pad with two sounds. Open **Edit → Copy and history → Copy both**.
 2. Play the destination pad and choose **Edit → Copy and history → Paste both**.
 3. Use **U** to undo both sides in one step. If either destination is locked,
@@ -376,12 +385,11 @@ Switching pads recalls the attached chords. Choose **Use project chords**
 to remove that override. The project mix stays intact. The terminal pad
 editor also has **Library → Slot presets**.
 
-Choose **Edit → Files and presets → Slot presets → Save both layers** on an A+B pad or a
+Choose **Edit → Files and presets → Slot presets → Save both layers** on a
 pair in Key Mode. This saves both recordings, settings, balance and chords.
-Select the destination pad and choose the preset → **Load A+B here**.
-**Save current** stores just the side you are editing. To spread the pair
-over two A-only pads, choose **Load layers A** and a second pad. Undo
-restores both sounds together.
+Select the first destination pad, choose the preset, then **Load layers A**
+and a second pad. Undo restores both sounds together. If you enable
+**Per-pad A/B**, **Load A+B here** puts both sounds on a single pad.
 
 Choose **Projects → New project** on the display. Confirm the next free number
 or cancel to stay in the current project. In the terminal, choose **G → + New
@@ -570,6 +578,36 @@ tap to release. Press **K** on the grid to save these per-pad choices.
 
 ### Layer two samples
 
+1. Hold the mapped **Key Mode** button and press two loaded pads, such
+   as **01** and **04**. Release the button. **01+04** means your next
+   note plays both. On the desktop, hold **K**.
+2. With one sound already playing in Key Mode, hold the button and press
+   just the second pad to add it. With both active, hold and choose just
+   one pad to return to a single sound. Tap **Key Mode** to exit.
+3. Use **Layer balance**, **Transpose A** and **Transpose B** on the
+   strip. A is the first pad you chose and B is the second. Save the
+   project to recall the pair, or [save both layers as a preset](#save-a-slot-preset).
+
+On the display or terminal, play the first pad, then choose **Edit →
+Key Mode → Layer two pads**. Press **Right** on the second pad to play
+them together or **Left** to cancel. **Ctrl+K** opens this picker over
+SSH. Plain **K** on the terminal grid saves the project.
+
+![Pirate LCD selecting pad 04 Bass C to layer with pad 01.](docs/two-pad-picker.png)
+![Pirate LCD showing pad 01 Bell and pad 04 Bass C at 50:50 on the Key Mode strip.](docs/two-pad-blend.png)
+
+In this example, **01** is the bell and **04** is the bass. At **50:50**
+you hear both at their saved levels. Turn the blend down to bring out the
+bell, or up to bring out the bass.
+
+#### Optional per-pad A/B
+
+Open **sampi-config → Sampler → Playback → Per-pad A/B**, turn it on,
+save and restart Sampi. With the switch off, older projects play A at
+its own level. B-only pads appear empty. Sampi keeps the B recordings,
+their settings and your button mappings when you save. Re-enable the
+switch and restart to play them again.
+
 Each pad can hold A and B. Press **(** for A or **)** for B on the
 terminal grid. On the display, choose **Edit → Layers → Layer A** or **Layer B**.
 You can also learn two **Layer A** and **Layer B** keys under **Numpad**
@@ -607,11 +645,7 @@ Use mapped buttons, momentary MIDI CC50/51 or the desktop **`(`** and
 **`)`** keys. Over SSH, these characters select the edit side. Use the
 Key Mode strip to change **Transpose A** and **Transpose B**.
 
-You can also combine two A-only pads. With pad 1 in Key Mode, hold **Key Mode** on the controller or
-**K** on the desktop, press pad 4 and release the modifier. **01+04**
-means both pads now play together. To pick a new pair, hold the button
-and press two loaded pads. With a pair active, hold and pick just one pad
-to play it alone. Tap Key Mode to exit.
+#### Controls for either kind of pair
 
 - **Layer balance** blends the sounds while you play. **50:50** leaves
   both levels unchanged. Each A+B pad keeps its balance. Only a temporary
@@ -909,21 +943,22 @@ source preview, use **Apply** to switch or **Left** to cancel.
 
 ![Pirate LCD at native resolution. Large above Compact. Follow Edit 01 A+B through Layers, Envelope, editing Attack, Files and a paste confirmation.](docs/sample-menu.png)
 
-**Edit A+B** links eligible settings. Each side keeps its own attack and
+These screens show optional **Per-pad A/B**. **Edit A+B** links eligible settings.
+Each side keeps its own attack and
 release. In the example, A has a 5 ms attack and B has 140 ms. **To B**
 means recordings and individual files still go to B. The last individual
 layer button you pressed chooses that destination.
 
 | Under Edit | What you can do |
 |---|---|
-| Layers | Choose a slot, preview it, edit A, B or both |
+| Pad sound | Choose a slot and preview it. With Per-pad A/B enabled, this becomes Layers and lets you edit A, B or both |
 | Waveform | Open the wave editor, adjust clip start and end, slice to pads |
 | Playback | Set playback mode, loop, loop launch timing, pitch, cents and velocity response |
 | Envelope | Adjust attack and release. Play another pad to edit its envelope |
 | Mixer | Set level, pan, mute and solo or recall mute groups |
-| Key Mode | Choose voice mode, glide, key loop, transpose, fine tuning and chords |
+| Key Mode | Layer two pads, choose voice mode, glide, key loop, transpose, fine tuning and chords |
 | Files and presets | Load a WAV or slot preset, import USB samples, open Sample tools or lock the sound |
-| Copy and history | Copy or paste a single sound or both layers, or review recent edits |
+| Copy and history | Copy or paste a sound and review recent edits. Per-pad A/B adds Copy both and Paste both |
 
 On an empty layer, **Files and presets** comes first and includes recording.
 Only available actions appear. A pad change between key presses can remove
