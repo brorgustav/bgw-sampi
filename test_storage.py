@@ -1,7 +1,9 @@
 from pathlib import Path
+import io
 import tempfile
 import unittest
 from unittest.mock import patch
+import wave
 import zipfile
 
 import numpy as np
@@ -101,6 +103,56 @@ class Persistence(unittest.TestCase):
         self.assertEqual(self.bank.lengths, other.lengths)
         self.assertEqual(other.positions, other.lengths)
         np.testing.assert_array_equal(other.audio, self.bank.audio)
+
+    def test_streamed_wav_matches_previous_format_and_bounds_copies(self):
+        size = 2 * storage._WAV_CHUNK + 3
+        pcm = np.arange(size, dtype='i2').reshape(1, -1)
+        buf = io.BytesIO()
+        writes = []
+        original = zipfile.ZipFile.open
+
+        def watch(archive, entry, mode, *args, **kwargs):
+            member = original(archive, entry, mode, *args, **kwargs)
+            write = member.write
+            def record(data):
+                writes.append(len(data))
+                return write(data)
+            member.write = record
+            return member
+
+        with zipfile.ZipFile(buf, 'w') as archive, patch.object(zipfile.ZipFile, 'open', watch):
+            for frames in (0, 1, storage._WAV_CHUNK, size):
+                storage._write_wav(archive, f'{frames}.wav', pcm, 0, 44100, frames)
+        self.assertEqual(max(writes), 2 * storage._WAV_CHUNK)
+        with zipfile.ZipFile(buf) as archive:
+            self.assertIsNone(archive.testzip())
+            for info in archive.infolist():
+                frames = int(info.filename.split('.')[0])
+                previous = io.BytesIO()
+                with wave.open(previous, 'wb') as wav:
+                    wav.setparams((1, 2, 44100, frames, 'NONE', ''))
+                    wav.writeframes(pcm[0, :frames].tobytes())
+                self.assertEqual(archive.read(info), previous.getvalue())
+
+    def test_failed_pcm_chunk_keeps_the_last_project(self):
+        before = self.path.read_bytes()
+        original = zipfile.ZipFile.open
+        def fail(archive, entry, mode, *args, **kwargs):
+            member = original(archive, entry, mode, *args, **kwargs)
+            write = member.write
+            def full(data):
+                if len(data) != 44:
+                    raise OSError('Disk full during PCM write')
+                return write(data)
+            member.write = full
+            return member
+        self.bank.change_level(0, 5)
+        with patch.object(zipfile.ZipFile, 'open', fail):
+            with self.assertRaisesRegex(OSError, 'Disk full during PCM write'):
+                storage.save(self.bank, 48000, self.path)
+        self.assertNotEqual(self.bank.saved_version, self.bank.version)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
 
     def test_failed_write(self):
         before = self.path.read_bytes()

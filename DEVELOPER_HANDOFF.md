@@ -20,13 +20,28 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   ordinary duplex sessions. A missing mic can keep retrying while the
   opened output is measured. Recheck `test_audio_learning` and
   `test_audio_formats` when changing the retry or stream lifecycle.
-- On the Pi 4, manually holding BCM 25 low silenced the Pirate speaker
-  while the MAX98357A stream remained active. A later output warning
-  coincided with a new ALSA trigger timestamp. These observations address
-  separate problems. Verify a cold boot, the actual libgpiod level, USB
-  override, display and buttons, then compare warnings at 256 and 512
-  frames with the same project and input mode. Offline tests simulate
-  the firmware and GPIO. Power-on and audible transients need hardware.
+- A Pi 4 with the MAX98357A at 48 kHz, the Pirate LCD and Mix input with
+  the mic missing still showed output warnings at 256 and 512 frames.
+  The service kept running and GPIO 25 stayed low during the 512-frame
+  test. New ALSA trigger timestamps coincided with warnings. Some occurred
+  during project writes or HID scans, others occurred outside those windows.
+  A larger buffer alone did not resolve the reports. Boot noise needs a
+  separate cold-start check.
+- `local_hid.nodes` reads normal Linux class links directly. Keep the
+  virtual keyboard exclusion, Bluetooth UHID paths and device identity
+  checks on reconnect. An isolated Pi 4 comparison over ten entries cut
+  median cached scan CPU time from 3.05 ms to 0.40 ms.
+- `storage._write_wav` writes a standard 44-byte mono PCM16 header and
+  bounded immutable chunks. The project version and clip checks still
+  guard publication. A Pi 4 in-memory comparison of 23 synthetic WAVs
+  (7.13 MiB) took 35.1 ms before and 24.5 ms after, median CPU time
+  over three trials. This excludes SD card writes and is not a measurement
+  of audible improvement.
+- On the updated build, compare idle, playing chords and making edits
+  at the same block size. Use `journalctl --user -u sampi -b -f` to see
+  each new headless output warning with the interval, prior callback wall
+  and CPU times and deadline when available. Formatting runs on the control
+  thread. Verify sound on the Bonnet and check the Pirate mute separately.
 
 ## December 30 sampler changes
 

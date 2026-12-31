@@ -24,6 +24,43 @@ from test_standalone import fixture
 from test_ui_simplicity import Screen
 
 
+class InputNodes(TestCase):
+    def setUp(self):
+        tmp = self.enterContext(TemporaryDirectory())
+        self.root = Path(tmp) / 'class' / 'input'
+        self.root.mkdir(parents=True)
+        self.enterContext(patch.object(local_hid, 'INPUT_CLASS', str(self.root)))
+
+    def test_direct_class_links_skip_virtual_keyboards_and_keep_bluetooth(self):
+        for event, path in (
+                ('event1', '../../devices/platform/usb1/input/input1/event1'),
+                ('event2', '../../devices/virtual/input/input2/event2'),
+                ('event3', '../../devices/virtual/misc/uhid/bluetooth/input/input3/event3'),
+                ('event12', '/sys/devices/platform/usb2/input/input12/event12'),
+                ('mouse0', '../../devices/platform/usb1/input/input1/mouse0')):
+            (self.root / event).symlink_to(path)
+        with patch('local_hid.os.path.realpath', side_effect=AssertionError('walked device parents')):
+            self.assertCountEqual(local_hid.nodes(), ['/dev/input/event1', '/dev/input/event3',
+                                                       '/dev/input/event12'])
+
+    def test_indirect_link_and_unplug_during_enumeration(self):
+        virtual = self.root / 'virtual' / 'input' / 'input1'
+        virtual.mkdir(parents=True)
+        (self.root / 'alias').symlink_to(virtual)
+        (self.root / 'event1').symlink_to('alias')
+        (self.root / 'event2').symlink_to('../../devices/platform/usb2/input/input2/event2')
+        (self.root / 'event3').mkdir()
+        readlink = os.readlink
+
+        def read(path, *args, **kwargs):
+            if path == str(self.root / 'event2'):
+                raise FileNotFoundError(path)
+            return readlink(path, *args, **kwargs)
+
+        with patch('local_hid.os.readlink', side_effect=read):
+            self.assertEqual(list(local_hid.nodes()), ['/dev/input/event3'])
+
+
 class PhysicalInputs(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -86,6 +123,25 @@ class PhysicalInputs(TestCase):
         h = Hub(c,primary,bool(primary),[])
         self.addCleanup(h.close)
         return Router(h,{},headless=True)
+
+    def test_steady_discovery_skips_key_map_and_detects_reused_event_number(self):
+        with patch.object(calculator, 'key_codes', wraps=calculator.key_codes) as codes:
+            self.scan.scan()
+            codes.assert_not_called()
+            self.attach(2)
+            self.attach(3)
+            self.scan.scan()
+            old_devices = self.scan.devices
+            self.assertEqual(codes.call_count, 1)
+            self.scan.scan()
+            self.assertEqual(codes.call_count, 1)
+            self.assertEqual(self.evdev.InputDevice.call_count, 2)
+            self.attach(2, ['Key A'])
+            self.scan.scan()
+            self.assertEqual(codes.call_count, 2)
+            self.assertEqual(self.evdev.InputDevice.call_count, 3)
+            self.assertNotEqual(self.scan.devices, old_devices)
+            self.assertEqual(len(self.scan.devices), 2)
 
     def power_hold(self, *, stagger=False):
         self.start(patch('hardware.model', return_value='Raspberry Pi Zero 2 W'))

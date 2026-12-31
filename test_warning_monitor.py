@@ -1,4 +1,7 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -29,6 +32,51 @@ class MonitorTests(unittest.TestCase):
         for part in ('Priming (info) 1', 'Output underflow 1  |  overflow 1',
                      'input overflow', '15%', '40%', '5.33 ms', 'DAC'):
             self.assertIn(part, text)
+
+    def test_headless_flag_uses_the_prior_audio_callback_at_the_incident(self):
+        m = self.monitor
+        self.assertEqual(m.output_detail(), '')
+        t = m.start
+        m.stats[1].timed(.014, 512, 48000, start=t, cpu=.002)
+        with patch('warning_monitor.time.monotonic', return_value=t+.016):
+            m.record(1, SimpleNamespace(output_underflow=True))
+        m.stats[1].timed(.001, 256, 48000, start=t+.016, cpu=.0008)
+        m.record(0, SimpleNamespace(input_overflow=True))
+        self.assertEqual(m.output_detail(), 'output underflow | interval 16.00 ms | '
+                         'prior callback 14.00 ms (CPU 2.00 ms) | deadline 10.67 ms')
+        m.record(1, SimpleNamespace(output_overflow=True))
+        self.assertEqual(m.output_detail(), 'output overflow')
+        m.reset()
+        m.record(1, SimpleNamespace(output_underflow=True))
+        self.assertEqual(m.output_detail(), 'output underflow')
+
+    def test_headless_underflow_explained_once_without_report_or_restart(self):
+        sd = MagicMock()
+        sd.RawOutputStream.return_value.__enter__.return_value = self.out
+        self.out.active = True
+        argv = ['sampler.py', '--headless', '--demo', '--no-midi', '--no-defaults',
+                '--block', '512', '--rate', '48000']
+        text = StringIO()
+        ticks = iter([1, 2, 3])
+        def advance(_):
+            tick = next(ticks)
+            if tick == 1:
+                render = sd.RawOutputStream.call_args.kwargs['callback']
+                render(bytearray(2048), 512, None, None)
+                render(bytearray(2048), 512, None, SimpleNamespace(output_underflow=True))
+            if tick == 3:
+                raise KeyboardInterrupt
+        with tempfile.TemporaryDirectory() as d, patch('pathlib.Path.home', return_value=Path(d)), \
+                patch.dict('sys.modules', sounddevice=sd), patch('sys.argv', argv), \
+                patch('hardware.select'), patch('sampler.output_device'), patch('controller_discovery.start'), \
+                patch('controller_discovery.start_pads'), patch('sampler.time', wraps=time) as clock, \
+                redirect_stdout(text):
+            clock.sleep.side_effect = advance
+            with self.assertRaises(KeyboardInterrupt):
+                sampler.main()
+        sd.RawOutputStream.assert_called_once()
+        self.assertEqual(text.getvalue().count('audio warnings (in/out) 0 1 | output underflow'), 1)
+        self.assertIn('deadline 10.67 ms', text.getvalue())
 
     def test_advice_tracks_actual_warnings_and_wait_time(self):
         self.assertEqual(self.monitor.advice(), [])

@@ -1,5 +1,5 @@
 """Portable bank format with one mono PCM WAV per sample slot."""
-import io
+import struct
 import json
 from dataclasses import asdict, replace
 from samples import Pad, read_pcm
@@ -112,14 +112,27 @@ def save_current(bank, rate, expected):
         return _save(bank, rate, Path(expected))
 
 
+_WAV_CHUNK = 65536  # mono frames, at most 128 KiB per PCM copy
+
+
 def _write_wav(archive, filename, audio, i, rate, size, extra=b''):
-    buffer = io.BytesIO()
-    with wave.open(buffer, 'wb') as wav:
-        wav.setparams((1, 2, rate, size, 'NONE', ''))
-        wav.writeframes(audio[i, :size].astype('<i2', copy=False).tobytes())
+    pcm = audio[i, :size]
+    if len(pcm) != size:
+        raise ValueError('Project changed during save. Try again')
+    if not 1 <= rate <= 384000:
+        raise ValueError('Invalid project sample rate')
     entry = zipfile.ZipInfo(filename, datetime.now().timetuple()[:6])
     entry.extra = extra
-    archive.writestr(entry, buffer.getvalue())
+    # The ZIP member is write-only. Its mono PCM16 header is fully known,
+    # including for an empty pad. No full-size BytesIO or seek on write error.
+    n = 2 * size
+    with archive.open(entry, 'w') as stream:
+        stream.write(struct.pack('<4sI8sIHHIIHH4sI', b'RIFF', n + 36, b'WAVEfmt ',
+                                 16, 1, 1, rate, rate * 2, 2, 16, b'data', n))
+        for start in range(0, size, _WAV_CHUNK):
+            # Keep each chunk stable between the ZIP checksum and disk write.
+            # The version check in _save rejects an edit during the transfer.
+            stream.write(pcm[start:start + _WAV_CHUNK].astype('<i2', copy=False).tobytes())
     return entry
 
 

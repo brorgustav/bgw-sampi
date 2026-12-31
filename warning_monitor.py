@@ -170,6 +170,22 @@ class WarningMonitor:
     def __iter__(self):
         return iter((self.stats[0].total, self.stats[1].total))
 
+    def output_detail(self):
+        """Explain the latest output flag on the control thread, even without a report."""
+        events = self.stats[1].events
+        if not events:
+            return ''
+        when, flags = events[-1]
+        label = ', '.join(LABELS[i] for i in flags) or 'other output status'
+        if 2 not in flags:
+            return label
+        for event in reversed(tuple(self.dropouts)):
+            stamp, side, *_context, elapsed, reason, gap, cpu, budget, _extra = event
+            if side == 1 and reason == 'underflow' and stamp == when - self.start and budget:
+                return (f'{label} | interval {gap*1000:.2f} ms | prior callback {elapsed*1000:.2f} ms'
+                        f' (CPU {cpu*1000:.2f} ms) | deadline {budget*1000:.2f} ms')
+        return label
+
     def record(self, direction, status):
         now = time.monotonic()
         stats = self.stats[direction]

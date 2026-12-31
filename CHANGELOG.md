@@ -4,6 +4,12 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Controller scans and project saves** use less CPU during playback.
+  Unchanged HID devices skip repeated path walks and key mapping work.
+  Saving streams the same WAV format to the project in 128 KiB chunks.
+  New headless output warnings identify the flag and include the previous
+  callback's timing when available.
+
 - **Pirate speaker** follows the opened output. Using an Adafruit Bonnet
   with the Pirate LCD keeps its buttons and screen working and holds the
   Pirate amplifier muted. Speaker setup can add a backed-up boot mute.

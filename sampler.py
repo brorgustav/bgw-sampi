@@ -1015,7 +1015,10 @@ def main(boot_marker=None, startup_ui=None):
                     state += ' | ' + group
             status = (state, *glitches, str(name))
             if status != previous:
-                print(state, name or '', 'audio warnings (in/out)', *glitches, flush=True)
+                detail = ()
+                if args.headless and status[2] and (previous is None or status[2] != previous[2]):
+                    detail = ('|', glitches.output_detail())
+                print(state, name or '', 'audio warnings (in/out)', *status[1:3], *detail, flush=True)
                 previous = status
             if headless_pads:
                 if pending and pending.done():

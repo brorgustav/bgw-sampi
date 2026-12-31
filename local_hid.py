@@ -1,11 +1,12 @@
 """Physical Linux HID discovery. No terminal, SSH or synthetic input sources."""
 from dataclasses import dataclass
 import os
-from pathlib import Path
 import threading
 
 import calculator
 import gamepad
+
+INPUT_CLASS = '/sys/class/input'
 
 
 def via_ssh():
@@ -18,11 +19,26 @@ def token(stat):
 
 
 def nodes():
-    for event in Path('/sys/class/input').glob('event*'):
-        # uinput keyboards live here. Bluetooth UHID endpoints have their own
-        # physical HID parent, even on hosts using /devices/virtual/misc/uhid.
-        if '/virtual/input/' not in str(event.resolve()):
-            yield '/dev/input/' + event.name
+    try:
+        entries = os.scandir(INPUT_CLASS)
+    except FileNotFoundError:
+        return
+    with entries:
+        for event in entries:
+            if not event.name.startswith('event') or not event.name[5:].isdigit():
+                continue
+            # Linux class links already contain the device path. Resolving
+            # each USB ancestor every second competes with audio on the Pi.
+            try:
+                target = os.readlink(event.path) if event.is_symlink() else ''
+                if not target.startswith(('../../devices/', '/sys/devices/')):
+                    target = os.path.realpath(event.path, strict=True)
+            except FileNotFoundError:
+                continue  # Unplugged between listing and inspecting the link.
+            # Exclude our own uinput keyboard but keep Bluetooth UHID devices
+            # under /devices/virtual/misc/uhid.
+            if '/virtual/input/' not in target:
+                yield '/dev/input/' + event.name
 
 
 @dataclass(frozen=True)
@@ -111,7 +127,7 @@ class Discovery:
         import evdev
         reserved = {p.lower() if calculator.bluetooth_id(p) else os.path.realpath(p)
                     for p in self.reserved}
-        mapping = calculator.key_codes(evdev.ecodes)
+        mapping = None
         current = {}
         error = ''
         for path in nodes():
@@ -123,6 +139,8 @@ class Discovery:
                 if key in self.cache:
                     current[key] = self.cache[key]
                 else:
+                    if mapping is None:
+                        mapping = calculator.key_codes(evdev.ecodes)
                     current[key] = inspect_device(evdev,path,identity,reserved,self.bluetooth,mapping)
             except PermissionError:
                 error = 'HID access denied'
