@@ -170,7 +170,7 @@ class WarningMonitor:
     def __iter__(self):
         return iter((self.stats[0].total, self.stats[1].total))
 
-    def output_detail(self):
+    def output_detail(self, *, metered=False):
         """Explain the latest output flag on the control thread, even without a report."""
         events = self.stats[1].events
         if not events:
@@ -180,10 +180,16 @@ class WarningMonitor:
         if 2 not in flags:
             return label
         for event in reversed(tuple(self.dropouts)):
-            stamp, side, *_context, elapsed, reason, gap, cpu, budget, _extra = event
+            stamp, side, *_context, elapsed, reason, gap, cpu, budget, extra = event
             if side == 1 and reason == 'underflow' and stamp == when - self.start and budget:
+                # The meter belongs to the completed block, before the gap.
+                # A headless launch without a screen or report can skip it.
+                level = ''
+                if metered and extra:
+                    *_state, peak, _master, _queues = extra
+                    level = f' | prior PCM peak {peak}/32768'
                 return (f'{label} | interval {gap*1000:.2f} ms | prior callback {elapsed*1000:.2f} ms'
-                        f' (CPU {cpu*1000:.2f} ms) | deadline {budget*1000:.2f} ms')
+                        f' (CPU {cpu*1000:.2f} ms) | deadline {budget*1000:.2f} ms{level}')
         return label
 
     def record(self, direction, status):

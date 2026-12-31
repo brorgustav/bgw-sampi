@@ -8,7 +8,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   Unchanged HID devices skip repeated path walks and key mapping work.
   Saving streams the same WAV format to the project in 128 KiB chunks.
   New headless output warnings identify the flag and include the previous
-  callback's timing when available.
+  callback's timing and metered output level when available.
+- **Sample library** skips hidden menu labels when stepping through sounds
+  with Library and +/−. Matching mono PCM16 WAVs load without resampling
+  or a trip through floating point.
 
 - **Pirate speaker** follows the opened output. Using an Adafruit Bonnet
   with the Pirate LCD keeps its buttons and screen working and holds the

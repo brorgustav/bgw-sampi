@@ -115,6 +115,26 @@ class LibraryShortcut(unittest.TestCase):
         self.assertFalse(self.p.modal)
         self.assertEqual(Library(b).cursor, 0)
 
+    def test_shortcut_skips_browser_labels_and_sees_files_added_between_holds(self):
+        with patch.object(Library, 'label', side_effect=AssertionError('built hidden browser rows')):
+            self.send('0')
+            self.tap('+')
+            self.settle()
+            self.assertEqual(self.b.pads[0].name, 'A')
+            self.send(calculator.KeyUp('0'))
+            self.wav('AA', 1500)
+            self.send('0')
+            self.tap('+')
+            self.settle()
+            self.assertEqual(self.b.pads[0].name, 'AA')
+            self.send(calculator.KeyUp('0'))
+        browser = Library(self.b)
+        self.assertEqual(browser.labels, ['A', '[01] AA', 'B', 'C'])
+        self.assertIs(browser.labels, browser.labels)
+        self.b.select_slot(1)
+        browser.follow_pad()
+        self.assertEqual(browser.labels, ['A', 'AA', 'B', 'C'])
+
     def test_tap_again_closes_the_file_menu_and_cuts_the_preview(self):
         self.tap('0')
         self.p.navigate('B')

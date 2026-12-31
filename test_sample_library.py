@@ -617,6 +617,29 @@ class Browser(unittest.TestCase):
         self.assertFalse(lib.files)
         self.assertTrue(self.path.is_file())
 
+    def test_index_keeps_root_first_then_one_level_and_only_exact_bookmarks(self):
+        root = samples.library_path(self.b)
+        loose = root / 'Z.WAV'
+        loose.touch()
+        folder = root / 'A'
+        folder.mkdir()
+        (folder / 'Hat.Wav').touch()
+        (folder / 'Hidden').mkdir()
+        (folder / 'Hidden' / 'nested.wav').touch()
+        (folder / '.skip.wav').touch()
+        (folder / 'alias.wav').symlink_to(loose)
+        self.b.select_slot(1)
+        self.b.library_resume = dict(root=str(root.absolute()), file='A//Hat.Wav', category='A')
+        library = Library(self.b)
+        self.assertEqual(library.files, [loose, folder / 'Hat.Wav', self.path])
+        self.assertIsNone(library.cursor)
+        library.select(library.filters.index('A'))
+        self.assertEqual(library.labels, ['Hat'])
+        self.b.library_resume['file'] = 'A/Hat.Wav'
+        restored = Library(self.b)
+        self.assertEqual(restored.files, [folder / 'Hat.Wav'])
+        self.assertEqual(restored.cursor, 0)
+
     def test_bad_settings_do_not_block_browsing_or_overwrite_preferences(self):
         audio_settings.save(STARS, 'damaged')
         library = Library(self.b)

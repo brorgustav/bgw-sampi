@@ -137,20 +137,29 @@ def link_recording(bank, i, pad, path):
 def library_files(bank):
     """Include the library root and one level of category folders."""
     root = library_path(bank)
-    if not root.exists():
-        return []
-    def visible(entry):
-        return not entry.name.startswith('.') and not entry.is_symlink() and entry.name.isprintable()
-    files = []
-    for path in root.iterdir():
-        if not visible(path):
-            continue
-        if path.is_dir():
-            files.extend(p for p in path.iterdir()
-                         if visible(p) and p.suffix.lower() == '.wav' and p.is_file())
-        elif path.suffix.lower() == '.wav' and path.is_file():
-            files.append(path)
-    return sorted(files, key=lambda p: (p.parent != root, str(p).casefold()))
+    loose, grouped, folders = [], [], []
+
+    def scan(directory, files, *, categories=False):
+        try:
+            entries = os.scandir(directory)
+        except FileNotFoundError:
+            return  # Empty library or a folder removed while browsing.
+        with entries:
+            for entry in entries:
+                name = entry.name
+                if name.startswith('.') or not name.isprintable() or entry.is_symlink():
+                    continue
+                if categories and entry.is_dir(follow_symlinks=False):
+                    folders.append(entry.path)
+                elif name.lower().endswith('.wav') and entry.is_file(follow_symlinks=False):
+                    files.append(entry.path)
+
+    # DirEntry normally knows the file type without a separate stat per WAV.
+    # Keep root files first, followed by the same case-insensitive folder order.
+    scan(root, loose, categories=True)
+    for folder in folders:
+        scan(folder, grouped)
+    return [Path(p) for paths in (loose, grouped) for p in sorted(paths, key=str.casefold)]
 
 
 def save_sample(bank, i, name, *, category=None):
@@ -287,6 +296,17 @@ def read_pcm(f, rate, capacity, *, excerpt=False):
         raise ValueError('Empty or too long for this project')
     if excerpt:
         size = min(size, capacity)
+    if hz == rate and width == 2 and channels == 1:
+        # Native library recordings need no resampling or float conversion.
+        result = np.empty(size, dtype=np.int16)
+        f.setpos(0)
+        for start in range(0, size, 65536):
+            count = min(65536, size-start)
+            raw = f.readframes(count)
+            if len(raw) != count * 2:
+                raise ValueError('Truncated WAV')
+            result[start:start+count] = np.frombuffer(raw, '<i2')
+        return result
     # Decode only the input window needed for each output chunk. Use
     # absolute frame coordinates and one look-ahead frame at the join.
     result = np.empty(size, dtype=np.int16)

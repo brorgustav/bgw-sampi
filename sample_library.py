@@ -131,8 +131,12 @@ class Library:
             self.triggers = bank.trigger_count
         self.root = samples.library_path(bank)
         self.paths = samples.library_files(bank)
-        folders = {p.parent.name for p in self.paths if p.parent != self.root}
-        self.filters = ['All samples', 'Favorites'] + sorted(folders, key=str.casefold)
+        self._folders = {}
+        for path in self.paths:
+            folder = path.parent
+            if folder != self.root:
+                self._folders.setdefault(folder.name, []).append(path)
+        self.filters = ['All samples', 'Favorites'] + sorted(self._folders, key=str.casefold)
         try:
             self.favorites = _stars(self.root)
         except (OSError, ValueError):
@@ -156,15 +160,22 @@ class Library:
             pad = self.bank.pads[self.slot]
             length = self.bank.lengths[self.slot]
         self.source = self._source(pad, length) if length else None
-        if hasattr(self, 'files'):
-            self.labels = [self.label(p) for p in self.files]
+        self._labels = None
+
+    def _indexed(self, name):
+        # Compare only against the existing index. Never probe a path from
+        # a project or bookmark, even if it looks like a valid WAV path.
+        if not isinstance(name, str) or not name:
+            return None
+        path = self.root / name
+        if path in self.paths and path.relative_to(self.root).as_posix() == name:
+            return path
 
     def _source(self, pad, length):
         # A project may come from another machine. Only match the current
         # index, never open a path taken from project metadata.
         if pad.library_file:
-            return next((p for p in self.paths
-                         if p.relative_to(self.root).as_posix() == pad.library_file), None)
+            return self._indexed(pad.library_file)
         if pad.library_file == '' or not pad.name:
             return None
         # Older projects only stored the first 32 characters of the stem.
@@ -207,7 +218,7 @@ class Library:
             state = {}
         # Match only indexed files. A saved path is never opened directly.
         name = state.get('file')
-        path = self.source or next((p for p in self.paths if str(p.relative_to(self.root)) == name), None)
+        path = self.source or self._indexed(name)
         if path is None:
             return None
         if str(path.relative_to(self.root)) != name:
@@ -256,13 +267,24 @@ class Library:
 
     def select(self, index):
         self.index = index
-        self.files = [p for p in self.paths if index == 0 or
-                      (index == 1 and self.starred(p)) or
-                      (index >= 2 and p.parent == self.root / self.category)]
-        self.labels = [self.label(p) for p in self.files]
+        if index == 0:
+            self.files = self.paths.copy()
+        elif index == 1:
+            self.files = [p for p in self.paths if self.starred(p)]
+        else:
+            self.files = self._folders[self.category].copy()
+        self._labels = None
+
+    @property
+    def labels(self):
+        # Holding Library and pressing +/- needs only the file list and cursor.
+        # A visible browser builds the labels for its final filter once.
+        if self._labels is None:
+            self._labels = [self.label(p) for p in self.files]
+        return self._labels
 
     def starred(self, path):
-        return str(path.relative_to(self.root)) in self.favorites
+        return bool(self.favorites) and str(path.relative_to(self.root)) in self.favorites
 
     def label(self, path):
         label = path.stem

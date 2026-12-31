@@ -1017,7 +1017,7 @@ def main(boot_marker=None, startup_ui=None):
             if status != previous:
                 detail = ()
                 if args.headless and status[2] and (previous is None or status[2] != previous[2]):
-                    detail = ('|', glitches.output_detail())
+                    detail = ('|', glitches.output_detail(metered=output_meter))
                 print(state, name or '', 'audio warnings (in/out)', *status[1:3], *detail, flush=True)
                 previous = status
             if headless_pads:

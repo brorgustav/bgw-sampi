@@ -147,6 +147,22 @@ class Samples(unittest.TestCase):
                 f.writeframes(b''.join(encode(v) for v in [-20, 10, 0, 0, 40, 20, 0, 0]))
             self.assertEqual(samples.read_wav(path, 1000, 128).tolist(), [-1280, 7680])
 
+    def test_native_mono_pcm_preserves_full_range_and_validates_partial_reads(self):
+        path = self.root / 'Long.WAV'
+        data = np.arange(2*65536 + 15, dtype='<i2')
+        with wave.open(str(path), 'wb') as out:
+            out.setparams((1, 2, 48000, len(data), 'NONE', ''))
+            out.writeframes(data.tobytes())
+        with wave.open(str(path), 'rb') as wav:
+            wav.setpos(128)
+            preview = samples.read_pcm(wav, 48000, 65539, excerpt=True)
+            self.assertEqual(wav.tell(), 65539)
+        np.testing.assert_array_equal(preview, data[:65539])
+        np.testing.assert_array_equal(samples.read_wav(path, 48000, len(data)), data)
+        path.write_bytes(path.read_bytes()[:-1])
+        with self.assertRaisesRegex(ValueError, 'Truncated WAV'):
+            samples.read_wav(path, 48000, len(data))
+
     def test_modes(self):
         self.b.midi(note())
         self.b.midi(note(velocity=0))

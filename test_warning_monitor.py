@@ -35,15 +35,21 @@ class MonitorTests(unittest.TestCase):
 
     def test_headless_flag_uses_the_prior_audio_callback_at_the_incident(self):
         m = self.monitor
+        m.bank = Bank(512, 512)
+        m.bank.out_peak = 0
         self.assertEqual(m.output_detail(), '')
         t = m.start
         m.stats[1].timed(.014, 512, 48000, start=t, cpu=.002)
         with patch('warning_monitor.time.monotonic', return_value=t+.016):
             m.record(1, SimpleNamespace(output_underflow=True))
+        m.bank.out_peak = 24000
         m.stats[1].timed(.001, 256, 48000, start=t+.016, cpu=.0008)
         m.record(0, SimpleNamespace(input_overflow=True))
         self.assertEqual(m.output_detail(), 'output underflow | interval 16.00 ms | '
                          'prior callback 14.00 ms (CPU 2.00 ms) | deadline 10.67 ms')
+        self.assertIn('prior PCM peak 0/32768', m.output_detail(metered=True))
+        m.record(1, SimpleNamespace(output_underflow=True))
+        self.assertIn('prior PCM peak 24000/32768', m.output_detail(metered=True))
         m.record(1, SimpleNamespace(output_overflow=True))
         self.assertEqual(m.output_detail(), 'output overflow')
         m.reset()
@@ -77,6 +83,7 @@ class MonitorTests(unittest.TestCase):
         sd.RawOutputStream.assert_called_once()
         self.assertEqual(text.getvalue().count('audio warnings (in/out) 0 1 | output underflow'), 1)
         self.assertIn('deadline 10.67 ms', text.getvalue())
+        self.assertNotIn('prior PCM peak', text.getvalue())
 
     def test_advice_tracks_actual_warnings_and_wait_time(self):
         self.assertEqual(self.monitor.advice(), [])

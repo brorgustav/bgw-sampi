@@ -37,11 +37,22 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   (7.13 MiB) took 35.1 ms before and 24.5 ms after, median CPU time
   over three trials. This excludes SD card writes and is not a measurement
   of audible improvement.
+- In the 20-minute 512-frame run before these improvements, 10 of 22
+  warnings were within 100 ms of a library pad change. The player also
+  reported pops at idle. Avoid attributing every pop to library activity.
+  `samples.library_files` uses directory entries and `Library` builds
+  browser labels only on demand. On the Pi with 147 WAVs, median CPU time
+  to prepare a category selection fell from about 41 ms to 7 ms before
+  reading any audio. The mono PCM16 path copies native-rate frames directly.
+  Recheck `test_library_steps`, `test_sample_library` and `test_samples`
+  if you change bookmarks, preview length or decoding.
 - On the updated build, compare idle, playing chords and making edits
   at the same block size. Use `journalctl --user -u sampi -b -f` to see
   each new headless output warning with the interval, prior callback wall
-  and CPU times and deadline when available. Formatting runs on the control
-  thread. Verify sound on the Bonnet and check the Pirate mute separately.
+  and CPU times and deadline when available. A metered session also shows
+  the preceding block's PCM peak. Zero means that block was digitally
+  silent. It cannot rule out a transient at the amplifier. Formatting runs
+  on the control thread. Check the Pirate mute separately.
 
 ## December 30 sampler changes
 
