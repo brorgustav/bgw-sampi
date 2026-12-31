@@ -13,6 +13,7 @@ import config_schema as schema
 import controller_setup
 import controllers
 import keypad_config
+import keyboard_setup
 import hardware_setup as support
 import midi_settings as midi
 import numpad_maps
@@ -333,6 +334,8 @@ class Settings(Form):
                 yield Item(page.title, partial(self.push, page.title, partial(self.category,schema.CALCULATOR)))
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
+            elif page.action == 'Keyboard setup':
+                yield Item(page.title, partial(self.edit, 'keyboard_maps'), 'One keyboard at a time')
             elif page.action == 'Learn by action':
                 yield Item(page.title, partial(self.push, page.title, self.learn_rows, kind='fields'),
                            'Choose function, press key')
@@ -396,6 +399,9 @@ class Settings(Form):
             yield Item('No active fields', self.back, 'Enable the device first')
 
     def edit(self, key):
+        if key == 'keyboard_maps':
+            keyboard_setup.Wizard(self, self.values, self.commit)
+            return
         field = schema.editor_field(key, self.values)
         value = schema.read(self.values,key)
         apply = partial(self.assign, key)
@@ -588,12 +594,15 @@ class Settings(Form):
         self.push('Press a key', lambda: [Item(action, self.back, 'Numpad or keyboard / A Cancel')],
                   kind='learn_key')
 
-    def capture_key(self, key):
+    def capture_key(self, key, keyboard=None):
         """The normal HID poll supplies one press. Never wait here for input."""
         if self.kind != 'learn_key':
             return
         if time.monotonic() >= self.learn_deadline:
             key = None
+        if isinstance(self.learn_action, keyboard_setup.Wizard):
+            self.learn_action.press(key, keyboard)
+            return
         if isinstance(self.learn_action, keypad_config.SlotLearner):
             self.learn_action.press(key)
             self.slot_prompt()
@@ -863,7 +872,7 @@ class Settings(Form):
                 if k in schema.INPUT_KEYS:
                     continue
                 title = schema.FIELDS[k].title
-                if k in ('midi_devices','extra_pads'):
+                if k in ('midi_devices','extra_pads','keyboard_maps'):
                     detail = 'Device settings changed'
                 else:
                     label = schema.FIELDS[k].label

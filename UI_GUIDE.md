@@ -748,6 +748,14 @@ select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
 cancelled. Connect the display before testing it. Saving offers driver setup.
 
+To set up **one keyboard**, open **MIDI & Controllers → Numpad → Keyboard
+setup → Map a key**. Press a physical USB or Bluetooth key on the Pi,
+pick the action, then choose **Map next key** or **Apply**. The first
+press identifies the keyboard. A **Port** label means the mapping depends
+on the USB socket. Apply saves live in Settings. In `sampi-config` press
+**S** for the next launch. [Keyboard setup](README.md#set-up-one-keyboard)
+explains how to undo, change or remove these assignments.
+
 To map a whole keypad, choose **MIDI & Controllers → Numpad → Learn all
 sample slots**. Press one key for each slot, in order. Piano asks for 19
 keys. On smaller controllers press **Esc** or panel **B** to skip a slot,

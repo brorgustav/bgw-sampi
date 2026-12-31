@@ -396,7 +396,9 @@ class Runtime:
         c, b = self.controls, self.bank
         c.saved_launch_keys = getattr(c, 'saved_launch_keys', set()).union(changes)
         bindings = {schema.KEYPAD_BINDINGS[k]: values[k] for k in changes if k in schema.KEYPAD_BINDINGS}
-        if bindings:
+        if 'keyboard_maps' in changes:
+            b.keyboard_maps = deepcopy(values['keyboard_maps'])
+        if bindings or 'keyboard_maps' in changes:
             # The terminal menu and HID router keep references to the shared map.
             hub = getattr(b, 'pad_hub', None)
             if hub and hub.controls is c:
@@ -435,7 +437,7 @@ class Runtime:
                 b.panel.set_quick(values)
             for key in changes:
                 value = values[key]
-                if key in schema.KEYPAD_BINDINGS or key in chord_changes or key == 'chromatic':
+                if key in schema.KEYPAD_BINDINGS or key in chord_changes or key in ('chromatic', 'keyboard_maps'):
                     continue
                 if key == 'volume':
                     c.gain.level = value

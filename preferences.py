@@ -9,6 +9,7 @@ import midi_settings
 import midi_feedback
 from copy import deepcopy
 import calculator
+import keyboard_maps
 import gamepad
 import grid_keys
 import sequence_controls as sq
@@ -275,6 +276,7 @@ SECTIONS['Numpad navigation'] = {
 FIELDS = {k: v for group in SECTIONS.values() for k, v in group.items()}
 FIELDS['midi_devices'] = Field('MIDI device profiles', {})
 FIELDS['extra_pads'] = Field('Additional numpads', [])
+FIELDS['keyboard_maps'] = Field('Keyboard setup', {})
 LEGACY = ('audio', 'input', 'output', 'volume', 'block')
 OPTIONS = set(FIELDS) - set(LEGACY) - set(SECTIONS['MIDI assignments'])
 
@@ -382,6 +384,7 @@ def validate(values):
     if len({values[k] for k in sq.EDITOR}) != len(sq.EDITOR):
         raise ValueError('Choose a different key for each sequencer action')
     controllers.validate(values['keypad_device'], values['extra_pads'])
+    keyboard_maps.validate(values['keyboard_maps'])
     import controller_setup
     controller_setup.validate(values['midi_devices'])
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
@@ -587,6 +590,7 @@ def apply(args):
     if args.calculator is None:
         args.calculator = v['calculator'] or bool(args.numpad)
     args.extra_pads = v['extra_pads'] if args.numpad is None else []
+    args.keyboard_maps = v['keyboard_maps']
     if args.numpad is None:
         args.numpad = v['keypad_device']
     if args.numpad and not calculator.valid_device(args.numpad):

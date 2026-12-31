@@ -69,6 +69,7 @@ HINTS = {
     'calculator': 'J toggles terminal numpad shortcuts. Auto-connected hardware stays active.',
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
     'keypad_device': 'Optional. Choose a specific keypad to override automatic isolation.',
+    'keyboard_maps': 'Press a key and choose its action for just that USB or Bluetooth keyboard.',
     'exclusive_numpad': 'Only for a separate pad. Blocks all typing from that device.',
     'audio': 'Choose Auto, system, HDMI, USB, I2S, Pirate Audio or Adafruit Speaker Bonnet.',
     'bluetooth_audio': 'Record paired Bluetooth playback via Sampi-Input. Includes app audio.',
@@ -228,6 +229,12 @@ def review(win, original, values, pending):
         if key == 'midi_devices':
             labels.extend('MIDI profile  ' + name for name in sorted(set(before or {}) | set(after))
                           if (before or {}).get(name) != after.get(name))
+        elif key == 'keyboard_maps':
+            from keyboard_maps import Keyboard
+            for identity in sorted(before.keys() | after.keys()):
+                if before.get(identity) != after.get(identity):
+                    board = Keyboard(identity, (after.get(identity) or before[identity])['name'])
+                    labels.append('Keyboard  ' + board.label + ' ' + board.name)
         elif key == 'extra_pads':
             old = {p['path']: p for p in before or []}
             new = {p['path']: p for p in after}
@@ -463,6 +470,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
                 labels.append(('* ' if schema.dirty(keys, changes) else '') + page.title)
             code = menu_key(win, 'MIDI & Controllers > Numpad', labels, row,
                    message or {'Save keymap':'Save a copy of the current keymap.',
+                               'Keyboard setup':HINTS['keyboard_maps'],
                                'Performance keys':'G learns four Navigate keys for the strip and menus.',
                                'Learn by action':'Choose a function, then press a numpad key.',
                                'Learn all sample slots':'Press one key per sample, then review the map.',
@@ -484,6 +492,15 @@ def calculator_menu(win, values, original, running, focus, on_change=None):
             if code not in ENTER:
                 continue
         page = pages[row]
+        if page.action == 'Keyboard setup':
+            import keyboard_setup
+            focus = None
+            try:
+                if ensure_features(win, 'hid'):
+                    message = keyboard_setup.terminal(win, values, choose, on_change)
+            except (ValueError, OSError, ImportError) as exc:
+                message = explain(exc)
+            continue
         if page.action in ('Learn by action', 'Learn all sample slots'):
             try:
                 if (values['all_keyboards'] or values['keypad_device']) and not ensure_features(win, 'hid'):

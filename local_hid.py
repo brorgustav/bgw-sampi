@@ -5,6 +5,7 @@ import threading
 
 import calculator
 import gamepad
+import keyboard_maps
 
 INPUT_CLASS = '/sys/class/input'
 
@@ -50,6 +51,7 @@ class Endpoint:
     keys: frozenset
     gamepad: bool = False
     name: str = ''
+    keyboard: keyboard_maps.Keyboard | None = None
 
     def verify(self, dev, codes, exclusive):
         if token(os.fstat(dev.fd)) != self.identity:
@@ -77,7 +79,8 @@ def inspect_device(evdev, path, identity, reserved, bluetooth, mapping):
         usable = frozenset(mapping[k] for k in keys.intersection(mapping))
         if usable:
             dedicated = calculator.dedicated_device(dev, evdev.ecodes, capabilities)
-            return Endpoint(path,identity,dedicated,bus == 5,usable)
+            return Endpoint(path,identity,dedicated,bus == 5,usable,
+                            keyboard=keyboard_maps.identify(dev))
     finally:
         dev.close()
 

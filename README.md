@@ -1398,6 +1398,32 @@ Using slots 17–19 for audio, pad settings, sequencer events or mute groups
 creates a 19-file project. Use **Save As** first to keep a copy for older builds.
 Switching back to another layout keeps the extra slots accessible.
 
+#### Set up one keyboard
+
+1. Connect the USB keyboard or numpad to the Pi, or pair a Bluetooth
+   keyboard first. Leave **Numpad → Setup → Auto-connect local HIDs** on.
+2. In Sampi's **Settings** or `sampi-config`, open **MIDI & Controllers →
+   Numpad → Keyboard setup → Map a key**.
+3. Press a key **on that keyboard**, then select a group and an action.
+   For example, choose **Play slots → Play slot 4**. **KP 1** and **Row 1**
+   are separate buttons. You can operate the menu over SSH.
+4. Choose **Map next key** to continue on the same keyboard. Select a row
+   to revise it, or use **Undo last edit**. Your current navigation keys
+   keep working until you choose **Apply**.
+5. In Sampi, Apply saves and activates the map immediately. In
+   `sampi-config`, press **S** to save for the next launch. If Sampi has
+   isolated your keyboard, use the running sampler's Settings.
+
+Each keyboard can use the same key for a different action. Sampi identifies
+Bluetooth keyboards by address and USB keyboards by serial number when
+available. A **Port** label means you should reconnect the same model to
+that USB port. Keep devices without serial numbers on separate ports.
+
+To edit a saved keyboard, choose its entry in **Keyboard setup**. **Inherit**
+removes one override, **Disabled** ignores that key on this keyboard, and
+**Clear mappings** returns the whole keyboard to its previous assignments
+after Apply. Shared keymaps, other keyboards and MIDI assignments stay intact.
+
 #### Learn all sample slots
 
 1. Connect your keyboard or numpad to the Pi. Open **Settings** in Sampi

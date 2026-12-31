@@ -28,7 +28,8 @@ SPLIT_HELP = {
     'pad_channel': 'Plays pads and loops using your note map.',
     'keyboard_channel': 'Play the last pad on one channel or all other channels.',
 }
-LIVE = frozenset((*CHORD_KEYS, *SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
+LIVE = frozenset((*CHORD_KEYS, *SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'keyboard_maps',
+                  'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
                   'monitoring','sync','muted_choke','confirm_paste','sample_preview','tempo_steps','pad_layout','pad_origin','piano_start', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
@@ -79,7 +80,9 @@ TOOL_GROUPS = {
 CALCULATOR = (
     Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
     Page('Performance keys', tuple(KEYPAD_BINDINGS)),
-    tool('Learn by action'), tool('Learn all sample slots'), tool('Remove duplicates'),
+    tool('Learn by action'), tool('Learn all sample slots'),
+    Page('Keyboard setup', ('keyboard_maps',), action='Keyboard setup'),
+    tool('Remove duplicates'),
     Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
     tool('Save keymap'), tool('Saved keymaps'),
     tool('Devices and pairing'),

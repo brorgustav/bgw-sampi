@@ -345,21 +345,21 @@ def keymaps(win, action, values, choose, on_change=None):
 
 
 def capture(win, values, title, *, device_only=False, rows=None, info=None,
-            gamepad_only=False, bluetooth_id=None):
+            gamepad_only=False, bluetooth_id=None, identify=False):
     with key_reader(win, values, device_only=device_only, gamepad_only=gamepad_only,
-                    bluetooth_id=bluetooth_id, default_rows=rows) as read:
+                    bluetooth_id=bluetooth_id, default_rows=rows, identify=identify) as read:
         return read(title, info=info)
 
 
 @contextmanager
 def key_reader(win, values, *, device_only=False, gamepad_only=False,
-               bluetooth_id=None, default_rows=None):
+               bluetooth_id=None, default_rows=None, identify=False):
     """Reuse real HID readers across prompts and close them before menu navigation."""
     from terminal_ui import hid_keys, terminal_key
     running = isinstance(win, nav.Window)
     polling = isinstance(win, nav.PollingWindow)
     raw = win.win if polling else win
-    path = '' if gamepad_only else values['keypad_device']
+    path = '' if gamepad_only or identify else values['keypad_device']
     if gamepad_only:
         default_rows = default_rows or ['Press a gamepad button or move the D-pad.', 'Use Bluetooth or USB gamepad mode.']
         if not values.get('bluetooth_enabled', True):
@@ -370,7 +370,7 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
     discovered = {}
     scan = None
     next_scan = 0
-    if not running and (gamepad_only or (values.get('all_keyboards') and (not device_only or not path))):
+    if not running and (identify or gamepad_only or (values.get('all_keyboards') and (not device_only or not path))):
         from local_hid import Discovery, sync_readers
         scan = Discovery([path], values.get('bluetooth_enabled', True),
                          keyboards=not gamepad_only, gamepads=gamepad_only)
@@ -385,11 +385,13 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
         batch = session if wizard else None
         screen(win, title, rows or default_rows or ['Press a local keyboard, numpad or controller key'],
                message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.',
-               footer='Esc options  Skip / undo / finish' if wizard else 'Esc or Q cancel')
+               footer='Esc options  Skip / undo / finish' if wizard else
+                      'Esc cancel' if identify else 'Esc or Q cancel')
         deadline = time.monotonic() + LEARN_TIMEOUT
         typed = None
         while time.monotonic() < deadline:
             key = None
+            keyboard = None
             if polling and not win.active():
                 raise RuntimeError('Audio stream stopped')
             if running:
@@ -402,6 +404,8 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                         continue  # Drain the following press before reading its terminal copy.
                     elif bool(event[1].get('gamepad')) == gamepad_only:
                         key = event[0]
+                        if identify:
+                            keyboard = router.hub.keyboard_for(event[2])
             else:
                 if pad:
                     key = pad.poll(learn=True, batch=batch)
@@ -412,7 +416,7 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                     try:
                         scan.scan()
                     except ImportError:
-                        if gamepad_only:
+                        if gamepad_only or identify:
                             raise ValueError('Install python3-evdev and retry.')
                         scan = None  # The terminal still works without evdev.
                     except (OSError, ValueError, RuntimeError):
@@ -429,12 +433,32 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                     if key is not None:
                         break
                     key = other.poll(learn=True, batch=batch)
+                    if identify and key is not None:
+                        keyboard = other.keyboard
             if key in calculator.DEFAULTS:
                 if wizard:
                     physical.add(key)
                 if running and typed is not None and key in hid_keys(typed):
                     router.hub.terminal_echo((key,))
+                if identify:
+                    if not running:
+                        # The same press may still be queued as a local Enter or arrow.
+                        import curses
+                        from local_hid import via_ssh
+                        if not via_ssh():
+                            try:
+                                curses.flushinp()
+                            except curses.error:
+                                pass
+                    return key, keyboard
                 return key
+            if identify:
+                # SSH can navigate and cancel, but cannot supply device identity.
+                # Poll evdev once more first, including for a physical Escape.
+                if typed == chr(27):
+                    return None
+                typed = terminal_key(raw, True)
+                continue
             # A local key can wake getch before the next HID poll. Prefer its
             # exact physical name (e.g. Row 4 versus keypad 4) when available.
             if typed is not None and not gamepad_only and not device_only:
@@ -456,6 +480,10 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                 return 'Escape' if wizard else None
             if not wizard and typed in ('q', 'Q'):
                 return None
+        if identify:
+            if scan and scan.error:
+                raise ValueError(scan.error)
+            raise ValueError('No key. Check Auto-connect local HIDs. For isolated keys use Settings in Sampi.')
         if wizard:
             return None
         if gamepad_only:

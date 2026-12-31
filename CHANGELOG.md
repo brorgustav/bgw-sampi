@@ -4,6 +4,10 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Keyboard setup** under **MIDI & Controllers → Numpad** lets you
+  press a USB or Bluetooth key, choose its action, and review several
+  assignments together. Each keyboard keeps its own overrides through
+  reconnects. In-app changes apply without restarting Sampi.
 - **Two-pad Key Mode is the default again.** Hold Key Mode and pick two
   loaded pads, or use **Edit → Key Mode → Layer two pads** on the LCD or
   terminal. **Ctrl+K** opens the same picker in the terminal. The pair

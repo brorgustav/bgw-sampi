@@ -4,6 +4,19 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Keyboard setup
+
+- `keyboard_setup.Wizard` shares a four-button form and a per-keyboard
+  draft between the panel and terminal. Only Apply updates `keyboard_maps`
+  in the existing preferences. Named numpad keymaps remain shared.
+- `keyboard_maps.identify` uses the physical evdev device. Discovery
+  caches its identity on the endpoint. Explicit primary and extra readers
+  refresh it on open. The hub resolves wizard overrides above extra-pad
+  keys and shared keys before filtering unmapped buttons.
+- Exercise the same key on two keyboards, reconnect one, and clear its
+  overrides. Check a USB device without a serial on its original port.
+  `test_keyboard_setup.py` and `test_local_hid.py` simulate these paths.
+
 ## Two-pad Key Mode is the default
 
 - `pad_ab` is a device preference in **Sampler → Playback**. It defaults

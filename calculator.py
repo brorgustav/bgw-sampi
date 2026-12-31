@@ -263,6 +263,8 @@ class LocalPad:
     """Read one selected controller or a verified, hot-plugged HID interface."""
     def __init__(self, path, exclusive=False, *, hid=None, gamepad_settings=None):
         self.hid = hid
+        self.keyboard = getattr(hid, 'keyboard', None)
+        self.on_open = None
         self.gamepad_settings = gamepad_settings or {}
         self.decoder = None
         self.allowed = None  # The mapping editor explicitly reads one unassigned key.
@@ -475,6 +477,10 @@ class LocalPad:
                                else evdev.InputDevice(self.path))
                 if self.hid:
                     self.hid.verify(self.device, evdev.ecodes, self.exclusive)
+                elif self.on_open:
+                    import keyboard_maps
+                    self.keyboard = keyboard_maps.identify(self.device)
+                    self.on_open()
                 label = 'Bluetooth' if self.bluetooth or (self.hid and self.hid.bluetooth) else 'USB'
                 self.status = label + (' HID' if self.hid and not self.hid.dedicated else ' keypad')
                 if self.hid and self.hid.gamepad:

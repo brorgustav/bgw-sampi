@@ -91,12 +91,30 @@ class Hub:
         self.controls.bank.clipboard_holds.clear()
         self.controls.bank.library_steps.cancel()
         self.shared_keys.update(changes)
-        for pad, config, _ in self.queue:
+        router = getattr(self.controls, 'keypad_router', None)
+        for pad, config, source in self.queue:
             if not config.get('gamepad'):
                 self.configure_keys(pad, config)
+                if router and source == router.owner:
+                    router.device_keys = pad.active_config['keys']
+                    router.repeat = None
+
+    def keyboard_for(self, source):
+        """Only the physical reader that produced a Learn press can identify it."""
+        for pad, config, src in self.queue:
+            if src == source and not config.get('gamepad'):
+                return pad.keyboard
 
     def configure_keys(self, pad, config):
         is_gamepad = config.get('gamepad')
+        # Keep the configured profile intact. Removing a wizard assignment
+        # restores an older numpad override or the shared map automatically.
+        if pad.keyboard and not is_gamepad:
+            profiles = getattr(self.controls.bank, 'keyboard_maps', {})
+            override = profiles.get(pad.keyboard.id)
+            if override:
+                config = dict(config, keys=config['keys'] | override['keys'])
+        pad.active_config = config
         mapping = config['keys'] if is_gamepad else self.shared_keys | config['keys']
         if not self.controls.bank.pad_ab:
             mapping = {k:v for k,v in mapping.items() if v not in layers.PAD_ACTIONS}
@@ -121,7 +139,11 @@ class Hub:
     def add(self, pad, config):
         is_gamepad = config.get('gamepad')
         self.configure_keys(pad, config)
-        pad.isolate_mapped = not is_gamepad and getattr(self.controls.bank,'isolate_mapped_keys',False)
+        if not pad.hid:
+            # Explicit paths can resolve to a different keyboard on reconnect.
+            pad.on_open = lambda: self.configure_keys(pad, config)
+        pad.isolate_mapped = not is_gamepad and not pad.exclusive and getattr(
+            self.controls.bank,'isolate_mapped_keys',False)
         pad.auto_connect = True
         pad.releases = True
         prefix = 'gamepad:' if is_gamepad else 'pad:'
@@ -231,6 +253,7 @@ class Hub:
             if opened and pad.device is None:
                 self.disconnect(source)
             if key is not None:
+                config = pad.active_config
                 # Learn also sees unmapped keys. Consume their local terminal
                 # or SDL copy once so e.g. Enter cannot answer Replace.
                 if (raw and pad.track_echo and not isinstance(key, calculator.KeyUp)
@@ -273,6 +296,7 @@ class Hub:
         for pad, config, source in self.queue:
             if pad.device is None or pad.grabbed or config.get('gamepad'):
                 continue
+            config = pad.active_config
             possible = [k for k in keys if (k in pad.allowed or (pad.piano_enabled and k in pad.piano_keys)) and
                         (self.menu_direction(config, k) if editor else
                          config['keys'].get(k, self.controls.keymap.get(k)) != 'Escape')]

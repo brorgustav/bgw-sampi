@@ -225,7 +225,7 @@ class Router:
             self.repeat = self.held = self.menu_hold = self.last_tap = None
             self.last = now
             panel.touch()
-            panel.tool.capture_key(key)
+            panel.tool.capture_key(key, self.hub.keyboard_for(src))
             return
         in_menu = self.menu_active(nested)
         if in_menu:

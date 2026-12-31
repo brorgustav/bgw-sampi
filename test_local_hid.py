@@ -1002,6 +1002,108 @@ class PhysicalInputs(TestCase):
         self.assertFalse(router.repeat)
         keyboard.grab.assert_not_called()
 
+    def test_keyboard_wizard_live_only_on_pressed_device_and_reconnect(self):
+        import keyboard_maps
+        keys = ['Row 1', 'Left Ctrl', 'Right']
+        first = self.attach(2, keys, uniq='Keyboard 1')
+        second = self.attach(3, keys, uniq='Keyboard 2')
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        hub, tool = router.hub, panel.tool
+
+        def select(*names):
+            for name in names:
+                tool.page.index = [i.label for i in tool.page.items].index(name)
+                tool.key('B')
+
+        def hit(dev, key):
+            self.send(dev, (key,1), (key,2), (key,0))
+            for _ in range(3):
+                router.handle(hub.poll(), time.monotonic())
+
+        select('MIDI & Controllers', 'Numpad', 'Keyboard setup', 'Map a key')
+        hit(first, 'Row 1')
+        select('Play slots >', 'Play slot 4', 'Map next key')
+        hit(second, 'Right')
+        self.assertTrue(panel.learning_key)
+        hit(first, 'Left Ctrl')
+        select('Play slots >', 'Play slot 3')
+        self.assertFalse(panel.b.trigger_count)
+        self.assertEqual(preferences.load()['keyboard_maps'], {})
+        select('Apply 2 changes')
+        self.assertEqual(preferences.load()['keyboard_maps'][keyboard_maps.identify(first).id]['keys'],
+                         {'Row 1':'Play slot 4', 'Left Ctrl':'Play slot 3'})
+        self.assertFalse(tool.restart_pending)
+        self.assertFalse(tool.changes)
+        self.assertEqual(hub.shared_keys['Row 1'], 'Page pad 1')
+        panel.midi_menu(False)
+        hit(first, 'Row 1')
+        self.assertEqual(panel.b.control_slot, 3)
+        hit(second, 'Row 1')
+        self.assertEqual(panel.b.control_slot, 0)
+        hit(first, 'Left Ctrl')
+        self.assertEqual(panel.b.control_slot, 2)
+        del self.nodes['/dev/input/event2']
+        replacement = self.attach(2, keys, uniq='Different keyboard')
+        moved = self.attach(8, keys, uniq='Keyboard 1')
+        self.scan.scan()
+        hit(replacement, 'Row 1')
+        self.assertEqual(panel.b.control_slot, 0)
+        hit(moved, 'Row 1')
+        self.assertEqual(panel.b.control_slot, 3)
+        first.grab.assert_not_called()
+        second.grab.assert_not_called()
+
+    def test_keyboard_setup_physical_only_over_ssh_and_bluetooth_reconnect(self):
+        import keyboard_maps
+        import keypad_config
+        win = MagicMock()
+        win.getdelay.return_value = -1
+        win.getch.side_effect = [ord('a'), 27, -1]
+        with patch.object(keypad_config, 'screen'), patch.dict(os.environ, SSH_TTY='ssh'):
+            self.assertIsNone(keypad_config.capture(win, preferences.defaults(), 'Key', identify=True))
+            device = self.attach(2, ['Key A'], bus=5, uniq='AA:BB:CC:DD:EE:FF')
+            self.send(device, ('Key A', 1))
+            key, board = keypad_config.capture(win, preferences.defaults(), 'Key', identify=True)
+        self.assertEqual((key, board), ('Key A', keyboard_maps.identify(device)))
+        self.bank.keyboard_maps = {board.id: dict(name='Keys', keys={key:'Play slot 2'})}
+        self.scan.scan()
+        r = self.router()
+        for n in (2, 9):
+            if n == 9:
+                del self.nodes['/dev/input/event2']
+                device = self.attach(9, ['Key A'], bus=5, uniq=device.uniq.lower())
+                self.scan.scan()
+            self.send(device, ('Key A', 1))
+            event = r.hub.poll()
+            self.assertEqual(event[1]['keys']['Key A'], 'Play slot 2')
+            r.handle(event, time.monotonic())
+            self.assertEqual(self.bank.control_slot, 1)
+
+    def test_keyboard_setup_preserves_legacy_overrides_and_primary_isolation(self):
+        from controllers import profile
+        import keyboard_maps
+        path = '/dev/input/by-id/usb-Pad-event-kbd'
+        device = self.attach(2, ['Key A','1'], uniq='pad-1')
+        self.aliases[path] = '/dev/input/event2'
+        self.scan.reserved = (path,)
+        self.scan.scan()
+        c = terminal_ui.Controls(self.bank, NS(level=80), True)
+        legacy = dict(profile(path, True), keys={'Key A':'Loop', '1':'Play slot 2'})
+        self.bank.keyboard_maps = {keyboard_maps.identify(device).id: dict(
+            name='Custom', keys={'Key A':'Play slot 4'})}
+        h = Hub(c, '', False, [legacy])
+        self.addCleanup(h.close)
+        self.send(device, ('Key A',1))
+        event = h.poll()
+        self.assertEqual(event[1]['keys'], {'Key A':'Play slot 4', '1':'Play slot 2'})
+        self.assertEqual(legacy['keys']['Key A'], 'Loop')
+        self.bank.keyboard_maps = {}
+        h.remap({})
+        self.send(device, ('Key A',1))
+        self.assertEqual(h.poll()[1]['keys']['Key A'], 'Loop')
+        device.grab.assert_called_once_with()
+
     def test_wizard_collects_quick_taps_but_never_leaks_into_review(self):
         names = [*'0123456789', 'Left Ctrl', 'Left shift', 'Key Z', 'Key A',
                  'Slash', 'Period', 'Key X', 'Quote', 'Backslash']

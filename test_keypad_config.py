@@ -61,7 +61,7 @@ class CalculatorMenu(TestCase):
     def test_single_keymap_in_both_editors(self):
         self.assertEqual([page.title for page in config_schema.CALCULATOR],
                          ['Setup', 'Performance keys', 'Learn by action', 'Learn all sample slots',
-                          'Remove duplicates', 'Menu access', 'Save keymap',
+                          'Keyboard setup', 'Remove duplicates', 'Menu access', 'Save keymap',
                           'Saved keymaps', 'Devices and pairing'])
         self.assertFalse(any(key.startswith('nav_keypad_') for key in config_schema.FIELDS))
         self.run_menu(27)

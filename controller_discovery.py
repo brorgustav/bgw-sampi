@@ -68,6 +68,7 @@ def start_pads(stack, bank, args):
     if not (args.tui or args.headless or args.gui):
         return
     bank.isolate_mapped_keys = args.isolate_mapped_keys
+    bank.keyboard_maps = args.keyboard_maps
     bank.gamepad_settings = args.gamepad_settings
     if args.all_keyboards or args.use_gamepad:
         from local_hid import Discovery
