@@ -30,7 +30,8 @@ class StepNavigation(unittest.TestCase):
         self.hub = controllers.Hub(self.c, '', False, [])
         self.router = Router(self.hub, {'nav_enabled':True}, headless=True)
         self.config = controllers.profile('test', True)
-        self.config['keys'] = {'Tab':'Tap tempo', 'F3':'Navigate Up', 'F4':'Navigate Down'}
+        self.config['keys'] = {'Tab':'Tap tempo', 'F3':'Navigate Up', 'F4':'Navigate Down',
+                               '+':'Tap tempo', '-':'Reverse'}
 
     def press(self, *keys):
         for key in keys:

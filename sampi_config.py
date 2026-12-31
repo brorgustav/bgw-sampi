@@ -1071,7 +1071,8 @@ def edit_pad(win, values, index):
                   'Independent selection  ' + str(pad['independent']),
                   'Remove controller']
         for k in keys:
-            action = pad['keys'].get(k, 'Default (' + values[calculator.field(k)] + ')')
+            action = (pad['keys'].get(k, 'Unassigned') if pad['keys'] else
+                      'Shared (' + values[calculator.field(k)] + ')')
             labels.append(k + '  ' + action)
         row = choose(win, pad['path'], labels, row, 'Enter edits | Esc back | S on main screen saves')
         if row is None:
@@ -1097,9 +1098,10 @@ def edit_pad(win, values, index):
         else:
             key = keys[row - 5]
             actions = sound_layers.available_actions(calculator.ACTIONS, values, pad['keys'].get(key))
-            options = ['Inherit default', *actions]
+            options = ['Unassigned' if pad['keys'] else 'Use shared map', *actions]
             choice = choose(win, 'Map ' + key, options,
-                            options.index(pad['keys'].get(key, options[0])), calculator.HOLD_HINT)
+                            options.index(pad['keys'].get(key, options[0])),
+                            'Only assigned keys work. Remove all assignments to restore the shared map.')
             if choice is not None:
                 pad['keys'] = pad['keys'].copy()
                 if choice:

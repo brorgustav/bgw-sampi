@@ -140,7 +140,7 @@ class Devices(unittest.TestCase):
     def test_direct_strip_leaves_pads_playable(self):
         import grid_keys
         self.pad['keys'].update({'0':'Navigate Left','*':'Navigate Right',
-                                 '+':'Navigate Up','-':'Navigate Down'})
+                                 '+':'Navigate Up','-':'Navigate Down','2':'Page pad 2'})
         self.send('-',0)
         self.send(calculator.KeyUp('-'),0.05)
         self.assertEqual(self.b.levels[0],95)
@@ -383,7 +383,7 @@ class Devices(unittest.TestCase):
 
     def test_press_menu_independent_of_hold(self):
         self.router.options['nav_enabled'] = False
-        self.pad['keys']['+'] = 'Open menu'
+        self.pad['keys'].update({'+':'Open menu', 'Down':'Navigate Down', 'Left':'Navigate Left'})
         self.send('+', 1)
         self.assertEqual(self.router.owner, 'pad:a')
         self.assertTrue(self.c.menu.open)
@@ -621,7 +621,7 @@ class Devices(unittest.TestCase):
         hub = controllers.Hub(c, '', False, [])
         self.addCleanup(hub.close)
         router = Router(hub, {'nav_enabled':True}, headless=True)
-        self.pad['keys'].update({'+':'Copy pad', '-':'Paste pad', '*':'Undo'})
+        self.pad['keys'] = calculator.DEFAULTS | {'+':'Copy pad', '-':'Paste pad', '*':'Undo'}
 
         def tap(key):
             for event in (key, calculator.KeyUp(key)):

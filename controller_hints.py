@@ -38,26 +38,22 @@ def _mapping(b, button, controls):
         return (('CC%d/%d' % (m['strip_left'], m['strip_right']),
                  'CC%d/%d' % (m['strip_up'], m['strip_down'])), {sq.PLAY: 'CC%d' % m['seq_play']})
     keys = getattr(controls, 'keymap', calculator.DEFAULTS)
-    overrides = {}
     if isinstance(button, tuple):
         hub = getattr(b, 'pad_hub', None)
-        for _, config, source in tuple(getattr(hub, 'queue', ())):
+        for pad, config, source in tuple(getattr(hub, 'queue', ())):
             if source == button[0]:
-                overrides = config['keys']
-                if config.get('gamepad'):
-                    keys = {}
+                keys = getattr(pad, 'active_config', config)['keys'] or keys
                 break
-    nav = calculator.navigation_keys(keys, overrides)
+    nav = calculator.navigation_keys(keys)
     def pair(a, z):
         x, y = (nav.get('Navigate '+name) for name in (a, z))
         if x and y and (x, y) != (a, z):
             return f'{x}/{y}'
         return a+'/'+z
     labels = {}
-    for mapping in (overrides, keys):
-        for key, action in mapping.items():
-            if action in (sq.PLAY, sq.UNDO, 'Undo', 'Undo latest') and overrides.get(key, action) == action:
-                labels.setdefault('Undo' if action == 'Undo latest' else action, key)
+    for key, action in keys.items():
+        if action in (sq.PLAY, sq.UNDO, 'Undo', 'Undo latest'):
+            labels.setdefault('Undo' if action == 'Undo latest' else action, key)
     return (pair('Left', 'Right'), pair('Up', 'Down')), labels
 
 

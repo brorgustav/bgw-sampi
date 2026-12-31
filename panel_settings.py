@@ -771,18 +771,19 @@ class Settings(Form):
 
     def pad(self,pad):
         def set_key(key,value):
-            if value == 'Use main map':
+            if value in ('Use shared map', 'Unassigned'):
                 pad['keys'].pop(key,None)
             else:
                 pad['keys'][key] = value
             self.commit()
         def mappings():
+            empty = 'Unassigned' if pad['keys'] else 'Use shared map'
             for key in calculator.DEFAULTS:
                 name = calculator.LABELS.get(key,key)
-                value = pad['keys'].get(key,'Use main map')
+                value = pad['keys'].get(key,empty)
                 actions = sound_layers.available_actions(calculator.ACTIONS, self.values, value)
-                yield Item(name+'  '+value,partial(self.choices,name,('Use main map',*actions),
-                                                   value,partial(set_key,key)))
+                yield Item(name+'  '+value,partial(self.choices,name,(empty,*actions),
+                                                   value,partial(set_key,key)), 'Only assigned keys work')
         def assign(key,value):
             pad[key] = value
             self.commit()

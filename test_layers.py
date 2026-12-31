@@ -31,8 +31,7 @@ class Layers(unittest.TestCase):
         self.addCleanup(self.hub.close)
         self.router = Router(self.hub, {'nav_enabled':True}, headless=True)
         self.pad = controllers.profile('test', True)
-        self.pad['keys'].update({'Key K':'Key Mode', '1':'Page pad 1', '2':'Page pad 2',
-                                 '3':'Page pad 3', '4':'Page pad 4', '0':'Switch page'})
+        self.pad['keys'] = calculator.DEFAULTS | {'Key K':'Key Mode'}
 
     def key(self, key, down=True):
         self.router.handle((key if down else calculator.KeyUp(key), self.pad, 'hid'), time.monotonic())

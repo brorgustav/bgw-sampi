@@ -150,7 +150,7 @@ class SequencerControls(unittest.TestCase):
         hub = controllers.Hub(c, '', False, [])
         router = Router(hub, {'nav_enabled':True})
         config = controllers.profile('test', True)
-        config['keys'] = {'F2':sq.UNDO, 'F3':'Undo', 'F4':'Navigate Down'}
+        config['keys'] = {'F2':sq.UNDO, 'F3':'Undo', 'F4':'Navigate Down', '+':'Tap tempo'}
         for key in ('F4', calculator.KeyUp('F4'), '+', 'F2', calculator.KeyUp('F2')):
             router.handle((key, config, 'pad:test'), 1)
         self.assertFalse(any(q.bars[0]))
@@ -373,7 +373,7 @@ class SequencerControls(unittest.TestCase):
         hub = controllers.Hub(c, '', False, [])
         router = Router(hub, {'nav_enabled':True}, headless=True)
         config = controllers.profile('test', True)
-        config['keys'] = {'F2':sq.UNDO, 'F3':'Undo', 'F4':'Navigate Down'}
+        config['keys'] = {'F2':sq.UNDO, 'F3':'Undo', 'F4':'Navigate Down', '+':'Tap tempo'}
         panel.enter()
         panel.open_tool(Tools(b, 'steps'))
         b.seq.toggle_hit(b, 3, 0)
@@ -394,7 +394,7 @@ class SequencerControls(unittest.TestCase):
         hub = controllers.Hub(c, '', False, [])
         router = Router(hub, {'nav_enabled': True})
         config = controllers.profile('/dev/input/by-id/usb-Pad-event-kbd', True)
-        config['keys'] = dict(zip('4567', sq.ACTIONS))
+        config['keys'] = {'1':'Page pad 1', **dict(zip('4567', sq.ACTIONS))}
         for key in ('5', '1', '5', '7'):
             router.handle((key, config, 'pad:test'), 1)
             router.handle((calculator.KeyUp(key), config, 'pad:test'), 1.1)

@@ -416,7 +416,7 @@ class Browser(unittest.TestCase):
         router = Router(hub, {'nav_enabled': True}, headless=True)
         pad = controllers.profile('test', True)
         pad['keys'].update({'/':'Sample library', '+':'Copy pad', '-':'Paste pad',
-                            '*':'Navigate Down', '9':'Undo'})
+                            '*':'Navigate Down', '9':'Undo', '2':'Page pad 2', '3':'Page pad 3'})
         def tap(key):
             for event in (key, calculator.KeyUp(key)):
                 router.handle((event, pad, 'pad:a'), 1)
@@ -471,7 +471,8 @@ class Browser(unittest.TestCase):
         router = Router(hub, {'nav_enabled':True}, headless=True)
         pad = controllers.profile('test', True)
         pad['keys'].update({'/':'Sample library', '-':'Paste pad', '*':'Navigate Down',
-                            '8':'Play slot 16', '9':'Navigate Up', 'Key A':'Layer A', 'Key B':'Layer B'})
+                            '8':'Play slot 16', '9':'Navigate Up', 'Key A':'Layer A', 'Key B':'Layer B',
+                            '0':'Switch page', '1':'Page pad 1', '4':'Page pad 4'})
         def tap(key):
             for event in (key, calculator.KeyUp(key)):
                 router.handle((event, pad, 'pad:a'), 1)

@@ -27,8 +27,8 @@ class StripPreview(unittest.TestCase):
         self.addCleanup(hub.close)
         self.router = Router(hub, {}, headless=True)
         self.pad = controllers.profile('test', True)
-        self.pad['keys'].update({'*':'Navigate Right', '/':'Navigate Left',
-                                 '+':'Navigate Up', '-':'Navigate Down'})
+        self.pad['keys'] = calculator.DEFAULTS | {'*':'Navigate Right', '/':'Navigate Left',
+                                                '+':'Navigate Up', '-':'Navigate Down'}
 
     def key(self, k):
         now = time.monotonic()
@@ -111,7 +111,7 @@ class StripPreview(unittest.TestCase):
         b.pad_layout = 'Piano'
         b.strip = ('level', 'pitch', 'trim_start', 'trim_end', 'mode', 'attack',
                    'release', 'mute', 'crossfade', 'loop', 'menu')
-        self.c.keymap.update({'Left shift': 'Navigate Up', 'Left Ctrl': 'Navigate Down'})
+        self.pad['keys'].update({'Left shift': 'Navigate Up', 'Left Ctrl': 'Navigate Down'})
         self.key('/')
         self.assertEqual(self.key('/').strip.key, 'loop')
         self.assertIn('On', self.key('Left shift').strip.value)

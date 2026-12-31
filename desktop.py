@@ -178,7 +178,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                     bank.stop()
                 if e.type == pg.KEYDOWN and e.key not in held:
                     command = getattr(e, 'mod', 0) & (pg.KMOD_GUI | pg.KMOD_CTRL)
-                    if pad_router and not command and pad_router.hub.terminal_echo((HID_KEYS.get(e.key),)):
+                    if pad_router and pad_router.hub.terminal_echo((HID_KEYS.get(e.key),), custom_only=bool(command)):
                         continue
                     held.add(e.key)
                     if panel and e.key == pg.K_TAB:

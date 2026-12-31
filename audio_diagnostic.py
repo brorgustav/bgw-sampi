@@ -17,7 +17,7 @@ def dispatch(hub, event):
     import calculator
     key, profile, _ = event
     controls = hub.controls
-    action = profile['keys'].get(key, controls.keymap.get(key))
+    action = (profile['keys'] or controls.keymap).get(key)
     if action in calculator.NAVIGATE or action in (*calculator.CLIPBOARD_ACTIONS, 'Open menu', 'Save project', 'Sample library', 'Record mix to WAV'):
         return
     if action in ('Volume up', 'Volume down'):

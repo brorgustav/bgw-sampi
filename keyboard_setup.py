@@ -57,7 +57,7 @@ class Wizard:
 
     def root(self):
         yield Item('Quick setup', self.pick, 'Choose actions, then play keys')
-        yield Item('Map a key', self.listen, 'Press key, choose action')
+        yield Item('Map a key', self.listen, 'Only assigned keys work')
         for identity, profile in self.values['keyboard_maps'].items():
             board = Keyboard(identity, profile['name'])
             yield Item(board.label + '  ' + board.name, partial(self.open, board),
@@ -267,13 +267,14 @@ class Wizard:
         if changes:
             count = len(changes)
             yield Item(f'Apply {count} change' + ('s' if count > 1 else ''), self.apply,
-                       'This keyboard only')
+                       'Only assigned keys work' if draft.keys else
+                       'Use numpad mappings' if draft.keyboard.inherited else 'Use shared keys again')
         yield Item('Map more keys', self.pick, 'Choose another group')
         if draft.history:
             yield Item('Undo last edit', self.undo, 'Keep other edits')
         for key in dict.fromkeys((*draft.keys, *draft.original)):
             label = ('* ' if key in changes else '') + key_name(key)
-            action = draft.keys.get(key, 'Inherit')
+            action = self.assignment(key)
             yield Item(label + '  ' + action, partial(self.edit, key), key_name(key) + ' / ' + action)
         if draft.keys:
             yield Item('Clear mappings', self.clear, 'Review before Apply')
@@ -287,12 +288,16 @@ class Wizard:
         self.ui.page.index = 0
         self.ui.refresh()
 
+    def assignment(self, key):
+        draft = self.draft
+        keys = dict(draft.keyboard.inherited) | draft.keys
+        return keys.get(key, 'Unassigned') if keys else self.values[calculator.field(key)]
+
     def edit(self, key):
         draft = self.draft
         name = key_name(key)
         current = draft.keys.get(key)
-        base = dict(draft.keyboard.inherited).get(key, self.values[calculator.field(key)])
-        hint = 'Now ' + (current or base)
+        hint = 'Now ' + self.assignment(key)
 
         def assign(action, nested=False):
             draft.assign(key, action)
@@ -312,7 +317,7 @@ class Wizard:
                 yield Item(label + ' >', partial(category, label, actions), hint)
             yield Item('Disabled', partial(assign, 'Disabled'), 'Ignore on this keyboard')
             if current is not None:
-                yield Item('Inherit', partial(assign, None), 'Use underlying map')
+                yield Item('Remove mapping', partial(assign, None), 'Remove this assignment')
 
         self.ui.push(name + ' / ' + draft.keyboard.label, rows)
 

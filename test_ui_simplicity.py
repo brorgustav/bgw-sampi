@@ -189,7 +189,7 @@ class Simplicity(unittest.TestCase):
         overrides = {'Key X':'Navigate Right', '4':'Loop'}
         assigned = calculator.navigation_keys(self.c.keymap, overrides)
         self.assertEqual(assigned['Navigate Right'], 'Key X')
-        self.assertEqual(assigned['Navigate Down'], 'Down')
+        self.assertEqual(assigned, {'Navigate Right':'Key X'})
 
     def test_four_by_three_key_labels_and_page_turn(self):
         self.b.pad_layout = '4x3'

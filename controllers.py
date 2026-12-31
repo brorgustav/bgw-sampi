@@ -86,15 +86,18 @@ class Hub:
             controls.bank.pad_hub = self
 
     def remap(self, changes):
-        # dispatch() temporarily overlays per-device overrides on controls.keymap.
-        # Always edit the underlying map, keeping each device's own overrides.
+        # dispatch() temporarily selects a device map on controls.keymap.
+        # Keep the shared map intact even when editing from that device.
         self.controls.bank.clipboard_holds.clear()
         self.controls.bank.library_steps.cancel()
         self.shared_keys.update(changes)
         router = getattr(self.controls, 'keypad_router', None)
         for pad, config, source in self.queue:
             if not config.get('gamepad'):
+                old_keys = pad.active_config['keys']
                 self.configure_keys(pad, config)
+                if router and old_keys != pad.active_config['keys']:
+                    router.cancel_holds(source)
                 if router and source == router.owner:
                     router.device_keys = pad.active_config['keys']
                     router.repeat = None
@@ -107,15 +110,16 @@ class Hub:
 
     def configure_keys(self, pad, config):
         is_gamepad = config.get('gamepad')
-        # Keep the configured profile intact. Removing a wizard assignment
-        # restores an older numpad override or the shared map automatically.
+        # Both sets of explicit bindings belong to the device. Only a
+        # keyboard with no assignments at all uses the shared layout.
         if pad.keyboard and not is_gamepad:
             profiles = getattr(self.controls.bank, 'keyboard_maps', {})
             override = profiles.get(pad.keyboard.id)
             if override:
                 config = dict(config, keys=config['keys'] | override['keys'])
         pad.active_config = config
-        mapping = config['keys'] if is_gamepad else self.shared_keys | config['keys']
+        pad.device_map = bool(config['keys']) and not is_gamepad
+        mapping = config['keys'] if is_gamepad or pad.device_map else self.shared_keys
         if not self.controls.bank.pad_ab:
             mapping = {k:v for k,v in mapping.items() if v not in layers.PAD_ACTIONS}
         allowed = {key for key,action in mapping.items() if action != 'Disabled'}
@@ -132,7 +136,7 @@ class Hub:
                     and (not pad.hid or k in pad.hid.keys)}
             pad.reboot_keys = keys if set(keys.values()) == set(calculator.REBOOT_ACTIONS) else {}
         options = self.controls.nav_options
-        if config['isolated'] and options.get('nav_enabled'):
+        if not pad.device_map and config['isolated'] and options.get('nav_enabled'):
             allowed.add(options.get('nav_hold', '0'))
         pad.set_allowed(allowed)
 
@@ -187,7 +191,7 @@ class Hub:
 
     def menu_performance(self, config, key):
         c = self.controls
-        action = config['keys'].get(key, c.keymap.get(key, ''))
+        action = (config['keys'] or c.keymap).get(key, '')
         if c.bank.tempo_holds and c.sequencer_open and calculator.tempo_direction(key, action):
             return True
         if (action in ('Tap tempo', sq.UNDO, sq.CLEAR) or
@@ -205,7 +209,9 @@ class Hub:
     def menu_direction(self, config, key):
         if self.menu_performance(config, key):
             return True
-        action = config['keys'].get(key, self.controls.keymap.get(key))
+        action = (config['keys'] or self.controls.keymap).get(key)
+        if config['keys'] and action in (*calculator.NAVIGATE, 'Escape'):
+            return True
         b = self.controls.bank
         if b.browsing_wavs or getattr(getattr(b, 'panel', None), 'library_open', False):
             from sample_library import slot_for_key
@@ -234,26 +240,29 @@ class Hub:
             pad, config, source = self.queue[0]
             self.queue.rotate(-1)
             raw = learn or (learning_key and not config.get('gamepad'))
-            # A composite HID can advertise a second interface containing
-            # only unmapped buttons. Open it only while learning an assignment.
+            # A composite HID can have an interface with only unmapped keys.
+            # Read it during Learn and when a local UI must ignore its echoes.
             pad.piano_enabled = bool(pad.piano_keys and not typing and not raw and
                                      (self.controls.piano_active or
                                       (self.controls.bank.pad_layout == 'Piano' and
                                        (self.controls.menu_notes or self.controls.bank.browsing_wavs or
                                         getattr(panel, 'library_open', False)))))
+            pad.track_echo = bool(not config.get('gamepad') and not typing and not self.remote and
+                                  (self.desktop or not getattr(self.controls, 'headless', False)))
             if (self.discovery and not raw and not pad.pending and not self.in_use(pad)
-                    and not any(pad.key_routes.values())):
+                    and not (pad.device_map and pad.track_echo)
+                    and not pad.key_routes):
                 if pad.device is not None:
                     pad.close()
                 continue
             opened = pad.device is not None
-            pad.track_echo = bool(not config.get('gamepad') and not typing and self.discovery and not self.remote and
-                                  (self.desktop or not getattr(self.controls, 'headless', False)))
             key = pad.poll(learn=True, batch=batch) if raw else pad.poll()
             if opened and pad.device is None:
                 self.disconnect(source)
             if key is not None:
                 config = pad.active_config
+                if not raw and pad.device_map and isinstance(key, str) and key not in pad.allowed:
+                    continue  # Queued before Apply. Always let releases through.
                 # Learn also sees unmapped keys. Consume their local terminal
                 # or SDL copy once so e.g. Enter cannot answer Replace.
                 if (raw and pad.track_echo and not isinstance(key, calculator.KeyUp)
@@ -268,7 +277,7 @@ class Hub:
                         continue
                     # The editor owns U again after Tempo is released, but
                     # curses may still have the local copy of this chord.
-                    action = config['keys'].get(key, self.controls.keymap.get(key))
+                    action = (config['keys'] or self.controls.keymap).get(key)
                     if (self.controls.bank.tempo_holds and self.controls.sequencer_open
                             and (action in ('Undo', 'Undo latest') or calculator.tempo_direction(key, action))
                             and pad.consume_echo((key,))):
@@ -281,10 +290,10 @@ class Hub:
             c.mode or c.monitor or c.menu.open or getattr(c.bank,'dialog_open',False)
             or getattr(getattr(c.bank,'panel',None),'modal',False))
 
-    def terminal_echo(self, keys):
+    def terminal_echo(self, keys, *, custom_only=False):
         # The same action can reach us through evdev and the local window.
         # Capabilities alone cannot distinguish e.g. KP Enter from Return.
-        if self.remote or not self.discovery:
+        if self.remote:
             return False
         while self.editor_echoes and time.monotonic() >= self.editor_echoes[0][1]:
             self.editor_echoes.popleft()
@@ -294,12 +303,18 @@ class Hub:
                 return True
         editor = self.local_editor()
         for pad, config, source in self.queue:
-            if pad.device is None or pad.grabbed or config.get('gamepad'):
+            if pad.device is None or (pad.grabbed and pad.passthrough is None) or config.get('gamepad'):
                 continue
             config = pad.active_config
-            possible = [k for k in keys if (k in pad.allowed or (pad.piano_enabled and k in pad.piano_keys)) and
-                        (self.menu_direction(config, k) if editor else
-                         config['keys'].get(k, self.controls.keymap.get(k)) != 'Escape')]
+            if pad.device_map:
+                # Match an actual local press, never just a key capability.
+                possible = [k for k in keys if k is not None and (not pad.hid or k in pad.hid.keys)]
+            elif self.discovery and not pad.grabbed and not custom_only:
+                possible = [k for k in keys if (k in pad.allowed or (pad.piano_enabled and k in pad.piano_keys)) and
+                            (self.menu_direction(config, k) if editor else
+                             self.controls.keymap.get(k) != 'Escape')]
+            else:
+                continue
             if not possible:
                 continue
             if pad.consume_echo(possible):
@@ -408,10 +423,12 @@ class Hub:
             c.bank.record_button.release(c.bank, button)
             c.bank.release_gate(button)
             return
+        if config['keys'] and isinstance(key, str) and config['keys'].get(key, 'Disabled') == 'Disabled':
+            return
         c.physical_key = key
         old_map = c.keymap
         c.source = source
-        c.keymap = old_map | config['keys']
+        c.keymap = (config['keys'] or old_map).copy()
         try:
             if c.bank.tempo_holds and c.keymap.get(key) in sq.TEMPO_ACTIONS:
                 shortcut = self.tempo_action(source, c.keymap[key])

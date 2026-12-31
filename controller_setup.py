@@ -204,9 +204,10 @@ def learn_pad(win, values, choose):
     path = paths[selection] if selection is not None else ''
     info = bluetooth_info(path)
     overrides = values['extra_pads'][selection-1]['keys'] if selection else {}
-    layout = {k: overrides.get(k, values[calculator.field(k)]) for k in calculator.DEFAULTS}
+    layout = {k: overrides.get(k, 'Unassigned') if overrides else values[calculator.field(k)]
+              for k in calculator.DEFAULTS}
     duplicates = Counter(layout.values())
-    rows = ['  '.join(k + ('*' if duplicates[layout[k]] > 1 else ' ') for k in row)
+    rows = ['  '.join(k + ('*' if layout[k] != 'Unassigned' and duplicates[layout[k]] > 1 else ' ') for k in row)
             for row in (('/', '*', '-'), ('7','8','9'), ('4','5','6'), ('1','2','3'),
                         ('0','.', '+'), ('Enter','Escape','Backspace'))]
     isolated = values['extra_pads'][selection-1]['isolated'] if selection else values['exclusive_numpad']

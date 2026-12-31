@@ -1054,6 +1054,163 @@ class PhysicalInputs(TestCase):
         first.grab.assert_not_called()
         second.grab.assert_not_called()
 
+    def test_device_bindings_replace_shared_grid_piano_and_shortcuts_until_cleared(self):
+        import keyboard_maps
+        keys = ['Row 1', 'F3', 'Enter', 'Key Z', 'Key T', 'Key A', 'Key S', 'Down']
+        first = self.attach(2, keys, uniq='custom')
+        other = self.attach(3, keys, uniq='shared')
+        board = keyboard_maps.identify(first)
+        b = self.bank
+        b.pad_layout = 'Piano'
+        b.keyboard_maps = {board.id: dict(name='Custom', keys={'Key A':'Play slot 4',
+                                                              'Key S':'Disabled'})}
+        self.scan.scan()
+        router = self.router(**{'Key T':'Play slot 9'})
+        hub = router.hub
+        self.assertIsNone(hub.poll())
+        reader = next(pad for pad, _, _ in hub.queue if pad.keyboard == board)
+        self.assertEqual(reader.allowed, {'Key A'})
+        self.assertFalse(reader.piano_keys)
+        def tap(device, key):
+            self.send(device, (key,1), (key,0))
+            for _ in range(2):
+                router.handle(hub.poll(), time.monotonic())
+        tap(first, 'Key A')
+        self.assertEqual((b.control_slot, b.trigger_count), (3,1))
+        for key in keys:
+            if key != 'Key A':
+                tap(first, key)
+        self.assertEqual((b.control_slot, b.trigger_count), (3,1))
+        self.assertIsNone(b.record_button.source)
+        tap(other, 'Row 1')
+        self.assertEqual(b.control_slot, 0)
+        tap(other, 'Key T')
+        self.assertEqual(b.control_slot, 8)
+        hub.remap({'Key T':'Play slot 7', 'Key A':'Play slot 1'})
+        tap(first, 'Key T')
+        self.assertEqual(b.control_slot, 8)
+        tap(first, 'Key A')
+        self.assertEqual(b.control_slot, 3)
+        self.send(first, ('Key T',1), ('Key T',0))
+        self.assertEqual(hub.poll(learn=True)[0], 'Key T')
+        b.keyboard_maps = {}
+        hub.remap({})
+        self.assertIn('Key S', reader.piano_keys)
+        tap(first, 'Key S')
+        self.assertEqual(b.control_slot, 1)
+        tap(first, 'Key T')
+        self.assertEqual(b.control_slot, 6)
+        self.assertIs(reader.device, first)
+
+    def test_profile_suppresses_regular_local_keys_in_tui_and_desktop_but_not_ssh(self):
+        import keyboard_maps
+        d = self.attach(4, ['Row 1', 'Key Z', 'Down', 'Key J', 'Equals', 'Key E'], uniq='dedicated')
+        self.bank.pad_layout = 'Piano'
+        self.bank.keyboard_maps = {keyboard_maps.identify(d).id: dict(
+            name='Custom', keys={'Key J':'Navigate Down'})}
+        self.scan.scan()
+        for desktop, isolate in ((False, False), (False, True), (True, False)):
+            with self.subTest(desktop=desktop, isolate=isolate):
+                self.bank.isolate_mapped_keys = isolate
+                c = terminal_ui.Controls(self.bank, NS(level=80))
+                c.win = Screen()
+                h = Hub(c, '', False, [], desktop=desktop)
+                self.addCleanup(h.close)
+                router = Router(h, {})
+                self.assertIsNone(h.poll())
+                c.open_strip_menu()
+                self.send(d, ('Down',1), ('Down',2), ('Down',0))
+                self.assertIsNone(h.poll())
+                self.assertTrue(h.terminal_echo(('Down',)))
+                self.assertTrue(h.terminal_echo(('Down',)))
+                self.assertFalse(h.terminal_echo(('Down',)))
+                self.send(d, ('Key J',1), ('Key J',0))
+                router.handle(h.poll(), 0)
+                router.handle(h.poll(), .1)
+                self.assertEqual(c.menu.group_row, 1)
+                self.assertEqual(router.menu_labels(), {'Down':'Key J'})
+                self.assertEqual(h.terminal_echo(('Key J',)), not isolate)
+                c.menu.open = False
+                self.send(d, ('Key Z',1), ('Key Z',0))
+                self.assertTrue(h.terminal_echo(('Key Z',)))  # arrived during getch
+                self.assertIsNone(h.poll())
+                self.send(d, ('Row 1',1), ('Row 1',0))
+                self.assertIsNone(h.poll())
+                self.assertTrue(h.terminal_echo(('Row 1','1')))
+                for physical, typed in (('Equals','+'), ('Row 1','!'), ('Key E',chr(5))):
+                    self.send(d, (physical,1), (physical,0))
+                    self.assertIsNone(h.poll())
+                    self.assertTrue(h.terminal_echo(terminal_ui.echo_keys(typed)))
+                self.assertEqual(self.bank.trigger_count, 0)
+                h.close()
+        with patch.dict(os.environ, SSH_TTY='ssh'):
+            h = Hub(terminal_ui.Controls(self.bank, NS(level=80)), '', False, [])
+            self.addCleanup(h.close)
+            self.send(d, ('Row 1',1), ('Row 1',0))
+            self.assertIsNone(h.poll())
+            self.assertFalse(h.terminal_echo(('Row 1','1')))
+
+    def test_custom_map_ignores_shift_and_unmapped_keys_after_bluetooth_reconnect(self):
+        import keyboard_maps
+        mac = 'AB:CD:EF:00:11:22'
+        d = self.attach(2, bus=5, uniq=mac)
+        b = self.bank
+        b.keyboard_maps = {keyboard_maps.identify(d).id: dict(name='Pad', keys={'2':'Play slot 6'})}
+        self.scan.scan()
+        router = self.router()
+        router.options.update(nav_enabled=True, nav_hold='0')
+        for event in (2, 8):
+            if event == 8:
+                del self.nodes['/dev/input/event2']
+                d = self.attach(event, bus=5, uniq=mac.lower())
+                self.scan.scan()
+            self.send(d, ('0',1), ('1',1), ('Enter',1))
+            self.assertIsNone(router.hub.poll())
+            self.assertEqual(router.hub.queue[0][0].allowed, {'2'})
+            self.send(d, ('2',1), ('2',0))
+            router.handle(router.hub.poll(), 0)
+            router.handle(router.hub.poll(), .1)
+            self.assertEqual(b.control_slot, 5)
+        self.assertEqual(b.trigger_count, 2)
+
+    def test_applying_first_device_map_cancels_the_old_navigation_hold(self):
+        import keyboard_maps
+        keyboard = self.attach(1, ['Down', 'Key Q'], uniq='Keys')
+        self.scan.scan()
+        r = self.router()
+        self.send(keyboard, ('Down',1))
+        r.handle(r.hub.poll(), 0)
+        self.assertIsNotNone(r.strip_repeat)
+        level = self.bank.levels[0]
+        self.bank.keyboard_maps = {keyboard_maps.identify(keyboard).id:
+                                   dict(name='Keys', keys={'Key Q':'Play slot 4'})}
+        r.hub.remap({})
+        r.tick(1)
+        self.assertEqual(self.bank.levels[0], level)
+        self.assertIsNone(r.strip_repeat)
+        self.send(keyboard, ('Down',0), ('Down',1), ('Down',0))
+        self.assertEqual(r.hub.poll()[0], calculator.KeyUp('Down'))
+        self.assertIsNone(r.hub.poll())
+
+    def test_key_held_across_first_mapping_releases_without_restoring_shared_plays(self):
+        import keyboard_maps
+        b = self.bank
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0)
+        keyboard = self.attach(1, ['Row 1','Key B'], uniq='Keys')
+        self.scan.scan()
+        h = self.router().hub
+        self.send(keyboard, ('Row 1',1))
+        h.dispatch(h.poll())
+        self.assertIsNotNone(b.gates[0])
+        b.keyboard_maps = {keyboard_maps.identify(keyboard).id: dict(name='Custom',
+                                                                     keys={'Key B':'Play slot 2'})}
+        h.remap({})
+        self.send(keyboard, ('Row 1',0), ('Row 1',1), ('Row 1',0))
+        h.dispatch(h.poll())
+        self.assertIsNone(b.gates[0])
+        self.assertIsNone(h.poll())
+        self.assertEqual(b.trigger_count, 1)
+
     def test_keyboard_setup_physical_only_over_ssh_and_bluetooth_reconnect(self):
         import keyboard_maps
         import keypad_config
@@ -1909,14 +2066,18 @@ class PhysicalInputs(TestCase):
         self.assertEqual(self.bank.trigger_count, 0)
 
     def test_terminal_echo_is_local_only(self):
-        keyboard = self.attach(1,['Row 1','Key A'])
+        import keyboard_maps
+        keyboard = self.attach(1,['Row 1','Key A'], uniq='Keys')
         self.scan.scan()
-        for ssh in ('','remote connection'):
-            with self.subTest(ssh=ssh), patch.dict(os.environ,SSH_CONNECTION=ssh):
+        for ssh, custom in (('', False), ('remote', False), ('', True), ('remote', True)):
+            with self.subTest(ssh=ssh, custom=custom), patch.dict(os.environ,SSH_CONNECTION=ssh):
                 panel = fixture()
                 self.addCleanup(panel.close)
                 b = panel.b
                 b.hid_discovery = self.scan
+                if custom:
+                    b.keyboard_maps = {keyboard_maps.identify(keyboard).id:
+                                       dict(name='Keys', keys={'Key A':'Play slot 2'})}
                 b.saved_version = b.version
                 win = Screen()
                 win.keypad = win.timeout = lambda v:None
@@ -1925,7 +2086,7 @@ class PhysicalInputs(TestCase):
                 with patch('curses.wrapper',side_effect=lambda f:f(win)),patch('curses.curs_set'):
                     terminal_ui.run(b,12000,lambda:True,panel.monitor,self.root/'bank.zip',panel.gain,
                                     None,interface_settings={'theme':'mono'})
-                self.assertEqual(b.trigger_count,2 if ssh else 1)
+                self.assertEqual(b.trigger_count, int(not custom) + int(bool(ssh)))
 
     def test_two_shared_keyboards_and_late_event_while_waiting_for_tty(self):
         one = self.attach(1, ['Row 1', 'Key Q', 'Enter', 'Return', 'Escape'])

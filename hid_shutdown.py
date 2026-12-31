@@ -63,7 +63,8 @@ class Hold:
             return False
 
     def press(self, key, config, src, now):
-        action = config['keys'].get(key, self.hub.controls.keymap.get(key))
+        mapping = config['keys'] or self.hub.controls.keymap
+        action = mapping.get(key)
         directions = action in calculator.NAVIGATE
         if not directions and action not in (*calculator.REBOOT_ACTIONS, 'Undo latest'):
             return False
@@ -74,7 +75,6 @@ class Hold:
                 # Decode all four together before Up + Down can reset a control.
                 if len(pad.key_routes) < len(calculator.NAVIGATE):
                     return False
-                mapping = self.hub.controls.keymap | config['keys']
                 return self.start(pad, src, now, mapping, calculator.NAVIGATE, 'poweroff')
             if key not in pad.reboot_keys:
                 return False
@@ -163,7 +163,7 @@ class Hold:
                 pending = self.undo.get(src)
                 if pending and key.key == pending[0]:
                     self.undo.pop(src)
-                    action = config['keys'].get(key.key, self.hub.controls.keymap.get(key.key))
+                    action = (config['keys'] or self.hub.controls.keymap).get(key.key)
                     if pending[1:] == (action, self.bank.project, self.bank.version):
                         self.hub.dispatch((key.key, config, src))
                 return False  # Still deliver the real release.

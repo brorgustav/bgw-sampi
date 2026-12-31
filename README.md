@@ -1400,6 +1400,13 @@ Switching back to another layout keeps the extra slots accessible.
 
 #### Set up one keyboard
 
+**A keyboard with its own map only runs the actions assigned to it.** If
+you map just one key, Sampi ignores every other key on that device, including
+the usual number row, F-keys, arrows and automatic Piano notes. For standalone
+use, include **Four arrows** and **Open menu** if this is your only controller.
+Other keyboards without a custom map keep the shared controls. SSH still
+uses the terminal shortcuts.
+
 1. Connect the USB keyboard or numpad to the Pi, or pair a Bluetooth
    keyboard first. Leave **USB HID → Setup → Auto-connect local HIDs** on.
 2. In Sampi's **Settings** or `sampi-config`, open **MIDI & Controllers →
@@ -1430,10 +1437,12 @@ Bluetooth keyboards by address and USB keyboards by serial number when
 available. A **Port** label means you should reconnect the same model to
 that USB port. Keep devices without serial numbers on separate ports.
 
-To edit a saved keyboard, choose its entry in **Keyboard setup**. **Inherit**
-removes one override, **Disabled** ignores that key on this keyboard, and
-**Clear mappings** returns the whole keyboard to its previous assignments
-after Apply. Shared keymaps, other keyboards and MIDI assignments stay intact.
+To edit a saved keyboard, choose its entry in **Keyboard setup**. **Remove
+mapping** removes one assignment. **Disabled** explicitly silences a key,
+including one assigned to the same device under **Devices and pairing**.
+Choose **Clear mappings → Apply** to remove the wizard map. If that device
+has manual assignments too, those remain active. Remove its last assignment
+to restore the shared map. Other keyboards and MIDI assignments stay intact.
 
 #### Learn all sample slots
 
@@ -1676,9 +1685,11 @@ check that the Sampi user can read the device under `/dev/input/`.
    add a USB or already paired numpad, or choose **Pair Bluetooth keypad**.
    Each needs a distinct stable ID. Two identical USB devices that expose
    the same ID cannot be assigned separately.
-2. Select an additional pad to name, enable, isolate or remap it. Keys inherit
-   **USB HID → Performance keys** until overridden. Use isolation for dedicated
-   pads on the local console to prevent duplicate keystrokes.
+2. Select an additional pad to name, enable, isolate or remap it. It follows
+   **USB HID → Performance keys** until you give it its own assignments.
+   Then only its assigned keys work. **Keyboard setup** takes priority when
+   both editors assign the same key. Use isolation for dedicated pads on
+   the local console to prevent duplicate keystrokes.
 3. Enable **Independent selection** on a second pad to give it its own
    selected slot and page. For example, press **0** on that pad to reach
    slots 10–16 without moving the grid. Playing a pad then updates the
@@ -3865,8 +3876,8 @@ Identically named ports with the same port number share a profile. Choose
 **USB HID → Devices and pairing → Test or map a keypad key** to press a physical key before assigning it.
 Close Sampi before testing. Battery and RSSI appear if BlueZ reports them.
 
-Under **USB HID → Menu access**, enable **Hold for menu** to use an isolated
-Pi keypad’s **Shift key** (default **0**) for shortcuts. An optional
+On a keypad using the shared map, enable **USB HID → Menu access → Hold for
+menu** to use an isolated Pi keypad’s **Shift key** (default **0**). An optional
 double tap opens the main menu and adds 280 ms to single taps of that key.
 Holding **Switch page** opens the main menu even with these shortcuts off.
 

@@ -58,18 +58,24 @@ class Router:
 
     def disconnect(self, src):
         self.power.disconnect(src, time.monotonic())
-        if self.strip_press and self.strip_press[0] == src:
-            self.strip_press = None
-        if self.strip_repeat and self.strip_repeat[0][2] == src:
-            self.strip_repeat = None
-        if self.menu_hold and self.menu_hold[0][2] == src:
-            self.menu_hold = None
+        self.cancel_holds(src)
         if self.owner == src:
             self.reset()
             self.lost = True
             self.c.menu.open = self.c.menu.parent = self.c.monitor = False
             self.c.mode = ''
             self.c.say('Navigation pad disconnected. Returning to grid.')
+
+    def cancel_holds(self, src):
+        """A remapped device must not repeat actions from its previous map."""
+        if self.strip_press and self.strip_press[0] == src:
+            self.strip_press = None
+        if self.strip_repeat and self.strip_repeat[0][2] == src:
+            self.strip_repeat = None
+        if self.menu_hold and self.menu_hold[0][2] == src:
+            self.menu_hold = None
+        if self.repeat and self.repeat[0] == src:
+            self.repeat = None
         if self.held and self.held[0] == src:
             self.held = None
         if self.last_tap and self.last_tap[0] == src:
@@ -143,7 +149,7 @@ class Router:
 
     def plays_sample(self, event):
         key, config, _ = event
-        action = config['keys'].get(key, self.c.keymap.get(key, ''))
+        action = (config['keys'] or self.c.keymap).get(key, '')
         return (isinstance(key, int) or action.startswith(('Page pad ', 'Play slot '))
                 or action == 'Play selected' or (config.get('gamepad') and action in gamepad.GROUP)
                 or (action == 'Disabled' and key in calculator.PIANO_HID and self.c.piano_active
@@ -234,7 +240,9 @@ class Router:
             # Another controller can leave the menu between two HID events.
             self.reset()
         face = gamepad.MENU.get(key) if config.get('gamepad') else None
-        mapped = config['keys'].get(key, self.c.keymap.get(key))
+        mapped = (config['keys'] or self.c.keymap).get(key)
+        if in_menu and not typing and config['keys'] and mapped == 'Escape':
+            face = 'Back'
         # Consume this chord before the menu translates Left/Right to Back/OK.
         # It is one step per press, with no pending repeat after either release.
         b = self.c.bank
@@ -314,7 +322,7 @@ class Router:
                 elif key in ('+', '-') and mapped == calculator.DEFAULTS[key]:
                     # Preserve custom assignments and the ordinary tap actions.
                     return self.c.strip_arrow(SIGN_ARROWS[key])
-            shift = (config['isolated'] and self.options.get('nav_enabled')
+            shift = (not config['keys'] and config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
                 direction = calculator.NAVIGATE[mapped]
@@ -360,7 +368,7 @@ class Router:
             if not self.owner and not in_menu and mapped == 'Open menu':
                 self.open_from_event(event, now)
                 return
-        if self.owner != src and (not config['isolated'] or not self.options.get('nav_enabled')):
+        if self.owner != src and (config['keys'] or not config['isolated'] or not self.options.get('nav_enabled')):
             return self.perform(event, nested)
         if isinstance(key, calculator.KeyUp):
             self.hub.dispatch(event)  # Release gates, recording and Key Mode even inside menus.
@@ -553,9 +561,9 @@ class Window(PollingWindow):
             return code
         from terminal_ui import terminal_code
         raw = terminal_code(self.win)
-        if raw >= 0 and hub.discovery:
-            from terminal_ui import hid_keys
-            if hub.terminal_echo(hid_keys(terminal_button(raw))):
+        if raw >= 0 and not self.typing:
+            from terminal_ui import echo_keys
+            if hub.terminal_echo(echo_keys(terminal_button(raw))):
                 return -1
         return self.translate(raw)
 

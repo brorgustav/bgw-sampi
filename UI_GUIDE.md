@@ -757,6 +757,12 @@ to keep going. For a single shortcut use **Keyboard setup → Map a key**.
 Apply saves live in Settings. In `sampi-config` press **S** for the next
 launch. See [Keyboard setup](README.md#set-up-one-keyboard).
 
+Once a keyboard has its own assignments, Sampi ignores unassigned keys on
+that device, including Piano shortcuts. Add **Four arrows** and **Open menu**
+if you need to navigate from the same keyboard. **Remove mapping** clears
+one key. **Clear mappings → Apply** removes the wizard map. The shared keys
+return when no device assignments remain, including manual numpad mappings.
+
 To change the **shared** slot map, choose **MIDI & Controllers → USB HID → Learn all
 sample slots**. Press one key for each slot, in order. Piano asks for 19
 keys. On smaller controllers press **Esc** or panel **B** to skip a slot,

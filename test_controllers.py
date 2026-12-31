@@ -109,7 +109,7 @@ class Controllers(unittest.TestCase):
         self.assertEqual(self.controls.source, 'terminal')
 
     def test_page_and_mapping(self):
-        self.extra.update(independent=True, keys={'2': 'Play slot 16'})
+        self.extra.update(independent=True, keys={'0':'Switch page', '1':'Page pad 1', '2':'Play slot 16'})
         self.hub.queue.rotate(-1)  # Bluetooth changes page before USB plays.
         self.bt.pending.extend(['0', '1', '2'])
         self.usb.pending.extend(['1', '2'])
@@ -121,6 +121,20 @@ class Controllers(unittest.TestCase):
             self.hub.dispatch(self.hub.poll())
         self.assertEqual(self.hub.slots['pad:' + BT], 15)
         self.assertEqual(self.controls.selected, 15)
+
+    def test_extra_pad_map_blocks_default_keys_and_incomplete_power_chords(self):
+        self.controls.keymap.update({'1':'Copy pad', '3':'Paste pad', '4':'Undo'})
+        self.extra['keys'] = {'1':'Copy pad','2':'Play slot 16'}
+        self.hub.remap({})
+        self.assertEqual(self.bt.allowed, {'1','2'})
+        self.assertFalse(self.bt.reboot_keys)
+        self.assertTrue(self.usb.reboot_keys)
+        self.hub.dispatch(('Enter', self.extra, 'pad:'+BT))
+        self.assertIsNone(self.bank.record_button.source)
+        self.extra['keys'].clear()
+        self.hub.remap({})
+        self.assertIn('Enter', self.bt.allowed)
+        self.assertTrue(self.bt.reboot_keys)
 
     def test_disconnect_and_rejoin(self):
         self.usb.device = MagicMock()

@@ -26,7 +26,7 @@ class StripHold(unittest.TestCase):
         self.addCleanup(hub.close)
         self.router = Router(hub, {}, headless=True)
         self.pad = controllers.profile('test', True)
-        self.pad['keys'].update({'+': 'Navigate Up', '-': 'Navigate Down'})
+        self.c.keymap.update({'+': 'Navigate Up', '-': 'Navigate Down'})
         self.select('release')
 
     def select(self, key):

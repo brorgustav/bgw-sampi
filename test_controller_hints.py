@@ -28,7 +28,10 @@ class HeldButtons(unittest.TestCase):
                               '4':'Navigate Left', '6':'Navigate Right',
                               '8':'Navigate Up', '2':'Navigate Down',
                               'Key V':'Paste pad', 'Key C':'Copy pad'})
-        self.pad['keys'].update({'F3':'Navigate Up', 'F4':'Navigate Down'})
+        self.pad['keys'].update({'F3':'Navigate Up', 'F4':'Navigate Down',
+                                 '4':'Navigate Left', '6':'Navigate Right',
+                                 '*':'Key Mode', '+':'Tap tempo',
+                                 'Key V':'Paste pad', 'Key C':'Copy pad'})
         self.hub.queue.append((None, self.pad, 'pad:test'))
         self.b.pad_hub = self.hub
 
@@ -60,7 +63,7 @@ class HeldButtons(unittest.TestCase):
     def test_tempo_shows_actual_undo_and_clear_keys_for_this_device(self):
         self.b.seq.edit = 2
         self.c.keymap.update({'Key U':'Undo latest', 'Key Q':'Sequencer undo'})
-        self.pad['keys'].update({'Key Q':'Disabled', 'Key G':'Sequencer undo'})
+        self.pad['keys'].update({'Key Q':'Disabled', 'Key G':'Sequencer undo', 'Key U':'Undo latest'})
         self.send('+')
         hint = self.screen().shortcut
         self.assertEqual(hint.rows, (('F3/F4','Move cursor'), ('4/6','0.1 BPM'),

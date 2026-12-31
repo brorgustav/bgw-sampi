@@ -195,7 +195,22 @@ class KeyboardSetup(unittest.TestCase):
         self.select('Disabled', 'Apply 1 change')
         self.assertEqual(profile['keys'], {'Row 1':'Open menu'})
 
-    def test_save_reload_edit_offline_and_inherit_without_touching_other_profiles(self):
+    def test_review_distinguishes_unassigned_and_restored_shared_bindings(self):
+        self.select('Map a key')
+        self.wizard.press('Row 1', self.board)
+        self.assertEqual(self.form.screen()[3], 'Now Page pad 1')
+        self.select('Play slots >', 'Play slot 4', 'Map next key')
+        self.wizard.press('Row 2', self.board)
+        self.assertEqual(self.form.screen()[3], 'Now Unassigned')
+        self.select('Play slots >', 'Play slot 6', 'Apply 2 changes')
+        self.select(self.board.label + '  ' + self.board.name, 'Row 1  Play slot 4', 'Remove mapping')
+        self.assertIn('* Row 1  Unassigned', self.form.screen()[1])
+        self.select('Clear mappings')
+        self.assertIn('* Row 1  Page pad 1', self.form.screen()[1])
+        self.select('Apply 2 changes')
+        self.assertFalse(self.values['keyboard_maps'])
+
+    def test_save_reload_edit_offline_and_remove_without_touching_other_profiles(self):
         other = maps.Draft(self.values, keyboard('SN-B'))
         other.assign('Key Q', 'Loop')
         other.apply(self.values)
@@ -213,7 +228,7 @@ class KeyboardSetup(unittest.TestCase):
         self.assertEqual(saved['keyboard_maps'][self.board.id]['keys'],
                          {'Key Q':'Open menu', 'Return':'Disabled'})
         self.select(self.board.label + '  ' + self.board.name, 'Key Q  Open menu',
-                    'Inherit', 'Apply 1 change')
+                    'Remove mapping', 'Apply 1 change')
         self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'], {'Return':'Disabled'})
         self.select(self.board.label + '  ' + self.board.name, 'Clear mappings', 'Apply 1 change')
         self.assertEqual(self.values, before)

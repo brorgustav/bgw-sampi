@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- A custom USB or Bluetooth keyboard now uses only its assigned keys.
+  Include navigation and menu keys when setting up a standalone controller.
+  Removing the last device assignment restores the shared map.
 - **MIDI & Controllers → USB HID** is the new name for the Numpad menu.
   Existing USB and Bluetooth keyboard assignments carry over.
 - **Keyboard setup** under **MIDI & Controllers → USB HID** lets you

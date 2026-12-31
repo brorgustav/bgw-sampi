@@ -38,7 +38,8 @@ class LibraryShortcut(unittest.TestCase):
         self.addCleanup(self.hub.close)
         self.router = Router(self.hub, {'nav_enabled': True}, headless=True)
         self.pad = controllers.profile('test', True)
-        self.pad['keys'].update({'0': 'Sample library', '+': 'Navigate Up', '-': 'Navigate Down'})
+        self.pad['keys'].update({'0': 'Sample library', '+': 'Navigate Up', '-': 'Navigate Down',
+                                 '2': 'Page pad 2'})
         self.wav('A', 1000)
         self.wav('B', 2000)
         self.wav('C', 3000)
@@ -273,7 +274,8 @@ class LibraryShortcut(unittest.TestCase):
         self.assertFalse(self.p.modal)
 
     def test_default_keypad_plus_minus_only_change_wavs_while_held(self):
-        self.pad['keys'] = {'0':'Sample library'}
+        self.pad['keys'] = {}
+        self.c.keymap['0'] = 'Sample library'
         self.send('0')
         self.tap('+')
         self.settle()

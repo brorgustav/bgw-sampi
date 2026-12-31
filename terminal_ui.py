@@ -29,6 +29,10 @@ PAD_CODES = {curses.KEY_ENTER: 'Enter', curses.KEY_A1: '7', curses.KEY_A3: '9',
 # Some terminals send application-keypad SS3 sequences instead of digits.
 SS3 = dict(zip("pqrstuvwxy", "0123456789"))
 SS3.update({'j': '*', 'k': '+', 'm': '-', 'n': '.', 'l': '.', 'o': '/', 'M': 'Enter'})
+SHIFTED_HID = {symbol:'Row '+digit for digit, symbol in zip('1234567890', '!@#$%^&*()')}
+SHIFTED_HID.update({'+':'Equals', '_':'Dash', ':':'Semicolon', '?':'Slash',
+                    '<':'Comma', '>':'Period', '{':'Left bracket', '}':'Right bracket',
+                    '~':'Grave', '|':'Backslash', '"':'Quote'})
 
 
 def hid_keys(key):
@@ -49,6 +53,17 @@ def hid_keys(key):
             '[':('Left bracket',), ']':('Right bracket',), ';':('Semicolon',), "'":('Quote',),
             chr(92):('Backslash',), chr(96):('Grave',), chr(8):('Backspace',),
             }.get(key,(key,))
+
+
+def echo_keys(key):
+    """Include the physical keys behind terminal Ctrl and Shift shortcuts."""
+    names = hid_keys(key)
+    if isinstance(key, str) and len(key) == 1:
+        if 1 <= ord(key) <= 26:
+            return (*names, 'Key ' + chr(64 + ord(key)))
+        if key in SHIFTED_HID:
+            return (*names, SHIFTED_HID[key])
+    return names
 
 
 def terminal_code(win, keypad=False):
@@ -1466,7 +1481,7 @@ def run(bank, rate, active, glitches, project, gain, midi, *,
                     action = router.handle(event, time.monotonic()) if reading_pads else None
                     if not event and action is None:
                         key = terminal_key(win, controls.calculator and physical)
-                        if key is None or (auto_hid and local.terminal_echo(hid_keys(key))):
+                        if key is None or (reading_pads and local.terminal_echo(echo_keys(key))):
                             continue
                         if idle and key == chr(2):
                             action = 'detect_keypad'

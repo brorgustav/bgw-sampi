@@ -14,8 +14,12 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   after a pause so queued taps cannot leak into a later pass or the menu.
 - `keyboard_maps.identify` uses the physical evdev device. Discovery
   caches its identity on the endpoint. Explicit primary and extra readers
-  refresh it on open. The hub resolves wizard overrides above extra-pad
-  keys and shared keys before filtering unmapped buttons.
+  refresh it on open. The hub combines explicit extra-pad and wizard keys,
+  with the wizard winning conflicts. A nonempty device map, even one
+  containing only Disabled entries, replaces the shared map. Keep automatic
+  Piano notes and menu Shift off for these devices. Learn still reads raw
+  keys. Preserve pending releases on remap and suppress local terminal and
+  SDL echoes for unassigned keys without swallowing SSH input.
 - Exercise the same key on two keyboards, reconnect one, and clear its
   overrides. Check a USB device without a serial on its original port.
   `test_keyboard_setup.py` and `test_local_hid.py` simulate these paths.

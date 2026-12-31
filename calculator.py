@@ -101,23 +101,23 @@ def tempo_direction(key, action):
 
 
 def piano_shortcuts(mapping, overrides=None):
-    """Keep automatic piano notes only for slots without a learned HID key."""
+    """Automatic piano notes belong to the shared layout only."""
     if overrides:
-        mapping = mapping | overrides
+        return set()
     learned = {action for key, action in mapping.items() if action != DEFAULTS.get(key)}
     return {key for key, i in PIANO_HID.items()
-            if mapping.get(key, 'Disabled') == 'Disabled' and not (overrides and key in overrides)
+            if mapping.get(key, 'Disabled') == 'Disabled'
             and f'Play slot {i+1}' not in learned and f'Page pad {i+1}' not in learned}
 
 
 def navigation_keys(keymap, overrides=None):
-    """Prefer this device's assignments and learned keys over stock arrows in hints."""
-    mapping = keymap | overrides if overrides else keymap
+    """Show only the active map, preferring learned keys over stock arrows."""
+    mapping = overrides or keymap
     chosen, ranks = {}, {}
     for key, action in mapping.items():
         if action not in NAVIGATE:
             continue
-        rank = (bool(overrides and key in overrides), action != DEFAULTS.get(key), key in PAD_KEYS)
+        rank = (action != DEFAULTS.get(key), key in PAD_KEYS)
         if action not in chosen or rank > ranks[action]:
             chosen[action], ranks[action] = key, rank
     return chosen
@@ -265,6 +265,7 @@ class LocalPad:
     def __init__(self, path, exclusive=False, *, hid=None, gamepad_settings=None):
         self.hid = hid
         self.keyboard = getattr(hid, 'keyboard', None)
+        self.device_map = False
         self.on_open = None
         self.gamepad_settings = gamepad_settings or {}
         self.decoder = None
@@ -533,7 +534,7 @@ class LocalPad:
                     continue
                 key = self.keys.get(event.code)
                 self.possible_releases.discard(event.code)
-                if self.piano_keys and key in MODIFIERS:
+                if key in MODIFIERS:
                     if event.value:
                         self.modifiers.add(key)
                     else:
@@ -557,6 +558,12 @@ class LocalPad:
                     routed = self.key_routes.pop(event.code, routed)
                 else:
                     routed = self.key_routes.get(event.code, routed)
+                if self.track_echo and not learn and key is not None and event.value in (1, 2):
+                    # Ignore the local terminal / SDL copy of unassigned keys
+                    # on a custom keyboard too, even when forwarded via uinput.
+                    visible = not self.grabbed or (not routed and self.passthrough is not None)
+                    if visible and (routed or self.device_map):
+                        self.echoes.append((key, time.monotonic()))
                 if not routed:
                     if self.passthrough is not None:
                         self.passthrough.write_event(event)
@@ -565,9 +572,6 @@ class LocalPad:
                         continue
                 if key is None:
                     continue
-                if self.track_echo and not self.grabbed and not learn and event.value in (1, 2):
-                    # Only mapped controls need local terminal/SDL deduplication.
-                    self.echoes.append((key, time.monotonic()))
                 if event.value == 1 and learn and batch is not None:
                     self.pending.append(_WizardPress(batch, key))
                 elif event.value == 1 and not learned:

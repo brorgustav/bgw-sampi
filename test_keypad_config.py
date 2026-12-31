@@ -274,6 +274,7 @@ class CalculatorMenu(TestCase):
         router.hub.poll.side_effect = poll
         router.handle.return_value = None
         router.hub.discovery = None
+        router.hub.terminal_echo.return_value = False
         self.win.getch.side_effect = (self.open_page('Learn by action') +
             [curses.KEY_DOWN] * keys.learn_actions(self.values).index(action) + [10, 27, 27])
         win = nav.Window(self.win, router, lambda: True)
