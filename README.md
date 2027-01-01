@@ -1578,7 +1578,8 @@ replacing a sound.
 
 You can also learn **Sample library**. Tap it to browse. On the grid, hold
 it and tap **Navigate Up** for the next WAV or **Navigate Down** for the
-previous WAV. This immediately **replaces the selected pad** and previews it.
+previous WAV. Hold the direction to keep stepping and release either
+key to stop. This immediately **replaces the selected pad** and previews it.
 **Undo** brings its previous sound back.
 
 Play the destination pad first, then tap **Sample library**. Its current
@@ -2616,16 +2617,20 @@ bookmark unchanged.
 **Switch sounds from the grid.** Hold the mapped **Sample library** button
 and tap **Navigate Up (+)** or **Navigate Down (−)**. Each press loads a
 full WAV into the selected pad, using the same defaults as a library load.
-You'll hear the preview even with automatic browsing previews off. Release
-the button to stay on the grid. The list wraps within the current folder,
-Favorites or All samples. A locked pad or a recording blocks replacement.
+You'll hear the preview even with automatic browsing previews off. Keep the
+direction down for about 0.36 seconds to start repeating. Each WAV gets
+time to play. Release either key to keep the last previewed sound. After
+15 seconds, press the direction again to continue. The list wraps within
+the current folder, Favorites or All samples. A locked pad or a recording
+blocks replacement.
 Each successful replacement supports **Undo** and normal project autosave.
 
 This works with mapped physical keys on the Pi, including in the terminal
 UI. The stock numpad **+** and **−** keys also work during this hold.
 Your custom mappings still take priority. On a Pirate Audio HAT, assign
 **Sample library** to a tap button and use **Increase** or **Decrease**
-while holding it. That button's hold is reserved for switching samples.
+while holding it. Set the direction button's hold action to **Repeat** to
+keep browsing. The library button's hold is reserved for switching samples.
 Over SSH alone, use the WAV browser because ordinary keys have no release events.
 
 - **E → L → Save sample to library** accepts a plain name or a single

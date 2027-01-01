@@ -309,6 +309,7 @@ class _Step:
     button: tuple
     offset: int
     start: int
+    automatic: bool = False
 
 
 def _read_step(bank, request, library):
@@ -329,9 +330,12 @@ def _read_step(bank, request, library):
 
 class LibrarySteps:
     """Tap to browse, or hold and step through WAVs without opening the menu."""
+    INTERVAL = .22  # Leave time to hear each WAV. Never queue a backlog of repeats.
+
     def __init__(self):
         self.button = self.pending = self.job = self.pool = None
         self.library = self.target = None
+        self.repeat_key = None
         self.used = False
 
     def press(self, button):
@@ -342,10 +346,13 @@ class LibrarySteps:
     def release(self, button):
         if self.button != button:
             return False
+        self.stop_repeat()
         self.button = self.library = None
         return not self.used  # A completed chord never opens the browser on release.
 
     def cancel(self, source=None):
+        if source is None or any(k and k[0] == source for k in (self.button, self.repeat_key)):
+            self.stop_repeat()
         if self.button and (source is None or self.button[0] == source):
             self.button = self.library = None
         if self.pending and (source is None or self.pending.button[0] == source):
@@ -355,8 +362,44 @@ class LibrarySteps:
     def token(bank):
         return bank.preview_token(), bank.project, bank.version, bank.sample_dir, bank.chromatic
 
-    def move(self, bank, delta):
+    def stop_repeat(self):
+        self.repeat_key = None
+        # A tap must finish even after release. A speculative next WAV must
+        # never replace the one the player heard when they let go.
+        if (pending := self.pending) and pending.automatic:
+            self.pending = None
+
+    def hold(self, bank, key, delta, now):
+        from grid_keys import STRIP_DELAY, MAX_REPEAT_SECONDS
+        with bank.lock:
+            if self.button is None:
+                return
+            self.move(bank, delta)
+            if self.pending:
+                self.repeat_key = key
+                self.delta = delta
+                self.next_step = now + STRIP_DELAY
+                self.expires = now + MAX_REPEAT_SECONDS
+
+    def repeat(self, bank, now):
+        """Only called while the physical chord is still down."""
+        if not self.repeat_key or (now < self.next_step and not (self.pending or self.job)):
+            return
+        with bank.lock:
+            if not self.repeat_key:
+                return
+            if now >= self.expires or self.target != self.token(bank):
+                self.stop_repeat()
+            elif self.job or self.pending:
+                self.next_step = max(self.next_step, now + self.INTERVAL)
+            elif now >= self.next_step:
+                self.move(bank, self.delta, automatic=True)
+                self.next_step = now + self.INTERVAL
+
+    def move(self, bank, delta, *, automatic=False):
         """Called under the bank lock, including from MIDI. No disk I/O here."""
+        if not automatic:
+            self.stop_repeat()
         self.used = True
         slot = bank.edit_slot
         try:
@@ -369,6 +412,7 @@ class LibrarySteps:
                 raise ValueError('Read-only project')
         except ValueError as error:
             self.pending = None
+            self.stop_repeat()
             bank.library_notice = (bank.take_id, f'Pad {sound_label(slot)} unchanged', str(error))
             return
         target = self.token(bank)
@@ -382,7 +426,7 @@ class LibrarySteps:
         if prior and prior.target == target and prior.button == self.button:
             start = prior.start
             delta += prior.offset
-        self.pending = _Step(target, self.button, delta, start)
+        self.pending = _Step(target, self.button, delta, start, automatic)
 
     def poll(self, bank):
         """The control loop owns the single reader and commits only its latest result."""
@@ -422,6 +466,7 @@ class LibrarySteps:
                 self.target = self.token(bank)
                 bank.library_notice = (bank.take_id, f'Pad {sound_label(slot)}', wav.path.stem)
             except ERRORS as error:
+                self.stop_repeat()
                 bank.library_notice = (bank.take_id, f'Pad {sound_label(slot)} unchanged', explain(error))
                 return
         remember(bank, library.location(wav.path))

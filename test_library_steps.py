@@ -288,6 +288,91 @@ class LibraryShortcut(unittest.TestCase):
         self.tap('+')
         self.assertEqual(len(self.b.taps), 1)
 
+    def test_held_mapped_directions_audition_each_file_and_stop_on_either_release(self):
+        self.pad['keys'] = {'Row 0':'Sample library', 'Escape':'Navigate Up', 'Tab':'Navigate Down'}
+        self.send('Row 0')
+        with patch.object(samples, 'library_files', wraps=samples.library_files) as scan:
+            for key, release, expected in [('Escape','Escape','ABC'), ('Tab','Row 0','BAC')]:
+                self.send(key)
+                self.settle()
+                for now, name in zip((1.1, 1.4, 1.65), expected):
+                    self.router.handle(None, now)
+                    self.settle()
+                    self.assertEqual(self.b.pads[0].name, name)
+                    self.assertEqual(int(render(self.b, 1)[0,0]), 1000*('ABC'.index(name)+1))
+                version = self.b.version
+                self.send(calculator.KeyUp(release))
+                self.router.tick(2.5)
+                self.settle()
+                self.assertEqual(self.b.version, version)
+                self.assertFalse(self.steps.repeat_key or self.router.strip_repeat or self.p.modal)
+            self.assertEqual(scan.call_count, 1)
+        self.send(calculator.KeyUp('Tab'))
+
+    def test_default_sign_hold_on_tui_stops_on_lost_direction_or_new_hit(self):
+        self.router.headless = self.c.headless = False
+        self.pad['keys'] = {}
+        self.c.keymap['0'] = 'Sample library'
+        self.send('0')
+        self.send('-')
+        self.settle()
+        self.router.tick(1.4)
+        self.settle()
+        self.assertEqual(self.b.pads[0].name, 'B')
+        with patch.object(self.hub, 'key_held', side_effect=lambda src, key: key == '0'):
+            self.router.tick(1.7)
+        self.assertFalse(self.steps.repeat_key or self.steps.pending)
+        self.send('+')
+        self.settle()
+        self.b.trigger(0)
+        self.router.tick(2.)
+        self.assertFalse(self.steps.repeat_key or self.steps.pending or self.b.taps)
+        self.assertEqual(self.b.pads[0].name, 'C')
+
+    def test_slow_read_is_not_skipped_or_installed_after_repeat_release(self):
+        import sample_library
+        first, second = Future(), Future()
+        with patch('sample_library.ThreadPoolExecutor') as pool:
+            submit = pool.return_value.submit
+            submit.side_effect = (first, second)
+            self.send('0')
+            self.send('+')
+            for now in (1.4, 1.8, 2.2):
+                self.router.tick(now)
+                self.p.poll()
+            self.assertEqual(self.steps.pending.offset, 1)
+            first.set_result(sample_library._read_step(*submit.call_args.args[1:]))
+            self.p.poll()
+            self.router.tick(2.25)
+            self.assertIsNone(self.steps.pending)
+            self.assertEqual(self.b.pads[0].name, 'A')
+            self.router.tick(2.5)
+            self.p.poll()
+            self.assertEqual(submit.call_count, 2)
+            self.send(calculator.KeyUp('+'))
+            second.set_result(sample_library._read_step(*submit.call_args.args[1:]))
+            self.settle()
+            self.assertEqual(self.b.pads[0].name, 'A')
+            self.send(calculator.KeyUp('0'))
+            self.assertFalse(self.p.modal)
+
+    def test_hold_expires_and_disconnect_clears_the_direction(self):
+        for cancel in ('timeout', 'disconnect', 'library up'):
+            with self.subTest(cancel=cancel):
+                self.send('0')
+                self.send('+')
+                self.settle()
+                if cancel == 'disconnect':
+                    self.hub.disconnect('pad:a')
+                elif cancel == 'library up':
+                    with patch.object(self.hub, 'key_held', side_effect=lambda src, key: key == '+'):
+                        self.router.tick(2)
+                self.router.tick(30)
+                self.assertFalse(self.steps.pending or self.steps.repeat_key)
+                self.send(calculator.KeyUp('+'))
+                self.send(calculator.KeyUp('0'))
+                self.assertFalse(self.p.modal)
+
     def test_stop_disconnect_record_menu_or_new_hit_beat_delayed_read(self):
         import sample_library
         for task in ('disconnect', 'stop', 'note', 'menu', 'arm', 'edit', 'lock'):
@@ -407,6 +492,25 @@ class LibraryShortcut(unittest.TestCase):
         self.hub.disconnect('pad:a')
         self.send(calculator.KeyUp('0'))
         self.assertFalse(self.p.modal or self.steps.button)
+
+    def test_hat_repeat_does_not_spill_into_the_strip_after_library_release(self):
+        from panel_controls import Gestures
+        self.p.options.update(hat_A='Sample library', hat_hold_X='Repeat')
+        gestures = Gestures(self.p)
+        gestures.update(set(), 0)
+        gestures.update({'A'}, .1)
+        gestures.update({'A','X'}, .2)
+        self.settle()
+        self.assertEqual(self.b.pads[0].name, 'A')
+        gestures.update({'A','X'}, .7)
+        self.settle()
+        self.assertEqual(self.b.pads[0].name, 'B')
+        version = self.b.version
+        for now in (.8, .9, 1.5):
+            gestures.update({'X'}, now)
+            self.settle()
+        self.assertFalse(self.steps.repeat_key or gestures.repeat)
+        self.assertEqual(self.b.version, version)
 
     def test_mapped_gamepad_steps_an_empty_slot_without_opening_a_menu(self):
         import gamepad

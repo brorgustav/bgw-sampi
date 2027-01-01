@@ -92,8 +92,8 @@ def current(b, controls=None):
         (_, ud), _ = _mapping(b, button, controls)
         if button[0] == 'hat':
             ud = '+/-'
-        return Hint('Sample library', ((ud, 'Next/prev WAV'),),
-                    ('Sample library', 'Up next/Dn prev'))
+        return Hint('Sample library', ((ud, 'Next/prev WAV'), ('Hold', 'Repeat')),
+                    ('Sample library', 'Hold +/- repeat'))
     if b.clipboard_holds:
         actions = tuple(b.clipboard_holds.values())
         if len(actions) == 1:

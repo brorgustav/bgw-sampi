@@ -74,6 +74,7 @@ class Router:
 
     def cancel_holds(self, src):
         """A remapped device must not repeat actions from its previous map."""
+        self.c.bank.library_steps.cancel(src)
         if self.strip_press and self.strip_press[0] == src:
             self.strip_press = None
         if self.strip_repeat and self.strip_repeat[0][2] == src:
@@ -120,6 +121,7 @@ class Router:
 
     def reset(self, *, keep_panel=False):
         panel = getattr(self.c.bank, 'panel', None)
+        self.c.bank.library_steps.stop_repeat()
         if not keep_panel and self.owner and getattr(panel, 'modal', False):
             panel.midi_menu(False)
         self.last_key = ''
@@ -235,6 +237,10 @@ class Router:
         if not event:
             return self.tick(now, nested)
         key, config, src = event
+        steps = self.c.bank.library_steps
+        if steps.repeat_key and (nested or not isinstance(key, calculator.KeyUp)
+                                 or steps.repeat_key == (src, key.key)):
+            steps.stop_repeat()
         if self.shortcut_hold:
             if nested or not isinstance(key, calculator.KeyUp):
                 self.shortcut_hold = None
@@ -343,21 +349,28 @@ class Router:
         if not nested and not isinstance(key, calculator.KeyUp):
             if self.held and not self.hub.key_held(self.held[0], self.held[1][0]):
                 self.held = None
-            steps = self.c.bank.library_steps
-            if steps.button and not in_menu:
+            if (button := steps.button) and not in_menu:
                 # Don't risk a pad overwrite after a missed release. An evdev
                 # packet may contain both the chord and the matching key-up.
-                if steps.button[0] == src and not self.hub.key_held(*steps.button):
-                    steps.cancel(src)
-                elif key in ('+', '-') and mapped == calculator.DEFAULTS[key]:
-                    # Preserve custom assignments and the ordinary tap actions.
-                    return self.c.strip_arrow(SIGN_ARROWS[key])
+                if button[0] != 'hat' and not self.hub.key_held(*button):
+                    steps.cancel(button[0])
+                else:
+                    code = CODES.get(calculator.NAVIGATE.get(mapped))
+                    if key in SIGN_ARROWS and mapped == calculator.DEFAULTS[key]:
+                        code = SIGN_ARROWS[key]
+                    if code in REPEATABLE:
+                        # The WAV reader paces these repeats. Never arm a
+                        # strip adjustment with the same physical key.
+                        delta = 1 if code == curses.KEY_UP else -1
+                        steps.hold(b, (src, key), delta, now)
+                        self.c.terminal_arrow = None
+                        return self.c.say('Next WAV' if delta > 0 else 'Previous WAV')
             shift = (not config['keys'] and config['isolated'] and self.options.get('nav_enabled')
                      and key == self.options.get('nav_hold', '0'))
             if not self.owner and not self.held and mapped in calculator.NAVIGATE:
                 direction = calculator.NAVIGATE[mapped]
                 if self.c.bank.arrow_modifier:
-                    # One modifier step per press. Never turn it into a strip
+                    # The other modifiers stay single-step. Never start a strip
                     # repeat when the modifier is released before the arrow.
                     return self.perform(event, nested)
                 if direction == 'Right' and not in_menu and getattr(panel, 'offline_menu', False):
@@ -492,6 +505,15 @@ class Router:
         return result
 
     def tick(self, now, nested=False):
+        steps = self.c.bank.library_steps
+        arrow, button = steps.repeat_key, steps.button
+        if arrow and arrow[0] != 'hat':
+            if not button or self.menu_active(nested) or not self.hub.key_held(*arrow):
+                steps.stop_repeat()
+            elif button[0] != 'hat' and not self.hub.key_held(*button):
+                steps.cancel(button[0])
+            else:
+                steps.repeat(self.c.bank, now)
         if nested:
             self.shortcut_hold = None
         elif self.shortcut_hold:

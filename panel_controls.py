@@ -164,6 +164,12 @@ class Gestures:
         window = panel.options.get('double_ms', 230)/1000
         hold = panel.options.get('hold_ms', 450)/1000
         modified = not panel.modal and bool(panel.b.arrow_modifier)
+        steps = panel.b.library_steps
+        if self.library_key and (arrow := steps.repeat_key) and arrow[0] == 'hat':
+            if panel.modal or arrow[1] not in pressed or self.library_key not in pressed:
+                steps.stop_repeat()
+            else:
+                steps.repeat(panel.b, now)
         if modified:
             # A tap waiting for a double click, or a button already repeating,
             # predates this modifier. Only a fresh press may change pitch or tempo.
@@ -231,9 +237,13 @@ class Gestures:
                 modified = True
                 continue
             if modified and tap_action in TAPS.values():
-                # Resolve on press so a late release cannot open Menu or repeat.
+                # Only a fresh Library + direction chord may start a WAV repeat.
                 self.used.add(key)
-                self.fire(tap_action, key)
+                if (self.library_key in pressed and tap_action in ('Increase', 'Decrease')
+                        and self.binding('hold_'+key) == 'Repeat'):
+                    steps.hold(panel.b, ('hat', key), 1 if tap_action == 'Increase' else -1, now)
+                else:
+                    self.fire(tap_action, key)
                 continue
             # Two dedicated transport buttons take precedence over a generic
             # A/B/X/Y shortcut. Start with Record to preserve a running pattern.

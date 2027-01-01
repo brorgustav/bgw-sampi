@@ -2043,6 +2043,25 @@ class PhysicalInputs(TestCase):
         r.handle(r.hub.poll(), 3.5)
         self.assertIsNone(r.strip_repeat)
 
+    def test_library_hold_uses_actual_pressed_keys_even_when_evdev_sends_repeat_codes(self):
+        d = self.attach(1)
+        d.active_keys = Mock(return_value=[self.codes.KEY_KP0, self.codes.KEY_KP2])
+        self.scan.scan()
+        r = self.router(**{'0':'Sample library', '2':'Navigate Up'})
+        steps = self.bank.library_steps
+        self.send(d, ('0',1), ('2',1), ('2',2))
+        for i in range(3):
+            r.handle(r.hub.poll(), i*.01)
+        self.assertEqual(steps.pending.offset, 1)
+        self.assertFalse(steps.pending.automatic)
+        steps.pending = None  # The WAV reader and playback have their own integration tests.
+        r.handle(r.hub.poll(), .45)
+        self.assertTrue(steps.pending.automatic)
+        d.active_keys.return_value = [self.codes.KEY_KP2]  # No modifier key-up delivered.
+        r.handle(r.hub.poll(), .5)
+        r.handle(r.hub.poll(), 1)
+        self.assertFalse(steps.pending or steps.repeat_key or r.strip_repeat)
+
     def test_numpad_repeats_are_bounded_if_firmware_keeps_reporting_a_press(self):
         from pad_navigation import MAX_REPEAT_SECONDS
         d = self.attach(1)

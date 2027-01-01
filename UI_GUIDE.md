@@ -858,7 +858,9 @@ Turn on **Sampler → Playback → Confirm paste & duplicate** for a prompt.
 Map **Sample library** and tap it to browse WAVs. To change a pad from the
 grid, play the pad, hold **Sample library** and tap **Navigate Up (+)** for the
 next WAV or **Navigate Down (−)** for the previous one. You hear up to two
-seconds, and the full WAV replaces the pad. Release to keep playing.
+seconds, and the full WAV replaces the pad. Hold the direction to keep
+loading and auditioning WAVs in order. Release either button to stop on
+the sound you hear. After 15 seconds, press the direction again to resume.
 **Undo** restores the previous sound. A locked pad stays protected.
 
 To keep a file on the clipboard, highlight a sound in the browser, press
