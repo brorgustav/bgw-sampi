@@ -4,6 +4,39 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## USB HID mapping menus
+
+- Both **Settings → Controllers → USB HID** and **sampi-config → MIDI &
+  Controllers → USB HID** use `config_schema.CALCULATOR`. `keyboard_pages`
+  groups all physical fields exactly once. `keypad_config.groups` groups
+  actions for both display paths. Keep the four shared navigation shortcuts
+  first in `learn_menu`. `calculator.key_name` is display-only, so KP 1,
+  Row 1, KP Enter and Return retain their existing stored names.
+- `keyboard_setup.Wizard` stages device edits in `keyboard_maps.Draft`.
+  Key-first assignment permits aliases. Action-first moves replace old
+  keys on that device and store one undo snapshot. A move can need an
+  explicit Disabled override to silence an inherited manual shortcut.
+  `shared_action` collapses fixed slots and page pads only when a single
+  page covers the project. Layout, slot count and starting note are shared.
+- **Check a key** uses the normal Learn capture path and physical device
+  identity. It reads `keyboard_maps.binding` without dispatching the key.
+  Keep this in sync with `Hub.configure_keys`. Device overrides win over
+  manual assignments. Either suppresses the shared map for the whole
+  device. `automatic_slots` delegates Piano shortcuts to the controller
+  code. A saved device opened while disconnected has only its stored
+  assignments available until a physical press supplies its manual keys.
+- `keyboard_setup.action_picker` serves the device wizard and shared
+  Performance keys on both interfaces. Browsing and backing out are safe.
+  Pick an action explicitly to change a binding. The terminal keeps L and
+  G at the physical group list and inside each group. Existing user files,
+  MIDI assignments, controller isolation and audio processing are unchanged.
+- Verification on the Mac included simulated USB and Bluetooth events,
+  terminal navigation, the full unittest suite and Large and Compact LCD
+  renders. On the Pi, use **Check a key** on a mapped keyboard and a shared
+  keyboard. Check Escape and both Enter keys, move a shortcut and undo it,
+  then reconnect the controller. Check the physical display and actual
+  key releases. The automated tests use simulated readers.
+
 ## Keyboard range and Escape
 
 - `pad_layout.BANK_SIZES` defines the supported projects. Keep `PIANO_SIZE`
@@ -1810,7 +1843,7 @@ Action names remain separate from the display labels and saved keys.
 | Sound / Effects | Project → Mixer & FX for master, chords, Space & delay or Tone & dynamics |
 | Connections / MIDI | Settings → Connections for Bluetooth and Wi-Fi, Settings → Controllers for USB HID and MIDI |
 | Settings | Settings → All settings, or V at the terminal grid |
-| USB HID → Keyboard setup | Map keyboard → Quick setup or Map one key. Saved keyboards manages existing device maps. |
+| USB HID → Keyboard setup | Map keyboard → Quick setup, Map one key or Map by action. Saved keyboards edits existing maps. Check a key inspects a physical press. |
 | USB HID → shared tools | Shared keymap for Learn, Performance keys, duplicate removal and named keymaps |
 | USB HID → Setup, Menu access, Devices and pairing | Input options. The panel calls its extra device list More numpads. |
 | Terminal editor list | E for Pad editor, Z for Trim, : then Tab for mixer, ? then strip for the control strip list and pins |

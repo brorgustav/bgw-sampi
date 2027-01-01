@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 from midi_settings import SPLIT_TITLE, note_name
 import calculator
+import keyboard_maps
 import preferences as prefs
 import input_modes
 import pad_layout
@@ -77,23 +78,79 @@ TOOL_GROUPS = {
 }
 
 
+def automatic_key_labels(values, fields):
+    """Show the actual Piano shortcut in place of a stored Disabled value."""
+    if values.get('pad_layout') != pad_layout.PIANO or not any(k in KEYPAD_BINDINGS for k in fields):
+        return {}
+    return {calculator.field(k): f'Auto slot {n}' for k,n in keyboard_maps.automatic_slots(values).items()}
+
+
+def keyboard_pages():
+    """Keep the original settings keys searchable, with one home per physical key."""
+    def section_for(key):
+        if key in calculator.NUMBER_PAD or key.startswith('KP '):
+            return 'Number pad'
+        if key.startswith('Row '):
+            return 'Number row'
+        if key.startswith('Key '):
+            return 'Letters'
+        if key.startswith('F') and key[1:].isdigit():
+            return 'Function keys'
+        if key in calculator.MODIFIERS or key.endswith(' Lock') or key == 'Menu':
+            return 'Modifiers & locks'
+        if key in ('Comma', 'Period', 'Slash', 'Dash', 'Equals', 'Semicolon', 'Quote',
+                   'Left bracket', 'Right bracket', 'Backslash', 'Grave', 'ISO key'):
+            return 'Punctuation'
+        if key.startswith('Button '):
+            return 'HID buttons'
+        if key in ('Calculator', 'Clear', 'Undo', 'Redo', 'Copy', 'Cut', 'Paste', 'Find',
+                   'Play/Pause', 'Next track', 'Prev track', 'Mute', 'Volume up', 'Volume down'):
+            return 'Media & shortcuts'
+        return 'Arrows & editing'
+
+    groups = {}
+    for field, key in KEYPAD_BINDINGS.items():
+        groups.setdefault(section_for(key), []).append(field)
+    return tuple(Page(title, tuple(fields)) for title, fields in groups.items())
+
+
 CALCULATOR = (
     Page('Map keyboard', ('keyboard_maps',), action='Map keyboard'),
     tool('Saved keyboards'),
     Page('Shared keymap', children=(
         tool('Learn by action'), tool('Learn all sample slots'),
-        Page('Performance keys', tuple(KEYPAD_BINDINGS)),
+        Page('Performance keys', children=keyboard_pages()),
         tool('Remove duplicates'), tool('Save keymap'), tool('Saved keymaps'))),
     Page('Input options', children=(
         Page('Setup', ('calculator','all_keyboards','isolate_mapped_keys','keypad_device','exclusive_numpad')),
         Page('Menu access', ('nav_enabled','nav_hold','nav_double','nav_timeout')),
         tool('Devices and pairing'))),
+    tool('Check a key'),
 )
 HID_HELP = {
-    'Map keyboard': 'Choose actions, then press keys',
-    'Saved keyboards': 'Edit one device at a time',
-    'Shared keymap': 'For keyboards without a device map',
-    'Input options': 'Auto-connect, isolation and menu access',
+    'Map keyboard': 'Set keys for one device',
+    'Saved keyboards': 'Edit a device by name',
+    'Check a key': 'See what a key does',
+    'Shared keymap': 'For unmapped keyboards',
+    'Input options': 'Connect or isolate keys',
+    'Learn by action': 'Move a shared shortcut',
+    'Learn all sample slots': 'Map shared slots in order',
+    'Performance keys': 'Edit shared keys by name',
+    'Number pad': 'KP digits, Enter and signs',
+    'Number row': 'Digits above the letters',
+    'Letters': 'A to Z',
+    'Arrows & editing': 'Escape, Return and arrows',
+    'Function keys': 'F1 to F24',
+    'Punctuation': 'Symbols and the ISO key',
+    'Modifiers & locks': 'Ctrl, Shift, Alt and locks',
+    'Media & shortcuts': 'Copy, volume and playback',
+    'HID buttons': 'Buttons and D-pad',
+    'Remove duplicates': 'Choose shared keys to keep',
+    'Save keymap': 'Copy shared keys only',
+    'Saved keymaps': 'Manage shared key copies',
+    'Setup': 'Auto-connect and isolation',
+    'Menu access': 'Hold, tap and timeout',
+    'Devices and pairing': 'Manual keypad setup',
 }
 
 PIRATE = Page('Pirate mappings', ('pirate_buttons', *prefs.SECTIONS['Pirate mappings']))

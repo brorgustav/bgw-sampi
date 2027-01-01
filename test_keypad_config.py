@@ -30,6 +30,12 @@ class CalculatorMenu(TestCase):
                     return path + [curses.KEY_DOWN] * index + [10]
         self.fail(name)
 
+    def browse_action(self, title, action):
+        home = list(keys.learn_menu(self.values))
+        group = list(keys.learn_menu(self.values, title))
+        return ([curses.KEY_DOWN]*[row[3] for row in home].index(title) + [10]
+                + [curses.KEY_DOWN]*[row[2] for row in group].index(action))
+
     def run_menu(self, *codes):
         self.win.getch.side_effect = codes
         return config.calculator_menu(self.win, self.values, self.original, False, None)
@@ -66,7 +72,7 @@ class CalculatorMenu(TestCase):
 
     def test_single_keymap_in_both_editors(self):
         self.assertEqual([page.title for page in config_schema.CALCULATOR],
-                         ['Map keyboard', 'Saved keyboards', 'Shared keymap', 'Input options'])
+                         ['Map keyboard', 'Saved keyboards', 'Shared keymap', 'Input options', 'Check a key'])
         self.assertFalse(any(key.startswith('nav_keypad_') for key in config_schema.FIELDS))
         self.run_menu(*self.open_page('Shared keymap'), 27, 27)
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
@@ -120,7 +126,7 @@ class CalculatorMenu(TestCase):
         self.assertEqual(self.values[calculator.field('Enter')], 'Record / finish')
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('Slot 16/16', text)
-        self.assertIn('01  1 / was Page pad 1', text)
+        self.assertIn('01  KP 1 / was Page pad 1', text)
         preferences.validate(self.values)
 
     def test_typed_piano_wizard_distinguishes_all_punctuation(self):
@@ -221,8 +227,8 @@ class CalculatorMenu(TestCase):
                          calculator.field('Left'): 'Disabled', calculator.field('Right'): 'Disabled'})
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('Page pad 4 -> Navigate Left', text)
-        self.assertIn('Navigate Left  [4]', text)
-        self.assertNotIn('Navigate Left  [4] [Left]', text)
+        self.assertIn('Navigate Left  [KP 4]', text)
+        self.assertNotIn('Navigate Left  [KP 4] [Left]', text)
         self.assertEqual(set(keys.LEARN_ACTIONS), set(calculator.ACTIONS))
         self.assertEqual(len(keys.LEARN_ACTIONS), len(calculator.ACTIONS))
         preferences.validate(self.values)
@@ -264,7 +270,7 @@ class CalculatorMenu(TestCase):
             self.assertNotIn(action, calculator.DEFAULTS.values())
         with patch.object(keys, 'capture', side_effect=['Copy', 'Paste']):
             result = self.run_menu(*self.open_page('Learn by action'),
-                                   *([down] * keys.learn_actions(self.values).index('Copy pad')),
+                                   *self.browse_action('Edit & files', 'Copy pad'),
                                    10, down, 10, ord('s'))
         self.assertEqual(result, 'save')
         self.assertEqual(self.values, self.original | {calculator.field('Copy'): 'Copy pad',
@@ -280,7 +286,7 @@ class CalculatorMenu(TestCase):
         self.assertEqual(self.values, self.original)
         text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
         self.assertIn('No key received.', text)
-        self.assertIn('Kept Enter on Record / finish', text)
+        self.assertIn('Kept KP Enter on Record / finish', text)
 
     def test_action_first_running_hub_takes_one_raw_key_and_autosaves(self):
         action = 'Sequencer undo'
@@ -295,7 +301,7 @@ class CalculatorMenu(TestCase):
         router.hub.discovery = None
         router.hub.terminal_echo.return_value = False
         self.win.getch.side_effect = (self.open_page('Learn by action') +
-            [curses.KEY_DOWN] * keys.learn_actions(self.values).index(action) + [10, 27, 27, 27])
+            self.browse_action('Sequencer', action) + [10, 27, 27, 27, 27])
         win = nav.Window(self.win, router, lambda: True)
         save = MagicMock(return_value='Saved. Restart needed.')
         config.calculator_menu(win, self.values, self.original, True, None, save)
@@ -320,9 +326,45 @@ class CalculatorMenu(TestCase):
             self.assertEqual(keys.capture(self.win,self.values,'Learn'), 'Backspace')
 
     def test_performance_learn(self):
-        with patch.object(config, 'choose', return_value=calculator.ACTIONS.index('Navigate Left')):
-            self.assertEqual(self.run_menu(*self.open_page('Performance keys'),ord('l'),ord('+'),ord('s')), 'save')
+        # Capture keypad Plus, then choose Navigation > Navigate Left.
+        self.assertEqual(self.run_menu(*self.open_page('Performance keys'),ord('l'),ord('+'),10,10,ord('s')), 'save')
         self.assertEqual(self.values[calculator.field('+')], 'Navigate Left')
+
+    def test_manual_key_groups_cover_every_field_once_and_keep_search_working(self):
+        pages = config_schema.keyboard_pages()
+        fields = [k for page in pages for k in page.keys]
+        self.assertCountEqual(fields, list(config_schema.KEYPAD_BINDINGS))
+        groups = {config_schema.KEYPAD_BINDINGS[k]: p.title for p in pages for k in p.keys}
+        self.assertEqual([groups[k] for k in ('1','Row 1','Key A','Escape','Left Ctrl')],
+                         ['Number pad','Number row','Letters','Arrows & editing','Modifiers & locks'])
+        self.win.getch.side_effect = [10,10,10,ord('s')]
+        result = config.calculator_menu(self.win, self.values, self.original, False, calculator.field('Left Ctrl'))
+        self.assertEqual(result, 'save')
+        self.assertEqual(self.values, self.original | {calculator.field('Left Ctrl'): 'Navigate Left'})
+
+    def test_browsing_shared_actions_and_back_does_not_assign(self):
+        path = self.open_page('Performance keys')
+        # Number pad > KP 1 > Navigation > highlight another action, then back out.
+        self.assertEqual(self.run_menu(*path, 10,10,10,curses.KEY_DOWN,27,27,ord('s')), 'save')
+        self.assertEqual(self.values, self.original)
+
+    def test_physical_learn_from_another_group_changes_only_that_key(self):
+        with patch.object(keys, 'capture', return_value='Key P'):
+            path = self.open_page('Performance keys')
+            self.assertEqual(self.run_menu(*path, 10,ord('l'),10,10,ord('s')), 'save')
+        self.assertEqual(self.values, self.original | {calculator.field('Key P'): 'Navigate Left'})
+
+    def test_narrow_terminal_uses_signs_and_arrows_through_manual_key_groups(self):
+        self.win.getmaxyx.return_value = (8, 32)
+        right, left, down = curses.KEY_RIGHT, curses.KEY_LEFT, ord('-')
+        # Shared keymap > Performance keys > Number pad > KP 1.
+        path = [down, down, right, down, down, right, right, right]
+        result = self.run_menu(*path, right, down, left, right, down, right, ord('s'))
+        self.assertEqual(result, 'save')
+        self.assertEqual(self.values, self.original | {calculator.field('1'): 'Navigate Right'})
+        text = ' '.join(call.args[2] for call in self.win.addnstr.call_args_list)
+        self.assertIn('Shared > Number pad', text)
+        self.assertIn('KP 1 / Navigation', text)
 
     def test_learn_strip_stages_only_four_performance_keys(self):
         with patch.object(config, 'choose', return_value=0), patch.object(keys, 'capture', side_effect='/*+-'):

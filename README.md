@@ -1424,6 +1424,18 @@ Use **Save As** first if you need a copy for an older build.
 
 #### Set up one keyboard
 
+Open **Settings → Controllers → USB HID** in Sampi, or **MIDI & Controllers
+→ USB HID** in `sampi-config`.
+
+| What you want to do | Choose |
+|---|---|
+| Find out what a button does without playing it | **Check a key** |
+| Map a row of pads and navigation buttons | **Map keyboard → Quick setup** |
+| Give an action a second shortcut | **Map keyboard → Map one key** |
+| Move an action to a different key | **Map keyboard → Map by action** |
+| Inspect or change a saved device | **Saved keyboards → device name → Assigned keys** |
+| Change the default controls for keyboards without their own assignments | **Shared keymap** |
+
 **A keyboard with its own map only runs the actions assigned to it.** If
 you map just one key, Sampi ignores every other key on that device, including
 the usual number row, F-keys, arrows and automatic Piano notes. For standalone
@@ -1433,20 +1445,21 @@ uses the terminal shortcuts.
 
 1. Connect the USB keyboard or numpad to the Pi, or pair a Bluetooth
    keyboard first. Leave **USB HID → Input options → Setup → Auto-connect local HIDs** on.
-2. In Sampi open **Settings → Controllers → USB HID**. In `sampi-config`,
-   open **MIDI & Controllers → USB HID**. Choose **Map keyboard → Quick setup**.
+2. Choose **Map keyboard → Quick setup**.
 3. Choose **Pad layout → Piano** to reveal **Starting note**. Choose
    **Sample slots** and the first note. For example, 37 keys starting at A3
    reach A6. The range preview follows your choices. Layout, size and
    starting note are shared with **Interface → Pad layout**. Only this
    keyboard gets the new bindings. The MIDI root stays the same.
-4. Leave **Slots** checked for a full run or select individual actions.
-   Add **Four arrows** and **Navigation → Open menu** for a standalone board.
+4. Leave **Slots** checked for a full run. Add **Four arrows** and
+   **Open menu** for a standalone board. **More actions** lets you add
+   individual controls, such as **Play & record → Loop**.
    Use **Space** in the terminal or **Right** on the controller to toggle.
 5. Choose **Start**. Press one physical key per prompt, in order. Sample
    slots come first, then controls in the order you checked them. The
    first key identifies the keyboard. You can navigate over SSH.
-6. Choose **Apply** once. In Sampi the changes take effect immediately.
+6. **Review changes** shows each new assignment and what it replaces.
+   **Undo last edit** steps back. Choose **Apply** once to activate the map in Sampi.
    In `sampi-config`, press **S** to save for the next launch. If Sampi has
    isolated your keyboard, use the running sampler's Settings.
 
@@ -1463,9 +1476,17 @@ keys stay active until Apply.
 
 ![Quick setup starting at A3, physical Escape learned on slot 1 and the pause options](docs/keyboard-range.png)
 
-For a single change, use **USB HID → Map keyboard → Map one key**. Press the key,
-then select a group and an action. **KP 1** and **Row 1** are separate
-buttons. This route can also assign the physical **Esc** key.
+**Check a key** listens for a physical button on the Pi. The screen identifies
+the keyboard and shows the assignment source. **KP 1** is keypad 1, **Row 1**
+is above the letters, **KP Enter** is on the keypad and **Return** is the
+main Enter key. Choose **Check another key** or **Edit this key**. Editing
+here creates or changes a map for that keyboard.
+
+**Map one key** asks for the key first. Other keys with the same action stay
+assigned. **Map by action** asks for the action first. For example, choose
+**Navigation → Navigate Left**, then press **P**. If **Z** used to go left
+and **P** used to toggle Loop, review shows both changes. **Undo last edit**
+restores both keys in one step. The other keyboards keep their assignments.
 
 Each keyboard can use the same key for a different action. Sampi identifies
 Bluetooth keyboards by address and USB keyboards by serial number when
@@ -1474,8 +1495,9 @@ that USB port. Keep devices without serial numbers on separate ports.
 If the keyboard disconnects during capture, reconnect it to continue the
 same pass. After a timeout, choose **Continue** to resume.
 
-To edit a saved keyboard, choose its entry in **USB HID → Saved keyboards**. **Remove
-mapping** removes one assignment. **Disabled** explicitly silences a key,
+To edit a saved keyboard, choose **Saved keyboards → device name → Assigned keys**.
+Open a key to change its action. **Remove mapping** removes one assignment.
+**Disabled** explicitly silences a key,
 including one assigned to the same device under **Devices and pairing**.
 Choose **Clear mappings → Apply** to remove the wizard map. If that device
 has manual assignments too, those remain active. Remove its last assignment
@@ -1510,8 +1532,8 @@ MIDI note assignments are separate.
 
 1. Run `sampi-config` or open **Settings** in the running sampler.
    Go to **MIDI & Controllers → USB HID → Shared keymap → Learn by action**.
-2. Choose **Navigate Left** or another function and press **Enter** or
-   the display's **Open** button. Brackets show the current keys, such as `[Left]`.
+2. Choose **Navigate Left** or open an action group and pick a function.
+   Press **Enter** or **Right**. Brackets show current keys, such as `[Left]`.
 3. Press the desired numpad key within 15 seconds. For example, press **4**.
    If it already plays **Page pad 4**, choose **Replace** to reassign it.
    The new key replaces all previous shared bindings for the chosen action.
@@ -1523,10 +1545,12 @@ MIDI note assignments are separate.
    if your keyboard sends those keys to the Pi.
 
 On a one-page layout, **Page pad** and **Play slot** for the same sample
-count as one action. They stay independent on multi-page layouts. **Disabled**
-only unmaps the key you press. To deliberately assign several keys to one
-action, use **USB HID → Shared keymap → Performance keys**. A learned Piano pad takes priority
-over the automatic HID shortcut for that note.
+count as one action. They stay independent on multi-page layouts. **Unmap a
+key** clears one shared assignment. To assign several keys to one action,
+open **Shared keymap → Performance keys**, then a physical key group such as
+**Modifiers & locks**. Pick a key, a group and an action. **Back** leaves the
+assignment unchanged while browsing. In Piano, **Auto slot** identifies a
+shortcut supplied by the layout. **Use Piano shortcut** restores it when available.
 
 **Remove leftover bindings** in **MIDI & Controllers → USB HID → Shared keymap → Remove duplicates**. Each row shows the key to keep. Open it to see every binding
 or make an exception with **Keep all**. When one custom key shares an action
@@ -1584,7 +1608,7 @@ keys stay silent on page two. **Play slot** always triggers a specific slot.
 Old select-only mappings now play their original slots. Press **H** in
 `sampi` to check the layout, or **Shift+H** on Piano.
 
-**Save a keymap** under **MIDI & Controllers → USB HID**. This works in
+**Save a keymap** under **MIDI & Controllers → USB HID → Shared keymap**. This works in
 `sampi-config` and in the sampler's Settings menu.
 
 1. Choose **Save keymap**. Type a name or leave it blank for the next

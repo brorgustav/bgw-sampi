@@ -1,59 +1,80 @@
-"""Key-first keyboard setup shared by the terminal and four-button display."""
+"""One keyboard editor for the terminal and four-button display."""
 from functools import partial
 import time
 
-import bgwxchords
 import calculator
-from keyboard_maps import Draft, Keyboard
+from keyboard_maps import Draft, Keyboard, automatic_slots, binding, shared_action
 import keypad_config
 import pad_layout
 import pad_navigation
 from panel_forms import Form, Item
-import sequence_controls
-import sound_layers
-
-MENU_KEYS = (*calculator.NAVIGATE, 'Open menu')
+from keypad_config import MENU_KEYS, groups, key_name, group_hint
 
 
-def groups(values):
-    """Keep long lists of slots and chord commands out of the first screen."""
-    available = sound_layers.available_actions(calculator.ACTIONS, values)
-    remaining = set(available) - {'Disabled'}
-    for label, actions in (
-        ('Navigation', (*MENU_KEYS, 'Escape', 'Switch page',
-                        'Next slot', 'Previous slot')),
-        ('Play slots', (a for a in available if a.startswith('Play slot '))),
-        ('Page pads', (a for a in available if a.startswith('Page pad '))),
-        ('Play & record', ('Key Mode', 'Play selected', 'Stop selected', 'Stop all',
-                           'Record / finish', 'Record mix to WAV', 'Loop', 'Reverse', 'Sync')),
-        ('Level & gain', ('Volume up', 'Volume down', 'Pad louder', 'Pad quieter',
-                          'Gain up', 'Gain down', 'Normalize')),
-        ('Sequencer', ('Tap tempo', *sequence_controls.ACTIONS)),
-        ('Chords', bgwxchords.ACTIONS),
-        ('Edit & files', available),
-    ):
-        choices = tuple(a for a in actions if a in remaining)
-        if choices:
-            remaining.difference_update(choices)
-            yield label, choices
+def action_picker(ui, values, key, apply, *, device=None, current=None, remove_hint=None):
+    """Pick one action explicitly. Browsing or backing out never rebinds a key."""
+    name = key_name(key)
+    automatic = None
+    if device is None:
+        current = values[calculator.field(key)]
+        automatic = automatic_slots(values, clear=key).get(key)
+    hint = f'Now Auto slot {automatic}' if automatic and current == 'Disabled' else 'Now ' + current
+
+    def assign(action, nested=False):
+        if nested:
+            ui.pop()
+        ui.pop()
+        apply(action)
+
+    def category(label, actions):
+        def options():
+            for action in actions:
+                yield Item(action, partial(assign, action, True), name + ' / ' + hint)
+        ui.push(name + ' / ' + label, options, actions.index(current) if current in actions else 0)
+
+    def rows():
+        for label, actions in groups(values):
+            yield Item(label, partial(category, label, actions), hint, opens_page=True)
+        if automatic:
+            yield Item('Use Piano shortcut', partial(assign, 'Disabled'), f'Auto slot {automatic}')
+        else:
+            yield Item('Disabled', partial(assign, 'Disabled'),
+                       'Block key on this device' if device else 'Disable shared shortcut')
+        if remove_hint is not None:
+            yield Item('Remove mapping', partial(assign, None), 'After removal / ' + remove_hint)
+
+    ui.push(name + ' / ' + (device or 'Shared'), rows)
 
 
-def key_name(key):
-    if key in calculator.PAD_KEYS and key not in ('Escape', 'Backspace'):
-        return 'KP ' + key
-    return key
+def choose_shared(win, values, key, choose):
+    """Use the same grouped action picker as the LCD and the device wizard."""
+    form, result = Form(), []
+    form.push('Performance keys', lambda: ())
+    action_picker(form, values, key, result.append)
+    while len(form.stack) > 1:
+        page = form.page
+        index = choose(win, page.title, [r.label for r in page.items[:-1]],
+                       page.index, lambda i: page.items[i].hint)
+        if index is None:
+            form.back()
+        else:
+            page.index = index
+            page.items[index].run()
+    return result[0] if result else None
 
 
 class Wizard:
     """Use one set of pages, capture rules and draft actions on both displays."""
-    def __init__(self, ui, values, save, bank=None, *, saved=False):
+    def __init__(self, ui, values, save, bank=None, *, saved=False, check=False):
         self.ui, self.values, self.save = ui, values, save
         self.draft = None
         self.sequence = None
         self.bank = bank
         self.layout = {k: values[k] for k in ('pad_layout', 'pad_slots', 'piano_start')}
         self.update_slots()
-        if saved:
+        if check:
+            self.listen(check=True)
+        elif saved:
             ui.push('Saved keyboards', self.profiles)
         else:
             ui.push('Map keyboard', self.root)
@@ -95,9 +116,9 @@ class Wizard:
             field = schema.editor_field(key, self.layout, self.bank)
             value = self.layout[key]
             title, label = field.title, field.label(value)
-            hint = 'Shared / Piano sets first note'
+            hint = 'Layout for all keyboards'
             if key == 'pad_slots':
-                hint = f'{len(self.slots)} available / Shared'
+                hint = f'{len(self.slots)} slots / All keyboards'
             elif key == 'piano_start':
                 if not self.notes:
                     continue
@@ -105,21 +126,26 @@ class Wizard:
                 if value == pad_layout.AUTO_NOTE:
                     label = 'Auto ' + self.notes[0]
                 warning = schema.piano_warning(self.values | self.layout, self.bank)
-                hint = warning or f'{self.notes[0]} to {self.notes[-1]} / Shared Piano'
+                hint = warning or f'{self.notes[0]} to {self.notes[-1]} / All keyboards'
             yield Item(f'{title}  {label}', partial(self.ui.choices, title, field.choices, value,
                        partial(self.set_option, key), labels=field.labels), hint, opens_page=True)
 
     def root(self):
-        yield Item('Quick setup', self.pick, 'Choose actions, then play keys', opens_page=True)
-        yield Item('Map one key', self.listen, 'Only assigned keys work', opens_page=True)
+        yield Item('Quick setup', self.pick, 'Map a row of keys', opens_page=True)
+        yield Item('Map one key', self.listen, 'Press key, choose action', opens_page=True)
+        yield Item('Map by action', self.by_action, 'Choose action, move key', opens_page=True)
 
     def profiles(self):
         if not self.values['keyboard_maps']:
-            yield Item('No keyboards saved', self.ui.back, 'Start with Map keyboard')
+            yield Item('No keyboards saved', partial(self.ui.push, 'Map keyboard', self.root),
+                       'Open keyboard setup', opens_page=True)
+        hub = getattr(self.bank, 'pad_hub', None)
         for identity, profile in self.values['keyboard_maps'].items():
-            board = Keyboard(identity, profile['name'])
-            yield Item(board.label + '  ' + board.name, partial(self.open, board),
-                       f'{len(profile["keys"])} mapped / Edit')
+            connected = hub.connected_keyboard(identity) if hub else None
+            board = connected or Keyboard(identity, profile['name'])
+            yield Item(board.name + '  ' + board.label, partial(self.open, board),
+                       ('Online / ' if connected else '') + f'{len(profile["keys"])} keys / {board.label}',
+                       opens_page=True)
 
     def pick(self, missing=()):
         self.before_pick = self.layout.copy()
@@ -141,21 +167,28 @@ class Wizard:
             self.chosen.extend(a for a in actions if a not in self.chosen)
         self.ui.refresh()
 
-    def check(self, label, actions):
+    def check(self, label, actions, description=''):
         count = sum(a in self.chosen for a in actions)
         mark = 'x' if count == len(actions) else '-' if count else ' '
         hint = 'Uncheck' if mark == 'x' else 'Check'
         return Item(f'[{mark}] {label}', partial(self.toggle, actions),
-                    f'{hint} / {len(self.chosen)} selected')
+                    description or f'{hint} / {len(self.chosen)} selected')
 
     def checklist(self):
         count = len(self.chosen)
         yield Item(f'Start {count} key' + ('s' if count != 1 else ''), self.begin,
                    'Check actions below' if not count else 'Use free keys only' if self.free_only
                    else 'Slots first, then pick order')
-        yield self.check(f'Slots 1-{len(self.slots)}', self.slots)
-        yield self.check('Four arrows', tuple(calculator.NAVIGATE))
+        yield self.check(f'Slots 1-{len(self.slots)}', self.slots, 'Same pad on every page')
+        yield self.check('Four arrows', tuple(calculator.NAVIGATE), 'Browse and adjust')
+        yield self.check('Open menu', ('Open menu',), 'Add a menu button')
+        yield Item('More actions', partial(self.ui.push, 'More actions', self.more_actions),
+                   'Pick individual controls', opens_page=True)
         yield from self.layout_rows()
+        if count:
+            yield Item('Clear selection', partial(self.toggle, tuple(self.chosen)), 'Keep all saved keys')
+
+    def more_actions(self):
         for label, actions in groups(self.values):
             if label == 'Play slots':
                 actions = self.slots
@@ -163,9 +196,7 @@ class Wizard:
                 actions = actions[:self.page_size]
             checked = sum(a in self.chosen for a in actions)
             yield Item(f'{label}  {checked}/{len(actions)}', partial(self.pick_group, label, actions),
-                       'Choose individual actions')
-        if count:
-            yield Item('Clear selection', partial(self.toggle, tuple(self.chosen)), 'Keep all saved keys')
+                       group_hint(label), opens_page=True)
 
     def pick_group(self, label, actions):
         def choices():
@@ -205,14 +236,19 @@ class Wizard:
 
     def batch_rows(self):
         seq = self.sequence
-        action = self.actions[seq.index]
-        if self.notes and action in self.slots:
-            action += ' ' + self.notes[self.slots.index(action)]
-        yield Item(action, self.ui.back, seq.notice or 'Esc maps / repeat to pause')
+        yield Item(self.action_label(self.actions[seq.index]), self.ui.back,
+                   seq.notice or 'Esc maps / repeat to pause')
+        if seq.index+1 < len(self.actions):
+            yield Item('Next  ' + self.action_label(self.actions[seq.index+1]), self.ui.back)
         if seq.last_key:
             yield Item('Last ' + seq.last_key, self.ui.back)
         if self.target:
             yield Item(self.target.label, self.ui.back)
+
+    def action_label(self, action):
+        if self.notes and action in self.slots:
+            return action + ' ' + self.notes[self.slots.index(action)]
+        return action
 
     def progress(self):
         seq = self.sequence
@@ -267,6 +303,9 @@ class Wizard:
             if not keyboard:
                 self.ui.notice = 'No stable keyboard ID'
                 return
+            if self.draft:
+                # The profile might have been opened while disconnected.
+                self.draft.keyboard = keyboard
             if self.free_only and self.assignment(key) not in ('Unassigned', 'Disabled'):
                 self.ui.notice = f'{key_name(key)} in use / Try another'
                 return
@@ -280,18 +319,41 @@ class Wizard:
             self.ui.pop()
             self.finish_pass()
 
-    def listen(self):
+    def by_action(self):
+        def categories():
+            for label, actions in groups(self.values):
+                yield Item(label, partial(self.action_page, label, actions),
+                           group_hint(label), opens_page=True)
+        self.ui.push('Map by action', categories)
+
+    def action_page(self, label, actions):
+        def options():
+            current = (dict(self.draft.keyboard.inherited) | self.draft.keys) if self.draft else {}
+            single = pad_layout.single_page(self.values | self.layout, self.bank)
+            for action in actions:
+                target = shared_action(action, single)
+                keys = [key_name(k) for k,v in current.items() if shared_action(v, single) == target]
+                hint = 'Moves ' + ', '.join(keys) if keys else 'Press a key to assign'
+                yield Item(self.action_label(action), partial(self.listen, action=action), hint)
+        self.ui.push(label, options)
+
+    def listen(self, *, action=None, check=False):
         if not self.enabled():
             return
+        self.pending_action, self.checking = action, check
         self.ui.learn_action = self
         self.ui.learn_batch = None
         self.ui.learn_deadline = time.monotonic() + keypad_config.LEARN_TIMEOUT
-        self.ui.push('Press a key', self.waiting, kind='learn_key')
+        self.ui.push('Check a key' if check else 'Press a key', self.waiting, kind='learn_key')
 
     def waiting(self):
         target = self.draft.keyboard if self.draft else None
+        if self.checking:
+            yield Item('Press any key', self.ui.back, 'No playback or changes')
+        elif self.pending_action:
+            yield Item(self.action_label(self.pending_action), self.ui.back, 'Press the new key')
         yield Item(target.label if target else 'USB or Bluetooth', self.ui.back,
-                   f'{keypad_config.LEARN_TIMEOUT}s / Esc maps / Back cancels')
+                   f'{keypad_config.LEARN_TIMEOUT}s / Esc OK / Back cancels')
         if target:
             yield Item(target.name, self.ui.back, target.hint)
 
@@ -313,11 +375,42 @@ class Wizard:
         if not keyboard:
             self.ui.message('No stable ID', 'Try a USB keyboard or paired Bluetooth keyboard.')
             return
+        if self.checking:
+            self.checked(key, keyboard)
+            return
+        if self.pending_action:
+            self.ui.pop()  # action list
+            self.ui.pop()  # categories
         if self.draft is None:
             self.open(keyboard)
         else:
             self.draft.keyboard = keyboard
+        if self.pending_action:
+            self.draft.move(key, self.pending_action,
+                            single=pad_layout.single_page(self.values | self.layout, self.bank))
+            self.ui.refresh()
+            self.ui.page.index = 1 if self.draft.changes or self.layout_changes() else 0
+            if not self.draft.changes and not self.layout_changes():
+                self.ui.notice = 'Already mapped'
+            return
         self.edit(key)
+
+    def checked(self, key, keyboard):
+        """Inspect the same device, manual and shared precedence used on the grid."""
+        source, action = binding(self.values, keyboard, key)
+        def repeat():
+            self.ui.pop()
+            self.listen(check=True)
+        def edit():
+            self.ui.pop()
+            self.open(keyboard)
+            self.edit(key)
+        def rows():
+            yield Item(f'{key_name(key)}  {self.action_label(action)}', edit,
+                       f'{keyboard.label} / {keyboard.name}', opens_page=True)
+            yield Item('Check another key', repeat, 'No playback or changes')
+            yield Item('Edit this key', edit, 'Only on ' + keyboard.label, opens_page=True)
+        self.ui.push(source, rows, kind='fields')
 
     def open(self, keyboard):
         self.draft = Draft(self.values, keyboard)
@@ -345,27 +438,58 @@ class Wizard:
         options = self.layout_changes()
         assigned = (dict(draft.keyboard.inherited) | draft.keys).values()
         missing = [action for action in MENU_KEYS if action not in assigned]
-        yield Item('Map next key', self.listen, draft.keyboard.hint)
+        yield Item('Map next key', self.listen, draft.keyboard.name, opens_page=True)
         if changes or options:
             count = len(changes) + len(options)
-            summary = f"Shared {self.layout['pad_layout']} {len(self.slots)}"
-            if self.notes:
-                summary += ' / ' + self.notes[0]
+            if draft.keys and not draft.original and not draft.keyboard.inherited:
+                summary = 'Shared keys turn off' + (' / Layout for all' if options else '')
+            elif options:
+                summary = 'Layout for all keyboards'
+            elif not draft.keys:
+                summary = 'Manual keys remain' if draft.keyboard.inherited else 'Use shared keys again'
+            else:
+                summary = 'Only on ' + draft.keyboard.label
             yield Item(f'Apply {count} change' + ('s' if count > 1 else ''), self.apply,
-                       summary if options else 'Only assigned keys work' if draft.keys else
-                       'Use numpad mappings' if draft.keyboard.inherited else 'Use shared keys again')
+                       summary)
+            yield Item('Review changes', partial(self.ui.push, 'Review changes', self.change_rows, kind='fields'),
+                       'Includes shared layout' if options else 'Compare old and new', opens_page=True)
+        if draft.history:
+            yield Item('Undo last edit', self.undo, 'Keep other edits')
         if draft.keys and missing:
             yield Item(f'Menu keys  {len(MENU_KEYS)-len(missing)}/{len(MENU_KEYS)}', partial(self.pick, missing),
                        'Add missing controls', opens_page=True)
-        yield Item('Map more keys', self.pick, 'Choose another group')
-        if draft.history:
-            yield Item('Undo last edit', self.undo, 'Keep other edits')
-        for key in dict.fromkeys((*draft.keys, *draft.original)):
-            label = ('* ' if key in changes else '') + key_name(key)
-            action = self.assignment(key)
-            yield Item(label + '  ' + action, partial(self.edit, key), key_name(key) + ' / ' + action)
+        if draft.keys:
+            yield Item(f'Assigned keys  {len(draft.keys)}', partial(self.ui.push, 'Assigned keys',
+                       self.key_rows, kind='fields'), 'Select a key to edit', opens_page=True)
+        yield Item('Map by action', self.by_action, 'Move an existing action', opens_page=True)
+        yield Item('Map more keys', self.pick, 'Choose another group', opens_page=True)
         if draft.keys:
             yield Item('Clear mappings', self.clear, 'Review before Apply')
+
+    def key_rows(self):
+        changes = self.draft.changes
+        for key, action in self.draft.keys.items():
+            label = ('* ' if key in changes else '') + key_name(key)
+            yield Item(label + '  ' + action, partial(self.edit, key), key_name(key) + ' / ' + action)
+
+    def change_rows(self):
+        """Only show pending edits, including the shared scope of layout edits."""
+        from preferences import FIELDS
+        draft = self.draft
+        for field, value in self.layout_changes().items():
+            spec = FIELDS[field]
+            title = 'Starting note' if field == 'piano_start' else spec.title
+            yield Item(f'{title}  {spec.label(value)}', self.ui.back,
+                       f'All keyboards / Was {spec.label(self.values[field])}')
+        changes = draft.changes
+        values = self.values | self.layout
+        for key in dict.fromkeys((*draft.keys, *draft.original)):
+            if key not in changes:
+                continue
+            _, previous = binding(self.values, draft.keyboard, key, keys=draft.original)
+            _, action = binding(values, draft.keyboard, key, keys=draft.keys)
+            yield Item(f'{key_name(key)}  {action}', partial(self.edit, key),
+                       ('Was ' if key in draft.keys else 'Removed ') + previous)
 
     def undo(self):
         self.draft.undo()
@@ -378,36 +502,25 @@ class Wizard:
 
     def assignment(self, key):
         draft = self.draft
-        keys = dict(draft.keyboard.inherited) | draft.keys
-        return keys.get(key, 'Unassigned') if keys else self.values[calculator.field(key)]
+        return binding(self.values | self.layout, draft.keyboard, key, keys=draft.keys)[1]
 
     def edit(self, key):
         draft = self.draft
-        name = key_name(key)
-        current = draft.keys.get(key)
-        hint = 'Now ' + self.assignment(key)
-
-        def assign(action, nested=False):
+        def assign(action):
             draft.assign(key, action)
-            if nested:
+            self.ui.refresh()
+            if len(self.ui.page.items) == 1:  # Last assigned key or pending change removed.
                 self.ui.pop()
-            self.ui.pop()
-            self.ui.page.index = 0
+            if self.ui.page.title == draft.keyboard.label:
+                self.ui.page.index = 0
 
-        def category(label, actions):
-            def options():
-                for action in actions:
-                    yield Item(action, partial(assign, action, True), name + ' / ' + hint)
-            self.ui.push(name + ' / ' + label, options, actions.index(current) if current in actions else 0)
-
-        def rows():
-            for label, actions in groups(self.values):
-                yield Item(label + ' >', partial(category, label, actions), hint)
-            yield Item('Disabled', partial(assign, 'Disabled'), 'Ignore on this keyboard')
-            if current is not None:
-                yield Item('Remove mapping', partial(assign, None), 'Remove this assignment')
-
-        self.ui.push(name + ' / ' + draft.keyboard.label, rows)
+        after = None
+        if key in draft.keys:
+            remaining = draft.keys.copy()
+            del remaining[key]
+            after = binding(self.values | self.layout, draft.keyboard, key, keys=remaining)[1]
+        action_picker(self.ui, self.values, key, assign, device=draft.keyboard.label,
+                      current=self.assignment(key), remove_hint=after)
 
     def apply(self):
         # A failed save keeps the draft open without leaving pending edits in Settings.
@@ -423,10 +536,13 @@ class Wizard:
         self.discard()
 
 
-def terminal(win, values, choose, on_change=None, *, saved=False):
+def terminal(win, values, choose, on_change=None, *, saved=False, check=False):
     """Use the active sampler's HID readers when launched from the TUI."""
     form = Form()
     form.notice = ''
+    # Match the surrounding Settings page on the panel. A one-key check
+    # can pop its capture prompt directly back to the caller.
+    form.push(calculator.MENU_TITLE, lambda: ())
     result = None
 
     def save():
@@ -437,8 +553,8 @@ def terminal(win, values, choose, on_change=None, *, saved=False):
         result = status
 
     bank = win.router.hub.controls.bank if isinstance(win, pad_navigation.Window) else None
-    setup = Wizard(form, values, save, bank, saved=saved)
-    while result is None:
+    setup = Wizard(form, values, save, bank, saved=saved, check=check)
+    while result is None and len(form.stack) > 1:
         page = form.page
         if page.kind == 'learn_key':
             try:
@@ -459,6 +575,8 @@ def terminal(win, values, choose, on_change=None, *, saved=False):
                                               info=form.notice or page.items[0].hint)
             except (ValueError, ImportError, OSError) as exc:
                 form.back()
+                if len(form.stack) == 1:
+                    return str(exc)
                 form.notice = str(exc)
                 continue
             if event is None:
@@ -468,12 +586,10 @@ def terminal(win, values, choose, on_change=None, *, saved=False):
                 setup.press(*event)
             continue
         # Both menus supply their own Back row.
-        index = choose(win, page.title, [r.label for r in page.items[:-1]], page.index,
+        index = choose(win, page.title, [r.label for r in page.items[:-1]], min(page.index, len(page.items)-2),
                        lambda i: form.notice or page.items[i].hint, checklist=page.kind == 'checklist')
         form.notice = ''
         if index is None:
-            if len(form.stack) == 1:
-                return ''
             form.back()
         else:
             page.index = index
@@ -484,4 +600,4 @@ def terminal(win, values, choose, on_change=None, *, saved=False):
                 continue
             if closed is not None:
                 return closed
-    return result
+    return result or ''

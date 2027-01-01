@@ -758,12 +758,27 @@ select **Apply choices** and press **S** to save. Bluetooth pairing and optional
 starter-sound installation take effect immediately and persist if setup is
 cancelled. Connect the display before testing it. Saving offers driver setup.
 
-![Settings, Controllers and the four USB HID groups, followed by mapping, shared keys and input options. Large above Compact.](docs/settings-menu.png)
+![Settings, Controllers, USB HID, Map keyboard, Shared keymap and Input options in Large and Compact](docs/settings-menu.png)
 
 **Settings → Controllers → USB HID** is the direct route from the grid.
 Use **Saved keyboards** to edit an existing device. **Shared keymap** is
 for devices without their own controls. **Input options** contains setup,
 isolation and menu access.
+
+Start with **Check a key** if a button surprises you. Press it on the Pi's
+keyboard. Sampi shows the key, device and assigned action without performing
+it. **Device map** is the keyboard's own map. **Manual mapping** comes from
+an older keypad assignment. **Shared keymap** is the common default and
+**Piano layout** means the grid supplies a note automatically. **KP 1** is
+the number pad. **Row 1** is the key above the letters.
+
+![Checking Record without starting it, moving Navigate Left to P and reviewing both affected keys](docs/keyboard-mapping.png)
+
+To **move** a shortcut, choose **Map keyboard → Map by action**, pick the
+action, then press the new key. To **add another** shortcut, choose **Map
+one key**, press the key, then choose its action. Open **Review changes**
+to see what each key did before. **Undo last edit** reverses a whole move.
+You can still use the original controls until you choose **Apply**.
 
 To set up **one keyboard**, open **MIDI & Controllers → USB HID → Map keyboard
 → Quick setup**. Choose **Pad layout → Piano** to show **Starting note**.
@@ -771,6 +786,8 @@ Set **Sample slots** and the first note. Check the displayed range, such as
 **A3 to A6** for 37 keys. These three settings are shared. Your bindings
 belong to the keyboard that sends the first press.
 
+Choose **Four arrows** and **Open menu** if this is your only controller.
+**More actions** includes individual buttons and groups such as **Sequencer**.
 Select **Start**, then tap one physical key per prompt. Slots come first,
 followed by controls in selection order. To map **Esc**, press it on the
 physical keyboard. Press it again during the pass to pause. Panel **B**,
@@ -782,8 +799,7 @@ a key. You can undo, skip, review or cancel without saving.
 If **Menu keys** appears in review, you can select it to fill any gaps in
 the four directions and **Open menu**. This optional pass only accepts free
 keys so the new pad bindings stay intact. Skip it for a pads-only controller.
-Choose **Apply** once, or **Map more keys** to keep going. For a single
-shortcut use **USB HID → Map keyboard → Map one key**. Apply saves live in
+Choose **Apply** once, or **Map more keys** to keep going. Apply saves live in
 Settings. In `sampi-config` press **S** for the next launch.
 See [Keyboard setup](README.md#set-up-one-keyboard).
 
@@ -825,7 +841,10 @@ Select **Navigate Left**, for example, then press the numpad key within 15
 seconds. **Replace** changes an occupied key. **Cancel** keeps its current
 action. Learning moves the function to the new key and removes the previous
 shared bindings for it. To keep several keys, assign them manually in
-**USB HID → Shared keymap → Performance keys**. Press **S** to save
+**USB HID → Shared keymap → Performance keys**. Pick a physical group such
+as **Number pad** or **Letters**. The next screen groups actions by task.
+**Play slots** stays on a fixed sample. **Page pads** follows the current
+page. **Auto slot** is an automatic Piano shortcut. Press **S** to save
 in `sampi-config` for the next launch. In-app Settings saves and applies
 the new bindings immediately, including separate Left Ctrl and Left Shift
 assignments.

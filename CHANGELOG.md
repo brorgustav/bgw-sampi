@@ -4,6 +4,13 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **USB HID → Check a key** identifies a button and its assignment source
+  without playing or recording. **Map by action** moves a shortcut on one
+  keyboard. **Map one key** can add another shortcut. **Review changes**
+  shows both sides of a move and **Undo last edit** restores them together.
+- Quick setup keeps slots, four arrows and Open menu together. **More
+  actions** groups other controls by task. Shared keys are grouped by their
+  physical location. Piano shortcuts show their automatic slot.
 - Piano and the rectangular grids support up to 37 sample slots. Choose
   Auto, 19, 25, 32 or 37 under Interface → Pad layout → Sample slots. Existing
   projects retain their saved size until you use an extra slot.
@@ -23,8 +30,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
   Enter also selects. Confirmation lists start on Cancel. The terminal input
   screen, MIDI assignments, project browser and text prompts support the
   same four directions. **Pick characters** works without a typing keyboard.
-- **USB HID** now groups Map keyboard, Saved keyboards, Shared keymap and
-  Input options. Existing device maps, shared bindings and shortcut ranks
+- **USB HID** groups Map keyboard, Saved keyboards, Shared keymap,
+  Input options and Check a key. Existing device maps, shared bindings and shortcut ranks
   carry over. See the [LCD guide](UI_GUIDE.md#one-menu-across-screens).
 
 - A custom USB or Bluetooth keyboard now uses only its assigned keys.

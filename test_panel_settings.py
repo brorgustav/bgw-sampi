@@ -359,6 +359,20 @@ class Editor(unittest.TestCase):
             self.assertIsNotNone(match,(title,items,name))
             self.send(*('Y' * ((match-current) % len(items))),'B')
 
+    def test_shared_key_picker_back_and_apply_on_panel(self):
+        import calculator
+        self.open('MIDI & Controllers', 'USB HID', 'Shared keymap', 'Performance keys',
+                  'Number pad', 'KP 1', 'Navigation')
+        self.send('Y', 'A', 'A')
+        self.assertEqual(self.s.page.title, 'Number pad')
+        self.assertEqual(self.s.values[calculator.field('1')], 'Page pad 1')
+        self.open('KP 1', 'Navigation', 'Navigate Right')
+        self.assertEqual(self.s.page.title, 'Number pad')
+        self.assertEqual(preferences.load()[calculator.field('1')], 'Navigate Right')
+        self.assertEqual(self.p.controls.keymap['1'], 'Navigate Right')
+        self.assertEqual(self.p.controls.keymap['Row 1'], 'Page pad 1')
+        self.assertFalse(self.s.restart_pending)
+
     def test_remove_duplicates_keeps_selected_keys_and_applies_once(self):
         import calculator
         self.s.assign(calculator.field('Key A'),'Play slot 1')
@@ -408,7 +422,7 @@ class Editor(unittest.TestCase):
         self.open('Replace')
         self.assertEqual(preferences.load()['keypad_4'], 'Navigate Left')
         self.assertEqual(self.s.page.title, 'Learn by action')
-        self.assertEqual(self.p.display, ('Navigate Left', '[4]'))
+        self.assertEqual(self.p.display, ('Navigate Left', '[KP 4]'))
         self.assertEqual(self.p.controls.keymap['4'], 'Navigate Left')
         self.assertEqual(self.p.controls.keymap['Left'], 'Disabled')
         self.assertEqual(preferences.load()[calculator.field('Left')], 'Disabled')

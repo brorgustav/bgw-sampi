@@ -2,7 +2,11 @@
 from contextlib import contextmanager
 import time
 
+import bgwxchords
 import calculator
+from calculator import key_name
+from keyboard_maps import automatic_slots, shared_action
+import sequence_controls
 import pad_layout
 import sound_layers
 import pad_navigation as nav
@@ -17,27 +21,81 @@ PAUSE = object()
 LEARN_ACTIONS = tuple(dict.fromkeys((*calculator.NAVIGATE, *calculator.ACTIONS)))
 
 
+MENU_KEYS = (*calculator.NAVIGATE, 'Open menu')
+
+
+def groups(values):
+    """Keep long lists of slots and chord commands out of the first screen."""
+    available = sound_layers.available_actions(calculator.ACTIONS, values)
+    remaining = set(available) - {'Disabled'}
+    for label, actions in (
+        ('Navigation', (*MENU_KEYS, 'Escape', 'Switch page',
+                        'Next slot', 'Previous slot')),
+        ('Play slots', (a for a in available if a.startswith('Play slot '))),
+        ('Page pads', (a for a in available if a.startswith('Page pad '))),
+        ('Play & record', ('Key Mode', 'Play selected', 'Stop selected', 'Stop all',
+                           'Record / finish', 'Record mix to WAV', 'Loop', 'Reverse', 'Sync')),
+        ('Level & gain', ('Volume up', 'Volume down', 'Pad louder', 'Pad quieter',
+                          'Gain up', 'Gain down', 'Normalize')),
+        ('Sequencer', ('Tap tempo', *sequence_controls.ACTIONS)),
+        ('Chords', bgwxchords.ACTIONS),
+        ('Layers', sound_layers.MENU),
+        ('Edit & files', available),
+    ):
+        choices = tuple(a for a in actions if a in remaining)
+        if choices:
+            remaining.difference_update(choices)
+            yield label, choices
+
+
+GROUP_HINTS = {
+    'Navigation': 'Menu and strip controls',
+    'Play slots': 'Same sample on every page',
+    'Page pads': 'Follows the current page',
+    'Play & record': 'Play, loop or record',
+    'Level & gain': 'Master, sample and input',
+    'Sequencer': 'Tempo, transport and takes',
+    'Chords': 'Chord Mode controls',
+    'Layers': 'A and B layer controls',
+    'Edit & files': 'Copy, undo and library',
+}
+
+
+def group_hint(title):
+    return GROUP_HINTS[title]
+
+
 def learn_actions(values):
     return sound_layers.available_actions(LEARN_ACTIONS, values)
 
 
-def learn_rows(values):
+def learn_rows(values, actions=None):
     """Show every function, including ones no physical key currently reaches."""
-    bindings = {a: [] for a in learn_actions(values)}
+    bindings = {a: [] for a in (learn_actions(values) if actions is None else actions)}
     for key in calculator.DEFAULTS:
         action = values[calculator.field(key)]
         if action != 'Disabled' and action in bindings:
-            bindings[action].append(f'[{key}]')
+            bindings[action].append(f'[{key_name(key)}]')
+    for key, slot in automatic_slots(values).items():
+        if (action := f'Play slot {slot}') in bindings:
+            bindings[action].append(f'[{key_name(key)} auto]')
     return [f'{action}  ' + (' '.join(keys) or 'Unassigned')
             if action != 'Disabled' else 'Disabled  Unmap a key'
             for action, keys in bindings.items()]
 
 
-def shared_action(action, single):
-    """A page pad and a fixed slot coincide only on a single-page bank."""
-    if single and action.startswith('Page pad '):
-        return 'Play slot ' + action.split()[-1]
-    return action
+def learn_menu(values, group=None):
+    """Keep the original four direction shortcuts first, then group other actions."""
+    sections = {label: tuple(a for a in actions if a not in calculator.NAVIGATE)
+                for label, actions in groups(values)}
+    actions = sections[group] if group else tuple(calculator.NAVIGATE)
+    for action, label in zip(actions, learn_rows(values, actions)):
+        hint = 'Hold key + pad' if action in calculator.CLIPBOARD_ACTIONS else 'Moves this shared action'
+        yield label, hint, action, None
+    if not group:
+        for label in sections:
+            yield label, group_hint(label), None, label
+        yield 'Unmap a key', 'Disable one shared key', 'Disabled', None
 
 
 def learned_bindings(values, key, action, bank=None):
@@ -60,26 +118,30 @@ def learned_bindings(values, key, action, bank=None):
 def learn_by_action(win, values, choose, on_change=None):
     """Learning a function replaces its previous shared key assignments."""
     bank = win.router.hub.controls.bank if isinstance(win, nav.Window) else None
-    actions = learn_actions(values)
-    row, message = 0, ''
-    footer = 'Enter learn  Esc back  ' + ('Auto-save' if on_change else 'S save')
+    group, parent, row, message = None, 0, 0, ''
+    footer = '← back  → select  +/- move  ' + ('Auto-save' if on_change else 'S save')
     while True:
-        hint = ('Hold this key and press a pad on the same controller.'
-                if actions[row] in calculator.CLIPBOARD_ACTIONS
-                else 'Learning replaces the [keys] for this function.')
-        code = menu_key(win, calculator.MENU_TITLE + ' / Learn by action', learn_rows(values), row,
+        items = list(learn_menu(values, group))
+        labels = [label + (' >' if child else '') for label, _, _, child in items]
+        _, hint, action, child = items[row]
+        code = menu_key(win, 'Shared / ' + (group or 'Learn by action'), labels, row,
                         message or hint,
                         footer=footer, browse=True)
         if code in CANCEL:
+            if group:
+                group, row, message = None, parent, ''
+                continue
             return
         if code in (ord('s'), ord('S')):
             return 'save'
         if code in NAV:
-            row = navigate(win, code, row, len(actions))
+            row = navigate(win, code, row, len(items))
             message = ''
         if code not in ENTER:
             continue
-        action = actions[row]
+        if child:
+            group, parent, row, message = child, row, 0, ''
+            continue
         try:
             key = capture(win, values, 'Press a key', rows=[action],
                           info=f'Press a numpad or keyboard key within {LEARN_TIMEOUT} seconds.')
@@ -93,16 +155,16 @@ def learn_by_action(win, values, choose, on_change=None):
         previous = values[field]
         edits = learned_bindings(values, key, action, bank)
         if not edits:
-            message = f'{key} is already set to {action}.'
+            message = f'{key_name(key)} is already set to {action}.'
             continue
         if previous not in ('Disabled', action) and choose(
-                win, f'Replace mapping for {key}?', ['Cancel', 'Replace'],
+                win, f'Replace {key_name(key)}?', ['Cancel', 'Replace'],
                 message=f'{previous} -> {action}') != 1:
-            message = f'Kept {key} on {previous}.'
+            message = f'Kept {key_name(key)} on {previous}.'
             continue
         values.update(edits)
         status = on_change() if on_change else 'Press S to save.'
-        message = status if status.startswith('Not saved') else f'{key} -> {action}. {status}'
+        message = status if status.startswith('Not saved') else f'{key_name(key)} -> {action}. {status}'
 
 
 class DuplicateKeys:
@@ -140,14 +202,14 @@ class DuplicateKeys:
         yield 'Keep all keys', 'Clear the proposed removals'
         for action, keys in self.groups.items():
             selected = self.keep[action]
-            label = 'Keep '+selected if selected else 'Keep all'
-            yield f'{action}  {label}', ' '.join('['+key+']' for key in keys)
+            label = 'Keep '+key_name(selected) if selected else 'Keep all'
+            yield f'{action}  {label}', ' '.join('['+key_name(key)+']' for key in keys)
         count = len(self.edits())
         yield f'Unassign {count} key' + ('s' if count != 1 else ''), 'Apply these changes to the shared map'
 
     def options(self, action):
         choices = [None, *self.groups[action]]
-        labels = ['Keep all', *('Keep '+k for k in choices[1:])]
+        labels = ['Keep all', *('Keep '+key_name(k) for k in choices[1:])]
         return choices, labels, choices.index(self.keep[action])
 
 
@@ -197,7 +259,7 @@ class KeySequence:
     @property
     def last_key(self):
         if self.index and not self.redo and self.keys[self.index-1]:
-            return f'{self.index:02}  {self.keys[self.index-1]}'
+            return f'{self.index:02}  {key_name(self.keys[self.index-1])}'
         return ''
 
     def press(self, key):
@@ -207,7 +269,7 @@ class KeySequence:
         elif key not in calculator.DEFAULTS:
             self.notice = 'Unsupported key'
         elif key in self.keys and self.keys.index(key) != self.index:
-            self.notice = f'{key} used on {self.keys.index(key)+1:02}'
+            self.notice = f'{key_name(key)} used on {self.keys.index(key)+1:02}'
         else:
             self.keys[self.index] = key
             self.advance()
@@ -276,7 +338,7 @@ class SlotLearner(KeySequence):
                 old = values[calculator.field(key)] if key else 'Disabled'
                 changed = old not in ('Disabled', f'Play slot {i+1}')
                 was = ' / was ' + old if changed else ''
-                yield f'{i+1:02}  {key or "Skipped"}{was}', i
+                yield f'{i+1:02}  {key_name(key) if key else "Skipped"}{was}', i
 
     def edits(self):
         return {calculator.field(key): f'Play slot {i+1}'
@@ -417,7 +479,7 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
         screen(win, title, rows or default_rows or ['Press a local keyboard, numpad or controller key'],
                message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.',
                footer='HID Esc maps / repeat or SSH Esc pauses' if wizard else
-                      'HID Esc maps / SSH Esc cancels' if identify else 'Esc or Q cancel')
+                      'HID Esc OK / SSH Esc cancels' if identify else 'Esc or Q cancel')
         deadline = time.monotonic() + LEARN_TIMEOUT
         typed = None
         while time.monotonic() < deadline:
@@ -568,7 +630,7 @@ def learn_navigation(win, values, choose, *, on_change=None):
             learned[key] = action
     except (ValueError, ImportError, OSError) as exc:
         return str(exc) + ' Mappings unchanged.'
-    summary = '  '.join(f'{key} {calculator.NAVIGATE[a]}' for key, a in learned.items())
+    summary = '  '.join(f'{key_name(key)} {calculator.NAVIGATE[a]}' for key, a in learned.items())
     if choose(win, 'Replace these performance keys?', ['Apply', 'Cancel'], message=summary) != 0:
         return 'Learning cancelled. Mappings unchanged.'
     values.update({calculator.field(key): action for key, action in learned.items()})

@@ -4,6 +4,47 @@ import hashlib
 import re
 
 import calculator
+import pad_layout
+import sound_layers
+
+
+def shared_keys(values):
+    return {key: values[calculator.field(key)] for key in calculator.DEFAULTS}
+
+
+def automatic_slots(values, *, clear=None):
+    """Unassigned shared keys can still play notes on the Piano layout."""
+    if values['pad_layout'] != pad_layout.PIANO:
+        return {}
+    mapping = shared_keys(values)
+    if clear is not None:
+        mapping[clear] = 'Disabled'
+    enabled = calculator.piano_shortcuts(mapping)
+    return {key: index+1 for key,index in calculator.PIANO_HID.items() if key in enabled}
+
+
+def shared_action(action, single):
+    """A page pad and a fixed slot coincide only on a single-page project."""
+    if single and action.startswith('Page pad '):
+        return 'Play slot ' + action.split()[-1]
+    return action
+
+
+def binding(values, board, key, *, keys=None):
+    """Return the source and grid assignment for a key without dispatching it."""
+    if keys is None:
+        keys = values['keyboard_maps'].get(board.id, {}).get('keys', {})
+    manual = dict(board.inherited)
+    if keys or manual:
+        source = 'Device map' if key in keys or (keys and key not in manual) else 'Manual mapping'
+        action = keys.get(key, manual.get(key, 'Unassigned'))
+    else:
+        source, action = 'Shared keymap', values[calculator.field(key)]
+        if key in calculator.PIANO_HID and (slot := automatic_slots(values).get(key)):
+            source, action = 'Piano layout', f'Play slot {slot}'
+    if action in sound_layers.PAD_ACTIONS and not values['pad_ab']:
+        return source, 'A/B disabled'
+    return source, action
 
 
 @dataclass(frozen=True)
@@ -91,6 +132,25 @@ class Draft:
             self.keys.pop(key)
         else:
             self.keys[key] = action
+
+    def move(self, key, action, *, single=False):
+        """Move one action on this device. Undo restores all affected keys."""
+        if key not in calculator.DEFAULTS or action not in calculator.ACTIONS or action == 'Disabled':
+            raise ValueError('Unknown key or action')
+        manual = dict(self.keyboard.inherited)
+        updated = self.keys.copy()
+        target = shared_action(action, single)
+        for previous, value in (manual | self.keys).items():
+            if shared_action(value, single) == target and previous != key:
+                # Removing an override alone might revive a manual assignment.
+                if previous in manual:
+                    updated[previous] = 'Disabled'
+                else:
+                    del updated[previous]
+        updated[key] = action
+        if updated != self.keys:
+            self.history.append(self.keys)
+            self.keys = updated
 
     def clear(self):
         self.history.append(self.keys.copy())

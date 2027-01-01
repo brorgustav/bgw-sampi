@@ -66,8 +66,8 @@ class KeyboardSetup(unittest.TestCase):
         self.values.update(pad_layout='Piano', piano_start=57)
         self.form = panel_forms.Form()
         self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save)
-        self.select('Quick setup', '[ ] Four arrows', 'Play & record  0/9',
-                    '[ ] Record / finish', '[ ] Key Mode', 'Back', 'Start 25 keys')
+        self.select('Quick setup', '[ ] Four arrows', 'More actions', 'Play & record  0/9',
+                    '[ ] Record / finish', '[ ] Key Mode', 'Back', 'Back', 'Start 25 keys')
         self.assertEqual(self.form.screen()[1][0], 'Play slot 1 A3')
         expected = [f'Play slot {n}' for n in range(1,20)]
         expected.extend([*calculator.NAVIGATE, 'Record / finish', 'Key Mode'])
@@ -132,16 +132,168 @@ class KeyboardSetup(unittest.TestCase):
         bank = NS(slot_count=37)
         self.form = panel_forms.Form()
         self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save, bank)
-        self.select('Quick setup', 'Pad layout  3x3', 'Piano', 'Page pads  0/37',
+        self.select('Quick setup', 'Pad layout  3x3', 'Piano', 'More actions', 'Page pads  0/37',
                     '[ ] Page pad 37')
-        self.form.back()
-        self.select('Sample slots  Auto', '25')
+        self.select('Back', 'Back', 'Sample slots  Auto', '25', 'More actions')
         self.assertIn('Page pads  0/25', [r.label for r in self.form.page.items])
-        self.select('Start 25 keys')
+        self.select('Back', 'Start 25 keys')
         self.assertEqual(self.wizard.actions[-1], 'Play slot 25')
         self.assertEqual(bank.slot_count, 37)
         self.assertEqual(len(keypad_config.SlotLearner(self.values, bank).keys), 37)
         self.assertEqual(len(keypad_config.SlotLearner(self.values | {'pad_slots': 25}, bank).keys), 25)
+
+    def test_device_action_moves_only_on_target_and_undo_restores_both_keys(self):
+        primary = {'Key P':'Loop', 'Key Z':'Navigate Left', 'Row 1':'Play slot 1'}
+        other = keyboard('other')
+        for board in (self.board, other):
+            self.values['keyboard_maps'][board.id] = dict(name=board.name, keys=primary.copy())
+        before = deepcopy(self.values)
+        self.select('Map by action', 'Navigation', 'Navigate Left')
+        self.wizard.press('Key P', self.board)
+        self.assertEqual(self.values, before)
+        self.select('Review changes')
+        self.assertEqual(self.form.screen()[1], ('Key P  Navigate Left','Key Z  Unassigned','Back'))
+        self.assertEqual(self.form.screen()[3], 'Was Loop')
+        self.select('Back', 'Undo last edit')
+        self.assertEqual(self.wizard.draft.keys, primary)
+        self.select('Map by action', 'Navigation', 'Navigate Left')
+        self.wizard.press('Key Q', other)
+        self.assertEqual(self.form.kind, 'learn_key')
+        self.wizard.press('Key P', self.board)
+        self.select('Apply 2 changes')
+        self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'],
+                         {'Key P':'Navigate Left', 'Row 1':'Play slot 1'})
+        self.assertEqual(self.values['keyboard_maps'][other.id]['keys'], primary)
+        self.assertEqual(self.values[calculator.field('Left')], 'Navigate Left')
+        self.save.assert_called_once_with()
+
+    def test_last_edit_removed_from_review_or_assignments_leaves_a_usable_menu(self):
+        self.select('Map one key')
+        self.wizard.press('Key X', self.board)
+        self.select('Navigation', 'Navigate Up', 'Review changes', 'Key X  Navigate Up',
+                    'Remove mapping')
+        self.assertEqual(self.form.page.title, self.board.label)
+        self.assertFalse(self.wizard.draft.changes)
+        self.select('Undo last edit', 'Assigned keys  1', '* Key X  Navigate Up', 'Remove mapping')
+        self.assertEqual(self.form.page.title, self.board.label)
+        self.select('Back')
+        self.assertFalse(self.values['keyboard_maps'])
+        self.save.assert_not_called()
+
+    def test_move_respects_fixed_slots_and_page_pads_on_each_layout(self):
+        for layout, old_survives in [('Piano',False), ('3x3',True)]:
+            with self.subTest(layout=layout):
+                self.values['pad_layout'] = layout
+                self.values['keyboard_maps'][self.board.id] = dict(name='Keys', keys={'Key Q':'Page pad 1'})
+                self.form = panel_forms.Form()
+                wizard = keyboard_setup.Wizard(self.form, self.values, self.save)
+                self.select('Map by action', 'Play slots')
+                self.form.key('B')
+                wizard.press('Key X', self.board)
+                self.assertEqual('Key Q' in wizard.draft.keys, old_survives)
+                self.assertEqual(wizard.draft.keys['Key X'], 'Play slot 1')
+                self.select('Undo last edit')
+                self.assertEqual(wizard.draft.keys, {'Key Q':'Page pad 1'})
+
+    def test_shared_piano_keys_show_automatic_notes_and_device_keys_can_be_disabled(self):
+        self.values['pad_layout'] = 'Piano'
+        field = calculator.field('Key Z')
+        self.assertEqual(config_schema.automatic_key_labels(self.values, [field])[field], 'Auto slot 1')
+        self.assertIn('[Key Z auto]', keypad_config.learn_rows(self.values, ['Play slot 1'])[0])
+        keyboard_setup.action_picker(self.form, self.values, 'Key Z', self.save)
+        self.assertIn('Auto slot 1', self.form.screen()[3])
+        self.select('Use Piano shortcut')
+        self.save.assert_called_once_with('Disabled')
+        self.select('Map one key')
+        self.wizard.press('Key Z', self.board)
+        self.assertNotIn('Use Piano shortcut', self.form.screen()[1])
+        self.select('Disabled')
+        self.assertEqual(self.wizard.assignment('Key Z'), 'Disabled')
+        self.values[calculator.field('Key Q')] = 'Play slot 1'
+        self.assertNotIn(field, config_schema.automatic_key_labels(self.values, [field]))
+
+    def test_saved_device_sees_manual_assignments_and_blocks_reusing_them(self):
+        identity = self.board.id
+        self.values['keyboard_maps'][identity] = dict(name=self.board.name, keys={'Key Q':'Play slot 1'})
+        board = self.board.with_keys({'Key X':'Navigate Right', 'Key A':'Loop'})
+        hub = MagicMock()
+        hub.connected_keyboard.return_value = board
+        self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save, NS(pad_hub=hub), saved=True)
+        self.assertIn('Online', self.form.screen()[3])
+        self.select(self.form.screen()[1][0], 'Menu keys  1/5', 'Start 4 keys')
+        self.wizard.press('Key A', board)
+        self.assertIn('in use', self.form.notice)
+        self.assertEqual(self.wizard.sequence.index, 0)
+        self.assertEqual(self.wizard.draft.keys, {'Key Q':'Play slot 1'})
+
+    def test_move_over_manual_key_is_reversible_and_map_one_key_keeps_alias(self):
+        manual = {'Left':'Navigate Left', 'Key L':'Loop'}
+        board = self.board.with_keys(manual)
+        self.select('Map by action', 'Navigation', 'Navigate Left')
+        self.wizard.press('Key L', board)
+        self.assertEqual(self.wizard.draft.keys, {'Left':'Disabled', 'Key L':'Navigate Left'})
+        self.select('Map next key')
+        self.wizard.press('Key A', board)
+        self.select('Navigation', 'Navigate Left', 'Apply 3 changes')
+        self.assertEqual(self.values['keyboard_maps'][board.id]['keys'],
+                         {'Left':'Disabled', 'Key L':'Navigate Left', 'Key A':'Navigate Left'})
+        self.assertEqual(dict(board.inherited), manual)
+
+    def test_check_key_shows_actual_source_and_never_edits_until_apply(self):
+        board = self.board.with_keys({'Row 1':'Open menu'})
+        self.values['keyboard_maps'][self.board.id] = dict(name=self.board.name, keys={'1':'Loop'})
+        self.values['pad_layout'] = 'Piano'
+        before = deepcopy(self.values)
+        checker = keyboard_setup.Wizard(self.form, self.values, self.save, check=True)
+        cases = [(board,'1','Device map','KP 1  Loop'),
+                 (board,'Row 1','Manual mapping','Row 1  Open menu'),
+                 (board,'Key Z','Device map','Key Z  Unassigned'),
+                 (keyboard('new'),'Key Z','Piano layout','Key Z  Play slot 1 C4'),
+                 (keyboard('new'),'Escape','Shared keymap','Escape  Escape')]
+        for i, (device, key, source, result) in enumerate(cases):
+            if i:
+                self.select('Check another key')
+            checker.press(key, device)
+            self.assertEqual(self.form.page.title, source)
+            self.assertEqual(self.form.screen()[1][0], result)
+            self.assertIsNone(checker.draft)
+        self.assertEqual(self.values, before)
+        self.select('Edit this key', 'Navigation', 'Open menu')
+        self.assertEqual(self.values, before)
+        self.select('Apply 1 change')
+        self.assertEqual(self.values['keyboard_maps'][keyboard('new').id]['keys'], {'Escape':'Open menu'})
+        self.save.assert_called_once_with()
+
+    def test_check_and_map_action_from_terminal_then_cancel(self):
+        options = iter(['Check another key', 'Edit this key', None, None])
+        def choose(win, title, labels, index, hint, **kwargs):
+            if title == 'Shared keymap':
+                self.assertEqual(labels[0], 'KP Enter  Record / finish')
+            choice = next(options)
+            return labels.index(choice) if choice else None
+        with patch.object(keypad_config, 'capture', return_value=('Enter', self.board)) as reader:
+            keyboard_setup.terminal(MagicMock(), self.values, choose, self.save, check=True)
+        self.assertEqual(reader.call_count, 2)
+        self.save.assert_not_called()
+        self.assertFalse(self.values['keyboard_maps'])
+
+    def test_check_key_reports_no_reader_instead_of_silently_exiting(self):
+        with patch.object(keypad_config, 'capture', side_effect=ValueError('No keyboard connected')):
+            result = keyboard_setup.terminal(MagicMock(), self.values, MagicMock(), self.save, check=True)
+        self.assertEqual(result, 'No keyboard connected')
+        self.save.assert_not_called()
+
+    def test_shared_layout_changes_are_distinct_from_device_changes(self):
+        self.select('Quick setup', '[x] Slots 1-16', '[ ] Open menu',
+                    'Pad layout  3x3', 'Piano', 'Starting note  Auto C4', 'A3', 'Start 1 key')
+        self.wizard.press('Escape', self.board)
+        self.select('Review changes')
+        self.assertIn('All keyboards', self.form.screen()[3])
+        self.assertIn('Pad layout  Piano', self.form.screen()[1])
+        self.assertIn('Starting note  A3', self.form.screen()[1])
+        self.assertIn('Escape  Open menu', self.form.screen()[1])
+        self.select('Back','Back','Discard')
+        self.assertEqual(self.values, preferences.defaults())
 
     def test_optional_menu_pass_only_fills_gaps_and_preserves_learned_pads(self):
         board = self.board.with_keys({'Left': 'Navigate Left'})
@@ -263,8 +415,8 @@ class KeyboardSetup(unittest.TestCase):
         self.assertEqual(self.form.page.title, 'Key 3/4')
         self.wizard.press('Key U', self.board)
         self.form.back()
-        self.select('Review now', 'Map more keys', 'Sequencer  0/6', '[ ] Tap tempo',
-                    'Back', 'Start 1 key')
+        self.select('Review now', 'Map more keys', 'More actions', 'Sequencer  0/6', '[ ] Tap tempo',
+                    'Back', 'Back', 'Start 1 key')
         self.wizard.press('Key T', keyboard('other'))
         self.assertEqual(self.form.kind, 'learn_key')
         self.wizard.press('Key T', self.board)
@@ -318,12 +470,12 @@ class KeyboardSetup(unittest.TestCase):
         self.select('Map one key')
         self.wizard.press('Key Q', self.board)
         self.assertEqual(self.form.screen()[3], 'Now Disabled')
-        self.select('Navigation >', 'Navigate Up', 'Map next key')
+        self.select('Navigation', 'Navigate Up', 'Map next key')
         self.wizard.press('Row 1', keyboard('SN-B'))
         self.assertEqual(self.form.kind, 'learn_key')
         self.assertIn(self.board.label, self.form.notice)
         self.wizard.press('Row 1', self.board)
-        self.select('Play slots >', 'Play slot 15', 'Undo last edit')
+        self.select('Play slots', 'Play slot 15', 'Undo last edit')
         self.assertEqual(self.wizard.draft.keys, {'Key Q': 'Navigate Up'})
         self.form.page.index = len(self.form.page.items)-1
         self.assertEqual(self.form.screen()[3], 'Return one level')
@@ -361,16 +513,17 @@ class KeyboardSetup(unittest.TestCase):
         self.select('Map one key')
         self.wizard.press('Row 1', self.board)
         self.assertEqual(self.form.screen()[3], 'Now Page pad 1')
-        self.select('Play slots >', 'Play slot 4', 'Map next key')
+        self.select('Play slots', 'Play slot 4', 'Map next key')
         self.wizard.press('Row 2', self.board)
         self.assertEqual(self.form.screen()[3], 'Now Unassigned')
-        self.select('Play slots >', 'Play slot 6', 'Apply 2 changes')
+        self.select('Play slots', 'Play slot 6', 'Apply 2 changes')
         self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save, saved=True)
-        self.select(self.board.label + '  ' + self.board.name, 'Row 1  Play slot 4', 'Remove mapping')
-        self.assertIn('* Row 1  Unassigned', self.form.screen()[1])
-        self.select('Clear mappings')
-        self.assertIn('* Row 1  Page pad 1', self.form.screen()[1])
-        self.select('Apply 2 changes')
+        self.select(self.board.name + '  ' + self.board.label, 'Assigned keys  2', 'Row 1  Play slot 4',
+                    'Remove mapping', 'Back', 'Review changes')
+        self.assertIn('Row 1  Unassigned', self.form.screen()[1])
+        self.select('Back', 'Clear mappings', 'Review changes')
+        self.assertIn('Row 1  Page pad 1', self.form.screen()[1])
+        self.select('Back', 'Apply 2 changes')
         self.assertFalse(self.values['keyboard_maps'])
 
     def test_save_reload_edit_offline_and_remove_without_touching_other_profiles(self):
@@ -380,7 +533,7 @@ class KeyboardSetup(unittest.TestCase):
         before = deepcopy(self.values)
         self.select('Map one key')
         self.wizard.press('Key Q', self.board)
-        self.select('Navigation >', 'Open menu', 'Map next key')
+        self.select('Navigation', 'Open menu', 'Map next key')
         self.wizard.press('Return', self.board)
         self.select('Disabled', 'Apply 2 changes')
         self.save.assert_called_once_with()
@@ -391,10 +544,10 @@ class KeyboardSetup(unittest.TestCase):
         self.assertEqual(saved['keyboard_maps'][self.board.id]['keys'],
                          {'Key Q':'Open menu', 'Return':'Disabled'})
         self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save, saved=True)
-        self.select(self.board.label + '  ' + self.board.name, 'Key Q  Open menu',
-                    'Remove mapping', 'Apply 1 change')
+        self.select(self.board.name + '  ' + self.board.label, 'Assigned keys  2', 'Key Q  Open menu',
+                    'Remove mapping', 'Back', 'Apply 1 change')
         self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'], {'Return':'Disabled'})
-        self.select(self.board.label + '  ' + self.board.name, 'Clear mappings', 'Apply 1 change')
+        self.select(self.board.name + '  ' + self.board.label, 'Clear mappings', 'Apply 1 change')
         self.assertEqual(self.values, before)
 
     def test_missing_identity_and_timeout_never_edit_shared_keys(self):

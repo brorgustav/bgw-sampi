@@ -143,7 +143,7 @@ SECTIONS = {
     'Calculator controls': {
         'calculator': Field('Numpad mode', False),
         'keypad_device': Field('Primary keypad', ''),
-        **{calculator.field(k): Field('Key ' + calculator.LABELS.get(k, k) if k in calculator.PAD_KEYS else k,
+        **{calculator.field(k): Field(calculator.key_name(k),
                                        action, calculator.ACTIONS)
            for k, action in calculator.DEFAULTS.items()},
         'exclusive_numpad': Field('Isolate whole primary', False),

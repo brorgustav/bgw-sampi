@@ -56,6 +56,14 @@ KEYS.update({'.': 'KEY_KPDOT', '/': 'KEY_KPSLASH', '*': 'KEY_KPASTERISK',
 # Separate physical names keep KP1 and the number row independent. The
 # original calculator field names remain the on-disk and terminal format.
 PAD_KEYS = tuple(KEYS)
+NUMBER_PAD = frozenset(PAD_KEYS) - {'Escape', 'Backspace'}
+
+
+def key_name(key):
+    """Distinguish a keypad digit or Enter from its full keyboard counterpart."""
+    return 'KP ' + key if key in NUMBER_PAD else key
+
+
 KEYS.update({f'Row {n}': f'KEY_{n}' for n in range(10)})
 KEYS.update({f'Key {ch}': 'KEY_' + ch for ch in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'})
 KEYS.update({f'F{n}': f'KEY_F{n}' for n in range(1, 25)})

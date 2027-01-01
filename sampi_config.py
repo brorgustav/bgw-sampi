@@ -484,9 +484,32 @@ def exit_choice(win):
     return {1: 'save_exit', 2: 'discard'}.get(decision)
 
 
+def shared_shortcut(win, values, code, on_change):
+    """G and L work from any physical key group, even for a key in another group."""
+    import keyboard_setup
+    import keypad_config
+    try:
+        if code in (ord('g'), ord('G')):
+            if ensure_features(win, 'hid'):
+                return keypad_config.learn_navigation(win, values, choose, on_change=on_change)
+            return ''
+        if (values['all_keyboards'] or values['keypad_device']) and not ensure_features(win, 'hid'):
+            return ''
+        key = keypad_config.capture(win, values, 'Learn shared key')
+        if key is not None:
+            action = keyboard_setup.choose_shared(win, values, key, choose)
+            if action is not None:
+                schema.set_value(values, calculator.field(key), action)
+                return on_change() if on_change else f'{calculator.key_name(key)} / {action}. Press S to save.'
+    except (ValueError, ImportError, OSError) as exc:
+        return explain(exc)
+    return ''
+
+
 def calculator_menu(win, values, original, running, focus, on_change=None, *, group=None):
     import keypad_config
     pages = group.children if group else schema.CALCULATOR
+    manual = group and group.title == 'Performance keys'
     title = (calculator.MENU_TITLE + ' > ' + group.title if group else
              'MIDI & Controllers > ' + calculator.MENU_TITLE)
     row = next((i for i,p in enumerate(pages) if focus in p.all_keys), 0)
@@ -501,18 +524,17 @@ def calculator_menu(win, values, original, running, focus, on_change=None, *, gr
                     keys += ('extra_pads',)
                 labels.append(('* ' if schema.dirty(keys, changes) else '') + page.title)
             code = menu_key(win, title, labels, row,
-                   message or {**schema.HID_HELP, 'Save keymap':'Save a copy of the current keymap.',
-                               'Performance keys':'G learns four Navigate keys for the strip and menus.',
-                               'Learn by action':'Choose a function, then press a numpad key.',
-                               'Learn all sample slots':'Press one key per sample, then review the map.',
-                               'Remove duplicates':'Choose one key per shared action and review.',
-                               'Saved keymaps':'Load, replace or delete a named copy.'}.get(
+                   message or schema.HID_HELP.get(
                                    pages[row].action or pages[row].title, 'USB and Bluetooth keyboards, numpads and key mappings.'),
-                   footer='← back  → open  +/- move  ' + ('Auto-save  Q done' if on_change else
+                   footer=('G navigation  L learn  ' if manual else '← back  → open  +/- move  ') +
+                           ('Auto-save  Q done' if on_change else
                            'S save  Q exit'), read=next_key)
             message = ''
             if code == 27:
                 return
+            if manual and code in (ord('g'), ord('G'), ord('l'), ord('L')):
+                message = shared_shortcut(win, values, code, on_change)
+                continue
             if code in (ord('s'), ord('S')):
                 return 'save'
             if code in (ord('q'), ord('Q')):
@@ -529,13 +551,14 @@ def calculator_menu(win, values, original, running, focus, on_change=None, *, gr
             if result:
                 return result
             continue
-        if page.action in ('Map keyboard', 'Saved keyboards'):
+        if page.action in ('Map keyboard', 'Saved keyboards', 'Check a key'):
             import keyboard_setup
             focus = None
             try:
                 saved = page.action == 'Saved keyboards'
                 if saved or ensure_features(win, 'hid'):
-                    message = keyboard_setup.terminal(win, values, choose, on_change, saved=saved)
+                    message = keyboard_setup.terminal(win, values, choose, on_change, saved=saved,
+                                                      check=page.action == 'Check a key')
             except (ValueError, OSError, ImportError) as exc:
                 message = explain(exc)
             continue
@@ -572,7 +595,7 @@ def calculator_menu(win, values, original, running, focus, on_change=None, *, gr
                 message = explain(exc)
                 result = None
         else:
-            result = edit(win, title, values, focus, original, running, page, on_change)
+            result = edit(win, 'Shared' if manual else title, values, focus, original, running, page, on_change)
         focus = None
         if result:
             return result
@@ -614,9 +637,11 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         bank = getattr(getattr(win, 'performance', None), 'bank', None)
         field = schema.editor_field(key, values, bank)
         changed = schema.pending(original, values)
+        automatic = schema.automatic_key_labels(values, keys)
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') +
                         ('Include Bluetooth' if k == 'bluetooth_audio' and page else fields[k].title),
-                        schema.input_label(values) if k == 'input_mode' else display(fields[k].label(schema.read(values,k))))
+                        schema.input_label(values) if k == 'input_mode' else
+                        automatic.get(k) or display(fields[k].label(schema.read(values,k))))
                 for k in keys]
         hint = schema.SPLIT_HELP.get(key) or HINTS.get(key, '')
         if key == 'piano_start':
@@ -658,9 +683,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             mb = pad_layout.configured_count(values) * values['rate'] * values['seconds'] * 2 / 1048576
             hint = f'Full project uses {mb:.0f} MiB of sample memory.'
         extra = '  B Bluetooth' if 'calculator' in fields and not running else ''
-        if 'keypad_1' in fields:
+        if key in schema.KEYPAD_BINDINGS:
             extra += '  G navigation  L learn'
-            hint = 'G learns the strip and menu directions. Up/Down move, Right selects, Left goes back. ' + calculator.HOLD_HINT
+            hint = 'L learn key / G learn arrows'
         if 'gamepad' in fields:
             extra = '  T test  L learn' + ('' if running else '  B pair')
             if key == 'gamepad' and not values['bluetooth_enabled']:
@@ -741,35 +766,9 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             except (ValueError, OSError, RuntimeError) as exc:
                 warning = explain(exc)
                 continue
-        if 'keypad_1' in fields and code in (ord('g'), ord('G')):
-            import keypad_config
-            try:
-                if ensure_features(win, 'hid'):
-                    warning = keypad_config.learn_navigation(win, values, choose, on_change=on_change)
-            except (ValueError, OSError) as exc:
-                warning = explain(exc)
+        if key in schema.KEYPAD_BINDINGS and code in (ord('g'), ord('G'), ord('l'), ord('L')):
+            warning = shared_shortcut(win, values, code, on_change)
             continue
-        if page and page.title == 'Performance keys' and code in ENTER:
-            pick = choose(win, field.title, ['Choose action', 'Learn a key press'])
-            if pick is None:
-                continue
-            if pick:
-                code = ord('l')
-        if 'keypad_1' in fields and code in (ord('l'), ord('L')):
-            import keypad_config
-            try:
-                if (values['all_keyboards'] or values['keypad_device']) and not ensure_features(win, 'hid'):
-                    continue
-                learned = keypad_config.capture(win, values, 'Learn performance key')
-                if learned is None:
-                    continue
-                key = calculator.field(learned)
-                row = keys.index(key)
-                field = fields[key]
-                code = 10
-            except (ValueError, ImportError, OSError) as exc:
-                warning = str(exc)
-                continue
         if 'midi_play' in fields and code in (ord('l'), ord('L')):
             import midi_learn
             mapping = {k[5:]:values[k] for k in keys}
@@ -814,7 +813,12 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
         old = schema.read(values, key)
         keep_on_back = page is not None or bool(on_change)
         try:
-            if type(old) is bool and not field.choices:
+            if key in schema.KEYPAD_BINDINGS:
+                import keyboard_setup
+                new = keyboard_setup.choose_shared(win, values, schema.KEYPAD_BINDINGS[key], choose)
+                if new is None:
+                    continue
+            elif type(old) is bool and not field.choices:
                 new = not old
             elif field.choices:
                 prompt_hint = ('Save to install support. Audio output always takes priority.'

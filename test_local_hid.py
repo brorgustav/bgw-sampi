@@ -1024,11 +1024,11 @@ class PhysicalInputs(TestCase):
 
         select('MIDI & Controllers', 'USB HID', 'Map keyboard', 'Map one key')
         hit(first, 'Row 1')
-        select('Play slots >', 'Play slot 4', 'Map next key')
+        select('Play slots', 'Play slot 4', 'Map next key')
         hit(second, 'Right')
         self.assertTrue(panel.learning_key)
         hit(first, 'Left Ctrl')
-        select('Play slots >', 'Play slot 3')
+        select('Play slots', 'Play slot 3')
         self.assertFalse(panel.b.trigger_count)
         self.assertEqual(preferences.load()['keyboard_maps'], {})
         select('Apply 2 changes')
@@ -1255,6 +1255,9 @@ class PhysicalInputs(TestCase):
         self.send(device, ('Key A',1))
         event = h.poll()
         self.assertEqual(event[1]['keys'], {'Key A':'Play slot 4', '1':'Play slot 2'})
+        board = keyboard_maps.identify(device)
+        self.assertEqual(h.connected_keyboard(board.id), board.with_keys(legacy['keys']))
+        self.assertIsNone(h.connected_keyboard('unknown'))
         self.assertEqual(legacy['keys']['Key A'], 'Loop')
         self.bank.keyboard_maps = {}
         h.remap({})
@@ -1294,6 +1297,33 @@ class PhysicalInputs(TestCase):
         self.assertEqual(tool.learn_action.sequence.keys[:2], ['Escape', 'Row 1'])
         self.assertFalse(panel.b.trigger_count)
         self.assertFalse(preferences.load()['keyboard_maps'])
+
+    def test_check_key_consumes_presses_repeats_and_releases_without_dispatch(self):
+        keys = ['Enter', 'Escape', 'Right', 'Row 1', '1']
+        keyboard = self.attach(1, keys, uniq='Check')
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        tool = panel.tool
+        before = preferences.load()
+        tool.keyboard(check=True)
+        for i, key in enumerate(keys):
+            if i:
+                tool.page.index = 1  # Check another key
+                tool.key('B')
+            self.assertTrue(panel.learning_key)
+            self.send(keyboard, (key,1), (key,2), (key,0))
+            for _ in range(3):
+                event = router.hub.poll()
+                if event:
+                    router.handle(event, time.monotonic())
+            self.assertFalse(panel.learning_key)
+            self.assertEqual(tool.page.title, 'Shared keymap')
+            name = 'KP ' + key if key in ('Enter', '1') else key
+            self.assertEqual(tool.page.items[0].label, name + '  ' + calculator.DEFAULTS[key])
+            self.assertFalse(panel.b.recording)
+            self.assertFalse(panel.b.trigger_count)
+            self.assertFalse(tool.changes)
+        self.assertEqual(preferences.load(), before)
 
     def test_device_setup_accepts_whole_row_in_one_packet_without_playing(self):
         keys = ['Escape'] + ['Key '+ch for ch in 'ABCDEFGHIJKLMNO']

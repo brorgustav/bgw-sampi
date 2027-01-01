@@ -108,6 +108,12 @@ class Hub:
             if src == source and pad.keyboard and not config.get('gamepad'):
                 return pad.keyboard.with_keys(config['keys'])
 
+    def connected_keyboard(self, identity):
+        """Resolve legacy assignments for a saved keyboard without probing devices."""
+        for pad, config, _ in self.queue:
+            if not config.get('gamepad') and pad.keyboard and pad.keyboard.id == identity:
+                return pad.keyboard.with_keys(config['keys'])
+
     def configure_keys(self, pad, config):
         is_gamepad = config.get('gamepad')
         # Both sets of explicit bindings belong to the device. Only a

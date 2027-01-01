@@ -106,9 +106,9 @@ class FourWayMenu(unittest.TestCase):
         self.assertEqual(self.p.detail[1], ('USB HID', 'MIDI', 'Back'))
         self.open('USB HID')
         self.assertEqual(self.p.detail[1], ('Map keyboard', 'Saved keyboards', 'Shared keymap',
-                                            'Input options', 'Back'))
+                                            'Input options', 'Check a key', 'Back'))
         self.open('Map keyboard')
-        self.assertEqual(self.p.detail[1], ('Quick setup', 'Map one key', 'Back'))
+        self.assertEqual(self.p.detail[1], ('Quick setup', 'Map one key', 'Map by action', 'Back'))
         self.press('4')
         self.open('Saved keyboards')
         self.assertIn('No keyboards saved', self.p.detail[1])

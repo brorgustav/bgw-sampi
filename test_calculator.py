@@ -236,9 +236,9 @@ class Calculator(unittest.TestCase):
         win.getmaxyx.return_value = (16, 60)
         with tempfile.TemporaryDirectory() as d, patch.object(audio_settings, 'ROOT', Path(d)):
             values = preferences.read_all()
-            steps = calculator.ACTIONS.index('Play slot 15') - calculator.ACTIONS.index('Page pad 1')
+            # Enable the keyboard and select KP 1 > Play slots > Play slot 15.
             win.getch.side_effect = [10, curses.KEY_DOWN, curses.KEY_DOWN, 10,
-                                     *([curses.KEY_DOWN] * steps), 10, ord('s')]
+                                     curses.KEY_DOWN, 10, *([curses.KEY_DOWN] * 14), 10, ord('s')]
             self.assertEqual(sampi_config.edit(win, 'Calculator controls', values), 'save')
             preferences.save(values, preferences.defaults())
             saved = preferences.read_all()

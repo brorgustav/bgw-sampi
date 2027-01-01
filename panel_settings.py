@@ -355,26 +355,27 @@ class Settings(Form):
                            'Keyboards and numpads', opens_page=True)
             elif page.action == 'Controllers':
                 yield Item('MIDI profiles', partial(self.push,'MIDI profiles',self.midi_profiles))
-            elif page.action in ('Map keyboard', 'Saved keyboards'):
-                yield Item(page.title, partial(self.keyboard, page.action == 'Saved keyboards'),
+            elif page.action in ('Map keyboard', 'Saved keyboards', 'Check a key'):
+                yield Item(page.title, partial(self.keyboard, page.action == 'Saved keyboards',
+                                               page.action == 'Check a key'),
                            schema.HID_HELP[page.action], opens_page=True)
             elif page.action == 'Learn by action':
                 yield Item(page.title, partial(self.push, page.title, self.learn_rows, kind='fields'),
-                           'Choose function, press key')
+                           schema.HID_HELP[page.action], opens_page=True)
             elif page.action == 'Learn all sample slots':
-                yield Item(page.title, self.learn_slots, 'One key per sample')
+                yield Item(page.title, self.learn_slots, schema.HID_HELP[page.action], opens_page=True)
             elif page.action == 'Remove duplicates':
-                yield Item(page.title, self.remove_duplicates, 'Choose keys to keep')
+                yield Item(page.title, self.remove_duplicates, schema.HID_HELP[page.action], opens_page=True)
             elif page.action == 'Save keymap':
-                yield Item(page.title, self.save_keymap, 'Copy the current keymap')
+                yield Item(page.title, self.save_keymap, schema.HID_HELP[page.action], opens_page=True)
             elif page.action == 'Saved keymaps':
                 yield Item(page.title, partial(self.push, page.title, self.saved_keymaps),
-                           'Load, replace or delete')
+                           schema.HID_HELP[page.action], opens_page=True)
             elif page.action == 'Devices and pairing':
                 yield Item('More numpads', partial(self.push,'More numpads',self.pads))
             elif page.keys:
                 mark = '* ' if schema.dirty(page.keys,self.changes) else ''
-                hint = 'Strip and menus' if page.title == 'Performance keys' else ''
+                hint = schema.HID_HELP.get(page.title, '')
                 yield Item(mark+page.title, partial(self.push,page.title,partial(self.fields,page),kind='fields'),
                            hint, opens_page=True)
 
@@ -384,6 +385,7 @@ class Settings(Form):
 
     def fields(self, page):
         changes = self.changes
+        automatic = schema.automatic_key_labels(self.values, page.keys)
         for key in page.visible(self.values):
             field = schema.FIELDS[key]
             value = schema.read(self.values, key)
@@ -425,17 +427,21 @@ class Settings(Form):
                 hint = 'Off uses one sound per pad. Restart Sampi.'
             if scope == 'Project':
                 hint = ('Project / Auto-save' if self.panel.b.autosave else 'Project / Save to keep')
-            yield Item(f'{mark}{field.title}  {show(field.label(value))}', partial(self.edit,key),
+            label = automatic.get(key) or show(field.label(value))
+            yield Item(f'{mark}{field.title}  {label}', partial(self.edit,key),
                        'Not saved' if mark else hint)
         if not page.visible(self.values):
             yield Item('No active fields', self.back, 'Enable the device first')
 
-    def keyboard(self, saved=False):
-        keyboard_setup.Wizard(self, self.values, self.commit, self.panel.b, saved=saved)
+    def keyboard(self, saved=False, check=False):
+        keyboard_setup.Wizard(self, self.values, self.commit, self.panel.b, saved=saved, check=check)
 
     def edit(self, key):
         if key == 'keyboard_maps':
             return self.keyboard()
+        if key in schema.KEYPAD_BINDINGS:
+            return keyboard_setup.action_picker(self, self.values, schema.KEYPAD_BINDINGS[key],
+                                                partial(self.assign, key))
         field = schema.editor_field(key, self.values, self.panel.b)
         value = schema.read(self.values,key)
         apply = partial(self.assign, key)
@@ -539,11 +545,13 @@ class Settings(Form):
         self.autosave.check_action('Chord presets', self.changes)
         self.panel.open_tool(ChordPresets(self.panel.b, self.values, self.original))
 
-    def learn_rows(self):
-        for action, label in zip(keypad_config.learn_actions(self.values), keypad_config.learn_rows(self.values)):
-            hint = ('Hold key + pad' if action in calculator.CLIPBOARD_ACTIONS
-                    else 'Learn replaces old keys')
-            yield Item(label, partial(self.start_learn, action), hint)
+    def learn_rows(self, group=None):
+        for label, hint, action, child in keypad_config.learn_menu(self.values, group):
+            if child:
+                yield Item(label, partial(self.push, child, partial(self.learn_rows, child), kind='fields'),
+                           hint, opens_page=True)
+            else:
+                yield Item(label, partial(self.start_learn, action), hint)
 
     def remove_duplicates(self):
         draft = keypad_config.DuplicateKeys(self.values, self.panel.b)
@@ -655,9 +663,9 @@ class Settings(Form):
             self.commit()
 
         if not edits:
-            self.notice = f'{key} already set to {action}'
+            self.notice = f'{keypad_config.key_name(key)} already set to {action}'
         elif previous not in ('Disabled', action):
-            self.confirm(f'{key} / {previous}', 'Replace with ' + action,
+            self.confirm(f'{keypad_config.key_name(key)} / {previous}', 'Replace with ' + action,
                          apply, f'{previous} -> {action}')
         else:
             try:
