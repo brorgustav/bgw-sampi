@@ -4,6 +4,49 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Library holds, sequencer feedback and chord gestures
+
+- On the grid, a fresh **Sample library** plus **Navigate Up/Down** press
+  goes to `LibrarySteps.hold`. `Router.tick` verifies both HID keys and
+  `Gestures.update` handles Pirate buttons configured for Repeat. Keep
+  these out of the strip repeat queue. MIDI directions remain single steps.
+  The first press survives release. Repeats wait for the single reader,
+  honour the existing 15-second cutoff and discard an unpublished automatic
+  change on release. The reader runs outside the audio lock. See
+  `test_library_steps` and the evdev simulation in `test_local_hid`.
+- `Sequencer` starts with four 32-step patterns. Keep `PAGE` at 16.
+  An existing sequence object without lengths still represents one page
+  per pattern. `Screen.seq_recording` follows `seq.overdub`, including on a
+  static menu. Draw the lamp on the final LCD image, outside the cached pad
+  bitmap. `TransportWindow` covers the terminal and nested dialogs. The
+  desktop draws it in the outer margin. Test playback, record, end overdub
+  and stop separately.
+- `bgwxchords.BUTTON_OPTIONS` defines the seven gesture controls.
+  `ChordPlayer` stores the triggering button on each root. New notes keeps
+  sounding and pending voices in place across both layers. Restore root
+  follows the physical key while it is down. Check `test_chord_buttons`
+  for shared notes, sequencer capture, timed rolls and controller removal.
+  Preset version 3 requires all keys. Complete older project, pad and preset
+  snapshots gain the seven defaults in memory. Partial new groups are invalid.
+- The Piano display defaults to input positions. `piano_transposed` is a
+  live device preference. Korg may have several owners of one sounding
+  pitch, so recover all original key positions. Keep the octave page,
+  controller note numbers and playback tuning independent.
+- Run `python3 tools/verify_bgwxchords.py /path/to/bgwxmidichords` with
+  the optional local C++ source. It checks pitch sets, default events,
+  4,561 additional attacks and releases, and Korg timing. The reference
+  conversion accounts for the Arduino 2 ms minimum when its Humanize
+  clock runs with a zero base and no variation.
+- Separate Arduino checks `test_range_transpose`, `test_release`,
+  `test_release_controls` and `test_scale_keys_mono` failed in the local
+  reference checkout. Review their expectations for octave folding,
+  release behaviour and live scale changes before altering that engine.
+  No Arduino source changes were required for the comparisons.
+- Hardware follow-up on the Pi should include a long library hold with
+  slow storage, releasing each key first, unplugging the keyboard and
+  recording a sequencer pass while switching LCD pages. The local checks
+  use synthetic HID events, generated WAVs, rendered frames and a terminal.
+
 ## USB HID mapping menus
 
 - Both **Settings → Controllers → USB HID** and **sampi-config → MIDI &

@@ -4,6 +4,17 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Hold **Sample library** and **Navigate Up** or **Navigate Down** to
+  load and hear successive WAVs from the grid. Releasing either button
+  stops repeats and cancels an unfinished automatic replacement.
+- New projects start all four patterns at **32 steps**. A red dot follows
+  sequencer recording across the Pirate LCD, terminal and desktop.
+- The Piano grid now ignores pad and Korg pitch offsets by default. Turn
+  on **Interface → Pad layout → Show transposed keys** for the previous view.
+- **Sampler → Chords** adds controls for retriggering shared notes, releasing
+  chords, changing held keys and adding or removing extensions. Older setups
+  keep their behaviour. Losing a second controller used for an extension
+  no longer cuts off a chord held on another controller.
 - **USB HID → Check a key** identifies a button and its assignment source
   without playing or recording. **Map by action** moves a shortcut on one
   keyboard. **Map one key** can add another shortcut. **Review changes**
