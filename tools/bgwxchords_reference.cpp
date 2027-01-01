@@ -2,10 +2,15 @@
 // The sampler never builds or loads this executable.
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include "bgwxmidichords.h"
 
 static bool active[128];
-static void on(uint8_t, uint8_t pitch, uint8_t) { active[pitch] = true; }
+static unsigned attacksByPitch[128];
+static void on(uint8_t, uint8_t pitch, uint8_t) {
+    active[pitch] = true;
+    ++attacksByPitch[pitch];
+}
 static void off(uint8_t, uint8_t pitch, uint8_t) { active[pitch] = false; }
 
 static bool init(MidiChords& chords, int preset) {
@@ -23,13 +28,35 @@ static void pitches() {
     std::puts("");
 }
 
-static int buttons() {
+static int buttons(bool compareAttacks) {
     int event, a, b;
     MidiChords chords;
     uint32_t ms = 100;
     while (std::scanf("%d%d%d", &event, &a, &b) == 3) {
+        std::fill(attacksByPitch, attacksByPitch+128, 0);
         if (event == 0) {
             if (!init(chords, a) || !chords.setKorgMelodyTranspose(0)) return 1;
+            if (compareAttacks) {
+                int style, chord, up, held, remove, repeat, drop;
+                if (std::scanf("%d%d%d%d%d%d%d", &style, &chord, &up, &held,
+                              &remove, &repeat, &drop) != 7) return 2;
+                // Explicit release modes use the independent API. CC Gate's
+                // factory preset hardwires "last button up" on all releases.
+                chords.applyPlayStylePreset(a ? ccTriggerPlay : freePlay);
+                chords.releaseMode = static_cast<ChordReleaseMode>(b);
+                auto& controls = chords.behavior;
+                controls.extensionTriggersSilentRoots = a != 0;  // Match the five preset defaults.
+                controls.chordButtons = static_cast<ChordButtonBehavior>(style);
+                if (style == triggerUnchordedRoots) {
+                    controls.defaultChordEnabled = controls.rememberLastChord = false;
+                }
+                controls.chordRetrigger = chord;
+                controls.extensionRetrigger = up;
+                controls.extensionRetriggerWithChordHeld = held;
+                controls.extensionReleaseRemoves = remove;
+                controls.repeatChordStops = repeat;
+                controls.repeatExtensionRemoves = drop;
+            }
         } else if (event == 1) {
             if (b) chords.sendNoteOn(a, b, 1);
             else chords.sendNoteOff(a, 0, 1);
@@ -38,6 +65,11 @@ static int buttons() {
         }
         ms += 200;  // Let the hardware CC release debounce expire.
         chords.service(ms);
+        if (compareAttacks) {
+            for (int p = 0; p < 128; ++p)
+                for (unsigned count = 0; count < attacksByPitch[p]; ++count) std::printf("%d ", p);
+            std::printf("-1 ");
+        }
         pitches();
     }
     return 0;
@@ -66,9 +98,11 @@ static int attacks() {
     return 0;
 }
 
-int main(int argc, char**) {
-    if (argc > 2) return attacks();
-    if (argc > 1) return buttons();
+int main(int argc, char** argv) {
+    if (argc == 2 && std::strcmp(argv[1], "timing") == 0) return attacks();
+    if (argc == 2 && std::strcmp(argv[1], "buttons") == 0) return buttons(false);
+    if (argc == 2 && std::strcmp(argv[1], "advanced") == 0) return buttons(true);
+    if (argc != 1) return 2;
     int preset, tonic, scale, shape, extensions, voicing, inversion, bass, doubled, melody, input;
     while (std::scanf("%d%d%d%d%d%d%d%d%d%d%d", &preset, &tonic, &scale, &shape,
            &extensions, &voicing, &inversion, &bass, &doubled, &melody, &input) == 11) {

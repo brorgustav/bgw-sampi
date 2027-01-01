@@ -247,6 +247,29 @@ class Editor(unittest.TestCase):
         self.assertTrue(preferences.load()['sample_preview'])
         self.assertFalse(self.s.restart_pending)
 
+    def test_piano_transpose_is_an_optional_live_display_preference(self):
+        self.open('Interface', 'Pad layout')
+        self.assertFalse(any('Show transposed keys' in item for item in self.p.detail[1]))
+        self.open('Pad layout', 'Piano', 'Show transposed keys', 'On')
+        self.assertTrue(self.p.b.piano_transposed)
+        self.assertTrue(preferences.load()['piano_transposed'])
+        self.open('Show transposed keys', 'Off')
+        self.assertFalse(self.p.b.piano_transposed)
+        self.assertFalse(preferences.load()['piano_transposed'])
+        self.assertFalse(self.s.restart_pending)
+
+    def test_chord_retrigger_and_release_controls_save_live_on_four_buttons(self):
+        self.open('Sampler', 'Chords', 'Enable chords', 'On', 'Play mode', 'Keys')
+        self.open('Chord retrigger', 'New notes', 'Chord release', 'Restore root')
+        self.open('Extension retrigger', 'Type held', 'Extension release', 'Remove')
+        self.send('A')
+        for values in (preferences.load(), self.p.b.chords.settings):
+            self.assertEqual(values['chord_retrigger'], 'New notes')
+            self.assertEqual(values['chord_release'], 'Restore root')
+            self.assertEqual(values['chord_ext_retrigger'], 'Type held')
+            self.assertEqual(values['chord_ext_release'], 'Remove')
+        self.assertFalse(self.s.restart_pending)
+
     def test_chord_settings_on_four_buttons_save_live_without_touching_the_bank(self):
         b = self.p.b
         before = b.version

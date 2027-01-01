@@ -121,6 +121,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self._pad_slots = 0
         self.pad_origin = 'Bottom left'
         self.piano_start = AUTO_NOTE
+        self.piano_transposed = False
         self.pad_colors = {}
         self.trim_lock = None
         self.trim_edge = 0

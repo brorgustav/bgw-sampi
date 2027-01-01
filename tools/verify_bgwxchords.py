@@ -64,6 +64,65 @@ def events():
             yield 1 if 'n' in token else 2, int(token.lstrip('-n')), 0 if '-' in token else 100
 
 
+def advanced_events():
+    # Each trace starts fresh. Compare both the sounding pitches and which
+    # notes actually attacked, including the two separate Add button switches.
+    switches = list(product(range(2), repeat=4))
+    for cc_only, release, (full, up, held, remove) in product(range(2), range(3), switches):
+        traces = [
+            'n60 37 41 -41 -37 -n60',
+            'n60 37 -37 41 -41 37 -37 -n60',
+            'n60 37 39 -37 43 -43 -39 -n60',
+            'n60 37 40 43 -40 -43 -37 -n60',
+            'n60 37 -n60 -37 41 -41',
+        ]
+        if cc_only:
+            traces.extend(('n60 41 -41 -n60', 'n60 -n60 41 -41 37 -37'))
+        for trace in traces:
+            yield (0, cc_only, release, 2, full, up, held, remove, 0, 0), trace
+    for style in range(3):
+        yield (0, 0, 0, style, 0, 0, 0, 1, 0, 0), 'n60 37 -37 n72 36 -36 -n60 -n72'
+    for cc_only in range(2):
+        yield (0, cc_only, 0, 2, 1, 1, 1, 0, 1, 1), 'n60 37 41 -41 41 -41 -37 37 -37 -n60'
+
+
+def advanced(executable):
+    rows = []
+    for setup, gesture in advanced_events():
+        rows.append(setup)
+        for word in gesture.split():
+            rows.append((1 if 'n' in word else 2, int(word.lstrip('-n')), 0 if '-' in word else 100))
+    for index, (event, expected) in enumerate(reference([executable, 'advanced'], rows), 1):
+        if event[0] == 0:
+            setup = event
+            _, cc_only, release, style, full, up, held, remove, repeat, drop = setup
+            bank = instrument(attack=0, release=0)
+            # Independent CC + Keep combines held types, like Sampi's CC Hold.
+            preset = ('CC Hold' if release == 0 else 'CC Gate') if cc_only else 'Keys'
+            settings = dict(chord_enabled=True, chord_preset=preset,
+                            chord_release=('Keep chord', 'Stop chord', 'Restore root')[release],
+                            chord_buttons=('Next keys', 'Plain keys', 'Held keys')[style],
+                            chord_retrigger='Whole chord' if full else 'New notes',
+                            chord_ext_retrigger=('New notes', 'Type up', 'Type held', 'Whole chord')[up+2*held],
+                            chord_ext_release='Remove' if remove else 'Keep',
+                            chord_repeat_stops=bool(repeat), chord_repeat_removes=bool(drop))
+            bank.chords.configure(bank, settings)
+            previous, trace = {}, []
+        else:
+            kind, number, value = event
+            trace.append(event)
+            previous = {k:v[3] for k,v in bank.voices.items()}
+            if kind == 1:
+                note(bank, number, value)
+            else:
+                bank.midi(SimpleNamespace(type='control_change', channel=0, control=number, value=value), 'USB')
+        attacks = sorted(k[-1].pitch for k, v in bank.voices.items() if v[3] is not previous.get(k))
+        actual = (*attacks, -1, *pitches(bank))
+        if actual != expected:
+            raise ValueError(f'Controls {setup} after {trace} gave {actual}, BGW gave {expected}')
+    print(f'{index:,} advanced attack and release states matched')
+
+
 def reference(command, rows):
     data = ''.join(' '.join(map(str, row)) + '\n' for row in rows)
     out = subprocess.run(command, input=data, text=True, stdout=subprocess.PIPE, check=True)
@@ -98,13 +157,20 @@ def check(executable):
         if expected != actual:
             raise ValueError(f'Event {index} {event} gave {actual}, BGW gave {expected}')
     print(f'{index:,} button and key states matched')
+    advanced(executable)
     rows = list(product(range(2), (0, 1, 12, 127), (0, 12, 127), (0, 50, 100), range(2)))
-    for row, expected in reference([executable, 'timing', 'attacks'], rows):
+    for row, expected in reference([executable, 'timing'], rows):
         human, roll, amount, base, bass = row
         b = instrument()
+        # Arduino enables its minimum 2 ms gap whenever its roll clock is
+        # running, even at 0% spacing. Sampi has a separate Humanize clock
+        # where zero gap and zero variation explicitly disable timing.
+        gap = (roll*base+50)//100
+        if human and roll and not gap and not amount:
+            gap = 2
         b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg', chord_bass=bool(bass),
                                    chord_timing='Humanize' if human else 'Roll', chord_roll=roll,
-                                   chord_humanize=amount, chord_humanize_timing=(roll*base+50)//100))
+                                   chord_humanize=amount, chord_humanize_timing=gap))
         note(b, 61, 100)
         actual = tuple(round((v[3].delay or 0)*1000/b.sample_rate) for v in b.voices.values())
         if actual != expected:

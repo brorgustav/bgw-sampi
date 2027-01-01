@@ -112,6 +112,7 @@ HINTS = {
     'rgb': 'Save to check the GPIO 12 RGB helper and its service.',
     'pad_layout': 'Columns x rows or Piano. Piano shows every pad on one page.',
     'pad_slots': 'Auto gives grids 16 pads and Piano 19. More slots expand the keyboard wizard too. Reopen the project to reduce the size. Saved pads stay available.',
+    'piano_transposed': 'Off keeps the Piano labels and highlights at their original notes. On shows pad and Korg transposition. Sound and MIDI stay the same.',
     'piano_start': 'First local Piano key. Auto follows the Key Mode root. A3 is three steps below C4. Korg chords follow the upper row. MIDI notes stay unchanged.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',

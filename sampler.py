@@ -440,6 +440,7 @@ def main(boot_marker=None, startup_ui=None):
         sampler.pad_layout = args.interface['pad_layout']
         sampler.pad_origin = args.interface.get('pad_origin', 'Bottom left')
         sampler.piano_start = args.interface.get('piano_start', sampler.piano_start)
+        sampler.piano_transposed = args.interface.get('piano_transposed', False)
         sampler.strip = args.strip
         sampler.pad_colors = args.pad_colors
         sampler.lcd_view = args.lcd_view

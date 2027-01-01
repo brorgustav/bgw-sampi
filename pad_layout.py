@@ -178,22 +178,33 @@ class PianoLayout(Layout):
         return x, start + y, w, h
 
     def sounding(self, bank):
+        from midi_settings import note_name, shift_note_name
         with bank.lock:
             name = bank.key_note
             voices = bank.display_keys(bank.chromatic)
-            held = {env.key_name for _, _, _, env in voices.values()
-                    if env.release_at is None and env.delay is None}
-            # Highlight every actual pitch. The border identifies the input
-            # key even when BGW maps it to a different root or octave.
+            transposed = bank.piano_transposed
+            held = set()
+            for key, (slot, _, _, env) in voices.items():
+                if env.release_at is not None or env.delay is not None:
+                    continue
+                if not transposed and bank.chords.enabled and key in bank.chords.labels:
+                    held.update(note_name(n) for n in bank.chords.piano_pitches(key))
+                else:
+                    shift = bank.pads[slot].transpose if not transposed else 0
+                    held.add(shift_note_name(env.key_name, -shift) if shift else env.key_name)
+            # Keep the border on the triggering key, independently of voicing.
             focus = bank.chords.focus(voices) if bank.chords.enabled else None
             if focus is not None:
-                from midi_settings import note_name
                 primary, root = focus
-                # Korg uses the physical input row even when the generated
-                # pitches are shifted by the pad or white-key transpose.
-                shift = 0 if bank.chords.preset == 'Korg' else bank.pads[primary].transpose
+                shift = bank.pads[primary].transpose if transposed and bank.chords.preset != 'Korg' else 0
                 name = note_name(root + shift)
             else:
+                if not transposed and name and not bank.chords.enabled:
+                    # The brief flash for an ended one-shot can outlive its voice.
+                    slot = next((i for i,_,_,env in reversed(voices.values()) if env.key_name == name),
+                                bank.key_flash[1] if bank.key_flash else bank.chromatic)
+                    if bank.pads[slot].transpose:
+                        name = shift_note_name(name, -bank.pads[slot].transpose)
                 held.add(name)  # Brief flash for clips shorter than one display frame.
         return (self.notes.index(name) if name in self.notes else -1,
                 {i for i,n in enumerate(self.notes) if n in held})
@@ -324,7 +335,7 @@ def grid(bank):
         slot = key_target(bank)
         if slot is not None and not bank.slice_count:
             korg = bank.chords.enabled and bank.chords.preset == 'Korg'
-            shift = 0 if korg else bank.pads[slot].transpose
+            shift = bank.pads[slot].transpose if bank.piano_transposed and not korg else 0
             return octave(first + shift + 12 * bank.key_octave, count)
         return piano_pads(first % 12, count)
     return _grids(count)[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]

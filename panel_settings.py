@@ -415,6 +415,8 @@ class Settings(Form):
                         else 'Auto 16 / Piano 19' if not value else 'Also sets wizard size')
             elif key == 'piano_start':
                 hint = schema.piano_warning(self.values, self.panel.b) or 'Auto follows Key Mode root'
+            elif key == 'piano_transposed':
+                hint = 'Show tuning on the grid' if value else 'Keep keys in place'
             elif key == 'pirate_buttons' and not self.values['pirate_audio']:
                 hint = 'Enable Pirate LCD to use'
             elif key == 'led_base':

@@ -1375,6 +1375,11 @@ plays A3, pad 4 plays C4 at the original pitch and pad 19 plays D♯5 with
 default tuning. The two rows move to match. Numbered pads, learned keys,
 recording destinations and incoming MIDI notes keep their assignments.
 
+The Piano grid stays at the chosen starting note when you transpose a pad
+or change Korg's white or black key offsets. **Show transposed keys** on
+the same page brings back the pitch-following display. This is a visual
+preference. Changing the keyboard octave still moves to the next range.
+
 The picker leaves room to go up one octave. On a 37-key board, G5 is the
 highest suggested start. If you expand an older layout, Sampi keeps your
 saved starting note. If **Lower Pad 1 note** appears, choose a lower start
@@ -2432,7 +2437,7 @@ Chords start **off**. To try them on a project with a sound in slot 1, run
 for the clearest result. The launch flags `--chords` and `--no-chords`
 apply to that session.
 
-1. In a running session open **Edit pad → Key Mode → Chords** from the menu (**Tab** in the
+1. In a running session open **Project → Mixer & FX → Chords** from the menu (**Tab** in the
    terminal). Switch **Enable chords** on. In `sampi-config` the same page is
    under **Sampler → Chords**. Press **S** to save in `sampi-config`.
 2. Play the pad you want to use, then enter **Key Mode** with **C**
@@ -2476,6 +2481,30 @@ chord only. Korg melody keys stay independent. A pad set to **Mono** or **Legato
 only the mapped root. Each generated pitch uses a voice per polyphonic
 layer. If you run out, try switching off **Two octaves**. The sequencer
 records the generated pitches, so playback works with the generator off.
+
+**How chord buttons respond**
+
+Try **Keys** with a Major chord and **Chord retrigger → New notes**.
+Hold C, then press the mapped **Chord minor** button. C and G keep
+ringing while E changes to E♭. Choose
+**Chord release → Restore root** to hear just the held C when you lift
+the Minor button. These options work on the **Chord settings** strip
+and in **Sampler → Chords** with chords enabled.
+
+| Setting | What changes |
+|---|---|
+| Chord buttons | In Keys and Scale Keys, **Held keys** changes the current chord. **Next keys** sets up future notes. **Plain keys** starts with single notes you can turn into chords. |
+| Chord retrigger | **Whole chord** attacks every tone. **New notes** preserves shared voices, including pending rolled notes. |
+| Chord release | **Auto** follows the play mode. **Keep chord**, **Stop chord** or **Restore root** controls what happens when you release the triggering button. Restore uses the original held key, before scale snapping. |
+| Repeat stops chord | Press the same chord button again to stop a chord it started. |
+| Extension retrigger | **Whole chord** or **New notes** controls how Add buttons attack. **Type held** and **Type up** restart the whole chord only when a chord type button is down or up, respectively. |
+| Extension release | **Keep** leaves the added notes sounding. **Remove** removes the button's contribution. **Auto** removes it with Stop chord or Restore root and keeps it otherwise. |
+| Repeat removes ext | Press the same Add button again to remove its extension. |
+
+Korg uses its black keys to choose chords, so the type-button release and
+stop options are hidden. **Chord retrigger** still applies to overlapping
+chords. White-key melody notes keep their own attacks. Use a mapped
+keyboard or momentary MIDI buttons for gestures that depend on release.
 
 **Save and reuse a chord setup**
 

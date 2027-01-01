@@ -73,6 +73,66 @@ class Piano(unittest.TestCase):
             c.press(key)
             self.assertFalse(pitches(b))
 
+    def test_piano_tracks_physical_keys_by_default_and_can_follow_tuning(self):
+        from test_bgwxchords import pitches
+        b, c = self.b, self.c
+        b.piano_start = 57
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0, transpose=4)
+        c.press('C')
+        c.press('d')
+        self.assertFalse(b.piano_transposed)
+        self.assertEqual(pad_layout.grid(b).notes[0], 'A3')
+        self.assertEqual(pad_layout.grid(b).sounding(b), (3, {3}))
+        self.assertEqual(b.key_note, 'E4')
+        b.piano_transposed = True
+        self.assertEqual(pad_layout.grid(b).notes[0], 'C#4')
+        self.assertEqual(pad_layout.grid(b).sounding(b), (3, {3}))
+        self.assertEqual(pitches(b), [64])
+        c.press('d')
+        b.piano_transposed = False
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Keys'))
+        c.press('d')
+        self.assertEqual(pad_layout.grid(b).sounding(b), (3, {3,7,10}))
+        self.assertEqual(pitches(b), [64,68,71])
+        c.press('d')
+        self.assertFalse(b.voices)
+
+    def test_korg_piano_can_show_chord_and_melody_before_or_after_transpose(self):
+        from test_bgwxchords import pitches
+        b, c = self.b, self.c
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0, transpose=1)
+        c.press('C')
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg',
+                                   chord_black=2, chord_melody=3))
+        c.press('s')
+        c.press('v')
+        first = rgb_matrix.snapshot(b, 0)
+        self.assertEqual(first.selected, 5)
+        self.assertEqual({i for i,state in first.pads if state == '>'}, {0,4,5,7,11})
+        self.assertEqual(pitches(b), [63,67,69,70,74])
+        b.piano_transposed = True
+        self.assertEqual(pad_layout.grid(b).sounding(b), (5, {3,7,9,10,14}))
+        self.assertEqual(pitches(b), [63,67,69,70,74])
+        c.press('v')
+        c.press('s')
+        self.assertFalse(b.voices)
+
+    def test_korg_overlap_exposes_both_positions_for_one_common_pitch(self):
+        from test_bgwxchords import pitches
+        b, c = self.b, self.c
+        b.pads[0] = replace(b.pads[0], mode='gate', release=0)
+        c.press('C')
+        b.chords.configure(b, dict(chord_enabled=True, chord_preset='Korg',
+                                   chord_black=12, chord_retrigger='New notes'))
+        c.press('s')
+        c.press(',')
+        self.assertEqual(pitches(b), [72,76,79,83])
+        self.assertEqual(pad_layout.grid(b).sounding(b), (12, {0,4,7,11,12}))
+        c.press(',')
+        self.assertEqual(pad_layout.grid(b).sounding(b), (1, {0,4,7,11}))
+        c.press('s')
+        self.assertFalse(b.voices)
+
     def test_enter_escape_and_strip_knob_use_one_chord_submenu(self):
         import grid_keys
         from test_bgwxchords import pitches

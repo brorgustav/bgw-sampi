@@ -29,6 +29,8 @@ class Root:
     velocity: int
     shapes: tuple = ()
     extensions: int = 0
+    trigger: tuple | None = None  # The physical button that owns this chord's release.
+    plain: bool = False           # An unvoiced keyboard root, including Restore root.
 
 
 class ChordPlayer:
@@ -49,7 +51,6 @@ class ChordPlayer:
         self.buttons = {}    # Physical button -> chord control, in press order
         self.last = None
         self.trigger_types = ()
-        self.trigger_source = None
 
     @property
     def enabled(self):
@@ -104,8 +105,8 @@ class ChordPlayer:
             self.stop(bank)
             self.reset()
         self.settings.update(changes)
-        if bgw.TIMING.issuperset(changes):
-            return  # Edits apply to the next dispatch, never restart an active chord.
+        if all(k in bgw.TIMING or k in bgw.BUTTON_OPTIONS for k in changes):
+            return  # Playing controls affect the next gesture, never restart an active chord.
         if 'chord_shape' in changes:
             self.trigger_types = ()
         self.cache.clear()
@@ -123,8 +124,19 @@ class ChordPlayer:
     def _extensions(self):
         return sum(1 << i for i, key in enumerate(bgw.EXTENSIONS) if key in self.buttons.values())
 
+    def _type_button(self):
+        if self.preset != 'Korg':
+            return next((b for b in reversed(self.buttons) if self.buttons[b] in bgw.TYPES), None)
+
     def press(self, bank, key, slot, layer, note, base, velocity):
-        root = Root(key, slot, layer, note, base, velocity, self._shapes(), self._extensions())
+        button = self._type_button()
+        plain = (self.preset in ('Keys', 'Scale Keys') and not button
+                 and self.settings['chord_buttons'] == 'Plain keys')
+        shapes = self._shapes()
+        if self.preset == 'Keys' and not shapes:
+            # A later button can select the NEXT chord without changing this one.
+            shapes = (self.settings['chord_shape'],)
+        root = Root(key, slot, layer, note, base, velocity, shapes, self._extensions(), button, plain)
         self.held.pop(key, None)
         if len(self.held) >= 32:  # Same limit as the controller library.
             oldest = next(iter(self.held))
@@ -133,10 +145,16 @@ class ChordPlayer:
                 self.playing.pop(oldest, None)
         self.held[key] = self.last = root
         if self.preset in bgw.TRIGGERED:
+            if key in self.playing and self.playing[key].plain:
+                # Re-arming a restored root should be silent until the next trigger.
+                del self.playing[key]
+                self._sync(bank)
             return
         self.playing.pop(key, None)
         self.playing[key] = root
-        self._sync(bank, attack=(key,))
+        new_only = (self.settings['chord_retrigger'] == 'New notes' and not plain
+                    and not (self.preset == 'Korg' and bgw.melody_key(note)))
+        self._sync(bank, attack=(key,), new_only=new_only)
         # A terminal tap has no physical key-up. Let a one-shot decay without
         # accumulating roots that a future setting edit could bring back.
         if key[0] in ('internal', 'terminal') and not self.latched(bank, key):
@@ -150,14 +168,16 @@ class ChordPlayer:
     def release(self, bank, key, *, tap=False):
         if self.held.pop(key, None) is None:
             return
-        if self.preset not in bgw.TRIGGERED:
+        if self.preset not in bgw.TRIGGERED or (key in self.playing and self.playing[key].plain):
             root = self.playing.pop(key, None)
             if root is not None:
                 self._sync(bank, released=root if self.preset == 'Korg' else None, tap=tap)
 
     def sustain(self, bank, key):
         """A sustained root can ring, but cannot retrigger on a trim edit."""
-        if key not in self.held or self.preset in bgw.TRIGGERED:
+        if key not in self.held:
+            return False
+        if self.preset in bgw.TRIGGERED and (key not in self.playing or not self.playing[key].plain):
             return False
         bank.deferred_off.add(key)
         # Include older roots that share the last available voice, even
@@ -168,7 +188,6 @@ class ChordPlayer:
     def stop(self, bank):
         """Stop just the generator. Keep selected roots for the next CC trigger."""
         self.playing.clear()
-        self.trigger_source = None
         self._sync(bank, edit=True)
         # One-shots and envelope tails can outlive their owners. Never stop
         # unrelated pads or ordinary Key Mode voices when clearing those.
@@ -196,8 +215,13 @@ class ChordPlayer:
         for button in tuple(self.buttons):
             if button[0] == source:
                 self.button_up(bank, button)
-        if self.trigger_source == source:
-            self.stop(bank)
+        if self.preset in bgw.TRIGGERED:
+            # An extension modifier on a second controller does not take
+            # ownership of a type held on the first. A new queued root can
+            # have a different trigger from the other sounding roots.
+            triggers = {r.trigger for r in self.playing.values() if r.trigger and r.trigger[0] == source}
+            for button in triggers:
+                self._end_trigger(bank, button)
         self.forget(bank, lambda root: root.key[0] == source)
 
     def _active_roots(self):
@@ -212,6 +236,9 @@ class ChordPlayer:
             yield root
 
     def _harmony(self, root):
+        if root.plain:
+            notes = (root.note,) if 0 <= root.note <= 127 else ()
+            return bgw.Harmony(root.note, notes, '')
         key = root.note, root.shapes, root.extensions
         if key not in self.cache:
             if len(self.cache) >= 128:
@@ -300,9 +327,12 @@ class ChordPlayer:
         delays = bgw.timing(self.settings, len(tones), self.timing_seed, release=release, tempo=bank.tempo)
         return dict(zip(tones, delays))
 
-    def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None, tap=False):
+    def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None, tap=False, new_only=False):
         """Diff note ownership. A shared pitch stops only on the last release."""
         wanted, owners = self._plan(bank, attack, edit, released)
+        # Retain attack age, delayed starts and sequencer ownership on common
+        # pitches. A one-shot that has already ended still needs a fresh attack.
+        kept = {key for key in wanted if key in self.owners and bank.key_group.owns(key)} if new_only else ()
         if attack and bank.layer_slot is not None:
             # Keep only the pitches actually allocated to the latest attack.
             # Shared tones can belong to both the new root and an older one.
@@ -320,7 +350,8 @@ class ChordPlayer:
             if self.settings['chord_timing'] == 'Humanize':
                 self.timing_seed = (self.timing_seed * 109 + 89) & 0xffff
             if attack:
-                onsets = self._timing(bank, self._rolled_tones(wanted, owners, attack))
+                tones = self._rolled_tones(wanted, owners, attack)
+                onsets = self._timing(bank, (key for key in tones if key not in kept))
             elif not edit and self.settings['chord_timed_release']:
                 endings = self._timing(bank, (k for k in self.owners if k not in owners), release=True)
         for key, old in self.owners.items():
@@ -350,7 +381,7 @@ class ChordPlayer:
         capture = None
         for key, (root, i, note, label, protect) in wanted.items():
             self.labels[key] = label, root.note
-            if key not in self.owners or any(k in attack for k in owners[key]):
+            if key not in kept and (key not in self.owners or any(k in attack for k in owners[key])):
                 delay = onsets.get(source_key(key), 0) if onsets else 0
                 # A rolled replacement must not cut a shared pitch to
                 # silence while the other root is still physically held.
@@ -380,6 +411,19 @@ class ChordPlayer:
         info = self.labels.get(key)
         return info[0] if info and info[0] else fallback
 
+    def piano_pitches(self, key):
+        """Pitches before sample and Korg transpose, for the fixed keyboard."""
+        pitch = source_key(key)[-1].pitch
+        if self.preset != 'Korg':
+            return (pitch,)
+        # A melody and a chord with different transpose settings can share
+        # one output voice. Show both original positions during that overlap.
+        inputs = [self.playing[k].note for k in self.owners.get(key, ()) if k in self.playing]
+        if not inputs:
+            inputs = [self.labels[key][1]]  # one-shot ringing after release
+        return tuple(pitch - self.settings['chord_melody' if bgw.melody_key(n) else 'chord_black']
+                     for n in inputs)
+
     def focus(self, voices):
         """The pressed input can differ from every generated pitch in Korg."""
         for key, (slot, _, _, env) in reversed(voices.items()):
@@ -390,24 +434,90 @@ class ChordPlayer:
         # A menu or terminal action has no distinct physical release.
         with bank.lock:
             control = bgw.ACTIONS[action]
-            if (self.enabled and self.preset == 'CC Gate'
-                    and control in (*bgw.TYPES, *bgw.EXTENSIONS)):
-                return 'CC Gate needs a held button. Try CC Hold in the terminal.'
+            if self.enabled and self.preset in bgw.TRIGGERED and control in (*bgw.TYPES, *bgw.EXTENSIONS):
+                mode = self.settings['chord_release']
+                if mode == 'Auto' and self.preset == 'CC Gate':
+                    return 'CC Gate needs a held button. Try CC Hold in the terminal.'
+                if mode in ('Stop chord', 'Restore root'):
+                    return 'Use a held button or set Chord release to Keep chord.'
             button = ('shortcut', action)
             notice = self.button(bank, button, control)
             self.button_up(bank, button)
             return notice
 
+    def _end_trigger(self, bank, button, *, restore=False):
+        """Only the owning press can end a chord, even across MIDI channels."""
+        affected = [k for k, root in self.playing.items() if root.trigger == button]
+        if not affected:
+            return False
+        for k in affected:
+            if restore and k in self.held and k not in bank.deferred_off:
+                # The physical key, not the lowest voiced tone or snapped scale
+                # note. Keep the pad, velocity, layers and pitch bend identity.
+                self.playing[k] = replace(self.held[k], trigger=None, shapes=(), extensions=0, plain=True)
+            else:
+                del self.playing[k]
+        self._sync(bank, edit=True)
+        return True
+
+    def _remove_extension(self, bank, action, *, released=None):
+        """Only remove the live modifier. Persistent Add settings still apply."""
+        bit = 1 << bgw.EXTENSIONS.index(action)
+        # A latched Add *trigger* keeps the entire chord it started. Only
+        # remove a modifier, unless the performer explicitly taps to drop it.
+        affected = [k for k, root in self.playing.items() if root.extensions & bit and not root.plain
+                    and (released is None or root.trigger != released)]
+        for k in affected:
+            root = self.playing[k]
+            self.playing[k] = replace(root, extensions=root.extensions & ~bit)
+        if affected:
+            self._sync(bank, edit=True)
+        return bool(affected)
+
     def button_up(self, bank, button):
         action = self.buttons.pop(button, None)
+        if action not in bgw.TYPES and action not in bgw.EXTENSIONS:
+            return
         if self.preset == 'Keys' and action in bgw.TYPES and (shapes := self._shapes()):
             # A previously held button now selects the NEXT key. Do not
             # change a chord already sounding when the newer button lifted.
             self.settings['chord_shape'] = shapes[-1]
             self.cache.clear()
-        if (self.preset == 'CC Gate' and action in (*bgw.TYPES, *bgw.EXTENSIONS)
-                and not (self._shapes() or self._extensions())):
+        mode = self.settings['chord_release'] if self.preset != 'Korg' else 'Auto'
+        if mode == 'Auto' and self.preset == 'CC Gate' and not (self._shapes() or self._extensions()):
             self.stop(bank)
+            return
+        gated = mode in ('Stop chord', 'Restore root')
+        if gated:
+            self._end_trigger(bank, button, restore=mode == 'Restore root')
+        if action in bgw.EXTENSIONS and action not in self.buttons.values():
+            remove = self.settings['chord_ext_release']
+            if remove == 'Remove' or (remove == 'Auto' and gated):
+                self._remove_extension(bank, action, released=button)
+
+    def _trigger_cc(self, roots, button, is_type, shapes, extensions):
+        # A standalone Add press can start a queued root. When modifying an
+        # existing chord with a type held, the type keeps its release gate.
+        updated = {}
+        for k, root in roots.items():
+            previous = self.playing.get(k)
+            modifier = (not is_type and shapes and previous and not previous.plain
+                        and previous.trigger and self.buttons.get(previous.trigger) in bgw.TYPES)
+            owner = previous.trigger if modifier else button
+            updated[k] = replace(root, shapes=self.trigger_types, extensions=extensions,
+                                 trigger=owner, plain=False)
+        self.playing = updated
+
+    def _trigger_keys(self, button, shapes, extensions):
+        style = self.settings['chord_buttons']
+        if style == 'Next keys':
+            return ()
+        keys = [k for k in self.held
+                if style == 'Held keys' or k not in self.playing or self.playing[k].plain]
+        for k in keys:
+            self.playing[k] = replace(self.held[k], shapes=shapes, extensions=extensions,
+                                      trigger=button, plain=False)
+        return keys
 
     def button(self, bank, button, action):
         """One press per edge. A type or extension can come from a different HID."""
@@ -426,36 +536,48 @@ class ChordPlayer:
                                                               % len(bgw.PRESETS)]})
             self.buttons[button] = action
             return self.status()
+        other_down = action in self.buttons.values()
         self.buttons[button] = action
         if action == 'chord_stop':
             self.stop(bank)
             return 'Chords stopped'
         if self.preset == 'Korg' and action in bgw.TYPES:
             return 'Korg uses scale chords'
+        is_type = action in bgw.TYPES
+        if is_type and self.settings['chord_repeat_stops'] and self._end_trigger(bank, button):
+            return 'Chord stopped'
+        if (not is_type and self.settings['chord_repeat_removes'] and not other_down
+                and not self.settings[action] and self._remove_extension(bank, action)):
+            return 'Extension removed'
         shapes, extensions = self._shapes(), self._extensions()
-        if action in bgw.TYPES and self.preset not in bgw.SCALED:
+        if is_type and self.preset not in bgw.SCALED:
             self.settings['chord_shape'] = bgw.TYPES[action]
             self.cache.clear()
         if self.preset in bgw.TRIGGERED:
-            if action in bgw.TYPES:
+            if is_type:
                 self.trigger_types = shapes
             if not self.last:
                 return 'Play a root key'
             roots = self.held or {self.last.key: self.last}
-            self.playing = {k: replace(root, shapes=self.trigger_types, extensions=extensions)
-                            for k, root in roots.items()}
-            self.trigger_source = button[0]
-        elif action in bgw.TYPES:
+            self._trigger_cc(roots, button, is_type, shapes, extensions)
+            attack = tuple(roots)
+        elif is_type:
             # A type button can sound keys still down after Stop chords.
-            self.playing = {k: replace(root, shapes=shapes, extensions=extensions)
-                            for k, root in self.held.items()}
+            attack = self._trigger_keys(button, shapes, extensions)
         else:
             # Editing a chord keeps the type captured at the last attack, even
             # if an earlier button is now the only one physically held.
-            self.playing = {k: replace(root, extensions=extensions) for k, root in self.playing.items()}
-        attack = tuple(k for k, r in self.playing.items()
-                       if self.preset != 'Korg' or not bgw.melody_key(r.note))
-        self._sync(bank, attack=attack, edit=True)
+            attack = tuple(k for k, r in self.playing.items() if not r.plain
+                           and (self.preset != 'Korg' or not bgw.melody_key(r.note)))
+            for k in attack:
+                self.playing[k] = replace(self.playing[k], extensions=extensions)
+        if attack:
+            if is_type:
+                replay = self.settings['chord_retrigger'] == 'Whole chord'
+            else:
+                mode = self.settings['chord_ext_retrigger']
+                replay = mode == 'Whole chord' or mode == ('Type held' if shapes else 'Type up')
+            self._sync(bank, attack=attack, edit=True, new_only=not replay)
         return bgw.CC[action][1]
 
     def control(self, bank, button, key, raw, minimum):

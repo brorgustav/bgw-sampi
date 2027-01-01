@@ -35,11 +35,20 @@ def snapshot(values):
     return result
 
 
+def validated(values, *, legacy=True):
+    """Only upgrade a complete older setup. Reject partial or unknown fields."""
+    if not isinstance(values, dict):
+        raise ValueError('Invalid chord settings')
+    if legacy and values.keys() == chords.OPTIONS.keys() - chords.BUTTON_OPTIONS.keys():
+        values = values | chords.BUTTON_DEFAULTS
+    elif values.keys() != chords.OPTIONS.keys():
+        raise ValueError('Invalid chord settings')
+    return snapshot(values)
+
+
 def freeze(values):
     """Validate embedded settings before a project or preset can go live."""
-    if not isinstance(values, dict) or values.keys() != chords.OPTIONS.keys():
-        raise ValueError('Invalid chord settings')
-    return tuple(snapshot(values).items())
+    return tuple(validated(values).items())
 
 
 def current(bank):
@@ -94,19 +103,17 @@ def load(name, builtin=False):
         data = json.loads(path.read_text(encoding='utf-8'))
     except (ValueError, RecursionError) as exc:
         raise ValueError('Unreadable chord preset. Current settings kept.') from exc
-    if not isinstance(data, dict) or type(data.get('version')) is not int or data['version'] not in (1, 2):
+    if not isinstance(data, dict) or type(data.get('version')) is not int or data['version'] not in (1, 2, 3):
         raise ValueError('Unknown chord preset version')
     values = data.get('settings')
     if data['version'] == 1 and isinstance(values, dict):
         chords.upgrade_timing(values)
         values.setdefault('chord_sync', 'Off')
-    if not isinstance(values, dict) or values.keys() != chords.OPTIONS.keys():
-        raise ValueError('Invalid chord preset settings')
-    return snapshot(values)
+    return validated(values, legacy=data['version'] < 3)
 
 
 def save(name, values, *, replace=False):
-    data = dict(version=2, settings=snapshot(values))
+    data = dict(version=3, settings=snapshot(values))
     with FILES.writing(name, replace) as out:
         out.write((json.dumps(data, sort_keys=True, indent=2)+'\n').encode())
 

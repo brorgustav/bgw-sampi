@@ -16,6 +16,8 @@ LABELS.update(transpose_a='Transpose A', transpose_b='Transpose B', transpose_bo
               chord_preset='Play mode', chord_voicing='Voicing',
               chord_melody='White keys', chord_black='Black keys',
               chord_settings='Chord settings', chord_presets='Chord presets', chord_back='Back',
+              chord_ext_retrigger='Ext retrigger', chord_ext_release='Ext release',
+              chord_repeat_stops='Repeat stops', chord_repeat_removes='Repeat drops ext',
               chord_roll='Pre-roll', chord_humanize='Variation', chord_humanize_timing='Humanize timing',
               chord_release_percent='Release time')
 DISCRETE = frozenset(PAGES) | {k for k in CHORDS if type(chords.DEFAULTS[k]) is not int}

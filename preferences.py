@@ -258,6 +258,7 @@ SECTIONS['Interface'] = {
     'piano_start': Field('Pad 1 note', AUTO_NOTE, PIANO_STARTS,
                          labels=tuple('Auto' if n == AUTO_NOTE else midi_settings.note_name(n)
                                       for n in PIANO_STARTS)),
+    'piano_transposed': Field('Show transposed keys', False),
     'pad_layout': Field('Pad layout', '3x3', tuple(LAYOUTS),
                         labels=tuple(f'{name} ({grid.cols} across)' if grid.size == 12 else name
                                      for name, grid in LAYOUTS.items())),

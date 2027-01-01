@@ -45,6 +45,26 @@ DIVISIONS = {'1/64': 1/16, '1/32T': 1/12, '1/32': 1/8, '1/16T': 1/6,
 # Keep the stored switch and CC polarity. Each label names the resulting sound.
 CHORD_VOICES = ('Poly-chords', 'Mono-chords')
 
+# Keep the previous five play modes intact. All overrides are optional and
+# apply to performance events, independently of the pad's release envelope.
+BUTTON_OPTIONS = {
+    'chord_buttons': ('Chord buttons', 'Held keys', ('Held keys', 'Next keys', 'Plain keys'),
+                      'Change held keys, select for future keys, or turn single notes into chords once.'),
+    'chord_retrigger': ('Chord retrigger', 'Whole chord', ('Whole chord', 'New notes'),
+                        'Restart all chord tones or let common notes keep ringing.'),
+    'chord_release': ('Chord release', 'Auto', ('Auto', 'Keep chord', 'Stop chord', 'Restore root'),
+                      'When the triggering button lifts, follow the play mode, hold, stop or play held roots.'),
+    'chord_repeat_stops': ('Repeat stops chord', False, (),
+                           'Tap the same chord button again to stop the chord it started.'),
+    'chord_ext_retrigger': ('Extension retrigger', 'Whole chord',
+                            ('Whole chord', 'New notes', 'Type held', 'Type up'),
+                            'Replay the chord always, only add notes, or replay with a type button held or up.'),
+    'chord_ext_release': ('Extension release', 'Auto', ('Auto', 'Keep', 'Remove'),
+                          'Release an Add button to keep or remove its added tones. Auto follows Chord release.'),
+    'chord_repeat_removes': ('Repeat removes ext', False, (),
+                             'Tap an Add button again to remove just its tones.'),
+}
+
 # Choices, bounds and descriptions are shared by the terminal and LCD.
 OPTIONS = {
     'chord_enabled': ('Enable chords', False, (), 'Play a sample in Key Mode or use the keyboard split.'),
@@ -56,6 +76,7 @@ OPTIONS = {
     'chord_mono': ('Chord voices', False, (), 'Poly lets chords overlap. Mono plays the newest chord. Korg white keys stay polyphonic.'),
     'chord_melody': ('White keys (st)', 0, (-24, 24), 'Transpose only the Korg melody. 0 keeps the original octave.'),
     'chord_black': ('Black keys (st)', 0, (-24, 24), 'Transpose the entire Korg chord without changing the melody or chord type.'),
+    **BUTTON_OPTIONS,
     'chord_timing': ('Timing', 'Off', ('Off', 'Roll', 'Humanize'), 'Off plays together. Pre-roll spaces the notes evenly. Humanize varies the gaps.'),
     'chord_sync': ('Sync to tempo', 'Off', ('Off', *DIVISIONS), 'Pre-roll gap in note lengths. T means triplet. Off uses the saved millisecond gap.'),
     'chord_roll': ('Pre-roll (ms)', 12, (0, 127), 'Time between tones. The first note plays immediately. Editing this selects Pre-roll.'),
@@ -72,6 +93,7 @@ OPTIONS = {
     'chord_bass': ('Bass root', False, (), 'Add the root one octave below.'),
 }
 DEFAULTS = {k: spec[1] for k, spec in OPTIONS.items()}
+BUTTON_DEFAULTS = {k: DEFAULTS[k] for k in BUTTON_OPTIONS}
 TIMING = frozenset(('chord_timing', 'chord_sync', 'chord_roll', 'chord_humanize', 'chord_humanize_timing',
                     'chord_timed_release', 'chord_release_percent'))
 PRESET_HELP = {
@@ -109,6 +131,10 @@ def visible(key, settings):
     if not settings['chord_enabled']:
         return False
     preset = settings['chord_preset']
+    if key == 'chord_buttons':
+        return preset in ('Keys', 'Scale Keys')
+    if key in ('chord_release', 'chord_repeat_stops'):
+        return preset != 'Korg'
     if key in ('chord_roll', 'chord_sync'):
         return (settings['chord_timing'] != 'Humanize'
                 and (key == 'chord_sync' or settings['chord_sync'] == 'Off'))
@@ -127,6 +153,10 @@ def visible(key, settings):
 def hint(key, settings):
     if key == 'chord_preset':
         return PRESET_HELP[settings[key]]
+    if key == 'chord_release' and settings[key] == 'Auto':
+        return {'CC Gate': 'Last button up stops the chord.',
+                'CC Hold': 'Keep until the next trigger or Stop chords.'}.get(
+                    settings['chord_preset'], 'Keep until the root key lifts.')
     return OPTIONS[key][3]
 
 

@@ -38,7 +38,10 @@ keyboard you can also choose the size and starting note in **Quick setup**.
 Set **Pad 1 note** here to move the first key. **Auto** follows the Key
 Mode root. At **A3** the fourth key plays middle C with default tuning.
 In Korg, the upper row always plays chords. Each physical key keeps its
-sample number. The default C4 layout appears below.
+sample number. Pitch offsets leave the Piano display in place by default.
+Turn on **Interface → Pad layout → Show transposed keys** if you prefer
+the previous view. This leaves playback and key assignments alone.
+The default C4 layout appears below.
 
 ```text
    02  04      07  09  11      14  16      19
@@ -217,6 +220,15 @@ Use **Attack** for fade-in and **Release** for fade-out on the current pad.
 Play another pad while the envelope is visible to keep editing the same
 control on that pad. A held adjustment stops when you change pads. In
 Key Mode the notes keep the original instrument selected.
+
+For smoother chord changes, open **Key Mode → Chord settings**, enable
+chords and choose **Chord retrigger → New notes**. Play two overlapping
+chords. Shared notes keep ringing. Try **Extension retrigger → New notes**
+to hear only the new tones attack when you press an Add button. With a
+chord type button in Keys mode, **Chord release → Restore root** brings
+back the single key you are holding.
+
+![Pirate LCD showing chord retrigger, release and extension behaviour](docs/pirate-chord-buttons.png)
 
 **Key Mode → Chord settings → Chord presets** opens the same browser as
 **Settings → All settings → Sampler → Chord presets**. Save current captures MIDI edits

@@ -33,7 +33,7 @@ LIVE = frozenset((*CHORD_KEYS, *SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'ke
                   'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
-                  'monitoring','sync','muted_choke','confirm_paste','sample_preview','tempo_steps','pad_layout','pad_slots','pad_origin','piano_start', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
+                  'monitoring','sync','muted_choke','confirm_paste','sample_preview','tempo_steps','pad_layout','pad_slots','pad_origin','piano_start','piano_transposed', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
                   *prefs.SECTIONS[quick_settings.TITLE], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -206,7 +206,7 @@ MENU = {
         EXTERNAL, BUTTONS, PIRATE, tool('Power readings'), tool('Check hardware support')),
     'Interface': (
         Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
-        Page('Pad layout', ('pad_layout','pad_origin','piano_start','pad_slots')),
+        Page('Pad layout', ('pad_layout','pad_origin','piano_start','pad_slots','piano_transposed')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
         section('Control strip','Settings strip'),
@@ -425,7 +425,7 @@ def visible(key, v):
         return bgwxchords.visible(key, v)
     if key == 'pad_origin':
         return v['pad_layout'] != pad_layout.PIANO
-    if key == 'piano_start':
+    if key in ('piano_start', 'piano_transposed'):
         return v['pad_layout'] == pad_layout.PIANO
     if key in ('pad_channel', 'keyboard_channel'):
         return v['channel_split']

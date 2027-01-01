@@ -283,7 +283,8 @@ class Runtime:
             values.update(b.chords.settings)
             if project_keys(self, ('chromatic',)):
                 values['chromatic'] = b.chromatic + 1 if b.chromatic is not None else 0
-            values.update(pad_ab=b.pad_ab, pad_layout=b.pad_layout, pad_slots=b.pad_slots, pad_origin=b.pad_origin, piano_start=b.piano_start,
+            values.update(pad_ab=b.pad_ab, pad_layout=b.pad_layout, pad_slots=b.pad_slots, pad_origin=b.pad_origin,
+                          piano_start=b.piano_start, piano_transposed=b.piano_transposed,
                           gain=b.input_gain, volume=c.gain.level, view=c.view, calculator=c.calculator,
                           show_notes=c.show_notes, monitoring='Off')
             values['lcd_view'] = getattr(b, 'lcd_view', values['lcd_view'])
@@ -447,7 +448,7 @@ class Runtime:
                     b.strip = grid_keys.strip_order(values)
                     items = grid_keys.control_items(b)
                     b.strip_index = grid_keys.strip_position(items, current)
-                elif key in ('pad_layout', 'pad_slots', 'pad_origin', 'piano_start', 'lcd_view'):
+                elif key in ('pad_layout', 'pad_slots', 'pad_origin', 'piano_start', 'piano_transposed', 'lcd_view'):
                     setattr(b, key, value)
                 elif key.startswith('color_'):
                     b.pad_colors = preferences.palette(values)
