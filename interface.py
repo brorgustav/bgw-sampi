@@ -591,11 +591,33 @@ def pad_attr(c, i, state, selected):
     return attr | curses.A_UNDERLINE | curses.A_BOLD if selected else attr
 
 
-def piano_grid(line, c, grid, pads, selected, width, top, stride):
+def piano_grid(line, c, grid, pads, selected, width, top, stride, *, max_rows=None):
     """Draw staggered pad numbers or notes and return the rows they occupy."""
     b = c.bank
     focus, playing = grid.sounding(b) if grid.pitched else (selected, ())
     step = (width-1) / grid.span
+    folded = grid.split and step < 4
+    if folded:
+        # Use the same two registers as the LCD when all the keys won't fit
+        # side by side. Keep a separator even beside a two-digit pad number.
+        upper = grid.position(grid.split)[1]
+        span = max(grid.position(grid.split-1)[1]+1, grid.span-upper)
+        step = (width-1) / span
+        limit = max_rows if max_rows is not None else stride * 2
+        if step < 3 or limit < 4:
+            # Tiny SSH panes have fewer than four rows. Follow the played
+            # key in a compact list instead of overwriting adjacent numbers.
+            per = max(1, (width-1)//3)
+            rows = min(limit, (grid.size+per-1)//per)
+            start = max(0, min((focus//per-rows//2)*per, grid.size-rows*per))
+            for i in range(start, min(start+rows*per, grid.size)):
+                y, x = divmod(i-start, per)
+                state = ('PLAY' if i in playing else 'READY') if grid.pitched else pads[i][0]
+                text = grid.notes[i].rstrip('-0123456789') if grid.pitched else f'{i+1:02}'
+                attr = pad_attr(c, b.control_slot if grid.pitched else i, state, i == focus)
+                line(top+y, 3*x, ('>' if i == focus else ' ') + text, attr)
+            return rows
+        stride = max(1, min(stride//2, limit//4))
     space = max(2, int(step) - int(step >= 4))
     if space < 4 and width < 60:
         stride = 1
@@ -606,7 +628,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
     studio = 'card' in c.colors
     # Reserve one separator per label, working back from the right edge.
     # A B-start keyboard has an extra natural to fit on the lower row.
-    wrap = width < (30 if grid.cols == 12 else 28) and not grid.pitched
+    wrap = not folded and width < (30 if grid.cols == 12 else 28) and not grid.pitched
     limits = {}
     next_x = [0, 0, 0]
     if space == 2:
@@ -618,6 +640,11 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             ends[row] -= len(text)+1
     for i in grid.slots(selected):
         row, col = grid.position(i)
+        if folded:
+            if i < grid.split:
+                row += 2
+            else:
+                col -= upper
         # Round half-cells consistently to keep consecutive sharps apart.
         x, y = int(col*step + .5), top+row*stride
         number = f'{i+1:02}'
@@ -632,7 +659,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             attr |= curses.A_DIM
         if stride == 1:
             legend = grid.notes[i] if grid.pitched else number
-            if grid.pitched and len(legend) >= int(step):
+            if grid.pitched and len(legend) >= (space if folded else int(step)):
                 legend = legend.rstrip('-0123456789')
             if space == 2:
                 row, legend, limit = limits[i]
@@ -682,7 +709,7 @@ def piano_grid(line, c, grid, pads, selected, width, top, stride):
             elif c.show_notes:
                 extra = str(b.first_play_note(b.last_note_channel)+i)
             line(y+rows-1, x, extra[:space].center(space), ink)
-    return grid.rows * stride + int(wrap)
+    return (4 if folded else grid.rows) * stride + int(wrap)
 
 
 def bar(fraction, width):
@@ -853,7 +880,7 @@ def compact(line, c, pads, selected, dirty, width, height, glitches=None):
     keys, switch = grid_keys.visible_keys(c, slots)
     grid_rows = grid.rows
     if grid.piano:
-        grid_rows = piano_grid(line, c, grid, pads, selected, width, 2, 2)
+        grid_rows = piano_grid(line, c, grid, pads, selected, width, 2, 2, max_rows=height-5)
     for i in (() if grid.piano else slots):
         row, col = grid.cell(i)
         state = pads[i][0]

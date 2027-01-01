@@ -148,11 +148,12 @@ class PadLights(unittest.TestCase):
         b.device_maps = True
         b.midi_devices['Pads port 1'] = dict(mapping=dict(b.mapping, play=24))
         self.led.send(self.mido, port, self.led.snapshot(0))
-        self.assertEqual((port.sent[-1].note, port.sent[-1].velocity), (42,48))
+        highest = 24 + MAX_SLOTS - 1
+        self.assertEqual((port.sent[-1].note, port.sent[-1].velocity), (highest,48))
         b.selected = 0
         b.resize_slots(16)
         self.led.send(self.mido, port, self.led.snapshot(1))
-        self.assertIn((42,0), [(msg.note,msg.velocity) for msg in port.sent])
+        self.assertIn((highest,0), [(msg.note,msg.velocity) for msg in port.sent])
         b.device_maps = False
         self.led.send(self.mido, port, self.led.snapshot(2))
         self.assertEqual(set(self.led.frame), set(range(48,64)))

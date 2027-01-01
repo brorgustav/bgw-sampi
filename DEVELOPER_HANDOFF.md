@@ -4,6 +4,32 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Keyboard range and Escape
+
+- `pad_layout.BANK_SIZES` defines the supported projects. Keep `PIANO_SIZE`
+  at 19 for the typing keys and legacy ratchet stride. The shared preference
+  `pad_slots=0` means Auto. Live changes grow the bank. Project load keeps
+  at least the saved slot count. `learn_count` respects an explicit smaller
+  keyboard on a larger project. The wizard stages `pad_layout`, `pad_slots`
+  and `piano_start` with the device draft until Apply. The MIDI root is separate.
+- `keypad_config.KeySequence` accepts physical Escape. A repeat in the same
+  pass pauses. Use `PAUSE` for panel and terminal commands, separate from a
+  key name. Check raw capture before handling a local terminal echo. Apply
+  errors keep the draft in the device wizard. During capture, loss of a
+  navigation controller releases held controls and leaves the draft open.
+  The optional Menu keys pass protects existing and inherited bindings.
+- `storage._saved_slots` keeps old files small when the extra pads are empty.
+  The sequencer records a stride for larger ratchet grids. A bounded
+  `Sampi-z1:` compressed JSON comment handles dense grids above the ZIP
+  comment size limit. Existing small comments stay plain.
+- Run `python -m unittest test_keyboard_setup test_keypad_config test_local_hid
+  test_panel_settings test_piano_layout test_piano_bank test_usb_bank`.
+  Development at `11ca5bd` reopened a 16- and a 19-pad fixture saved
+  in 37-slot mode, including B audio, tuning, balance, mute and ratchets.
+  Test a physical keyboard with local echo and a remote SSH session, a
+  disconnect during capture, high keys and LED feedback on a real Pi.
+  Screenshots in the interface guide use the software renderer.
+
 ## Keyboard setup
 
 - `keyboard_setup.Wizard` shares a four-button form and a per-keyboard
@@ -166,7 +192,7 @@ deferred restart on a spare installation with a backed-up project.
 - In Key Mode, `Bank._pitch` consumes a held layer's note before chord expansion and sequencer capture. `transpose_to_note` writes the absolute semitone offset to that side's existing transpose setting. Legacy pairs use their second numbered pad for B. `preview_layers` retriggers held notes or plays the reference root once at the saved mix. Undo and blend changes can replay a different voicing, so retire unmatched preview notes first.
 - In Pad Mode, live B auditions keep their own pad level without editing the blend or writing a paired sequencer event. Existing loops run in phase beneath the audition. Only temporary B loops stop on the last release. A split keyboard's solo B owns the root key directly, while a normal B companion uses `layer_key`. The renderer and `Bank.display_keys` use that distinction through note-off. Regression tests cover HID, MIDI, the desktop, simulated GPIO and Pirate buttons.
 - A/B balance is B's share of the displayed ratio, from 0 to 100 in tenths of a percentage point. Keep the existing gain curve with both layers at unity at 50:50. `sound_layers.balance_from_cc` and `balance_to_cc` pair the 128 knob values with soft pickup. `pack_balance` writes the rounded integer `balance` for older builds and adds `balance_tenths` only for fractional values. `unpack_balance` checks both fields. This covers the B WAV comment, paired slot presets and temporary Key Mode pairs in project settings.
-- `sound_layers.PadLayers` keeps MIDI, the grid, mute/solo and sequencer lanes at 16 or 19 pad numbers. A uses the original row. B uses `B_OFFSET + pad`, where the offset is always 19. The gap in a 16-pad grid prevents address changes on Piano expansion. B rows are allocated on first use. Check `valid_sound` before using a retained physical address after a project switch.
+- `sound_layers.PadLayers` keeps MIDI, the grid, mute/solo and sequencer lanes on logical pad numbers. A uses the original row. B uses `B_OFFSET + pad`, with a fixed offset of 37. The gap prevents address changes as the project grows. B rows are allocated on first use. Check `valid_sound` before using a retained physical address after a project switch.
 - `control_slot` is the numbered pad. Use `edit_slot` or `sound_slot(pad)` for editing, recording and waveform display. `pad_number` maps back to the grid. `pad_ready` includes B-only pads. A fresh project load resets the edit side to A. Changing pads keeps the chosen side. Switching sides during an armed or active recording is blocked.
 - `Bank.trigger` and `Bank._pitch` dispatch both rows. A+B sounds share one input identity and one recorded sequencer lane. Preserve the two rows' own envelopes, pitch, key loops and gates on playback. A one-voice limit allows one complete paired note. The older Key Mode shortcut between two numbered A-only pads still records two lanes. A new B on that instrument replaces the temporary pairing.
 - `project_files.archive_slots` checks the exact ZIP inventory for both storage and portable backups. The existing first WAV comment can list zero-based `layer_b` pad IDs. Each declared `pad-NN-b.wav` has its own `Sampi-B-1` comment with sound settings, level and pad balance. Undeclared, duplicate or missing members reject the whole load. A-only projects keep the old layout. Use the existing two-WAV slot preset format for interchange.
@@ -193,7 +219,7 @@ deferred restart on a spare installation with a backed-up project.
 
 ### Project recall
 
-- The existing ZIP keeps its 16 or 19 WAV entries. The first WAV's `Sampi-v2` comment now accepts an optional `project` object (version 1). Existing tempo, sequencer, effects, levels and sample data stay in their original fields. `storage.prepare_bank` validates the whole candidate before `install_bank` changes the playing project. Legacy files fall back to launch defaults captured before the first load.
+- The ZIP keeps its 16, 19, 25, 32 or 37 A WAV entries. The first WAV's `Sampi-v2` comment now accepts an optional `project` object (version 1). Existing tempo, sequencer, effects, levels and sample data stay in their original fields. `storage.prepare_bank` validates the whole candidate before `install_bank` changes the playing project. Legacy files fall back to launch defaults captured before the first load.
 - `project_settings` owns the musical snapshot and its dirty signature. The control loop observes mixer-only changes at 10 Hz. Storage checks again at publication. Song sections save the pre-song mix. A single-keyboard audition can be saved but does not stop Program Change. Explicit startup flags have final precedence.
 - `OutputLevel.poll_volume` accepts shell volume commands on file changes. The active project can otherwise keep its own master. Device-linked mode retains the existing startup safety limit. `config_schema.project_keys` separates project controls from persistent hardware preferences in both live menus. See `test_project_settings`, `test_config` and `test_hardware_volume`.
 
@@ -361,7 +387,9 @@ deferred restart on a spare installation with a backed-up project.
 ### First Piano note
 
 - `piano_start` is a live Interface preference. Auto (-1) follows the
-  Key Mode root. Explicit starts leave room for both 19-key octaves.
+  Key Mode root. The picker leaves room for the octave switch. Higher
+  starting notes from older layouts remain visible. Guard unencodable
+  sequencer offsets and chord inputs before capture in `Bank.trigger`.
   `Bank.trigger` offsets local pitched presses after resolving the target
   pad. MIDI notes and sequencer pitches remain absolute.
 - `pad_layout.grid` shares `bgwxchords.melody_key` with Korg. In Korg,
@@ -450,38 +478,39 @@ deferred restart on a spare installation with a backed-up project.
    or CC palette, short hits, reconnect and cleanup. Verify that unrelated
    MIDI outputs receive nothing.
 
-### Guided keypad learning and 19-slot Piano
+### Shared keypad learning and Piano
 
-- **MIDI & Controllers → USB HID → Learn all sample slots** shares the
+- **MIDI & Controllers → USB HID → Shared keymap → Learn all sample slots** shares the
   `keypad_config.SlotLearner` draft between `sampi_config.calculator_menu`
   and `panel_settings.Settings`. It assigns absolute `Play slot N` actions.
-  One draft covers 16 slots, or 19 for Piano and a running extended bank.
+  One draft follows the chosen size or, on Auto, the current project and layout.
   The wizard only updates the pressed keys. Named keymaps, per-device
   overrides and the independent MIDI and terminal shortcut maps stay intact.
 - The terminal keeps `key_reader` open between prompts. It handles raw
   HID presses before terminal translation and filters local echoes. The
   panel uses the existing `learn_key` input route without blocking the
-  sampler. Esc, panel B or 15 seconds of inactivity open the options.
+  sampler. A repeated physical Esc, terminal Esc, panel B or 15 seconds of
+  inactivity open the options. The first physical Esc is assignable.
   The review supports individual retries. Apply calls the in-app save path
   once. Outside Sampi, Apply stages the draft for S to save.
-- `pad_layout` owns the two bank sizes. Use `bank.slot_count` for lanes,
+- `pad_layout` owns the five project sizes. Use `bank.slot_count` for lanes,
   `grid.size` for one page and `grid.pages` for paging. Preserve the
   16-step sequencer page, 16 MIDI channels and the 4×4 hardware matrix.
   `Bank.resize_slots` extends the existing audio rows and playback state.
   Changing the layout never removes audio. Loading another bank resets
   per-slot state and can restore 16 slots outside Piano.
-- `storage.archive_slots` accepts complete 16- or 19-WAV sets. Saving an
+- `project_files.archive_slots` accepts complete sets for each size. Saving an
   old bank after only trying Piano retains its original file layout.
   Extra audio, pad settings, levels, sequencer events or mute groups
   require the extended bank. Earlier builds cannot load that bank. The
   read and write limits for recorded notes and steps use the archive size.
 - `midi_settings.note_ranges` fits saved ranges to the active slot count
   on input and in the UI. With 19 slots, default play spans 48–66 and
-  loop spans 67–85. CC77 spans the active count. The fifth gamepad
-  group stops at pad 19. The final three computer keys are `/`, `'` and
+  loop spans 67–85. CC77 spans the active count. Gamepad groups end
+  at the last pad of the active project. The final three computer keys are `/`, `'` and
   `\`. Press `"` for monitoring on Piano.
 - Tests cover staged learning, cancellation, timeout, duplicate keys,
-  releases, gated audio, 19-slot recording and clipboard edits, USB import,
+  releases, gated audio, recording through pad 37, clipboard edits, USB import,
   MIDI and a dense four-pattern 64-step round trip. See `test_keypad_config`,
   `test_panel_settings`, `test_piano_bank`, `test_piano_layout` and
   `test_desktop`. Local checks also exercised a curses pseudo-terminal

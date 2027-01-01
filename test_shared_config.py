@@ -99,6 +99,7 @@ class SharedMenu(unittest.TestCase):
                 self.assertEqual(run.call_args.args[0], ['/usr/sbin/rfkill', action, 'bluetooth'])
 
     def menu(self, *keys, running=True):
+        self.win.performance = self.c if running else None
         self.win.getch.side_effect = [ord(k) if isinstance(k,str) else k for k in keys]
         with patch('curses.curs_set'):
             return sampi_config.menu(self.win, running=running, runtime=self.runtime if running else None)
@@ -215,6 +216,13 @@ class SharedMenu(unittest.TestCase):
         self.menu('5', '2', curses.KEY_DOWN, *NEXT, 'q')
         self.assertEqual((self.b.pad_layout, self.b.pad_origin), ('3x4', 'Top left'))
         self.assertEqual(preferences.load()['pad_origin'], 'Top left')
+
+    def test_terminal_slot_choice_updates_runtime_and_shared_saved_preference(self):
+        self.b.pad_layout = 'Piano'
+        self.menu('5', '2', curses.KEY_DOWN, curses.KEY_DOWN,
+                  curses.KEY_RIGHT, curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_RIGHT, 'q')
+        self.assertEqual((self.b.slot_count, preferences.load()['pad_slots']), (25, 25))
+        self.assertEqual(self.runtime.snapshot(preferences.defaults())['pad_slots'], 25)
 
     def test_split_navigation_and_relaunch_use_distinct_channels(self):
         self.attach_panel()

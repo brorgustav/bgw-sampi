@@ -191,7 +191,7 @@ def separate_pages(sequence):
     if not any(times):
         return fields
     # At maximum density, 16 slots need 12 page fields + 3 timing fields.
-    # With 19 slots the corresponding counts are 15 + 3.
+    # With 19 slots the counts are 15 + 3, with 37 they are 28 + 5.
     sequence['chord_times_v1'] = [len(times), crc32(times)]
     return [*fields, *(_FIELD.pack(_TIMING, len(part)) + part
                        for part in (times[j:j+CHUNK] for j in range(0, len(times), CHUNK)))]

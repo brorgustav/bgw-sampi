@@ -32,7 +32,9 @@ moves the highlight without triggering audio.
 
 ### Piano keyboard
 
-Choose **Interface → Pad layout → Piano** for all 19 pads on one page.
+Choose **Interface → Pad layout → Piano**. Set **Sample slots** to **Auto**
+for the original 19 keys, or choose **19, 25, 32 or 37**. To map an entire
+keyboard you can also choose the size and starting note in **Quick setup**.
 Set **Pad 1 note** here to move the first key. **Auto** follows the Key
 Mode root. At **A3** the fourth key plays middle C with default tuning.
 In Korg, the upper row always plays chords. Each physical key keeps its
@@ -50,12 +52,18 @@ The desktop Loop shortcut is **Ctrl+L** or **Cmd+L**. Text entry, menus
 and other layouts keep their regular controls.
 
 For a melody, play a recorded sample, then use **Shift+C** in the terminal,
-**K** on the desktop or a mapped **Key Mode** button. The 19 keys now
+**K** on the desktop or a mapped **Key Mode** button. The keys now
 play that sample in semitone steps. **0** changes octaves in Key Mode.
 Note labels follow the root and transpose settings. Press the same Key
 Mode control to exit.
 
 #### Pirate Audio LCD
+
+With 25, 32 or 37 keys the lower half starts at pad 1. Continue on the
+upper half from the left. The terminal letter keys keep their original 19
+shortcuts. Use a mapped keyboard or MIDI for higher pads.
+
+![25, 32 and 37 keys on the Pirate LCD](docs/pirate-piano-expanded.png)
 
 For a controller with 11 lower keys and 8 upper keys in groups of
 1, 2, 3 and 2, set **Pad 1 note** to **A3**. Leave [Font size](#change-the-font-size)
@@ -757,13 +765,27 @@ Use **Saved keyboards** to edit an existing device. **Shared keymap** is
 for devices without their own controls. **Input options** contains setup,
 isolation and menu access.
 
-To set up **one keyboard**, open **MIDI & Controllers → USB HID → Map keyboard → Quick setup**. Choose actions, select **Start**, then tap one
-physical key per prompt. The first press identifies the keyboard. Sample
-slots come first, followed by controls in selection order. **Esc** or panel
-**B** pauses for skip or undo. Choose **Apply** once, or **Map more keys**
-to keep going. For a single shortcut use **USB HID → Map keyboard → Map one key**.
-Apply saves live in Settings. In `sampi-config` press **S** for the next
-launch. See [Keyboard setup](README.md#set-up-one-keyboard).
+To set up **one keyboard**, open **MIDI & Controllers → USB HID → Map keyboard
+→ Quick setup**. Choose **Pad layout → Piano** to show **Starting note**.
+Set **Sample slots** and the first note. Check the displayed range, such as
+**A3 to A6** for 37 keys. These three settings are shared. Your bindings
+belong to the keyboard that sends the first press.
+
+Select **Start**, then tap one physical key per prompt. Slots come first,
+followed by controls in selection order. To map **Esc**, press it on the
+physical keyboard. Press it again during the pass to pause. Panel **B**,
+**Esc** over SSH or 15 seconds of inactivity also pause without assigning
+a key. You can undo, skip, review or cancel without saving.
+
+![Choosing a range, learning Escape for pad 1 and pausing to undo or skip](docs/keyboard-range.png)
+
+If **Menu keys** appears in review, you can select it to fill any gaps in
+the four directions and **Open menu**. This optional pass only accepts free
+keys so the new pad bindings stay intact. Skip it for a pads-only controller.
+Choose **Apply** once, or **Map more keys** to keep going. For a single
+shortcut use **USB HID → Map keyboard → Map one key**. Apply saves live in
+Settings. In `sampi-config` press **S** for the next launch.
+See [Keyboard setup](README.md#set-up-one-keyboard).
 
 Once a keyboard has its own assignments, Sampi ignores unassigned keys on
 that device, including Piano shortcuts. Add **Four arrows** and **Open menu**
@@ -771,11 +793,13 @@ if you need to navigate from the same keyboard. **Remove mapping** clears
 one key. **Clear mappings → Apply** removes the wizard map. The shared keys
 return when no device assignments remain, including manual numpad mappings.
 
-To change the **shared** slot map, choose **MIDI & Controllers → USB HID → Shared keymap → Learn all sample slots**. Press one key for each slot, in order. Piano asks for 19
-keys. On smaller controllers press **Esc** or panel **B** to skip a slot,
-undo a step or review early. Select a row to redo it, then choose **Apply**.
-Each binding follows its slot across pages. Nothing changes until you apply.
-In `sampi-config` press **S** to save. The running sampler saves automatically.
+To change the **shared** slot map, choose **MIDI & Controllers → USB HID →
+Shared keymap → Learn all sample slots**. Press one key per slot in order.
+The count follows **Sample slots**, including a smaller keyboard connected
+to a larger project. Pause the same way as Quick setup and choose **Review
+now** to stop early. Select any row to redo it. **Apply** updates the shared
+keys. In `sampi-config` press **S** to save. The running sampler saves
+automatically.
 
 For leftover keys open **MIDI & Controllers → USB HID → Shared keymap → Remove duplicates**.
 Choose **One per action**, check the key to keep in each row, then choose
@@ -1017,7 +1041,7 @@ Choose **Project → Save / Save as → Save a copy** for a named or automatic
 copy. **Project → Import / export → Export ZIP** writes a numbered copy
 beside the current project. Both keep the current project open. For a USB
 kit save the project first, then choose **Import USB WAVs**. Use
-`01.wav` through `16.wav` or `19.wav` at the drive root or in `SAMPI`.
+`01.wav` through `16.wav`, `19.wav`, `25.wav`, `32.wav` or `37.wav` at the drive root or in `SAMPI`.
 Choose the proposed new project name to load it and return to the grid.
 
 **E** opens the **Pad editor** for pitch, playback and envelope settings.

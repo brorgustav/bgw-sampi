@@ -2,7 +2,7 @@ from dataclasses import replace
 from collections import deque
 from copy import copy
 from recording import Rows, Interpolator
-from pad_layout import AUTO_NOTE, MAX_SLOTS, PIANO, STANDARD_SLOTS, first_note
+from pad_layout import AUTO_NOTE, MAX_SLOTS, PIANO, STANDARD_SLOTS, SLOT_OPTIONS, first_note, layout_count
 from math import ceil
 import random
 import threading
@@ -118,6 +118,7 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
         self.strip_index = 0
         self.chord_strip = False
         self._pad_layout = '3x3'
+        self._pad_slots = 0
         self.pad_origin = 'Bottom left'
         self.piano_start = AUTO_NOTE
         self.pad_colors = {}
@@ -240,9 +241,31 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
     @pad_layout.setter
     def pad_layout(self, layout):
         with self.lock:
-            if layout == PIANO and self.slot_count < MAX_SLOTS:
-                self.resize_slots(MAX_SLOTS)
+            count = layout_count(layout, self.pad_slots)
+            if count > self.slot_count:
+                self.resize_slots(count)
             self._pad_layout = layout
+
+    @property
+    def pad_slots(self):
+        """Device preference. A project can contain more slots than requested."""
+        return self._pad_slots
+
+    @pad_slots.setter
+    def pad_slots(self, slots):
+        if slots not in SLOT_OPTIONS:
+            raise ValueError('Unsupported sample slot count')
+        with self.lock:
+            count = layout_count(self.pad_layout, slots)
+            # Only a project load can drop lanes. Held gates, undo history
+            # and unsaved recordings must stay reachable on a smaller setting.
+            if count > self.slot_count:
+                self.resize_slots(count)
+            self._pad_slots = slots
+
+    @property
+    def requested_slots(self):
+        return layout_count(self.pad_layout, self.pad_slots)
 
     def resize_slots(self, count, *, include_b=None):
         """Grow in place or match a replacement bank under the bank lock.
@@ -631,6 +654,12 @@ class Bank(PadLayers, MidiRouting, Capture, Renderer, EditHistory):
                 offset = i
                 if self.pad_layout == PIANO and midi_note is None and not self.slice_count:
                     offset += self.piano_root - self.mapping['root']
+                    # A high starting note saved on a shorter keyboard can
+                    # exceed the sequencer's signed pitch or the chord input
+                    # range. Preserve the tuning and never store a broken take.
+                    if offset > 127 or (self.chords.enabled and self.piano_root + i > 127):
+                        self._count_trigger(self.chromatic, invalid=True)
+                        return self.show_layers('Lower Pad 1 note')
                 return self._pitch(offset, velocity, key or ('internal', i), midi_note)
             if self.pad_ready(i) or not self.follow_trim:
                 self.select_slot(i)

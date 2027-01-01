@@ -64,7 +64,7 @@ HINTS = {
     'gain': '100% leaves the microphone level unchanged. Reduce if it clips.',
     'normalize': 'Automatically adjust the peak volume of finished takes.',
     'sync': 'Align loops to the first loop or the tapped tempo.',
-    'chromatic': 'Choose a starting Key Mode slot from 1 to 19. Use 0 for normal pads.',
+    'chromatic': 'Choose a starting Key Mode slot from 1 to 37. Use 0 for normal pads.',
     'voices': 'Maximum simultaneous Key Mode notes. Lower to reduce CPU use.',
     'calculator': 'J toggles terminal numpad shortcuts. Auto-connected hardware stays active.',
     'performance': 'Custom uses saved buffer, voices and FPS. Auto chooses economy on Zero.',
@@ -110,7 +110,8 @@ HINTS = {
     'encoder_press': 'Click to switch browse/adjust or accept a choice. Hold 0.6 s for menu or Back.',
     'gpio': 'Verified free BCM numbers only. Clear to disable.',
     'rgb': 'Save to check the GPIO 12 RGB helper and its service.',
-    'pad_layout': 'Columns x rows or Piano. Piano shows all 19 numbered pads in two staggered rows.',
+    'pad_layout': 'Columns x rows or Piano. Piano shows every pad on one page.',
+    'pad_slots': 'Auto gives grids 16 pads and Piano 19. More slots expand the keyboard wizard too. Reopen the project to reduce the size. Saved pads stay available.',
     'piano_start': 'First local Piano key. Auto follows the Key Mode root. A3 is three steps below C4. Korg chords follow the upper row. MIDI notes stay unchanged.',
     'rgb_brightness': '0 dark, 20 maximum (same as the standalone RGB test).',
     'rgb_zigzag': 'Enable if alternate rows run backwards.',
@@ -610,13 +611,16 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
                 return
             row = keys.index(current) if current in keys else 0
         key = keys[row]
-        field = schema.editor_field(key, values)
+        bank = getattr(getattr(win, 'performance', None), 'bank', None)
+        field = schema.editor_field(key, values, bank)
         changed = schema.pending(original, values)
         rows = [columns(win, ('* ' if schema.dirty((k,),changed) else '') +
                         ('Include Bluetooth' if k == 'bluetooth_audio' and page else fields[k].title),
                         schema.input_label(values) if k == 'input_mode' else display(fields[k].label(schema.read(values,k))))
                 for k in keys]
         hint = schema.SPLIT_HELP.get(key) or HINTS.get(key, '')
+        if key == 'piano_start':
+            hint = schema.piano_warning(values, bank) or hint
         if key in schema.CHORD_KEYS:
             hint = schema.bgwxchords.hint(key, values)
         if key in ('audio', 'output'):
@@ -685,7 +689,6 @@ def edit(win, section, values, focus=None, original=None, running=False, page=No
             hint = 'Switch inputs live. Entering or leaving playback only restarts Sampi.'
         elif key == 'bluetooth_enabled':
             hint = 'Changing Bluetooth power affects the whole Pi, including keyboards.'
-        bank = getattr(getattr(win, 'performance', None), 'bank', None)
         scope = schema.scope(key, original, values, running, bank)
         hint = f'[{scope}] {hint}'
         title = section + (' > '+page.title if page else extra)

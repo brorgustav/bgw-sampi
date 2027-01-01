@@ -406,8 +406,13 @@ class Settings(Form):
                 hint = 'Restart Sampi / ALSA or software'
             elif key == 'led_output':
                 hint = 'LED port only / no synth'
+            elif key == 'pad_slots':
+                bank = self.panel.b
+                hint = (f'Project keeps {bank.file_slots} pads' if bank.file_slots > bank.requested_slots
+                        else 'Reopen for fewer pads' if bank.slot_count > bank.requested_slots
+                        else 'Auto 16 / Piano 19' if not value else 'Also sets wizard size')
             elif key == 'piano_start':
-                hint = 'Auto follows Key Mode root'
+                hint = schema.piano_warning(self.values, self.panel.b) or 'Auto follows Key Mode root'
             elif key == 'pirate_buttons' and not self.values['pirate_audio']:
                 hint = 'Enable Pirate LCD to use'
             elif key == 'led_base':
@@ -431,7 +436,7 @@ class Settings(Form):
     def edit(self, key):
         if key == 'keyboard_maps':
             return self.keyboard()
-        field = schema.editor_field(key, self.values)
+        field = schema.editor_field(key, self.values, self.panel.b)
         value = schema.read(self.values,key)
         apply = partial(self.assign, key)
         if key in DEVICES:
@@ -585,8 +590,8 @@ class Settings(Form):
     def slot_rows(self):
         draft = self.learn_action
         if draft.state == 'press':
-            yield Item(draft.notice or 'Press a key', partial(self.capture_key, 'Escape'),
-                       'B Options / A Cancel')
+            yield Item(draft.notice or 'Press a key', partial(self.capture_key, keypad_config.PAUSE),
+                       'B Options / Esc maps')
             if draft.last_key:
                 yield Item('Undo ' + draft.last_key, partial(self.slot_choice, 'undo'),
                            'Repeat previous slot')

@@ -321,6 +321,47 @@ class Piano(unittest.TestCase):
                             self.assertTrue(all(x < px < right and y < py < bottom
                                                 for px, py in call.args[0]))
 
+    def test_expanded_keys_have_separate_screen_and_led_positions_for_every_start(self):
+        for size in (25, 32, 37):
+            self.b.pad_slots = size
+            self.b.select_slot(size-1)
+            for start in range(12):
+                with self.subTest(size=size, start=start):
+                    self.b.piano_start = 60 + start
+                    grid = pad_layout.grid(self.b)
+                    self.assertEqual(len(rgb_matrix.snapshot(self.b, 0, leds=True).pixels), 64)
+                    leds = [led for i in range(size) for led in grid.leds(i)]
+                    self.assertEqual(len(leds), size * (2 if size <= 32 else 1))
+                    self.assertEqual(len(set(leds)), len(leds))
+                    self.assertTrue(0 <= min(leds) <= max(leds) < 64)
+                    for color, width, height in ((True,240,156), (True,240,172), (False,128,44)):
+                        boxes = [graphic_display.piano_box(grid,i,color,height=height) for i in range(size)]
+                        self.assertLess(max(y2 for _,_,_,y2 in boxes[grid.split:]),
+                                        min(y for _,y,_,_ in boxes[:grid.split]))
+                        for i, (x, y, right, bottom) in enumerate(boxes):
+                            self.assertTrue(0 <= x < right < width and 0 <= y < bottom < height-1)
+                            self.assertGreaterEqual(right-x+1, 16 if color else 9)
+                            self.assertGreaterEqual(bottom-y+1, 24 if color else 8)
+                            for left, top, r, end in boxes[:i]:
+                                self.assertTrue(right < left or bottom < top or x > r or y > end)
+
+    def test_expanded_grid_survives_terminal_resizing_and_tracks_highest_pad(self):
+        for size in (25, 32, 37):
+            self.b.pad_slots = size
+            self.b.select_slot(size-1)
+            for start in range(12):
+                self.b.piano_start = 60 + start
+                for width, height in ((25,8), (40,12), (60,16), (80,24), (120,24)):
+                    with self.subTest(size=size, start=start, width=width):
+                        win = Screen(width, height)
+                        draw(win, self.c, 48000, (0,0), '', False)
+                        if height == 8:
+                            self.assertIn(f'>{size}', ''.join(win.rows[2:5]))
+                        else:
+                            labels = [int(n) for row in win.rows[2:6 if width == 40 else height-4]
+                                      for n in re.findall(r'(?<![.\d])\d\d(?![.\d])', row)]
+                            self.assertEqual(sorted(labels), list(range(1, size+1)))
+
     def test_compact_keyboard_is_centered_and_fits_both_displays_at_all_roots(self):
         for start in range(12):
             grid = pad_layout.piano_pads(start)

@@ -11,7 +11,7 @@
 
 Record a sound through a USB microphone, release the destination pad, and play it back at its original pitch. Sampi keeps audio in RAM and can run on a Raspberry Pi without a screen or keyboard.
 
-Play **16 pads, or 19 in Piano**, from a terminal, a MIDI controller or both. Each pad holds one sample of up to 30 seconds by default. Hold **Key Mode** and press two pads to [play them together](#shared-key-mode-and-sample-controls). [Per-pad A/B](#two-sounds-on-every-pad) is optional.
+Play **up to 37 pads** from a terminal, a MIDI controller or both. Each pad holds one sample of up to 30 seconds by default. Hold **Key Mode** and press two pads to [play them together](#shared-key-mode-and-sample-controls). [Per-pad A/B](#two-sounds-on-every-pad) is optional.
 
 [Interface guide](UI_GUIDE.md) · [Update Sampi](#update-sampi) · [What changed](CHANGELOG.md) · [Listen to the demo](./Sampi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
 
@@ -519,10 +519,10 @@ in `sampi-config` or press **V** in Sampi. The rectangular grids start with
 | 4×4 | 1–16 | All visible on one page |
 | [Piano](#piano-keyboard-layout) | 1–19 | All visible on one page |
 
-A 19-slot project keeps all its samples when you switch layouts. Use **0** for
-the extra page on 4×4, 3×3 or 4×2. Both 12-pad grids fit slots 13–19 on
-page two. [Learn all sample slots](#learn-all-sample-slots) to give each
-one a fixed key across pages.
+These are the **Auto** sizes. **Interface → Pad layout → Sample slots** also
+offers **19, 25, 32 or 37**. Piano shows every pad on one page. The other
+layouts add pages as needed. [Map a keyboard](#set-up-one-keyboard) to keep
+each key on the same slot across pages.
 
 Use **0** to change pages. In **4×3** and **3×4**, play **1–9** and **F10–F12** on
 page one, then **1–4** on page two. In 4×4, use function keys, mapped Play slot
@@ -581,7 +581,7 @@ mark a pinned loop. The vertical line tracks playback. **XF** gives the
 crossfade in milliseconds.
 The waveform stays open when you retrigger a pad. Play a different sample
 from MIDI or a numpad to edit that clip immediately. Each slot keeps its own
-markers. A function key selects a slot silently, up to **F19** in Piano. The grid, LCD, RGB matrix and mixer
+markers. Function keys select slots silently, up to the number your terminal supports. The grid, LCD, RGB matrix and mixer
 follow the last pad you hit, including MIDI notes. Releasing a note leaves
 that pad active. Key Mode keeps its root sample.
 
@@ -629,7 +629,15 @@ Try `sampi --demo` for preloaded sounds. The MIDI line shows the last note
 you pressed. Use the octave buttons on your keyboard to reach **48–63**
 for slots 1–16. In live mode, record slot 1 with **R → 1 → R**, then play
 note **48**. Notes **64–79** toggle loops on a standard project.
-For Piano or a 19-slot project use **48–66** to play and **67–85** to loop.
+With the default MIDI map, the loop notes follow the active play range.
+
+| Active slots | Play | Loop |
+|---|---|---|
+| 16 | 48–63 | 64–79 |
+| 19 | 48–66 | 67–85 |
+| 25 | 48–72 | 73–97 |
+| 32 | 48–79 | 80–111 |
+| 37 | 48–84 | 85–121 |
 
 Use `sampi --no-midi` for terminal controls alone, `sampi --midi auto` for
 the first controller or `sampi --ble nanoKEY` for a specific Bluetooth port.
@@ -677,7 +685,8 @@ notes or route them back to Sampi. Use a dedicated LED port or channel.
 2. **First LED** is the address of pad 1. Set it to −1 to follow the
    first pad note (normally 48) or start at CC0. Higher pads use
    consecutive addresses. For a fixed start use 0–109 for notes or
-   0–101 for CCs, leaving space for all 19 pads.
+   0–101 for CCs for 19 pads. For all 37 lights start at 91 or lower for notes
+   and 83 or lower for CCs. Higher saved starts light only the pads that fit.
 3. Set the values to match the controller's palette or brightness range.
    Zero turns a light off. The defaults are 12 loaded, 48 selected,
    96 playing, 3 muted, 64 armed and 127 recording. Recording takes
@@ -1154,7 +1163,7 @@ for up to five extra project files. Keep separate backups for storage failure.
 | SN30 Pro | Default action |
 |---|---|
 | B, A, Y, X | Play the four slots in the current group, in that order |
-| L1 / L3 (left stick click) | Next / previous group of four. The last group in Piano covers 17–19 |
+| L1 / L3 (left stick click) | Next / previous group of four. The final group stops at the last pad |
 | D-pad or left stick | Left/right browse the strip. Up/down adjust |
 | Start | Open menu. In menus B confirms, A or Start goes back |
 | Select | Stop sounds |
@@ -1352,16 +1361,24 @@ Page 1        Page 2
 #### Piano keyboard layout
 
 Choose **Settings → All settings → Interface → Pad layout → Piano** in Sampi or
-**Interface → Pad layout → Piano** in `sampi-config`. All 19 pads share
-one screen. Two compact rows span the grid. The upper keys sit between
-the lower keys, with gaps where a piano has no black key. Colors and
-selection follow the other grids.
+**Interface → Pad layout → Piano** in `sampi-config`. On the same page set
+**Sample slots** to **Auto** for 19 keys or choose **19, 25, 32 or 37**.
+The Pirate LCD shows longer keyboards in two sections, low notes below high
+notes. Play in order across the lower section, then start again at the left
+of the upper one. A wide terminal can show one continuous keyboard.
+
+![Pirate LCD showing 25 pads with two layers, 32 pads and 37 notes](docs/pirate-piano-expanded.png)
 
 Set **Pad 1 note** on the same page. **Auto** follows the Key Mode root
 (C4 by default). Choose **A3** to start three semitones lower. Now pad 1
 plays A3, pad 4 plays C4 at the original pitch and pad 19 plays D♯5 with
 default tuning. The two rows move to match. Numbered pads, learned keys,
 recording destinations and incoming MIDI notes keep their assignments.
+
+The picker leaves room to go up one octave. On a 37-key board, G5 is the
+highest suggested start. If you expand an older layout, Sampi keeps your
+saved starting note. If **Lower Pad 1 note** appears, choose a lower start
+to bring the top keys into range.
 
 With the default C4 start the grid looks like this.
 
@@ -1374,7 +1391,9 @@ With the default C4 start the grid looks like this.
   `Z S X D C V G B H N J M , L . ; / ' \`. Press **Shift+H** in the terminal
   to see the key map. Press **R** to arm recording, then press the key
   for the destination pad.
-- **Key Mode** plays one sample at 19 pitches. Play a recorded pad and
+- [Map a keyboard](#set-up-one-keyboard) or use MIDI for slots 20 and up.
+  The terminal typing shortcuts stay on the original 19 keys.
+- **Key Mode** plays one sample across the keyboard. Play a recorded pad and
   press **Shift+C** in the terminal, **K** on the desktop, or your mapped
   **Key Mode** button. With the default root, **Z** plays C4, **comma**
   plays C5 and **backslash** plays F♯5. Press **0** to change octave.
@@ -1392,14 +1411,16 @@ With the default C4 start the grid looks like this.
 
 Piano places pad 1 at the left of the lower row for a natural note or
 the upper row for a sharp. Your first pad corner still applies
-when you switch back to a rectangular grid. The 8×8 RGB matrix keeps its
-first 12 blocks and uses two LEDs per sample for slots 13–19.
+when you switch back to a rectangular grid. For 19 keys the 8×8 RGB matrix
+keeps its first 12 blocks and uses two LEDs per sample for slots 13–19.
+For 25 or 32 keys it uses two LEDs per pad, and for 37 it uses one.
 
-**Project compatibility.** Opening an existing project in Piano adds three empty
-slots. Just trying the layout keeps the original 16-file format on save.
-Using slots 17–19 for audio, pad settings, sequencer events or mute groups
-creates a 19-file project. Use **Save As** first to keep a copy for older builds.
-Switching back to another layout keeps the extra slots accessible.
+**Project compatibility.** Increasing the size opens empty slots immediately.
+To use fewer, reopen the project after saving. A project with more saved
+pads keeps them all, even if your next keyboard is smaller. Simply trying a
+larger layout preserves the old project size on save. Using the extra pads
+for audio, settings, sequence events or mute groups expands the file.
+Use **Save As** first if you need a copy for an older build.
 
 #### Set up one keyboard
 
@@ -1414,22 +1435,33 @@ uses the terminal shortcuts.
    keyboard first. Leave **USB HID → Input options → Setup → Auto-connect local HIDs** on.
 2. In Sampi open **Settings → Controllers → USB HID**. In `sampi-config`,
    open **MIDI & Controllers → USB HID**. Choose **Map keyboard → Quick setup**.
-3. Check the actions you want. The 16 sample slots (19 in Piano) start
-   checked. Uncheck **Slots** for a controls-only setup. **Four arrows**
-   adds Left, Right, Up and Down. Open a group to pick individual actions.
+3. Choose **Pad layout → Piano** to reveal **Starting note**. Choose
+   **Sample slots** and the first note. For example, 37 keys starting at A3
+   reach A6. The range preview follows your choices. Layout, size and
+   starting note are shared with **Interface → Pad layout**. Only this
+   keyboard gets the new bindings. The MIDI root stays the same.
+4. Leave **Slots** checked for a full run or select individual actions.
+   Add **Four arrows** and **Navigation → Open menu** for a standalone board.
    Use **Space** in the terminal or **Right** on the controller to toggle.
-4. Choose **Start**. Press one physical key per prompt, in order. Sample
+5. Choose **Start**. Press one physical key per prompt, in order. Sample
    slots come first, then controls in the order you checked them. The
    first key identifies the keyboard. You can navigate over SSH.
-5. After the last key, press **Apply** once. In Sampi the new map takes
-   effect immediately. In `sampi-config`, press **S** to save for the next
-   launch. If Sampi has isolated your keyboard, use the running sampler's
-   Settings.
+6. Choose **Apply** once. In Sampi the changes take effect immediately.
+   In `sampi-config`, press **S** to save for the next launch. If Sampi has
+   isolated your keyboard, use the running sampler's Settings.
 
-**Esc**, panel **B** or 15 seconds of inactivity pauses the run. You can
-skip an action, undo a key or review early. Select **Map more keys** on
-the review screen to add another group before saving. Your existing
-navigation keys stay active until Apply.
+**Mapping Escape** works during capture. Press the physical **Esc** key on
+the keyboard connected to the Pi to assign the current step. Press it again
+during that pass to pause. To pause without assigning a key, use **Esc**
+over SSH, press **B** on the Pirate panel or wait 15 seconds. Choose **Undo
+last key**, **Skip this action**, **Review now** or **Cancel setup**.
+On review, **Menu keys** shows how many of the four directions and
+**Open menu** are mapped. Select it to add only the missing actions.
+This pass skips keys already in use and asks you to try another key.
+Choose **Map more keys** for other actions. Your existing navigation
+keys stay active until Apply.
+
+![Quick setup starting at A3, physical Escape learned on slot 1 and the pause options](docs/keyboard-range.png)
 
 For a single change, use **USB HID → Map keyboard → Map one key**. Press the key,
 then select a group and an action. **KP 1** and **Row 1** are separate
@@ -1439,6 +1471,8 @@ Each keyboard can use the same key for a different action. Sampi identifies
 Bluetooth keyboards by address and USB keyboards by serial number when
 available. A **Port** label means you should reconnect the same model to
 that USB port. Keep devices without serial numbers on separate ports.
+If the keyboard disconnects during capture, reconnect it to continue the
+same pass. After a timeout, choose **Continue** to resume.
 
 To edit a saved keyboard, choose its entry in **USB HID → Saved keyboards**. **Remove
 mapping** removes one assignment. **Disabled** explicitly silences a key,
@@ -1450,13 +1484,15 @@ to restore the shared map. Other keyboards and MIDI assignments stay intact.
 #### Learn all sample slots
 
 1. Connect your keyboard or numpad to the Pi. Open **Settings** in Sampi
-   or run `sampi-config`. Choose **Interface → Pad layout → Piano** first
-   if you want to map 19 keys.
+   or run `sampi-config`. Choose **Interface → Pad layout → Sample slots**.
+   **Auto** follows the current project and layout. Choose a specific size
+   to learn just that many keys.
 2. Open **MIDI & Controllers → USB HID → Shared keymap → Learn all sample slots**.
 3. Press the key for slot **01**, then **02**, and continue in order.
    Each accepted key advances one slot. If a key is already in this draft,
    Sampi shows its slot number and waits for another key.
-4. To pause, press **Esc** or the panel's **B** button. After 15 seconds
+4. A physical **Esc** maps the current slot. Press it again to pause, or
+   pause directly with **Esc** over SSH or panel **B**. After 15 seconds
    without a key the same options appear automatically. Continue, skip a
    slot, undo the last step or choose **Review now** for a smaller keypad.
 5. On **Review keys**, select any row to redo it. **Apply** replaces only
@@ -1830,7 +1866,7 @@ to bypass the saved split.
 
 1. Finish recording and release your pedal. Press **M** in the grid.
 2. Select **First play note**, press **L**, then play the key for slot 1.
-   Each following note triggers the next slot. Choose 0–109 for 19 slots or 0–112 for 16.
+   Each following note triggers the next slot. The highest start is 128 minus your slot count.
 3. Repeat for **First loop note** if needed. The two ranges must be separate.
    To learn a pedal, select **Record CC**, press **L**, then press the pedal.
 4. Press **Enter** to save for all controllers, or **Esc** to cancel.
@@ -1913,7 +1949,7 @@ still sets the duration of a microphone or input take independently.
 | Tab | Edit the selected step with the arrows and Enter. |
 | `*` | Cycle one to four hits per step. |
 | / | Open the song arranger. |
-| F1–F19 | Play available slots without leaving the step editor. |
+| F1–F37 | Play available slots from the step editor, where supported by your terminal. |
 | + / - | Tempo, default 120 BPM. Stop synced loops before changing it |
 | T | Tap twice or more to set internal tempo and enable loop sync. Stop loops first. After a pause longer than two seconds, the first tap keeps the current BPM. |
 | s / S | Decrease / increase swing (0–50%) |
@@ -2737,7 +2773,8 @@ If there is no remembered project or its file is missing, Sampi falls back to
 1. Copy **01.wav** through **16.wav** to the root of a USB drive or into a
    **SAMPI** folder on it. If that folder exists, Sampi uses it first.
    Each number selects one pad. Single digits like **1.wav** also work.
-   For an extended project include **17.wav**, **18.wav** and **19.wav** too.
+   For a larger kit keep numbering without gaps through **19.wav**,
+   **25.wav**, **32.wav** or **37.wav**.
    Sampi checks the entire set before replacing the active project.
 2. Connect the drive and make sure Raspberry Pi OS has mounted it. On a
    desktop, opening the drive in Files usually mounts it.
@@ -2997,7 +3034,7 @@ setup as the standalone RGB test. Reserve GPIO 12 for the matrix.
 
 In **Interface → Pad state colors**, choose colors for empty, loaded,
 playing, looped, queued, selected, muted, solo, armed and recording states.
-Under **Interface → Loaded pad colors**, assign any of the 19 slots its own
+Under **Interface → Loaded pad colors**, assign any of the 37 slots its own
 idle color. **Default** follows the loaded color. These settings apply across
 projects. Press **V** in the TUI to change colors live. Each choice saves automatically.
 
@@ -3169,17 +3206,17 @@ the profile in NetworkManager first. No driver or network service is replaced.
 
 | Action | MIDI in project mode | Desktop |
 |---|---|---|
-| Play a sound | 48–63 or 48–66 with 19 slots | Tap a pad or its key |
+| Play a sound | 48 up to 47 + slot count | Tap a pad or its key |
 | Replace a recording | Tap CC64, hold a note | Tap Shift, hold a pad |
 | Finish recording | Release the note | Release the pad |
-| Toggle a loop | 64–79 or 67–85 with 19 slots | Right-click a pad or press L (Ctrl+L on Piano) |
+| Toggle a loop | Next range after the play notes | Right-click a pad or press L (Ctrl+L on Piano) |
 | Change sync while loops are stopped | CC69, press to toggle | T |
 | Replay selected pad | Tap its note | Space |
 | Stop all sounds | Toggle active loops off individually | Esc |
 
 The extended layout keeps your saved controller maps. Sampi moves the loop
 range only when needed to prevent overlap or stay within MIDI 0–127.
-Play takes priority and starts no higher than 109 for 19 slots. **MIDI
+Play takes priority and starts no higher than 91 for 37 slots. **MIDI
 activity** shows the two active starting notes. A standard 16-slot project
 outside Piano uses the original ranges.
 
@@ -3323,7 +3360,7 @@ slot and **Z** clears all mutes and solos. **Esc** returns to the grid.
 
 | Slot control | Default MIDI CC | Values |
 |---|---:|---|
-| Select slot | 77 | 0–127 spans all 16 or 19 slots in order |
+| Select slot | 77 | 0–127 spans all active slots in order |
 | Edit Layer A / B | 50 / 51 | Requires Per-pad A/B. 2–127 selects the side, 0–1 releases. Press both to link edits. Hold B + pad to hear B. In Key Mode hold A or B + note to tune that side |
 | Level | 78 | 0–150% |
 | Pan | 79 | Left to right, 64 centered |
@@ -3478,7 +3515,7 @@ Tap **Shift**, hold **1** while recording, release, then tap **1**. **Cmd+U** re
 
 ## Save a project
 
-On the Mac, press **Cmd+S** and wait for **Saved**. The app restores `~/Sampi/bank.zip` at startup. This ZIP contains 16 or 19 A WAVs plus a B WAV for each pad with B audio or settings. Use `bash Sampi.command --project ~/Sampi/set2.zip` for another project.
+On the Mac, press **Cmd+S** and wait for **Saved**. The app restores `~/Sampi/bank.zip` at startup. This ZIP contains 16, 19, 25, 32 or 37 A WAVs plus a B WAV for each pad with B audio or settings. Use `bash Sampi.command --project ~/Sampi/set2.zip` for another project.
 
 To copy a saved project from the Mac, substitute your Pi username.
 
@@ -4573,7 +4610,7 @@ When adjusting a field, **X/Y** change the value and **B** resumes navigation.
 - **Project → Open project** lists ZIP projects beside the current project. Preview
   plays up to two seconds from the first nonempty pad at the current sample
   rate. Under **Save / Save as**, **Save a copy** and **Templates** make independent
-  copies. **Import / export → Import USB WAVs** reads 16 or 19 numbered WAVs from a mounted
+  copies. **Import / export → Import USB WAVs** reads 16, 19, 25, 32 or 37 numbered WAVs from a mounted
   drive into a new project. Save the current project before importing.
   Opening another project prompts you about unsaved changes.
   After a successful load the menu closes and the graphic display returns

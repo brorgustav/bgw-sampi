@@ -150,7 +150,7 @@ class CalculatorMenu(TestCase):
         preferences.validate(self.values)
 
     def test_wizard_cancel_at_options_or_review_keeps_every_key(self):
-        for inputs in (['1', 'Escape'], [f'Key {ch}' for ch in 'ABCDEFGHIJKLMNOP']):
+        for inputs in (['1', keys.PAUSE], [f'Key {ch}' for ch in 'ABCDEFGHIJKLMNOP']):
             with self.subTest(count=len(inputs)), patch.object(keys, 'key_reader') as reader:
                 reader.return_value.__enter__.return_value.side_effect = inputs
                 save = MagicMock()
@@ -160,7 +160,7 @@ class CalculatorMenu(TestCase):
                 save.assert_not_called()
 
     def test_wizard_skip_undo_redo_and_review_early_before_one_save(self):
-        sequence = iter(['4', 'Escape', 'Escape', 'Left Ctrl', 'Escape', 'Left shift'])
+        sequence = iter(['4', keys.PAUSE, keys.PAUSE, 'Left Ctrl', keys.PAUSE, 'Left shift'])
         choices = iter(['Skip', 'Undo', 'Review now', '01  ', 'Apply'])
         save = MagicMock(return_value='Saved.')
         def choose(win, title, labels, **kw):
@@ -176,25 +176,39 @@ class CalculatorMenu(TestCase):
         self.assertEqual(self.values, self.original | {calculator.field('Left shift'): 'Play slot 1',
                                                      calculator.field('Left Ctrl'): 'Play slot 2'})
 
+    def test_physical_escape_wins_over_local_echo_and_ssh_can_still_pause(self):
+        router = MagicMock(owner=None)
+        win = nav.Window(self.win, router, lambda: True)
+        board = router.hub.keyboard_for.return_value
+        router.hub.poll.side_effect = [None, ('Escape', {}, 'usb'), None, None,
+                                       ('Key A', {}, 'usb'), None, None]
+        router.hub.terminal_echo.side_effect = [True, True, False]
+        with patch('terminal_ui.terminal_key', return_value=chr(27)), \
+                keys.key_reader(win, self.values, identify=True) as read:
+            self.assertEqual(read('First', wizard=True), ('Escape', board))
+            self.assertEqual(read('Next', wizard=True), ('Key A', board))
+            self.assertIsNone(read('Pause', wizard=True))
+
     def test_running_slot_wizard_drains_releases_and_discards_terminal_echo(self):
         router = MagicMock(owner=None)
         router.hub.controls.bank.slot_count = 19
         router.hub.poll.side_effect = [
             ('Row 1', {}, 'usb'), (calculator.KeyUp('Row 1'), {}, 'usb'), None, None,
-            ('Key A', {}, 'usb'), ('Escape', {}, 'usb')]
+            ('Key A', {}, 'usb'), ('Escape', {}, 'usb'), ('Escape', {}, 'usb')]
         self.win.getch.side_effect = [ord('1')]
         save = MagicMock(return_value='Saved.')
         win = nav.Window(self.win, router, lambda: True)
         def choose(win, title, labels, **kw):
             if title != 'Review keys':
-                self.assertEqual(title, 'Slot 03/19')
+                self.assertEqual(title, 'Slot 04/19')
                 return labels.index('Review now')
             return 0
         self.assertEqual(keys.learn_slots(win, self.values, choose, save), 'Saved.')
         router.handle.assert_called_once()
         save.assert_called_once()
         self.assertEqual(self.values, self.original | {calculator.field('Row 1'): 'Play slot 1',
-                                                      calculator.field('Key A'): 'Play slot 2'})
+                                                      calculator.field('Key A'): 'Play slot 2',
+                                                      calculator.field('Escape'): 'Play slot 3'})
 
     def test_learn_by_action_shows_keys_and_confirms_replacement(self):
         self.values['all_keyboards'] = False
@@ -271,6 +285,7 @@ class CalculatorMenu(TestCase):
     def test_action_first_running_hub_takes_one_raw_key_and_autosaves(self):
         action = 'Sequencer undo'
         router = MagicMock(owner=None)
+        router.hub.controls.bank.slot_count = 16
         router.hub.poll.return_value = None
         def poll(**kwargs):
             if kwargs.get('learn'):

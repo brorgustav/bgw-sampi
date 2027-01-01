@@ -943,7 +943,7 @@ def banks(win, controls, rate):
             try:
                 drives = usb_bank.volumes()
                 if not drives:
-                    raise ValueError('Mount a USB drive with 16 or 19 numbered WAVs first')
+                    raise ValueError('Mount a USB drive with 16, 19, 25, 32 or 37 numbered WAVs first')
                 drive = 0
                 if len(drives) > 1:
                     drive = choose(win, 'USB drive', list(map(str, drives)))

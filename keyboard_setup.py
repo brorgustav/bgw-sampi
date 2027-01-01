@@ -12,13 +12,15 @@ from panel_forms import Form, Item
 import sequence_controls
 import sound_layers
 
+MENU_KEYS = (*calculator.NAVIGATE, 'Open menu')
+
 
 def groups(values):
     """Keep long lists of slots and chord commands out of the first screen."""
     available = sound_layers.available_actions(calculator.ACTIONS, values)
     remaining = set(available) - {'Disabled'}
     for label, actions in (
-        ('Navigation', (*calculator.NAVIGATE, 'Open menu', 'Escape', 'Switch page',
+        ('Navigation', (*MENU_KEYS, 'Escape', 'Switch page',
                         'Next slot', 'Previous slot')),
         ('Play slots', (a for a in available if a.startswith('Play slot '))),
         ('Page pads', (a for a in available if a.startswith('Page pad '))),
@@ -48,15 +50,64 @@ class Wizard:
         self.ui, self.values, self.save = ui, values, save
         self.draft = None
         self.sequence = None
-        self.slots = tuple(f'Play slot {i+1}' for i in range(pad_layout.configured_count(values, bank)))
-        self.notes = ()
-        if values['pad_layout'] == pad_layout.PIANO:
-            first = pad_layout.first_note(values['piano_start'], values['midi_root'])
-            self.notes = pad_layout.octave(first).notes
+        self.bank = bank
+        self.layout = {k: values[k] for k in ('pad_layout', 'pad_slots', 'piano_start')}
+        self.update_slots()
         if saved:
             ui.push('Saved keyboards', self.profiles)
         else:
             ui.push('Map keyboard', self.root)
+
+    def update_slots(self):
+        count = pad_layout.learn_count(self.layout, self.bank)
+        self.slots = tuple(f'Play slot {i+1}' for i in range(count))
+        grid = pad_layout.LAYOUTS[self.layout['pad_layout']]
+        self.page_size = count if grid.piano else grid.size
+        self.notes = ()
+        if self.layout['pad_layout'] == pad_layout.PIANO:
+            first = pad_layout.first_note(self.layout['piano_start'], self.values['midi_root'])
+            self.notes = pad_layout.octave(first, count).notes
+
+    def layout_changes(self):
+        changes = {k: v for k,v in self.layout.items() if v != self.values[k]}
+        if (self.values['pad_origin'] != 'Bottom left'
+                and pad_layout.should_reset_origin(self.values['pad_layout'], self.layout['pad_layout'])):
+            changes['pad_origin'] = 'Bottom left'
+        return changes
+
+    def set_option(self, key, value):
+        old = self.slots
+        self.layout[key] = value
+        self.update_slots()
+        # A complete run follows the new keyboard length. Keep a custom
+        # subset and the user's order for any additional controls.
+        if all(a in self.chosen for a in old):
+            self.chosen = [*self.slots, *(a for a in self.chosen if a not in old)]
+        else:
+            self.chosen = [a for a in self.chosen if a not in old or a in self.slots]
+        self.chosen = [a for a in self.chosen
+                       if not a.startswith('Page pad ') or int(a.split()[-1]) <= self.page_size]
+        self.ui.refresh()
+
+    def layout_rows(self):
+        import config_schema as schema
+        for key in self.layout:
+            field = schema.editor_field(key, self.layout, self.bank)
+            value = self.layout[key]
+            title, label = field.title, field.label(value)
+            hint = 'Shared / Piano sets first note'
+            if key == 'pad_slots':
+                hint = f'{len(self.slots)} available / Shared'
+            elif key == 'piano_start':
+                if not self.notes:
+                    continue
+                title = 'Starting note'
+                if value == pad_layout.AUTO_NOTE:
+                    label = 'Auto ' + self.notes[0]
+                warning = schema.piano_warning(self.values | self.layout, self.bank)
+                hint = warning or f'{self.notes[0]} to {self.notes[-1]} / Shared Piano'
+            yield Item(f'{title}  {label}', partial(self.ui.choices, title, field.choices, value,
+                       partial(self.set_option, key), labels=field.labels), hint, opens_page=True)
 
     def root(self):
         yield Item('Quick setup', self.pick, 'Choose actions, then play keys', opens_page=True)
@@ -70,9 +121,18 @@ class Wizard:
             yield Item(board.label + '  ' + board.name, partial(self.open, board),
                        f'{len(profile["keys"])} mapped / Edit')
 
-    def pick(self):
-        self.chosen = [] if self.draft else list(self.slots)
+    def pick(self, missing=()):
+        self.before_pick = self.layout.copy()
+        # A standalone navigation pass must never take a key from the pads
+        # the player has just learned. Map one key can still replace it.
+        self.free_only = bool(missing)
+        self.chosen = list(missing) if self.draft else list(self.slots)
         self.ui.push('Choose actions', self.checklist, kind='checklist')
+        self.ui.page.on_back = self.cancel_pick
+
+    def cancel_pick(self):
+        self.layout = self.before_pick
+        self.update_slots()
 
     def toggle(self, actions):
         if all(a in self.chosen for a in actions):
@@ -91,12 +151,16 @@ class Wizard:
     def checklist(self):
         count = len(self.chosen)
         yield Item(f'Start {count} key' + ('s' if count != 1 else ''), self.begin,
-                   'Slots first, then pick order' if count else 'Check actions below')
+                   'Check actions below' if not count else 'Use free keys only' if self.free_only
+                   else 'Slots first, then pick order')
         yield self.check(f'Slots 1-{len(self.slots)}', self.slots)
         yield self.check('Four arrows', tuple(calculator.NAVIGATE))
+        yield from self.layout_rows()
         for label, actions in groups(self.values):
             if label == 'Play slots':
                 actions = self.slots
+            elif label == 'Page pads':
+                actions = actions[:self.page_size]
             checked = sum(a in self.chosen for a in actions)
             yield Item(f'{label}  {checked}/{len(actions)}', partial(self.pick_group, label, actions),
                        'Choose individual actions')
@@ -144,7 +208,7 @@ class Wizard:
         action = self.actions[seq.index]
         if self.notes and action in self.slots:
             action += ' ' + self.notes[self.slots.index(action)]
-        yield Item(action, self.ui.back, seq.notice or 'Press key / Esc pauses')
+        yield Item(action, self.ui.back, seq.notice or 'Esc maps / repeat to pause')
         if seq.last_key:
             yield Item('Last ' + seq.last_key, self.ui.back)
         if self.target:
@@ -159,7 +223,7 @@ class Wizard:
     def pause(self):
         seq = self.sequence
         if seq.state == 'press':
-            seq.press('Escape')
+            seq.press(keypad_config.PAUSE)
         def options():
             for label, command in seq.options():
                 yield Item(label, partial(self.resume, command), seq.notice or self.actions[seq.index])
@@ -192,16 +256,19 @@ class Wizard:
             if key:
                 self.draft.assign(key, action)
         self.ui.refresh()
-        self.ui.page.index = 1 if self.draft.changes else 0
+        self.ui.page.index = 1 if self.draft.changes or self.layout_changes() else 0
 
     def batch_press(self, key, keyboard):
         if key is not None and keyboard and self.target and keyboard.id != self.target.id:
             self.ui.notice = 'Use ' + self.target.label
             return
         self.ui.notice = ''
-        if key not in (None, 'Escape'):
+        if key is not None:
             if not keyboard:
                 self.ui.notice = 'No stable keyboard ID'
+                return
+            if self.free_only and self.assignment(key) not in ('Unassigned', 'Disabled'):
+                self.ui.notice = f'{key_name(key)} in use / Try another'
                 return
             self.target = keyboard
         self.sequence.press(key)
@@ -224,11 +291,14 @@ class Wizard:
     def waiting(self):
         target = self.draft.keyboard if self.draft else None
         yield Item(target.label if target else 'USB or Bluetooth', self.ui.back,
-                   f'{keypad_config.LEARN_TIMEOUT}s / Back cancels')
+                   f'{keypad_config.LEARN_TIMEOUT}s / Esc maps / Back cancels')
         if target:
             yield Item(target.name, self.ui.back, target.hint)
 
     def press(self, key, keyboard):
+        if key is not None and key not in calculator.DEFAULTS:
+            self.ui.notice = 'Unsupported key'
+            return
         if self.sequence is not None:
             self.batch_press(key, keyboard)
             return
@@ -258,24 +328,35 @@ class Wizard:
         self.ui.page.on_back = self.cancel
 
     def cancel(self):
-        if self.draft.changes:
-            self.ui.confirm('Discard edits?', 'Discard', self.discard, 'This keyboard only',
+        if self.draft.changes or self.layout_changes():
+            self.ui.confirm('Discard edits?', 'Discard', self.discard, 'Keep saved settings',
                             on_cancel=self.review)
         else:
             self.discard()
 
     def discard(self):
         self.draft = None
+        self.layout = {key: self.values[key] for key in self.layout}
+        self.update_slots()
 
     def rows(self):
         draft = self.draft
         changes = draft.changes
+        options = self.layout_changes()
+        assigned = (dict(draft.keyboard.inherited) | draft.keys).values()
+        missing = [action for action in MENU_KEYS if action not in assigned]
         yield Item('Map next key', self.listen, draft.keyboard.hint)
-        if changes:
-            count = len(changes)
+        if changes or options:
+            count = len(changes) + len(options)
+            summary = f"Shared {self.layout['pad_layout']} {len(self.slots)}"
+            if self.notes:
+                summary += ' / ' + self.notes[0]
             yield Item(f'Apply {count} change' + ('s' if count > 1 else ''), self.apply,
-                       'Only assigned keys work' if draft.keys else
+                       summary if options else 'Only assigned keys work' if draft.keys else
                        'Use numpad mappings' if draft.keyboard.inherited else 'Use shared keys again')
+        if draft.keys and missing:
+            yield Item(f'Menu keys  {len(MENU_KEYS)-len(missing)}/{len(MENU_KEYS)}', partial(self.pick, missing),
+                       'Add missing controls', opens_page=True)
         yield Item('Map more keys', self.pick, 'Choose another group')
         if draft.history:
             yield Item('Undo last edit', self.undo, 'Keep other edits')
@@ -329,10 +410,17 @@ class Wizard:
         self.ui.push(name + ' / ' + draft.keyboard.label, rows)
 
     def apply(self):
-        self.draft.apply(self.values)
+        # A failed save keeps the draft open without leaving pending edits in Settings.
+        before = self.values.copy()
+        try:
+            self.draft.apply(self.values)
+            self.values.update(self.layout_changes())
+            self.save()
+        except Exception:
+            self.values.update(before)
+            raise
         self.ui.pop()
         self.discard()
-        self.save()
 
 
 def terminal(win, values, choose, on_change=None, *, saved=False):
@@ -343,7 +431,10 @@ def terminal(win, values, choose, on_change=None, *, saved=False):
 
     def save():
         nonlocal result
-        result = (on_change() or '') if on_change else 'Keyboard mapped. Press S to save.'
+        status = (on_change() or '') if on_change else 'Keyboard mapped. Press S to save.'
+        if isinstance(status, str) and status.startswith('Not saved.'):
+            raise ValueError(status)
+        result = status
 
     bank = win.router.hub.controls.bank if isinstance(win, pad_navigation.Window) else None
     setup = Wizard(form, values, save, bank, saved=saved)
@@ -358,7 +449,10 @@ def terminal(win, values, choose, on_change=None, *, saved=False):
                             rows = form.page.items[:-1]
                             event = read(form.page.title, rows=[r.label for r in rows],
                                          info=form.notice or rows[0].hint, wizard=True)
-                            setup.press(*(event or ('Escape', None)))
+                            if event is None:
+                                form.back()  # Terminal Escape pauses without assigning a key.
+                            else:
+                                setup.press(*event)
                     continue
                 event = keypad_config.capture(win, values, page.title, identify=True,
                                               rows=[r.label for r in page.items[:-1]],
@@ -383,7 +477,11 @@ def terminal(win, values, choose, on_change=None, *, saved=False):
             form.back()
         else:
             page.index = index
-            closed = page.items[index].run()
+            try:
+                closed = page.items[index].run()
+            except (OSError, ValueError, RuntimeError) as exc:
+                form.notice = str(exc)
+                continue
             if closed is not None:
                 return closed
     return result

@@ -10,6 +10,9 @@ from sampler_menu import CANCEL, ENTER, NAV, menu_key, navigate, screen, prompt
 
 
 LEARN_TIMEOUT = 15
+# Menu Back and terminal Escape are commands. A physical KEY_ESC is a
+# perfectly good controller key, including on an already mapped keyboard.
+PAUSE = object()
 # Keep the four strip/menu directions together and reuse the exact saved names.
 LEARN_ACTIONS = tuple(dict.fromkeys((*calculator.NAVIGATE, *calculator.ACTIONS)))
 
@@ -45,7 +48,7 @@ def learned_bindings(values, key, action, bank=None):
     edits = {field: action} if values[field] != action else {}
     if action == 'Disabled':
         return edits
-    single = pad_layout.LAYOUTS[values['pad_layout']].size >= pad_layout.configured_count(values, bank)
+    single = pad_layout.single_page(values, bank)
     target = shared_action(action, single)
     for other in calculator.DEFAULTS:
         old = calculator.field(other)
@@ -109,7 +112,7 @@ class DuplicateKeys:
         custom = set()
         # A page key can reach different pads after a page turn. Only collapse
         # it with an absolute slot when the entire bank fits on the page.
-        single = pad_layout.LAYOUTS[values['pad_layout']].size >= pad_layout.configured_count(values, bank)
+        single = pad_layout.single_page(values, bank)
         for key, default in calculator.DEFAULTS.items():
             action = values[calculator.field(key)]
             if action == 'Disabled':
@@ -198,9 +201,11 @@ class KeySequence:
         return ''
 
     def press(self, key):
-        if key in (None, 'Escape'):
+        if key is None or key is PAUSE or (key == 'Escape' and key in self.keys):
             self.notice = 'No key received' if key is None else ''
             self.state = 'options'
+        elif key not in calculator.DEFAULTS:
+            self.notice = 'Unsupported key'
         elif key in self.keys and self.keys.index(key) != self.index:
             self.notice = f'{key} used on {self.keys.index(key)+1:02}'
         else:
@@ -246,11 +251,11 @@ class SlotLearner(KeySequence):
     """One draft for the terminal and panel. Only Apply writes to the shared map."""
 
     def __init__(self, values, bank=None):
-        super().__init__(pad_layout.configured_count(values, bank))
+        super().__init__(pad_layout.learn_count(values, bank))
         self.notes = ()
         if values['pad_layout'] == pad_layout.PIANO:
             first = pad_layout.first_note(values['piano_start'], values['midi_root'])
-            self.notes = pad_layout.octave(first).notes
+            self.notes = pad_layout.octave(first, len(self.keys)).notes
 
     @property
     def title(self):
@@ -411,8 +416,8 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
         batch = session if wizard else None
         screen(win, title, rows or default_rows or ['Press a local keyboard, numpad or controller key'],
                message=info or f'Waiting up to {LEARN_TIMEOUT} seconds.',
-               footer='Esc options  Skip / undo / finish' if wizard else
-                      'Esc cancel' if identify else 'Esc or Q cancel')
+               footer='HID Esc maps / repeat or SSH Esc pauses' if wizard else
+                      'HID Esc maps / SSH Esc cancels' if identify else 'Esc or Q cancel')
         deadline = time.monotonic() + LEARN_TIMEOUT
         typed = None
         while time.monotonic() < deadline:
@@ -481,11 +486,21 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                                 pass
                     return key, keyboard
                 return key
+            if typed == chr(27):
+                # The local terminal can echo the same Escape we just learned.
+                # Always give evdev one poll first. SSH has no local HID echo.
+                if running and router.hub.terminal_echo(('Escape',)):
+                    typed = None
+                    continue
+                if not running and 'Escape' in physical:
+                    from local_hid import via_ssh
+                    if not via_ssh():
+                        physical.discard('Escape')
+                        typed = None
+                        continue
+                return PAUSE if wizard and not identify else None
             if identify:
                 # SSH can navigate and cancel, but cannot supply device identity.
-                # Poll evdev once more first, including for a physical Escape.
-                if typed == chr(27):
-                    return None
                 typed = terminal_key(raw, True)
                 continue
             # A local key can wake getch before the next HID poll. Prefer its
@@ -505,8 +520,6 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
                 if len(names) == 1 and names[0] in calculator.DEFAULTS:
                     return names[0]
             typed = terminal_key(raw, True)
-            if typed == chr(27):
-                return 'Escape' if wizard else None
             if not wizard and typed in ('q', 'Q'):
                 return None
         if identify:
@@ -524,9 +537,13 @@ def key_reader(win, values, *, device_only=False, gamepad_only=False,
         raise ValueError(f'No key received. Check {calculator.MENU_TITLE} > Input options > Setup or learn in the running sampler.')
 
     raw.timeout(40)
+    if running:
+        win.router.capturing_keys = True
     try:
         yield read
     finally:
+        if running:
+            win.router.capturing_keys = False
         raw.timeout(delay)
         if pad:
             pad.close()

@@ -279,7 +279,9 @@ def draw_search(win, c):
         if code and code not in LETTERS:
             keys.append('Tab' if code == chr(9) else 'Ctrl+'+chr(64+ord(code)) if ord(code)<27 else code)
         if c.bank.pad_layout == pad_layout.PIANO and action.startswith('Page slot '):
-            keys.append(pad_layout.PIANO_KEYS[int(action.split()[-1])-1].upper())
+            slot = int(action.split()[-1])
+            if slot <= len(pad_layout.PIANO_KEYS):
+                keys.append(pad_layout.PIANO_KEYS[slot-1].upper())
         if not c.calculator:
             keys.extend(k for k, v in c.shortcuts.items() if v == action)
         if code in CLIPBOARD_KEYS:
@@ -350,7 +352,7 @@ HELP = {
     'Play and record': (
         '1-9      Play pads on current page',
         '0        Switch page on paged grids',
-        'F1-F19   Play a slot (17–19 on extended projects)',
+        'F1-F37   Play a slot up to the project size',
         'Left/right  Browse slot settings',
         'Up/down or +/-  Adjust selected setting',
         'R        Arm, then hold a pad. Terminal: R, number, R',
@@ -517,9 +519,11 @@ def draw_help(c, line, height, width):
         piano = c.bank.pad_layout == pad_layout.PIANO
         if piano and title == 'Play and record':
             translated += [pad_layout.PIANO_HINT,
-                           '19 pads. 0 changes octave in Key Mode.',
+                           f'{c.bank.slot_count} pads. 0 changes octave in Key Mode.',
                            'Interface > Pad layout > Pad 1 note sets the first key.',
                            'Korg uses the upper row for chords and the lower row for melody.']
+            if c.bank.slot_count > pad_layout.PIANO_SIZE:
+                translated.insert(1, f'Pads 20-{c.bank.slot_count} use USB HID > Map keyboard or MIDI.')
         grid = True
         for row in rows:
             if row in PAD_AB_HELP:

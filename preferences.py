@@ -21,7 +21,7 @@ import power_monitor
 import quick_settings
 from screen_colors import ACCENTS, DEFAULT_FONT, FONT_SIZES
 from rgb_matrix import MODES, COLORS, STATES, palette
-from pad_layout import AUTO_NOTE, LAYOUTS, ORIGINS, MAX_SLOTS, PIANO_STARTS
+from pad_layout import AUTO_NOTE, LAYOUTS, ORIGINS, MAX_SLOTS, PIANO_SIZE, PIANO_STARTS, SLOT_OPTIONS
 import bgwxchords
 
 
@@ -115,7 +115,7 @@ SECTIONS = {
         'led_output': Field('LED output (blank off)', ''),
         'led_message': Field('Send as', 'Note', ('Note','CC')),
         'led_channel': Field('LED channel', 1, tuple(range(1,17))),
-        'led_base': number('First LED (-1 auto)', -1, -1, 128 - MAX_SLOTS),
+        'led_base': number('First LED (-1 auto)', -1, -1, 128 - PIANO_SIZE),
         **{'led_'+state: number(state.title()+' value', value, 0, 127)
            for state, value in midi_feedback.STATES.items()},
     },
@@ -252,6 +252,8 @@ SECTIONS['Settings strip'] = {
     for key in grid_keys.STRIP_SETTINGS
 }
 SECTIONS['Interface'] = {
+    'pad_slots': Field('Sample slots', 0, SLOT_OPTIONS,
+                       labels=tuple(str(n) if n else 'Auto' for n in SLOT_OPTIONS)),
     'pad_origin': Field('First pad corner', ORIGINS[0], ORIGINS),
     'piano_start': Field('Pad 1 note', AUTO_NOTE, PIANO_STARTS,
                          labels=tuple('Auto' if n == AUTO_NOTE else midi_settings.note_name(n)
@@ -390,8 +392,8 @@ def validate(values):
     midi_settings.validate({k: values['midi_' + k] for k in midi_settings.DEFAULTS})
     midi_settings.validate_channels(values['pad_channel'], values['keyboard_channel'])
     if (values['led_output'] and values['led_message'] == 'CC' and
-            values['led_base'] > 120 - MAX_SLOTS):
-        raise ValueError(f'Choose First LED at most {120 - MAX_SLOTS} to avoid CC120-127')
+            values['led_base'] > 120 - PIANO_SIZE):
+        raise ValueError(f'Choose First LED at most {120 - PIANO_SIZE} to avoid CC120-127')
     if values['play_only'] and values['autosave']:
         raise ValueError('Turn off autosave for playback only')
     for key in ('sample_dir', 'mix_dir'):

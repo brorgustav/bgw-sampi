@@ -5,7 +5,7 @@ control or storage thread. No callback reads a file or serializes a setting.
 """
 import chord_presets
 import loop_launch
-from pad_layout import MAX_SLOTS
+from pad_layout import MAX_SLOTS, PIANO_SIZE, bank_size
 from sound_layers import pack_balance, unpack_balance
 
 
@@ -50,13 +50,14 @@ def _saved_layers(bank):
     return _layers(bank)
 
 
-def snapshot(bank):
+def snapshot(bank, slots=None):
     mute, solo = mix(bank)
     primary, secondary, balance, octave, slices = _saved_layers(bank)
     return dict(version=1, master=_master(bank), sync=bank.sync, muted_choke=bank.muted_choke,
                 metronome=bank.seq.metronome, mute=sorted(mute), solo=sorted(solo),
                 chords=bank.chords.project_settings.copy(), primary=primary, secondary=secondary,
-                octave=octave, slices=slices, loop_launch=bank.loop_launch.copy(), **pack_balance(balance))
+                octave=octave, slices=slices, loop_launch=bank.loop_launch[:max(PIANO_SIZE, slots or bank.slot_count)],
+                **pack_balance(balance))
 
 
 def _signature(bank):
@@ -90,7 +91,7 @@ def launch(bank, keys, sync, chords):
     """Explicit command-line choices outrank a saved project at startup."""
     if keys:
         if keys > bank.slot_count:
-            bank.resize_slots(MAX_SLOTS)
+            bank.resize_slots(bank_size(keys))
         bank.parked_keys = None
         bank.selected = bank.chromatic = keys - 1
         bank.layer_slot, bank._legacy_balance = None, 50

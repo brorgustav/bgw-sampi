@@ -264,9 +264,8 @@ def home(draw, view, colour, accent, *, large=True):
     draw.polygon(((191,11),(194,11),(198,7),(198,19),(194,15),(191,15)),fill=DIM)
     text(draw,235,13,data.volume,header,35,INK,'rm',minimum=12 if large else None)
 
-    # The two rows of Piano keys occupy y=62..145 at their tallest.
-    # Use the space above for the notes or blend, and stack the A/B names
-    # below the keys so the player's hands always line up with the same keys.
+    # Folded keyboards use the full grid height. Keep the A/B names below it.
+    stacked = piano and not grid.split
     if notes:
         text(draw,120,42,notes,27,228,accent if view.matrix.key_note else DIM,'mm',minimum=14)
     elif piano and pair and pair.balance is not None:
@@ -276,9 +275,9 @@ def home(draw, view, colour, accent, *, large=True):
     elif piano and data.piano_detail:
         text(draw,120,42,data.piano_detail,19,228,DIM,'mm',minimum=14)
     if pair:
-        layer_rows(draw, pair, accent, other, large=large, stacked=piano)
+        layer_rows(draw, pair, accent, other, large=large, stacked=stacked)
     else:
-        text(draw,120,178 if piano else 196,data.name,25 if piano else 19 if large else 15,
+        text(draw,120,178 if stacked else 196,data.name,25 if stacked else 19 if large else 15,
              226,INK,'mm',minimum=15 if large else None)
     if not data.selecting:
         for x,d in ((7,1),(232,-1)):

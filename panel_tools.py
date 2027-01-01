@@ -382,7 +382,7 @@ class Tools:
         elif self.kind == 'open_project' and not self.files:
             hint = 'No projects saved here'
         elif self.kind == 'usb_projects':
-            hint = 'B Import 16 or 19 numbered WAVs'
+            hint = 'B Import numbered WAVs'
         if self.library and self.kind in ('library','file'):
             hint = 'Play exits  Paste loads'
             if self.preview_error:

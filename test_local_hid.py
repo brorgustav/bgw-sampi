@@ -1262,8 +1262,41 @@ class PhysicalInputs(TestCase):
         self.assertEqual(h.poll()[1]['keys']['Key A'], 'Loop')
         device.grab.assert_called_once_with()
 
+    def test_wizard_owner_can_reconnect_mid_row_without_losing_or_switching_maps(self):
+        names = ['Escape', 'Right', 'Row 1']
+        first = self.attach(2, names, uniq='Player')
+        self.scan.scan()
+        panel, router = self.learning_panel()
+        tool = panel.tool
+        tool.edit('keyboard_maps')
+        tool.key('B')
+        tool.key('B')
+
+        def tap(board, key):
+            self.send(board, (key, 1), (key, 0))
+            for _ in range(2):
+                router.handle(router.hub.poll(), time.monotonic())
+
+        router.owner = 'pad:/dev/input/event2'
+        tap(first, 'Escape')
+        self.assertEqual(tool.learn_action.sequence.index, 1)
+        del self.nodes['/dev/input/event2']
+        self.scan.scan()
+        router.hub.poll()
+        self.assertIsNone(router.owner)
+        self.assertTrue(panel.learning_key)
+        replacement = self.attach(2, names, uniq='Other')
+        moved = self.attach(8, names, uniq='Player')
+        self.scan.scan()
+        tap(replacement, 'Right')
+        self.assertEqual(tool.learn_action.sequence.index, 1)
+        tap(moved, 'Row 1')
+        self.assertEqual(tool.learn_action.sequence.keys[:2], ['Escape', 'Row 1'])
+        self.assertFalse(panel.b.trigger_count)
+        self.assertFalse(preferences.load()['keyboard_maps'])
+
     def test_device_setup_accepts_whole_row_in_one_packet_without_playing(self):
-        keys = ['Key '+ch for ch in 'ABCDEFGHIJKLMNOP']
+        keys = ['Escape'] + ['Key '+ch for ch in 'ABCDEFGHIJKLMNO']
         keyboard = self.attach(1, [*keys, 'Enter'], uniq='Row')
         self.scan.scan()
         panel, router = self.learning_panel()
@@ -1290,6 +1323,14 @@ class PhysicalInputs(TestCase):
         self.assertEqual(mapped, {k:f'Play slot {i}' for i,k in enumerate(keys,1)})
         self.assertEqual(router.hub.shared_keys, calculator.DEFAULTS)
         self.assertFalse(tool.restart_pending)
+        # Releasing the newly learned Escape must not close another menu or
+        # invoke its previous Stop action. It now plays the first pad.
+        panel.midi_menu(False)
+        self.send(keyboard, ('Escape',1), ('Escape',0))
+        for _ in range(2):
+            router.handle(router.hub.poll(), time.monotonic())
+        self.assertEqual(panel.b.trigger_count, 1)
+        self.assertFalse(panel.open)
 
     def test_wizard_collects_quick_taps_but_never_leaks_into_review(self):
         names = [*'0123456789', 'Left Ctrl', 'Left shift', 'Key Z', 'Key A',
@@ -1319,19 +1360,19 @@ class PhysicalInputs(TestCase):
             self.assertEqual(router.hub.controls.keymap[key], f'Play slot {i}')
             self.assertEqual(saved[calculator.field(key)], f'Play slot {i}')
 
-    def test_wizard_escape_drops_remaining_taps_even_after_resume(self):
+    def test_wizard_learns_escape_then_discards_queued_taps_on_pause(self):
         keyboard = self.attach(1, ['Key A', 'Escape', 'Key B', 'Key C'])
         self.scan.scan()
         panel, router = self.learning_panel()
         panel.tool.learn_slots()
-        self.send(keyboard, ('Key A',1), ('Escape',1), ('Key B',1))
-        for _ in range(2):
+        self.send(keyboard, ('Key A',1), ('Escape',1), ('Escape',0), ('Escape',1), ('Key B',1))
+        for _ in range(4):
             router.handle(router.hub.poll(), time.monotonic())
         self.assertEqual(panel.tool.learn_action.state, 'options')
         panel.tool.key('B')
         self.send(keyboard, ('Key C', 1))
         router.handle(router.hub.poll(), time.monotonic())
-        self.assertEqual(panel.tool.learn_action.keys[:3], ['Key A','Key C',None])
+        self.assertEqual(panel.tool.learn_action.keys[:4], ['Key A','Escape','Key C',None])
 
     def test_learn_consumes_the_local_copy_of_enter_only_once(self):
         keyboard = self.attach(1, ['Return', 'Enter', 'Row 1'])

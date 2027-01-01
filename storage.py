@@ -4,8 +4,7 @@ import json
 from dataclasses import asdict, dataclass, replace
 from samples import Pad, read_pcm
 from sequencer import Sequencer
-from pad_layout import STANDARD_SLOTS, MAX_SLOTS, PIANO
-from project_files import name, b_name, archive_slots, archive_sounds
+from project_files import name, b_name, archive_slots, archive_sounds, json_comment, read_comment
 from sound_layers import B_OFFSET, pack_balance, unpack_balance
 import sequence_notes
 import project_settings
@@ -52,16 +51,17 @@ def _combined_lengths(lengths, layers, parked):
 
 
 def _saved_slots(bank, sequence):
-    """Merely trying Piano must not turn a legacy bank into a 19-file bank."""
-    n = STANDARD_SLOTS
-    if bank.slot_count == n or bank.file_slots == MAX_SLOTS:
-        return bank.slot_count
-    if (any(_has_settings(bank, i) or _save_b(bank, i) for i in range(n, MAX_SLOTS))
+    """Keep the original file size until a newly available pad is used."""
+    n = bank.file_slots
+    if bank.slot_count == n:
+        return n
+    if (any(_has_settings(bank, i) or _save_b(bank, i) or bank.loop_launch[i] != 'Now'
+            for i in range(n, bank.slot_count))
             or any(slot >= n for group in project_settings.mix(bank) for slot in group)
             or any(event[2] >= n for event in sequence['events'])
             or any(slot >= n for group in sequence.get('mute_groups', ()) if group
                    for slots in group for slot in slots)):
-        return MAX_SLOTS
+        return bank.slot_count
     return n
 
 
@@ -164,7 +164,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint
             clips, take = tuple(bank.audio.clips), bank.take_id
         sequence = bank.seq.snapshot(bank.tempo)
         count = _saved_slots(bank, sequence)
-        settings = project_settings.snapshot(bank) if include_project else None
+        settings = project_settings.snapshot(bank, count) if include_project else None
         lengths = bank.lengths[:count]
         levels = bytes(bank.levels[:count])
         pads, fx = bank.pads[:count], bank.bus.fx
@@ -183,6 +183,8 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint
         with zipfile.ZipFile(temp, 'w') as archive:
             archive.comment = b'Sampi-levels-1:' + levels
             pages = sequence_notes.separate_pages(sequence)
+            if len(pages) > count:
+                raise ValueError('Pattern data exceeds project capacity')
             for i, size in enumerate(lengths):
                 # Any edit invalidates this snapshot before publication.
                 _write_wav(archive, name(i), bank.audio, i, rate, size, pages[i] if i < len(pages) else b'')
@@ -209,8 +211,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint
             if notes:
                 sequence['recorded_steps'] = len(notes)
                 sequence_notes.write_comments(archive, name, notes, count)
-            archive.getinfo(name(1)).comment = b'Sampi-seq-1:' + json.dumps(
-                sequence, separators=(',', ':')).encode()
+            archive.getinfo(name(1)).comment = json_comment(b'Sampi-seq-1:', sequence)
             pad_data = [asdict(pad) for pad in pads]
             library_files = [p.pop('library_file') for p in pad_data]
             slot_chords = [dict(p.pop('chord_setup')) or None for p in pad_data]
@@ -237,10 +238,7 @@ def _save(bank, rate, path, *, mark_saved=True, include_project=True, checkpoint
                 metadata['layer_b'] = sorted((*layers, *parked))
             if settings is not None:
                 metadata['project'] = project_settings.validate(settings, _combined_lengths(lengths, layers, parked))
-            comment = b'Sampi-v2:' + json.dumps(metadata, separators=(',', ':')).encode()
-            if len(comment) > 65535:
-                raise ValueError('Project settings exceed the file limit')
-            archive.getinfo(name(0)).comment = comment
+            archive.getinfo(name(0)).comment = json_comment(b'Sampi-v2:', metadata)
         with bank.lock:
             project_settings.observe(bank)
             changed = bank.version != version
@@ -325,7 +323,7 @@ def prepare_bank(path, rate, capacity, block, *, pad_ab=False):
             levels = list(archive.comment.split(b':',1)[1])
             if len(levels) != slots or max(levels) > 150:
                 raise ValueError('Invalid pad levels')
-        data = archive.getinfo(name(1)).comment
+        data = read_comment(archive.getinfo(name(1)).comment, b'Sampi-seq-1:')
         sequence = json.loads(data.split(b':', 1)[1]) if data.startswith(b'Sampi-seq-1:') else None
         notes = sequence_notes.read_comments(archive, name, slots)
         if isinstance(sequence, dict) and 'recorded_steps' in sequence:
@@ -339,7 +337,7 @@ def prepare_bank(path, rate, capacity, block, *, pad_ab=False):
         sequence_notes.read_pages(archive, name, sequence, slots)
         seq, tempo = Sequencer.load(sequence, slots)
         sequence_notes.read_layer_fields(archive, b_name, sequence, seq.notes, slots)
-        metadata = archive.getinfo(name(0)).comment
+        metadata = read_comment(archive.getinfo(name(0)).comment, b'Sampi-v2:')
         pads, fx = [Pad() for _ in range(slots)], FX()
         if metadata.startswith(b'Sampi-v2:'):
             try:
@@ -499,7 +497,7 @@ def install_bank(bank, rate, path, prepared, version, switching=True):
         bank.positions = lengths.copy()
         bank.reset_layers()
         bank.parked_b = parked
-        bank.resize_slots(MAX_SLOTS if bank.pad_layout == PIANO else bank.file_slots,
+        bank.resize_slots(max(bank.requested_slots, bank.file_slots),
                           include_b=bool(layers))
         for i, (size, pad, level, balance) in layers.items():
             j = i + B_OFFSET

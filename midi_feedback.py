@@ -70,7 +70,10 @@ class Feedback:
             loaded = tuple(b.pad_ready(i) for i in range(count))
             muted, solo = b.mute.copy(), b.solo.copy()
             loops = tuple(any(b.looping[j] for j in b.sounds(i)) for i in range(count))
-        if base < 0 or base + count > (128 if self.notes else 120):
+        # A saved high base can fit the old keyboard but not a larger project.
+        # Preserve its valid lights. Never send channel-mode CCs 120–127.
+        count = min(count, (128 if self.notes else 120) - base)
+        if base < 0 or count <= 0:
             raise ValueError('LED range exceeds note or controller limits')
         result = {}
         for i in range(count):

@@ -9,13 +9,24 @@ STANDARD_SLOTS = 16
 PIANO = 'Piano'
 # Preserve the original C–D# bindings. The last three keys play E, F and F#.
 PIANO_KEYS = "zsxdcvgbhnjm,l.;/'\\"
-MAX_SLOTS = len(PIANO_KEYS)
-BANK_SIZES = (STANDARD_SLOTS, MAX_SLOTS)
+# The typing shortcuts and the old sequencer format each cover 19 pads.
+# Neither is a limit on the number of sounds in a project.
+PIANO_SIZE = len(PIANO_KEYS)
+BANK_SIZES = (STANDARD_SLOTS, PIANO_SIZE, 25, 32, 37)
+MAX_SLOTS = BANK_SIZES[-1]
+SLOT_OPTIONS = (0, *BANK_SIZES[1:])  # Auto keeps the original size of each layout.
 PIANO_HINT = 'Pads 1-19   ' + ' '.join(PIANO_KEYS.upper())
-PIANO_NOTES = tuple(TONICS[n % 12] for n in range(MAX_SLOTS))
+PIANO_NOTES = tuple(TONICS[n % 12] for n in range(PIANO_SIZE))
 AUTO_NOTE = -1
-# Place Auto next to middle C. Keep both 19-key octaves within MIDI 0–127.
-PIANO_STARTS = (*range(60), AUTO_NOTE, *range(60, 128 - (MAX_SLOTS - 1) - 12))
+
+
+def highest_start(count):
+    """Leave room for every key, including the second octave setting."""
+    return 128 - count - 12
+
+
+# Keep saved starting notes valid. Local pitches are independent of MIDI input.
+PIANO_STARTS = (*range(60), AUTO_NOTE, *range(60, highest_start(PIANO_SIZE)+1))
 
 
 def first_note(start, root):
@@ -23,13 +34,13 @@ def first_note(start, root):
     return root if start == AUTO_NOTE else start
 
 
-def _cells(start):
+def _cells(start, count=PIANO_SIZE):
     # A leading sharp occupies the first half-column, before the first
     # natural. The two rows use the same classification as Korg playback.
     cells = []
     naturals = 0
     sharp_first = not melody_key(start)
-    for n in range(start, start + MAX_SLOTS):
+    for n in range(start, start + count):
         if melody_key(n):
             cells.append((1, naturals))
             naturals += 1
@@ -80,11 +91,12 @@ class Layout:
 
     def turn(self, slot):
         page, index = divmod(slot, self.size)
-        target = ((page + 1) % self.pages) * self.size + index
+        start = ((page + 1) % self.pages) * self.size
+        target = start + index
         if self.size == 12:
             # Keep the same cell when possible. Otherwise use the nearest
             # occupied row in this column, including pad 16 above pad 13.
-            while target >= self.count:
+            while target >= self.count and target - self.cols >= start:
                 target -= self.cols
         return min(target, self.count - 1)
 
@@ -117,7 +129,7 @@ class Layout:
 
 @dataclass(frozen=True)
 class PianoLayout(Layout):
-    count: int = MAX_SLOTS
+    count: int = PIANO_SIZE
     piano = True
     notes: tuple = PIANO_NOTES
     pitched: bool = False
@@ -131,16 +143,39 @@ class PianoLayout(Layout):
     def span(self):
         return self.position(self.size - 1)[1] + 1
 
+    @property
+    def split(self):
+        """First slot of the upper register on small screens, or zero."""
+        if self.size <= PIANO_SIZE:
+            return 0
+        return 12 if self.size == 25 else (self.size + 1) // 2
+
+    def register(self, slot):
+        """Return the visible half of a folded keyboard, low notes at the bottom."""
+        if not self.split:
+            return range(self.size)
+        return range(self.split) if slot < self.split else range(self.split, self.size)
+
     def pad_rect(self, slot, width, height, gap):
-        """Center two staggered rows of compact keys, about twice as tall as wide."""
+        """Fold longer keyboards into two registers without changing pad IDs."""
         row, col = self.position(slot)
-        step = (width + gap) / self.span
+        start = 0
+        span = self.span
+        if self.split:
+            keys = self.register(slot)
+            left = self.position(keys.start)[1]
+            col -= left
+            span = self.position(keys.stop - 1)[1] - left + 1
+            height = (height - 3*gap) // 2
+            if slot < self.split:
+                start = height + 3*gap
+        step = (width + gap) / span
         w = int(step) - gap
         h = min(round(w * 2.1), (height - gap) // 2)
         row_gap = min(2 * gap, height - 2*h)
         x = round(col * step)
         y = (height - 2*h - row_gap) // 2 + row * (h + row_gap)
-        return x, y, w, h
+        return x, start + y, w, h
 
     def sounding(self, bank):
         with bank.lock:
@@ -165,7 +200,7 @@ class PianoLayout(Layout):
 
     @property
     def size(self):
-        return len(PIANO_KEYS)
+        return self.count
 
     def cell(self, slot):
         return self.cells[slot % self.size]
@@ -185,6 +220,11 @@ class PianoLayout(Layout):
         return min(candidates)[1] if candidates else slot
 
     def pixel(self, slot):
+        if self.size > PIANO_SIZE:
+            # Use two LEDs per pad up to 32 slots, then one per pad.
+            width = 2 if self.size <= 32 else 1
+            row, col = divmod(slot * width, 8)
+            return (7 - row) * 8 + col
         # The lower 12 pads retain 2x2 blocks. Share the upper two rows
         # between pads 13–16 and 17–19, with two distinct LEDs per pad.
         if slot < 12:
@@ -192,17 +232,20 @@ class PianoLayout(Layout):
         return (8 if slot < 16 else 0) + slot % 4 * 2
 
     def leds(self, slot):
+        if self.size > PIANO_SIZE:
+            first = self.pixel(slot)
+            return (first, first+1) if self.size <= 32 else (first,)
         if slot < 12:
             return super().leds(slot)
         first = self.pixel(slot)
         return first, first + 1
 
 
-@lru_cache(maxsize=12)
-def piano_pads(first):
-    cells = _cells(first)
-    notes = tuple(TONICS[(first+i) % 12] for i in range(MAX_SLOTS))
-    return PianoLayout(sum(row for row,_ in cells), 2, notes=notes, cells=cells)
+@lru_cache(maxsize=64)
+def piano_pads(first, count=PIANO_SIZE):
+    cells = _cells(first, count)
+    notes = tuple(TONICS[(first+i) % 12] for i in range(count))
+    return PianoLayout(sum(row for row,_ in cells), 2, count=count, notes=notes, cells=cells)
 
 
 LAYOUTS = {
@@ -210,24 +253,44 @@ LAYOUTS = {
     '4x3': Layout(4, 3), '3x4': Layout(3, 4), '4x4': Layout(4, 4),
     PIANO: piano_pads(0),
 }
-MAX_PAGE_SIZE = max(layout.size for layout in LAYOUTS.values())
+MAX_PAGE_SIZE = MAX_SLOTS  # Piano is always one page.
 
 ORIGINS = ('Bottom left', 'Top left')
 
 
+def layout_count(layout, slots):
+    return max(slots, PIANO_SIZE if layout == PIANO else STANDARD_SLOTS)
+
+
+def bank_size(required):
+    """Smallest supported project size that contains this many pads."""
+    return next(size for size in BANK_SIZES if size >= required)
+
+
 def configured_count(values, bank=None):
-    if values.get('pad_layout') == PIANO or getattr(bank, 'slot_count', None) == MAX_SLOTS:
-        return MAX_SLOTS
-    return STANDARD_SLOTS
+    requested = layout_count(values.get('pad_layout'), values.get('pad_slots', 0))
+    return max(requested, getattr(bank, 'slot_count', STANDARD_SLOTS))
 
 
+def learn_count(values, bank=None):
+    """Map the chosen keyboard span even when a larger project remains open."""
+    return values.get('pad_slots') or configured_count(values, bank)
+
+
+def single_page(values, bank=None):
+    layout = LAYOUTS[values['pad_layout']]
+    return layout.piano or layout.size >= configured_count(values, bank)
+
+
+@lru_cache(maxsize=len(BANK_SIZES))
 def _grids(count):
-    return {(name, origin): layout if layout.piano else Layout(layout.cols, layout.rows, origin, count)
+    return {(name, origin): piano_pads(0, max(PIANO_SIZE, count)) if layout.piano
+            else Layout(layout.cols, layout.rows, origin, count)
             for name, layout in LAYOUTS.items() for origin in ORIGINS}
 
 
 GRIDS = _grids(STANDARD_SLOTS)
-EXTENDED_GRIDS = _grids(MAX_SLOTS)
+EXTENDED_GRIDS = _grids(PIANO_SIZE)
 
 
 def should_reset_origin(previous, layout):
@@ -235,10 +298,10 @@ def should_reset_origin(previous, layout):
 
 
 @lru_cache(maxsize=32)
-def octave(root):
+def octave(root, count=PIANO_SIZE):
     from midi_settings import note_name
-    grid = piano_pads(root % 12)
-    return PianoLayout(grid.cols, grid.rows, notes=tuple(note_name(root+i) for i in range(grid.size)),
+    grid = piano_pads(root % 12, count)
+    return PianoLayout(grid.cols, grid.rows, count=count, notes=tuple(note_name(root+i) for i in range(count)),
                        pitched=True, cells=grid.cells)
 
 
@@ -254,14 +317,14 @@ def key_target(bank):
 
 
 def grid(bank):
-    grids = EXTENDED_GRIDS if getattr(bank, 'slot_count', STANDARD_SLOTS) == MAX_SLOTS else GRIDS
-    layout = grids[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]
-    if layout.piano:
+    count = getattr(bank, 'slot_count', STANDARD_SLOTS)
+    if bank.pad_layout == PIANO:
+        count = max(PIANO_SIZE, count)
         first = bank.piano_root
         slot = key_target(bank)
         if slot is not None and not bank.slice_count:
             korg = bank.chords.enabled and bank.chords.preset == 'Korg'
             shift = 0 if korg else bank.pads[slot].transpose
-            return octave(first + shift + 12 * bank.key_octave)
-        return piano_pads(first % 12)
-    return layout
+            return octave(first + shift + 12 * bank.key_octave, count)
+        return piano_pads(first % 12, count)
+    return _grids(count)[bank.pad_layout, getattr(bank, 'pad_origin', ORIGINS[0])]

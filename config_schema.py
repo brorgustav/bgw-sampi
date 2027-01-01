@@ -1,6 +1,6 @@
 """Renderer-independent menu structure backed by the existing preferences."""
 from dataclasses import dataclass, replace
-from midi_settings import SPLIT_TITLE
+from midi_settings import SPLIT_TITLE, note_name
 import calculator
 import preferences as prefs
 import input_modes
@@ -32,7 +32,7 @@ LIVE = frozenset((*CHORD_KEYS, *SPLIT_KEYS, *DISPLAY_KEYS, *KEYPAD_BINDINGS, 'ke
                   'sample_dir','sample_autosave','volume','gain','normalize','gate_ms','trigger_db','trim_db','silence_ms','preroll_ms',
                   'mix_dir','rgb_mode','rgb_brightness','cc_mode','tui_fps','show_notes','view','theme','screen_theme',
                   'terminal_size','terminal_columns','terminal_rows','lcd_view',
-                  'monitoring','sync','muted_choke','confirm_paste','sample_preview','tempo_steps','pad_layout','pad_origin','piano_start', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
+                  'monitoring','sync','muted_choke','confirm_paste','sample_preview','tempo_steps','pad_layout','pad_slots','pad_origin','piano_start', *prefs.SECTIONS['Settings strip'], *prefs.SECTIONS['Pad state colors'],
                   *prefs.SECTIONS['Loaded pad colors'], *prefs.SECTIONS['Grid shortcuts'], *prefs.SECTIONS['Letter shortcuts'],
                   *prefs.SECTIONS[quick_settings.TITLE], *prefs.SECTIONS['Sequencer keys'], *prefs.SECTIONS['MIDI assignments']))
 
@@ -149,7 +149,7 @@ MENU = {
         EXTERNAL, BUTTONS, PIRATE, tool('Power readings'), tool('Check hardware support')),
     'Interface': (
         Page('Terminal size', ('terminal_size','terminal_columns','terminal_rows')),
-        Page('Pad layout', ('pad_layout','pad_origin','piano_start')),
+        Page('Pad layout', ('pad_layout','pad_origin','piano_start','pad_slots')),
         section('Pad state colors', 'Pad state colors'),
         section('Loaded pad colors', 'Loaded pad colors'),
         section('Control strip','Settings strip'),
@@ -320,8 +320,16 @@ def set_value(values, key, value):
         values[key] = value
 
 
-def editor_field(key, values):
-    """Keep the channel split separate and never swap a shortcut into Clear."""
+def piano_warning(values, bank=None):
+    start = pad_layout.first_note(values['piano_start'], values['midi_root'])
+    limit = pad_layout.highest_start(pad_layout.learn_count(values, bank))
+    if start > limit:
+        return f'Use {note_name(limit)} or lower for +1 oct'
+    return ''
+
+
+def editor_field(key, values, bank=None):
+    """Offer usable choices while keeping existing assignments editable."""
     field = FIELDS[key]
     if key == 'seq_key_clear':
         reserved = {values[k] for k in prefs.SECTIONS['Sequencer keys'] if k != key}
@@ -329,6 +337,9 @@ def editor_field(key, values):
         reserved = {values['seq_key_clear']}
     elif key in ('pad_channel', 'keyboard_channel'):
         reserved = {values['pad_channel' if key == 'keyboard_channel' else 'keyboard_channel']}
+    elif key == 'piano_start':
+        limit = pad_layout.highest_start(pad_layout.learn_count(values, bank))
+        reserved = {n for n in field.choices if n > limit and n != values[key]}
     elif field.choices and not values.get('pad_ab') and sound_layers.PAD_ACTIONS.intersection(field.choices):
         reserved = sound_layers.PAD_ACTIONS - {values[key]}
     else:

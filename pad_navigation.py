@@ -53,12 +53,19 @@ class Router:
         self.last = 0
         self.activity = {}
         self.lost = False
+        self.capturing_keys = False
         self.last_key = ''
 
     def disconnect(self, src):
         self.power.disconnect(src, time.monotonic())
         self.cancel_holds(src)
         if self.owner == src:
+            panel = getattr(self.c.bank, 'panel', None)
+            if self.capturing_keys or getattr(panel, 'learning_key', False):
+                # Disconnect drops held controls, not the wizard's partial
+                # map. It still checks the keyboard ID at every press.
+                self.reset(keep_panel=True)
+                return
             self.reset()
             self.lost = True
             self.c.menu.open = self.c.menu.parent = self.c.monitor = False
@@ -111,9 +118,9 @@ class Router:
             self.mirror(None)
         return '  '.join(labels)
 
-    def reset(self):
+    def reset(self, *, keep_panel=False):
         panel = getattr(self.c.bank, 'panel', None)
-        if self.owner and getattr(panel, 'modal', False):
+        if not keep_panel and self.owner and getattr(panel, 'modal', False):
             panel.midi_menu(False)
         self.last_key = ''
         self.strip_repeat = self.strip_press = None

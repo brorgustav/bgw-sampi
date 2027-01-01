@@ -69,7 +69,7 @@ class Menu:
                 status = (note + ' ' + status).rstrip()
             elif (not status and self.bank.pad_layout == pad_layout.PIANO
                   and self.bank.chromatic is None):
-                status = pad_layout.octave(self.bank.piano_root).notes[slot-1]
+                status = pad_layout.octave(self.bank.piano_root, self.bank.slot_count).notes[slot-1]
         if getattr(getattr(self.bank, 'mix_writer', None), 'active', False):
             status = ('WAV REC ' + status).rstrip()
         side = self.bank.layer_label if self.bank.has_b or self.bank.layers_linked else ''

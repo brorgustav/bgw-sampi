@@ -31,13 +31,14 @@ def piano_box(grid, slot, colour, *, height=156):
     if colour:
         # Leave room for the standalone heading and center in the remaining
         # space. The simple mirror has a larger area above its readout.
-        x, y, w, h = grid.pad_rect(slot, 232, height-10, 2)
+        top = 26 if grid.split and height == 156 else 0
+        x, y, w, h = grid.pad_rect(slot, 232, height-10-top, 2)
         x += 4
-        y += 4
+        y += 4 + top
     else:
         # Reserve the last scan line for the selection underline. A B-start
         # keyboard has twelve naturals, so give the digits an extra pixel.
-        gap = 1 if grid.cols == 12 else 2
+        gap = 1 if grid.split or grid.cols == 12 else 2
         x, y, w, h = grid.pad_rect(slot, 128, 43, gap)
     return x, y, x+w-1, y+h-1
 
@@ -74,6 +75,22 @@ def piano_label(draw, view, slot, state, box, ink, colour, *, large=True, marked
         if grid.pitched:
             label = label.rstrip('-0123456789')  # Octave appears in the readout below the keys.
         return oled_label(draw, label, center, (y+bottom)//2, ink, tall=large)
+    if grid.split:
+        # A folded key has room for a number, a state and the layer ticks.
+        tag = 'K' if view.is_key_pad(slot) else state
+        tagged = not grid.pitched and tag not in ('+', '-')
+        if tagged:
+            draw.text((center,y+6), tag, font=font_at(9), fill=ink, anchor='mm')
+        top, end = y + (9 if tagged else 1), bottom - (6 if marked else 1)
+        size = min(14 if large else 12, end-top+1)
+        if grid.pitched and len(label) > 2 and right-x < 22:
+            pitch = label.rstrip('-0123456789')
+            label = pitch + '\n' + label[len(pitch):]
+            size = 11 if large else 10
+        font = fitting_font(draw, max(label.splitlines(), key=len), size, right-x-3)
+        draw.text((center,(top+end)//2), label, font=font, fill=ink, anchor='mm',
+                  align='center', spacing=1)
+        return
     if large and grid.pitched and len(label) > 2:
         # A sharp and an octave together would force the entire note down to 7 px.
         pitch = label.rstrip('-0123456789')
@@ -158,7 +175,7 @@ def draw_matrix(draw, view, colour, *, piano_height=156, large=True, layer_color
             piano_label(draw, view, slot, state, (x,y,right,bottom), ink, colour,
                         large=large, marked=bool(sides))
             if sides:
-                layer_marks(draw, (x+right-11)//2, bottom-11, sides, layer_colors)
+                layer_marks(draw, (x+right-11)//2, bottom-(6 if grid.split else 11), sides, layer_colors)
             continue
         if colour:
             text = f'{slot+1:02}'

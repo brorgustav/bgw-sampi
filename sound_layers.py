@@ -15,7 +15,7 @@ SHARED_EDITS = frozenset((
     'choke', 'crossfade', 'free_loop', 'random_pitch', 'random_velocity',
 ))
 LINK_CONTROLS = SHARED_EDITS | {'trim_start', 'trim_end', 'loop'}
-# Never relocate B when a 16-pad project is expanded to the 19-key layout.
+# Keep B at a fixed offset while adding playable pads to a running project.
 B_OFFSET = MAX_SLOTS
 SOUND_LIMIT = 2 * MAX_SLOTS
 

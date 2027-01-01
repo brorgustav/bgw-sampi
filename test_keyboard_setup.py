@@ -85,6 +85,168 @@ class KeyboardSetup(unittest.TestCase):
         self.save.assert_called_once_with()
         self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'], dict(zip(keys, expected)))
 
+    def test_extended_piano_device_map_learns_and_plays_every_slot(self):
+        from bank import Bank
+        from terminal_ui import Controls
+        from test_sequence_notes import render
+        from samples import Pad
+        self.values.update(pad_layout='Piano', pad_slots=37, piano_start=57)
+        self.form = panel_forms.Form()
+        self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save)
+        self.select('Quick setup', 'Start 37 keys')
+        keys = [f'Key {ch}' for ch in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] + [
+            f'Row {n}' for n in range(10)] + ['Space']
+        for i, key in enumerate(keys):
+            self.assertEqual(self.form.page.title, f'Key {i+1}/37')
+            if i == 36:
+                self.assertEqual(self.form.screen()[1][0], 'Play slot 37 A6')
+            self.wizard.press(key, self.board)
+        self.select('Apply 37 changes')
+        self.save.assert_called_once_with()
+        preferences.save(self.values, preferences.defaults())
+        values = preferences.load()
+        device = controllers.profile('usb', True)
+        device['keys'] = values['keyboard_maps'][self.board.id]['keys']
+        b = Bank(128, 16)
+        b.pad_slots, b.pad_layout, b.piano_start = (values[k] for k in ('pad_slots','pad_layout','piano_start'))
+        hub = controllers.Hub(Controls(b, None), '', False, [])
+        self.addCleanup(hub.close)
+        for i, key in enumerate(keys):
+            b.pads[i] = Pad(mode='gate')
+            b.lengths[i] = b.positions[i] = 128
+            b.audio[i, :] = 1000+i
+            hub.dispatch((key, device, 'pad:usb'))
+            self.assertEqual(b.control_slot, i)
+            self.assertTrue(render(b, 8).any())
+            hub.dispatch((calculator.KeyUp(key), device, 'pad:usb'))
+            self.assertFalse(render(b, 8).any())
+        b.select_slot(0)
+        b.key_mode(True)
+        hub.dispatch(('Space', device, 'pad:usb'))
+        self.assertEqual(b.key_note, 'A6')
+        self.assertTrue(render(b, 8).any())
+        hub.dispatch((calculator.KeyUp('Space'), device, 'pad:usb'))
+        self.assertFalse(render(b, 8).any())
+
+    def test_smaller_keyboard_maps_its_own_range_in_a_large_project(self):
+        bank = NS(slot_count=37)
+        self.form = panel_forms.Form()
+        self.wizard = keyboard_setup.Wizard(self.form, self.values, self.save, bank)
+        self.select('Quick setup', 'Pad layout  3x3', 'Piano', 'Page pads  0/37',
+                    '[ ] Page pad 37')
+        self.form.back()
+        self.select('Sample slots  Auto', '25')
+        self.assertIn('Page pads  0/25', [r.label for r in self.form.page.items])
+        self.select('Start 25 keys')
+        self.assertEqual(self.wizard.actions[-1], 'Play slot 25')
+        self.assertEqual(bank.slot_count, 37)
+        self.assertEqual(len(keypad_config.SlotLearner(self.values, bank).keys), 37)
+        self.assertEqual(len(keypad_config.SlotLearner(self.values | {'pad_slots': 25}, bank).keys), 25)
+
+    def test_optional_menu_pass_only_fills_gaps_and_preserves_learned_pads(self):
+        board = self.board.with_keys({'Left': 'Navigate Left'})
+        self.select('Quick setup', 'Start 16 keys')
+        self.wizard.press('Escape', board)
+        self.form.back()
+        self.select('Review now', 'Menu keys  1/5', 'Start 4 keys')
+        self.assertEqual(self.wizard.actions, ['Navigate Right','Navigate Up','Navigate Down','Open menu'])
+        for key in ('Escape', 'Left'):
+            self.wizard.press(key, board)
+            self.assertEqual(self.wizard.sequence.index, 0)
+            self.assertIn('in use', self.form.notice)
+        for key in ('Right','Up','Down','Return'):
+            self.wizard.press(key, board)
+        self.assertFalse(any(row.label.startswith('Menu keys') for row in self.form.page.items))
+        self.assertFalse(self.values['keyboard_maps'])
+        self.select('Apply 5 changes')
+        keys = self.values['keyboard_maps'][board.id]['keys']
+        self.assertEqual(keys['Escape'], 'Play slot 1')
+        self.assertEqual(keys['Return'], 'Open menu')
+        self.assertNotIn('Left', keys)
+        self.save.assert_called_once_with()
+
+    def test_start_picker_leaves_room_for_both_octaves_and_keeps_old_notes(self):
+        for size in (19, 25, 32, 37):
+            settings = self.values | {'pad_layout':'Piano', 'pad_slots':size}
+            choices = config_schema.editor_field('piano_start', settings).choices
+            self.assertEqual(max(choices) + size-1 + 12, 127)
+            self.assertIn(-1, choices)
+        self.select('Quick setup', 'Pad layout  3x3', 'Piano', 'Starting note  Auto C4',
+                    'C#7', 'Sample slots  Auto', '37')
+        row = next(r for r in self.form.page.items if r.label.startswith('Starting note'))
+        self.assertEqual(row.label, 'Starting note  C#7')
+        self.assertIn('G5', row.hint)
+        self.select('Starting note  C#7')
+        self.assertNotIn('C7', [r.label for r in self.form.page.items])
+        self.select('G5', 'Start 37 keys')
+        self.assertEqual(self.wizard.notes[-1], 'G8')
+
+    def test_bad_key_does_not_consume_a_step_or_open_the_assignment_menu(self):
+        self.select('Map one key')
+        self.wizard.press('unknown', self.board)
+        self.assertEqual(self.form.kind, 'learn_key')
+        self.form.back()
+        self.select('Quick setup', 'Start 16 keys')
+        self.wizard.press('unknown', self.board)
+        self.assertEqual(self.wizard.sequence.index, 0)
+        self.wizard.press('Escape', self.board)
+        self.assertEqual(self.wizard.sequence.keys[0], 'Escape')
+
+    def test_choose_range_and_capture_escape_before_one_apply(self):
+        before = deepcopy(self.values)
+        self.select('Quick setup', 'Pad layout  3x3', 'Piano', 'Sample slots  Auto', '25',
+                    'Starting note  Auto C4', 'A3', 'Start 25 keys')
+        self.assertEqual(self.form.screen()[1][0], 'Play slot 1 A3')
+        self.wizard.press('Escape', self.board)
+        self.wizard.press('Escape', keyboard('other'))
+        self.assertEqual(self.form.page.title, 'Key 2/25')
+        self.wizard.press('Escape', self.board)
+        self.assertEqual(self.form.page.title, 'Paused')
+        self.select('Continue')
+        self.assertEqual(self.form.screen()[1][0], 'Play slot 2 A#3')
+        for ch in 'ABCDEFGHIJKLMNOPQRSTUVW':
+            self.wizard.press('Key '+ch, self.board)
+        self.assertEqual(self.form.screen()[1][0], 'Play slot 25 A5')
+        self.wizard.press('Return', self.board)
+        self.assertEqual(self.values, before)
+        self.select('Apply 28 changes')
+        self.save.assert_called_once_with()
+        self.assertEqual((self.values['pad_layout'], self.values['pad_slots'], self.values['piano_start']),
+                         ('Piano', 25, 57))
+        profile = self.values['keyboard_maps'][self.board.id]['keys']
+        self.assertEqual((profile['Escape'], profile['Return']), ('Play slot 1', 'Play slot 25'))
+        self.assertEqual(self.values[calculator.field('Escape')], 'Escape')
+        self.assertEqual(self.values['midi_root'], before['midi_root'])
+
+    def test_note_and_size_are_staged_and_failing_to_save_keeps_the_draft(self):
+        before = deepcopy(self.values)
+        self.select('Quick setup', 'Pad layout  3x3', 'Piano', 'Sample slots  Auto', '32',
+                    'Starting note  Auto C4', 'G3', 'Back', 'Quick setup')
+        self.assertIn('[x] Slots 1-16', self.form.screen()[1])
+        self.select('Pad layout  3x3', 'Piano', 'Starting note  Auto C4', 'G3', 'Start 19 keys')
+        self.wizard.press('Escape', self.board)
+        self.form.back()
+        self.select('Review now')
+        self.save.side_effect = OSError('Drive full')
+        self.select('Apply 3 changes')
+        self.assertEqual(self.form.page.title, 'Check settings')
+        self.assertEqual(self.values, before)
+        self.form.back()
+        self.save.side_effect = None
+        self.select('Apply 3 changes')
+        self.assertEqual(self.values['piano_start'], 55)
+        self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'], {'Escape':'Play slot 1'})
+
+    def test_terminal_escape_pauses_without_learning_while_hid_escape_maps(self):
+        options = iter(['Quick setup', 'Start 16 keys', 'Review now', 'Apply 1 change'])
+        def choose(win, title, labels, index, hint, **kwargs):
+            return labels.index(next(options))
+        with patch.object(keypad_config, 'key_reader') as reader:
+            read = reader.return_value.__enter__.return_value
+            read.side_effect = [('Escape', self.board), None]
+            keyboard_setup.terminal(MagicMock(), self.values, choose, self.save)
+        self.assertEqual(self.values['keyboard_maps'][self.board.id]['keys'], {'Escape':'Play slot 1'})
+
     def test_quick_setup_only_selected_actions_pause_skip_undo_and_add_more(self):
         self.select('Quick setup', '[x] Slots 1-16', '[ ] Four arrows', 'Start 4 keys')
         self.wizard.press('Key L', self.board)
@@ -96,7 +258,7 @@ class KeyboardSetup(unittest.TestCase):
         self.select('Undo last key')
         self.assertEqual(self.form.page.title, 'Key 1/4')
         self.wizard.press('Key A', self.board)
-        self.wizard.press('Escape', self.board)
+        self.form.back()
         self.select('Skip this action')
         self.assertEqual(self.form.page.title, 'Key 3/4')
         self.wizard.press('Key U', self.board)

@@ -97,6 +97,14 @@ class UsbBank(unittest.TestCase):
         self.assertEqual(self.bank.lengths, [4]*19)
         self.assertEqual(self.bank.audio[18,0], 1)
 
+    def test_larger_usb_kits_preserve_highest_pad(self):
+        for n in range(17, 38):
+            (self.root/f'{n}.wav').write_bytes((self.root/'01.wav').read_bytes())
+            if n in (25, 32, 37):
+                usb_bank.import_bank(self.bank, 48000, self.root, self.root/f'Kit{n}.zip')
+                self.assertEqual(self.bank.slot_count, n)
+                self.assertEqual(self.bank.audio[n-1,0], 1)
+
     def test_incomplete_or_invalid(self):
         last = self.root/'16.wav'
         last.unlink()

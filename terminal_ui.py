@@ -375,7 +375,7 @@ class Controls:
     def hit_slot(self, index, *, terminal_digit=False):
         b = self.bank
         if not 0 <= index < b.slot_count:
-            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot project')
+            return self.say(f'Pad {index+1} needs more Sample slots in Pad layout')
         if self.clipboard_actions:
             # Resolve the address first. Never send an edit through trigger(),
             # even for an empty slot, a recording pad or a pitched piano key.
@@ -405,7 +405,7 @@ class Controls:
 
     def pad_key(self, index):
         if index >= self.bank.slot_count:
-            return self.say(f'Pad {index+1} needs Piano layout or a 19-slot project')
+            return self.say(f'Pad {index+1} needs more Sample slots in Pad layout')
         if self.bank.chromatic is not None:
             return self.play_key(index, ('pad', index))
         self.select(index)

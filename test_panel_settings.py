@@ -421,6 +421,21 @@ class Editor(unittest.TestCase):
         self.assertFalse(self.s.restart_pending)
         self.assertFalse(self.s.changes)
 
+    def test_piano_size_is_live_and_sets_both_keyboard_learners(self):
+        import keypad_config
+        self.s.assign('pad_layout', 'Piano')
+        self.open('Interface', 'Pad layout', 'Sample slots')
+        self.assertEqual(self.p.detail[1], ('Auto', '19', '25', '32', '37', 'Back'))
+        self.send('Y', 'Y', 'Y', 'Y', 'B')
+        self.assertEqual((self.p.b.pad_slots, self.p.b.slot_count), (37, 37))
+        self.assertFalse(self.s.restart_pending)
+        learner = keypad_config.SlotLearner(preferences.load())
+        self.assertEqual(len(learner.keys), 37)
+        self.assertEqual(learner.notes[-1], 'C7')
+        self.send('A', 'A')
+        self.open('MIDI & Controllers', 'USB HID', 'Map keyboard', 'Quick setup')
+        self.assertIn('[x] Slots 1-37', self.p.detail[1])
+
     def test_slot_wizard_panel_learns_without_playing_and_updates_live_once(self):
         import calculator
         import controllers
@@ -466,7 +481,7 @@ class Editor(unittest.TestCase):
         self.assertFalse(self.p.learning_key)
         self.open('Continue')
         self.assertTrue(self.p.learning_key)
-        self.s.capture_key('Escape')
+        self.send('B')
         self.open('Skip this slot')
         self.s.capture_key('2')
         self.send('B')

@@ -4,6 +4,16 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- Piano and the rectangular grids support up to 37 sample slots. Choose
+  Auto, 19, 25, 32 or 37 under Interface → Pad layout → Sample slots. Existing
+  projects retain their saved size until you use an extra slot.
+- USB HID → Map keyboard → Quick setup can stage the layout, key count and
+  Piano starting note alongside the keyboard map. Pressing physical Esc
+  assigns the key. Pressing it again during the pass pauses for corrections.
+  SSH Escape and panel B pause without taking a key. Failed saves keep the draft.
+  The optional Menu keys pass adds missing directions and Open menu using free keys.
+- Longer keyboards fit the LCD in two sections. Project storage, sequencer,
+  MIDI feedback, USB WAV imports and keyboard learning follow the new sizes.
 - The Pirate LCD and terminal share five main choices. **Edit pad** follows
   your last pad, **Record** groups recording and monitoring, **Sequencer**
   includes transport, **Project** includes Mixer & FX, and **Settings**

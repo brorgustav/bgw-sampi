@@ -121,7 +121,7 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
     def press(i, key):
         with bank.lock:
             if bank.pad_layout == pad_layout.PIANO and pad_layout.key_target(bank) is not None:
-                i += (len(pad_layout.PIANO_KEYS) if bank.slice_count else 12)*bank.key_octave
+                i += (bank.slot_count if bank.slice_count else 12)*bank.key_octave
             bank.trigger(i, key=('desktop', key))
 
     try:

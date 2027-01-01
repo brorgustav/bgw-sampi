@@ -134,7 +134,7 @@ def main(boot_marker=None, startup_ui=None):
                         help='save finished takes as WAVs in the sample library (default off)')
     parser.add_argument('--gain', type=int, default=None, help='software input gain 0-400 percent')
     parser.add_argument('--key-mode', dest='chromatic', type=int, metavar='SLOT',
-                        help='start Key Mode on slot 1-19 for all controllers')
+                        help='start Key Mode on slot 1-37 for all controllers')
     parser.add_argument('--chromatic', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--chords', dest='chord_enabled', action=argparse.BooleanOptionalAction,
                         help='enable BGWxChords in Key Mode or on the split keyboard for this run')
@@ -436,6 +436,7 @@ def main(boot_marker=None, startup_ui=None):
         sampler.configure_split(args.channel_split, args.pad_channel, args.keyboard_channel)
         sampler.chords.configure(sampler, args.chords)
         sampler.max_voices = args.voices
+        sampler.pad_slots = args.interface.get('pad_slots', 0)
         sampler.pad_layout = args.interface['pad_layout']
         sampler.pad_origin = args.interface.get('pad_origin', 'Bottom left')
         sampler.piano_start = args.interface.get('piano_start', sampler.piano_start)

@@ -12,8 +12,11 @@ from sound_layers import pad_number
 from key_voices import Group
 import sequence_notes as recorded
 import loop_launch
-from pad_layout import STANDARD_SLOTS, MAX_SLOTS
+from pad_layout import STANDARD_SLOTS, BANK_SIZES, bank_size
 from sequence_notes import Note, UNITS, PAGE, MAX_STEPS, LENGTHS
+
+# Original files used 19 columns even on a 16-pad grid.
+LEGACY_RATCHET_SLOTS = 19
 
 
 class Hit(NamedTuple):
@@ -95,14 +98,17 @@ class Sequencer:
         if any(n != PAGE for n in self.lengths) or any(row[1] >= PAGE for row in events):
             data['lengths'] = self.lengths.copy()
         # Leave seven-field legacy hits and the 17–64 ZIP extra fields unchanged.
-        # A dense ASCII grid stays under 5 KB even for 19 fully populated lanes.
+        # Record the stride only if the original grid cannot represent the lanes.
         marks = None
         for p, s, i, *_ in events:
             count = self.bars[p][s][i].ratchets
             if count > 1:
                 if marks is None:
-                    marks = ['1'] * (4*MAX_STEPS*MAX_SLOTS)
-                marks[(p*MAX_STEPS+s)*MAX_SLOTS+i] = str(count)
+                    stride = bank_size(max(LEGACY_RATCHET_SLOTS, 1 + max(e[2] for e in events)))
+                    if stride != LEGACY_RATCHET_SLOTS:
+                        data['ratchet_slots'] = stride
+                    marks = ['1'] * (4*MAX_STEPS*stride)
+                marks[(p*MAX_STEPS+s)*stride+i] = str(count)
         if marks is not None:
             data['ratchets'] = ''.join(marks).rstrip('1')
         if self.song:
@@ -173,12 +179,15 @@ class Sequencer:
                          number(pitch, -127, 127),
                          None if balance is None else number(balance, -100, 100))
         marks = data.get('ratchets', '')
-        if not isinstance(marks, str) or len(marks) > 4*MAX_STEPS*MAX_SLOTS:
+        stride = data.get('ratchet_slots', LEGACY_RATCHET_SLOTS)
+        if (type(stride) is not int or stride not in BANK_SIZES
+                or not LEGACY_RATCHET_SLOTS <= stride <= max(LEGACY_RATCHET_SLOTS, slot_count)
+                or not isinstance(marks, str) or len(marks) > 4*MAX_STEPS*stride):
             raise ValueError('Invalid ratchets')
         for index, count in enumerate(marks):
             if count == '1':
                 continue
-            cell, i = divmod(index, MAX_SLOTS)
+            cell, i = divmod(index, stride)
             p, s = divmod(cell, MAX_STEPS)
             row = seq.bars[p][s]
             if count not in '234' or i not in row:

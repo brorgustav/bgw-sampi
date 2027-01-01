@@ -707,6 +707,22 @@ class Devices(unittest.TestCase):
         self.assertIsNone(router.owner)
         self.assertEqual(b.trigger_count, 0)
 
+    def test_key_capture_keeps_the_wizard_alive_on_disconnect_only_during_learn(self):
+        import keypad_config
+        from pad_navigation import Window
+        self.router.open('pad:a', 1)
+        win = Window(self.c.win, self.router, lambda: True)
+        with keypad_config.key_reader(win, preferences.defaults(), identify=True):
+            self.hub.on_disconnect('pad:a')
+            self.assertTrue(self.c.menu.open)
+            self.assertIsNone(self.router.owner)
+            self.assertFalse(self.router.lost)
+        self.assertFalse(self.router.capturing_keys)
+        self.router.owner = 'pad:a'
+        self.hub.on_disconnect('pad:a')
+        self.assertFalse(self.c.menu.open)
+        self.assertTrue(self.router.lost)
+
     def test_disconnect_leaves_nested_prompt_without_accepting(self):
         from pad_navigation import Window, NavigationLost
         self.router.open('pad:a', 1)

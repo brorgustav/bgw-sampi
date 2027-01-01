@@ -11,7 +11,7 @@ import wave
 import zipfile
 
 import samples
-from pad_layout import STANDARD_SLOTS, MAX_SLOTS
+from pad_layout import MAX_SLOTS, bank_size
 import storage
 
 
@@ -92,7 +92,7 @@ def tracks(root):
         if slot in files:
             raise ValueError(f'Two WAV files for pad {slot}')
         files[slot] = path
-    count = MAX_SLOTS if any(i > STANDARD_SLOTS for i in files) else STANDARD_SLOTS
+    count = bank_size(max(files, default=0))
     for i in range(1, count+1):
         if i not in files:
             raise ValueError(f'Missing {i:02}.wav in {folder.name}')

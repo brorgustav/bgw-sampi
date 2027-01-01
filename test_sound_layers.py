@@ -958,7 +958,7 @@ class PadLayers(unittest.TestCase):
             for j in b.sounds(i):
                 samples.put(b, j, np.full(31+j, j+1, 'i2'),
                             replace(self.pad, name=f'Voice {j}', pan=j-19, locked=bool(j%2)),
-                            100+j)
+                            100+i)
             b.pad_balances[i] = i*5
         storage.save(b, 8000, self.file)
         self.assertTrue(sampi_backup.bank_file(self.file))
@@ -969,9 +969,11 @@ class PadLayers(unittest.TestCase):
         self.assertEqual(fresh.slot_count, 19)
         self.assertEqual((fresh.pads, fresh.levels, fresh.pad_balances),
                          (b.pads, b.levels, b.pad_balances))
-        for i, size in enumerate(fresh.lengths):
-            self.assertEqual(size, 31+i)
-            np.testing.assert_array_equal(fresh.audio[i, :size], b.audio[i, :size])
+        for pad in range(19):
+            for i in fresh.sounds(pad):
+                size = fresh.lengths[i]
+                self.assertEqual(size, 31+i)
+                np.testing.assert_array_equal(fresh.audio[i, :size], b.audio[i, :size])
 
     def test_project_switch_drops_previous_rows_and_failed_load_does_not_allocate_b(self):
         b = self.b

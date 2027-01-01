@@ -302,7 +302,7 @@ def draw(win, controls, rate, glitches, midi, saving):
     keys, switch = grid_keys.visible_keys(controls, visible)
     page = f'Page {selected//layout.size+1}/{layout.pages}' if layout.pages > 1 else 'All pads'
     if layout.piano:
-        notes = layout.notes if layout.pitched else pad_layout.octave(b.piano_root).notes
+        notes = layout.notes if layout.pitched else pad_layout.octave(b.piano_root, layout.size).notes
         page = f'Piano  {notes[0]}–{notes[-1]}'
     if b.pad_ab:
         page = f'Layer {b.layer_label}  {page}'
