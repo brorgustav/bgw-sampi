@@ -201,7 +201,22 @@ class Patterns(unittest.TestCase):
         pixels,_ = rgb_matrix.draw(b,0)
         self.assertTrue(all(pixels[i] == rgb_matrix.YELLOW for i in pad_layout.pixels(15)))
 
+    def test_new_projects_start_with_two_pages_and_preserve_explicit_lengths(self):
+        self.assertEqual(self.q.lengths, [32]*4)
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'New.zip'
+            storage.create_empty(path, 48000)
+            b = Bank(8000, 37, 48000)
+            storage.load(b, 48000, path)
+            self.assertEqual(b.seq.lengths, [32]*4)
+            for lengths in ([16,32,48,64], [16]*4):
+                b.seq.lengths = lengths.copy()
+                storage.save(b, 48000, path)
+                storage.load(b, 48000, path)
+                self.assertEqual(b.seq.lengths, lengths)
+
     def test_legacy_or_malformed_pattern_metadata(self):
+        self.q.lengths = [16]*4
         raw = json.loads(json.dumps(self.q.snapshot(120)))
         self.assertNotIn('lengths',raw)
         self.assertEqual(Sequencer.load(raw)[0].lengths,[16]*4)

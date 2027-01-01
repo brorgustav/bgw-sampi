@@ -219,7 +219,7 @@ class StepNavigation(unittest.TestCase):
         v = self.view()
         self.assertEqual(v.step_focus.column, 1)
         self.assertEqual(v.steps[1:3], ((True,True,False), (True,False,True)))
-        self.assertEqual(compact(v,p.display), ('P1  Step 02/16','Pad 01 Hit'))
+        self.assertEqual(compact(v,p.display), ('P1  Step 02/32','Pad 01 Hit'))
         render(b,1)
         self.assertEqual(self.view().steps[1:3], ((True,True,True), (True,False,False)))
         self.assertIsNotNone(snapshot(p,q.browsed_at+2).step_focus)
@@ -227,7 +227,7 @@ class StepNavigation(unittest.TestCase):
         for width,height in ((25,8),(80,24)):
             win = Screen(width, height)
             draw(win,self.c,12000,p.monitor,'USB',False)
-            self.assertIn('Step 02/16', '\n'.join(win.rows))
+            self.assertIn('Step 02/32', '\n'.join(win.rows))
             self.assertIn('[X]', '\n'.join(win.rows))
         self.assertIsNone(snapshot(p,q.browsed_at+2).step_focus)
 
@@ -243,7 +243,7 @@ class StepNavigation(unittest.TestCase):
         q.set_length(b,16)
         self.assertEqual(q.cursor,14)
         q.edit = 2
-        self.assertEqual(q.cursor,15)
+        self.assertEqual(q.cursor,31)
 
 
 class StepPlayback(unittest.TestCase):

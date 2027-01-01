@@ -299,6 +299,9 @@ def run(bank, rate, active, glitches, project=None, *, pad_router=None):
                 large = large_font(options)
                 fonts = display_fonts(large)
             screen.fill('#11161c')
+            if bank.seq.overdub:
+                pg.draw.circle(screen, '#fff0ef', (686, 16), 8)
+                pg.draw.circle(screen, '#ff354b', (686, 16), 7)
             if power := getattr(bank, 'power_notice', None):
                 label(power.title, 48, 220, accent, 38)
                 label(power.detail, 48, 290, WHITE, 32)

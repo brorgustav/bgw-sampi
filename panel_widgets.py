@@ -62,7 +62,7 @@ def blend(draw, view, accent, *, large=True):
              item.target.replace('Sample #', 'Pad '))
     status = view.status.replace('Blend A / B', '').strip()
     text(draw,6,14,title,18 if large else 15,104,INK,minimum=12)
-    text(draw,234,14,status or item.label,17 if large else 14,118,
+    text(draw,234-view.header_inset,14,status or item.label,17 if large else 14,118-view.header_inset,
          AMBER if status else DIM,'rm',minimum=12)
     draw.line((6,28,233,28),fill=CARD)
     draw.rounded_rectangle((5,175,234,236),radius=7,fill=CARD)
@@ -150,7 +150,7 @@ def recording(draw, view, accent, waveform, *, large=True):
     text(draw,48,15,title,size,82,BG,'mm',minimum=14)
     if data.wav:
         text(draw,116,15,'WAV',15,43,RED,'mm')
-    text(draw,234,15,data.target,20 if large else 17,94,INK,'rm',minimum=16)
+    text(draw,234-view.header_inset,15,data.target,20 if large else 17,94-view.header_inset,INK,'rm',minimum=14)
     if not strip or not running:
         text(draw,6,43,data.source,size,117 if data.monitor else 228,INK,minimum=14)
         text(draw,234,43,data.monitor,size,106,DIM,'rm',minimum=13)
@@ -256,13 +256,16 @@ def home(draw, view, colour, accent, *, large=True):
     other = secondary(accent)
     tone = RED if 'REC' in status else other if status and status != page else DIM
     text(draw,100,13,status,header,54,tone,'mm',minimum=10)
-    draw.line((131,7,131,20),fill=CARD)
-    # Beat and speaker symbols are vector shapes. No icon fonts required.
-    draw.ellipse((138,15,142,19),fill=accent)
-    draw.line(((142,17),(142,7),(146,9)),fill=accent,width=2)
-    text(draw,149,13,data.tempo,header,39,INK,minimum=12)
-    draw.polygon(((191,11),(194,11),(198,7),(198,19),(194,15),(191,15)),fill=DIM)
-    text(draw,235,13,data.volume,header,35,INK,'rm',minimum=12 if large else None)
+    # Trade the decorative note for the recording lamp without shrinking the values.
+    right = 235-view.header_inset
+    if not view.seq_recording:
+        draw.line((131,7,131,20),fill=CARD)
+        draw.ellipse((138,15,142,19),fill=accent)
+        draw.line(((142,17),(142,7),(146,9)),fill=accent,width=2)
+    text(draw,right-86,13,data.tempo,header,39,INK,minimum=12)
+    x = right-44
+    draw.polygon(((x,11),(x+3,11),(x+7,7),(x+7,19),(x+3,15),(x,15)),fill=DIM)
+    text(draw,right,13,data.volume,header,35,INK,'rm',minimum=12 if large else None)
 
     # Folded keyboards use the full grid height. Keep the A/B names below it.
     stacked = piano and not grid.split
@@ -346,7 +349,7 @@ def button_cards(draw, buttons, ink, *, large=True):
 def decision(draw, view, *, large=True):
     """A two-button question has no list cursor or default selection."""
     title, items, _, _ = view.menu
-    text(draw,120,23,title,20 if large else 16,218,AMBER,'mm')
+    text(draw,120-view.header_inset//2,23,title,20 if large else 16,218-view.header_inset,AMBER,'mm')
     draw.line((8,43,231,43),fill=CARD)
     text(draw,120,72 if view.title else 83,items[0],26 if large else 21,226,INK,'mm',minimum=14)
     if view.title:
@@ -401,9 +404,10 @@ def menu(draw, view, colour, accent, *, large=True):
     title_size, counter_size, hint_size = (17,14,14) if colour else (9,9,9)
     if large:
         title_size, counter_size, hint_size = (21,17,16) if colour else (10,10,10)
-    text(draw,x,y,title,title_size,w-2*x-space,tone,minimum=12 if colour else 8)
+    right = w-x-(view.header_inset if colour else 0)
+    text(draw,x,y,title,title_size,right-x-space,tone,minimum=12 if colour else 8)
     if counter:
-        text(draw,w-x,y,counter,counter_size,space,tone if edit else muted,'rm',
+        text(draw,right,y,counter,counter_size,space,tone if edit else muted,'rm',
              minimum=(12 if colour else 8) if large else None)
     if colour:
         draw.line((7,30,232,30),fill=CARD)

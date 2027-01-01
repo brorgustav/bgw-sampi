@@ -9,6 +9,7 @@ from grid_keys import MAX_REPEAT_SECONDS, STRIP_DELAY
 import hid_shutdown
 import sequence_controls as sq
 import sound_layers as layers
+from terminal_size import TransportWindow
 
 CODES = {'Up':curses.KEY_UP, 'Down':curses.KEY_DOWN, 'Left':curses.KEY_LEFT,
          'Right':curses.KEY_RIGHT, 'OK':10, 'Back':27}
@@ -562,16 +563,13 @@ class Router:
                 return self.send(code, nested)
 
 
-class PollingWindow:
+class PollingWindow(TransportWindow):
     """One maintenance tick per timed key read, including nested dialogs."""
     def __init__(self, win, active, keymap=None):
-        self.win, self.active = win, active
+        super().__init__(win)
+        self.active = active
         self.keymap = keymap
-        self.performance = None
         self.typing = False
-
-    def __getattr__(self, name):
-        return getattr(self.win, name)
 
     def getch(self):
         if not self.active():

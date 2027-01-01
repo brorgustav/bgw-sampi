@@ -80,6 +80,7 @@ class SongTests(unittest.TestCase):
 
     def test_song_repeats_mixes_stops_and_restores_live_mix(self):
         b, q = self.b, self.q
+        q.lengths = [16]*4  # One bar per section for this arrangement.
         b.mute.add(1)
         q.chain = (2,)
         q.mute_groups[0] = frozenset([0]), frozenset()
@@ -102,7 +103,7 @@ class SongTests(unittest.TestCase):
 
     def test_song_loop_on_full_pattern_and_quantized_capture(self):
         b, q = self.b, self.q
-        q.lengths[1] = 32
+        q.lengths[:2] = [16, 32]
         q.set_song(b,[Section(1,2), Section(0)],'Loop')
         q.record(True)
         render(b,3190)

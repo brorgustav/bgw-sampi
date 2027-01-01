@@ -53,6 +53,27 @@ class Simplicity(unittest.TestCase):
         draw(win, self.c, 48000, (0, 0), 'Keys', False)
         return '\n'.join(row.rstrip() for row in win.rows)
 
+    def test_sequence_lamp_on_grid_editors_and_nested_menu(self):
+        from pad_navigation import PollingWindow
+        from sampler_menu import screen
+        self.b.seq.start()
+        self.assertNotIn('●', self.frame().splitlines()[0])
+        self.b.seq.record(True)
+        for mode in ('', 'help', 'seq', 'live'):
+            self.c.mode = mode
+            for size in ((25,8), (80,24)):
+                self.assertEqual(self.frame(*size).splitlines()[0][-1], '●')
+        w = PollingWindow(Screen(50,12), lambda: True)
+        w.performance = self.c
+        screen(w, 'Settings', ('Sound','Back'))
+        self.assertEqual(w.win.rows[0][-1], '●')
+        self.b.seq.stop()
+        screen(w, 'Settings', ('Sound','Back'))
+        self.assertEqual(w.win.rows[0][-1], ' ')
+        self.c.mode = ''
+        self.b.record_button.press(self.b, 'test')
+        self.assertNotIn('●', self.frame().splitlines()[0])
+
     def test_live_key_notes_do_not_linger_in_the_octave_message(self):
         from dataclasses import replace
         self.b.pads[0] = replace(self.b.pads[0], mode='gate')

@@ -1955,8 +1955,9 @@ Load a drum sample on pad 1, move to its row and toggle steps 1, 5, 9 and
 13 with Enter. Press Space.
 Each column is a sixteenth note. Esc returns to the pads while playback continues.
 
-Each of the four patterns starts at **16 steps**. Press **.** once for 32,
-twice for 48 or three times for **64 steps**. Press **,** to shorten it.
+Each of the four patterns in a new project starts at **32 steps** (two bars).
+Press **.** for 48, then again for **64 steps**. Press **,** to shorten by
+one bar. Saved projects keep their pattern lengths.
 The grid shows one bar at a time. Use **Page Down** to reach steps 17–32
 and **Page Up** to return. You can also move across the boundary with the
 arrows. The editor stays on the page you chose while the playback displays
@@ -2051,7 +2052,10 @@ older build discards the later pages and may also discard chord details.
 
 **Record + Sequencer play/stop** starts recording pad hits from the grid.
 Hold **Record**, press **Sequencer play/stop**, then release both. Look for
-**SQ REC** and play your pads. Their audio stays intact. If a pattern is
+**SQ REC** and play your pads. A steady **●** in the top right of the Pirate
+LCD, terminal and desktop stays visible while the sequencer records, even
+in menus. It clears when you end the overdub or stop. Recording a sample
+alone leaves it off. Your pads keep their audio. If a pattern is
 already playing, press Record first to join it without restarting.
 
 - **MIDI** uses **CC64 + CC96** by default. Use momentary buttons with the

@@ -81,7 +81,7 @@ class SequenceTests(unittest.TestCase):
             q.bars[0][s][0] = Hit()
         q.bars[1][0][0] = Hit()
         q.start()
-        self.assertEqual(self.hits(1601), [0, 125, 200, 1600])
+        self.assertEqual(self.hits(3201), [0, 125, 200, 3200])
         self.assertEqual(q.pattern, 1)
 
     def test_editor_save_and_restore(self):
@@ -103,7 +103,7 @@ class SequenceTests(unittest.TestCase):
         self.hits(75)
         self.b.trigger(0, 82)
         self.assertEqual(self.q.bars[0][1][0], Hit(82))
-        self.assertEqual(self.hits(1626), [0, 1625])
+        self.assertEqual(self.hits(3226), [0, 3225])
         self.b.stop()
         self.assertFalse(self.q.running)
 
@@ -124,5 +124,6 @@ class SequenceTests(unittest.TestCase):
     def test_invalid_pattern(self):
         data = json.loads(json.dumps(self.q.snapshot(120)))
         data['events'] = [[0, 16, 0, 100, 100, 0, None]]
+        del data['lengths']  # A legacy, single-page sequence cannot contain step 17.
         with self.assertRaises(ValueError):
             Sequencer.load(data)

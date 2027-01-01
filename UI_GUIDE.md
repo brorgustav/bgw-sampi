@@ -1098,11 +1098,20 @@ times within its step. Press **/** to arrange patterns, repeats and mute
 groups into a song. On the panel, choose **Sequencer → Steps & patterns → Step settings** or
 **Song arranger**. See [Probability, ratchets and songs](README.md#probability-ratchets-and-songs).
 
-Each pattern can hold **16, 32, 48 or 64 steps**. In the step editor, **.**
+New projects start each pattern at **32 steps** across two pages. Existing
+projects keep their saved lengths. Each pattern can hold **16, 32, 48 or
+64 steps**. In the step editor, **.**
 adds a bar and **,** shortens the pattern by one bar. Press **Page Down**
 or **Page Up** to jump between bars, or keep moving with the arrow keys.
 On standalone screens, scroll below the hits to **Length** and **Page**.
 Shortening only hides the later steps. **K** saves the lengths with the project.
+
+The red **●** in the top right of the Pirate LCD and desktop means the
+sequencer is recording. The terminal uses the same dot, in red where
+colours are available. It stays on when you open a menu. End the overdub
+to clear the dot and keep playing. Recording a sample has its own indicator.
+
+![Sequencer recording on the Pirate LCD grid, step page and menu](docs/pirate-seq-rec.png)
 
 Inside the step editor press **R**, play **F1–F16**, then press **R** again
 to listen to the loop. **U** removes the entire continuous pass, including

@@ -69,6 +69,22 @@ class FixedTerminal(unittest.TestCase):
         self.assertEqual(ui.bank.bounds(0)[0],100)
 
     @patch('terminal_size.curses.newpad')
+    def test_sequencer_lamp_fits_the_visible_canvas(self, pad):
+        ui = Controls(Bank(16, 8), SimpleNamespace(level=50))
+        ui.colors['REC'] = 512
+        ui.bank.seq.record(True)
+        screen = Mock()
+        win = terminal_size.TransportWindow(terminal_size.Canvas(screen, (24,80)), ui)
+        for cols in (50,100):
+            screen.getmaxyx.return_value = (24,cols)
+            win.refresh()
+            pad.return_value.addnstr.assert_called_with(
+                0,min(80,cols)-1,'●',1,512 | curses.A_BOLD)
+        pad.return_value.addnstr.side_effect = [UnicodeError(), None]
+        win.refresh()
+        pad.return_value.addnstr.assert_called_with(0,79,'*',1,512 | curses.A_BOLD)
+
+    @patch('terminal_size.curses.newpad')
     def test_live_and_mouse(self, pad):
         ui = Controls(Bank(16, 8), SimpleNamespace(level=50))
         runtime = Runtime(ui, None)

@@ -10,6 +10,23 @@ from bank import Bank
 
 @unittest.skipUnless(find_spec("pygame"), "optional GUI")
 class DesktopTest(unittest.TestCase):
+    def test_sequence_recording_lamp(self):
+        import desktop
+        pg = desktop.pg
+        b = Bank(8000,64,8000)
+        b.seq.record(True)
+
+        def events():
+            yield []
+            self.assertEqual(pg.display.get_surface().get_at((686,16))[:3], (255,53,75))
+            b.seq.record(False)
+            yield []
+            self.assertNotEqual(pg.display.get_surface().get_at((686,16))[:3], (255,53,75))
+            yield [pg.event.Event(pg.QUIT)]
+
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), patch.object(pg.event, 'get', side_effect=events()):
+            desktop.run(b,8000,lambda:True,(0,0))
+
     def test_shift_parenthesis_solos_b_without_arming_a_recording(self):
         import desktop
         import numpy as np

@@ -37,6 +37,7 @@ SONG_MODES = ('Off', 'Loop', 'Once')
 MAX_SECTIONS = 64
 MAX_REPEATS = 16
 MAX_RATCHETS = 4
+DEFAULT_STEPS = 32
 
 
 def number(value, lo, hi):
@@ -50,7 +51,7 @@ class Sequencer:
         # Shortening a pattern only changes its playback boundary. Preserve
         # later hits, note lengths and step locks for Undo and re-expansion.
         self.bars = [[{} for _ in range(MAX_STEPS)] for _ in range(4)]
-        self.lengths = [PAGE]*4
+        self.lengths = [DEFAULT_STEPS]*4
         self.pages = [0]*4  # Edit cursors are local to the session.
         self.columns = [0]*4
         self.browsed_at = None
@@ -137,6 +138,10 @@ class Sequencer:
                 raise ValueError('Invalid pattern lengths')
             seq.lengths = lengths.copy()
             limit = MAX_STEPS  # A shortened pattern may have hidden pages.
+        else:
+            # A saved sequence without lengths always means one 16-step page.
+            # This includes new projects deliberately shortened to one page.
+            seq.lengths = [PAGE]*4
         if not isinstance(events, list) or len(events) > 4*limit*slot_count or not isinstance(chain, list) or len(chain) > 16:
             raise ValueError('Invalid pattern length')
         groups = data.get('mute_groups', [None] * 4)

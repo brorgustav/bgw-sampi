@@ -440,6 +440,40 @@ class InteractiveDisplay(unittest.TestCase):
             self.assertNotIn('Blend',labels)
             self.assertEqual(labels['A'][1],labels['B'][1])
 
+    def test_sequence_lamp_follows_record_even_on_a_stationary_menu(self):
+        self.display_font()
+        b, p = self.b, self.p
+        p.locked = True
+        b.seq.start()
+        self.assertFalse(self.frame().seq_recording)
+        b.seq.record(True)
+        views = []
+        for page in ('Pads','Mixer','Waveform','Recording','Dashboard','Sequence'):
+            p.base = p.page = page
+            views.append(self.frame())
+            self.assertEqual(views[-1].page, page)
+        views.append(self.show('level'))
+        p.midi_menu(True)
+        menu = self.frame()
+        self.assertTrue(menu.menu)
+        views.extend((menu, replace(menu, page='Text', menu=())))
+        for view in views:
+            self.assertTrue(view.seq_recording)
+            for large in (True, False):
+                with self.subTest(page=view.page, large=large):
+                    image = panel_draw.render(p.display,view,True,large=large)
+                    self.assertEqual(image.getpixel((229,13)),(255,53,75))
+        b.seq.record(False)
+        stopped = self.frame()
+        self.assertTrue(b.seq.running)
+        self.assertEqual(menu.menu, stopped.menu)
+        self.assertFalse(stopped.seq_recording)
+        self.assertNotEqual(panel_draw.render(p.display,stopped,True).getpixel((229,13)),
+                            (255,53,75))
+        b.seq.record(True)
+        b.seq.stop()
+        self.assertFalse(self.frame().seq_recording)
+
     def test_rendered_layer_badges_and_edit_focus(self):
         self.display_font()
         b,p = self.b,self.p

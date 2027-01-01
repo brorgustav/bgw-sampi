@@ -24,6 +24,17 @@ def grid_image(matrix, colour, large=True, layer_colors=None):
 
 
 def render(lines, view, colour, theme='Mint', *, large=True):
+    """Paint the transport last, including over notices and the text page."""
+    image = _page(lines, view, colour, theme, large=large)
+    if colour and view.seq_recording:
+        from PIL import ImageDraw
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((221,5,237,21), fill=panel_widgets.BG)
+        draw.ellipse((223,7,235,19), fill='#ff354b', outline='#fff0ef')
+    return image
+
+
+def _page(lines, view, colour, theme, *, large):
     from PIL import Image, ImageDraw
     from graphic_display import fitting_font, frame, font_at
     from screen_colors import ACCENTS
@@ -54,6 +65,9 @@ def render(lines, view, colour, theme='Mint', *, large=True):
         elif large:
             size = (size*5+2)//4
         available = limit or max(1, w-6 if x is None else 2 * min(x, w-x)-4)
+        if colour and y <= 24 and view.header_inset and (x is None or x+available//2 > 220):
+            x = (w//2 if x is None else x) - view.header_inset//2
+            available -= view.header_inset
         for px in range(size,6,-1):
             font = font_at(px)
             if draw.textlength(text,font=font) < available:
@@ -370,7 +384,7 @@ def render(lines, view, colour, theme='Mint', *, large=True):
             muted = '#a1b5c9'
             # Dense numeric row above two full-width meters. Keep positions
             # fixed as the voice count and pitch labels change.
-            draw.rounded_rectangle((7,6,232,33),radius=6,fill=dark)
+            draw.rounded_rectangle((7,6,232-view.header_inset,33),radius=6,fill=dark)
             label(19,data.status,16,red if recording else accent)
             for x, name, value in ((40,'VOICES',str(data.voices)),(120,'CPU',data.cpu),
                                    (200,'AUDIO',data.audio)):

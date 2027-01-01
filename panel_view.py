@@ -1,5 +1,6 @@
 """Small immutable screen frames. Do all waveform work outside the bank lock."""
 from dataclasses import dataclass
+from functools import partial
 import waveform
 import grid_keys
 import sound_layers as layers
@@ -80,6 +81,11 @@ class Screen:
     layer_edit: panel_strip.LayerEdit | None = None
     capture: Capture | None = None
     envelope: tuple = ()
+    seq_recording: bool = False
+
+    @property
+    def header_inset(self):
+        return 18 if self.seq_recording else 0
 
 
 def peaks(panel, source, first, end, live, bounds=None):
@@ -157,6 +163,8 @@ class _Comparison:
 
 def snapshot(panel, now):
     b = panel.b
+    # Include transport even on static menus so a record/stop invalidates the frame.
+    screen = partial(Screen, seq_recording=b.seq.overdub)
     # Keep a second peak cache only while comparing layers. A menu, project
     # change or return to the grid must release the other clip immediately.
     previous = getattr(panel, 'blend_cache', None)
@@ -165,10 +173,10 @@ def snapshot(panel, now):
     comparison = None
     page,light,menu = panel.page,panel.light,panel.detail
     if power := getattr(b, 'power_notice', None):
-        return Screen('Power', light, power=power)
+        return screen('Power', light, power=power)
     keypad = getattr(b, 'keypad_menu', None)
     if keypad and light and not panel.modal:
-        return Screen('Keypad', light, menu=keypad)
+        return screen('Keypad', light, menu=keypad)
     show_strip = not panel.modal and now < getattr(panel, 'strip_until', 0)
     if light and not show_strip:
         tool = panel.tool
@@ -180,13 +188,13 @@ def snapshot(panel, now):
             focus = sq.step_view(b, now)
         if focus:
             hint = panel_controls.button_hint('X/Y Move  B Toggle', panel_controls.menu_keys(panel)) if tool else ''
-            return Screen('Sequence', light, focus.position, steps=focus.cells,
+            return screen('Sequence', light, focus.position, steps=focus.cells,
                           step_offset=focus.first, step_focus=focus, editing=bool(tool), info=hint)
     status = getattr(b, 'hardware_status', None)
     if status and light and not panel.modal and not menu and not show_strip and not b.record_button.source:
         lines = status.lines(now)
         if lines:
-            return Screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
+            return screen('Startup', light, menu=('Sampi', (lines[0],), 0, lines[1]))
     if not light or menu:
         kind = ''
         buttons = ()
@@ -218,11 +226,11 @@ def snapshot(panel, now):
             menu = panel_controls.menu_detail(menu, keys)
         links = panel.menu_links if menu and kind not in ('', 'notice') else ()
         envelope = panel.menu_envelope() if kind in ('fields', 'edit') else ()
-        return Screen('Menu',light,title=target,menu=menu,menu_kind=kind,buttons=buttons,
+        return screen('Menu',light,title=target,menu=menu,menu_kind=kind,buttons=buttons,
                       envelope=envelope, menu_links=links)
     shortcut = getattr(panel, 'shortcut', None)
     if shortcut and not panel.modal and not b.recording and not show_strip:
-        return Screen('Shortcuts', light, shortcut=shortcut)
+        return screen('Shortcuts', light, shortcut=shortcut)
     if not show_strip and b.lcd_view == 'text' and panel.editor is None:
         # Keep the text home screen. A pad hit with Follow activity enabled
         # can still reveal the grid on a graphic display until its timeout.
@@ -230,17 +238,17 @@ def snapshot(panel, now):
         following = (page == panel.temporary == 'Pads' and now < panel.expires
                      and panel.options['auto_screen'] and not panel.locked)
         if not (following and (devices.get('pirate_audio') or devices.get('oled'))):
-            return Screen('Text',light)
+            return screen('Text',light)
     editor = panel.editor
     if not show_strip and page == 'Dashboard' and editor is None:
-        return Screen(page,light,dashboard=live_dashboard.snapshot(b,panel.monitor,now))
+        return screen(page,light,dashboard=live_dashboard.snapshot(b,panel.monitor,now))
     if not show_strip and page == 'Mixer' and getattr(panel,'meter_count',0):
         samples = panel.meter_block[:panel.meter_count]
         panel.levels = tuple(max(int(ch.max()),-int(ch.min())) for ch in
                              (samples[:,0],samples[:,-1]))
     with b.lock:
         if editor is not None and not b.valid_sound(editor):
-            return Screen('Text', light)  # Pending panel refresh after a project switch.
+            return screen('Text', light)  # Pending panel refresh after a project switch.
         strip = grid_keys.strip_view(panel) if show_strip else None
         if strip:
             # Temporarily combine the control with the real wave/recording
@@ -296,9 +304,9 @@ def snapshot(panel, now):
             info = ('SQ REC  ' if seq.overdub else '') + f'Pad {layers.pad_number(i)+1:02}'
             if seq.playlist:
                 info += f' Song {seq.link+1}/{len(seq.playlist)} x{seq.repeat+1}'
-            return Screen(page, light, title, steps=steps, info=info, step_offset=first)
+            return screen(page, light, title, steps=steps, info=info, step_offset=first)
         if page == 'Mixer':
-            return Screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {layers.label(i)}   {b.levels[i]}%')
+            return screen(page,light,title,levels=(*panel.levels,peak),info=f'Pad {layers.label(i)}   {b.levels[i]}%')
         if page == 'Pads':
             home = (pad_readout.home(panel, now, flags, reduction, wav)
                     if not (b.recording or b.record_button.source) else None)
@@ -406,10 +414,10 @@ def snapshot(panel, now):
     if strip and wav:
         status_text = ('WAV ' + status_text).strip()
     if page == 'Pads':
-        return Screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),
+        return screen(page,light,title,matrix=rgb_matrix.snapshot(b,now),
                       progress=tuple(progress),home=home)
     if page == 'Recording':
-        return Screen('Strip' if strip else page, light, strip_title if strip else title,
+        return screen('Strip' if strip else page, light, strip_title if strip else title,
                       levels=(peak,), info=info, progress=(100*n//capacity,),
                       wave=peaks(panel,source,0,n,True), clipped=clipping, strip=strip, capture=capture,
                       status=status_text if strip else '')
@@ -420,7 +428,7 @@ def snapshot(panel, now):
         panel.wave_cache, previous = previous, panel.wave_cache
     bars = peaks(panel, source, window.first, window.stop, raw, (a, z))
     blend = comparison.reduce(panel,bars,marks,previous) if comparison else None
-    return Screen('Strip' if strip else page, light, strip_title if strip else title,
+    return screen('Strip' if strip else page, light, strip_title if strip else title,
                   wave=bars, blend=blend, layer_edit=edit,
                   markers=marks, info=info, window=window, bounds=(a, z), focus=focus,
                   editing=editor is not None, strip=strip, status=status_text, guide=guide)

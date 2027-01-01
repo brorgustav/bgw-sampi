@@ -47,6 +47,8 @@ def draw(win, controls, rate, glitches, midi, saving):
                 pass  # A resize can race with drawing.
 
     controls.win = win
+    if controls.bank.seq.overdub and not isinstance(win, terminal_size.TransportWindow):
+        win = terminal_size.TransportWindow(win, controls)
     controls.monitor_button = None
     controls.grid_buttons.clear()
     if power := getattr(controls.bank, 'power_notice', None):

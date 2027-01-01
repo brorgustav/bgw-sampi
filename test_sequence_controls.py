@@ -192,7 +192,7 @@ class SequencerControls(unittest.TestCase):
         self.cc('seq_record')
         b.trigger(0, 32)
         b.trigger(0, 67)
-        q.step, q.left, q.period = 15, 1, 100
+        q.step, q.left, q.period = q.lengths[0]-1, 1, 100
         b.trigger(1, 55)
         self.assertEqual(q.bars[1][0][1].velocity, 55)
         before = (q.generation, q.step, q.left, q.link)

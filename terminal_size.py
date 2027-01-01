@@ -4,6 +4,34 @@ import curses
 PRESETS = ('auto', '60x20', '80x24', '100x32', '120x40', 'custom')
 
 
+class TransportWindow:
+    """Keep the live sequencer lamp in the spare last column of every page."""
+    def __init__(self, win, controls=None):
+        self.win, self.performance = win, controls
+
+    def __getattr__(self, name):
+        return getattr(self.win, name)
+
+    def refresh(self):
+        c = self.performance
+        if c is not None and c.bank.seq.overdub:
+            rows, cols = self.win.getmaxyx()
+            if isinstance(self.win, Canvas):
+                height, width = self.win.screen.getmaxyx()
+                rows, cols = min(rows, height), min(cols, width)
+            if rows > 1 and cols > 1:
+                ink = c.colors.get('REC', 0) | curses.A_BOLD
+                for mark in ('●', '*'):
+                    try:
+                        self.win.addnstr(0, cols-1, mark, 1, ink)
+                        break
+                    except UnicodeError:
+                        continue  # ASCII-only terminal.
+                    except curses.error:
+                        break  # The SSH window may have resized.
+        self.win.refresh()
+
+
 def size(options):
     preset = options.get('terminal_size', 'auto')
     if preset == 'auto':
