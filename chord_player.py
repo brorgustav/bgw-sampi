@@ -327,6 +327,29 @@ class ChordPlayer:
         delays = bgw.timing(self.settings, len(tones), self.timing_seed, release=release, tempo=bank.tempo)
         return dict(zip(tones, delays))
 
+    @staticmethod
+    def _cancel_restart(bank, key, remaining):
+        """A quick key-up can cancel a roll while another root holds the pitch."""
+        primary = source_key(key)
+        tone = primary[-1]
+        slot = tone.slot if key is primary else tone.layer
+        group = bank.key_group.groups.get(slot)
+        voice = group.voices.get(key) if group else None
+        if not voice:
+            return
+        env = voice[3]
+        if not env.restart_by or not env.restart_by.isdisjoint(remaining):
+            return
+        if bank.seq.pending:
+            bank.seq.release(key, resume=True)
+        if env.overlap is None:  # The old sample has already ended.
+            bank.key_group.release(key, bank.pads, bank.sample_rate, immediate=True)
+            return
+        group.voices[key] = env.overlap
+        if key in bank.key_group.down:
+            _, _, speed, held = env.overlap
+            bank.key_group.down[key] = (slot, speed, held.velocity, held.key_name)
+
     def _sync(self, bank, *, attack=(), edit=False, discard=False, released=None, tap=False, new_only=False):
         """Diff note ownership. A shared pitch stops only on the last release."""
         wanted, owners = self._plan(bank, attack, edit, released)
@@ -355,7 +378,10 @@ class ChordPlayer:
             elif not edit and self.settings['chord_timed_release']:
                 endings = self._timing(bank, (k for k in self.owners if k not in owners), release=True)
         for key, old in self.owners.items():
-            if key not in owners:
+            remaining = owners.get(key)
+            if not tap and (not remaining or not old <= remaining):
+                self._cancel_restart(bank, key, remaining or ())
+            if not remaining:
                 stolen = (not edit and bool(attack) and not old.isdisjoint(self.playing)
                           and not (self.preset in bgw.SCALED and self.settings['chord_mono']))
                 if stolen and bank.key_group.owns(key):
@@ -383,16 +409,14 @@ class ChordPlayer:
             self.labels[key] = label, root.note
             if key not in kept and (key not in self.owners or any(k in attack for k in owners[key])):
                 delay = onsets.get(source_key(key), 0) if onsets else 0
-                # A rolled replacement must not cut a shared pitch to
-                # silence while the other root is still physically held.
-                group = bank.key_group.groups.get(i) if delay and key in self.owners else None
-                voice = group.voices.get(key) if group else None
-                tied = (voice and voice[3].delay is None and voice[3].release_at is None
-                        and any(k in self.playing and k not in attack for k in self.owners[key]))
-                if not tied:
-                    capture = bank._pitch_voice(i, note-root.base, root.velocity, key, note,
-                                                protect=protect, label=label, delay_ms=delay,
-                                                capture=capture if protect is not None else None)
+                capture = bank._pitch_voice(i, note-root.base, root.velocity, key, note,
+                                            protect=protect, label=label, delay_ms=delay,
+                                            capture=capture if protect is not None else None)
+                if delay and key in self.owners:
+                    group = bank.key_group.groups.get(i)
+                    voice = group.voices.get(key) if group else None
+                    if voice and voice[3].delay is not None:
+                        voice[3].restart_by = owners[key].intersection(attack)
             if bank.deferred_off and owners[key] <= bank.deferred_off:
                 bank.key_group.down.pop(key, None)
         self.owners = owners

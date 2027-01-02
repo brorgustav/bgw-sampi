@@ -4,6 +4,9 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Whole chord** now restarts notes that are already sounding at their
+  scheduled Pre-roll or Humanize times. Shared notes play up to the new
+  attack, including in sequencer recordings. **New notes** keeps them ringing.
 - Each keyboard keeps its own controls while another keyboard opens a menu.
   **Quick setup** moves relearned shortcuts off their old keys. The Pirate
   LCD and terminal now show the target keyboard, progress and next action.

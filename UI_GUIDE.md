@@ -221,9 +221,11 @@ Play another pad while the envelope is visible to keep editing the same
 control on that pad. A held adjustment stops when you change pads. In
 Key Mode the notes keep the original instrument selected.
 
-For smoother chord changes, open **Key Mode → Chord settings**, enable
-chords and choose **Chord retrigger → New notes**. Play two overlapping
-chords. Shared notes keep ringing. Try **Extension retrigger → New notes**
+Open **Key Mode → Chord settings** and enable chords. In Korg with the
+default scale, hold F♯ and press C♯. With **Chord retrigger → Whole chord**,
+listen for E, G and B to restart in turn when **Pre-roll** is on. Choose
+**New notes** to let those three pitches ring through the change.
+Try **Extension retrigger → New notes**
 to hear only the new tones attack when you press an Add button. With a
 chord type button in Keys mode, **Chord release → Restore root** brings
 back the single key you are holding.

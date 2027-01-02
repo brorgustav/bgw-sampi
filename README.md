@@ -2509,7 +2509,7 @@ and in **Sampler → Chords** with chords enabled.
 | Setting | What changes |
 |---|---|
 | Chord buttons | In Keys and Scale Keys, **Held keys** changes the current chord. **Next keys** sets up future notes. **Plain keys** starts with single notes you can turn into chords. |
-| Chord retrigger | **Whole chord** attacks every tone. **New notes** preserves shared voices, including pending rolled notes. |
+| Chord retrigger | **Whole chord** restarts each tone at its scheduled time. **New notes** preserves shared voices, including pending rolled notes. |
 | Chord release | **Auto** follows the play mode. **Keep chord**, **Stop chord** or **Restore root** controls what happens when you release the triggering button. Restore uses the original held key, before scale snapping. |
 | Repeat stops chord | Press the same chord button again to stop a chord it started. |
 | Extension retrigger | **Whole chord** or **New notes** controls how Add buttons attack. **Type held** and **Type up** restart the whole chord only when a chord type button is down or up, respectively. |
@@ -2520,6 +2520,11 @@ Korg uses its black keys to choose chords, so the type-button release and
 stop options are hidden. **Chord retrigger** still applies to overlapping
 chords. White-key melody notes keep their own attacks. Use a mapped
 keyboard or momentary MIDI buttons for gestures that depend on release.
+
+With **Whole chord** and **Pre-roll** or **Humanize**, a shared pitch keeps
+playing until its turn to restart. Lift the second key early to cancel its
+remaining attacks while the first chord continues. The sequencer records
+the new attacks and how long each shared pitch was held.
 
 **Save and reuse a chord setup**
 

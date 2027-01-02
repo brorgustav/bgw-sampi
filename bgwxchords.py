@@ -51,7 +51,7 @@ BUTTON_OPTIONS = {
     'chord_buttons': ('Chord buttons', 'Held keys', ('Held keys', 'Next keys', 'Plain keys'),
                       'Change held keys, select for future keys, or turn single notes into chords once.'),
     'chord_retrigger': ('Chord retrigger', 'Whole chord', ('Whole chord', 'New notes'),
-                        'Restart all chord tones or let common notes keep ringing.'),
+                        'Restart each tone on schedule or let shared notes keep ringing.'),
     'chord_release': ('Chord release', 'Auto', ('Auto', 'Keep chord', 'Stop chord', 'Restore root'),
                       'When the triggering button lifts, follow the play mode, hold, stop or play held roots.'),
     'chord_repeat_stops': ('Repeat stops chord', False, (),

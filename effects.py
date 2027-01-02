@@ -321,6 +321,8 @@ class Envelope:
     solo_b = False  # A pad audition keeps its level even after the modifier is up.
     glide_left = 0
     delay = None  # Frames before a strummed voice starts. Zero is still pending.
+    overlap = None  # Previous playhead of this pitch until its next attack.
+    restart_by = None  # Held roots requesting that delayed attack.
 
     def __init__(self, velocity=127, previous=None):
         self.last = previous.last if previous else None
@@ -329,6 +331,15 @@ class Envelope:
         self.velocity = velocity
         self.midi_channel = None
         self.release_at = None
+
+    def start_delayed(self):
+        offset, self.delay = self.delay, None
+        if self.overlap is not None:
+            # Use the sample immediately before the attack for click protection.
+            self.last = self.transition = self.overlap[3].last
+            self.overlap = None
+        self.restart_by = None
+        return offset
 
     def apply(self, data, frames, pad, rate, remaining=None):
         if (pad.velocity or pad.random_velocity) and self.velocity != 127:

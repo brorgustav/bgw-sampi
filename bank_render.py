@@ -150,51 +150,71 @@ class Renderer:
             mix.fill(0)
         fresh = True
         block = self.frames[:n]
-        for key, (_, pos, step, env) in list(voices.items()):
-            # A rolled chord uses the same bounded voices. Only advance a
-            # sample, attack or glide for frames after its scheduled onset.
+        for key, voice in list(voices.items()):
+            _, pos, step, env = voice
             offset = 0
             frames = block
+            pending = None
             if env.delay is not None:
-                if env.delay >= n:
+                if env.overlap is not None and env.delay:
+                    # One voice, two consecutive spans. Keep the existing
+                    # sound up to the exact frame of the scheduled restart.
+                    pending = env
+                    frames = block[:env.delay]
+                    _, pos, step, env = pending.overlap
+                elif env.delay >= n:
                     env.delay -= n
                     continue
-                offset, env.delay = env.delay, None
-                frames = block[:n-offset]
-            bend = self.bends.get(key[:2], 1.) if live and self.bends and isinstance(key, tuple) else 1.
-            rate = step * bend
-            ramp = bool(env.glide_left)
-            if ramp:
-                following = glide(env, step, bend, pos, frames,
-                                  self.interpolator.points if audible else None)
-            else:
-                following = pos + rate*len(frames)
-            if not audible:
-                env.age += len(frames)
-                env.transition = env.last = None
-                done = (env.release_at is not None and
-                        env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
-            else:
-                fresh = fresh and not env.age and env.transition is None
-                wave = self.interpolator.render(source, frames, pos, rate, pad.key_loop,
-                                                crossfade=width, ramp=ramp)
-                remaining = None if pad.key_loop else (size-pos)/rate
-                done = env.apply(wave, frames[:len(wave)], pad, self.sample_rate, remaining)
-                if separate_b and source_key(key) is key:
-                    if solo is None:
-                        solo = self.solo_mix[:n]
-                        solo.fill(0)
-                    solo[offset:offset+len(wave)] += wave
-                elif grouped:
-                    mix[offset:offset+len(wave)] += wave
                 else:
-                    pan(dest[offset:offset+len(wave)], wave, pad, level, stereo)
-            if done or (following >= size and not pad.key_loop):
-                del voices[key]
-                if not voices:
-                    group.held.clear()
-            else:
-                voices[key] = (i, following % size if pad.key_loop else following, step, env)
+                    offset = env.start_delayed()
+                    frames = block[:n-offset]
+            bend = self.bends.get(key[:2], 1.) if live and self.bends and isinstance(key, tuple) else 1.
+            while True:
+                rate = step * bend
+                ramp = bool(env.glide_left)
+                if ramp:
+                    following = glide(env, step, bend, pos, frames,
+                                      self.interpolator.points if audible else None)
+                else:
+                    following = pos + rate*len(frames)
+                if not audible:
+                    env.age += len(frames)
+                    env.transition = env.last = None
+                    done = (env.release_at is not None and
+                            env.age >= env.release_at + round(pad.release*self.sample_rate/1000))
+                else:
+                    fresh = fresh and not env.age and env.transition is None
+                    wave = self.interpolator.render(source, frames, pos, rate, pad.key_loop,
+                                                    crossfade=width, ramp=ramp)
+                    remaining = None if pad.key_loop else (size-pos)/rate
+                    done = env.apply(wave, frames[:len(wave)], pad, self.sample_rate, remaining)
+                    if separate_b and source_key(key) is key:
+                        if solo is None:
+                            solo = self.solo_mix[:n]
+                            solo.fill(0)
+                        solo[offset:offset+len(wave)] += wave
+                    elif grouped:
+                        mix[offset:offset+len(wave)] += wave
+                    else:
+                        pan(dest[offset:offset+len(wave)], wave, pad, level, stereo)
+                ended = done or (following >= size and not pad.key_loop)
+                advanced = None if ended else (i, following % size if pad.key_loop else following, step, env)
+                if pending is None:
+                    if ended:
+                        del voices[key]
+                        if not voices:
+                            group.held.clear()
+                    else:
+                        voices[key] = advanced
+                    break
+                pending.overlap = advanced
+                if pending.delay >= n:
+                    pending.delay -= n
+                    break
+                _, pos, step, env = voice
+                offset = env.start_delayed()
+                frames = block[:n-offset]
+                pending = None
         if audible and grouped:
             if blend is not None and fresh:
                 blend.value = blend.target = target

@@ -179,7 +179,97 @@ class Timing(unittest.TestCase):
         b.stop()
         self.assertFalse(render(b, 3000).any())
 
-    def test_shared_held_pitches_never_wait_again_for_a_new_roll(self):
+    def test_whole_chord_restarts_shared_notes_on_their_exact_frames(self):
+        # A low first-frame marker lets us hear *each* attack without
+        # confusing a held note, a gap or an extra voice for a retrigger.
+        for timing in ('Off', 'Roll', 'Humanize'):
+            for block, pair in ((1, False), (12, True), (17, False), (113, True)):
+                with self.subTest(timing=timing, block=block, pair=pair):
+                    b = player(1000, block, pair=pair, chord_timing=timing,
+                               chord_retrigger='Whole chord')
+                    for i in range(1+pair):
+                        b.audio[i, 0] = 1300
+                    note(b, 66, 100)  # E, G, B, D
+                    render(b, 80)
+                    note(b, 61, 110)  # C, E, G, B
+                    self.assertEqual(pad_layout.grid(b).sounding(b)[1], {0, 4, 7, 11, 14})
+                    times = chords.timing(b.chords.settings, 4, b.chords.timing_seed)
+                    expected = np.full(50, 5000)
+                    for frame in times:
+                        expected[frame] += 300
+                    np.testing.assert_array_equal(render(b, len(expected))[:, 0], expected*(1+pair))
+                    self.assertEqual(b.key_group.count, 5*(1+pair))
+                    self.assertEqual(b.key_voice_steals, 0)
+                    note(b, 66, 0)
+                    note(b, 61, 0)
+                    self.assertFalse(b.voices or b.key_group.down)
+
+    def test_new_notes_leaves_shared_pitches_ringing_with_timing_on(self):
+        for timing in ('Roll', 'Humanize'):
+            b = player(1000, 7, chord_timing=timing, chord_retrigger='New notes')
+            b.audio[0, 0] = 1300
+            note(b, 66, 100)
+            render(b, 80)
+            note(b, 61, 100)
+            np.testing.assert_array_equal(render(b, 50)[:, 0], [5300] + [5000]*49)
+
+    def test_synced_overlap_advances_playheads_and_does_not_restart_the_envelope_early(self):
+        b = player(44100, 127, chord_sync='1/8T', chord_roll=17)
+        b.tempo = 137.5
+        gap = b.sample_rate*60/(3*b.tempo)
+        note(b, 66, 100)
+        render(b, 20000)
+        note(b, 61, 110)
+        duration = round(3*gap)+1
+        self.assertTrue((render(b, duration) == 5000).all())
+        self.assertEqual(sorted(v[3].age for v in b.voices.values() if v[3].velocity == 110),
+                         sorted(duration-round(i*gap) for i in range(4)))
+
+    def test_short_one_shot_can_end_before_its_next_attack(self):
+        b = player(1000, 7, gate=False, chord_roll=12)
+        b.lengths[0] = 100
+        b.audio[0, 0] = 1300
+        note(b, 66, 100)
+        render(b, 79)
+        note(b, 61, 110)
+        wave = render(b, 45)[:, 0]
+        # E ends at frame 80, before the next E. No stale playhead
+        # may extend the clip or prevent a later start.
+        self.assertEqual(list(np.flatnonzero(wave % 1000)), [0, 12, 24, 36])
+        self.assertFalse(render(b, 250)[-1].any())
+        self.assertFalse(b.voices)
+
+    def test_releasing_a_rolled_chord_does_not_revive_expired_shared_one_shots(self):
+        b = player(1000, 7, gate=False, chord_roll=12)
+        b.lengths[0] = 50
+        note(b, 66, 100)
+        render(b, 100)
+        self.assertFalse(b.voices)
+        note(b, 61, 110)
+        render(b, 1)
+        note(b, 61, 0)
+        # Only the C that has already started should finish playing.
+        np.testing.assert_array_equal(render(b, 78)[:, 0], [1000]*49 + [0]*29)
+        note(b, 66, 0)
+        self.assertFalse(b.voices or b.key_group.down)
+
+    def test_release_only_cancels_the_releasing_chords_pending_restarts(self):
+        for release in (61, 66):
+            b = player(1000, 7, chord_roll=12)
+            b.audio[0, 0] = 1300
+            note(b, 66, 100)
+            render(b, 80)
+            note(b, 61, 110)
+            render(b, 12)  # Exactly before E restarts.
+            note(b, release, 0)
+            expected = np.full(40, 4000)
+            if release == 66:
+                expected[[0, 12, 24]] += 300
+            np.testing.assert_array_equal(render(b, 40)[:, 0], expected)
+            note(b, 61 if release == 66 else 66, 0)
+            self.assertFalse(b.voices or b.key_group.down)
+
+    def test_shared_held_pitches_keep_sounding_while_waiting_for_a_new_roll(self):
         b = player(pair=True)
         b.max_voices = 8
         note(b, 61, 127)
@@ -245,6 +335,27 @@ class Timing(unittest.TestCase):
         b.seq.start()
         self.assertTrue(wave.any())
         np.testing.assert_array_equal(render(b, 1000), wave)
+
+    def test_sequencer_replays_overlapping_chords_and_cancelled_attacks(self):
+        for timing in ('Roll', 'Humanize'):
+            for duration in (2, 12, 25, 500):
+                with self.subTest(timing=timing, duration=duration):
+                    b = player(1000, 17, pair=True, chord_timing=timing)
+                    b.tempo = 120
+                    b.audio[0, 0] = b.audio[1, 0] = 1300
+                    b.seq.record(True)
+                    note(b, 66, 100)
+                    parts = [render(b, 500)]
+                    note(b, 61, 110)
+                    parts.append(render(b, duration))
+                    note(b, 61, 0)
+                    parts.append(render(b, 750-duration))
+                    note(b, 66, 0)
+                    parts.append(render(b, 250))
+                    self.assertFalse(b.seq.pending or b.voices)
+                    b.stop()
+                    b.seq.start()
+                    np.testing.assert_array_equal(render(b, 1500), np.concatenate(parts))
 
     def test_dense_timing_extra_preserves_legacy_fields_and_rejects_missing_chunk(self):
         for slots in (16,19):

@@ -33,6 +33,15 @@ class Section(NamedTuple):
     mix: int = 0  # 0 keeps the live mix, 1–4 recall a group, 5 clears switches.
 
 
+class _Take(NamedTuple):
+    bank: object
+    position: tuple
+    note: Note
+    start: float
+    # A delayed retrigger can still be cancelled before it sounds.
+    previous: Optional['_Take'] = None
+
+
 SONG_MODES = ('Off', 'Loop', 'Once')
 MAX_SECTIONS = 64
 MAX_REPEATS = 16
@@ -276,7 +285,7 @@ class Sequencer:
         self.bars[p] = rows
         self.notes.update(notes)
         for key, pending in tuple(self.pending.items()):
-            if pending[1][0] == p:
+            if pending.position[0] == p:
                 del self.pending[key]  # A late key-up must not rewrite a restored hit.
         if p == self.pattern and not any(rows):
             self._silence_pattern()
@@ -439,7 +448,7 @@ class Sequencer:
                 p, s, slot = pos
                 inverse[pos] = self.bars[p][s].get(slot), self.notes.get(pos, ())
                 for key, pending in tuple(self.pending.items()):
-                    if pending[1] == pos:
+                    if pending.position == pos:
                         del self.pending[key]
                 self._write(pos, hit, notes)
         target.append((kind, inverse, stamp()))
@@ -525,9 +534,11 @@ class Sequencer:
     def capture(self, bank, slot, velocity, pitch=None, *, key=None, factor=1., amount=None, delay_ms=0):
         if not (self.running and self.overdub) or bank.readonly or not bank.pad_ready(slot) or bank.target == slot:
             return
-        # A retrigger closes the previous gate. Different pitches remain independent.
+        # A shared pitch keeps playing until its next attack, including the
+        # new chord's roll. Keep the prior gate available for an early key-up.
+        previous = None
         if self.pending:
-            self.release(key)
+            previous = self.release(key, delay=round(delay_ms * bank.sample_rate / 1000))
             if pitch is None:
                 self.finish(slot=slot)
         pad = bank.pads[bank.primary_sound(slot)]
@@ -565,7 +576,7 @@ class Sequencer:
                 chord = chord[1:]
         self.set_hit(bank, *position, hit, recording=True, notes=(*chord, note))
         if gated or delay_ms:
-            self.pending[key] = (bank, position, self.notes[position][-1], self.elapsed)
+            self.pending[key] = _Take(bank, position, self.notes[position][-1], self.elapsed, previous)
         return key, position, self.notes[position][-1]
 
     def capture_b(self, bank, capture, key, slot, factor):
@@ -581,14 +592,14 @@ class Sequencer:
         paired = note._replace(factor_b=factor)
         hit = self.bars[pos[0]][pos[1]][slot]
         self.set_hit(bank, *pos, hit, recording=True, notes=(*chord[:-1], paired))
-        if key in self.pending and self.pending[key][2] is note:
-            self.pending[key] = (bank, pos, paired, self.pending[key][3])
+        if key in self.pending and self.pending[key].note is note:
+            self.pending[key] = self.pending[key]._replace(note=paired)
 
-    def release(self, key, *, delay=0, tap=False):
+    def release(self, key, *, delay=0, tap=False, resume=False):
         captured = self.pending.pop(key, None)
         if captured is None:
             return
-        bank, pos, note, start = captured
+        bank, pos, note, start, previous = captured
         notes = self.notes.get(pos, ())
         if not any(n is note for n in notes):
             return  # The cell was cleared, undone or replaced while the key was held.
@@ -600,10 +611,18 @@ class Sequencer:
             if voice and voice[3].delay is not None and not tap:
                 # The root was released before this tone sounded. Keep the
                 # pitches of the remaining notes anchored to their last hit.
-                keep = tuple(n for n in notes if n is not note)
+                if previous and previous.position == pos:
+                    # Two presses can quantize to the same step.
+                    keep = tuple(previous.note if n is note else n for n in notes)
+                else:
+                    keep = tuple(n for n in notes if n is not note)
                 if keep:
                     hit = hit._replace(pitch=keep[-1].pitch, velocity=keep[-1].velocity)
                 self.set_hit(bank, *pos, hit if keep else None, recording=True, notes=keep)
+                if previous and any(n is previous.note for n in self.notes.get(previous.position, ())):
+                    self.pending[key] = previous
+                    if not resume:
+                        return self.release(key, delay=delay, tap=True)
                 return
             if not note.length:
                 return  # Once started, a one-shot plays through.
@@ -612,11 +631,15 @@ class Sequencer:
             frames = delay - round(note.delay_ms * bank.sample_rate / 1000)
             elapsed += frames * (bank.tempo or 120) / (15 * bank.sample_rate)
         length = max(1, min(recorded.MAX_LENGTH, round(elapsed * UNITS)))
-        notes = tuple(n._replace(length=length) if n is note else n for n in notes)
+        finished = note if note.length == length else note._replace(length=length)
+        notes = tuple(finished if n is note else n for n in notes)
         self.set_hit(bank, *pos, hit, recording=True, notes=notes)
+        if delay:
+            return _Take(bank, pos, finished, start)
 
     def finish(self, *, position=None, slot=None, source=None):
-        for key, (_, pos, _, _) in tuple(self.pending.items()):
+        for key, take in tuple(self.pending.items()):
+            pos = take.position
             if (position is None or pos == position) and (slot is None or slot == pos[2]):
                 if source is None or key[0] == source:
                     self.release(key)
@@ -757,7 +780,7 @@ class Sequencer:
             for note in notes:
                 if not preview and self.monitored and (self.pattern, self.step, i, note.pitch) in self.monitored:
                     continue
-                if not preview and self.pending and any(take[2] is note for take in self.pending.values()):
+                if not preview and self.pending and any(take.note is note for take in self.pending.values()):
                     continue  # Still held live as the pattern wraps.
                 primary = notes[-1]
                 offset = hit.pitch - (primary.pitch or 0)

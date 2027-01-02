@@ -47,6 +47,10 @@ class Group:
                 # Use the same short transition as a retrigger, without
                 # spending an extra voice or delaying the new note.
                 previous = voices.pop(stolen)
+        # A faster gesture can replace a pending restart. Keep just the
+        # playhead that is actually sounding, never a chain of old voices.
+        if previous and previous[3].overlap is not None:
+            previous = previous[3].overlap
         old = previous[3] if previous else None
         connected = mono and not restart and old is not None and old.key_down and old.release_at is None
         if connected and pad.key_voice == 'legato':
@@ -56,6 +60,9 @@ class Group:
             pos, env = 0., Envelope(velocity, None if delay else old)
             if delay:
                 env.delay = delay
+                if (old and not mono and stolen is None and old.delay is None
+                        and old.release_at is None and old.key_down):
+                    env.overlap = previous
         if connected and pad.glide:
             initial = old.glide_speed if old.glide_left else previous[2]
             env.glide_speed = initial
@@ -94,6 +101,10 @@ class Group:
 
     def rebase(self, old, start, end):
         for key, (slot, pos, speed, env) in self.voices.items():
+            if env.overlap is not None:
+                i, prior, step, held = env.overlap
+                absolute = old + prior
+                env.overlap = (i, absolute-start if start <= absolute < end else 0., step, held)
             absolute = old + pos
             offset = absolute-start if start <= absolute < end else 0.
             self.voices[key] = (slot, offset, speed, env)

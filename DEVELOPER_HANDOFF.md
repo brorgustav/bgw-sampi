@@ -429,6 +429,14 @@ deferred restart on a spare installation with a backed-up project.
 - `ChordPlayer._plan` allows displaced gated voices back on key-up from the
   same controller, channel and instrument. Shared pitches continue from their
   existing playheads. Disconnect, one-shot and ordinary poly rules still apply.
+- On a new Whole chord attack, a delayed shared pitch uses one voice.
+  `Group.press` keeps its sounding playhead in `Envelope.overlap`.
+  `_mix_keys` renders up to the scheduled frame, then starts the new attack
+  inside the same block. `restart_by` identifies which roots can cancel
+  that attack early. The sequencer keeps the previous gate in `_Take`
+  until the delayed hit is resolved. No timing data format change.
+  See `test_chord_timing` for waveform and replay comparisons and
+  `test_local_hid` for overlapping two-layer chords under the voice limit.
 - For a Korg HID tap released before its first render, `Group.release` gives
   the envelope 10 ms before release. Physical ownership ends immediately.
   `test_local_hid` covers batched input, old release tails, overlapping

@@ -1919,6 +1919,31 @@ class PhysicalInputs(TestCase):
             self.assertIsNone(router.hub.poll())
         return packet
 
+    def test_korg_whole_chord_restarts_shared_keys_in_both_layers_at_full_capacity(self):
+        from key_voices import source_key
+        from test_sequence_notes import render
+        b = self.bank
+        packet = self.korg_player()
+        for timing in ('Roll', 'Humanize'):
+            with self.subTest(timing=timing):
+                b.chords.configure(b, dict(chord_retrigger='Whole chord', chord_timing=timing,
+                                           chord_roll=12, chord_humanize_timing=3, chord_humanize=0))
+                packet(('Key D', 1))
+                render(b, 2000)
+                previous = set(b.voices)
+                packet(('Key E', 1))
+                shared = previous & b.voices.keys()
+                self.assertEqual(len(shared), 6)
+                render(b, 2000)
+                self.assertEqual(len(b.voices), b.max_voices)
+                interval = 576 if timing == 'Roll' else 144
+                for key in shared:
+                    order = (62, 65, 69).index(source_key(key)[-1].pitch) + 1
+                    self.assertEqual(b.voices[key][3].age, 2000-order*interval)
+                packet(('Key E', 0), ('Key D', 0))
+                render(b, 480)  # The restored fourth pitch gets the normal 10 ms HID tap.
+                self.assertFalse(b.voices or b.chords.held or b.key_group.down)
+
     def test_korg_full_layers_resume_a_held_chord_without_restarting_shared_tones(self):
         from test_bgwxchords import pitches, render
         b = self.bank

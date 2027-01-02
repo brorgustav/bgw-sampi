@@ -185,7 +185,7 @@ class PianoLayout(Layout):
             transposed = bank.piano_transposed
             held = set()
             for key, (slot, _, _, env) in voices.items():
-                if env.release_at is not None or env.delay is not None:
+                if env.release_at is not None or (env.delay is not None and env.overlap is None):
                     continue
                 if not transposed and bank.chords.enabled and key in bank.chords.labels:
                     held.update(note_name(n) for n in bank.chords.piano_pitches(key))
