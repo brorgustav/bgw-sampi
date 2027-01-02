@@ -13,6 +13,8 @@ Record a sound through a USB microphone, release the destination pad, and play i
 
 Play **up to 37 pads** from a terminal, a MIDI controller or both. Each pad holds one sample of up to 30 seconds by default. Hold **Key Mode** and press two pads to [play them together](#shared-key-mode-and-sample-controls). [Per-pad A/B](#two-sounds-on-every-pad) is optional.
 
+For a full keyboard sample set, run **`sampi --instrument`**. The [separate instrument player](docs/INSTRUMENT_MODE.md) handles multiple recorded notes and velocity layers. Save your current project before switching modes.
+
 [Interface guide](UI_GUIDE.md) · [Update Sampi](#update-sampi) · [What changed](CHANGELOG.md) · [Listen to the demo](./Sampi-preview.wav) · [Try it on a Mac](#try-it-on-a-mac) · [Troubleshooting](#troubleshooting)
 
 ## Install on Raspberry Pi
@@ -3585,6 +3587,8 @@ Right-click **Z** to loop a chord, then right-click **A** to queue the bass. Tap
 | Q W E R | Low tom, clap, rim, bell |
 | A S D F | Bass C, Eb, F, G |
 | Z X C V | Chords Cm7, Ebmaj7, Fm7, Gm7 |
+
+To run [Instrument mode](docs/INSTRUMENT_MODE.md) with your own keyboard samples, put the sounds in `~/Sampi/Instruments` and run `bash Sampi.command --instrument`.
 
 Start the recording interface and allow microphone access when prompted.
 

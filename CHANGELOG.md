@@ -4,6 +4,12 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **[Instrument mode](docs/INSTRUMENT_MODE.md)** runs separately with
+  `sampi --instrument` or `sampi-instrument`. Play multisampled WAV
+  folders and portable instruments with velocity layers, sustain, pitch bend,
+  MIDI Program Change, local keyboards and the Pirate LCD. The regular
+  sampler does no instrument scanning, preloading or streaming.
+
 - **Sample library** keeps Key Mode active when you load, paste or step
   through WAVs. The next key plays the replacement at the current octave.
 - **Whole chord** now restarts notes that are already sounding at their

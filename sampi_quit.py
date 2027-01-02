@@ -10,7 +10,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 UNITS = ('sampi.service', 'sampi-nanokey.service')
-SCRIPTS = {'sampler.py', 'terminal_demo.py', 'rgb_matrix.py', 'lcd_test.py',
+PLAYERS = ('sampler.py', 'terminal_demo.py', 'instrument.py')
+SCRIPTS = {*PLAYERS, 'rgb_matrix.py', 'lcd_test.py',
            'ble_midi.py', 'sampi_config.py', 'performance.py', 'doctor.py'}
 
 
@@ -23,6 +24,11 @@ def identify(argv, cwd):
     if not args or Path(args[0]).name not in SCRIPTS:
         return None
     script = (cwd / args[0]).resolve()
+    if script.name == 'instrument.py' or (script.name == 'sampler.py' and '--instrument' in args):
+        # A concurrent pack or verification owns neither audio nor controllers.
+        if any(arg.split('=', 1)[0] in ('--pack', '--check', '--list', '--help', '-h')
+               for arg in args[1:]):
+            return None
     if script.parent == ROOT:
         return script.name, args[1:]
 
@@ -119,7 +125,7 @@ def replace_session(virtual=False):
     targets = []
     try:
         for fd, pid, script, flags in processes():
-            if script in ('sampler.py', 'terminal_demo.py'):
+            if script in PLAYERS:
                 targets.append((fd, pid, script, flags))
             else:
                 os.close(fd)

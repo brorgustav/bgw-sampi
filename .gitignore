@@ -28,6 +28,7 @@ banks/
 *.wav
 !/Sampi-preview.wav
 *.zip
+*.sampiinst
 /*-pi.tar.gz
 *.log
 

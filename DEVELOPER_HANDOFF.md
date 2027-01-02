@@ -4,6 +4,36 @@ This document records the state of the project after the UI and standalone
 work. Verify the current branch and working tree before changing anything. It
 is a snapshot, not a substitute for reading the code or testing on hardware.
 
+## Instrument mode
+
+- `sampi-launch` sends `sampi --instrument` and `sampi-instrument` straight to
+  `instrument.py`. Keep instrument imports out of the regular engine. The
+  direct `sampler.py --instrument` entry runs before startup recovery. On
+  Linux, only live players participate in `sampi_quit.replace_session`.
+  Offline list, check and pack operations must remain independent.
+- `instrument_sets.py` owns the keyboard subset of SamplerBox mapping,
+  note conventions, velocity bands and packed instrument reader and writer.
+  Version 1 stores a magic tag, little-endian uint32 JSON length, map,
+  grouped attack PCM and contiguous tail PCM. All sample offsets come from
+  validated region sizes. A guard frame overlaps each attack and its tail.
+  Keep private sample sets outside Git.
+- `instrument_engine.py` owns its voices and per-source MIDI state. Only
+  the reader thread touches storage during performance. The attack table
+  is bounded to 32 MiB of PCM per instrument. `Tails.fill` tracks at most
+  three tail pages per sounding region and prioritizes the nearest deadline.
+  Keep filesystem reads, screen refreshes and memory reclamation outside
+  the audio callback.
+- `instrument_ui.py` loads a replacement on a single worker, queues the
+  completed table for a block boundary and retires old attack tables in
+  the control loop. It reuses the HID and MIDI connection hosts, Pirate
+  display worker and audio recovery machinery. It only saves the program
+  path in `last-instrument`. No project, input route or system setting is saved.
+- Run `python -m unittest test_instrument test_sampi_quit test_audio_recovery
+  test_ble_midi test_pi_setup`. Test the target Pi with its real SD card,
+  ALSA output, controller and LCD. Check chords with pedal down during
+  program changes and watch both underruns and stream misses. See the
+  [instrument guide](docs/INSTRUMENT_MODE.md) for user-facing controls.
+
 ## Library holds, sequencer feedback and chord gestures
 
 - On the grid, a fresh **Sample library** plus **Navigate Up/Down** press

@@ -82,7 +82,8 @@ def remember_bank(bank, initial):
 
 
 def main(boot_marker=None, startup_ui=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog='For the separate multisample player run sampi --instrument --help.')
     from version import VERSION
     parser.add_argument('--version', action='version', version='Sampi ' + VERSION)
     parser.add_argument('--replace-session', action='store_true', help=argparse.SUPPRESS)
@@ -1055,6 +1056,10 @@ def main(boot_marker=None, startup_ui=None):
 
 
 if __name__ == '__main__':
+    import sys
+    if sys.argv[1:2] == ['--instrument']:
+        from instrument import main as play_instrument
+        sys.exit(play_instrument(sys.argv[2:]))
     try:
         import startup_recovery
         request = startup_recovery.launch(main)

@@ -1,5 +1,12 @@
 # Sampi interface guide
 
+## Choose the player
+
+Run `sampi` for the live sampler. Run `sampi --instrument` for a full
+multisampled keyboard. Save your work before switching players. In
+[Instrument mode](docs/INSTRUMENT_MODE.md) use Left and Right for sounds,
+Up and Down for keyboard octaves, and Space to stop all notes.
+
 ## Start playing
 
 Run `sampi`. On the default grid, **1–9** play pads and **0** changes pages.
