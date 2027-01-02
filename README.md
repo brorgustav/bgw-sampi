@@ -2697,8 +2697,11 @@ Over SSH alone, use the WAV browser because ordinary keys have no release events
   the browser silently.
 - **V**, **Paste pad**, **Enter** and **Load to pad** load the highlighted
   WAV and return to the grid with the destination pad selected.
-  These replace an unlocked pad immediately, even when the ordinary pad
-  clipboard asks for confirmation. Use **U** on the grid to undo.
+  The WAV replaces the unlocked sound immediately, even when the ordinary
+  pad clipboard asks for confirmation. Use **U** on the grid to undo.
+  In **Key Mode**, loading a WAV or stepping with **Sample library** and
+  **+ / −** keeps your pad and octave selected. Play the next note
+  to hear the new sound. Replacing a sliced clip ends Slice mode.
   **E → Tools → Import WAV by path** still previews and asks first.
 
 Library WAVs contain the trimmed mono audio before tuning, level or FX.

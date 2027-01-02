@@ -255,7 +255,9 @@ class Library:
         if bank.record_button.source is not None or bank.pending_take[slot] is not None:
             raise ValueError('Finish recording first')
         samples.edit(bank, slot, 'import', wav, expected_version=self.version)
-        if bank.chromatic is not None:
+        # A new WAV invalidates slices of the old clip. A pitched instrument
+        # keeps its pad, octave and layer selection across sound changes.
+        if bank.slice_count:
             bank.key_mode(False)
         bank.select_slot(slot)
         # Return both displays to the grid, preserving the import's Undo entry.

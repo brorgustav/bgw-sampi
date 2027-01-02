@@ -521,6 +521,52 @@ class Browser(unittest.TestCase):
         # The panel fixture resamples our four 48 kHz frames to one at 12 kHz.
         self.assertEqual(b.lengths[9], 1)
 
+    def test_library_load_keeps_key_mode_and_chords_for_the_next_midi_key(self):
+        from test_sequence_notes import note, render
+        b = self.b
+        b.key_mode(True)
+        b.chords.configure(b, dict(chord_enabled=True, chord_timing='Off'))
+        note(b, 61, 110)
+        self.assertTrue(b.voices)
+        self.win.getch.side_effect = [10]
+        sampler_menu.sample_action(self.win, b, 0, 'load_sample')
+        self.assertFalse(b.voices or b.chords.held)
+        self.assertEqual(b.chromatic, 0)
+        note(b, 61, 0)
+        note(b, 66, 110)
+        self.assertEqual(len(b.voices), 4)
+        render(b, 16)
+        note(b, 66, 0)
+        self.assertFalse(b.voices or b.chords.held or b.key_group.down)
+
+    def test_library_load_leaves_slices_of_the_replaced_sound(self):
+        b = self.b
+        b.key_mode(True)
+        b.slice_count = 4
+        Library(b).load(0, samples.WavPreview.read(b, self.path))
+        self.assertEqual((b.chromatic, b.slice_count, b.selected), (None, 0, 0))
+
+    def test_panel_library_paste_keeps_key_mode_and_the_target_layer(self):
+        from sound_layers import B_OFFSET
+        from test_standalone import fixture
+        p = fixture(pad_ab=True)
+        self.addCleanup(p.close)
+        b = p.b
+        b.sample_dir = self.b.sample_dir
+        b.select_slot(3)
+        b.key_mode(True)
+        b.key_octave = -1
+        b.select_layer('B')
+        original = b.pads[3]
+        p.action('Sample library')
+        p.action('Paste')
+        p.poll()
+        self.assertFalse(p.modal)
+        self.assertEqual((b.chromatic, b.key_octave, b.edit_slot), (3, -1, 3+B_OFFSET))
+        self.assertEqual(b.pads[3], original)
+        self.assertEqual(b.pads[3+B_OFFSET].name, 'Kick')
+        self.assertEqual(b.layer_slot, 3+B_OFFSET)
+
     def test_terminal_piano_and_function_keys_exit_before_reopening_to_paste(self):
         b = self.b
         b.pad_layout = 'Piano'
@@ -540,6 +586,9 @@ class Browser(unittest.TestCase):
                 result = sampler_menu.sample_action(self.win, b, b.control_slot, 'load_sample')
                 self.assertEqual(b.control_slot, expected)
                 self.assertFalse(b.browsing_wavs)
+                if expected == 0:
+                    self.assertEqual(b.chromatic, 0)
+                    b.key_mode(False)  # Return to pad selection for the next two destinations.
         confirm.assert_not_called()
         self.assertIn('Loaded pad 19',result)
         self.assertEqual(b.control_slot,18)

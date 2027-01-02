@@ -466,6 +466,9 @@ identifies that file even when you scroll away from it. If the pad has
 no matching file, the browser uses the last successful load or paste.
 Press **Sample library** again to exit, or play a pad or MIDI note to
 stop the preview and return to the grid with that first note sounding.
+If you load or paste a WAV while in **Key Mode**, the next key plays the
+new sound at your current octave. This also works when you hold
+**Sample library** and step through sounds with **+ / −**.
 
 Save a sound as `Drums/Kick` to create `Drums/Kick.wav` in the sample
 library. The browser reads one folder level. Favorites remember the path

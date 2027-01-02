@@ -147,6 +147,32 @@ class LibraryShortcut(unittest.TestCase):
         self.assertIsNone(self.b.library_preview)
         self.assertFalse(self.steps.button or self.router.owner or self.b.trigger_count)
 
+    def test_switch_wavs_in_key_mode_preserves_octave_and_second_sound(self):
+        b = self.b
+        b.gate_ms = 1
+        samples.put(b, 1, np.full(1200, 4000, 'i2'), samples.Pad(mode='gate'), 100)
+        b.set_key_layers(0, 1)
+        b.key_octave = 1
+        b.layer_balance = 37
+        self.send('0')
+        for key, name, value in (('+', 'A', 1000), ('+', 'B', 2000), ('-', 'A', 1000)):
+            self.tap(key)
+            self.settle()
+            self.assertEqual((b.chromatic, b.layer_slot, b.key_octave, b.layer_balance), (0, 1, 1, 37))
+            self.assertEqual((b.pads[0].name, render(b, 1)[0, 0]), (name, value))
+        self.send(calculator.KeyUp('0'))
+        self.send('2')
+        self.assertIsNone(b.library_preview)
+        self.assertEqual({i for i,_,_,_ in b.voices.values()}, {0, 1})
+        for _, _, speed, _ in b.voices.values():
+            self.assertAlmostEqual(speed, 2**(13/12))
+        self.assertTrue(render(b, 32).any())
+        self.send(calculator.KeyUp('2'))
+        render(b, 500)  # Allow the imported sample's release to finish.
+        self.assertFalse(b.voices or b.key_group.down)
+        self.assertTrue(b.restore())
+        self.assertEqual((b.chromatic, b.layer_slot, b.pads[0].name), (0, 1, 'B'))
+
     def test_first_hid_key_closes_and_keeps_real_note_release_in_key_mode(self):
         b = self.b
         samples.put(b, 0, np.full(1200, 4000, 'i2'), samples.Pad(mode='gate'), 100)

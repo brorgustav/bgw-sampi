@@ -14,6 +14,11 @@ is a snapshot, not a substitute for reading the code or testing on hardware.
   honour the existing 15-second cutoff and discard an unpublished automatic
   change on release. The reader runs outside the audio lock. See
   `test_library_steps` and the evdev simulation in `test_local_hid`.
+- `Library.install` is shared by the terminal, the panel and held shortcuts.
+  A WAV replacement keeps the current Key Mode instrument, octave and
+  layer target. Only slices of the previous clip require leaving that mode.
+  `load_generation` still returns the menus to the grid. Check
+  `test_sample_library` for terminal, panel and MIDI coverage.
 - `Sequencer` starts with four 32-step patterns. Keep `PAGE` at 16.
   An existing sequence object without lengths still represents one page
   per pattern. `Screen.seq_recording` follows `seq.overdub`, including on a

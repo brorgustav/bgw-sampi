@@ -4,6 +4,8 @@ Repository: [brorgustav/bgw-sampi](https://github.com/brorgustav/bgw-sampi)
 
 ## Unreleased on development
 
+- **Sample library** keeps Key Mode active when you load, paste or step
+  through WAVs. The next key plays the replacement at the current octave.
 - **Whole chord** now restarts notes that are already sounding at their
   scheduled Pre-roll or Humanize times. Shared notes play up to the new
   attack, including in sequencer recordings. **New notes** keeps them ringing.
